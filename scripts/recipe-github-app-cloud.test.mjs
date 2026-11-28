@@ -18,10 +18,9 @@ import { defaultOrgOf, githubAppStatus, manifestFormFields, orgProblem, returned
 const NOW = Date.parse('2026-11-27T12:00:00Z')
 const LEAST = { metadata: 'read', contents: 'write', pull_requests: 'write', checks: 'write' }
 
-function world({ edition = () => ({}), settings = {} } = {}) {
-  const collections = { installations: memoryCollection(), deliveries: memoryCollection(), appSettings: memoryCollection(), flows: memoryCollection() }
-  const master = loadMasterKey({ SLATEBOX_KEY_ENCRYPTION_KEY: randomBytes(32).toString('base64') })
-  return createVendor({ collections, master, settings: () => settings, now: () => NOW, origin: () => 'https://test.slatebox.com', edition })
+function world({ edition = () => ({}), settings = {}, fetch = globalThis.fetch, master = loadMasterKey({ SLATEBOX_KEY_ENCRYPTION_KEY: randomBytes(32).toString('base64') }), collections = null } = {}) {
+  const rows = collections || { installations: memoryCollection(), deliveries: memoryCollection(), appSettings: memoryCollection(), flows: memoryCollection() }
+  return Object.assign(createVendor({ collections: rows, master, settings: () => settings, now: () => NOW, origin: () => 'https://test.slatebox.com', edition, fetch }), { collections: rows })
 }
 
 test('Cloud makes one public App named Slatebox, homepage slatebox.com, with this server\'s addresses and the least permissions', () => {
@@ -139,4 +138,71 @@ test('the recipe catalog gives GitHub recipes a one-click Connect: the App\'s in
   assert.equal(off.recipes.find((r) => r.id === 'project-index').connectUrl, undefined)
   const on = await make(true).catalog({ userId: 'ana' })
   assert.equal(on.recipes.find((r) => r.id === 'github-architecture').connectUrl, undefined, 'connected: nothing to connect')
+})
+
+// Review 2026-11-28: GitHub's code is exchanged once, and the new App's keys exist nowhere else.
+const madeApp = (id) => ({ id, slug: `slatebox-${id}`, client_id: `Iv1.${id}`, client_secret: `cs_made_${id}`, pem: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }), webhook_secret: `whsec_made_${id}` })
+
+test('Cloud never replaces its one public App with a second: a second tab\'s flow, or a new one, is refused until it is cleared', async () => {
+  let exchanged = 0
+  let next = 100
+  const fetch = async (url) => {
+    if (!`${url}`.includes('/app-manifests/')) throw new Error(`unexpected ${url}`)
+    exchanged += 1
+    return new Response(JSON.stringify(madeApp(next++)), { status: 201 })
+  }
+  const v = world({ edition: () => ({ cloud: true }), fetch })
+  // two tabs start the flow before either finishes
+  const first = await v.appSettings.manifestFor({ actor: { userId: 'admin' } })
+  const second = await v.appSettings.manifestFor({ actor: { userId: 'admin' } })
+  const made = await v.appSettings.finishManifest({ code: 'code1', state: first.state })
+  assert.equal(made.slug, 'slatebox-100')
+  await assert.rejects(v.appSettings.finishManifest({ code: 'code2', state: second.state }), (e) => e.code === 'github_app_exists' && e.status === 409)
+  assert.equal(exchanged, 1, 'the second code is never exchanged')
+  assert.equal((await v.appSettings.view()).slug, 'slatebox-100', 'the App people installed stays')
+  await assert.rejects(v.appSettings.manifestFor({ actor: { userId: 'admin' } }), (e) => e.code === 'github_app_exists')
+  // cleared on purpose: a new one may be made
+  await v.appSettings.clear({ actor: { userId: 'admin' } })
+  const again = await v.appSettings.manifestFor({ actor: { userId: 'admin' } })
+  assert.equal((await v.appSettings.finishManifest({ code: 'code3', state: again.state })).slug, 'slatebox-101')
+})
+
+test('a self-hosted install may make its App again (its own, private), as before', async () => {
+  let next = 200
+  const fetch = async () => new Response(JSON.stringify(madeApp(next++)), { status: 201 })
+  const v = world({ fetch })
+  await v.appSettings.finishManifest({ code: 'c1', state: (await v.appSettings.manifestFor({ actor: { userId: 'admin' } })).state })
+  const again = await v.appSettings.finishManifest({ code: 'c2', state: (await v.appSettings.manifestFor({ actor: { userId: 'admin' } })).state })
+  assert.equal(again.slug, 'slatebox-201')
+})
+
+test('without the vault key no flow starts, and a code is never exchanged for keys that could not be stored', async () => {
+  let exchanged = 0
+  const fetch = async () => { exchanged += 1; return new Response(JSON.stringify(madeApp(1)), { status: 201 }) }
+  const collections = { installations: memoryCollection(), deliveries: memoryCollection(), appSettings: memoryCollection(), flows: memoryCollection() }
+  const keyed = world({ edition: () => ({ cloud: true }), collections, fetch })
+  const started = await keyed.appSettings.manifestFor({ actor: { userId: 'admin' } })
+  // the same server restarted without SLATEBOX_KEY_ENCRYPTION_KEY
+  const unkeyed = world({ edition: () => ({ cloud: true }), collections, fetch, master: null })
+  await assert.rejects(unkeyed.appSettings.manifestFor({ actor: { userId: 'admin' } }), (e) => e.status === 503)
+  await assert.rejects(unkeyed.appSettings.finishManifest({ code: 'c1', state: started.state }), (e) => e.status === 503)
+  assert.equal(exchanged, 0)
+})
+
+test('GitHub\'s return says when the App was not stored because this server already has one', async () => {
+  const v = world({ edition: () => ({ cloud: true }), fetch: async () => new Response(JSON.stringify(madeApp(300)), { status: 201 }) })
+  const first = await v.appSettings.manifestFor({ actor: { userId: 'admin' } })
+  const second = await v.appSettings.manifestFor({ actor: { userId: 'admin' } })
+  const route = v.routes().find((r) => r.path === '/integrations/github/manifest/callback')
+  const hit = async (query) => {
+    const res = { headers: {}, setHeader(k, val) { this.headers[k] = val }, redirect(status, to) { this.to = to; return this } }
+    await route.handler({ query }, res)
+    return res
+  }
+  assert.equal((await hit({ code: 'c1', state: first.state })).to, ADMIN_BACK('ready'))
+  const refused = await hit({ code: 'c2', state: second.state })
+  assert.equal(refused.to, ADMIN_BACK('exists'))
+  assert.equal(refused.headers['Cache-Control'], 'no-store')
+  assert.equal(returnedNote('?tab=integration-apps&github=exists').severity, 'warning')
+  assert.match(returnedNote('?github=exists').text, /already has its GitHub App/)
 })

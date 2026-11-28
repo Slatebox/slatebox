@@ -64,6 +64,7 @@ export function manifestFormFields(answer) {
 export function returnedNote(search) {
   const status = new URLSearchParams(search || '').get('github')
   if (status === 'ready') return { severity: 'success', text: 'GitHub made the App and Slatebox stored its keys. People can connect GitHub for recipes now.' }
+  if (status === 'exists') return { severity: 'warning', text: 'This server already has its GitHub App, so the new one was not stored. Delete the new App on GitHub, or clear this one first and create it again.' }
   if (status === 'failed') return { severity: 'warning', text: 'GitHub did not finish making the App, or the setup link expired. Create it again.' }
   return null
 }

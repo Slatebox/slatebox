@@ -152,9 +152,23 @@ export function createGithubAppSettings({ rows, master, settings = () => ({}), f
     return view()
   }
 
+  // Before a flow starts and again before GitHub's code is exchanged (the exchange works once, and
+  // the new App's keys exist nowhere else):
+  // - without the vault key the keys could not be stored, so GitHub would make an App nobody can use;
+  // - on Cloud the one public App every account installed is never replaced by a second one: an
+  //   admin clears it first, on purpose (a second tab, or an old setup link, would otherwise swap
+  //   every person's installations for an App they never installed).
+  async function guardNewApp(which) {
+    if (!master) throw refuse(503, 'unavailable', 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store the GitHub App\'s secrets.')
+    if (appIdentity(which).public && (await view()).ready) {
+      throw refuse(409, 'github_app_exists', 'Slatebox Cloud already has its GitHub App. Clear it in Admin › Integration apps first to make another.')
+    }
+  }
+
   /** The manifest form for the admin's browser: { action, manifest (JSON text), state }. */
   async function manifestFor({ actor, org = null }) {
     const which = edition() || {}
+    await guardNewApp(which)
     // Cloud's App belongs to the Slatebox organization unless the admin names another.
     const owner = (typeof org === 'string' && org.trim()) || appIdentity(which).defaultOrg
     const state = randomBytes(24).toString('base64url')
@@ -169,6 +183,7 @@ export function createGithubAppSettings({ rows, master, settings = () => ({}), f
     const flow = typeof state === 'string' ? await flows.take(state) : null
     if (!flow) throw refuse(400, 'invalid_request', 'That setup link expired. Start again from Admin › AI control › Integration apps.')
     if (typeof code !== 'string' || !/^[\w-]{1,100}$/.test(code)) throw refuse(400, 'invalid_request', 'GitHub sent no code.')
+    await guardNewApp(edition() || {})
     const c = await credentials()
     const res = await fetch(`${c.apiUrl}/app-manifests/${encodeURIComponent(code)}/conversions`, {
       method: 'POST',

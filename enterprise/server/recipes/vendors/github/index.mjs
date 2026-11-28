@@ -146,7 +146,7 @@ export function createVendor(deps) {
             return res.redirect(302, ADMIN_BACK('ready'))
           } catch (error) {
             log({ kind: 'github_app_failed', code: error?.code ?? null })
-            return res.redirect(302, ADMIN_BACK('failed'))
+            return res.redirect(302, ADMIN_BACK(error?.code === 'github_app_exists' ? 'exists' : 'failed'))
           }
         },
       })
