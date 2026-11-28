@@ -611,6 +611,45 @@ test("without a distribution nothing is asked; a removal failing part way still 
   assert.equal(w.queue.rows.size, 1, "the account is retried");
 });
 
+// Review 2026-11-28: a slate's text can name any key-shaped path, and released keys come from it.
+// DeleteObject answers the same for a key that was never stored, so without asking first every
+// invented key a person saved and then removed was sent to CloudFront (billed per path, and counted
+// against the invalidations in progress that real removals need).
+test("only files the store really removed are dropped from the CDN: a key that named nothing is not", async () => {
+  const real = key(ALICE, 1);
+  const invented = Array.from({ length: 5 }, (_, n) => key(ALICE, n + 10));
+  const cf = mockCloudFront();
+  const cdn = createCdnInvalidator({ distributionId: "E2ABC3DEF4GHIJ", cloudUrl: FILES, send: cf.send });
+  const w = world({ bucketKeys: [real], cdn });
+  // as fileStore.deleteStoredFile answers: false when nothing was stored at the key
+  const remove = w.bucket.files.remove;
+  w.bucket.files.remove = async (k) => (w.bucket.objects.has(k) ? (await remove(k), true) : false);
+  await w.removal.released([real, ...invented]);
+  w.clock.t += GRACE_MS;
+  await w.removal.sweep();
+  assert.equal(w.bucket.objects.has(real), false);
+  assert.deepEqual(cf.calls.map((c) => c.InvalidationBatch.Paths.Items), [[`/${real}`]]);
+  assert.equal(w.queue.rows.size, 0, "the invented keys are done with, not retried");
+  // nothing really removed: CloudFront is not asked at all
+  await w.removal.released(invented);
+  w.clock.t += GRACE_MS;
+  await w.removal.sweep();
+  assert.equal(cf.calls.length, 1);
+});
+
+test("the file store answers whether it removed a file: it asks the bucket first, and the database counts its rows", () => {
+  const store = app("server/common/fileStore.js");
+  const del = store.slice(store.indexOf("export async function deleteStoredFile"), store.indexOf("export function storedFileCdn"));
+  assert.match(del, /if \(!isStoredFileKey\(key\)\) return false/);
+  assert.ok(del.indexOf("if (!(await s3ObjectExists(key))) return false") >= 0 && del.indexOf("if (!(await s3ObjectExists(key))) return false") < del.indexOf("await deleteS3Object(key)"), "asked before the delete");
+  assert.match(del, /return ids\.length > 0/);
+  const s3 = app("server/common/s3Utils.js");
+  const exists = s3.slice(s3.indexOf("export async function s3ObjectExists"), s3.indexOf("// Every key of the image bucket"));
+  assert.match(exists, /new HeadObjectCommand\(\{ Bucket: Meteor\.settings\.aws\.imageBucket, Key: key \}\)/);
+  // only "not there" answers false: any other failure reaches the queue, which retries
+  assert.match(exists, /return false\n    throw error/);
+});
+
 test("the app wires the CDN from the settings, only with files in the bucket, and every bucket upload carries Cache-Control", () => {
   const glue = app("server/upload-removal.js");
   assert.match(glue, /const cdnConfig = storedFileCdn\(\)\nconst cdn = cdnConfig \? createCdnInvalidator\(\{ \.\.\.cdnConfig, log \}\) : null/);
@@ -667,11 +706,44 @@ test("every path that deletes slates removes their suggestions first", () => {
     assert.match(text, /import \{ removeSuggestionsOfSlates \} from '\.\.\/agents\/suggestions-removal'/, file);
     assert.ok(text.indexOf(suggestions) > 0 && text.indexOf(suggestions) < text.indexOf(slates), `${file}: suggestions before the slates go`);
   }
-  // only the collections and the removal hooks: no action layer (suggestions-meteor.js loads
-  // server/actions/mount); removal-hooks.mjs imports nothing, and enterprise code hears first
+  // only the collections, the removal hooks and the upload-removal glue: no action layer
+  // (suggestions-meteor.js loads server/actions/mount); removal-hooks.mjs imports nothing, the
+  // upload-removal glue loads only the collections and the file store, and enterprise code hears first
   const glue = app("server/agents/suggestions-removal.js");
-  assert.deepEqual(glue.match(/^import .* from '([^']+)'$/gm).map((line) => line.replace(/.* from /, "")), ["'meteor/mongo'", "'../../imports/api/common/models'", "'./suggestions.mjs'", "'../removal-hooks.mjs'"]);
+  assert.deepEqual(glue.match(/^import .* from '([^']+)'$/gm).map((line) => line.replace(/.* from /, "")), ["'meteor/mongo'", "'../../imports/api/common/models'", "'./suggestions.mjs'", "'../removal-hooks.mjs'", "'../upload-removal'"]);
   assert.doesNotMatch(app("server/removal-hooks.mjs"), /^import /m);
+  assert.doesNotMatch(app("server/upload-removal.js"), /from '\.\/(?:actions|agents|methods)\//);
   assert.ok(glue.indexOf("await removalHooks.slatesRemoved(ids)") > 0 && glue.indexOf("await removalHooks.slatesRemoved(ids)") < glue.indexOf("return removeSuggestionsOn("));
-  assert.match(glue, /return removeSuggestionsOn\(ids, \{ suggestions: AgentSuggestions\.rawCollection\(\), controls: controls\(\) \}\)/);
+  assert.match(glue, /return removeSuggestionsOn\(ids, \{ suggestions: AgentSuggestions\.rawCollection\(\), controls: controls\(\), release: releaseUploads \}\)/);
+});
+
+// Review 2026-11-28: a waiting photo suggestion was never on the slate, so deleting the slate
+// released nothing for it; removing the suggestion then left its file with nothing pointing at it.
+test("removing the suggestions of deleted slates releases the files they name, once each; other slates' stay", async () => {
+  const waiting = key(BOB, 1);
+  const keptPhoto = key(ALICE, 2);
+  const other = key(BOB, 3);
+  const suggestions = memoryCollection();
+  const controls = memoryCollection();
+  const action = (id, slateId, k, state) => ({ _id: id, slateId, agentId: "token:t1", items: [{ id: "i", kind: "add", state, nodeId: "n", node: photoNote("n", k) }] });
+  await suggestions.insertOne(action("w", "aliceSlate", waiting, "pending"));
+  await suggestions.insertOne(action("k", "aliceSlate", keptPhoto, "kept"));
+  await suggestions.insertOne(action("k2", "aliceSlate", keptPhoto, "kept"));
+  await suggestions.insertOne(action("o", "bobSlate", other, "pending"));
+  const released = [];
+  const result = await removeSuggestionsOn(["aliceSlate"], { suggestions, controls, release: async (keys) => { released.push(keys); } });
+  assert.deepEqual(result, { removed: 3 });
+  assert.equal(released.length, 1);
+  assert.deepEqual(released[0].sort(), [waiting, keptPhoto].sort());
+  assert.deepEqual([...suggestions.docs.keys()], ["o"]);
+  // released into the queue: removed after the grace period, as nothing else names it
+  const w = world({ bucketKeys: [waiting, other] });
+  await w.removal.released(released[0]);
+  w.clock.t += GRACE_MS;
+  await w.removal.sweep();
+  assert.deepEqual([...w.bucket.objects], [other]);
+  // nothing named: nothing released
+  const none = [];
+  await removeSuggestionsOn(["bobSlate"], { suggestions: memoryCollection(), controls, release: async (keys) => { none.push(keys); } });
+  assert.deepEqual(none, []);
 });

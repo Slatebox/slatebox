@@ -202,7 +202,9 @@ export async function referencedKeys(documents, keys) {
  *                     never brings a check before a suggestion that names the file has expired.
  *                     done and later change the row only while it is still the claimed one (same
  *                     _id and dueAt): a file released again during a run keeps its new wait.
- * @param deps.files   { listUploadsOf(userId, since) -> keys, remove(key) }: the file store.
+ * @param deps.files   { listUploadsOf(userId, since) -> keys, remove(key) }: the file store. remove
+ *                     answers false when the key named no stored file: nothing was removed, so the
+ *                     CDN is not asked to drop it.
  * @param deps.isUsed  (Set of keys) -> Set of the keys a stored document still names.
  * @param deps.cdn     optional { invalidate(keys) }: told the keys each run removed, so a CDN in front
  *                     of the file store stops serving them (cdn-invalidation.mjs). Never blocks a run.
@@ -253,8 +255,7 @@ export function createUploadRemoval({ queue, files, isUsed, cdn = null, now = Da
     try {
       for (const key of keys) {
         if (used.has(key)) continue
-        await files.remove(key)
-        removed.push(key)
+        if ((await files.remove(key)) !== false) removed.push(key)
       }
     } finally {
       // Also when a removal failed part way: what is gone already is dropped from the CDN now.
@@ -274,10 +275,7 @@ export function createUploadRemoval({ queue, files, isUsed, cdn = null, now = Da
     const removed = []
     for (const item of items) {
       try {
-        if (!used.has(item.key)) {
-          await files.remove(item.key)
-          removed.push(item.key)
-        }
+        if (!used.has(item.key) && (await files.remove(item.key)) !== false) removed.push(item.key)
         // Still named somewhere: kept. A later save or deletion that releases it queues it again.
         await queue.done(item)
       } catch (error) {

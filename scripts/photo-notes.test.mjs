@@ -15,7 +15,7 @@ import { crc32 as zlibCrc32 } from "node:zlib";
 import { cleanPhoto, photoKind, PHOTO_CLEAN_LIMITS } from "../web/app/server/common/photo-clean.mjs";
 import { dateFolder, uploadKey, uploadKeyFor } from "../web/app/server/common/upload-keys.mjs";
 import { createHourlyLimit } from "../web/app/server/media/media-lookup.mjs";
-import { createSuggestionStore } from "../web/app/server/agents/suggestions.mjs";
+import { addNoteOps, createSuggestionStore } from "../web/app/server/agents/suggestions.mjs";
 import { principalFromToken } from "../web/app/server/actions/principal.mjs";
 import { holdsScope } from "../web/app/server/actions/registry.mjs";
 import { apiAudiences, viewerClient, VIEWER_REDIRECTS, VIEWER_RESOURCE_PATH } from "../web/app/server/oauth/viewer.mjs";
@@ -331,6 +331,33 @@ test("a personal token's photo, kept by a person, is the photo note: the picture
   assert.equal(w.photos.stored.size, 1);
   assert.deepEqual(w.photos.removed, []);
   assert.equal(`${FILES}/${[...w.photos.stored.keys()][0]}`, node.options.image);
+});
+
+// Review 2026-11-28: addNoteOps also re-adds a removed note when its removal is undone, so every
+// photo note it reads must give add_nodes a photo it takes: one it refuses fails the whole plan.
+test("addNoteOps adds a photo note as its photo once, a video note as its video, and a picture add_nodes refuses as before", () => {
+  const photoNode = (image, extra = {}) => ({ options: { id: "p", xPos: 10, yPos: 20, width: 160, height: 320, text: "", image, imageFit: "cover", photo: { url: image, width: 40, height: 80, alt: "Board" }, ...extra } });
+  const stored = `${FILES}/2026/11/28/u_owner_abc.jpg`;
+  const [add, ...rest] = addNoteOps(photoNode(stored));
+  assert.deepEqual(add.photo, { url: stored, width: 40, height: 80, alt: "Board" });
+  assert.equal(add.text, undefined);
+  assert.equal(add.shape, undefined);
+  assert.deepEqual([add.x, add.y, add.width, add.height], [10, 20, 160, 320], "where and how large it was");
+  // the picture is set once, by add_nodes: no change writes it again
+  for (const op of rest) for (const key of ["image", "photo", "imageFit", "imageOrigWidth", "imageOrigHeight"]) assert.equal(op.changes?.[key], undefined, key);
+  for (const path of ["/files/2026/11/28/u_owner_abc.jpg", "/sbimages/x.png"]) assert.equal(addNoteOps(photoNode(path))[0].photo.url, path);
+  // an address add_nodes does not take: the note is added without the photo, the plan not refused
+  for (const image of ["http://insecure.example/a.jpg", "data:image/png;base64,AAAA", "/api/secret"]) {
+    const [plain] = addNoteOps(photoNode(image));
+    assert.equal(plain.photo, undefined, image);
+    assert.equal(plain.text, "", image);
+  }
+  // a video note keeps its video and is never a photo too, even with a picture of its own
+  const [video] = addNoteOps(photoNode(stored, { media: { url: "https://www.youtube.com/watch?v=abc", provider: "youtube", id: "abc" } }));
+  assert.equal(video.photo, undefined);
+  assert.equal(video.media.url, "https://www.youtube.com/watch?v=abc");
+  // a media object without a url is not a video: the photo still lands
+  assert.ok(addNoteOps(photoNode(stored, { media: {} }))[0].photo);
 });
 
 test("preview stores nothing; a save that fails removes the stored photo", async (t) => {

@@ -25,7 +25,7 @@
 //
 // No Meteor here: the store takes a MongoDB driver collection (server/agents/suggestions-meteor.js).
 import { createHash } from 'node:crypto'
-import { CONNECTOR_STYLE_KEYS, NODE_KEYS, readConnector, readNote, readPhoto } from 'slateboxjs/operations'
+import { CONNECTOR_STYLE_KEYS, NODE_KEYS, readConnector, readNote, readPhoto, readPhotoValue } from 'slateboxjs/operations'
 import { problem } from '../actions/errors.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
@@ -88,8 +88,10 @@ export function addNoteOps(node) {
   }
   // A photo note is added as its photo (add_nodes photo), which sets the picture, its size and its
   // fit. Without it the note lands as a plain rectangle and the stored photo is pointed at by nothing.
-  const photo = media ? null : readPhoto(node?.options)
-  if (photo) {
+  // Only a photo add_nodes takes (an https address or the app's own stored copy): another picture
+  // address would refuse the whole plan, so that note lands as it did before, without its picture.
+  const photo = add.media ? null : readPhoto(node?.options)
+  if (photo && readPhotoValue(photo).ok) {
     add.photo = photo
     // the picture is the whole note: add_nodes takes no words or shape with it
     delete add.text
@@ -231,12 +233,22 @@ export function withOwnGhosts(slate, actions) {
  * left to keep or undo on a slate that is gone, and a waiting photo's address would otherwise hold
  * its file in the store until the suggestion expired (upload-removal.mjs reads suggestions).
  * suggestions, controls: MongoDB driver collections (agentSuggestions, agentSlateControls).
+ * release: optional (keys) -> the upload-removal queue. The files the removed suggestions name are
+ * released: a waiting photo was never on the slate, so the slate's own release does not name it, and
+ * without this its file stays in the store with nothing pointing at it. A release that fails never
+ * stops the removal (releaseUploads never throws).
  */
-export async function removeSuggestionsOn(slateIds, { suggestions, controls }) {
+export async function removeSuggestionsOn(slateIds, { suggestions, controls, release = null }) {
   const ids = [...new Set(slateIds || [])].filter((id) => typeof id === 'string' && id)
   if (!ids.length) return { removed: 0 }
+  const keys = new Set()
+  if (typeof release === 'function') {
+    const named = await suggestions.find({ slateId: { $in: ids } }, { projection: { items: 1 } }).toArray()
+    for (const doc of named) for (const key of uploadKeysIn(doc.items)) keys.add(key)
+  }
   const result = await suggestions.deleteMany({ slateId: { $in: ids } })
   await controls.deleteMany({ _id: { $in: ids } })
+  if (keys.size) await release([...keys])
   return { removed: result?.deletedCount || 0 }
 }
 

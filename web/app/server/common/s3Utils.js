@@ -6,6 +6,7 @@ import {
   DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
@@ -153,6 +154,19 @@ export async function putS3Object({ body, key, contentType, contentDisposition }
 
 export async function deleteS3Object(key) {
   await sendS3(new DeleteObjectCommand({ Bucket: Meteor.settings.aws.imageBucket, Key: key }))
+}
+
+// Whether the bucket holds this key. DeleteObject answers the same for a key that was never there,
+// so the upload-removal queue asks first: only a file that was really removed is dropped from the
+// CDN (a slate's text can name any key-shaped path, and each invalidated path is billed).
+export async function s3ObjectExists(key) {
+  try {
+    await sendS3(new HeadObjectCommand({ Bucket: Meteor.settings.aws.imageBucket, Key: key }))
+    return true
+  } catch (error) {
+    if (error?.name === 'NotFound' || error?.name === 'NoSuchKey' || error?.$metadata?.httpStatusCode === 404) return false
+    throw error
+  }
 }
 
 // Every key of the image bucket that starts with prefix, page by page.

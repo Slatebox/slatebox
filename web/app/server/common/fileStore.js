@@ -9,7 +9,7 @@ import { Random } from 'meteor/random'
 import { dateFolder, uploadKey } from './upload-keys.mjs'
 import { accountFileKeyFor, bucketUploadsOf } from './upload-removal.mjs'
 import { cdnDistributionOf } from './cdn-invalidation.mjs'
-import { createCloudFrontInvalidation, deleteS3Object, listS3Keys, putS3Object, readS3Object } from './s3Utils'
+import { createCloudFrontInvalidation, deleteS3Object, listS3Keys, putS3Object, readS3Object, s3ObjectExists } from './s3Utils'
 
 const inBucket = () => Boolean(Meteor.settings.aws?.imageBucket)
 
@@ -73,14 +73,20 @@ export function storeImage(imgBuffer, name, isSvg, ctype, fileExt, skipTimestamp
   })
 }
 
+// Removes a stored file. Answers whether there was one to remove: a key that is not a stored file's,
+// or names nothing in the store, answers false (the upload-removal queue tells the CDN only of the
+// files it really removed).
 export async function deleteStoredFile(key) {
-  if (!isStoredFileKey(key)) return
+  if (!isStoredFileKey(key)) return false
   if (inBucket()) {
+    if (!(await s3ObjectExists(key))) return false
     await deleteS3Object(key)
-    return
+    return true
   }
   const files = databaseFiles()
-  for (const id of await databaseFileIds(key)) await files.delete(id).catch(() => {})
+  const ids = await databaseFileIds(key)
+  for (const id of ids) await files.delete(id).catch(() => {})
+  return ids.length > 0
 }
 
 // The CDN in front of the bucket (cdn-invalidation.mjs), told what the upload-removal queue removes:
