@@ -26,7 +26,10 @@ test('commitments become tasks with owners, due dates and links; done shows done
   assert.equal(slate.name, 'Timeline — #proj-checkout')
   const [plan, board] = slate.boards
   assert.equal(plan.component, 'launch-plan')
-  const tasks = Object.fromEntries(plan.cards.map((c) => [c.label, c]))
+  // A card shows its label only, so the label carries the owner, the date and the slip.
+  const what = (c) => c.label.split(' · ')[0]
+  const tasks = Object.fromEntries(plan.cards.map((c) => [what(c), c]))
+  assert.deepEqual(plan.cards.map((c) => c.label).sort(), ['3DS2 challenge flow shipped · Raj · Dec 1 · done', 'Datadog dashboards set up · Lee · Nov 27', 'PSP contract signed · Dana · Dec 9 · slipped +12d', 'Payments API frozen · Raj · Dec 5'])
   assert.deepEqual(Object.keys(tasks).sort(), ['3DS2 challenge flow shipped', 'Datadog dashboards set up', 'PSP contract signed', 'Payments API frozen'])
   assert.equal(tasks['PSP contract signed'].due, '2026-12-09')
   assert.equal(tasks['PSP contract signed'].owner, 'Dana')
@@ -39,7 +42,7 @@ test('commitments become tasks with owners, due dates and links; done shows done
   assert.equal(tasks['PSP contract signed'].lane, 'psp')
   assert.equal(board.component, 'team-board')
   assert.deepEqual(board.lanes.map((l) => l.label), ['Open', 'Done', 'Slipped'])
-  assert.equal(board.cards.find((c) => c.label === '3DS2 challenge flow shipped').lane, 'done')
+  assert.equal(board.cards.find((c) => what(c) === '3DS2 challenge flow shipped').lane, 'done')
   assert.ok(slate.notes.some((n) => n.key === 'today' && n.text === 'Today: Nov 27'))
 })
 
@@ -50,7 +53,7 @@ test('a later message moves a date: the task moves, timeline.date_changed and ti
   const ai = fakeAi(foldModel)
   await w.deliver(firstWeek)
   const first = await w.run(S3, instance, { ai })
-  const psp = first.result.desired.slates[0].boards[0].cards.find((c) => c.label === 'PSP contract signed')
+  const psp = first.result.desired.slates[0].boards[0].cards.find((c) => c.label.startsWith('PSP contract signed · '))
   assert.equal(psp.due, '2026-11-27')
   assert.deepEqual(first.events, [], 'a first run reports no changes')
   w.clock.at += 3600000
@@ -59,6 +62,7 @@ test('a later message moves a date: the task moves, timeline.date_changed and ti
   const moved = second.result.desired.slates[0].boards[0].cards.find((c) => c.key === psp.key)
   assert.equal(moved.due, '2026-12-09')
   assert.equal(moved.fields.slip, 'slipped +12d')
+  assert.equal(moved.label, 'PSP contract signed · Dana · Dec 9 · slipped +12d', 'the slip shows on the card itself')
   const events = second.events.map((e) => e.event).sort()
   assert.deepEqual(events, ['timeline.date_changed', 'timeline.done', 'timeline.slipped'])
   const changed = second.events.find((e) => e.event === 'timeline.date_changed').data
