@@ -995,9 +995,68 @@ export const NATIVE_CARDS = Object.freeze([
   },
 ])
 
-// The cards the invite gallery offers: the MCP cards, and the native ones that are invited from it
-// (Slack; Google Drive has its own place on the Integrations page), in the gallery's order.
-export const INVITE_CARDS = Object.freeze([...LISTED, ...NATIVE_CARDS.filter((card) => card.invite)]
+// Cards for a service each team runs at its own address (owner, 2026-11-29: n8n): no address of the
+// card's own, so its card opens Custom with its name filled in and says where to find the address
+// (ownAddress.help). A pasted address is this card when it is on the vendor's hosts at one of its
+// paths (ownAddress.hosts, ownAddress.paths), or on any host at a path only the vendor uses
+// (ownAddress.anyHost: n8n's MCP Server Trigger at /mcp/<generated id>, its test URL at /mcp-test/,
+// an instance's own MCP server at /mcp-server/http). An address that is not recognized still works as
+// a custom agent. n8n signs in with a token pasted from the trigger's Bearer auth (or an instance's
+// personal MCP access token): no sign-in page. Its tools are whatever workflows a team attached, so
+// every change waits on a card a person approves (alwaysAsk: acting without asking is refused).
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+export const OWN_ADDRESS_CARDS = Object.freeze([
+  {
+    id: 'n8n',
+    kind: 'own-address',
+    group: 'work',
+    name: 'n8n',
+    job: 'Your workflows',
+    lands: 'Runs your n8n workflows as tools, such as adding a row or posting a message, each when you approve.',
+    try: 'Send each note to our feedback workflow',
+    signIn: 'key',
+    keyHint: 'Paste the token you set under Bearer auth on the trigger.',
+    cost: 'Uses your n8n instance',
+    alwaysAsk: true,
+    ownAddress: Object.freeze({
+      label: 'Your n8n MCP address',
+      example: 'https://yourname.app.n8n.cloud/mcp/…',
+      help: 'Each n8n instance has its own address. In n8n, add an MCP Server Trigger to a workflow, attach the workflows it may run as tools, set its authentication to Bearer auth, and copy its production URL here. Slatebox asks for the token next. Your instance\'s own MCP server (Settings › Instance-level MCP, with a personal MCP access token) works too.',
+      hosts: Object.freeze(['n8n.cloud']),
+      paths: Object.freeze(['^/mcp(-test)?/[^/]+(/sse)?$', '^/mcp-server/http$']),
+      anyHost: Object.freeze([`^/mcp(-test)?/${UUID}(/sse)?$`, '^/mcp-server/http$']),
+    }),
+    recipe: { rounds: 1, calls: 2, intents: [] },
+  },
+])
+
+/** Whether a canonical address is an own-address card's (its hosts and paths, or a path only it uses). */
+export function ownAddressMatches(own, address) {
+  if (!own || typeof address !== 'string') return false
+  let url
+  try {
+    url = new URL(address)
+  } catch {
+    return false
+  }
+  if (url.protocol !== 'https:') return false
+  const host = url.hostname.toLowerCase()
+  const tested = (patterns) => (Array.isArray(patterns) ? patterns : []).some((pattern) => {
+    try {
+      return new RegExp(pattern, 'i').test(url.pathname)
+    } catch {
+      return false
+    }
+  })
+  const onHost = (Array.isArray(own.hosts) ? own.hosts : []).some((domain) => host === domain || host.endsWith('.' + domain))
+  return (onHost && tested(own.paths)) || tested(own.anyHost)
+}
+
+// The cards the invite gallery offers: the MCP cards, the native ones that are invited from it
+// (Slack; Google Drive has its own place on the Integrations page), and the own-address ones (n8n,
+// next to Make), in the gallery's order.
+const WITH_OWN_ADDRESS = LISTED.flatMap((card) => (card.id === 'make' ? [card, ...OWN_ADDRESS_CARDS] : [card]))
+export const INVITE_CARDS = Object.freeze([...WITH_OWN_ADDRESS, ...NATIVE_CARDS.filter((card) => card.invite)]
   .map((card, at) => ({ card: KEYWORDS[card.id] ? { ...card, keywords: KEYWORDS[card.id] } : card, at }))
   .sort((a, b) => rank(a.card) - rank(b.card) || a.at - b.at)
   .map(({ card }) => card))
@@ -1106,12 +1165,13 @@ const ORG_ADDRESSES = Object.freeze({ salesforce: Object.freeze({ matches: (cano
 /** A card's own address for a person's org from what they typed (card.orgDomain), or null when it has none. */
 export const orgAddressFor = (card, input) => (card && card.origin !== 'community' && ORG_ADDRESSES[card.id] ? ORG_ADDRESSES[card.id].build(input) : null)
 
-/** The gallery card a pasted address is, or null (cards: the live gallery, else the built-in one). */
+/** The gallery card a pasted address is, or null (cards: the live gallery, else the built-in one). An own-address card (n8n) by its pattern, after every exact address. */
 export const cardFor = (address, cards = GALLERY) => {
   const canonical = canonicalAddress(address)
   if (!canonical) return null
   return cards.find((card) => canonicalAddress(card.url) === canonical) || cards.find((card) => (card.aliases || []).some((alias) => canonicalAddress(alias) === canonical))
-    || cards.find((card) => card.origin !== 'community' && ORG_ADDRESSES[card.id]?.matches(canonical)) || null
+    || cards.find((card) => card.origin !== 'community' && ORG_ADDRESSES[card.id]?.matches(canonical))
+    || cards.find((card) => card.ownAddress && ownAddressMatches(card.ownAddress, canonical)) || null
 }
 
 /** The retired listing an address is (an invited copy still works; its chip says why it is not listed), or null. */

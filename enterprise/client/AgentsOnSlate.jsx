@@ -40,7 +40,7 @@ import { agentColor, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rost
 import { askableAgentsAtom, conversationOpen, openChatWithAtom } from '/imports/ui/jotai/atoms'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import Hexagon from '/imports/ui/components/AgentMark.jsx'
-import { GALLERY, NATIVE_CARDS } from '../common/gallery.mjs'
+import { GALLERY, NATIVE_CARDS, OWN_ADDRESS_CARDS } from '../common/gallery.mjs'
 import { addDecision } from '../common/integration-words.mjs'
 import { DriveFiles } from './GoogleIntegration'
 
@@ -73,7 +73,7 @@ export function cannotAskText(c) {
 }
 
 /** The gallery card an invited agent came from (null for a pasted address). */
-export const cardOf = (c) => (c?.galleryId ? [...GALLERY, ...NATIVE_CARDS].find((card) => card.id === c.galleryId) || null : null)
+export const cardOf = (c) => (c?.galleryId ? [...GALLERY, ...NATIVE_CARDS, ...OWN_ADDRESS_CARDS].find((card) => card.id === c.galleryId) || null : null)
 
 /** The agents Ask Slatebox can reach by "@name": each one's name, colour and how to ask it. */
 export function askableEntries(connections, { readSelection, readView } = {}) {

@@ -16,7 +16,7 @@ import { excalidrawGroup } from '../enterprise/server/excalidraw.mjs'
 import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
 import { connectorPrincipal, createConnectorService } from '../enterprise/server/service.mjs'
 import { connectorSettings } from '../enterprise/server/connector-settings.mjs'
-import { canonicalAddress, cardFor, filterCards, GALLERY, GROUPS, groupsIn, INVITE_CARDS, NATIVE_CARDS, RETIRED } from '../enterprise/common/gallery.mjs'
+import { canonicalAddress, cardFor, filterCards, GALLERY, GROUPS, groupsIn, INVITE_CARDS, NATIVE_CARDS, OWN_ADDRESS_CARDS, RETIRED } from '../enterprise/common/gallery.mjs'
 import { EDITABLE } from '../enterprise/server/gallery-admin.mjs'
 import { matchIntent } from '../enterprise/server/recipes.mjs'
 import { readFileSync } from 'node:fs'
@@ -279,8 +279,9 @@ test('gallery: curated by what an agent adds that Slatebox cannot do; drawing an
   assert.equal(cardFor('https://mcp.excalidraw.com/mcp'), null)
   assert.equal(cardFor('https://mcp.apexcharts.com/mcp'), null)
   assert.deepEqual(RETIRED.map((c) => c.id), ['excalidraw', 'apexcharts', 'figma', 'adobeaem', 'gamma', 'intercom', 'square'])
-  // The invite gallery's order; Slack's card is native (its Web API), every other one an MCP server.
-  assert.deepEqual(GALLERY.map((c) => c.id), INVITE_CARDS.map((c) => c.id).filter((id) => id !== 'slack'))
+  // The invite gallery's order; Slack's card is native (its Web API), n8n's is at each team's own
+  // address (OWN_ADDRESS_CARDS, next to Make), every other one an MCP server at its vendor's address.
+  assert.deepEqual(GALLERY.map((c) => c.id), INVITE_CARDS.map((c) => c.id).filter((id) => id !== 'slack' && id !== 'n8n'))
   assert.deepEqual(INVITE_CARDS.map((c) => c.id), [
     'huggingface', 'github', 'linear', 'deepwiki', 'context7', 'wolfram', 'firecrawl', 'exa',
     // the agents the owner named (2026-11-26: "GitHub, Linear, Notion, Jira, Slack, Sentry, Microsoft, google,
@@ -293,7 +294,7 @@ test('gallery: curated by what an agent adds that Slatebox cannot do; drawing an
     'gitlab', 'vercel', 'netlify', 'supabase', 'neon', 'cloudflare', 'datadog', 'pagerduty', 'postman', 'v0',
     'lucid', 'whimsical', 'webflow', 'framer', 'pitch', 'wix',
     'microsoftdirectory', 'dropbox', 'dropboxdash', 'box', 'zoom', 'calendly',
-    'todoist', 'coda', 'make', 'salesforce', 'typeform', 'attio', 'pipedrive', 'apollo', 'paypal', 'microsoftlearn', 'cloudflaredocs',
+    'todoist', 'coda', 'make', 'n8n', 'salesforce', 'typeform', 'attio', 'pipedrive', 'apollo', 'paypal', 'microsoftlearn', 'cloudflaredocs',
   ])
   // US spelling, and every card has a recipe the server can read
   assert.ok(GALLERY.every((c) => !/summarise|colour|organis/i.test(JSON.stringify(c))), 'US spelling')
@@ -304,7 +305,7 @@ test('gallery: curated by what an agent adds that Slatebox cannot do; drawing an
 test('gallery: every card is a well-formed listing (https address, unique id and address, plain words within the edit limits, a group, no "AI")', () => {
   const ids = new Set()
   const addresses = new Set()
-  for (const card of [...GALLERY, ...NATIVE_CARDS]) {
+  for (const card of [...GALLERY, ...NATIVE_CARDS, ...OWN_ADDRESS_CARDS]) {
     assert.match(card.id, /^[a-z0-9]{1,40}$/, card.id) // the admin actions' id pattern
     assert.ok(!ids.has(card.id), `${card.id} listed once`)
     ids.add(card.id)
@@ -898,8 +899,14 @@ test('the gallery: the enabled cards, whether this person may invite (anyone sig
   const world = makeWorld()
   const ada = await world.service.gallery(world.ada)
   assert.equal(ada.canInvite, true)
-  const ready = GALLERY.filter((c) => !c.needsApp)
+  const ready = INVITE_CARDS.filter((c) => !c.needsApp)
   assert.deepEqual(ada.cards.map((c) => c.id), ready.map((c) => c.id), 'a card whose vendor app is not set up yet is not offered')
+  // n8n has no address of its own: the dialog gets what to paste under Custom, never its patterns.
+  const n8n = ada.cards.find((c) => c.id === 'n8n')
+  assert.equal(n8n.url, null)
+  assert.deepEqual(Object.keys(n8n.ownAddress).sort(), ['example', 'help', 'label'])
+  assert.equal(n8n.alwaysAsk, true)
+  assert.equal(n8n.signIn, 'key')
   assert.equal(ada.cards[0].recipe, undefined, 'recipes stay on the server')
   assert.deepEqual(ada.cards.map((c) => c.group), ready.map((c) => c.group), 'each card keeps its chip')
   assert.equal((await world.service.gallery(world.sam)).canInvite, true, 'free: every signed-in person may invite')

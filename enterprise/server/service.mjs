@@ -793,9 +793,12 @@ export function createConnectorService({
     const ready = (card) => !card.needsApp || Boolean(apps?.[card.needsApp]?.clientId)
     const canInvite = signedInPerson(principal)
     return {
-      cards: all.filter(ready).map(({ id, name, url, job, lands, try: tryThis, featured, signIn, keyHint, cost, group, origin, homepage, sharedBy, keywords }) => ({
-        id, name, url, job, lands, try: tryThis, featured: Boolean(featured), signIn: signIn || null, keyHint: keyHint || null, cost: cost || '', group: group || null,
+      cards: all.filter(ready).map(({ id, name, url, job, lands, try: tryThis, featured, signIn, keyHint, cost, group, origin, homepage, sharedBy, keywords, ownAddress, alwaysAsk }) => ({
+        id, name, url: url || null, job, lands, try: tryThis, featured: Boolean(featured), signIn: signIn || null, keyHint: keyHint || null, cost: cost || '', group: group || null,
         ...(Array.isArray(keywords) && keywords.length && { keywords: keywords.slice(0, 12) }),
+        // A card each team runs at its own address (n8n): what to paste under Custom, never a pattern.
+        ...(ownAddress && { ownAddress: { label: ownAddress.label, example: ownAddress.example, help: ownAddress.help } }),
+        ...(alwaysAsk && { alwaysAsk: true }),
         // A card someone suggested and an administrator approved (the library's review queue): the dialog marks it Community.
         ...(origin === 'community' && { origin, ...(homepage && { homepage }), ...(sharedBy && { sharedBy }) }),
       })),

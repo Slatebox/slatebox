@@ -26,6 +26,8 @@
 // is remembered for this browser session only. A custom server connected from the Integrations page
 // ends on a success step that offers "Suggest for the Slatebox library" (SuggestIntegration: the
 // library's review queue, kind integration; free, reviewed before anyone sees it).
+// A card for a service each team runs at its own address (n8n: ownAddress) has no address to reach:
+// it opens Custom with its name filled in, its own label and example, and where to find the address.
 // Slack's card (native, on Slack's Web API) is one click: its window opens on Slack's own page, Allow
 // there connects it (slack.js), and on a slate it is invited at once. No consent step: its tools are
 // fixed, and every change it proposes waits on a card you approve.
@@ -245,6 +247,8 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
   const [tab, setTabState] = useState(rememberedTab)
   const setTab = (next) => { setTabState(next); rememberTab(next) }
   const [customName, setCustomName] = useState('')
+  // The own-address card (n8n) whose address is pasted under Custom, or null.
+  const [ownCard, setOwnCard] = useState(null)
   // A custom server just connected from the Integrations page (the success step), and its suggestion dialog.
   const [justConnected, setJustConnected] = useState(null)
   const [suggesting, setSuggesting] = useState(false)
@@ -264,7 +268,7 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
       pending.current?.cancel()
       setStep('choose'); setFound(null); setError(''); setAddressError(''); setAddress(''); setShowAll(false); setKey(''); setClientId(''); setShowKey(false); setAlready(null); setConnected(null); setRule('ask'); setFilter({ group: 'all', query: '' })
       setOrgDomain(''); setOrgProblem('')
-      setCustomName(''); setJustConnected(null); setSuggesting(false)
+      setCustomName(''); setOwnCard(null); setJustConnected(null); setSuggesting(false)
     } else if (!reconnect && !upgrade) {
       setTabState(rememberedTab())
     } else if (reconnect?.address) {
@@ -544,7 +548,7 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
               </Box>
             )}
             <Box sx={(t) => ({ borderBottom: '1px solid #e1e3d6', ...t.applyStyles('dark', { borderBottomColor: '#3a5244' }) })}>
-              <Tabs value={tab} onChange={(_event, next) => { setTab(next); setError(''); setAddressError('') }} aria-label="How to connect" variant="fullWidth"
+              <Tabs value={tab} onChange={(_event, next) => { setTab(next); setError(''); setAddressError(''); if (next !== 'custom') setOwnCard(null) }} aria-label="How to connect" variant="fullWidth"
                 sx={(t) => ({
                   minHeight: 44,
                   '& .MuiTab-root': { minHeight: 44, textTransform: 'none', fontSize: 15, fontWeight: 700, color: '#4a5d52' },
@@ -628,6 +632,11 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                       if (next?.act === 'manage-integration') return onManageIntegration?.(state.linked.integrationId)
                       if (next?.act === 'invite') return inviteIntegration(state.linked)
                       if (item.signIn === 'slack') return slackConnect()
+                      // n8n: its address is the person's own instance's, pasted under Custom.
+                      if (item.ownAddress) {
+                        setOwnCard(item); setCustomName(item.name); setAddress(''); setError(''); setAddressError('')
+                        return setTab('custom')
+                      }
                       setAddress(item.url)
                       return discover(item.url)
                     }
@@ -707,8 +716,9 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
             {tab === 'custom' && (
               <Box role="tabpanel" id="connect-panel-custom" aria-labelledby="connect-tab-custom" data-invite-panel="custom" sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }}>
                 <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.5 }} data-invite-tab-line="custom">{CONNECT_TABS.find((t) => t.id === 'custom').line}</Typography>
+                {ownCard?.ownAddress?.help && <Typography variant="body2" sx={{ lineHeight: 1.5 }} data-invite-own-address={ownCard.id}><b>{ownCard.name}:</b> {ownCard.ownAddress.help}</Typography>}
                 <Box component="form" onSubmit={(e) => { e.preventDefault(); discover(undefined, { fromCustom: true }) }} sx={(t) => ({ ...section(t), display: 'grid', gap: 1.5 })} data-invite-custom="">
-                  <TextField size="small" fullWidth label="Paste an MCP address" placeholder="https://example.com/mcp" value={address} autoFocus
+                  <TextField size="small" fullWidth label={ownCard?.ownAddress?.label || 'Paste an MCP address'} placeholder={ownCard?.ownAddress?.example || 'https://example.com/mcp'} value={address} autoFocus
                     error={Boolean(addressError)} helperText={addressError || undefined}
                     FormHelperTextProps={{ id: 'invite-address-problem', role: 'alert', 'data-invite-address-problem': '' }}
                     onChange={(e) => { setAddress(e.target.value); if (addressError) setAddressError('') }}

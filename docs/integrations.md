@@ -68,6 +68,7 @@ The last column says whether About you can use the tool to personalize Slatebox 
 | Work | Zapier | `https://mcp.zapier.com/api/v1/connect` | Zapier |  |
 | Work | Todoist | `https://ai.todoist.net/mcp` | Todoist | Yes |
 | Work | Make | `https://mcp.make.com` | Make |  |
+| Work | n8n | your instance's own (see below) | A token you paste (the trigger's Bearer auth) |  |
 | Docs, chat and meetings | Notion | `https://mcp.notion.com/mcp` | Notion | Yes |
 | Docs, chat and meetings | Slack | built in (Slack's Web API, see [Slack](#slack)) | Slack app from the manifest in Admin › AI control › Integration apps (needs the operator's slack app, see below) | Yes |
 | Docs, chat and meetings | Granola | `https://mcp.granola.ai/mcp` | Granola | Yes |
@@ -143,6 +144,15 @@ Notes on some of them:
   says the Coda server keeps working for the time being; after that, people sign in again).
 - **PagerDuty** has no automatic registration: a PagerDuty account admin approves Slatebox once,
   then everyone on the account can connect.
+- **n8n** has one address per instance, so its card opens **Custom** with its name filled in. In n8n,
+  add an **MCP Server Trigger** to a workflow, attach the workflows it may run as tools, set its
+  authentication to **Bearer auth**, and paste its production URL (`https://<you>.app.n8n.cloud/mcp/<id>`
+  on n8n Cloud, or your own host); Slatebox asks for the token next. Your instance's own MCP server
+  (Settings › Instance-level MCP, `/mcp-server/http`, with a personal MCP access token) works too. An
+  address on n8n Cloud, or at a trigger's generated path or `/mcp-server/http` on any host, is the n8n
+  card; one at a path you named on your own host connects as a custom agent. Its tools are your
+  workflows, so every change it proposes waits on a card you approve (acting without asking is off
+  for it), and a trigger's address is never suggested for the library (its path is a secret).
 - **Supabase** and **Neon** start with SQL, migrations and new projects **off**; **Cloudflare**'s code
   tool, **PayPal** and **Stripe** refunds, **Lovable** publishing, **Vercel**
   deploys and domain purchases, and **Microsoft 365**'s changes (sending mail included) start off too.
