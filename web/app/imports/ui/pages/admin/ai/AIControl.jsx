@@ -14,19 +14,22 @@ import Effective from './Effective'
 import Audit from './Audit'
 import Gallery from './Gallery'
 import IntegrationApps from './IntegrationApps'
+import SignInApps from './SignInApps'
 
 // Admin › AI control (/admin/ai): which model answers each part of Slatebox, the providers and
 // their keys (kept only in the backend), the models with their prices, one choice per part, the
 // prompts each part sends, the outside agents people can invite (Agent gallery), the OAuth apps
-// outside tools sign in through (Integration apps), and every change to the AI configuration. The
-// page calls only the ai.control.*, ai.providers.*, ai.keys.*, ai.models.*, ai.bindings.*,
-// ai.prompts.*, ai.agents.gallery.*, connectors.apps.* and ai.audit.* actions, the same
+// outside tools sign in through (Integration apps), the automation services that sign in to Slatebox
+// (Zapier), and every change to the AI configuration. The page calls only the ai.control.*,
+// ai.providers.*, ai.keys.*, ai.models.*, ai.bindings.*, ai.prompts.*, ai.agents.gallery.*,
+// connectors.apps.*, oauthIntegrations.* and ai.audit.* actions, the same
 // ones an administrator's token, exec, MCP and the CLI call; the server checks the administrator on
 // every call.
 const TABS = [
   { id: 'overview', label: 'Overview', Panel: Overview },
   { id: 'providers', label: 'Providers and keys', Panel: Providers },
   { id: 'integration-apps', label: 'Integration apps', Panel: IntegrationApps },
+  { id: 'sign-in-apps', label: 'Apps that sign in to Slatebox', Panel: SignInApps },
   { id: 'models', label: 'Models', Panel: Models },
   { id: 'bindings', label: 'Bindings', Panel: Bindings },
   { id: 'prompts', label: 'Prompts', Panel: Prompts },

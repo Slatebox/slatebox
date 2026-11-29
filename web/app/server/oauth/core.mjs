@@ -13,11 +13,16 @@
 //   first-party  a pre-registered public client (firstParty: the viewer app, viewer.mjs), never
 //              registered over RFC 7591: it may ask for its own scopes only, and its tokens are
 //              bound to its own resource (origin + resourcePath), never /mcp.
+//   integration  a pre-registered confidential client (integrations: Zapier, integrations.mjs),
+//              the same as a first-party client but with a client secret, and a stable refresh
+//              token that slides (rotateRefresh: false): a refresh returns the refresh token it was
+//              sent and a new access token, and two refreshes racing get the same access token.
+//              Off (an unknown client) until an administrator turns it on.
 //
 // Scopes are the personal-token scopes, and actions check them the same way. Only a signed-in
 // account may authorize; a guest (anonymous) account never can.
 /* eslint-disable no-underscore-dangle */
-import { randomBytes } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import { API_TOKEN_SCOPES, hashApiToken } from '../api-token-core.mjs'
 
 export const ACCESS_TOKEN_SECONDS = 60 * 60
@@ -27,6 +32,11 @@ export const REQUEST_SECONDS = 10 * 60
 export const CONNECTED_APP_LIMIT = 25
 export const DEFAULT_SCOPES = ['slates:read', 'slates:write']
 export const REQUEST_ID = /^[0-9a-f]{32}$/
+// Client ids Slatebox keeps for its own pre-registered clients: no registration takes one.
+export const RESERVED_CLIENT_PREFIX = 'slatebox-'
+// A stable-refresh connection (an integration) refreshed again this soon after its access token was
+// made gets that same access token: two refreshes racing both succeed with one token.
+export const REFRESH_RACE_MS = 60 * 1000
 // Requests and codes are removed by a TTL index on purgeAt (a Date) a day after they were made.
 const PURGE_AFTER_MS = 24 * 60 * 60 * 1000
 
@@ -112,15 +122,31 @@ const consentError = (code, message) => Object.assign(new Error(message), { code
 // refreshFamily: one record per rotated refresh token, { _id: its SHA-256, tokenId, clientId,
 // purgeAt }; never the token itself. Presenting any of them again ends the whole connection.
 // firstParty: the pre-registered public clients, [{ clientId, name, redirects, scopes, defaultScopes?, resourcePath }].
-export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, firstParty = [], now = Date.now, randomBytesImpl = randomBytes }) {
+// integrations: the pre-registered confidential clients (integrations.mjs createIntegrationClients):
+// { client(clientId) → { clientId, name, consentName, redirects, scopes, defaultScopes, resourcePath,
+// secretHash, refreshSeconds, rotateRefresh } or null when it is off }.
+export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, firstParty = [], integrations = null, now = Date.now, randomBytesImpl = randomBytes }) {
   const urls = oauthUrls(origin)
   const random = (bytes) => randomBytesImpl(bytes)
   const seconds = () => Math.floor(now() / 1000)
   const own = new Map(firstParty.filter(Boolean).map((client) => [client.clientId, client]))
   const firstPartyOf = (clientId) => (typeof clientId === 'string' && own.has(clientId) ? own.get(clientId) : null)
-  const resourceOf = (clientId) => {
-    const client = firstPartyOf(clientId)
+  const reserved = (clientId) => typeof clientId === 'string' && clientId.startsWith(RESERVED_CLIENT_PREFIX)
+  // An integration that is on, or null (off, or not one).
+  const integrationOf = async (clientId) => (integrations && reserved(clientId) && !firstPartyOf(clientId) ? (await integrations.client(clientId)) || null : null)
+  // Slatebox's own client for an id: a first-party app or an integration that is on.
+  const knownOf = async (clientId) => firstPartyOf(clientId) || integrationOf(clientId)
+  const resourceOf = async (clientId) => {
+    const client = await knownOf(clientId)
     return client ? urls.issuer + client.resourcePath : urls.resource
+  }
+  const refreshSecondsOf = (client) => client?.refreshSeconds || REFRESH_TOKEN_SECONDS
+  // A stable connection's access token, made from its refresh token and the access token's serial:
+  // only whoever holds the refresh token can make it, and two refreshes racing make the same one.
+  const stableAccess = (refreshValue, serial) => {
+    const mac = (label) => createHmac('sha256', `${refreshValue}`).update(`${label}:${serial}`).digest()
+    const prefix = mac('prefix').subarray(0, 4).toString('hex')
+    return { prefix, value: `sbo_${prefix}_${mac('access').toString('base64url')}` }
   }
 
   // ---- clients (RFC 7591) -----------------------------------------------------------------
@@ -139,6 +165,23 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
           token_endpoint_auth_method: 'none',
           scope: first.scopes.join(' '),
         }
+      // A reserved id is Slatebox's own: an integration that is on, or nobody (never a registered client).
+      if (reserved(clientId)) {
+        const integration = await integrationOf(clientId)
+        if (!integration) return undefined
+        return {
+          client_id: integration.clientId,
+          client_name: integration.name,
+          redirect_uris: [...integration.redirects],
+          grant_types: ['authorization_code', 'refresh_token'],
+          response_types: ['code'],
+          token_endpoint_auth_method: 'client_secret_post',
+          // The SDK compares the secret the client sends (hashed by routes.mjs) with this.
+          client_secret: integration.secretHash,
+          client_secret_expires_at: 0,
+          scope: integration.scopes.join(' '),
+        }
+      }
       const doc = await clients.findOneAsync({ _id: clientId })
       if (!doc) return undefined
       const { _id, secretHash, createdAt, ...metadata } = doc
@@ -163,7 +206,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         throw new InvalidClientMetadataError(`scope may name ${API_TOKEN_SCOPES.join(', ')}.`)
       const name = typeof info.client_name === 'string' && info.client_name.trim() ? info.client_name.trim().slice(0, 80) : 'An MCP app'
       const clientId = info.client_id || random(16).toString('hex')
-      if (firstPartyOf(clientId)) throw new InvalidClientMetadataError('That client_id is taken.')
+      if (firstPartyOf(clientId) || reserved(clientId)) throw new InvalidClientMetadataError('That client_id is taken.')
       const doc = {
         _id: clientId,
         client_name: name,
@@ -196,11 +239,11 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     return { prefix, value: `${kind}_${prefix}_${random(32).toString('base64url')}` }
   }
 
-  function issued(doc, access, refresh) {
+  function issued(doc, access, refresh, expiresIn = ACCESS_TOKEN_SECONDS) {
     return {
       access_token: access,
       token_type: 'Bearer',
-      expires_in: ACCESS_TOKEN_SECONDS,
+      expires_in: expiresIn,
       refresh_token: refresh,
       scope: doc.scopes.join(' '),
     }
@@ -218,6 +261,46 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     return rows.filter((row) => row.refreshExpiresAt > now()).length
   }
 
+  // An integration's refresh: the refresh token stays (its expiry slides), the access token is new,
+  // unless one was made within REFRESH_RACE_MS for the same scopes: then that one again, so refreshes
+  // racing with one refresh token all succeed with the same access token, and none ends the connection.
+  async function refreshStable(row, refreshValue, granted, integration) {
+    const { InvalidGrantError } = errors
+    const sameScopes = (a, b) => a.length === b.length && a.every((scope) => b.includes(scope))
+    const answer = (current) => {
+      const access = stableAccess(refreshValue, current.accessSerial ?? 0)
+      if (hashApiToken(access.value) !== current.tokenHash) return null
+      return issued({ scopes: current.scopes }, access.value, refreshValue, Math.max(1, Math.floor((current.expiresAt - now()) / 1000)))
+    }
+    const recent = (current) => current.accessIssuedAt && now() - current.accessIssuedAt < REFRESH_RACE_MS && current.expiresAt > now() && sameScopes(current.scopes, granted)
+    if (recent(row)) {
+      const again = answer(row)
+      if (again) return again
+    }
+    const serial = row.accessSerial ?? 0
+    const access = stableAccess(refreshValue, serial + 1)
+    const updated = await apiTokens.updateAsync(
+      { _id: row._id, refreshHash: row.refreshHash, accessSerial: serial, revokedAt: null },
+      {
+        $set: {
+          prefix: access.prefix,
+          tokenHash: hashApiToken(access.value),
+          accessSerial: serial + 1,
+          accessIssuedAt: now(),
+          scopes: granted,
+          expiresAt: now() + ACCESS_TOKEN_SECONDS * 1000,
+          refreshExpiresAt: now() + refreshSecondsOf(integration) * 1000,
+        },
+      }
+    )
+    if (updated) return issued({ scopes: granted }, access.value, refreshValue)
+    // Another refresh with this token got there first: the access token it made.
+    const current = await apiTokens.findOneAsync({ _id: row._id })
+    const theirs = current && !current.revokedAt && current.refreshHash === row.refreshHash && sameScopes(current.scopes, granted) ? answer(current) : null
+    if (!theirs) throw new InvalidGrantError('The refresh token is not valid.')
+    return theirs
+  }
+
   // ---- the provider the SDK's handlers call -----------------------------------------------
   const provider = {
     get clientsStore() {
@@ -229,8 +312,8 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     async authorize(client, params, res) {
       const { InvalidScopeError, InvalidTargetError } = errors
       const asked = (params.scopes || []).filter(Boolean)
-      const first = firstPartyOf(client.client_id)
-      const resource = resourceOf(client.client_id)
+      const first = await knownOf(client.client_id)
+      const resource = await resourceOf(client.client_id)
       if (first) {
         // A first-party app asks for its own scopes only (none means its default ones, defaultScopes).
         const outside = asked.filter((scope) => !first.scopes.includes(scope))
@@ -281,8 +364,10 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         throw new InvalidGrantError('The authorization code was already used.')
       }
       if (!(await validAccount(row.userId))) throw new InvalidGrantError('The account that authorized this app is not available.')
-      const access = mint('sbo')
+      const integration = await integrationOf(client.client_id)
+      const stable = integration?.rotateRefresh === false
       const refresh = mint('sbr')
+      const access = stable ? stableAccess(refresh.value, 0) : mint('sbo')
       const doc = {
         userId: row.userId,
         kind: 'oauth',
@@ -300,7 +385,8 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         resource: row.resource,
         createdAt: now(),
         expiresAt: now() + ACCESS_TOKEN_SECONDS * 1000,
-        refreshExpiresAt: now() + REFRESH_TOKEN_SECONDS * 1000,
+        refreshExpiresAt: now() + refreshSecondsOf(integration) * 1000,
+        ...(stable && { stableRefresh: true, accessSerial: 0, accessIssuedAt: now() }),
         lastUsedAt: null,
         revokedAt: null,
       }
@@ -333,6 +419,12 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       const grant = row.grantedScopes || row.scopes
       if (asked.some((scope) => !grant.includes(scope))) throw new InvalidScopeError('A refresh may not add scopes the person did not grant.')
       if (!(await validAccount(row.userId))) throw new InvalidGrantError('The account that authorized this app is not available.')
+      if (row.stableRefresh) {
+        const integration = await integrationOf(client.client_id)
+        // The integration was turned off: its connections stop refreshing until it is on again.
+        if (!integration) throw new InvalidGrantError('The refresh token is not valid.')
+        return refreshStable(row, `${refreshToken}`, asked.length ? grant.filter((scope) => asked.includes(scope)) : grant, integration)
+      }
       // Claim this refresh token once: a second claim (two refreshes racing with one token) is
       // reuse. Mongo refuses a second record with the same _id.
       try {
@@ -401,7 +493,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     const back = new URL(request.redirectUri)
     const web = back.protocol === 'https:' || back.protocol === 'http:'
     const redirectHost = (web && back.host) || back.protocol.replace(/:$/, '')
-    const first = firstPartyOf(request.clientId)
+    const first = await knownOf(request.clientId)
     return {
       client: first
         ? { name: first.consentName || first.name, redirectHost, verified: true }

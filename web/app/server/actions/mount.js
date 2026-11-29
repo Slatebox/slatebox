@@ -35,6 +35,7 @@ import { createIdempotencyStore, ensureIdempotencyIndexes } from './idempotency.
 import { createRateLimiter } from './rate-limit.mjs'
 import { principalFromToken } from './principal.mjs'
 import { apiAudiences, viewerClient } from '../oauth/viewer.mjs'
+import { integrationClients } from '../oauth/integrations-meteor'
 import { createRelayLive } from '../common/relay-live.mjs'
 import { mountHttp } from './http.mjs'
 import { mountDdp } from './ddp.mjs'
@@ -268,6 +269,8 @@ deps.library = createAppLibrary(deps)
 deps.personal = createAppPersonal(deps)
 // start.tiles.* (server/start): the start page's tiles, built through the same drafting, library and slate doors.
 deps.startTiles = createAppStartTiles(deps)
+// oauthIntegrations.*: the automation services that sign in to Slatebox (server/oauth/integrations.mjs)
+deps.oauthIntegrations = integrationClients
 // a team's single sign-on (server/sso, actions/team-sso.mjs)
 Object.assign(deps, { teamSso, teamPerson, startSsoTry, ssoSignOutUrl })
 // projects.* (server/projects): drives of slates, their folders and sharing; and where a new slate
@@ -302,9 +305,11 @@ export function mountActions(app) {
   mountHttp(app, gatedRegistry(registry, exec.gate), {
     express,
     // Personal tokens; a move's device sign-in (server/oauth/device.mjs), for the move actions only;
-    // and the viewer app's sign-in (server/oauth/viewer.mjs), for its read actions only.
+    // the viewer app's sign-in (server/oauth/viewer.mjs), for its read actions only; and each
+    // automation service that is on (server/oauth/integrations.mjs: Zapier), for its actions only.
     authenticate: async (req) => {
-      const audiences = apiAudiences({ origin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(), viewer })
+      const integrations = await integrationClients.enabled()
+      const audiences = apiAudiences({ origin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(), viewer, integrations })
       return principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: Object.keys(audiences) }), { audiences })
     },
     forwardedCount,

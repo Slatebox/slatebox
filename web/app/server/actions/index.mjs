@@ -27,6 +27,7 @@ import aiAuditList from './ai-control-audit.mjs'
 import aiControlReset from './ai-control-reset.mjs'
 import aiProviderActions from './ai-providers.mjs'
 import aiKeyActions from './ai-keys.mjs'
+import oauthIntegrationActions from './oauth-integrations.mjs'
 import aiModelActions from './ai-models.mjs'
 import aiBindingActions from './ai-bindings.mjs'
 import aiPromptActions from './ai-prompts.mjs'
@@ -92,6 +93,7 @@ export const actions = [
   aiControlReset,
   ...aiProviderActions,
   ...aiKeyActions,
+  ...oauthIntegrationActions,
   ...aiModelActions,
   ...aiBindingActions,
   ...aiPromptActions,

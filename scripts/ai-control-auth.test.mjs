@@ -43,12 +43,16 @@ const ADMIN_ACTIONS = ['ai.audit.list', 'ai.bindings.list', 'ai.bindings.set', '
   'ai.keys.activate', 'ai.keys.add', 'ai.keys.list', 'ai.keys.remove', 'ai.keys.revoke', 'ai.keys.rotate', 'ai.keys.test',
   'ai.models.discover', 'ai.models.remove', 'ai.models.save', 'ai.models.test',
   'ai.prompts.get', 'ai.prompts.list', 'ai.prompts.publish', 'ai.prompts.render', 'ai.prompts.rollback', 'ai.prompts.saveDraft', 'ai.prompts.test',
-  'ai.providers.add', 'ai.providers.archive', 'ai.providers.save']
+  'ai.providers.add', 'ai.providers.archive', 'ai.providers.save',
+  // Restated (Zapier): the apps that sign in to Slatebox (server/oauth/integrations.mjs) are administered here too.
+  'oauthIntegrations.get', 'oauthIntegrations.set']
 const READS = { 'ai.audit.list': {}, 'ai.control.effective': { surface: 'chat' }, 'ai.control.get': {}, 'ai.control.health': {} }
 const RESET = { target: 'bindings', reason: 'every part back to the default' }
 // inputs for the other actions in the "who may call" test
 const S3_INPUTS = {
   'ai.keys.list': {},
+  'oauthIntegrations.get': {},
+  'oauthIntegrations.set': { integration: 'zapier', rotateSecret: true },
   'ai.keys.add': { provider: 'meta', apiKey: 'sk-test-0000000000000000' },
   'ai.keys.test': { id: 'k1' },
   'ai.keys.activate': { id: 'k1' },
@@ -74,7 +78,7 @@ const S3_INPUTS = {
   'ai.prompts.rollback': { id: 'shape.system', toVersion: 0, reason: 'back' },
 }
 // a person only: a token is refused by the registry before the administrator check
-const PERSON_ONLY = ['ai.control.setGlobal', 'ai.keys.activate', 'ai.keys.add', 'ai.keys.remove', 'ai.keys.revoke', 'ai.keys.rotate', 'ai.models.remove', 'ai.prompts.publish', 'ai.prompts.rollback', 'ai.providers.archive']
+const PERSON_ONLY = ['ai.control.setGlobal', 'ai.keys.activate', 'ai.keys.add', 'ai.keys.remove', 'ai.keys.revoke', 'ai.keys.rotate', 'ai.models.remove', 'ai.prompts.publish', 'ai.prompts.rollback', 'ai.providers.archive', 'oauthIntegrations.get', 'oauthIntegrations.set']
 
 // ---------- in-memory stores ----------
 const get = (doc, path) => path.split('.').reduce((value, key) => (value == null ? undefined : value[key]), doc)

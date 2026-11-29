@@ -122,6 +122,8 @@ export const ACTION_AUDIT = Object.freeze({
   'ai.keys.rotate': { off: AI_CONTROL },
   'ai.keys.revoke': { off: AI_CONTROL },
   'ai.keys.remove': { off: AI_CONTROL },
+  // the automation services that sign in to Slatebox (server/oauth/integrations.mjs)
+  'oauthIntegrations.set': { off: AI_CONTROL },
   'ai.models.save': { off: AI_CONTROL },
   'ai.models.remove': { off: AI_CONTROL },
   'ai.bindings.set': { off: AI_CONTROL },

@@ -19,6 +19,7 @@
 // usable redirect, turns the client off.
 import { allowedRedirect } from './core.mjs'
 import { MOVE_ACTIONS, MOVE_RESOURCE_PATH } from './device.mjs'
+import { integrationAudiences } from './integrations.mjs'
 
 export const VIEWER_CLIENT_ID = 'slatebox-viewer'
 export const VIEWER_NAME = 'Slatebox viewer'
@@ -82,12 +83,13 @@ export function viewerClient(settings = {}) {
 
 /**
  * What /api/v1 takes a connected app's token for (server/actions/mount.js): its resource → the
- * actions it may call. A move's device sign-in (device.mjs), and the viewer app when it is on.
+ * actions it may call. A move's device sign-in (device.mjs), the viewer app when it is on, and each
+ * automation service that is on (integrations: integrations.mjs, Zapier).
  * Pass the keys as authenticateApiRequest's audience and the whole as principalFromToken's audiences.
  */
-export function apiAudiences({ origin, viewer }) {
+export function apiAudiences({ origin, viewer, integrations = [] }) {
   const at = new URL(origin).origin
-  const audiences = { [at + MOVE_RESOURCE_PATH]: MOVE_ACTIONS }
+  const audiences = { [at + MOVE_RESOURCE_PATH]: MOVE_ACTIONS, ...integrationAudiences(at, integrations) }
   if (viewer) audiences[at + viewer.resourcePath] = { actions: viewer.actions, refusal: VIEWER_REFUSAL, firstParty: 'viewer' }
   return audiences
 }
