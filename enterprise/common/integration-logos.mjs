@@ -15,7 +15,7 @@
 export const LOGO_PATH = '/integration-logos/'
 
 // slug → the brand's name (the logo's alt text) and color. tile 'dark': the brand color is too light
-// to read on a white tile (Hugging Face yellow), so its tile is dark in either theme.
+// to read on a white tile (Hugging Face yellow, n8n pink), so its tile is dark in either theme.
 export const LOGOS = Object.freeze({
   huggingface: Object.freeze({ title: 'Hugging Face', hex: 'FFD21E', tile: 'dark' }),
   github: Object.freeze({ title: 'GitHub', hex: '181717' }),
@@ -60,6 +60,7 @@ export const LOGOS = Object.freeze({
   zoom: Object.freeze({ title: 'Zoom', hex: '0B5CFF' }),
   box: Object.freeze({ title: 'Box', hex: '0061D5' }),
   make: Object.freeze({ title: 'Make', hex: '6D00CC' }),
+  n8n: Object.freeze({ title: 'n8n', hex: 'FF91AC', tile: 'dark' }),
   paypal: Object.freeze({ title: 'PayPal', hex: '002991' }),
 })
 
@@ -71,7 +72,7 @@ export const CARD_LOGOS = Object.freeze({
   hubspot: 'hubspot', stripe: 'stripe', posthog: 'posthog', gitlab: 'gitlab', vercel: 'vercel', netlify: 'netlify', supabase: 'supabase',
   neon: 'neon', cloudflare: 'cloudflare', cloudflaredocs: 'cloudflare', datadog: 'datadog', pagerduty: 'pagerduty', postman: 'postman',
   v0: 'v0', lucid: 'lucid', webflow: 'webflow', framer: 'framer', dropbox: 'dropbox', dropboxdash: 'dropbox', wix: 'wix', calendly: 'calendly',
-  todoist: 'todoist', zoom: 'zoom', box: 'box', make: 'make', paypal: 'paypal',
+  todoist: 'todoist', zoom: 'zoom', box: 'box', make: 'make', n8n: 'n8n', paypal: 'paypal',
   // native integrations (not gallery cards)
   google: 'googledrive', googledrive: 'googledrive', 'linear-recipes': 'linear', 'github-app': 'github',
 })

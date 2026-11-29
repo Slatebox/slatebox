@@ -57,4 +57,5 @@ without a license (Microsoft, Adobe, Slack and others), keep Slatebox's neutral 
 | Zoom | `zoom.svg` | #0B5CFF | https://brand.zoom.us/media-library/ | https://brand.zoom.us/usage-legal/ |
 | Box | `box.svg` | #0061D5 | https://www.box.com/en-gb/about-us/press | https://www.box.com/en-gb/about-us/press |
 | Make | `make.svg` | #6D00CC | https://www.make.com/en/press | https://www.make.com/en/press |
+| n8n | `n8n.svg` | #FF91AC | https://guidelines.n8n.design/logo | https://guidelines.n8n.design |
 | PayPal | `paypal.svg` | #002991 | https://www.paypal.com/us | https://newsroom.paypal-corp.com/media-resources |
