@@ -2,9 +2,9 @@
 // per part of Slatebox are data in AI control. Two parts, both before the first AI call
 // (ai-control/index.mjs aiReady):
 //
-// 1. Key import (every boot, idempotent, no marker): each model key still found in the settings
-//    file (or the environment variable a settings entry names, or API_KEY_DEEP_INFRA, or the voice
-//    providers' API_KEY_OPENAI_REALTIME and API_KEY_GEMINI_LIVE) is sealed into
+// 1. Key import (every boot, idempotent, no marker): each model key and service key (Stability,
+//    Deepgram) still found in the settings file (or the environment variable a settings entry
+//    names, or API_KEY_DEEP_INFRA, or the voice providers' API_KEY_OPENAI_REALTIME and API_KEY_GEMINI_LIVE) is sealed into
 //    providerKeys under SLATEBOX_KEY_ENCRYPTION_KEY, as its provider's active key, unless the
 //    backend already holds that key (in any status: a revoked key is never brought back) or holds
 //    another active key for the provider (the backend wins). Each move is logged once with the
@@ -93,6 +93,9 @@ export function settingsKeySources(settings = {}, env = {}) {
     if (text(env[variable])) found.push({ path: `the environment variable ${variable}`, provider: preset, preset, value: text(env[variable]), source: 'env-import' })
   }
   if (text(settings?.stabilityai?.apiKey)) found.push({ path: 'stabilityai.apiKey', provider: 'stability', value: text(settings.stabilityai.apiKey), source: 'settings-import', aux: true })
+  // call transcription's Deepgram key (huddles, and Slatebox Live's listening when nothing else is bound):
+  // a service beside the models, like Stability
+  if (text(settings?.deepgram?.secret)) found.push({ path: 'deepgram.secret', provider: 'deepgram', value: text(settings.deepgram.secret), source: 'settings-import', aux: true })
   if (text(settings?.llama?.apiKey)) skipped.push({ path: 'llama.apiKey', why: 'it is a Llama API key, which Slatebox does not use' })
   return { found, skipped }
 }

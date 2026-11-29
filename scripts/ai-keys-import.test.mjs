@@ -15,6 +15,7 @@ const META = 'sk-test-meta-1111111111111111111111aaaa'
 const OPENAI = 'sk-test-openai-22222222222222222222bbbb'
 const ANTHROPIC = 'sk-ant-test-333333333333333333333cccc'
 const STABILITY = 'sk-test-stab-44444444444444444444dddd'
+const DEEPGRAM = 'dg-test-66666666666666666666ffff'
 const DEEPINFRA = 'test-deepinfra-5555555555555555eeee'
 const LLAMA = 'LLM|test-llama-6666666666666666ffff'
 
@@ -213,4 +214,19 @@ test('a key the database refuses as a duplicate that is not actually stored (an 
   assert.ok(!report.kept.some((k) => k.provider === 'meta'))
   assert.equal((await w.keyStore.keyFor('meta')).apiKey, META, 'served from memory')
   assert.ok(health.some((h) => h.kind === 'keys-import' && h.id === 'meta'))
+})
+
+test('the Deepgram key in deepgram.secret moves into the backend as the Deepgram service key, so Listening to calls finds it under Services', async () => {
+  const settings = { ...prodSettings(), deepgram: { secret: DEEPGRAM } }
+  const { found } = settingsKeySources(settings, ENV)
+  assert.deepEqual(found.filter((f) => f.provider === 'deepgram').map((f) => [f.path, f.source, f.aux]), [['deepgram.secret', 'settings-import', true]])
+  const w = await aiControlWorld({ settings })
+  const { report, lines } = await run(w, settings)
+  assert.ok(report.moved.some((m) => m.provider === 'deepgram'), 'moved')
+  assert.equal((await w.keyStore.activeOf('deepgram')).status, 'active')
+  assert.equal((await w.keyStore.keyFor('deepgram')).apiKey, DEEPGRAM)
+  assert.ok(!lines.join('\n').includes(DEEPGRAM), 'the key is never logged')
+  // the next boot keeps it, and does not add a second
+  const again = await run(w, settings)
+  assert.deepEqual(again.report.kept.filter((k) => k.provider === 'deepgram').length, 1)
 })
