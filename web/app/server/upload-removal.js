@@ -3,7 +3,7 @@
 // (each item is claimed, so two servers never run the same one).
 import { Meteor } from 'meteor/meteor'
 import { Mongo, MongoInternals } from 'meteor/mongo'
-import { Slates } from '../imports/api/common/models'
+import { AgentSuggestions, Slates } from '../imports/api/common/models'
 import { createUploadRemoval, referencedKeys, uploadKeysIn } from './common/upload-removal.mjs'
 import { deleteStoredFile, listUploadsOf, storedFileCdn } from './common/fileStore'
 import { createCdnInvalidator } from './common/cdn-invalidation.mjs'
@@ -41,7 +41,10 @@ async function* everyDocument() {
 }
 
 const queue = {
-  put: (item) => queueRows().replaceOne({ _id: item._id }, { ...item, queuedAt: Date.now() }, { upsert: true }),
+  // A file queued again keeps the later wait ($max); an account is queued as asked.
+  put: ({ _id, dueAt, ...item }) => (item.kind === 'file'
+    ? queueRows().updateOne({ _id }, { $set: { ...item, queuedAt: Date.now() }, $unset: { failure: '' }, $max: { dueAt } }, { upsert: true })
+    : queueRows().replaceOne({ _id }, { ...item, dueAt, queuedAt: Date.now() }, { upsert: true })),
   async claim({ at, limit, leaseMs }) {
     const items = []
     while (items.length < limit) {
@@ -89,20 +92,28 @@ function sweepSoon() {
   return running
 }
 
-/** Files a save or a deleted slate stopped using. Never throws. */
-export function releaseUploads(keys) {
+/** Files a save, a deleted slate or a suggestion stopped using (notBefore: not checked before then). Never throws. */
+export function releaseUploads(keys, options) {
   if (!keys?.length) return Promise.resolve()
-  return uploadRemoval.released(keys).catch((error) => log('could not queue released uploads', { name: error?.name }))
+  return uploadRemoval.released(keys, options).catch((error) => log('could not queue released uploads', { name: error?.name }))
 }
 
 /**
- * The slates matching selector are about to be removed: the files they show are released (removed
+ * The slates matching selector are about to be removed: the files they show, and the photos agents
+ * suggested on them (their suggestions go with them, suggestions-removal.js), are released (removed
  * after the grace period when nothing else shows them). Never throws.
  */
 export async function releaseUploadsOfSlates(selector) {
   try {
     const keys = new Set()
-    for await (const slate of Slates.rawCollection().find(selector)) for (const key of uploadKeysIn(slate)) keys.add(key)
+    const ids = []
+    const add = (value) => uploadKeysIn(value).forEach((key) => keys.add(key))
+    await Slates.rawCollection().find(selector).forEach((slate) => {
+      const { _id: slateId } = slate
+      ids.push(slateId)
+      add(slate)
+    })
+    if (ids.length) await AgentSuggestions.rawCollection().find({ slateId: { $in: ids } }, { projection: { items: 1 } }).forEach((action) => add(action.items))
     await releaseUploads([...keys])
   } catch (error) {
     log('could not read the slates\' uploads', { name: error?.name })

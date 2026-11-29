@@ -13,7 +13,11 @@
 //     deleted: the upload keys the slate used before and no longer uses are queued, and removed after
 //     the grace period (GRACE_MS) only when no stored document still names them. Undo, a duplicated
 //     slate, a copy, a snapshot (kept 3 days), a library item or an open suggestion that still names
-//     the file keeps it.
+//     the file keeps it;
+//   - an agent suggests a photo (server/agents/suggestions.mjs): its file is queued as the suggestion
+//     is made, due a day after the suggestion expires, and again when a person discards it. Kept, it
+//     is a note on the slate, which keeps it; discarded, withdrawn or left to expire, nothing names it
+//     by then and it is removed.
 //
 // A file removed from a bucket behind a CDN is dropped from the CDN too (deps.cdn,
 // cdn-invalidation.mjs), so it stops being served at once rather than when its cached copy expires.
@@ -26,6 +30,8 @@
 
 /** How long a released file waits before it may be removed: past the 3-day snapshot window and any undo. */
 export const GRACE_MS = 7 * 24 * 60 * 60 * 1000
+/** How long after a suggestion expires its photo is checked: the database drops expired suggestions within minutes. */
+export const EXPIRY_SLACK_MS = 24 * 60 * 60 * 1000
 /** How long one server holds a claimed queue item before another may take it. */
 export const LEASE_MS = 15 * 60 * 1000
 /** The first retry after a failure; doubled for each further failure, up to MAX_RETRY_MS. */
@@ -188,6 +194,8 @@ export async function referencedKeys(documents, keys) {
  * @param {object} deps
  * @param deps.queue   { put(item), claim({ at, limit, leaseMs }) -> items, done(item), later(item, { dueAt, attempts, failure }) }
  *                     An item: { _id, kind: 'file' | 'account', key?, userId?, since?, dueAt, attempts }.
+ *                     put of a file already queued keeps the later of the two waits, so a release
+ *                     never brings a check before a suggestion that names the file has expired.
  *                     done and later change the row only while it is still the claimed one (same
  *                     _id and dueAt): a file released again during a run keeps its new wait.
  * @param deps.files   { listUploadsOf(userId, since) -> keys, remove(key) }: the file store.
@@ -198,13 +206,15 @@ export async function referencedKeys(documents, keys) {
  * @param deps.log     (message, details) for what was done and what failed; details never hold a key.
  */
 export function createUploadRemoval({ queue, files, isUsed, cdn = null, now = Date.now, log = () => {}, graceMs = GRACE_MS }) {
-  /** Files a save or a deleted slate stopped using: removed after the grace period if nothing names them then. */
-  async function released(keys) {
+  /**
+   * Files a save, a deleted slate or a suggestion stopped using (or will): removed after the grace
+   * period, and not before notBefore (a suggestion's expiry), if nothing names them then.
+   */
+  async function released(keys, { notBefore = 0 } = {}) {
     const at = now()
-    for (const key of new Set(keys)) {
-      // Released again: the grace period starts again.
-      await queue.put({ _id: `file:${key}`, kind: 'file', key, dueAt: at + graceMs, attempts: 0 })
-    }
+    const dueAt = Math.max(at + graceMs, Number.isFinite(notBefore) ? notBefore : 0)
+    // Released again: the grace period starts again (the queue keeps the later wait).
+    await Promise.all([...new Set(keys)].map((key) => queue.put({ _id: `file:${key}`, kind: 'file', key, dueAt, attempts: 0 })))
   }
 
   /** An account was removed: its uploads are removed on the next run (run it at once with sweep()). */
@@ -304,3 +314,4 @@ export function createUploadRemoval({ queue, files, isUsed, cdn = null, now = Da
 
   return { released, accountRemoved, sweep }
 }
+

@@ -15,11 +15,18 @@
 // settings.public.agents.editDirectly) saves at once; its save is still filed as one action here
 // (items "applied"), so it is one undo in the agent's activity list.
 //
+// A suggested photo's file (slates.addPhoto with a personal token) is queued for removal as the
+// suggestion is made, due a day after it expires, and again when a person discards it
+// (deps.release, upload-removal.mjs): kept, it is a note the slate names and stays; discarded,
+// withdrawn or left to expire, nothing names it by then and it goes. Nothing is removed sooner
+// than the grace period, and never while any document names it.
+//
 // No Meteor here: the store takes a MongoDB driver collection (server/agents/suggestions-meteor.js).
 import { createHash } from 'node:crypto'
 import { CONNECTOR_STYLE_KEYS, NODE_KEYS, readConnector, readNote, readPhoto } from 'slateboxjs/operations'
 import { problem } from '../actions/errors.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
+import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 
 export const SUGGESTION_LIMITS = Object.freeze({
   itemsPerAction: 120,
@@ -286,7 +293,9 @@ export function waitingActions(actions = []) {
  * slate (presence.identify). applyPlan(principal, slate, plan, message, attribution): saves engine
  * operations through the edit path and answers { revision }. findName(userId): a person's first name.
  * presenceOwners(slateId): [{ agentId, ownerId }] of the agents working on the slate now (presence),
- * so an agent that has not suggested anything yet still has a known owner.
+ * so an agent that has not suggested anything yet still has a known owner. release(keys, { notBefore }):
+ * the files the store stops naming, removed once the grace period and notBefore have passed and
+ * nothing names them (upload-removal.mjs released); it never fails a suggestion.
  */
 export function createSuggestionStore({
   collection,
@@ -295,6 +304,7 @@ export function createSuggestionStore({
   applyPlan,
   findName = async () => 'Someone',
   presenceOwners = async () => [],
+  release = async () => {},
   now = () => new Date(),
   newId = () => createHash('sha256').update(String(Math.random()) + String(process.hrtime.bigint())).digest('hex').slice(0, 17),
 }) {
@@ -307,6 +317,19 @@ export function createSuggestionStore({
     return new Date(t)
   }
   const expiry = () => new Date(at().getTime() + SUGGESTION_LIMITS.keepDays * 86400000)
+
+  // The files these items name are queued, due once the action has expired (it names them till
+  // then). A failure is the release's to log: the suggestion, the keep or the discard goes on.
+  async function holdFiles(action, items) {
+    const keys = new Set(items.flatMap((item) => [...uploadKeysIn([item.node, item.changes])]))
+    if (!keys.size) return
+    const expires = new Date(action.expiresAt ?? at()).getTime()
+    try {
+      await release([...keys], { notBefore: (Number.isFinite(expires) ? expires : at().getTime()) + EXPIRY_SLACK_MS })
+    } catch {
+      // never fails the caller
+    }
+  }
 
   const forSlate = (slateId) => collection.find({ slateId }, { sort: { createdAt: 1 } }).toArray()
   const pendingOf = (actions) => actions.flatMap((action) => action.items.filter((item) => item.state === 'pending').map((item) => ({ action, item })))
@@ -356,11 +379,14 @@ export function createSuggestionStore({
     const own = actions.filter((action) => action.agentId === who.agentId)
     const ownAdds = new Map(pendingOf(own).filter(({ item }) => item.kind === 'add').map((entry) => [entry.item.nodeId, entry]))
     const touched = new Map() // action id -> action, the agent's earlier actions this edit changed
+    const replaced = [] // { action, item }: what the agent's changes to its own waiting notes replaced
     const items = []
     for (const item of diffItems(base, after, newId)) {
       const earlier = item.nodeId && ownAdds.get(item.nodeId)
       if (earlier && item.kind === 'update') {
         const node = (after.nodes || []).find((n) => nodeIdOf(n) === item.nodeId)
+        // the picture it replaces is named by nothing once the action goes
+        replaced.push({ action: earlier.action, item: { node: earlier.item.node } })
         earlier.item.node = { options: clone(node.options), relationships: { associations: [] } }
         touched.set(earlier.action._id, earlier.action)
         continue
@@ -379,8 +405,10 @@ export function createSuggestionStore({
       throw problem(413, 'too_many_suggestions', `One edit suggests at most ${SUGGESTION_LIMITS.itemsPerAction} changes. Split it into smaller edits.`)
     if (pendingOf(actions).length + items.length > SUGGESTION_LIMITS.pendingPerSlate)
       throw problem(429, 'suggestions_waiting', 'This slate has too many suggestions waiting. Ask someone on it to keep or discard some first.')
-    for (const action of touched.values())
+    await Promise.all([...touched.values()].map(async (action) => {
       await collection.updateOne({ _id: action._id }, { $set: { items: action.items, updatedAt: at() }, $inc: { rev: 1 } })
+      await holdFiles(action, [...action.items, ...replaced.filter((entry) => entry.action === action).map((entry) => entry.item)])
+    }))
     if (!items.length) return { action: null, items: [], changedEarlier: touched.size > 0 }
     const doc = {
       _id: newId(),
@@ -405,6 +433,7 @@ export function createSuggestionStore({
       expiresAt: expiry(),
     }
     await collection.insertOne(doc)
+    await holdFiles(doc, items)
     return { action: doc, items, changedEarlier: touched.size > 0 }
   }
 
@@ -645,6 +674,8 @@ export function createSuggestionStore({
       done.add(item.id)
       return { ...item, state: 'discarded', decidedAt: at(), decidedBy: by.name }
     }, onSlate)
+    // A discarded photo is named by nothing once its action goes (a Keep that won it keeps it).
+    await Promise.all([...new Set(picked.map((entry) => entry.action))].map((action) => holdFiles(action, action.items.filter((item) => done.has(item.id)))))
     return { discarded: picked.filter(({ item }) => done.has(item.id)).map(({ action, item }) => ({ actionId: action._id, itemId: item.id })) }
   }
 
