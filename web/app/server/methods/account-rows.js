@@ -13,6 +13,7 @@ import {
 } from '../../imports/api/common/models'
 import { JoinedSlates } from './joined-slates'
 import { removePasskeysOf } from '../passkeys/meteor'
+import { removalHooks } from '../removal-hooks.mjs'
 
 export async function removeAccountRows(userId) {
   const owner = { userId }
@@ -26,4 +27,6 @@ export async function removeAccountRows(userId) {
   await ProviderKeys.removeAsync({ ownerType: 'user', ownerId: userId })
   await AIChoices.removeAsync({ _id: 'user:' + userId })
   await removePasskeysOf(userId)
+  // what enterprise code keeps of the account (Slatebox Live's calls), where it runs
+  await removalHooks.accountRemoved(userId)
 }

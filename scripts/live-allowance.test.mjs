@@ -148,7 +148,7 @@ test('a session\'s own limits: sessionMinutes and the idle stop', () => {
 test('config: defaults, out-of-range values are the default, stored overrides win through the same checks', () => {
   assert.deepEqual(liveConfig({}).hold, 'none')
   assert.deepEqual([...LIVE_HOLDS], ['none', 'new-sessions', 'all'])
-  assert.deepEqual([...STORED_KEYS], ['allowances', 'limits', 'dailyBudgetMicros', 'hold', 'retentionDays'])
+  assert.deepEqual([...STORED_KEYS], ['allowances', 'limits', 'dailyBudgetMicros', 'hold', 'retentionDays', 'on', 'zoom'])
   const file = { live: { allowances: { proMinutesPerMonth: 300 }, limits: { sessionMinutes: 120 }, dailyBudgetMicros: 5_000_000, retentionDays: 14 } }
   const merged = liveConfig(file, { allowances: { businessMinutesPerSeatPerMonth: 900 }, limits: { idleMinutes: 5 }, hold: 'new-sessions', retentionDays: 0 })
   assert.equal(merged.allowances.proMinutesPerMonth, 300, 'the file, where nothing is stored')
@@ -170,10 +170,17 @@ test('config: defaults, out-of-range values are the default, stored overrides wi
   assert.equal(wrong.retentionDays, 14)
   assert.equal(wrong.problems.length, 7)
   assert.ok(wrong.problems.every((line) => line.startsWith('stored live:')))
-  // the stored document cannot turn Live or Zoom on or off: those are the deployment's
+  // the stored document cannot turn Live off (enabled is the deployment's; its own switch is on) nor
+  // a Zoom piece on: a stored Zoom flag only turns off what the settings file turned on
   const deploy = liveConfig({}, { enabled: false, zoom: { rtms: true } })
   assert.equal(deploy.enabled, true)
+  assert.equal(deploy.on, true)
   assert.equal(deploy.zoom.rtms, false)
+  const zoomOn = { live: { zoom: { rtms: true, panel: true } } }
+  const offHere = liveConfig(zoomOn, { on: false, zoom: { rtms: false } })
+  assert.equal(offHere.on, false, 'the administrator\'s install switch')
+  assert.deepEqual({ ...offHere.zoom }, { rtms: false, panel: true, import: true })
+  assert.deepEqual({ ...offHere.zoomFile }, { rtms: true, panel: true, import: true })
   // a frozen answer
   assert.throws(() => { 'use strict'; merged.allowances.proMinutesPerMonth = 5 }, TypeError)
 })

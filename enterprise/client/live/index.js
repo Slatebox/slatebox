@@ -2,25 +2,33 @@
 // Not MIT: see enterprise/README.md.
 //
 // The browser half of Slatebox Live (the agent that builds a slate from a call). The MIT app leaves
-// five slots for it; each is filled once its piece is in this build, so a slot with nothing here
+// six slots for it; each is filled once its piece is in this build, so a slot with nothing here
 // renders nothing (no control that does nothing):
 //   canvas.live      Listen to a call, Tell the room and the Listening bar, on a slate
 //   huddle.live      the same from a Slatebox huddle (its own call audio)
-//   team.live        a team's switches: whether the agent may listen, who may start it, retention
+//   team.live        a team's switches: whether the agent may listen, who may start it, retention,
+//                    providers, blocked domains, and the team's recent calls with their transcripts
+//   profile.live     the person's own 'Let the agent listen in my calls' and their recent calls
 //   admin.live       the install's switches and the Cloud-wide daily budget
 //   page.zoomPanel   the side panel inside a Zoom meeting (/zoom/panel)
 // context: { edition, via, features, agentInvite } (enterprise/client/index.jsx).
 
 import ListenButton from './ListenButton'
 import HuddleListen from './HuddleListen'
+import LiveTeamSettings from './LiveTeamSettings'
+import LiveProfile from './LiveProfile'
+import LiveAdmin from './LiveAdmin'
 import { setLiveContext } from './live-context.js'
 
-export const LIVE_SLOTS = Object.freeze(['canvas.live', 'huddle.live', 'team.live', 'admin.live', 'page.zoomPanel'])
+export const LIVE_SLOTS = Object.freeze(['canvas.live', 'huddle.live', 'team.live', 'profile.live', 'admin.live', 'page.zoomPanel'])
 
 // slot → component, as each piece lands (Live's later packages add their line here)
 export const LIVE_COMPONENTS = Object.freeze({
   'canvas.live': ListenButton,
   'huddle.live': HuddleListen,
+  'team.live': LiveTeamSettings,
+  'profile.live': LiveProfile,
+  'admin.live': LiveAdmin,
 })
 
 /** Fills each of Live's slots that has its piece in this build. → { filled: [slot] } */

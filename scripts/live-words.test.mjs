@@ -34,7 +34,7 @@ function strings(value, seen = new Set()) {
 
 const all = () => [
   ...strings(words.LIVE_WORDS), ...strings(words.UI_WORDS), ...strings(words.NOTICE_PAGE_WORDS), ...strings(words.CLOSING_WORDS),
-  ...strings(words.NOTICE_WORDS), ...strings(words.UPDATE_WORDS), ...strings(words.STEER_WORDS), ...strings(words.OPTOUT_WORDS),
+  ...strings(words.NOTICE_WORDS), ...strings(words.UPDATE_WORDS), ...strings(words.STEER_WORDS), ...strings(words.OPTOUT_WORDS), ...strings(words.SETTINGS_WORDS),
   words.roomNotice({ starter: 'Priya', noticeLink: 'https://x.test/live/notice', slateLink: 'https://x.test/canvas/a', optOutLink: 'https://x.test/live/optout/abcdefghjk' }),
   ...words.MESSAGE_CODES.flatMap((code) => [words.liveMessage(code, { cloud: true }), words.liveMessage(code, { cloud: false })]),
   ...['ended', 'budget', 'plan', 'blocked', 'idle'].flatMap((reason) => [words.closingMessage(reason, { cloud: true }), words.closingMessage(reason, { cloud: false })]),
@@ -42,7 +42,7 @@ const all = () => [
 
 test('every exported set of words is checked (a new export joins this test)', () => {
   const sets = Object.entries(words).filter(([, v]) => v && typeof v === 'object' && !Array.isArray(v)).map(([k]) => k).sort()
-  assert.deepEqual(sets, ['CLOSING_WORDS', 'LIVE_WORDS', 'NOTICE_PAGE_WORDS', 'NOTICE_WORDS', 'OPTOUT_WORDS', 'STEER_WORDS', 'UI_WORDS', 'UPDATE_WORDS'])
+  assert.deepEqual(sets, ['CLOSING_WORDS', 'LIVE_WORDS', 'NOTICE_PAGE_WORDS', 'NOTICE_WORDS', 'OPTOUT_WORDS', 'SETTINGS_WORDS', 'STEER_WORDS', 'UI_WORDS', 'UPDATE_WORDS'])
   assert.ok(all().length > 150)
 })
 
@@ -57,9 +57,9 @@ test('US spelling, "agent" not "AI", and no all-caps placeholder tokens', () => 
   }
 })
 
-test('the browser\'s words and the notice page never name a plan or a price (both editions show them)', () => {
+test('the browser\'s words, the settings pages\' and the notice page never name a plan or a price (both editions show them)', () => {
   const none = (text, why) => { assert.doesNotMatch(text, PRICE, why); assert.doesNotMatch(text, PLAN, why) }
-  for (const text of [...strings(words.UI_WORDS), ...strings(words.NOTICE_PAGE_WORDS)]) none(text, text)
+  for (const text of [...strings(words.UI_WORDS), ...strings(words.NOTICE_PAGE_WORDS), ...strings(words.SETTINGS_WORDS)]) none(text, text)
   for (const text of strings(words.LIVE_WORDS.selfHost)) none(text, text)
   for (const code of words.MESSAGE_CODES) none(words.liveMessage(code, { cloud: false }) || '', code)
 })

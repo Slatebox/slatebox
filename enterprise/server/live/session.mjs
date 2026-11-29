@@ -36,7 +36,9 @@
 //
 // What is kept (record: liveSessions): who, which slate and team, where the audio came from, the
 // provider and model, when, why it ended, minutes, cost and how many updates. Never audio, never a
-// transcript, never a caption or an instruction.
+// caption or an instruction. The transcript (transcripts.mjs) is written apart, line by final line,
+// only where the call's retention is above 0 (prepared.retentionDays) and never for a speaker who
+// opted out; a call kept with none has its ledger forgotten as it ends (forget).
 //
 // Pure apart from the injected sockets, stores and timers, so the integration test runs it against
 // a fake provider.
@@ -90,6 +92,9 @@ const NO_PIPELINE = Object.freeze({
  *   record?               { start(doc), tick(id, run, set, inc), end(id, run, set, inc) } (liveSessions)
  *   audit?                { sessionStarted(entry), sessionEnded(entry), optOut(entry) } (audit.mjs liveAudit)
  *   roster?               store.mjs createRoster (the opt-out page); newPublicId?() its page id
+ *   transcriptFor?({ sessionId, slateId, orgId, retentionDays, runId, isOut }) → transcripts.mjs
+ *                         createTranscriptWriter's writer, or null (retention 0)
+ *   forget?(sessionId)    a call kept with no transcript ended: its ledger goes (retention.mjs forgetCall)
  *   config()              liveConfig as it stands now; cloud
  *   timing, now, setTimer, clearTimer, setTick, clearTick, newId, log
  * }
@@ -100,6 +105,7 @@ export function createCallSession(deps) {
   const {
     client = null, redeem, prepare, meterFor, openStream, mintReconnect, admit = async () => ({ ok: true }),
     allowed = async () => null, record = null, audit = null, pipelineFor = null, handOff = null, config, roster = null,
+    transcriptFor = null, forget = null,
     cloud = false, now = Date.now, newId, log = console,
   } = deps
   const newPublicId = deps.newPublicId || (() => publicSessionId(globalThis.crypto.getRandomValues(new Uint8Array(10))))
@@ -142,6 +148,7 @@ export function createCallSession(deps) {
   const optedOut = createOptOuts()
   let rosterId = null
   let rosterTimer = null
+  let transcript = null
   const timers = new Set()
   let doneResolve
   const done = new Promise((resolve) => { doneResolve = resolve })
@@ -277,6 +284,8 @@ export function createCallSession(deps) {
       status()
     }
     if (seg.final) heardSegments += 1
+    // the transcript (retention above 0 only): the final line, never an opted-out speaker's
+    if (seg.final && transcript) transcript.add(seg).catch((error) => log.warn?.(`[live] ${id}: a transcript line was not kept: ${error?.message}`))
     if (captions) toClient('caption', { speaker: label, text: seg.text.slice(0, LIMITS.caption), final: seg.final })
     quietly(() => sink.segment(seg))
   }
@@ -418,6 +427,15 @@ export function createCallSession(deps) {
       elapsedMs: Math.round(carried),
     })
     status()
+    try {
+      transcript = transcriptFor ? transcriptFor({
+        sessionId: id, slateId: binding.slateId, orgId: prepared.orgId ?? null, retentionDays: Number.isInteger(prepared.retentionDays) ? prepared.retentionDays : 0,
+        runId: run, isOut: (label, t0) => optedOut.drops(label, t0),
+      }) : null
+    } catch (error) {
+      log.warn?.(`[live] ${id}: no transcript: ${error?.message}`)
+      transcript = null
+    }
     if (rosterId) rosterTimer = setTick(() => { readRoster().catch((error) => log.warn?.(`[live] ${id}: the opt-out page could not be read: ${error?.message}`)) }, timing.rosterMs)
     record?.start({
       _id: id, run, userId: binding.userId, slateId: binding.slateId, shareId: prepared.slate?.shareId ?? null, orgId: prepared.orgId ?? null,
@@ -530,6 +548,8 @@ export function createCallSession(deps) {
     if (!optedOut.add(label, from)) return
     if (!speakers.has(label) && speakers.size < LIMITS.speakers) speakers.set(label, true)
     await quietly(() => sink.optout(label, from))
+    // a line of theirs written in the moment before the opt-out reached here goes too
+    if (transcript) await Promise.resolve(transcript.dropFrom(label, from)).catch(() => {})
     if (rosterId && via !== 'page') {
       await Promise.resolve(roster.speakers(rosterId, [label])).catch(() => {})
       await Promise.resolve(roster.optOut(rosterId, label)).catch(() => {})
@@ -619,6 +639,8 @@ export function createCallSession(deps) {
       draining = false
       if (meter) await meter.end({ heard: wasLive }).catch(() => ({ ok: false }))
       if (prepared) await quietly(() => sink.end({ reason }))
+      // kept with no transcript: nothing of what was said outlives the call (a call that moves keeps it for the next server)
+      if (prepared && reason !== 'moving' && !(prepared.retentionDays > 0) && forget) await quietly(() => forget(id))
       if (!wasLive) return
       const ran = elapsed()
       if (record && meter) {
@@ -629,7 +651,7 @@ export function createCallSession(deps) {
       if (reason !== 'moving') {
         await Promise.resolve(audit?.sessionEnded?.({
           slate: { _id: prepared.slate?.shareId ?? binding.slateId, name: prepared.slate?.name }, orgId: prepared.orgId ?? null, source,
-          minutes: Math.ceil(ran / MIN), windows: sink.windows?.() ?? 0, actor: { kind: 'person', userId: binding.userId },
+          provider: prepared.provider ?? null, minutes: Math.ceil(ran / MIN), windows: sink.windows?.() ?? 0, actor: { kind: 'person', userId: binding.userId },
         })).catch(() => {})
       }
     })()

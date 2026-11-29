@@ -36,10 +36,18 @@
 //   roster   LiveRoster   the opt-out page's (optout.mjs): its short random id, the session, the
 //                        speaker labels heard and who opted out. Labels only, never anything said
 //                        or the slate; gone 10 minutes after the session ends (and 12 hours at most).
+//   transcripts LiveTranscripts  a call's final lines, only where its retention is above 0, never an
+//                        opted-out speaker's (transcripts.mjs); a TTL index deletes each at its expiresAt
+// The ledger, the notes, the receipts and the transcripts of a call also go once its team's
+// retention has passed (retention.mjs sweep: the session row is marked sweptAt), and with the
+// slate or the account (retention.mjs slatesRemoved, accountRemoved).
 // The administrator's overrides live in SystemSettings under _id 'live' (config.mjs STORED_KEYS).
+
+import { ensureTranscriptIndexes } from './transcripts.mjs'
 
 export const LIVE_COLLECTIONS = Object.freeze({
   usage: 'liveUsage', tickets: 'liveTickets', sessions: 'liveSessions', ledger: 'liveLedger', notes: 'liveNotes', receipts: 'liveReceipts', roster: 'liveRoster',
+  transcripts: 'liveTranscripts',
 })
 export const LIVE_SETTINGS_ID = 'live'
 export const USAGE_KEEP_DAYS = 400
@@ -92,7 +100,7 @@ export function createTicketStore(collection) {
 export const SESSION_FIELDS = Object.freeze([
   '_id', 'run', 'userId', 'slateId', 'shareId', 'orgId', 'source', 'plan', 'provider', 'model', 'state', 'reason',
   'startedAt', 'endedAt', 'lastTickAt', 'minutes', 'costMicros', 'windows', 'moves', 'expiresAt',
-  'windowSeq', 'lastRevision', 'agents', 'latency', 'toldAt', 'paused',
+  'windowSeq', 'lastRevision', 'agents', 'latency', 'toldAt', 'paused', 'sweptAt',
 ])
 export const AGENT_STATES = Object.freeze(['live', 'paused', 'resumable'])
 export const LATENCY_KEEP = 200
@@ -338,7 +346,10 @@ export function createLiveStore(collection, { now = Date.now } = {}) {
   const notes = collection(LIVE_COLLECTIONS.notes)
   const receipts = collection(LIVE_COLLECTIONS.receipts)
   const rosterRows = collection(LIVE_COLLECTIONS.roster)
+  const transcripts = collection(LIVE_COLLECTIONS.transcripts)
   return {
+    transcripts,
+    rosterRows,
     usage,
     tickets,
     sessions,
@@ -363,6 +374,11 @@ export function createLiveStore(collection, { now = Date.now } = {}) {
       await notes.createIndex({ slateId: 1, kind: 1, key: 1 })
       await rosterRows.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
       await rosterRows.createIndex({ sessionId: 1 })
+      await ensureTranscriptIndexes(transcripts)
+      await sessions.createIndex({ orgId: 1, startedAt: -1 })
+      await sessions.createIndex({ sweptAt: 1, state: 1 })
+      await ledger.createIndex({ sessionId: 1 })
+      await notes.createIndex({ slateId: 1 })
     },
   }
 }

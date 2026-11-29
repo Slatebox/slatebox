@@ -22,9 +22,11 @@ export const READY_ON_OPEN = true
 export const KEEPALIVE_MS = 5000
 const AUTH = Object.freeze({ style: 'header', name: 'Authorization', prefix: 'Token ' })
 
+// mip_opt_out: Deepgram's documented opt-out of its Model Improvement Program, so no call it hears
+// is kept to train its models (Slatebox never uses a call to train models)
 const OPTIONS = Object.freeze({
   encoding: 'linear16', sample_rate: String(IN_RATE), channels: '1', diarize: 'true', punctuate: 'true', smart_format: 'true',
-  interim_results: 'true', endpointing: '1500',
+  interim_results: 'true', endpointing: '1500', mip_opt_out: 'true',
 })
 
 /** Where to connect: { url, headers }. baseUrl: wss://…/v1/listen. The model is the binding's. */

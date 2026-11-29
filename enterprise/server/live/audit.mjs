@@ -18,9 +18,9 @@ export const liveEntries = Object.freeze({
     action: 'live.session.started', target: slateTarget(slate), slateId: slateTarget(slate).id, orgId,
     details: { source: sourceOf(source), ...(provider && { provider: String(provider) }) },
   }),
-  sessionEnded: ({ slate, orgId = null, source, minutes, windows }) => ({
+  sessionEnded: ({ slate, orgId = null, source, provider = null, minutes, windows }) => ({
     action: 'live.session.ended', target: slateTarget(slate), slateId: slateTarget(slate).id, orgId,
-    details: { source: sourceOf(source), minutes: whole(minutes), windows: whole(windows) },
+    details: { source: sourceOf(source), ...(provider && { provider: String(provider) }), minutes: whole(minutes), windows: whole(windows) },
   }),
   settingsChanged: ({ orgId = null, retentionDays = null }) => ({
     action: 'live.settings.changed', target: { type: 'team', id: String(orgId ?? 'server') }, orgId,

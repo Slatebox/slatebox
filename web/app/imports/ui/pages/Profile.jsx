@@ -505,6 +505,8 @@ export default function Profile() {
             <AISettings />
             {/* Pause all my recipes (enterprise code, where recipes are on; nothing elsewhere). */}
             <EnterpriseSlot name="profile.recipes" />
+            {/* Let the agent listen in my calls (enterprise code, Slatebox Live; nothing elsewhere). */}
+            <EnterpriseSlot name="profile.live" />
           </TabPanel>
           {metered && (
             <TabPanel value={tabValue} index="credits">

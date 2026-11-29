@@ -15,14 +15,22 @@
 // The pipeline saves through the app's own registry as the session's live principal (slates.mjs),
 // and folds with Slatebox's own call.build binding on the meter's plan route (planPaid: never a
 // person's own key or Pro credits); on Cloud a fold's cost adds to the day's Live budget too.
+// Privacy (team-settings.mjs, transcripts.mjs, retention.mjs, admin.mjs): the person's, the team's
+// and the administrator's switches checked at every way in; a transcript only where the call's
+// retention is above 0; a sweep every few hours that deletes a call's records once its team's
+// retention passed; and the app's removal hooks (/server/removal-hooks.mjs) for deleted slates and
+// accounts.
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import WebSocket from 'ws'
-import { Organizations, Slates, SystemSettings } from '/imports/api/common/models'
+import { MeterTotals, Organizations, Slates, SystemSettings } from '/imports/api/common/models'
 import { businessActive } from '/imports/api/business/membership.mjs'
 import { MEMBER_FIELDS, billableMembers } from '/server/business-billing.mjs'
-import { aiControl } from '/server/ai-control/index.mjs'
+import { aiControl, isAIControlAdmin } from '/server/ai-control/index.mjs'
+import { LISTEN_PROTOCOLS } from '/server/ai-control/providers.mjs'
+import { addRemovalHooks } from '/server/removal-hooks.mjs'
+import { dayKey } from '/server/metering/policy.mjs'
 import { resolveModel } from '/server/ai-control/resolve.mjs'
 import { tokenLike } from '/server/actions/principal.mjs'
 import { aiSettings } from '/server/methods/ai/ai-settings'
@@ -46,7 +54,7 @@ import { spendBudget } from './allowance.mjs'
 import { liveConfig } from '../../live/config.mjs'
 import { LIVE_COLLECTIONS, LIVE_SETTINGS_ID, createLiveStore } from './store.mjs'
 import { createLiveStatus } from './status.mjs'
-import { createLiveOpen, LISTEN_FEATURE } from './open.mjs'
+import { createLiveOpen, LISTEN_FEATURE, nameOf } from './open.mjs'
 import { createListenTickets } from './tickets.mjs'
 import { createListenMeter } from './listen-meter.mjs'
 import { openStream } from './stt/index.mjs'
@@ -57,12 +65,31 @@ import CONSTANTS from '/imports/api/common/constants'
 import { proOnSale } from '/server/pro-billing.mjs'
 import { mayManageBusiness } from '/server/business-billing.mjs'
 import { LISTENING_COLLECTION, listeningRow } from '../../live/listening.mjs'
+import { createLivePersonSwitch, createLiveSwitches, createLiveTeamSettings, retentionOf } from './team-settings.mjs'
+import { createTranscriptService, createTranscriptWriter } from './transcripts.mjs'
+import { SWEEP_EVERY_MS, accountRemoved, forgetCall, slatesRemoved, sweepRetention } from './retention.mjs'
+import { createLiveAdmin } from './admin.mjs'
+import { budgetState } from './allowance.mjs'
 
 const collections = Object.fromEntries(Object.values(LIVE_COLLECTIONS).map((name) => [name, new Mongo.Collection(name)]))
 export const liveStore = createLiveStore((name) => collections[name].rawCollection())
 
 const REFRESH_MS = 60_000
-const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, isOrgOwner: 1, pro: 1, profile: 1 }
+const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, isOrgOwner: 1, pro: 1, profile: 1, liveListenOff: 1 }
+const DAY_MS = 86400_000
+
+// A team's owner, or a member holding the team's admin claim.
+async function isTeamAdmin(userId, orgId) {
+  const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1, isOrgOwner: 1 } })
+  if (!user || !orgId || user.orgId !== orgId) return false
+  return user.isOrgOwner === true || Boolean(await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]).catch(() => false))
+}
+const teamOf = async (orgId) => (orgId ? (await Organizations.findOneAsync({ _id: orgId }, { fields: { live: 1 } }))?.live ?? null : null)
+const firstNameOfUser = (user) => {
+  const p = user?.profile || {}
+  const name = (typeof p.firstName === 'string' && p.firstName.trim()) || (typeof p.name === 'string' && p.name.trim().split(/\s+/)[0]) || ''
+  return name.slice(0, 40) || null
+}
 
 // The registry the agent saves through: the app's own, with the starter's session rights on each
 // slate (as recipes/meteor.js), so the agent can do no more on a slate than they could.
@@ -131,7 +158,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
   async function person(userId) {
     const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: PERSON_FIELDS })
     if (!user) return { user: null }
-    const org = user.orgId ? await Organizations.findOneAsync({ _id: user.orgId }, { fields: { _id: 1, business: 1 } }) : null
+    const org = user.orgId ? await Organizations.findOneAsync({ _id: user.orgId }, { fields: { _id: 1, business: 1, live: 1 } }) : null
     // the seats a team pays for: Stripe's quantity when bought in the app, else its joined members
     let members = 1
     if (org && businessActive(org) && !Number.isInteger(org.business?.members)) {
@@ -139,7 +166,10 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     }
     return { user, org, members }
   }
+  const teamSwitches = createLiveSwitches({ teamOf, isTeamAdmin, config: () => current })
   const status = createLiveStatus({
+    switches: teamSwitches.switches,
+    findSlate: (query) => findSlate(query),
     config: () => current,
     cloud,
     settings,
@@ -175,6 +205,9 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     signedIn,
     tickets,
     openSessions: (userId) => liveStore.sessionRecord.openSessions(userId),
+    switches: teamSwitches.switches,
+    providerAllowed: teamSwitches.providerAllowed,
+    retentionFor: teamSwitches.retentionFor,
   })
   const audit = api ? liveAudit(api) : null
   const pipeline = createLivePipeline({
@@ -201,11 +234,103 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     record: liveStore.sessionRecord,
     audit,
     roster: liveStore.roster,
+    transcriptFor: (args) => createTranscriptWriter({ collection: liveStore.transcripts, ...args }),
+    forget: (sessionId) => forgetCall(liveStore, sessionId),
     config: () => current,
     cloud,
     newId: () => Random.id(),
     log,
   }
+
+  // ---------- privacy, switches and the administrator's page ----------
+  const listenLabel = () => {
+    const resolved = resolveModel(aiControl.snapshot(), { surface: 'call.listen' })
+    const ready = Boolean(resolved.enabled && resolved.route && !resolved.route.error)
+    return { ready, label: ready ? (resolved.route.providerLabel || resolved.route.provider || null) : null, protocol: ready ? (resolved.route.protocol || null) : null }
+  }
+  const team = createLiveTeamSettings({
+    orgs: {
+      get: (orgId) => Organizations.findOneAsync({ _id: orgId }, { fields: { _id: 1, live: 1 } }),
+      setLive: (orgId, live, byUserId) => Organizations.updateAsync({ _id: orgId }, { $set: { live: { ...live, changedBy: byUserId, changedAt: new Date() } } }),
+    },
+    person,
+    isTeamAdmin,
+    members: async (orgId) => (await Meteor.users.rawCollection().find({ orgId, isAnonymous: { $ne: true } }, { projection: { _id: 1, profile: 1, emails: 1 }, limit: 500 }).toArray())
+      .map((u) => ({ userId: u._id, name: nameOf(u) || u.emails?.[0]?.address || 'A member' })),
+    // Slatebox Cloud offers the service it uses now; a self-hosted server any its administrator may bind
+    offered: async () => {
+      if (!cloud) return [...LISTEN_PROTOCOLS]
+      const { protocol } = listenLabel()
+      return protocol && LISTEN_PROTOCOLS.includes(protocol) ? [protocol] : [...LISTEN_PROTOCOLS]
+    },
+    config: () => current,
+  })
+  const me = createLivePersonSwitch({
+    person,
+    setOff: (userId, off) => Meteor.users.updateAsync({ _id: userId }, off ? { $set: { liveListenOff: true } } : { $unset: { liveListenOff: 1 } }),
+  })
+  const slateOf = async (slateId) => {
+    const slate = await Slates.findOneAsync({ _id: slateId }, { fields: { shareId: 1, 'options.name': 1 } })
+    return slate ? { shareId: slate.shareId ?? null, name: slate.options?.name || null } : null
+  }
+  const transcripts = createTranscriptService({
+    transcripts: liveStore.transcripts,
+    sessions: liveStore.sessions,
+    person,
+    isTeamAdmin,
+    slateOf,
+    nameOf: async (userId) => firstNameOfUser((await person(userId).catch(() => null))?.user),
+    audit: (entry) => (api ? api.audit(entry) : undefined),
+  })
+  const settingsDoc = SystemSettings.rawCollection()
+  const admin = createLiveAdmin({
+    settings,
+    cloud,
+    stored: {
+      get: () => settingsDoc.findOne({ _id: LIVE_SETTINGS_ID }),
+      set: (doc, byUserId) => settingsDoc.replaceOne({ _id: LIVE_SETTINGS_ID }, { ...doc, _id: LIVE_SETTINGS_ID, updatedBy: byUserId, updatedAt: new Date() }, { upsert: true }),
+    },
+    refresh,
+    isServerAdmin: (userId) => isAIControlAdmin(userId),
+    listen: async () => listenLabel(),
+    async today(at) {
+      const start = new Date(Math.floor(at / DAY_MS) * DAY_MS)
+      const rows = await liveStore.sessions.find({ startedAt: { $gte: start } }, { projection: { minutes: 1 }, limit: 20_000 }).toArray()
+      const out = { minutes: rows.reduce((sum, row) => sum + (Number(row.minutes) || 0), 0), sessions: rows.length }
+      if (cloud) {
+        out.spentMicros = (await budgetState(liveStore.usageIo, { config: current, now: at })).spentMicros
+        out.planMicros = (await MeterTotals.rawCollection().findOne({ _id: `global:${dayKey(at)}` }, { projection: { planMicros: 1 } }))?.planMicros || 0
+      }
+      return out
+    },
+  })
+
+  // the sweep: each call's records once its teams' retention, as it is now, has passed
+  async function sweep() {
+    const teams = new Map()
+    const live = async (orgId) => {
+      if (!orgId) return null
+      if (!teams.has(orgId)) teams.set(orgId, await teamOf(orgId))
+      return teams.get(orgId)
+    }
+    const starters = new Map()
+    const out = await sweepRetention({
+      store: liveStore,
+      async retentionOf(row) {
+        if (!starters.has(row.userId)) starters.set(row.userId, (await Meteor.users.findOneAsync({ _id: row.userId }, { fields: { orgId: 1 } }))?.orgId ?? null)
+        const orgIds = [...new Set([row.orgId, starters.get(row.userId)].filter(Boolean))]
+        return retentionOf(await Promise.all(orgIds.map(async (id) => (await live(id)) ?? {})), current)
+      },
+    })
+    if (out.swept) log.info?.(`[live] retention: swept ${out.swept} call(s)`)
+    return out
+  }
+  Meteor.setTimeout(() => sweep().catch((error) => log.warn?.('[live] the retention sweep failed', error?.message)), 60_000)
+  Meteor.setInterval(() => sweep().catch((error) => log.warn?.('[live] the retention sweep failed', error?.message)), SWEEP_EVERY_MS)
+  addRemovalHooks({
+    slatesRemoved: (ids) => slatesRemoved(liveStore, ids),
+    accountRemoved: (userId) => accountRemoved(liveStore, userId),
+  })
   // The Listening badge for everyone with the slate open: its open sessions, as listening.mjs shapes
   // them (no transcript, no provider, no cost: started, paused, where from, the starter's first name).
   publishListening({ person, sessions: collections[LIVE_COLLECTIONS.sessions] })
@@ -239,7 +364,14 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
         return pipeline.instruct({ sessionId, userId: principal.userId, text: input.text })
       },
       optOut: createLiveOptOut({ sessions: liveStore.sessionRecord, roster: liveStore.roster }),
+      me,
+      team,
+      admin,
+      transcripts,
     },
+    sweep,
+    // the switches the Zoom paths check too (a meeting's hosts and participants' emails)
+    switches: teamSwitches,
     pipeline,
     sessionDeps,
     openElsewhere: (userId, { except = [] } = {}) => liveStore.sessionRecord.openSessions(userId, { except }),

@@ -5,6 +5,8 @@
 // shape with every default filled in and every number held to a sane range, so a typo never turns a
 // limit off. No secrets live here: providers and keys are AI control's (Listening to calls).
 //   enabled            false turns Live off on this server (nothing is registered)
+//   on                 the administrator's install switch (Admin › Listening to calls): false refuses
+//                      every new session and closes running ones within a minute; Live stays registered
 //   zoom.rtms          Zoom's live meeting audio (off until Zoom turns RTMS on for the Slatebox app)
 //   zoom.panel         the in-meeting side panel (off until Zoom approves the app's Meetings surface)
 //   zoom.import        a past meeting's transcript into a slate (the Zoom scopes held today)
@@ -19,14 +21,17 @@
 //                      (8) and maxSeconds (15) a window lasts, and pauseMs (1500), the pause that
 //                      closes one once minSeconds have passed
 // An administrator's stored overrides (SystemSettings 'live', written from Admin) win over the
-// settings file for allowances, limits, dailyBudgetMicros, hold and retentionDays, through the same
-// checks; enabled and zoom stay the deployment's. Every allowance and budget number Live uses is
+// settings file for on, allowances, limits, dailyBudgetMicros, hold and retentionDays, through the
+// same checks; enabled stays the deployment's. A stored zoom flag can only turn a Zoom piece off:
+// a piece is on where the settings file turns it on (once Zoom turned it on for the Slatebox app)
+// and the administrator has not turned it off, so no stored value shows a Zoom control early. Every allowance and budget number Live uses is
 // read from here: 0 turns that allowance off (the plan gets no listening minutes; a daily budget of 0
 // lets no new session start on Cloud).
 // Pure.
 
 export const LIVE_DEFAULTS = Object.freeze({
   enabled: true,
+  on: true,
   zoom: Object.freeze({ rtms: false, panel: false, import: true }),
   limits: Object.freeze({ sessionMinutes: 180, idleMinutes: 10, perPod: 20, perPerson: 1 }),
   allowances: Object.freeze({ proMinutesPerMonth: 600, businessMinutesPerSeatPerMonth: 1200, afterCallWeight: 0.25 }),
@@ -93,18 +98,21 @@ function windowOf(raw, problems) {
 }
 
 // what an administrator may store over the settings file (Admin › Listening to calls)
-export const STORED_KEYS = Object.freeze(['allowances', 'limits', 'dailyBudgetMicros', 'hold', 'retentionDays'])
+export const STORED_KEYS = Object.freeze(['allowances', 'limits', 'dailyBudgetMicros', 'hold', 'retentionDays', 'on', 'zoom'])
+export const ZOOM_FLAGS = Object.freeze(['rtms', 'panel', 'import'])
 
 /**
  * settings: Meteor.settings; stored: the administrator's overrides (SystemSettings 'live', or null).
- * → { enabled, zoom, limits, allowances, dailyBudgetMicros, hold, retentionDays, window,
- * problems: [sentence] } (problems: what was not taken, said once at start)
+ * → { enabled, on, zoom, zoomFile, limits, allowances, dailyBudgetMicros, hold, retentionDays, window,
+ * problems: [sentence] } (problems: what was not taken, said once at start; zoomFile: the settings
+ * file's Zoom flags, which the administrator's can only turn off)
  */
 export function liveConfig(settings = {}, stored = null) {
   const raw = isObject(settings?.live) ? settings.live : {}
   const over = isObject(stored) ? stored : {}
   const problems = []
   const zoomIn = isObject(raw.zoom) ? raw.zoom : {}
+  const zoomOver = isObject(over.zoom) ? over.zoom : {}
   const d = LIVE_DEFAULTS
   // the file's value through its checks, then the stored one through the same checks over it
   const layered = (group, name, fallback) => {
@@ -121,13 +129,18 @@ export function liveConfig(settings = {}, stored = null) {
     problems.push(...storedProblems.map((line) => line.replace('settings live:', 'stored live:')))
     return out
   }
+  const zoomFile = Object.freeze(Object.fromEntries(ZOOM_FLAGS.map((name) => [name, flag(zoomIn[name], `zoom.${name}`, d.zoom[name], problems)])))
+  const zoom = Object.freeze(Object.fromEntries(ZOOM_FLAGS.map((name) => {
+    const storedProblems = []
+    const stored = flag(zoomOver[name], `zoom.${name}`, true, storedProblems)
+    problems.push(...storedProblems.map((line) => line.replace('settings live:', 'stored live:')))
+    return [name, zoomFile[name] && stored]
+  })))
   const out = {
     enabled: flag(raw.enabled, 'enabled', d.enabled, problems),
-    zoom: Object.freeze({
-      rtms: flag(zoomIn.rtms, 'zoom.rtms', d.zoom.rtms, problems),
-      panel: flag(zoomIn.panel, 'zoom.panel', d.zoom.panel, problems),
-      import: flag(zoomIn.import, 'zoom.import', d.zoom.import, problems),
-    }),
+    on: top('on', (value, fallback, list) => flag(value, 'on', fallback, list)),
+    zoom,
+    zoomFile,
     limits: Object.freeze(Object.fromEntries(Object.entries(d.limits).map(([name, fallback]) => [name, layered('limits', name, fallback)]))),
     allowances: Object.freeze(Object.fromEntries(Object.entries(d.allowances).map(([name, fallback]) => [name, layered('allowances', name, fallback)]))),
     dailyBudgetMicros: top('dailyBudgetMicros', (value, fallback, list) => number(value, 'dailyBudgetMicros', fallback, list)),

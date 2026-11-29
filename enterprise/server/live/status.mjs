@@ -9,6 +9,8 @@
 //   io                   the usage counters (store.mjs createLiveUsageIo)
 //   listenReady()        → whether AI control resolves a speech-to-text provider for call.listen
 //   canEdit(principal, shareId, ctx) → whether the person may edit that slate
+//   switches?({ user, org, slate }) → null | { code }: the person's and the teams' own switches
+//                        (team-settings.mjs), with the slate when shareId names one (findSlate)
 //   gateOf?({ user, org }) → { manager, onTeam, proOnSale }: on Slatebox Cloud, which one action the
 //                        upgrade notice offers a free account (enterprise/client/live/gate-model.mjs)
 //   now()
@@ -17,7 +19,7 @@ import { admitSession, allowanceFor, monthUsage } from './allowance.mjs'
 import { liveMessage } from '../../common/live/words.mjs'
 import { monthKey } from '/server/metering/policy.mjs'
 
-export function createLiveStatus({ config, cloud, settings = {}, person, io, listenReady = async () => true, canEdit = async () => true, gateOf = null, now = () => Date.now() }) {
+export function createLiveStatus({ config, cloud, settings = {}, person, io, listenReady = async () => true, canEdit = async () => true, gateOf = null, switches = async () => null, findSlate = async () => null, now = () => Date.now() }) {
   async function accessOf(principal, at) {
     const { user = null, org = null, members = 1 } = (principal?.userId && (await person(principal.userId))) || {}
     const access = liveAccess({ settings, user, org, members, now: at, cloud })
@@ -35,7 +37,7 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
       const cfg = config()
       const zoom = { rtms: cfg.zoom.rtms, panel: cfg.zoom.panel, import: cfg.zoom.import }
       const say = (code, extra = {}) => ({ available: false, code, message: liveMessage(code, { cloud, plan: extra.plan ?? null, lapsed: Boolean(extra.lapsed) }), zoom, minutesLeft: null, minutesPerMonth: null, plan: null, ...extra })
-      if (!cfg.enabled) return say('turned-off')
+      if (!cfg.enabled || cfg.on === false) return say('turned-off')
       const { access, user, org } = await accessOf(principal, at)
       if (!access.on) {
         // the upgrade notice's one action (Cloud only: a self-hosted server never names a plan)
@@ -49,6 +51,8 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
         : { minutesLeft: null, minutesPerMonth: null }
       const known = { plan: access.plan, ...minutes }
       if (shareId && !(await canEdit(principal, shareId, ctx))) return say('no-edit', known)
+      const off = await switches({ user, org, slate: shareId ? await findSlate({ shareId }) : null })
+      if (off) return say(off.code || 'turned-off', known)
       const admitted = await admitSession(io, { allowance, config: cfg, cloud, now: at })
       if (!admitted.ok) return say(admitted.code, known)
       if (!(await listenReady())) return say('no-provider', known)

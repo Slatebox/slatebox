@@ -12,6 +12,11 @@
 // person is listening on, for Ask Slatebox), and live.optOut stops it hearing a speaker
 // (optout-route.mjs): only the person who started the session, from any server (the receipts, the
 // ledger and the opt-out roster are in the database).
+// Privacy and switches: live.me.* (the person's own 'Let the agent listen in my calls'), live.team.*
+// (Team settings: the team's owner and admins change them; team-settings.mjs), live.admin.* (Admin ›
+// Listening to calls: server administrators; admin.mjs), live.transcript.get and .delete (the
+// starter and their team's admins; transcripts.mjs) and live.sessions.list. Every change is in the
+// activity log: live.settings.changed for a team's or the server's, live.transcript.deleted.
 import { defineAction } from '/server/actions/registry.mjs'
 import { problem } from '/server/actions/errors.mjs'
 import { MESSAGE_CODES } from '../../common/live/words.mjs'
@@ -37,6 +42,24 @@ const update = open({
 // agents paused on the slate is a moment, not a failure.
 const UPDATE_STATUS = { not_found: 404 }
 
+// a refusal of the privacy and settings services, as the registry's problem
+const guarded = (fn) => async (...args) => {
+  try {
+    return await fn(...args)
+  } catch (error) {
+    if (error instanceof LiveError) throw problem(error.status, error.code, error.message)
+    throw error
+  }
+}
+const people = { toolset: 'live', principals: ['person'], mounts: { ddp: true } }
+const ORG_ID = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
+const teamSettings = open({
+  enabled: { type: 'boolean' }, whoMayStart: { type: 'string' }, starters: { type: 'array', items: { type: 'string' } },
+  retentionDays: { type: 'integer' }, allowedProviders: { type: 'array', items: { type: 'string' } }, blockedDomains: { type: 'array', items: { type: 'string' } },
+})
+const teamView = open({ orgId: { type: 'string' }, settings: teamSettings, manager: { type: 'boolean' }, retentionMax: { type: 'integer' }, offered: { type: 'array', items: { type: 'string' } }, members: { type: 'array', items: { type: 'object' } } })
+const adminView = open({ cloud: { type: 'boolean' }, on: { type: 'boolean' }, hold: { type: 'string' }, limits: open({}), retentionDays: { type: 'integer' }, zoom: open({}), provider: open({}), today: open({}) })
+
 const undoneAll = open({
   ok: { type: 'boolean' }, count: { type: 'integer', minimum: 0 }, stoppedAt: { type: ['string', 'null'] }, code: { type: 'string' }, message: { type: 'string' },
 })
@@ -45,7 +68,7 @@ const steered = open({
   counts: open({}), code: { type: 'string' }, message: { type: 'string' },
 })
 
-/** The actions, over a getter for the running services (set at server start): { status, usage, open, undo, undoAll, catchUp, instruct, optOut }. */
+/** The actions, over a getter for the running services (set at server start): { status, usage, open, undo, undoAll, catchUp, instruct, optOut, me, team, admin, transcripts }. */
 export function liveActions(service) {
   const call = (fn) => async (principal, input, ctx) => ({ status: 200, body: await fn(service(), principal, input, ctx) })
   return [
@@ -188,6 +211,128 @@ export function liveActions(service) {
         if (UPDATE_STATUS[out.code]) throw problem(UPDATE_STATUS[out.code], out.code, out.message)
         return { status: 200, body: out }
       },
+    }),
+    // ---------- privacy and switches ----------
+    defineAction({
+      ...people,
+      id: 'live.me.get',
+      title: 'Listening to calls: my switch',
+      description: 'Whether you let the Slatebox agent listen in your calls (listenInMyCalls). Off, nobody can start it as you.',
+      kind: 'read',
+      input: obj({}),
+      output: obj({ listenInMyCalls: { type: 'boolean' } }, ['listenInMyCalls']),
+      handler: call(guarded((s, p) => s.me.get(p))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.me.set',
+      title: 'Listening to calls: change my switch',
+      description: 'Let the Slatebox agent listen in your calls (listenInMyCalls true) or not (false: nobody can start it as you).',
+      kind: 'write',
+      changesNoSlate: true,
+      input: obj({ listenInMyCalls: { type: 'boolean' } }, ['listenInMyCalls']),
+      output: obj({ listenInMyCalls: { type: 'boolean' } }, ['listenInMyCalls']),
+      audit: { off: "the person's own setting, not team activity" },
+      handler: call(guarded((s, p, i) => s.me.set(p, i))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.team.get',
+      title: 'Listening to calls: a team\'s choices',
+      description: 'A team\'s choices for the Slatebox agent listening to calls (Team settings): whether it may, who may start it, how long transcripts are kept (0 to 30 days), the speech-to-text services allowed (empty: whichever this server uses) and the web domains whose calls it stays out of. Members of the team; manager says whether you may change them (the team\'s owner and admins, who also get the members to choose from).',
+      kind: 'read',
+      input: obj({ orgId: ORG_ID }, ['orgId']),
+      output: teamView,
+      handler: call(guarded((s, p, i) => s.team.get(p, i))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.team.set',
+      title: 'Listening to calls: change a team\'s choices',
+      description: 'Changes a team\'s choices for the Slatebox agent listening to calls: enabled, whoMayStart (everyone, admins or members, with starters), retentionDays (0 to 30; 0 keeps no transcript), allowedProviders and blockedDomains. Only the team\'s owner and admins. Recorded in the activity log.',
+      kind: 'write',
+      changesNoSlate: true,
+      input: obj({
+        orgId: ORG_ID, enabled: { type: 'boolean' }, whoMayStart: { type: 'string', enum: ['everyone', 'admins', 'members'] },
+        starters: { type: 'array', maxItems: 500, items: { type: 'string', maxLength: 64 } },
+        retentionDays: { type: 'integer', minimum: 0, maximum: 30 },
+        allowedProviders: { type: 'array', maxItems: 10, items: { type: 'string', maxLength: 40 } },
+        blockedDomains: { type: 'array', maxItems: 50, items: { type: 'string', maxLength: 253 } },
+      }, ['orgId']),
+      output: teamView,
+      audit: {
+        action: 'live.settings.changed',
+        target: (input) => ({ type: 'team', id: input.orgId }),
+        orgId: (input) => input.orgId,
+        details: (_input, output) => (Number.isInteger(output?.retentionDays) ? { retentionDays: output.retentionDays } : {}),
+      },
+      handler: call(guarded((s, p, i) => s.team.set(p, i))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.admin.get',
+      title: 'Listening to calls on this server',
+      description: 'Admin › Listening to calls: the install switch, the hold, the longest call and calls at once per server, the most days transcripts are kept, the Zoom pieces and their status, the speech-to-text binding (in AI control), and today\'s minutes and calls; on Slatebox Cloud also the listening minutes of each plan, the daily budget and today\'s spend. Server administrators only.',
+      kind: 'read',
+      input: obj({}),
+      output: adminView,
+      handler: call(guarded((s, p) => s.admin.get(p))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.admin.set',
+      title: 'Listening to calls on this server: change',
+      description: 'Changes Admin › Listening to calls: on, hold (none, new-sessions or all), limits (sessionMinutes, perPod), retentionDays (0 to 30), zoom (rtms, panel, import: each can be turned off here), and on Slatebox Cloud allowances (proMinutesPerMonth, businessMinutesPerSeatPerMonth) and dailyBudgetMicros. Every server takes it within a minute. Server administrators only. Recorded in the server\'s activity log.',
+      kind: 'write',
+      changesNoSlate: true,
+      input: obj({
+        on: { type: 'boolean' }, hold: { type: 'string', enum: ['none', 'new-sessions', 'all'] },
+        limits: obj({ sessionMinutes: { type: 'integer' }, perPod: { type: 'integer' } }),
+        retentionDays: { type: 'integer', minimum: 0, maximum: 30 },
+        zoom: obj({ rtms: { type: 'boolean' }, panel: { type: 'boolean' }, import: { type: 'boolean' } }),
+        allowances: obj({ proMinutesPerMonth: { type: 'integer' }, businessMinutesPerSeatPerMonth: { type: 'integer' } }),
+        dailyBudgetMicros: { type: 'integer', minimum: 0 },
+      }),
+      output: adminView,
+      audit: {
+        action: 'live.settings.changed',
+        target: () => ({ type: 'team', id: 'server', name: 'This server' }),
+        scope: () => 'server',
+        details: (_input, output) => ({ ...(Number.isInteger(output?.retentionDays) && { retentionDays: output.retentionDays }), ...(output?.changed && { reason: output.changed }) }),
+      },
+      handler: call(guarded((s, p, i) => s.admin.set(p, i))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.transcript.get',
+      title: 'Listening to calls: a call\'s transcript',
+      description: 'The transcript of a call the Slatebox agent listened to, while it is kept (the team\'s retention): each final line with its speaker label and when (ms from the start). Never anyone who opted out. The person who started the agent and their team\'s owner and admins.',
+      kind: 'read',
+      input: obj({ sessionId: SESSION_ID }, ['sessionId']),
+      output: open({ sessionId: { type: 'string' }, slate: open({}), startedAt: { type: ['string', 'null'] }, expiresAt: { type: ['string', 'null'] }, lines: { type: 'array', items: { type: 'object' } } }),
+      handler: call(guarded((s, p, i) => s.transcripts.get(p, i))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.transcript.delete',
+      title: 'Listening to calls: delete a call\'s transcript',
+      description: 'Deletes the transcript of a call now. The slate stays as it is. The person who started the agent and their team\'s owner and admins. Recorded in the activity log.',
+      kind: 'write',
+      changesNoSlate: true,
+      input: obj({ sessionId: SESSION_ID }, ['sessionId']),
+      output: open({ sessionId: { type: 'string' }, deleted: { type: 'integer' } }),
+      audit: { inside: 'the transcripts service records live.transcript.deleted (enterprise/server/live/transcripts.mjs)' },
+      handler: call(guarded((s, p, i) => s.transcripts.delete(p, i))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.sessions.list',
+      title: 'Listening to calls: recent calls',
+      description: 'The calls the Slatebox agent listened to, newest first (at most 50): yours, or with orgId your team\'s (its owner and admins). Each: who started it, when, the slate, minutes, where the audio came from, and whether a transcript is kept. Never what was said.',
+      kind: 'read',
+      input: obj({ orgId: ORG_ID, limit: { type: 'integer', minimum: 1, maximum: 50 } }),
+      output: open({ sessions: { type: 'array', items: { type: 'object' } } }),
+      handler: call(guarded((s, p, i) => s.transcripts.list(p, i))),
     }),
   ]
 }

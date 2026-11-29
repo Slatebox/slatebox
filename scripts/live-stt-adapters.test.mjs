@@ -33,7 +33,7 @@ test('Deepgram: the binding\'s model and the stream options in the address, the 
   const url = new URL(info.url)
   assert.equal(url.origin + url.pathname, 'wss://api.deepgram.com/v1/listen')
   assert.deepEqual(Object.fromEntries(url.searchParams), {
-    model: 'nova-3', encoding: 'linear16', sample_rate: '16000', channels: '1', diarize: 'true', punctuate: 'true', smart_format: 'true', interim_results: 'true', endpointing: '1500',
+    model: 'nova-3', encoding: 'linear16', sample_rate: '16000', channels: '1', diarize: 'true', punctuate: 'true', smart_format: 'true', interim_results: 'true', endpointing: '1500', mip_opt_out: 'true',
   })
   assert.deepEqual(info.headers, { Authorization: `Token ${KEY}` })
   assert.ok(!info.url.includes(KEY))

@@ -60,6 +60,7 @@ import { accounts, enrollmentMailAvailable, verificationMailAvailable } from '..
 import { membersChanged } from './business'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, loginLink as loginLinkEmail } from '../email/templates.mjs'
+import { removalHooks } from '../removal-hooks.mjs'
 
 
 async function sendVerification(userId) {
@@ -657,6 +658,8 @@ method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {
   await removePersonalData(user._id)
   // their passkeys (the devices keep theirs until the browser is told the account is gone)
   await removePasskeysOf(user._id)
+  // what enterprise code keeps of the account (Slatebox Live's calls), as removeAccountRows does
+  await removalHooks.accountRemoved(user._id)
   // what the growth funnel kept for the account (its source and steps)
   await forgetGrowthOf(user._id)
   // Meteor Accounts normally closes every connection watching a removed login token.

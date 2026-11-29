@@ -38,3 +38,17 @@ test('enterprise code adds entries through api.audit, for what happens outside a
   assert.equal(written.length, 1)
   assert.equal(written[0].action, 'integration.changed')
 })
+
+test('every Slatebox Live write says what the activity log keeps, and its settings changes build a valid entry', () => {
+  const live = liveActions(none)
+  const writes = live.filter((action) => action.kind === 'write')
+  assert.ok(writes.length >= 10)
+  for (const action of writes) assert.equal(specProblem(action.audit), null, action.id)
+  const team = live.find((a) => a.id === 'live.team.set').audit
+  assert.equal(team.action, 'live.settings.changed')
+  assert.deepEqual(team.target({ orgId: 'team1' }), { type: 'team', id: 'team1' })
+  assert.deepEqual(team.details({ orgId: 'team1' }, { retentionDays: 0 }), { retentionDays: 0 })
+  const server = live.find((a) => a.id === 'live.admin.set').audit
+  assert.equal(server.scope(), 'server')
+  assert.equal(live.find((a) => a.id === 'live.transcript.delete').audit.inside.includes('live.transcript.deleted'), true)
+})

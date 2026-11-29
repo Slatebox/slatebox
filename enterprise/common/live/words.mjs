@@ -36,6 +36,11 @@ const COMMON = Object.freeze({
   needsConfirmedEmail: 'Confirm your email address to let the agent listen to calls.',
   noEdit: 'You need to be able to edit this slate to let the agent build it from a call.',
   mustTell: 'Tell the room first: everyone in the call must know the agent is listening.',
+  teamOff: 'Your team turned off letting the agent listen to calls. A team admin can turn it on in Team settings.',
+  notStarter: 'Your team lets only some people start the agent listening to a call. Ask a team admin.',
+  blockedDomain: 'Your team does not allow the agent on this call. A team admin chose to keep it out of calls with some organizations.',
+  providerBlocked: 'Your team does not allow the speech-to-text service this server uses for calls. Ask a team admin.',
+  personOff: 'You turned off letting the agent listen in your calls. Turn it back on in your profile to start it.',
 })
 
 const firstWord = (name) => (typeof name === 'string' && name.trim() ? name.trim().split(/\s+/)[0].slice(0, 40) : null)
@@ -71,6 +76,16 @@ const CLOUD = Object.freeze({
   dailyPause: 'Listening to calls is paused for today across Slatebox Cloud. It comes back tomorrow.',
   held: 'Listening to calls is paused across Slatebox Cloud for now. Try again later.',
   noProvider: 'Listening to calls is not available right now. Try again later.',
+  // Team settings › Listening to calls, on Slatebox Cloud: which plans include it
+  teamPlanNote: 'Listening to calls comes with Slatebox Pro, and with Slatebox Business for the whole team (its listening minutes are pooled across seats).',
+  // Admin › Listening to calls, on Slatebox Cloud only (a self-hosted server shows no money)
+  adminAllowances: 'Listening minutes each month',
+  adminPro: 'Slatebox Pro, per person',
+  adminBusiness: 'Slatebox Business, per seat (pooled for the team)',
+  adminBudget: 'Daily budget for all listening on Slatebox Cloud (US dollars)',
+  adminSpent: (dollars, budget) => `Spent today: $${dollars} of $${budget}.`,
+  adminPlanSpend: (dollars) => `Agent spend on the paid plans today: $${dollars}.`,
+  adminBudgetBad: 'The daily budget is an amount in US dollars, such as 25.',
 })
 
 const SELF_HOST = Object.freeze({
@@ -81,7 +96,11 @@ const SELF_HOST = Object.freeze({
 })
 
 // liveMessage's codes: entitlement.mjs ACCESS_CODES, allowance.mjs admitSession, and the status's own
-export const MESSAGE_CODES = Object.freeze(['needs-account', 'needs-confirmed-email', 'needs-plan', 'held', 'budget', 'allowance-off', 'allowance-used', 'no-provider', 'no-edit', 'turned-off'])
+export const MESSAGE_CODES = Object.freeze([
+  'needs-account', 'needs-confirmed-email', 'needs-plan', 'held', 'budget', 'allowance-off', 'allowance-used', 'no-provider', 'no-edit', 'turned-off',
+  // the team's, the person's own and the administrator's switches (enterprise/server/live/team-settings.mjs)
+  'team-off', 'not-starter', 'blocked-domain', 'provider-blocked', 'person-off',
+])
 
 /**
  * The sentence for why listening cannot start, in this edition's words. plan: 'business' says the
@@ -96,6 +115,11 @@ export function liveMessage(code, { cloud = false, plan = null, lapsed = false }
     case 'no-provider': return words.noProvider
     case 'held': return words.held
     case 'turned-off': return cloud ? words.noProvider : words.turnedOff
+    case 'team-off': return words.teamOff
+    case 'not-starter': return words.notStarter
+    case 'blocked-domain': return words.blockedDomain
+    case 'provider-blocked': return words.providerBlocked
+    case 'person-off': return words.personOff
     // a self-hosted server has no plans, minutes or budget: these never arise there
     case 'needs-plan': return cloud ? (lapsed ? CLOUD.lapsed : CLOUD.upgrade) : SELF_HOST.turnedOff
     case 'budget': return cloud ? CLOUD.dailyPause : SELF_HOST.held
@@ -283,4 +307,69 @@ export const NOTICE_PAGE_WORDS = Object.freeze({
   training: 'Slatebox never uses a call to train models.',
   optOutTitle: 'Keep your words out',
   optOut: `Say "${COMMON.optOutWords}" in the call, or use the opt-out link in the call's chat, and the agent stops hearing you from then on. "${COMMON.stopWords}" stops it for everyone.`,
+})
+
+// Team settings › Listening to calls, the profile's own switch and Admin › Listening to calls, as
+// the browser says them (both editions: nothing here names a plan, a price or money; Cloud's plan
+// note and money fields are LIVE_WORDS.cloud's).
+export const SETTINGS_WORDS = Object.freeze({
+  title: 'Listening to calls',
+  teamIntro: 'The Slatebox agent can listen to a call and build a slate from it as people talk. These choices apply to everyone on the team.',
+  teamSwitch: 'The agent may listen to calls',
+  teamSwitchOff: 'No one on the team can start the agent listening. Slates it already built stay as they are.',
+  whoMayStart: 'Who may start it',
+  whoEveryone: 'Everyone on the team',
+  whoAdmins: 'Team owners and admins',
+  whoMembers: 'These people',
+  whoMembersHint: 'Pick the people who may start the agent listening. Owners and admins always may.',
+  retention: 'Keep transcripts for',
+  retentionDays: (days) => (days === 0 ? 'Keep no transcript' : `${days} ${days === 1 ? 'day' : 'days'}`),
+  retentionHint: 'Audio is never stored. A transcript lets the person who started the agent check what it heard, and is deleted after this many days. With no transcript, the agent keeps its working notes only until the call ends.',
+  providers: 'Speech-to-text services allowed',
+  providersHint: 'Leave all of them on to allow whichever service this server uses. Listening cannot start with a service your team turned off.',
+  providerNames: Object.freeze({ 'deepgram-listen': 'Deepgram', 'openai-transcription': 'OpenAI transcription', 'whisper-http': 'A Whisper server run by this server\'s administrator' }),
+  blockedDomains: 'Calls the agent stays out of',
+  blockedDomainsHint: 'One web domain per line, such as client.example. The agent does not listen when the meeting link or a participant\'s email address is on one of them.',
+  blockedDomainsBad: (domain) => `${domain} is not a web domain. Use a name like client.example.`,
+  save: 'Save',
+  saved: 'Saved. The change is in the activity log.',
+  onlyAdmins: 'Only the team\'s owner and admins can change these.',
+  personSwitch: 'Let the agent listen in my calls',
+  personHint: 'Off, no one can start the agent listening as you. In a call someone else starts, say "Slatebox opt out" to keep your words out.',
+  sessions: 'Recent calls the agent listened to',
+  noSessions: 'The agent has not listened to a call yet.',
+  sessionLine: (who, minutes, source) => `${who}, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} (${source})`,
+  sources: Object.freeze({ device: 'browser', huddle: 'Slatebox huddle', 'zoom.rtms': 'Zoom', 'zoom.after': 'a past Zoom meeting' }),
+  transcript: 'Transcript',
+  showTranscript: 'Show transcript',
+  hideTranscript: 'Hide transcript',
+  noTranscript: 'No transcript is kept for this call.',
+  deleteTranscript: 'Delete transcript',
+  deleteTranscriptTitle: 'Delete this transcript?',
+  deleteTranscriptBody: 'The transcript of this call is deleted now. The slate stays as it is.',
+  transcriptDeleted: 'The transcript is deleted.',
+  adminIntro: 'The Slatebox agent listens to calls and builds slates from them. These switches apply to the whole server.',
+  adminSwitch: 'Listening to calls is on',
+  adminSwitchOff: 'Listening to calls is off',
+  adminOffConfirmTitle: 'Turn listening to calls off?',
+  adminOffConfirmBody: 'No new call can start, and every call the agent listens to now stops within a minute. Slates stay as they are.',
+  hold: 'Hold',
+  holdNone: 'No hold',
+  holdNew: 'No new calls (running calls carry on)',
+  holdAll: 'Stop every call at the end of its current minute',
+  sessionMinutes: 'Longest call in one go (minutes)',
+  perPod: 'Calls at once on each server',
+  serverRetention: 'Keep transcripts at most (days, for every team)',
+  provider: 'The speech-to-text service is chosen in Admin › AI control › Listening to calls.',
+  providerLink: 'Open AI control',
+  today: (minutes, sessions) => `Today: ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} of listening in ${sessions} ${sessions === 1 ? 'call' : 'calls'}.`,
+  zoom: 'Zoom',
+  zoomRtms: 'Listening inside a Zoom meeting',
+  zoomPanel: 'The side panel inside Zoom',
+  zoomImport: 'Turning a past Zoom meeting into a slate',
+  zoomOn: 'On',
+  zoomOffHere: 'Turned off here',
+  zoomWaiting: 'Waiting on Zoom: it is turned on in the server\'s settings file once Zoom turns it on for the Slatebox app.',
+  failed: 'That could not be saved. Try again.',
+  numbersBad: 'Use whole numbers.',
 })

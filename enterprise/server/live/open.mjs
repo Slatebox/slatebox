@@ -8,15 +8,20 @@
 //   2. their plan includes it (entitlement.mjs: on Slatebox Cloud, Pro or a Business team; a
 //      self-hosted server, every signed-in account);
 //   3. they may edit the slate (the agent saves as them: it can do no more than they could);
-//   4. their own, their team's and the administrator's switches for Live (switches, when given);
+//   4. their own, their team's and the administrator's switches for Live (team-settings.mjs: the
+//      person's 'Let the agent listen in my calls', the team's 'The agent may listen to calls', who
+//      may start it, its blocked domains; the administrator's install switch, config on);
 //   5. the administrator's hold, Cloud's daily budget, and a minute left on their allowance;
 //   6. a speech-to-text provider for Listening to calls (AI control's call.listen: Slatebox's own
-//      binding, or the Deepgram key under Services; never a person's own key);
+//      binding, or the Deepgram key under Services; never a person's own key), of a kind the teams
+//      involved allow (providerAllowed);
 //   7. fewer sessions open than one person may have (another tab: perPerson, checked again at hello);
 //   8. the person told the room (Tell the room) shortly before: toldAt, within TOLD_WITHIN_MS, never
 //      ahead of the clock. Listening never starts unannounced; the session records when.
 // then a single-use ticket bound to the person, call.listen and the slate (tickets.mjs), carrying toldAt.
-// A meeting link, when given, goes to the switches (an administrator's blocked call domains).
+// A meeting link, when given, goes to the switches (a team's blocked call domains). At hello the
+// session is also told how long its transcript is kept (retentionFor: the teams' strictest, held to
+// the server's most; 0 writes none).
 //
 // Pure apart from the injected lookups.
 import { BROWSER_SOURCES, LIVE_PATH, LIVE_PROTOCOL_VERSION } from '../../common/live/protocol.mjs'
@@ -67,6 +72,7 @@ export class LiveError extends Error {
 export const REASON_OF = Object.freeze({
   'needs-account': 'plan', 'needs-confirmed-email': 'plan', 'needs-plan': 'plan', 'allowance-off': 'plan', 'allowance-used': 'plan',
   held: 'budget', budget: 'budget', 'no-edit': 'blocked', 'turned-off': 'blocked', 'no-provider': 'unavailable',
+  'team-off': 'blocked', 'not-starter': 'blocked', 'blocked-domain': 'blocked', 'provider-blocked': 'blocked', 'person-off': 'blocked',
 })
 const STATUS_OF = Object.freeze({ 'no-provider': 503, invalid: 400, busy: 429, rate: 429 })
 
@@ -106,8 +112,10 @@ export function nameOf(user) {
  *   io                   the usage counters (store.mjs)
  *   findSlate({ slateId } | { shareId }) → { _id, shareId, orgId } | null
  *   canEdit(userId, slate) → whether they may edit it
- *   switches?({ user, org, slate }) → null | { code, message? }   the person's, team's and administrator's
- *                        own switches for Live (a later part); null where nothing turns it off
+ *   switches?({ user, org, slate, meetingLink? }) → null | { code, message? }   the person's and the
+ *                        teams' own switches for Live (team-settings.mjs); null where nothing turns it off
+ *   providerAllowed?({ user, org, slate, protocol }) → whether the teams allow this speech-to-text kind
+ *   retentionFor?({ user, org, slate }) → days the session's transcript is kept (0: none)
  *   resolveListen({ userId, forRequest }) → AI control's resolveFor('call-listen')
  *   signedIn?(userId)    → whether the person still has a login (checked every minute)
  *   tickets              tickets.mjs createListenTickets
@@ -119,6 +127,8 @@ export function nameOf(user) {
 export function createLiveOpen(deps) {
   const { config, cloud = false, settings = {}, person, io, findSlate, canEdit, resolveListen, tickets, openSessions = async () => 0, now = Date.now } = deps
   const switches = deps.switches || (async () => null)
+  const providerAllowed = deps.providerAllowed || (async () => true)
+  const retentionFor = deps.retentionFor || (async () => config().retentionDays)
   const signedIn = deps.signedIn || (async () => true)
   const limiter = deps.limiter || createOpenLimiter({ now })
   const perPerson = deps.perPerson || (() => config().limits.perPerson)
@@ -128,7 +138,7 @@ export function createLiveOpen(deps) {
   // 1 to 6, for a person and a slate: → { user, org, access, allowance, slate } or { refused: { code, plan?, lapsed? } }
   async function check(userId, slate, at, meetingLink = null) {
     const cfg = config()
-    if (!cfg.enabled) return { refused: { code: 'turned-off' } }
+    if (!cfg.enabled || cfg.on === false) return { refused: { code: 'turned-off' } }
     const { user = null, org = null, members = 1 } = (userId && (await person(userId))) || {}
     const access = liveAccess({ settings, user, org, members, now: at, cloud })
     if (!access.on) return { refused: { code: access.code, ...(access.lapsed && { lapsed: true }) } }
@@ -141,11 +151,12 @@ export function createLiveOpen(deps) {
     return { user, org, access, allowance, slate }
   }
 
-  // 6: the provider, its key opened when forRequest. → { choice } | { refused }
-  async function provider(userId, forRequest) {
-    const choice = await resolveListen({ userId, forRequest })
+  // 6: the provider, its key opened when forRequest, of a kind the teams allow. → { choice } | { refused }
+  async function provider(checked, forRequest) {
+    const choice = await resolveListen({ userId: checked.user._id, forRequest })
     if (!choice || choice.disabled) return { refused: { code: 'turned-off', message: choice?.message || null } }
     if (choice.error || !choice.connection || (forRequest && choice.connection.protocol !== 'whisper-http' && !choice.connection.apiKey)) return { refused: { code: 'no-provider' } }
+    if (!(await providerAllowed({ user: checked.user, org: checked.org, slate: checked.slate, protocol: choice.connection.protocol }))) return { refused: { code: 'provider-blocked' } }
     return { choice }
   }
 
@@ -172,7 +183,7 @@ export function createLiveOpen(deps) {
     if (checked.refused) throw Object.assign(refuse(checked.refused.code, checked.refused), checked.refused.message ? { message: checked.refused.message } : {})
     // 8: the room was told first (after the plan's checks, so a free account is told about the plan)
     if (toldAt === null || toldAt < at - TOLD_WITHIN_MS || toldAt > at + TOLD_AHEAD_MS) throw new LiveError('not-told', liveWords({ cloud }).mustTell, 400)
-    const route = await provider(userId, false)
+    const route = await provider(checked, false)
     if (route.refused) throw Object.assign(refuse(route.refused.code), route.refused.message ? { message: route.refused.message } : {})
     if ((await openSessions(userId)) >= perPerson()) throw new LiveError('busy', CLOSING_WORDS.another, 429)
     const { ticket, expiresAt } = await tickets.mint({ userId, surface: LISTEN_SURFACE, slateId: slate._id, toldAt })
@@ -183,7 +194,7 @@ export function createLiveOpen(deps) {
 
   /**
    * At hello, for a taken ticket: everything again, with the provider's key opened now.
-   * → { protocol, connection, rules, model, provider, price, allowance, plan, orgId, slate, starterName }
+   * → { protocol, connection, rules, model, provider, price, allowance, plan, orgId, slate, starterName, retentionDays }
    *   | { error: a closing reason, code, message? }
    */
   async function prepare(binding) {
@@ -192,8 +203,9 @@ export function createLiveOpen(deps) {
     const slate = await findSlate({ slateId: binding.slateId })
     const checked = await check(binding.userId, slate, at)
     if (checked.refused) return sessionRefusal(checked.refused)
-    const route = await provider(binding.userId, true)
+    const route = await provider(checked, true)
     if (route.refused) return sessionRefusal({ ...route.refused, plan: checked.access.plan })
+    const days = Number(await retentionFor({ user: checked.user, org: checked.org, slate }))
     const connection = route.choice.connection
     return {
       protocol: connection.protocol,
@@ -207,6 +219,7 @@ export function createLiveOpen(deps) {
       orgId: slate.orgId ?? checked.user.orgId ?? null,
       slate: { id: slate._id, shareId: slate.shareId ?? null },
       starterName: nameOf(checked.user),
+      retentionDays: Number.isInteger(days) && days > 0 ? days : 0,
     }
   }
 
@@ -217,7 +230,7 @@ export function createLiveOpen(deps) {
   async function allowed(binding) {
     if (!(await signedIn(binding.userId))) return { reason: 'denied', message: CLOSING_WORDS.signedOut }
     const cfg = config()
-    if (!cfg.enabled) return { reason: 'blocked', code: 'turned-off' }
+    if (!cfg.enabled || cfg.on === false) return { reason: 'blocked', code: 'turned-off' }
     const { user = null, org = null, members = 1 } = (await person(binding.userId)) || {}
     const access = liveAccess({ settings, user, org, members, now: now(), cloud })
     if (!access.on) return { reason: 'plan', code: access.code, ...(access.lapsed && { lapsed: true }) }
