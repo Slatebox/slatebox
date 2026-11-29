@@ -101,3 +101,44 @@ export function liveMessage(code, { cloud = false, plan = null, lapsed = false }
 /** The words for this edition: cloud true for Slatebox Cloud, false for a self-hosted install. */
 export const liveWords = ({ cloud = false } = {}) => (cloud ? CLOUD : SELF_HOST)
 export const LIVE_WORDS = Object.freeze({ cloud: CLOUD, selfHost: SELF_HOST })
+
+// What the person reads when a listening session ends (the listen socket's closing message), the
+// same in both editions: a plan, a budget or a switch is said in liveMessage's words (closingMessage).
+export const CLOSING_WORDS = Object.freeze({
+  ended: COMMON.ended,
+  idle: 'The agent stopped listening after a quiet stretch. Start listening again to carry on.',
+  limit: 'This call reached the longest the agent listens in one go. Start listening again to carry on.',
+  moving: 'Reconnecting the agent…',
+  busy: 'This server is listening to as many calls as it can. Try again in a minute.',
+  another: 'The agent is already listening for you in another tab or window. Stop it there to listen here.',
+  denied: 'This listening session could not be opened. Start listening again.',
+  unavailable: 'The agent cannot listen right now. Try again in a minute.',
+  error: 'The agent stopped listening because of a problem. Try again.',
+  slow: 'The agent stopped listening: the connection is too slow for it.',
+  unreadable: 'The agent stopped listening: a message from this page could not be read.',
+  flood: 'The agent stopped listening: this page sent more messages than listening needs.',
+  signedOut: 'The agent stopped listening because you signed out.',
+})
+
+// Notices while listening: a minute before the end, and a moment the agent could not hear.
+export const NOTICE_WORDS = Object.freeze({
+  limit: 'The agent stops listening in a minute: this call reached the longest it listens in one go.',
+  idle: 'The agent stops listening in a minute unless someone speaks.',
+  allowance: 'This is the last listening minute this month.',
+  gap: 'The agent missed a few seconds while it reconnected.',
+})
+
+/**
+ * The closing message for a reason. code: why a plan, budget or switch stopped it (liveMessage's
+ * codes), said in this edition's words; without one, the reason's own words.
+ */
+export function closingMessage(reason, { cloud = false, code = null, plan = null, lapsed = false } = {}) {
+  if (code) {
+    const said = liveMessage(code, { cloud, plan, lapsed })
+    if (said) return said
+  }
+  if (reason === 'budget') return liveMessage('budget', { cloud })
+  if (reason === 'plan') return liveMessage(cloud ? 'needs-plan' : 'turned-off', { cloud })
+  if (reason === 'blocked') return liveMessage('turned-off', { cloud })
+  return CLOSING_WORDS[reason] || CLOSING_WORDS.error
+}

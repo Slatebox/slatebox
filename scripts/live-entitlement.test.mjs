@@ -154,7 +154,8 @@ test('live.status: why not, in order (turned off, edit access, hold, budget, min
 
 test('live.status and live.usage are registry reads, DDP only, for people and guests, with no activity log entry', async () => {
   const actions = liveActions(() => ({ status: async () => ({ available: false }), usage: async () => ({ month: 'm' }) }))
-  assert.deepEqual(actions.map((a) => a.id), ['live.status', 'live.usage'])
+  // live.open (the listen socket's ticket) is the one write: scripts/live-open.test.mjs
+  assert.deepEqual(actions.map((a) => a.id), ['live.status', 'live.usage', 'live.open'])
   assert.deepEqual(await actions[0].handler(person('ana'), { shareId: 's' }, {}), { status: 200, body: { available: false } })
   for (const id of ['live.status', 'live.usage']) {
     const action = actions.find((a) => a.id === id)

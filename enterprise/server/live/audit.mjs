@@ -10,7 +10,8 @@ export const LIVE_SOURCES = Object.freeze(['device', 'huddle', 'zoom.rtms', 'zoo
 
 const slateTarget = (slate) => ({ type: 'slate', id: String(slate?._id ?? slate?.id ?? ''), ...(slate?.name && { name: String(slate.name) }) })
 const whole = (value) => (Number.isFinite(value) && value > 0 ? Math.round(value) : 0)
-const sourceOf = (source) => (LIVE_SOURCES.includes(source) ? source : 'device')
+// the input format's 'daily' (a Slatebox huddle) reads as huddle in the log
+const sourceOf = (source) => (source === 'daily' ? 'huddle' : LIVE_SOURCES.includes(source) ? source : 'device')
 
 export const liveEntries = Object.freeze({
   sessionStarted: ({ slate, orgId = null, source, provider = null }) => ({
@@ -39,7 +40,11 @@ export const liveEntries = Object.freeze({
   }),
 })
 
-/** The builders bound to the host's audit: liveAudit(api).sessionStarted({...}) records one entry. */
+/**
+ * The builders bound to the host's audit: liveAudit(api).sessionStarted({...}) records one entry.
+ * input.actor names who did it where no call is running to say so (a session's start and end, at
+ * hello and at its close: the person who started it).
+ */
 export function liveAudit(api) {
-  return Object.freeze(Object.fromEntries(Object.entries(liveEntries).map(([name, build]) => [name, (input, options) => api.audit(build(input), options)])))
+  return Object.freeze(Object.fromEntries(Object.entries(liveEntries).map(([name, build]) => [name, (input, options) => api.audit({ ...build(input), ...(input?.actor && { actor: input.actor }) }, options)])))
 }

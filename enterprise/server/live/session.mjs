@@ -1,0 +1,608 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// One CallSession: the agent listening to a call, modeled on the voice relay's session
+// (web/app/server/voice/session.mjs). Audio comes in from one source, goes to the speech-to-text
+// provider AI control binds to Listening to calls (stt/), and what is heard comes out as segments
+// (enterprise/live/input.mjs) to the pipeline that builds the slate (later parts). Listen-only: no
+// audio goes back and there are no tools. Keys, the provider's messages and what was said stay
+// here; the browser sees status, its own optional captions, what was saved and why it ended.
+//
+// Two ways in, one session:
+//   a browser   on /live/ws (the voice relay's door, api.addSocket): hello { ticket, v, source }
+//               within 5 s, the ticket taken once (tickets.mjs), then the relay's admit (the server's
+//               and the person's limits). Pause, resume, instruct, optout, undo and end come from it.
+//   a server    feed (Zoom's live meeting audio, a later part): no browser socket; the binding is
+//               given, audio arrives through source { onFrame, onEnd }, and the same controls are
+//               the returned session's methods.
+//
+// The life of a session:
+//   1. prepare(binding): who may listen (entitlement), the administrator's and team's switches, edit
+//      rights on the slate, the hold, the budget and the minutes, and call.listen's provider with its
+//      key opened (AI control: aiSettings.resolveFor({ feature: 'call-listen', forRequest: true })).
+//   2. The first minute is taken (listen-meter.mjs: the person's listening minutes, and Slatebox's
+//      spend on the plan route on Cloud), then the provider's stream opens.
+//   3. ready; audio flows; each segment goes to the pipeline sink (speakers who opted out are
+//      dropped here, before anything reads them).
+//   4. Each minute: the session's own limits (180 minutes, a 10-minute idle stop, a warning a minute
+//      before either), the person may still listen (signed in, switches, edit rights), and the next
+//      minute is taken (none while paused).
+//   5. moving: the server is stopping (SIGTERM): the browser gets a ticket to carry on at the next
+//      server, the same session id (so its updates stay one undoable run), its time carried over,
+//      and a gap marked where nothing was heard. A provider stream that drops reconnects the same way.
+//
+// What is kept (record: liveSessions): who, which slate and team, where the audio came from, the
+// provider and model, when, why it ended, minutes, cost and how many updates. Never audio, never a
+// transcript, never a caption or an instruction.
+//
+// Pure apart from the injected sockets, stores and timers, so the integration test runs it against
+// a fake provider.
+import {
+  CLOSE_CODES, LIMITS, LIVE_PROTOCOL_VERSION, LiveProtocolError, decodeAudioFrame, parseClientMessage, serverMessage, speakerLabel,
+} from '../../common/live/protocol.mjs'
+import { CLOSING_WORDS, closingMessage } from '../../common/live/words.mjs'
+import { CLOSING_WORDS as VOICE_WORDS } from '/imports/api/common/voice-protocol.mjs'
+import { InputError, segment as toSegment } from '../../live/input.mjs'
+import { sessionStop } from './allowance.mjs'
+import { resample, pcmMs } from './stt/pcm.mjs'
+import { livePrincipal } from './principal.mjs'
+
+const OPEN = 1
+const MIN = 60_000
+export const SESSION_TIMING = Object.freeze({
+  helloMs: 5_000, connectMs: 15_000, pingMs: 20_000, tickMs: 60_000,
+  maxClientBuffer: 1024 * 1024, maxMessagesPerSecond: 20,
+  // a provider stream that drops is opened again this many times in one session
+  sttRetries: 3,
+  // a minute check that fails this many times in a row ends the session
+  allowedFailures: 2,
+  warnMs: 60_000,
+  // how long a closing session waits for the provider's last finals before the pipeline ends
+  drainMs: 3_000,
+})
+
+// a pipeline that keeps nothing (no sink given): what is heard goes nowhere
+const NO_PIPELINE = Object.freeze({
+  segment() {}, gap() {}, instruct() {}, optout() {}, undo: async () => ({ ok: false }), end: async () => {}, windows: () => 0,
+})
+
+/**
+ * deps: {
+ *   client?               the browser's ws-like socket (browser way in)
+ *   source?, binding?     a server feed: { onFrame(fn({ pcm, rate })), onEnd(fn(reason)) } and its binding
+ *                         { userId, slateId, source, resume? } (server way in)
+ *   admit?(binding)       → { ok } | { ok: false, reason, message } (the relay's limits)
+ *   redeem(ticket)        → { userId, surface, slateId, resume } | null
+ *   prepare(binding)      → prepared (see open.mjs prepare) | { error: closing reason, code?, message? }
+ *   meterFor({ binding, prepared, sessionId }) → listen-meter.mjs createListenMeter
+ *   openStream(opts)      → stt/index.mjs openStream with connect and fetchFor bound
+ *   pipelineFor?({ session, emit }) → sink { segment, gap, instruct, optout, undo, end, windows }
+ *   mintReconnect({ binding, resume }) → ticket
+ *   handOff?({ binding, resume })  a server feed's moving (no browser to hand a ticket to)
+ *   allowed?(binding, prepared) → null | { reason: 'blocked' | 'plan' | 'budget' | 'denied', code?, message? }
+ *   record?               { start(doc), tick(id, run, set, inc), end(id, run, set, inc) } (liveSessions)
+ *   audit?                { sessionStarted(entry), sessionEnded(entry) } (audit.mjs liveAudit)
+ *   config()              liveConfig as it stands now; cloud
+ *   timing, now, setTimer, clearTimer, setTick, clearTick, newId, log
+ * }
+ * → { id, close(reason, message?), moving(), done, state(), userId(), admitted(), pause(), resume(),
+ *     instruct(text), optout(speaker), undo(), end(), segments() }
+ */
+export function createCallSession(deps) {
+  const {
+    client = null, redeem, prepare, meterFor, openStream, mintReconnect, admit = async () => ({ ok: true }),
+    allowed = async () => null, record = null, audit = null, pipelineFor = null, handOff = null, config,
+    cloud = false, now = Date.now, newId, log = console,
+  } = deps
+  const timing = { ...SESSION_TIMING, ...(deps.timing || {}) }
+  const setTimer = deps.setTimer || setTimeout
+  const clearTimer = deps.clearTimer || clearTimeout
+  const setTick = deps.setTick || setInterval
+  const clearTick = deps.clearTick || clearInterval
+  const serverFeed = !client
+
+  let id = newId()
+  const run = newId()
+  let phase = 'hello'
+  let binding = null
+  let prepared = null
+  let meter = null
+  let stream = null
+  let sink = NO_PIPELINE
+  let source = 'device'
+  let captions = false
+  let startedAt = null
+  let lastSpeechAt = null
+  let streamOffset = 0
+  let sttRetries = 0
+  let paused = false
+  let allowFails = 0
+  let ticker = null
+  let pingTimer = null
+  let awaitingPong = false
+  let windowAt = 0
+  let windowCount = 0
+  let resumed = false
+  let recorded = { minutes: 0, cost: 0 }
+  let heardSegments = 0
+  // closing: the provider's last finals may still come (they go to the pipeline before it ends)
+  let draining = false
+  let drained = null
+  const warned = new Set()
+  const speakers = new Map()
+  const optedOut = new Set()
+  const timers = new Set()
+  let doneResolve
+  const done = new Promise((resolve) => { doneResolve = resolve })
+
+  const later = (fn, ms) => {
+    const handle = setTimer(() => { timers.delete(handle); fn() }, ms)
+    timers.add(handle)
+    return handle
+  }
+  const cancelTimer = (handle) => {
+    if (!handle) return
+    clearTimer(handle)
+    timers.delete(handle)
+  }
+  const limits = () => config().limits
+
+  // ---------- to the browser ----------
+  const clientOpen = () => Boolean(client) && client.readyState === OPEN
+  function toClient(type, fields) {
+    if (!clientOpen()) return
+    if ((client.bufferedAmount || 0) > timing.maxClientBuffer) {
+      close('error', CLOSING_WORDS.slow)
+      return
+    }
+    client.send(serverMessage(type, fields))
+  }
+  const speakerList = () => [...speakers.keys()].slice(0, LIMITS.speakers).map((label) => ({ label, out: optedOut.has(label) }))
+  const status = () => toClient('status', {
+    state: phase === 'live' ? (paused ? 'paused' : 'listening') : phase === 'reconnecting' ? 'reconnecting' : 'starting',
+    minutesLeft: meter?.leftMinutes?.() ?? null,
+    speakers: speakerList(),
+  })
+  const notice = (reason, seconds) => toClient('notice', { reason, seconds: Math.max(0, Math.round(seconds)) })
+
+  // ---------- the pipeline's view of the session ----------
+  const sessionView = () => Object.freeze({
+    id, starterId: binding.userId, slateId: binding.slateId, shareId: prepared.slate?.shareId ?? null, orgId: prepared.orgId ?? null,
+    source, plan: prepared.plan ?? null, startedAt, resumed,
+    principal: (runId) => livePrincipal({ id, starterId: binding.userId }, runId),
+  })
+  // what the pipeline may say to the browser: saved updates and notices, never anything it heard
+  function emit(type, fields) {
+    if (type !== 'saved' && type !== 'notice' && type !== 'status') return
+    if (type === 'status') return status()
+    try {
+      toClient(type, fields)
+    } catch (error) {
+      log.warn?.(`[live] ${id}: the pipeline sent a ${type} the browser could not read: ${error?.message}`)
+    }
+  }
+  const quietly = async (fn) => {
+    try {
+      return await fn()
+    } catch (error) {
+      log.error?.(`[live] ${id}: the pipeline failed: ${error?.message}`)
+      return undefined
+    }
+  }
+
+  // ---------- speech to text ----------
+  function openProvider() {
+    const opened = openStream({
+      protocol: prepared.protocol, connection: prepared.connection, rules: prepared.rules ?? null,
+      onEvent: (event) => onSttEvent(event, opened),
+    })
+    return opened
+  }
+
+  function onSttEvent(event, from) {
+    if (from !== stream) return undefined
+    if (phase === 'closed') {
+      if (draining && event.type === 'segment') heard(event)
+      if (event.type === 'closed') drained?.()
+      return undefined
+    }
+    switch (event.type) {
+      case 'ready':
+        if (phase === 'connecting') return goLive()
+        if (phase === 'reconnecting') {
+          phase = 'live'
+          status()
+        }
+        return undefined
+      case 'speech':
+        lastSpeechAt = now()
+        return undefined
+      case 'segment':
+        return heard(event)
+      case 'closed':
+        if (!event.unexpected || phase === 'closing') return undefined
+        return providerLost()
+      case 'error':
+        log.warn?.(`[live] ${id}: the listening provider reported ${String(event.code || 'an error').slice(0, 60)}`)
+        return undefined
+      default:
+        return undefined
+    }
+  }
+
+  function heard(event) {
+    if (phase !== 'live' && phase !== 'reconnecting' && !draining) return
+    const label = speakerLabel(event.speakerLabel ?? '') || null
+    // a speaker who opted out is dropped before anything reads what they said
+    if (label && optedOut.has(label)) return
+    let seg
+    try {
+      seg = toSegment({
+        sessionId: id, source, speakerLabel: label, text: event.text, final: Boolean(event.final),
+        t0: streamOffset + (Number(event.t0) || 0), t1: streamOffset + Math.max(Number(event.t0) || 0, Number(event.t1) || 0),
+      })
+    } catch (error) {
+      if (error instanceof InputError) return
+      throw error
+    }
+    lastSpeechAt = now()
+    warned.delete('idle')
+    if (label && !speakers.has(label) && speakers.size < LIMITS.speakers) {
+      speakers.set(label, true)
+      status()
+    }
+    if (seg.final) heardSegments += 1
+    if (captions) toClient('caption', { speaker: label, text: seg.text.slice(0, LIMITS.caption), final: seg.final })
+    quietly(() => sink.segment(seg))
+  }
+
+  // The provider's stream dropped: opened again (a gap is marked where nothing was heard), a few times.
+  function providerLost() {
+    if (phase !== 'live' && phase !== 'reconnecting') return
+    sttRetries += 1
+    if (sttRetries > timing.sttRetries) {
+      close('unavailable')
+      return
+    }
+    phase = 'reconnecting'
+    status()
+    const at = elapsed()
+    quietly(() => sink.gap({ at, reason: 'provider' }))
+    notice('gap', 0)
+    streamOffset = at
+    stream = openProvider()
+    const opened = stream
+    later(() => { if (stream === opened && phase === 'reconnecting') close('unavailable') }, timing.connectMs)
+  }
+
+  const elapsed = () => (startedAt === null ? 0 : Math.max(0, now() - startedAt))
+
+  // ---------- audio in ----------
+  function onAudio({ pcm, rate }) {
+    if (phase !== 'live' || paused || !stream) return
+    const inRate = stream.inRate
+    const given = rate || inRate
+    const bytes = given === inRate ? pcm : resample(pcm, given, inRate)
+    if (stream.write(bytes)) meter?.heard(pcmMs(pcm.byteLength, given))
+  }
+
+  // ---------- browser messages ----------
+  async function onClientMessage(data, isBinary) {
+    if (phase === 'closed' || phase === 'closing') return undefined
+    if (isBinary) {
+      if (phase !== 'live') return undefined
+      let frame
+      try {
+        frame = decodeAudioFrame(data)
+      } catch {
+        return close('error', CLOSING_WORDS.unreadable)
+      }
+      return onAudio({ pcm: frame.pcm, rate: stream?.inRate })
+    }
+    let msg
+    try {
+      msg = parseClientMessage(data)
+    } catch (error) {
+      if (error instanceof LiveProtocolError) return close(phase === 'hello' ? 'denied' : 'error', phase === 'hello' ? CLOSING_WORDS.denied : CLOSING_WORDS.unreadable)
+      throw error
+    }
+    if (phase === 'hello') {
+      if (msg.type !== 'hello') return close('denied', CLOSING_WORDS.denied)
+      return hello(msg)
+    }
+    const at = now()
+    if (at - windowAt >= 1000) { windowAt = at; windowCount = 0 }
+    windowCount += 1
+    if (windowCount > timing.maxMessagesPerSecond) return close('error', CLOSING_WORDS.flood)
+    if (msg.type === 'end') return close('ended')
+    if (phase !== 'live' && phase !== 'reconnecting') return undefined
+    switch (msg.type) {
+      case 'pause': return pause()
+      case 'resume': return resume()
+      case 'instruct': return instruct(msg.text)
+      case 'optout': return optout(msg.speaker)
+      case 'undo': return undo()
+      default: return undefined
+    }
+  }
+
+  async function hello(msg) {
+    phase = 'preparing'
+    const taken = await Promise.resolve(redeem(msg.ticket)).catch(() => null)
+    if (!taken) return close('denied', CLOSING_WORDS.denied)
+    source = msg.source
+    captions = msg.captions
+    return begin({ ...taken, source })
+  }
+
+  async function begin(given) {
+    binding = given
+    if (binding.resume?.sessionId) {
+      id = binding.resume.sessionId
+      resumed = true
+    }
+    const admitted = await Promise.resolve(admit(binding)).catch(() => ({ ok: false, reason: 'unavailable' }))
+    if (phase !== 'preparing') return undefined
+    if (!admitted?.ok) {
+      const reason = admitted?.reason === 'busy' ? 'busy' : (admitted?.reason || 'busy')
+      const message = admitted?.message === VOICE_WORDS.another ? CLOSING_WORDS.another : (CLOSING_WORDS[reason] || CLOSING_WORDS.busy)
+      return close(reason, message)
+    }
+    const ready = await Promise.resolve(prepare(binding)).catch((error) => {
+      log.error?.(`[live] ${id}: prepare failed: ${error?.message}`)
+      return { error: 'unavailable' }
+    })
+    if (phase !== 'preparing') return undefined
+    if (!ready || ready.error) return close(ready?.error || 'unavailable', ready?.message || closingMessage(ready?.error || 'unavailable', { cloud, code: ready?.code ?? null, plan: ready?.plan ?? null }))
+    prepared = ready
+    meter = meterFor({ binding, prepared, sessionId: id })
+    const first = await meter.start()
+    if (phase !== 'preparing') return undefined
+    if (!first.ok) return close(first.close, closingMessage(first.close, { cloud, code: first.close === 'plan' ? 'allowance-used' : null, plan: prepared.plan ?? null }))
+    sink = pipelineFor ? (pipelineFor({ session: sessionView(), emit }) || NO_PIPELINE) : NO_PIPELINE
+    phase = 'connecting'
+    try {
+      stream = openProvider()
+    } catch (error) {
+      log.error?.(`[live] ${id}: no listening stream: ${error?.message}`)
+      return close('unavailable')
+    }
+    const opening = stream
+    later(() => { if (phase === 'connecting' && stream === opening) close('unavailable') }, timing.connectMs)
+    return undefined
+  }
+
+  function goLive() {
+    phase = 'live'
+    const at = now()
+    const carried = Number.isInteger(binding.resume?.elapsedMs) ? Math.max(0, Math.min(binding.resume.elapsedMs, limits().sessionMinutes * MIN)) : 0
+    startedAt = at - carried
+    streamOffset = carried
+    lastSpeechAt = at
+    toClient('ready', {
+      sessionId: id, v: LIVE_PROTOCOL_VERSION, inRate: stream.inRate, resumed,
+      limits: { sessionMinutes: limits().sessionMinutes, idleSeconds: limits().idleMinutes * 60 },
+    })
+    status()
+    record?.start({
+      _id: id, run, userId: binding.userId, slateId: binding.slateId, shareId: prepared.slate?.shareId ?? null, orgId: prepared.orgId ?? null,
+      source, plan: prepared.plan ?? null, provider: prepared.provider ?? null, model: prepared.model ?? null,
+      startedAt: new Date(startedAt), lastTickAt: new Date(at), resumed,
+    }).catch((error) => log.warn?.(`[live] ${id}: session not recorded: ${error?.message}`))
+    if (resumed) {
+      // the moment between the old server and this one was not heard
+      quietly(() => sink.gap({ at: carried, reason: 'moving' }))
+      notice('gap', 0)
+    } else {
+      Promise.resolve(audit?.sessionStarted?.({
+        slate: { _id: prepared.slate?.shareId ?? binding.slateId, name: prepared.slate?.name }, orgId: prepared.orgId ?? null, source,
+        provider: prepared.provider ?? null, actor: { kind: 'person', userId: binding.userId },
+      })).catch(() => {})
+    }
+    ticker = setTick(() => { tick().catch((error) => log.error?.(`[live] ${id}: tick failed: ${error?.message}`)) }, timing.tickMs)
+  }
+
+  async function tick() {
+    if (phase !== 'live' && phase !== 'reconnecting') return undefined
+    const at = now()
+    const lim = limits()
+    const stop = sessionStop({ startedAt, lastSpeechAt, now: at, limits: lim })
+    if (stop === 'session-limit') return close('limit')
+    if (stop === 'idle') return close('idle')
+    // a minute before the end: said once (the quiet one again after someone speaks)
+    const toLimit = lim.sessionMinutes * MIN - (at - startedAt)
+    const toIdle = lim.idleMinutes * MIN - (at - (lastSpeechAt ?? startedAt))
+    if (toLimit <= timing.warnMs && !warned.has('limit')) {
+      warned.add('limit')
+      notice('limit', toLimit / 1000)
+    } else if (toIdle <= timing.warnMs && !warned.has('idle')) {
+      warned.add('idle')
+      notice('idle', toIdle / 1000)
+    }
+    // the person may still listen here (signed in, the switches, edit rights): a check that fails twice ends it
+    let refusal
+    try {
+      refusal = await allowed(binding, prepared)
+      allowFails = 0
+    } catch (error) {
+      allowFails += 1
+      log.warn?.(`[live] ${id}: the minute check failed: ${error?.message}`)
+      refusal = allowFails < timing.allowedFailures ? null : { reason: 'error' }
+    }
+    if (phase !== 'live' && phase !== 'reconnecting') return undefined
+    if (refusal) return close(refusal.reason, refusal.message || closingMessage(refusal.reason, { cloud, code: refusal.code ?? null, plan: prepared.plan ?? null }))
+    if (config().hold === 'all') return close('budget', closingMessage('budget', { cloud, code: 'held' }))
+    const next = paused ? await meter.rest() : await meter.tick()
+    if (phase !== 'live' && phase !== 'reconnecting') return undefined
+    if (!next.ok) return close(next.close, closingMessage(next.close, { cloud, code: next.close === 'plan' ? 'allowance-used' : null, plan: prepared.plan ?? null }))
+    if (!paused && next.leftMinutes === 0 && !warned.has('allowance')) {
+      warned.add('allowance')
+      notice('allowance', timing.tickMs / 1000)
+    }
+    writeTick()
+    status()
+    return undefined
+  }
+
+  function writeTick() {
+    if (!record || !meter) return
+    const minutes = meter.minutes()
+    const cost = meter.costMicros()
+    const inc = { minutes: minutes - recorded.minutes, costMicros: cost - recorded.cost }
+    recorded = { minutes, cost }
+    record.tick(id, run, { lastTickAt: new Date(now()), windows: sink.windows?.() ?? 0 }, inc).catch(() => {})
+  }
+
+  // ---------- controls (the browser's messages, or a server feed's own calls) ----------
+  async function pause() {
+    if (phase !== 'live' || paused) return
+    paused = true
+    status()
+  }
+  async function resume() {
+    if (phase !== 'live' || !paused) return undefined
+    // heard again at once; the minute it listens in is taken, or the session closes
+    paused = false
+    lastSpeechAt = now()
+    const next = await meter.resume()
+    if (!next.ok) return close(next.close, closingMessage(next.close, { cloud, code: next.close === 'plan' ? 'allowance-used' : null, plan: prepared.plan ?? null }))
+    status()
+    return undefined
+  }
+  async function instruct(text) {
+    if (phase !== 'live' && phase !== 'reconnecting') return
+    await quietly(() => sink.instruct(text))
+  }
+  async function optout(speaker = null) {
+    if (phase !== 'live' && phase !== 'reconnecting') return
+    // without a label: the person who started the agent, by their name (Daily and Zoom label people so)
+    const label = speakerLabel(speaker ?? '') || speakerLabel(prepared.starterName ?? '')
+    if (!label) return
+    optedOut.add(label)
+    if (!speakers.has(label) && speakers.size < LIMITS.speakers) speakers.set(label, true)
+    await quietly(() => sink.optout(label))
+    status()
+  }
+  async function undo() {
+    if (phase !== 'live' && phase !== 'reconnecting') return undefined
+    return quietly(() => sink.undo())
+  }
+
+  // ---------- the end ----------
+  /** This server is stopping (SIGTERM): a ticket to carry on at the next one. */
+  async function moving() {
+    if (phase === 'closing' || phase === 'closed') return undefined
+    if ((phase !== 'live' && phase !== 'reconnecting') || !binding) return close('moving')
+    const wasPhase = phase
+    phase = 'closing'
+    const resume = { sessionId: id, elapsedMs: Math.round(elapsed()) }
+    let ticket = null
+    try {
+      if (serverFeed) await handOff?.({ binding, resume })
+      else ticket = await mintReconnect({ binding, resume })
+    } catch (error) {
+      log.warn?.(`[live] ${id}: no reconnect ticket: ${error?.message}`)
+    }
+    phase = wasPhase
+    return close('moving', CLOSING_WORDS.moving, ticket ? { reconnect: { ticket } } : {})
+  }
+
+  function close(reason, message = closingMessage(reason, { cloud }), extra = {}) {
+    if (phase === 'closed') return done
+    if (phase === 'closing' && reason !== 'moving') return done
+    const wasLive = startedAt !== null
+    phase = 'closed'
+    for (const handle of timers) clearTimer(handle)
+    timers.clear()
+    if (ticker) clearTick(ticker)
+    ticker = null
+    if (pingTimer) clearTick(pingTimer)
+    pingTimer = null
+    try {
+      if (clientOpen()) {
+        client.send(serverMessage('closing', { reason, message: String(message).slice(0, LIMITS.message), ...extra }))
+        client.close(CLOSE_CODES[reason] ?? 1011, reason)
+      }
+    } catch { /* the browser is gone */ }
+    // what was being said when it stopped still reaches the pipeline (a stream that says when it is closed)
+    const waitsForFinals = wasLive && typeof stream?.state === 'function' && stream.state() === 'ready'
+    const lastFinals = waitsForFinals
+      ? new Promise((resolve) => {
+        draining = true
+        const timer = setTimer(() => resolve(), timing.drainMs)
+        drained = () => { clearTimer(timer); resolve() }
+      })
+      : Promise.resolve()
+    try { stream?.close() } catch { /* already closed */ }
+    const finished = (async () => {
+      await lastFinals
+      draining = false
+      if (meter) await meter.end({ heard: wasLive }).catch(() => ({ ok: false }))
+      if (prepared) await quietly(() => sink.end({ reason }))
+      if (!wasLive) return
+      const ran = elapsed()
+      if (record && meter) {
+        const inc = { minutes: meter.minutes() - recorded.minutes, costMicros: meter.costMicros() - recorded.cost }
+        recorded = { minutes: meter.minutes(), cost: meter.costMicros() }
+        await record.end(id, run, { state: reason === 'moving' ? 'moving' : 'ended', endedAt: new Date(now()), reason, windows: sink.windows?.() ?? 0 }, inc).catch(() => {})
+      }
+      if (reason !== 'moving') {
+        await Promise.resolve(audit?.sessionEnded?.({
+          slate: { _id: prepared.slate?.shareId ?? binding.slateId, name: prepared.slate?.name }, orgId: prepared.orgId ?? null, source,
+          minutes: Math.ceil(ran / MIN), windows: sink.windows?.() ?? 0, actor: { kind: 'person', userId: binding.userId },
+        })).catch(() => {})
+      }
+    })()
+    finished.catch((error) => log.error?.(`[live] ${id}: closing: ${error?.message}`)).finally(() => doneResolve({ reason }))
+    return done
+  }
+
+  // ---------- wiring ----------
+  if (client) {
+    const helloTimer = later(() => { if (phase === 'hello') close('denied', CLOSING_WORDS.denied) }, timing.helloMs)
+    client.on('message', (data, isBinary) => {
+      onClientMessage(data, isBinary).catch((error) => {
+        log.error?.(`[live] ${id}: ${error?.message}`)
+        close('error')
+      })
+    })
+    client.on('close', () => {
+      cancelTimer(helloTimer)
+      if (phase !== 'closed') close('ended')
+    })
+    client.on('pong', () => { awaitingPong = false })
+    client.on('error', () => {})
+    pingTimer = setTick(() => {
+      if (!clientOpen()) return
+      if (awaitingPong) {
+        try { client.terminate?.() } catch { /* gone */ }
+        close('error')
+        return
+      }
+      awaitingPong = true
+      try { client.ping?.() } catch { /* gone */ }
+    }, timing.pingMs)
+  } else {
+    // a server feed: its binding is given, its audio comes through the source
+    if (!deps.binding || !deps.source) throw new Error('A call session needs a browser socket, or a binding and an audio source.')
+    source = deps.binding.source || 'zoom.rtms'
+    deps.source.onFrame((frame) => onAudio(frame))
+    deps.source.onEnd((reason) => { if (phase !== 'closed') close(reason === 'moving' ? 'moving' : 'ended') })
+    phase = 'preparing'
+    Promise.resolve().then(() => begin({ ...deps.binding, surface: 'call.listen' })).catch((error) => {
+      log.error?.(`[live] ${id}: ${error?.message}`)
+      close('error')
+    })
+  }
+
+  return {
+    get id() { return id },
+    close, moving, done,
+    state: () => phase,
+    userId: () => binding?.userId ?? null,
+    admitted: () => binding !== null,
+    pause, resume, instruct, optout, undo,
+    end: () => close('ended'),
+    segments: () => heardSegments,
+  }
+}

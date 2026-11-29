@@ -16,9 +16,23 @@
 //
 // Who may listen (entitlement.mjs): on Slatebox Cloud, Slatebox Pro and Business; on a self-hosted
 // server, every signed-in account. Listening minutes and Cloud's daily budget: allowance.mjs.
+// The listen-only socket (/live/ws, session.mjs) is registered here, at once, since the app mounts
+// sockets at its start; its sessions are built from the dependencies meteor.js makes at startup.
 /* eslint-disable no-console */
 import { liveConfig } from '../../live/config.mjs'
+import { LIVE_PATH, CLOSE_CODES, serverMessage } from '../../common/live/protocol.mjs'
+import { CLOSING_WORDS } from '../../common/live/words.mjs'
 import { liveActions } from './actions.mjs'
+import { createCallSession } from './session.mjs'
+
+// a connection before Live has started on this server: told to try again, and done at once
+function notReady({ client }) {
+  try {
+    client?.send?.(serverMessage('closing', { reason: 'unavailable', message: CLOSING_WORDS.unavailable }))
+    client?.close?.(CLOSE_CODES.unavailable, 'unavailable')
+  } catch { /* gone */ }
+  return { id: null, done: Promise.resolve(), admitted: () => false, state: () => 'closed', userId: () => null, moving: async () => {} }
+}
 
 /**
  * → { enabled: false } where Live is turned off, else { enabled: true, config, running() }
@@ -32,12 +46,21 @@ export function registerLive(api, context, { log = console, start = null } = {})
   let started = null
   const running = () => {
     if (!started) throw Object.assign(new Error('Listening to calls is starting. Try again in a moment.'), { status: 409, code: 'starting' })
-    return started.status
+    return started.services
   }
   api.addActions(liveActions(running))
+  api.addSocket({
+    path: LIVE_PATH,
+    // the relay gives the browser's socket and its admit; everything else is the running server's
+    createSession: (deps) => (started?.sessionDeps ? createCallSession({ ...started.sessionDeps, client: deps.client, admit: deps.admit }) : notReady(deps)),
+    sessionDeps: {},
+    perPod: () => (started ? started.config().limits.perPod : 1),
+    perPerson: () => (started ? started.config().limits.perPerson : 1),
+    openElsewhere: (userId, options) => (started?.openElsewhere ? started.openElsewhere(userId, options) : Promise.resolve(0)),
+  })
   api.onStartup(async () => {
     const begin = start || (await import('./meteor.js')).startLiveGating
-    started = await begin({ settings: context?.settings || {}, cloud: context?.via === 'cloud', log })
+    started = await begin({ settings: context?.settings || {}, cloud: context?.via === 'cloud', log, api })
   })
   return { enabled: true, config, running: () => started }
 }
