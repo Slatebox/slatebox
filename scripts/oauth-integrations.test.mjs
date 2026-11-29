@@ -137,7 +137,7 @@ async function setup(t, { on = true, available = () => true } = {}) {
 
 test("Zapier's sign-in may call only its actions, each one the registry has and a token may call", () => {
   const registry = createAppRegistry();
-  const enterpriseOnly = new Set(["recipes.mine", "recipes.runs", "recipes.hooks.add", "recipes.hooks.remove"]);
+  const enterpriseOnly = new Set(["recipes.mine", "recipes.list", "recipes.runs", "recipes.hooks.add", "recipes.hooks.remove"]);
   for (const id of AUTOMATION_ACTIONS) {
     if (enterpriseOnly.has(id)) continue; // recipes are enterprise/ actions (enterprise/server/recipes/actions.mjs)
     const action = registry.get(id);

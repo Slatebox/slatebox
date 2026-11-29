@@ -4,6 +4,9 @@ The Slatebox app for Zapier is not listed on Zapier yet. This page describes wha
 gives it: how Zapier signs in, what it may do, and the API it calls. Only Slatebox Cloud
 (https://app.slatebox.com) offers it: a self-hosted server has no Zapier sign-in.
 
+The Zapier app itself (its triggers, actions, searches, tests and the steps to publish it) is in
+[`integrations/zapier`](../integrations/zapier/README.md).
+
 ## How Zapier signs in
 
 Zapier is one of Slatebox's own OAuth clients (`slatebox-zapier`, in
@@ -26,7 +29,7 @@ Cloud administrator turns it on.
 What Zapier may ask for: `slates:read`, `slates:write`, `projects:read`, `projects:write`,
 `recipes:read`, `recipes:write`. What it may call: `account.get`, `slates.list`, `slates.get`,
 `slates.importMermaid`, `slates.applyOperations`, `comments.list`, `comments.add`, `agentTasks.list`,
-`agentTasks.create`, `presentations.create`, `projects.list`, `recipes.mine`, `recipes.runs`,
+`agentTasks.create`, `presentations.create`, `projects.list`, `recipes.mine`, `recipes.list`, `recipes.runs`,
 `recipes.hooks.add`, `recipes.hooks.remove`. It never deletes a slate, shares one or changes settings.
 Notes it adds with an edit plan are an agent's suggestions, as every agent's are, until someone on the
 slate keeps them or lets Zapier edit that slate directly from its pointer.
@@ -57,3 +60,5 @@ Each change is listed in AI control › Changes. The same actions are `oauthInte
   events ([Webhooks](webhooks.md)), and `DELETE /api/v1/recipes/hooks/{hookId}` ends it. When the
   receiver answers **410 Gone** (Zapier does for a Zap that was turned off or deleted), the hook is
   turned off at once and nothing is sent to it again.
+- **Recipes in a project**: `GET /api/v1/projects/{projectId}/recipes` (`recipes.list`) fills the
+  Zapier app's recipe dropdown.

@@ -34,7 +34,8 @@ export const INTEGRATION_SECRET_BYTES = 32
 
 // What an automation service does on /api/v1: reads slates, projects, comments and agent tasks;
 // draws, adds notes and board cards, comments, asks the Slatebox agent, makes a presentation; and
-// subscribes to and reads a recipe's runs. Nothing that deletes, shares or administers.
+// lists a project's recipes, subscribes to and reads a recipe's runs. Nothing that deletes, shares
+// or administers.
 export const AUTOMATION_ACTIONS = Object.freeze([
   'account.get',
   'slates.list', 'slates.get', 'slates.importMermaid', 'slates.applyOperations',
@@ -42,7 +43,7 @@ export const AUTOMATION_ACTIONS = Object.freeze([
   'agentTasks.list', 'agentTasks.create',
   'presentations.create',
   'projects.list',
-  'recipes.mine', 'recipes.runs', 'recipes.hooks.add', 'recipes.hooks.remove',
+  'recipes.mine', 'recipes.list', 'recipes.runs', 'recipes.hooks.add', 'recipes.hooks.remove',
 ])
 export const AUTOMATION_SCOPES = Object.freeze(['slates:read', 'slates:write', 'projects:read', 'projects:write', 'recipes:read', 'recipes:write'])
 
