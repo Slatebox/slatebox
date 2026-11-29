@@ -7,18 +7,26 @@
 // its ledger key, so reconcile finds the same card every run.
 import { DECISION_LANES } from './manifest.mjs'
 import { channelLabel } from '../_slack-ledger/config.mjs'
-import { plain } from '../_shared/text.mjs'
+import { plain, shortDate } from '../_shared/text.mjs'
 
 export const LOG_LIMITS = Object.freeze({ boardCards: 24, boardsPerSlate: 8, liveDays: 30 })
 const MONTH = (day) => day.slice(0, 7)
 const monthName = (month) => new Date(month + '-01T00:00:00Z').toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+// A board card shows its label only (a workshop card holds no link or text fields), so the label
+// carries who decided and when: "Use Adyen as the EU PSP · Ana · Nov 20". Only the first decider:
+// people who later revisit the thread join decidedBy, and the card is not renamed for that.
+export function decisionLabel(d, names) {
+  const first = (d.decidedBy || [])[0]
+  return plain([plain(d.title, 90), first && (names.get(first) || 'someone'), d.day && shortDate(d.day + 'T00:00:00Z')].filter(Boolean).join(' · '), 130)
+}
 
 export function decisionCard(row, names) {
   const d = row.data
   const by = (d.decidedBy || []).map((id) => names.get(id) || 'someone').join(', ')
   return {
     key: row.key,
-    label: plain(d.title, 90),
+    label: decisionLabel(d, names),
     lane: d.status,
     fields: {
       ...(d.rationale && { why: plain(d.rationale, 140) }),

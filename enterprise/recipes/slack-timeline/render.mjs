@@ -13,6 +13,10 @@ import { normalKey, plain, shortDate } from '../_shared/text.mjs'
 
 export const TIMELINE_LIMITS = Object.freeze({ tasks: 12, cards: 24, alsoPerTask: 6, inferredLanes: 3 })
 
+// A board card shows its label only (a workshop card holds no link or text fields), so the label
+// carries the owner, the date and the slip: "PSP contract signed · Dana · Dec 9 · slipped +12d".
+const cardLabel = (parts) => plain(parts.filter(Boolean).join(' · '), 130)
+
 const slipText = (days) => (days > 0 ? `slipped +${days}d` : days < 0 ? `pulled in ${-days}d` : null)
 
 /** The lane for a commitment: the first lane whose words it names, else the last lane. */
@@ -59,7 +63,7 @@ export function timelineSlate(channel, rows, names, { config, today }) {
     const dependsOn = r.data.after ? tasks.filter((t) => t.key !== r.key && overlap(t.data.what, r.data.after) >= 0.5).map((t) => t.key).slice(0, 3) : []
     return {
       key: r.key,
-      label: plain(r.data.what, 90),
+      label: cardLabel([plain(r.data.what, 90), owner(r), shortDate(r.data.due), r.data.done ? 'done' : slipText(r.data.slipDays || 0)]),
       lane: laneOf(r, lanes),
       due: r.data.due,
       ...(owner(r) && { owner: owner(r) }),
@@ -74,7 +78,7 @@ export function timelineSlate(channel, rows, names, { config, today }) {
   })
   const board = [...commitments].sort((a, b) => Number(b.data.ts) - Number(a.data.ts)).slice(0, TIMELINE_LIMITS.cards).map((r) => ({
     key: 'c:' + r.key,
-    label: plain(r.data.what, 90),
+    label: cardLabel([plain(r.data.what, 90), owner(r), r.data.due ? shortDate(r.data.due) : r.data.vague ? plain(r.data.vague, 30) : 'no date', slipText(r.data.slipDays || 0)]),
     lane: r.data.done ? 'done' : slipped(r) ? 'slipped' : 'open',
     ...(r.data.due && { due: r.data.due }),
     ...(owner(r) && { owner: owner(r) }),

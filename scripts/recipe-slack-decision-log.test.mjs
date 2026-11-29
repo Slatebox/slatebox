@@ -39,6 +39,7 @@ test('a fixture channel: exactly 3 Decided and 1 Reversed, each linked to its th
   }
   const adyen = log.boards[0].cards.find((c) => /Adyen/.test(c.label))
   assert.deepEqual(adyen.fields, { why: '3DS2 coverage matters more than fees', by: 'Ana', date: '2026-11-20' })
+  assert.equal(adyen.label, 'Use Adyen as the EU PSP · Ana · Nov 20', 'a card shows its label only: who decided and when are in it')
   assert.equal(ai.calls.length, 1)
   assert.ok(ai.calls[0].tokensIn <= 16000)
   assert.equal(w.fake.counts['conversations.history'] || 0, 0, 'no history read: events, search and gated replies only')

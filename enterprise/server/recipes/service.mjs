@@ -76,6 +76,13 @@ export function checkTriggers(manifest, triggers) {
   })
 }
 
+/** Schedules in the time zone the recipe's settings pick (config.tz, as the Slack recipes have), when
+ * they pick one: that zone sets the schedules and the dates alike. Otherwise as given. */
+export function zonedTriggers(triggers, config) {
+  const tz = typeof config?.tz === 'string' && isValidTimeZone(config.tz) ? config.tz : null
+  return tz ? triggers.map((t) => (t.kind === 'schedule' ? { ...t, tz } : t)) : triggers
+}
+
 /** The slates an instance keeps in step (its sync map, config.maps): the shareIds its save and
  * recipe-event triggers watch. Empty for a recipe without such triggers. */
 export function watchSlatesFor(manifest, config) {
@@ -221,7 +228,7 @@ export function createRecipeService(deps) {
       const doc = {
         _id: newId(), recipeId, recipeVersion: manifest.version, projectId, ownerId: principal.userId, orgId: project?.orgId ?? null,
         name: String(name || defaultName(manifest, checked)).replace(/\s+/g, ' ').trim().slice(0, 120),
-        config: checked, triggers: triggers ? checkTriggers(manifest, triggers) : defaultTriggers(manifest),
+        config: checked, triggers: zonedTriggers(triggers ? checkTriggers(manifest, triggers) : defaultTriggers(manifest), checked),
         match: await resolveMatch(manifest, matchFor(manifest, checked), principal.userId), state: 'draft', pausedBy: null, pausedReason: null, applyMode: 'suggest', firstRunKept: false,
         nextDueAt: null, debounceUntil: null, pendingTrigger: null, watchSlates, slateSaves: [], savesDueAt: null, lock: null, cursor: {}, slateMap: {}, failures: 0, lastRun: null,
         colorIndex: (await instances.countDocuments({ projectId })) % PALETTE, created: now, updated: now, rev: 0,
@@ -243,6 +250,10 @@ export function createRecipeService(deps) {
         set.watchSlates = await checkWatched(manifest, set.config, instance.projectId)
       }
       if (triggers !== undefined) set.triggers = checkTriggers(manifest, triggers)
+      if (set.triggers || set.config) {
+        const zoned = zonedTriggers(set.triggers || instance.triggers || [], set.config || instance.config)
+        if (set.triggers || JSON.stringify(zoned) !== JSON.stringify(instance.triggers || [])) set.triggers = zoned
+      }
       if (name !== undefined) set.name = String(name).replace(/\s+/g, ' ').trim().slice(0, 120) || instance.name
       if (applyMode !== undefined) {
         if (applyMode === 'auto' && !instance.firstRunKept) refuse(409, 'keep_first_run', 'Keep the first run\'s suggestions first; then its updates can apply automatically.')

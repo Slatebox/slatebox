@@ -9,7 +9,8 @@ import { countingBudget, fakeSlackApi, memoryGates, recipeContext } from './reci
 export const OWNER = 'owner1'
 export const TOKEN = 'xoxp-test-token-not-real'
 
-export function slackWorld({ messages = MESSAGES, listed = false, search = null } = {}) {
+// owner: the person the Slack sign-in belongs to (a runtime test's person, e.g. 'ana').
+export function slackWorld({ messages = MESSAGES, listed = false, search = null, owner = OWNER } = {}) {
   const api = {
     token: TOKEN,
     me: 'U0ANA',
@@ -26,8 +27,8 @@ export function slackWorld({ messages = MESSAGES, listed = false, search = null 
   const clock = { at: Date.parse('2026-11-27T18:00:00Z'), now() { return this.at } }
   const integration = { status: 'active', slackTeamId: TEAM, slackUserId: 'U0ANA', account: ACCOUNT }
   const vendor = createVendor({
-    integrationOf: async (userId) => (userId === OWNER ? integration : null),
-    tokenFor: async (userId) => (userId === OWNER ? TOKEN : null),
+    integrationOf: async (userId) => (userId === owner ? integration : null),
+    tokenFor: async (userId) => (userId === owner ? TOKEN : null),
     config: () => ({ apiBase: 'https://slack.com', listed, historyLimit: 15, historyPerMinute: 1 }),
     call: fake.call,
     gates,
@@ -38,7 +39,7 @@ export function slackWorld({ messages = MESSAGES, listed = false, search = null 
   })
 
   function addInstance(id, recipeId, config) {
-    const instance = { _id: id, recipeId, name: recipeId, ownerId: OWNER, projectId: 'proj1', state: 'active', config, cursor: {}, match: { slack: { teamId: TEAM, channels: config.channels } } }
+    const instance = { _id: id, recipeId, name: recipeId, ownerId: owner, projectId: 'proj1', state: 'active', config, cursor: {}, match: { slack: { teamId: TEAM, channels: config.channels } } }
     instances.set(id, instance)
     return instance
   }

@@ -25,7 +25,7 @@ export function memoryGates() {
 /**
  * A fake Slack Web API: call(token, method, params) answers from the world.
  * world: { token, channels: [{ id, name, members: [userId], private? }], users: { id: name },
- *          me: userId, search(query, page) → { matches, pages }, replies: { [ts]: [message] },
+ *          me: userId, search(query, page, params) → { matches, pages } (params: sort_dir, count), replies: { [ts]: [message] },
  *          posted: [] (chat.postMessage), refuse: { [method]: code }, limited: { [method]: seconds } }
  */
 export function fakeSlackApi(world) {
@@ -39,7 +39,7 @@ export function fakeSlackApi(world) {
     if (method === 'users.conversations') return { ok: true, channels: world.channels.filter((c) => c.members.includes(world.me)).map((c) => ({ id: c.id, name: c.name, is_private: Boolean(c.private) })) }
     if (method === 'users.info') return world.users[params.user] ? { ok: true, user: { id: params.user, profile: { display_name: world.users[params.user] } } } : { ok: true, user: { id: params.user } }
     if (method === 'search.messages') {
-      const answer = world.search ? world.search(params.query, Number(params.page) || 1) : { matches: [], pages: 1 }
+      const answer = world.search ? world.search(params.query, Number(params.page) || 1, params) : { matches: [], pages: 1 }
       return { ok: true, messages: { matches: answer.matches, paging: { pages: answer.pages || 1 } } }
     }
     if (method === 'conversations.replies') return { ok: true, messages: (world.replies?.[params.ts] || []).slice(0, Number(params.limit) || 15) }

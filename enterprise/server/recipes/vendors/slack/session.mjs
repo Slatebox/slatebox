@@ -138,10 +138,14 @@ export function createSlackRecipeSession({ token, teamId, slackUserId = null, ac
     markFolded: (channel, list) => stores.inbox.markFolded(teamId, channel, list),
 
     /**
-     * A channel's messages since a time, through search (backfill on setup, or after a long pause).
-     * → { messages, threads: [{ ts, replies }], partial } (partial: Slack asked to slow down, or pages ran out).
+     * A channel's messages since a time, through search (backfill on setup, a look for new messages,
+     * or after a long pause). → { messages, threads: [{ ts, replies }], partial } (partial: Slack
+     * asked to slow down, or pages ran out), messages oldest first.
+     * newest: read from the newest message back, stopping at since (a look: search's after: is a
+     * whole day, so oldest first would page through the day already read, and in a channel with more
+     * than 5 pages of it never reach the new messages); otherwise oldest first (setup's 14 days).
      */
-    async backfill(channel, { since }) {
+    async backfill(channel, { since, newest = false }) {
       const info = (await channels()).get(channel)
       if (!info) return { messages: [], threads: [], partial: 'not_in_channel' }
       const query = `in:#${info.name} after:${day(since)}`
@@ -150,7 +154,7 @@ export function createSlackRecipeSession({ token, teamId, slackUserId = null, ac
       for (let page = 1; page <= SESSION_LIMITS.searchPages; page++) {
         let json
         try {
-          json = await slack('search.messages', { query, count: SESSION_LIMITS.searchCount, page, sort: 'timestamp', sort_dir: 'asc' })
+          json = await slack('search.messages', { query, count: SESSION_LIMITS.searchCount, page, sort: 'timestamp', sort_dir: newest ? 'desc' : 'asc' })
         } catch (error) {
           if (error?.code === 'ratelimited') {
             partial = 'rate_limited'
@@ -162,9 +166,11 @@ export function createSlackRecipeSession({ token, teamId, slackUserId = null, ac
         for (const raw of matches) if (raw?.channel?.id === channel || !raw?.channel) found.push(messageOf(raw))
         const pages = json.messages?.paging?.pages || json.messages?.pagination?.page_count || 1
         if (page >= pages || !matches.length) break
+        // Newest first: the page reached what was asked for, so the pages after it are older still.
+        if (newest && matches.some((raw) => Number(raw?.ts) * 1000 < since)) break
         if (page === SESSION_LIMITS.searchPages) partial = 'more_history'
       }
-      const messages = found.filter((m) => m && Number(m.ts) * 1000 >= since - 86400000)
+      const messages = found.filter((m) => m && Number(m.ts) * 1000 >= since - 86400000).sort((a, b) => Number(a.ts) - Number(b.ts))
       const replies = new Map()
       for (const m of messages) if (m.threadTs) replies.set(m.threadTs, (replies.get(m.threadTs) || 0) + 1)
       return { messages, threads: [...replies].map(([ts, n]) => ({ ts, replies: n })), partial }

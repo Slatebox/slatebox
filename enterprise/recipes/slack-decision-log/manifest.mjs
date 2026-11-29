@@ -4,7 +4,7 @@
 // S1, the decision log (recipes catalog, wave 1 rank 4): every decision made in a channel's threads,
 // on a lane board that is always current, each card linked to its thread.
 import { defineRecipe } from '../../common/recipes/manifest.mjs'
-import { channelsSchema, teamIdSchema, FOLD_TRIGGER, SLACK_READ_NEEDS, tzSchema } from '../_slack-ledger/config.mjs'
+import { channelsSchema, teamIdSchema, FOLD_TRIGGER, POLL_TRIGGER, SLACK_READ_NEEDS, tzSchema } from '../_slack-ledger/config.mjs'
 
 export const DECISION_LANES = Object.freeze([
   { key: 'maybe', label: 'Maybe' },
@@ -21,7 +21,7 @@ export const manifest = defineRecipe({
   agentName: 'Decision keeper',
   integration: 'slack',
   needs: { slack: SLACK_READ_NEEDS },
-  triggers: [FOLD_TRIGGER, { kind: 'schedule', cron: '0 18 * * *', default: true }, { kind: 'manual' }],
+  triggers: [FOLD_TRIGGER, POLL_TRIGGER, { kind: 'schedule', cron: '0 18 * * *', default: true }, { kind: 'manual' }],
   configSchema: {
     type: 'object',
     additionalProperties: false,

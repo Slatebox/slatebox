@@ -26,10 +26,10 @@ install). Projects, which recipes run in, are MIT core: see [projects.md](projec
 | Live roadmap from Linear (`linear-roadmap`) | Roadmap keeper | a Linear project, project update or initiative changes (2-minute quiet time), 03:00 daily, Run now; optionally issue changes | A Roadmap board per team (or initiative, or lead) with each open project in its target-date lane, a Dependencies map of which projects block which, and each project's latest health post. |
 | Cycle board from Linear (`linear-cycle-board`) | Cycle keeper | a Linear issue or cycle changes, 03:30 daily, Run now | One slate per team cycle in the Cycles folder: a board of its issues by status, what is blocked and by whom, and how its scope moved. |
 | Release map from Linear and GitHub (`linear-release-map`) | Release mapper | a GitHub release is published, 04:15 daily, Run now; optionally Linear issue changes | A frame per release with the Linear issues its commits name and each project's progress, and a board of what shipped but is still open in Linear. |
-| Decision log (`slack-decision-log`) | Decision keeper | new messages in your channels (folded every 30 minutes), 18:00 daily | A board of Decided, Revisited, Reversed and Maybe, each card linked to its thread. |
-| Project timeline (`slack-timeline`) | Timeline keeper | new messages | A launch plan with owners and dates, and a board of every commitment. A moved date shows the slip. |
-| Concept map (`slack-concepts`) | Glossary keeper | Mondays 08:00, new messages | The channels' vocabulary as a mind map, each term linked to where it was defined. |
-| Weekly channel digest (`slack-digest`) | Digest writer | Mondays 07:30 | Last week on one slate and a presentation. Pick Linear teams to add a Linear frame: projects that slipped, got less healthy or are overdue, and the week's project updates (Linear is read only then). Can post it to a channel you allow. |
+| Decision log (`slack-decision-log`) | Decision keeper | new messages in your channels (a look every 30 minutes on weekdays), 18:00 daily, Run now | A board of Decided, Revisited, Reversed and Maybe, each card linked to its thread. |
+| Project timeline (`slack-timeline`) | Timeline keeper | new messages (a look every 30 minutes on weekdays), 18:30 daily, Run now | A launch plan with owners and dates, and a board of every commitment. A moved date shows the slip. |
+| Concept map (`slack-concepts`) | Glossary keeper | Mondays 08:00, Run now | The channels' vocabulary as a mind map, each term linked to where it was defined. |
+| Weekly channel digest (`slack-digest`) | Digest writer | Mondays 07:30, Run now | Last week on one slate and a presentation. Pick Linear teams to add a Linear frame: projects that slipped, got less healthy or are overdue, and the week's project updates (Linear is read only then). Can post it to a channel you allow. |
 | Sheet-backed live board (`google-sheet-board`) | Sheet sync | the sheet changes (Drive push, with a poll behind it) | An org chart, kanban, hiring plan, pipeline or timeline driven by a sheet. |
 | Design doc to diagram (`google-design-doc`) | Design doc reader | the doc changes | The doc's Mermaid diagrams, outline and components, each note linked to its section. |
 | Render from a webhook (`webhook-render`) | Webhook renderer | inbound data, Run now with data | A slate drawn from the graph, Mermaid, board or prose your systems post. |
@@ -143,6 +143,72 @@ once and becomes a trigger after a short quiet time, never a run inline. When a 
 Slatebox's access in Linear, its people's Linear sign-ins end here and their Linear recipes stop as
 *Needs you to sign in again*. Linear gives up on a call after three tries, which is why each recipe
 also runs nightly.
+
+### The Slack recipes
+
+**Connect Slack** once on the Integrations page. Slack recipes read Slack as you, with your access
+there: only the channels you are in, and a channel you leave is skipped from then on. They use the
+scopes the connection already has (`channels:read`, `groups:read`, `channels:history`,
+`groups:history`, `search:read`, `users:read`, and `chat:write` for the digest's post), so adding a
+recipe never asks Slack for more. Pick up to ten channels per recipe; the time zone you pick sets
+the schedules and the dates.
+
+**How new messages arrive.** When you set a recipe up, it reads the last 14 days of each channel
+through Slack's search. After that it looks for new messages every 30 minutes on weekdays, 07:00 to
+19:30 your time, and once each evening: one search per channel, and no agent tokens when nothing
+is new. Recipes that read the same channel share each look and what it found, so a second recipe
+costs no more Slack calls. A look reads back 15 minutes, so a message Slack had not finished
+indexing is read next time, never twice. Busy threads (3 or more replies, or a decision) are read in
+full one at a time, because Slack lets an app outside its Marketplace read a thread's history once a
+minute per workspace; until then the run says *threads still loading*. If your Slack app sends
+message events for the channels (`message.channels`, `message.groups`), new messages arrive as they
+are posted and edits and deletions are followed too; a channel whose events arrive is not searched.
+
+**What a recipe keeps from Slack.** Each channel has one ledger every Slack recipe reads:
+decisions, dated commitments, open questions and the terms people use, each with a link back to its
+message. It keeps short extracts (a quote is at most 280 characters), never whole messages, for 180
+days. Deleting a recipe deletes its share of the ledger; its slates stay in the project.
+
+**Decision log** (`slack-decision-log`). A board per channel, "Decision log — #proj-checkout", with
+lanes *Maybe*, *Decided*, *Revisited* and *Reversed*. Each card says what was decided, who decided
+and when: "Use Adyen as the EU PSP · Ana · Nov 20". A decision below your confidence setting goes to
+*Maybe*; reopening the thread moves it to *Revisited*; walking it back in the same thread moves it
+to *Reversed* with the new wording. Move or rename a card and it is yours: the agent never moves it
+again, and a card you delete never comes back. A board holds 24 cards; decisions older than 30 days
+move to that month's archive slate in the Decision archive folder. With two or more channels you
+also get *All decisions*.
+
+**Project timeline** (`slack-timeline`). The dates people commit to in a channel ("API frozen by Dec
+5", "@dana will have the PSP contract signed next Friday"), on a launch plan of up to 12 tasks in
+lanes named after the channel's most used terms (or the lanes you list), and a *Commitments* board
+of every commitment in *Open*, *Done* and *Slipped*. Each card says who and when: "PSP contract
+signed · Dana · Dec 9 · slipped +12d". A later message that moves the date moves the card and
+shows the slip; "done", "shipped" or "merged" in the thread marks it done (so does a ✅ reaction,
+when message events arrive: search does not return reactions). A commitment without a date
+goes to the board only. A date or owner you change on the board stays yours.
+
+**Concept map** (`slack-concepts`). Every Monday, a channel's vocabulary as a mind map: the channel
+in the middle, related terms grouped, each term with its definition where someone gave one and a
+link to that message; the ten most used are drawn bigger. One agent call a week groups the terms
+(at most 6,000 tokens in); with the agent off the terms stand in one ring. Reword a definition and
+it stays yours. A term that turns out to mean another ("3DS" and "3DS2") keeps its note and points
+at the other.
+
+**Weekly channel digest** (`slack-digest`). Every Monday, last week on one slate in the Digests
+folder, "Week of Nov 16": a frame per channel with what was decided, what slipped, questions open
+for three days or more, the most used terms and a three-sentence summary by the agent, and a
+presentation made from it. A rerun the same week updates the same slate. It reads the ledger, and
+searches only for a channel no other recipe looked at in the last 10 minutes; it never spends the
+once-a-minute thread read. To post the digest, pick a channel and the format (a link, or five
+bullets and the link). Without your permission the post waits as an approval card on the recipe's
+status slate, and nothing goes to Slack until you approve it; with the permission *Post the weekly
+digest in #leadership* it posts by itself, as you, only in that one channel. Either way it posts at
+most once a week, with a link to that week's slate, and a post you decline stays declined for the
+week.
+
+**What it costs Slack.** A look is one call to list your channels and one search per channel; a
+run reads at most 30 names. Every call counts against the run's own budget, and a Slack request to
+slow down ends the run early with what it has, to carry on at the next look.
 
 ## How a run works
 

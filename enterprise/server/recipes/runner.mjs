@@ -593,14 +593,26 @@ export function createRunner(deps) {
     }
     // Outside Slatebox. Waiting cards the recipe says are stale go first (answer.retire: write keys).
     if (Array.isArray(answer.retire) && answer.retire.length && permissions.retire) await permissions.retire(instance, answer.retire, run)
+    // A write may name one of the recipe's slates to link (body.slateRef { role, key }): it is given
+    // that slate's address (body.slateUrl), now that this run has made or kept the slate.
+    const slateUrlOf = async (ref) => {
+      if (!ref || typeof ref.role !== 'string') return null
+      const slateId = instance.slateMap?.[ref.key ? `${ref.role}/${ref.key}` : ref.role]
+      const shareId = slateId ? (await slates.read(slateId))?.shareId : null
+      return shareId && origin() ? `${origin()}/canvas/${shareId}` : null
+    }
     const writes = []
-    for (const write of (answer.writes || []).slice(0, 20)) {
+    for (const proposed of (answer.writes || []).slice(0, 20)) {
       if (signal.aborted) throw signal.reason
       await stillAllowed(instance, run)
+      const { slateRef, ...rest } = proposed?.body && typeof proposed.body === 'object' ? proposed.body : {}
+      const slateUrl = slateRef ? await slateUrlOf(slateRef) : null
+      const write = slateRef ? { ...proposed, body: { ...rest, ...(slateUrl && { slateUrl }) } } : proposed
       const intercept = intercepts
         ? (w) => intercepts.call('writeback.proposed', { instance, run, data: { kind: w.kind, target: w.target, decision: w.decision }, signal })
         : null
-      writes.push(await permissions.perform(instance, write, run, { signal, intercept }))
+      const done = await permissions.perform(instance, write, run, { signal, intercept })
+      if (done) writes.push(done)
     }
     finalize({})
     const state = partial ? 'partial' : skippedSlate && !changes.length ? 'skipped' : 'done'
