@@ -179,9 +179,11 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
   /**
    * A native integration's sign-in flow (Slack): authorize(state, redirectUri) builds the vendor's
    * own sign-in address. Single use, 10 minutes, tied to the browser that begins it, like any flow.
+   * scopes: what this sign-in asks the vendor for, kept on the flow for its finisher (the stored
+   * address is cleared when the callback takes the flow, so the finisher cannot read it back).
    * → { flowId, authHost }
    */
-  async function startNative({ userId, kind, issuer, authorize }) {
+  async function startNative({ userId, kind, issuer, authorize, scopes = null }) {
     if (!vault.available()) fail('vault_off', 'Agents that need sign-in are not available on this server.')
     if (typeof natives[kind] !== 'function' || typeof authorize !== 'function') fail('not_configured', 'That sign-in is not set up on this server.')
     const state = newState(random)
@@ -198,6 +200,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
       stateHash: hash(state),
       status: 'created',
       authorizeUrl,
+      ...(Array.isArray(scopes) && { scopes: scopes.map((x) => String(x).slice(0, 80)).slice(0, 20) }),
       createdAt: new Date(now()),
       expiresAt: new Date(now() + OAUTH_LIMITS.flowMinutes * 60000),
     }

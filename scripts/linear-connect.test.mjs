@@ -23,12 +23,9 @@ function rig({ token = { access_token: 'lin_oauth_abc', token_type: 'Bearer', ex
   }
   const vault = { available: () => true, save: async (doc) => saved.push(doc), remove: async () => ({ removed: true, revoked: true }) }
   const signIn = { startNative: async (args) => ({ flowId: 'f1', authHost: new URL(args.authorize('state1', 'https://app.example/connectors/oauth/callback')).host, args }) }
-  const service = createLinearService({
-    vault, signIn, fetch, apps: async () => ({ linear: app }),
-    accounts: { get: async (id) => accounts.get(id) || null, put: async (doc) => accounts.set(doc._id, doc), remove: async (id) => accounts.delete(id), inOrganization: async (org) => [...accounts.values()].filter((a) => a.organizationId === org) },
-    now: () => Date.UTC(2026, 10, 27),
-  })
-  return { service, calls, saved, accounts }
+  const accountStore = { get: async (id) => accounts.get(id) || null, put: async (doc) => accounts.set(doc._id, doc), remove: async (id) => accounts.delete(id), inOrganization: async (org) => [...accounts.values()].filter((a) => a.organizationId === org) }
+  const service = createLinearService({ vault, signIn, fetch, apps: async () => ({ linear: app }), accounts: accountStore, now: () => Date.UTC(2026, 10, 27) })
+  return { service, calls, saved, accounts, vault, fetch, accountStore }
 }
 
 test('Linear is a native app an admin enters in Integration apps, with its webhook signing secret', () => {
@@ -55,12 +52,61 @@ test('Letting recipes change project target dates asks Linear for write on that 
   assert.equal(asked.searchParams.get('scope'), 'read,issues:create,comments:create,write')
   const plain = await service.connect({ kind: 'person', userId: 'u1' })
   assert.equal(new URL(plain.args.authorize('s', 'x')).searchParams.get('scope'), 'read,issues:create,comments:create', 'a plain connect never asks for write')
-  await service.finishInstall({ userId: 'u1', redirectUri: 'x', authorizeUrl: asked.href }, 'c')
+  // the flow carries what it asked for (signin.mjs startNative scopes), not only its address
+  assert.deepEqual(started.args.scopes, ['read', 'issues:create', 'comments:create', 'write'])
+  assert.deepEqual(plain.args.scopes, ['read', 'issues:create', 'comments:create'])
+  await service.finishInstall({ userId: 'u1', redirectUri: 'x', scopes: started.args.scopes }, 'c')
   assert.ok(accounts.get('u1').scopes.includes('write'))
   assert.equal((await service.status({ kind: 'person', userId: 'u1' })).projectDates, true)
   // admin stays refused even when write was asked for
   const admin = rig({ token: { access_token: 'tok', token_type: 'Bearer', expires_in: 100, scope: 'read,write,admin', refresh_token: 'r' } })
-  await assert.rejects(admin.service.finishInstall({ userId: 'u1', redirectUri: 'x', authorizeUrl: asked.href }, 'c'), { code: 'scope_wrong' })
+  await assert.rejects(admin.service.finishInstall({ userId: 'u1', redirectUri: 'x', scopes: started.args.scopes }, 'c'), { code: 'scope_wrong' })
+})
+
+test('a write grant asked for survives the real callback, which clears the flow\'s stored address', async () => {
+  const { createSignIn } = await import('../enterprise/server/signin.mjs')
+  const { accounts, vault, fetch, accountStore } = rig({ token: { access_token: 'tok', token_type: 'Bearer', expires_in: 100, scope: 'read,issues:create,comments:create,write', refresh_token: 'r' } })
+  const rows = new Map()
+  // as enterprise/server/meteor.js flowsStore: taking the state sets authorizeUrl to null
+  const flows = {
+    insert: async (doc) => { rows.set(doc._id, structuredClone(doc)) },
+    get: async (id) => (rows.has(id) ? structuredClone(rows.get(id)) : null),
+    async claim(id, from, set) {
+      const row = rows.get(id)
+      if (!row || row.status !== from) return null
+      Object.assign(row, set)
+      return structuredClone(row)
+    },
+    async takeByState(stateHash) {
+      const row = [...rows.values()].find((r) => r.stateHash === stateHash && r.status === 'opened')
+      if (!row) return null
+      Object.assign(row, { status: 'used', authorizeUrl: null })
+      return structuredClone(row)
+    },
+    update: async (id, set) => { if (rows.has(id)) Object.assign(rows.get(id), set) },
+  }
+  const natives = {}
+  const signIn = createSignIn({ flows, clients: { get: async () => null, put: async () => {} }, vault, master: null, fetch: async () => { throw new Error('no fetch') }, origin: () => 'https://app.example', natives, now: () => Date.UTC(2026, 10, 27) })
+  const real = createLinearService({ vault, signIn, fetch, apps: async () => ({ linear: { clientId: 'cid', clientSecret: 'secret' } }), accounts: accountStore, now: () => Date.UTC(2026, 10, 27) })
+  natives.linear = (flow, code) => real.finishInstall(flow, code)
+  const started = await real.connect({ kind: 'person', userId: 'u1' }, { projectDates: true })
+  const { authorizeUrl, binding } = await signIn.begin({ flowId: started.flowId, userId: 'u1' })
+  const done = await signIn.finish({ query: { state: new URL(authorizeUrl).searchParams.get('state'), code: 'c1' }, bindingFor: () => binding })
+  assert.equal(done.ok, true, done.message)
+  assert.ok(accounts.get('u1').scopes.includes('write'), 'the write it asked for is kept')
+})
+
+test('Connect again keeps date changes a person allowed; only an explicit no drops them', async () => {
+  const { service, accounts } = rig()
+  accounts.set('u1', { _id: 'u1', ownerId: 'u1', organizationId: ORG, scopes: ['read', 'issues:create', 'comments:create', 'write'], status: 'needs_sign_in' })
+  const again = await service.connect({ kind: 'person', userId: 'u1' })
+  assert.deepEqual(again.args.scopes, ['read', 'issues:create', 'comments:create', 'write'])
+  assert.match(new URL(again.args.authorize('s', 'x')).searchParams.get('scope'), /,write$/)
+  const narrower = await service.connect({ kind: 'person', userId: 'u1' }, { projectDates: false })
+  assert.deepEqual(narrower.args.scopes, ['read', 'issues:create', 'comments:create'])
+  // someone who never allowed it is never asked for write
+  const fresh = await service.connect({ kind: 'person', userId: 'u2' })
+  assert.deepEqual(fresh.args.scopes, ['read', 'issues:create', 'comments:create'])
 })
 
 test('Connect is refused for a guest and when the app is not entered yet', async () => {

@@ -30,7 +30,7 @@ export function linearActions(service) {
     defineAction({
       id: 'linear.connect',
       title: 'Connect Linear',
-      description: 'Starts connecting Linear for recipes: a sign-in on Linear\'s own page, in a window this browser opens. projectDates: also let recipes change project target dates (Linear asks you to allow write access; each change still needs your permission on the recipe or your approval). People only.',
+      description: 'Starts connecting Linear for recipes: a sign-in on Linear\'s own page, in a window this browser opens. projectDates: also let recipes change project target dates (Linear asks you to allow write access; each change still needs your permission on the recipe or your approval); left out, connecting again keeps what you chose before. People only.',
       toolset: 'connectors',
       kind: 'write',
       idempotency: 'optional',

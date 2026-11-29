@@ -78,14 +78,8 @@ export function linearAuthorizeUrl({ clientId, state, redirectUri, endpoints = L
   return `${endpoints.authorize}?${new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: linearScopesFor({ projectDates }).join(','), state, actor: 'user', prompt: 'consent' })}`
 }
 
-/** What a sign-in flow asked Linear for (read back from its stored authorize address). */
-function askedScopes(flow) {
-  try {
-    return linearScopes(new URL(String(flow?.authorizeUrl || '')).searchParams.get('scope') || '')
-  } catch {
-    return []
-  }
-}
+/** What a sign-in flow asked Linear for (kept on the flow when it started: signin.mjs startNative). */
+const askedScopes = (flow) => (Array.isArray(flow?.scopes) ? flow.scopes.map(String) : [])
 
 /**
  * deps: { vault, accounts { get(userId), put(doc), remove(userId) }, signIn (signin.mjs), fetch
@@ -133,17 +127,20 @@ export function createLinearService({ vault, accounts, signIn, fetch, apps, enab
 
   /**
    * Connect: a sign-in on Linear's own page (one click: Authorize). projectDates: also let recipes
-   * change project target dates (asks Linear for write). → { flowId, authHost } for the popup.
+   * change project target dates (asks Linear for write); left out, a connect again keeps what the
+   * person chose before (Connect again after Linear asked for it never drops date changes they
+   * allowed), and false asks for the three scopes only. → { flowId, authHost } for the popup.
    */
   async function connect(principal, input = {}) {
-    const projectDates = input?.projectDates === true
     await requirePerson(principal)
+    const choice = input?.projectDates
+    const projectDates = choice === true || (choice === undefined && ((await accounts.get(principal.userId))?.scopes || []).includes(LINEAR_DATE_SCOPE))
     if (!(await enabled())) refuse(403, 'disabled', 'Linear is turned off on this server.')
     const app = await appOf()
     if (!app?.clientId || !app?.clientSecret) refuse(422, 'not_configured', 'Linear is not set up on this server yet. An admin adds it in Admin › Integration apps.')
     if (!vault?.available?.()) refuse(422, 'vault_off', 'Linear needs the server\'s key-encryption key, which is not set.')
     try {
-      return await signIn.startNative({ userId: principal.userId, kind: 'linear', issuer: LINEAR_ISSUER, authorize: (state, redirectUri) => linearAuthorizeUrl({ clientId: app.clientId, state, redirectUri, endpoints, projectDates }) })
+      return await signIn.startNative({ userId: principal.userId, kind: 'linear', issuer: LINEAR_ISSUER, scopes: linearScopesFor({ projectDates }), authorize: (state, redirectUri) => linearAuthorizeUrl({ clientId: app.clientId, state, redirectUri, endpoints, projectDates }) })
     } catch (error) {
       if (error instanceof SignInProblem) refuse(422, error.code, error.message)
       throw error
