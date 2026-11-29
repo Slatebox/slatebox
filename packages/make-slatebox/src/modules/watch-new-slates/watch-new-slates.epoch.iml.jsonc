@@ -1,9 +1,13 @@
 {
 	"response": {
+		"iterate": {
+			"container": "{{body.slates}}",
+			"condition": "{{item.created}}"
+		},
 		"limit": 100,
 		"output": {
 			"label": "{{item.name}}",
-			"date": "{{parseDate(ifempty(item.created, item.updated))}}"
+			"date": "{{parseDate(item.created)}}"
 		}
 	}
 }

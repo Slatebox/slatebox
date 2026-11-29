@@ -355,7 +355,9 @@ function perform(communication, { parameters = {}, replies = [], connection = CO
 		const answered = { ...scope, body: reply.body, statusCode: reply.status ?? 200, headers: reply.headers ?? {} };
 		if (response.temp) Object.assign(scope.temp, render(response.temp, answered));
 		if (response.iterate) {
-			const items = render(response.iterate, answered) || [];
+			// iterate: an IML string, or { container, condition } (Make keeps the items whose condition is truthy).
+			const spec = typeof response.iterate === 'object' ? response.iterate : { container: response.iterate };
+			const items = (render(spec.container, answered) || []).filter((item) => spec.condition === undefined || Boolean(render(spec.condition, { ...answered, item })));
 			const limit = response.limit !== undefined ? render(response.limit, answered) : Infinity;
 			output = items.slice(0, limit).map((item) => (response.output ? render(response.output, { ...answered, item }) : item));
 			if (response.trigger) output.trigger = items.map((item) => render(response.trigger, { ...answered, item }));
@@ -559,13 +561,15 @@ test('Watch New Slates: the newest made first, by creation time', () => {
 	const { requests, output } = perform(moduleCommunication('watchNewSlates'), { parameters: { ...params, scope: 'mine' }, replies: [{ body: listed }] });
 	sent(requests);
 	assert.deepEqual(requests[0].qs, { scope: 'mine', sort: 'created', limit: 100 });
-	assert.deepEqual(output.trigger, [
-		{ id: 's2', date: '2026-11-29T10:00:00.000Z', type: 'date', order: 'desc' },
-		// A slate made before Slatebox kept creation times dates from its last edit.
-		{ id: 's1', date: '2026-11-20T10:00:00.000Z', type: 'date', order: 'desc' },
-	]);
+	// A slate whose creation time Slatebox does not know (made long ago) is never a new slate,
+	// even when it was edited a moment ago: it is not dated by its last edit.
+	assert.deepEqual(output.trigger, [{ id: 's2', date: '2026-11-29T10:00:00.000Z', type: 'date', order: 'desc' }]);
+	assert.deepEqual(output.map((row) => row.shareId), ['s2']);
+	const edited = { slates: [{ ...listed.slates[1], updated: '2026-11-29T11:59:00.000Z' }] };
+	assert.equal(perform(moduleCommunication('watchNewSlates'), { parameters: { ...params, scope: 'mine' }, replies: [{ body: edited }] }).output.length, 0);
 	assertOutputFitsInterface('watchNewSlates', output);
 	const epoch = code('module', 'watchNewSlates', 'epoch');
+	assert.equal(epoch.response.iterate.condition, '{{item.created}}', 'the epoch offers only dated slates');
 	assert.deepEqual(render(epoch.response.output, { item: listed.slates[0] }), { label: 'Newer', date: '2026-11-29T10:00:00.000Z' });
 });
 

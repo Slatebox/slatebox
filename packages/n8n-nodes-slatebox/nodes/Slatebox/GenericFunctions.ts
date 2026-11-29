@@ -20,8 +20,9 @@ export function apiBase(baseUrl: unknown): string {
 }
 
 /**
- * A key Slatebox uses to run one intended write once, even when n8n retries the request.
- * Each call to slateboxApiRequest that writes gets its own key unless the caller passes one.
+ * A key Slatebox uses to run one intended write once (Idempotency-Key). Each call to
+ * slateboxApiRequest that writes gets its own key unless the caller passes one, so a node that
+ * n8n runs again (Retry On Fail) sends a new key: that run is a new write.
  */
 export function idempotencyKey(): string {
 	return `n8n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;

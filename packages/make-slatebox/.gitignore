@@ -2,3 +2,5 @@
 .secrets/
 # Common data pulled from Make holds the OAuth client secret: never committed.
 common.json
+# The vendored editor schema of the same name is not common data.
+!/test/editor-schemas/common.json

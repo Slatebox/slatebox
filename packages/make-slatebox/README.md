@@ -156,8 +156,8 @@ connection (Slatebox (sign in)) and alternative connection (Slatebox (API token)
   request body, so the app does not check the signature. The webhook address Make creates is
   long and secret, and Slatebox sends only IDs, counts and Slatebox addresses (never note text).
   Each bundle carries `deliveryId` (Slatebox-Delivery): the same on a repeated delivery.
-- Watch New Slates reads up to the 100 newest slates per check. Slates made before Slatebox kept
-  creation times are dated by their last edit.
+- Watch New Slates reads up to the 100 newest slates per check. A slate made before Slatebox kept
+  creation times never counts as new, even when someone edits it.
 - Add a Card to a Board fails with `slate_changed` when someone moved a card on that board after
   the module read it; run it again (or add a Retry error handler).
 

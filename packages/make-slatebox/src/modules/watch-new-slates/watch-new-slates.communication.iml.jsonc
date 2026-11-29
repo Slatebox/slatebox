@@ -8,11 +8,15 @@
 		"limit": 100
 	},
 	"response": {
-		"iterate": "{{body.slates}}",
+		// A slate whose creation time Slatebox does not know (made long ago) is never new.
+		"iterate": {
+			"container": "{{body.slates}}",
+			"condition": "{{item.created}}"
+		},
 		"limit": "{{parameters.limit}}",
 		"trigger": {
 			"id": "{{item.shareId}}",
-			"date": "{{parseDate(ifempty(item.created, item.updated))}}",
+			"date": "{{parseDate(item.created)}}",
 			"type": "date",
 			"order": "desc"
 		},

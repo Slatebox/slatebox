@@ -81,10 +81,14 @@ your Slatebox API credential in each Slatebox node:
 ## Compatibility
 
 Built and tested with n8n node API version 1 and `@n8n/node-cli` 0.58. Requires a Slatebox server
-with the `/api/v1` API (Slatebox Cloud, or a self-hosted Slatebox of the same release).
+with the `/api/v1` API (Slatebox Cloud, or a self-hosted Slatebox of the same release). The
+trigger lists slates newest made first (`GET /api/v1/slates?sort=created`), which arrives in the
+same Slatebox release as the Zapier app; until a server has it, the trigger reports the server's
+error. Only slates made after the trigger starts count as new: an old slate that is edited, moved
+into the project or shared with you does not start the workflow.
 
-Sign-in is by API token only for now: Slatebox's OAuth tokens are issued for its MCP endpoint,
-not for `/api/v1`. The trigger polls, because Slatebox does not yet offer webhook subscriptions.
+Sign-in is by API token only for now: Slatebox has no sign-in (OAuth) client for n8n yet. The
+trigger polls, because Slatebox does not yet offer webhooks for new slates.
 
 ## Development
 

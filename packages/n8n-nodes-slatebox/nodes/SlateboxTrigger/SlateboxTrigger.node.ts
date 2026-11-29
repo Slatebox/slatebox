@@ -10,28 +10,53 @@ import { NodeConnectionTypes } from 'n8n-workflow';
 import { slateboxApiRequest } from '../Slatebox/GenericFunctions';
 
 // How many slate IDs the trigger remembers between polls. The list call returns at most 100
-// slates, newest first, so remembering more than that is enough to never repeat one.
+// slates, newest made first, so remembering more than that is enough to never repeat one.
 const REMEMBER = 500;
 
+/** A slate's creation time in milliseconds, or null when Slatebox does not know it. */
+const createdAt = (slate: IDataObject): number | null => {
+	const at = typeof slate.created === 'string' ? Date.parse(slate.created) : Number.NaN;
+	return Number.isFinite(at) ? at : null;
+};
+
 /**
- * The slates in this poll that were not seen before. On the first poll every slate is
- * remembered and none is new (a trigger starts from now), unless n8n is testing the node: then
- * the newest slate comes back as a sample.
+ * The slates in this poll that were made since the trigger started and not seen before.
+ *
+ * Only a slate made at or after `since` counts. `since` is set on the first poll from Slatebox's
+ * own clock (the newest creation time it lists), so a slate that only now shows up in the list
+ * (an old slate moved into the project, shared with you, or pushed up by a deletion) is not a new
+ * slate, and neither is a slate whose creation time Slatebox does not know (made long ago).
+ * On the first poll nothing is new, unless n8n is testing the node: then the newest slate comes
+ * back as a sample.
  */
 export function newSlates(
 	slates: IDataObject[],
-	seen: string[] | undefined,
+	state: { seen?: string[]; since?: number } | undefined,
 	manual: boolean,
-): { fresh: IDataObject[]; seen: string[] } {
-	const ids = slates.map((slate) => slate.shareId as string).filter(Boolean);
-	if (!seen) {
-		return { fresh: manual && slates.length ? [slates[0]] : [], seen: ids.slice(0, REMEMBER) };
+	now: number = Date.now(),
+): { fresh: IDataObject[]; seen: string[]; since: number } {
+	const dated = slates.filter((slate) => slate.shareId && createdAt(slate) !== null);
+	const ids = dated.map((slate) => slate.shareId as string);
+	if (!state?.seen || typeof state.since !== 'number') {
+		const newest = dated.reduce<number | null>((max, slate) => {
+			const at = createdAt(slate) as number;
+			return max === null || at > max ? at : max;
+		}, null);
+		return {
+			fresh: manual && dated.length ? [dated[0]] : [],
+			seen: ids.slice(0, REMEMBER),
+			// No slate yet: start from now (n8n's clock), the best there is.
+			since: newest ?? now,
+		};
 	}
-	const known = new Set(seen);
-	const fresh = slates.filter((slate) => slate.shareId && !known.has(slate.shareId as string));
-	const merged = [...ids, ...seen.filter((id) => !ids.includes(id))].slice(0, REMEMBER);
+	const known = new Set(state.seen);
+	const since = state.since;
+	const fresh = dated.filter(
+		(slate) => !known.has(slate.shareId as string) && (createdAt(slate) as number) >= since,
+	);
+	const merged = [...ids, ...state.seen.filter((id) => !ids.includes(id))].slice(0, REMEMBER);
 	// Oldest first, so a workflow handles them in the order they were made.
-	return { fresh: fresh.reverse(), seen: merged };
+	return { fresh: fresh.reverse(), seen: merged, since };
 }
 
 export class SlateboxTrigger implements INodeType {
@@ -86,20 +111,21 @@ export class SlateboxTrigger implements INodeType {
 
 	async poll(this: IPollFunctions): Promise<INodeExecutionData[][] | null> {
 		const scope = this.getNodeParameter('scope') as string;
-		const qs: IDataObject = { scope, limit: 100 };
+		// Newest made first (sort "created"): a slate that was only edited never moves up the list.
+		const qs: IDataObject = { scope, sort: 'created', limit: 100 };
 		if (scope === 'project') qs.projectId = this.getNodeParameter('projectId') as string;
 
 		const response = await slateboxApiRequest.call(this, 'GET', '/slates', undefined, qs);
 		const slates = (response.slates as IDataObject[]) ?? [];
 
 		const staticData = this.getWorkflowStaticData('node');
-		const key = `seen:${scope}:${(qs.projectId as string) ?? ''}`;
-		const { fresh, seen } = newSlates(
+		const key = `new-slates:${scope}:${(qs.projectId as string) ?? ''}`;
+		const { fresh, seen, since } = newSlates(
 			slates,
-			staticData[key] as string[] | undefined,
+			staticData[key] as { seen?: string[]; since?: number } | undefined,
 			this.getMode() === 'manual',
 		);
-		staticData[key] = seen;
+		staticData[key] = { seen, since };
 
 		if (!fresh.length) return null;
 		return [this.helpers.returnJsonArray(fresh)];

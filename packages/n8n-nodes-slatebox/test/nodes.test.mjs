@@ -484,21 +484,35 @@ test('Slate list search: the slate picker lists slates by name', async () => {
 	assert.deepEqual(context.requests[0].qs, { limit: 50, q: 'al' });
 });
 
+const made = (shareId, created) => ({ shareId, created });
+
 test('Trigger: the first poll remembers what exists; later polls return only new slates, oldest first', async () => {
 	const trigger = new SlateboxTrigger();
 	const staticData = {};
 	const first = makeContext({
 		params: [{ scope: 'mine' }],
 		staticData,
-		replies: [{ slates: [{ shareId: 'b' }, { shareId: 'a' }] }],
+		replies: [
+			{ slates: [made('b', '2026-11-29T10:00:00.000Z'), made('a', '2026-11-28T10:00:00.000Z')] },
+		],
 	});
 	assert.equal(await trigger.poll.call(first), null);
-	assert.deepEqual(first.requests[0].qs, { scope: 'mine', limit: 100 });
+	// Newest made first: an edit never moves a slate up this list.
+	assert.deepEqual(first.requests[0].qs, { scope: 'mine', sort: 'created', limit: 100 });
 
 	const second = makeContext({
 		params: [{ scope: 'mine' }],
 		staticData,
-		replies: [{ slates: [{ shareId: 'd' }, { shareId: 'c' }, { shareId: 'b' }, { shareId: 'a' }] }],
+		replies: [
+			{
+				slates: [
+					made('d', '2026-11-29T10:02:00.000Z'),
+					made('c', '2026-11-29T10:01:00.000Z'),
+					made('b', '2026-11-29T10:00:00.000Z'),
+					made('a', '2026-11-28T10:00:00.000Z'),
+				],
+			},
+		],
 	});
 	const [rows] = await trigger.poll.call(second);
 	assert.deepEqual(
@@ -509,16 +523,64 @@ test('Trigger: the first poll remembers what exists; later polls return only new
 	const third = makeContext({
 		params: [{ scope: 'mine' }],
 		staticData,
-		replies: [{ slates: [{ shareId: 'd' }, { shareId: 'c' }] }],
+		replies: [
+			{ slates: [made('d', '2026-11-29T10:02:00.000Z'), made('c', '2026-11-29T10:01:00.000Z')] },
+		],
 	});
 	assert.equal(await trigger.poll.call(third), null);
+});
+
+test('Trigger: a slate that only now shows up in the list, or has no creation time, is not new', async () => {
+	const trigger = new SlateboxTrigger();
+	const staticData = {};
+	const first = makeContext({
+		params: [{ scope: 'project', projectId: 'p1' }],
+		staticData,
+		replies: [{ slates: [made('b', '2026-11-29T10:00:00.000Z')] }],
+	});
+	assert.equal(await trigger.poll.call(first), null);
+	assert.deepEqual(first.requests[0].qs, {
+		scope: 'project',
+		sort: 'created',
+		limit: 100,
+		projectId: 'p1',
+	});
+
+	const second = makeContext({
+		params: [{ scope: 'project', projectId: 'p1' }],
+		staticData,
+		replies: [
+			{
+				slates: [
+					made('new', '2026-11-29T10:05:00.000Z'),
+					made('b', '2026-11-29T10:00:00.000Z'),
+					// Made last year, moved into the project today: not a new slate.
+					made('moved', '2025-06-01T10:00:00.000Z'),
+					// Made before Slatebox kept creation times: never new.
+					made('undated', null),
+				],
+			},
+		],
+	});
+	const [rows] = await trigger.poll.call(second);
+	assert.deepEqual(
+		rows.map((row) => row.json.shareId),
+		['new'],
+	);
 });
 
 test('Trigger: testing the node returns the newest slate as a sample', async () => {
 	const context = makeContext({
 		mode: 'manual',
 		params: [{ scope: 'team' }],
-		replies: [{ slates: [{ shareId: 'new', name: 'Newest' }, { shareId: 'old' }] }],
+		replies: [
+			{
+				slates: [
+					{ shareId: 'new', name: 'Newest', created: '2026-11-29T10:00:00.000Z' },
+					made('old', '2026-11-01T10:00:00.000Z'),
+				],
+			},
+		],
 	});
 	const [rows] = await new SlateboxTrigger().poll.call(context);
 	assert.deepEqual(
@@ -529,10 +591,30 @@ test('Trigger: testing the node returns the newest slate as a sample', async () 
 
 test('Trigger: memory stays bounded', () => {
 	const seen = Array.from({ length: 500 }, (_, i) => `old${i}`);
-	const { fresh, seen: next } = newSlates([{ shareId: 'x' }], seen, false);
-	assert.deepEqual(fresh, [{ shareId: 'x' }]);
+	const since = Date.parse('2026-11-29T10:00:00.000Z');
+	const { fresh, seen: next } = newSlates(
+		[made('x', '2026-11-29T10:01:00.000Z')],
+		{ seen, since },
+		false,
+	);
+	assert.deepEqual(fresh, [made('x', '2026-11-29T10:01:00.000Z')]);
 	assert.equal(next.length, 500);
 	assert.equal(next[0], 'x');
+});
+
+test('Trigger: with no slates yet, it starts from now', () => {
+	const now = Date.parse('2026-11-29T12:00:00.000Z');
+	const start = newSlates([], undefined, false, now);
+	assert.deepEqual(start, { fresh: [], seen: [], since: now });
+	const later = newSlates(
+		[made('x', '2026-11-29T12:01:00.000Z'), made('y', '2026-11-29T11:00:00.000Z')],
+		start,
+		false,
+	);
+	assert.deepEqual(
+		later.fresh.map((slate) => slate.shareId),
+		['x'],
+	);
 });
 
 test('Credential: bearer token header and a test call to /me on the chosen server', () => {
