@@ -90,6 +90,7 @@ function makeWorld({ enabled = true, settings = null, imageBase = 'https://image
     reload: async () => slate,
   }
   let connectors = null
+  const serviceLogs = []
   const googleService = createGoogleService({
     vault, integrations, docLinks: memoryStore(), slateFiles: memoryStore(), fetch, config: () => cfg,
     enabled: async () => state.enabled, access,
@@ -100,7 +101,7 @@ function makeWorld({ enabled = true, settings = null, imageBase = 'https://image
       return { url, remove: async () => void unpublished.push(url) }
     },
     onConnected: (integration) => connectors.resumeIntegration(integration),
-    itemsFromLayout, audit: (entry) => audits.push(entry),
+    itemsFromLayout, audit: (entry) => audits.push(entry), log: { warn: (line) => serviceLogs.push(line) },
   })
   const session = {
     discover: (address, f, o) => googleService.driveSession.discover(address, f, o),
@@ -120,7 +121,7 @@ function makeWorld({ enabled = true, settings = null, imageBase = 'https://image
   })
   const person = (userId) => ({ kind: 'person', userId, scopes: ['slates:read', 'slates:write'] })
   const token = (userId) => ({ kind: 'agent', userId, tokenId: 'pat-' + userId, scopes: ['slates:read', 'slates:write'] })
-  return { google: googleService, connectors, vault, credentials, integrations, connections, live, audits, published, unpublished, state, slate, cfg, ada: person('ada'), sam: person('sam'), vic: person('vic'), lin: person('lin'), token }
+  return { google: googleService, connectors, vault, credentials, integrations, connections, live, audits, serviceLogs, published, unpublished, state, slate, cfg, ada: person('ada'), sam: person('sam'), vic: person('vic'), lin: person('lin'), token }
 }
 
 // Everything a person, page or log could see must hold no Google token.
@@ -168,7 +169,8 @@ test('connect refuses less or more than drive.file, and short-lived access, revo
   const world = makeWorld()
   const revoked = google.state.revoked.length
   await refusedWith(world.google.connect(world.ada, { code: 'no-scope-code' }), 'scope_missing')
-  await refusedWith(world.google.connect(world.ada, { code: 'too-much-code' }), 'scope_wrong')
+  await assert.rejects(world.google.connect(world.ada, { code: 'too-much-code' }), { code: 'scope_wrong', message: 'Google granted more access than Slatebox asks for, so Slatebox handed it back. Connect again: it works on the next try.' })
+  assert.deepEqual(world.serviceLogs, ['[google] scope_wrong: Google granted scopes Slatebox did not ask for: https://www.googleapis.com/auth/drive'], 'scope names only, never a token')
   await refusedWith(world.google.connect(world.ada, { code: 'online-code' }), 'no_offline')
   assert.equal(google.state.revoked.length, revoked + 3)
   await refusedWith(world.google.connect(world.ada, { code: 'unknown-code' }), 'google_refused')

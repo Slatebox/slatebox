@@ -148,6 +148,7 @@ function makeWorld({ listed = false, configured = true } = {}) {
     reload: async () => slate,
   }
   const audits = []
+  const serviceLogs = []
   const logs = []
   const previews = { 'canvas/publicOne': { title: 'Roadmap <2027>', description: 'Where we go', imageUrl: 'https://files.example.com/slate/publicOne_1.png' }, 'present/deck01': { title: 'Launch deck', description: '', imageUrl: null } }
   const state = { enabled: true }
@@ -159,7 +160,7 @@ function makeWorld({ listed = false, configured = true } = {}) {
     publicPreview: async (kind, id) => previews[`${kind}/${id}`] || null,
     applyOperations: live.applyOperations, presence: { end: async () => {} }, itemsFromLayout,
     onConnected: (integration) => connectors.resumeIntegration(integration), moveNative: (old, set) => connectors.moveNative(old, set),
-    audit: (entry) => audits.push(entry), now,
+    audit: (entry) => audits.push(entry), now, log: { warn: (line) => serviceLogs.push(line) },
   })
   natives.slack = (flow, code) => service.finishInstall(flow, code)
   const session = {
@@ -178,7 +179,7 @@ function makeWorld({ listed = false, configured = true } = {}) {
   const later = []
   const routes = Object.fromEntries(slackRoutes({ slack: () => service, events: eventsMemory(), later: (fn) => later.push(fn), log: (entry) => logs.push(entry), now }).map((r) => [r.path.split('/').pop(), r.handler]))
   return Object.assign(world, {
-    slack: service, connectors, vault, credentials, integrations, connections, outside, workspaces, gates, flows, signIn, live, audits, logs, state, slate, cfg, clock, master, routes, later, previews, roles,
+    slack: service, connectors, vault, credentials, integrations, connections, outside, workspaces, gates, flows, signIn, live, audits, logs, serviceLogs, state, slate, cfg, clock, master, routes, later, previews, roles,
     ada: person('ada'), sam: person('sam'), vic: person('vic'),
     runLater: async () => {
       while (later.length) await later.shift()()
@@ -268,8 +269,14 @@ test('install: a missing scope, or more than asked for, is refused and both toke
   assert.equal(slack.state.revoked.length, revokedBefore + 2, 'the user token and the bot token')
   const extra = await connect(world, { grant: { userScope: USER_SCOPES + ',files:read' } })
   assert.deepEqual([extra.finished.ok, extra.finished.code], [false, 'scope_wrong'])
+  // say what to do: the grant was handed back, which clears what an older install carried forward
+  assert.equal(extra.finished.message, 'Slack granted more access than Slatebox asks for, so Slatebox handed it back. Connect again: it works on the next try.')
+  // the server log names the extra scopes, never a token
+  assert.deepEqual(world.serviceLogs, ['[slack] scope_wrong: Slack granted scopes Slatebox did not ask for: files:read'])
   const extraBot = await connect(world, { grant: { botScope: 'links:read,links:write,commands,chat:write' } })
   assert.equal(extraBot.finished.code, 'scope_wrong')
+  assert.equal(world.serviceLogs[1], '[slack] scope_wrong: Slack granted scopes Slatebox did not ask for: chat:write')
+  assert.ok(!world.serviceLogs.join(' ').match(/xox[a-z]-/), 'no token in the log')
   assert.equal(slack.state.revoked.length, revokedBefore + 6)
   assert.equal(await world.integrations.findOne({ ownerId: 'ada', address: SLACK_ADDRESS }), null, 'nothing kept')
   assert.equal(world.credentials.rows.size, 0)

@@ -20,7 +20,7 @@
 // browser token from the same client id, kept in memory on the page, never sent here.)
 import { randomBytes } from 'node:crypto'
 import { SignInNeeded } from '../credentials.mjs'
-import { tokenResult } from '../oauth.mjs'
+import { SCOPE_WRONG, tokenResult } from '../oauth.mjs'
 import { normalizeTools, plainText } from '../tools.mjs'
 import { safeLink } from '../results.mjs'
 import { slateOutline, docRequests, replaceRequests, slideRequests, groupsFromDoc, groupsFromCsv, groupsFromText, DOC_LIMITS } from './docs.mjs'
@@ -102,6 +102,7 @@ export function createGoogleService({
   itemsFromLayout, // translate.mjs
   audit = () => {},
   now = Date.now,
+  log = console, // scope names only, never tokens
 }) {
   const bases = () => config().bases
 
@@ -221,9 +222,11 @@ export function createGoogleService({
       refuse(422, 'scope_missing', 'Google didn\'t allow access to the files Slatebox makes or you pick. Connect again and leave that box ticked.')
     }
     // More than Slatebox asked for (only possible with a misconfigured client): refused and revoked.
-    if (granted.some((scope) => !TOLERATED.has(scope))) {
+    const extra = granted.filter((scope) => !TOLERATED.has(scope))
+    if (extra.length) {
+      log.warn?.(`[google] scope_wrong: Google granted scopes Slatebox did not ask for: ${extra.join(' ')}`)
       await revokeNow()
-      refuse(422, 'scope_wrong', 'Google granted more access than Slatebox asks for, so Slatebox did not keep it.')
+      refuse(422, 'scope_wrong', SCOPE_WRONG('Google'))
     }
     // Lasting access (a refresh token) is what lets agents and exports work later.
     if (!tokens.refreshToken) {

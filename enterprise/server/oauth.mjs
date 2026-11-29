@@ -24,6 +24,9 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { checkMcpUrl, McpFetchRefused } from './mcp-fetch.mjs'
 
+// Said when a vendor granted more than Slatebox asked for: the grant is handed back, which clears it.
+export const SCOPE_WRONG = (vendor) => `${vendor} granted more access than Slatebox asks for, so Slatebox handed it back. Connect again: it works on the next try.`
+
 export const CALLBACK_PATH = '/connectors/oauth/callback'
 export const START_PATH = '/connectors/oauth/start'
 export const CLIENT_DOCUMENT_PATH = '/oauth/mcp-client.json'

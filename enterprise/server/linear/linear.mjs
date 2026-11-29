@@ -19,7 +19,7 @@
 // write still needs the person's standing permission per recipe, or their approval on a card
 // (enterprise/server/recipes/permissions.mjs), and the Linear vendor's hard limits hold whatever
 // the token could do: a project's target date and nothing else.
-import { SignInProblem, tokenResult } from '../oauth.mjs'
+import { SCOPE_WRONG, SignInProblem, tokenResult } from '../oauth.mjs'
 
 export const LINEAR_ADDRESS = 'linear://workspace'
 export const LINEAR_ISSUER = 'https://linear.app'
@@ -86,7 +86,7 @@ const askedScopes = (flow) => (Array.isArray(flow?.scopes) ? flow.scopes.map(Str
  *         (linearOnlyFetch over the guarded fetch), apps() → { linear: { clientId, clientSecret,
  *         signingSecret } }, enabled() → bool, endpoints, audit, now }
  */
-export function createLinearService({ vault, accounts, signIn, fetch, apps, enabled = async () => true, endpoints = LINEAR_ENDPOINTS, audit = () => {}, now = Date.now }) {
+export function createLinearService({ vault, accounts, signIn, fetch, apps, enabled = async () => true, endpoints = LINEAR_ENDPOINTS, audit = () => {}, now = Date.now, log = console }) {
   const appOf = async () => ((await apps()) || {}).linear || null
 
   async function requirePerson(principal) {
@@ -180,9 +180,11 @@ export function createLinearService({ vault, accounts, signIn, fetch, apps, enab
       failSignIn('scope_missing', 'Linear didn\'t allow reading. Connect again and allow it.')
     }
     const asked = new Set(askedScopes(flow))
-    if (granted.some((s) => TOO_WIDE.has(s) && !(s === LINEAR_DATE_SCOPE && asked.has(LINEAR_DATE_SCOPE)))) {
+    const extra = granted.filter((s) => TOO_WIDE.has(s) && !(s === LINEAR_DATE_SCOPE && asked.has(LINEAR_DATE_SCOPE)))
+    if (extra.length) {
+      log.warn?.(`[linear] scope_wrong: Linear granted scopes Slatebox did not ask for: ${extra.join(' ')}`)
       await revokeQuietly(tokens.accessToken, app)
-      failSignIn('scope_wrong', 'Linear granted more access than Slatebox asks for, so Slatebox did not keep it.')
+      failSignIn('scope_wrong', SCOPE_WRONG('Linear'))
     }
     const who = await viewerOf(tokens.accessToken).catch(() => null)
     if (!who) {

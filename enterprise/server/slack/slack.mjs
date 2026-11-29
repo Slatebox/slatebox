@@ -25,7 +25,7 @@
 // channel's name → id is kept in memory for 10 minutes, never a message.
 import { randomBytes } from 'node:crypto'
 import { open, seal } from '/server/metering/vault.mjs'
-import { SignInProblem } from '../oauth.mjs'
+import { SCOPE_WRONG, SignInProblem } from '../oauth.mjs'
 import { McpProblem } from '../mcp-session.mjs'
 import { normalizeTools, plainText } from '../tools.mjs'
 import { safeLink } from '../results.mjs'
@@ -188,7 +188,7 @@ export function parsePermalink(raw) {
 export function createSlackService({
   vault, integrations, connections = null, workspaces, gates, signIn, fetch, config, apps, origin, enabled = async () => true, master,
   access, editableSlates = async () => [], publicPreview = async () => null, applyOperations, presence = { end: async () => {} }, itemsFromLayout,
-  onConnected = async () => {}, moveNative = null, audit = () => {}, now = Date.now, random = randomBytes,
+  onConnected = async () => {}, moveNative = null, audit = () => {}, now = Date.now, random = randomBytes, log = console,
 }) {
   const cfg = () => config()
   const api = (method) => `${cfg().apiBase}/api/${method}`
@@ -306,10 +306,12 @@ export function createSlackService({
       await revokeBoth()
       failSignIn('scope_missing', 'Slack didn\'t allow everything Slatebox asks for. Connect again and allow it.')
     }
-    // More than Slatebox asked for (only possible with a misconfigured app): refused and revoked.
+    // More than Slatebox asked for (a misconfigured app, or grants an older install of the same app
+    // carried forward): refused and revoked, which clears the old grants, so the next try works.
     if (extra.length) {
+      log.warn?.(`[slack] scope_wrong: Slack granted scopes Slatebox did not ask for: ${extra.join(' ')}`)
       await revokeBoth()
-      failSignIn('scope_wrong', 'Slack granted more access than Slatebox asks for, so Slatebox did not keep it.')
+      failSignIn('scope_wrong', SCOPE_WRONG('Slack'))
     }
     // The workspace's address, for links back to its messages (auth.test needs no scope).
     const who = await call(userToken, 'auth.test').catch(() => null)

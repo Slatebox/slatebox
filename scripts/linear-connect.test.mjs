@@ -10,7 +10,7 @@ const ORG = '2c5b8a4e-0000-4000-8000-00000000a001'
 const VIEWER = '9d3c1f00-0000-4000-8000-00000000b001'
 const json = (status, body) => ({ status, ok: status < 300, text: async () => JSON.stringify(body), json: async () => body })
 
-function rig({ token = { access_token: 'lin_oauth_abc', token_type: 'Bearer', expires_in: 86399, scope: 'read issues:create comments:create', refresh_token: 'lin_ref_1' }, viewer = { id: VIEWER, name: 'Ana', organization: { id: ORG, name: 'Acme', urlKey: 'acme' } }, app = { clientId: 'cid', clientSecret: 'secret', signingSecret: 'whsec' } } = {}) {
+function rig({ token = { access_token: 'lin_oauth_abc', token_type: 'Bearer', expires_in: 86399, scope: 'read issues:create comments:create', refresh_token: 'lin_ref_1' }, viewer = { id: VIEWER, name: 'Ana', organization: { id: ORG, name: 'Acme', urlKey: 'acme' } }, app = { clientId: 'cid', clientSecret: 'secret', signingSecret: 'whsec' }, logs = [] } = {}) {
   const calls = []
   const saved = []
   const accounts = new Map()
@@ -24,8 +24,8 @@ function rig({ token = { access_token: 'lin_oauth_abc', token_type: 'Bearer', ex
   const vault = { available: () => true, save: async (doc) => saved.push(doc), remove: async () => ({ removed: true, revoked: true }) }
   const signIn = { startNative: async (args) => ({ flowId: 'f1', authHost: new URL(args.authorize('state1', 'https://app.example/connectors/oauth/callback')).host, args }) }
   const accountStore = { get: async (id) => accounts.get(id) || null, put: async (doc) => accounts.set(doc._id, doc), remove: async (id) => accounts.delete(id), inOrganization: async (org) => [...accounts.values()].filter((a) => a.organizationId === org) }
-  const service = createLinearService({ vault, signIn, fetch, apps: async () => ({ linear: app }), accounts: accountStore, now: () => Date.UTC(2026, 10, 27) })
-  return { service, calls, saved, accounts, vault, fetch, accountStore }
+  const service = createLinearService({ vault, signIn, fetch, apps: async () => ({ linear: app }), accounts: accountStore, now: () => Date.UTC(2026, 10, 27), log: { warn: (line) => logs.push(line) } })
+  return { service, calls, saved, accounts, vault, fetch, accountStore, logs }
 }
 
 test('Linear is a native app an admin enters in Integration apps, with its webhook signing secret', () => {
@@ -137,8 +137,9 @@ test('finishing the sign-in seals a rotating grant in the vault and records the 
 })
 
 test('a grant wider than asked (write or admin) is refused and revoked at Linear', async () => {
-  const { service, saved, calls } = rig({ token: { access_token: 'tok', token_type: 'Bearer', expires_in: 100, scope: 'read,write', refresh_token: 'r' } })
-  await assert.rejects(service.finishInstall({ userId: 'u1', redirectUri: 'x' }, 'c'), { code: 'scope_wrong' })
+  const { service, saved, calls, logs } = rig({ token: { access_token: 'tok', token_type: 'Bearer', expires_in: 100, scope: 'read,write', refresh_token: 'r' } })
+  await assert.rejects(service.finishInstall({ userId: 'u1', redirectUri: 'x' }, 'c'), { code: 'scope_wrong', message: 'Linear granted more access than Slatebox asks for, so Slatebox handed it back. Connect again: it works on the next try.' })
+  assert.deepEqual(logs, ['[linear] scope_wrong: Linear granted scopes Slatebox did not ask for: write'], 'scope names only, never the token')
   assert.equal(saved.length, 0)
   assert.ok(calls.some((c) => c.url.endsWith('/oauth/revoke')))
 })
