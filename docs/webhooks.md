@@ -123,6 +123,8 @@ your messages or files):
 
 - A 2xx answer within 10 seconds is delivered. Anything else is retried after 1 min, 5 min, 30 min,
   2 h, 6 h and 24 h. After 8 failures in a row the hook is turned off and its owner told.
+- A **410 Gone** answer means the receiver no longer wants the events: the hook is turned off at once
+  (`disabledReason: "gone"`), with no retries and no notice. **New secret** turns it back on.
 - At least once: dedupe on `Slatebox-Delivery`.
 - `recipes.deliveries` lists the last 14 days (event, attempt, status code, time).
   `recipes.hooks.test` sends a signed `ping` now.
