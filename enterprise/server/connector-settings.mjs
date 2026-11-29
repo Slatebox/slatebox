@@ -55,6 +55,8 @@ function appsOf(raw, devOrigins) {
     }
     if (Array.isArray(app.scopes)) entry.scopes = app.scopes.filter((s) => typeof s === 'string' && /^[\x21-\x7e]{1,100}$/.test(s)).slice(0, 24)
     if (NATIVE_APPS[name]?.signingSecret && typeof app.signingSecret === 'string' && CLIENT_TEXT.test(app.signingSecret)) entry.signingSecret = app.signingSecret
+    // Zoom's webhook secret token (Slatebox Live's /integrations/zoom/events checks every event with it)
+    if (KNOWN_PROVIDERS[name]?.webhookSecret && typeof app.webhookSecret === 'string' && CLIENT_TEXT.test(app.webhookSecret)) entry.webhookSecret = app.webhookSecret
     if (!KNOWN_PROVIDERS[name] && !NATIVE_APPS[name]) {
       let issuer = null
       try {

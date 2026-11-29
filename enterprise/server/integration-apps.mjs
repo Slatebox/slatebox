@@ -9,8 +9,11 @@
 //   secret             the client secret sealed with the vault (metering/vault.mjs, the server's
 //                      SLATEBOX_KEY_ENCRYPTION_KEY), bound to its provider; never returned
 //   secretFingerprint  which secret it is (sha256:12345678…WXYZ), the only thing anyone sees of it
-//   signingSecret, signingFingerprint  Slack's signing secret (native-apps.mjs signingSecret), sealed
-//                      the same way under its own field, shown only as its fingerprint
+//   signingSecret, signingFingerprint  Slack's and Linear's signing secret (native-apps.mjs signingSecret),
+//                      and Zoom's webhook secret token (KNOWN_PROVIDERS.zoom.webhookSecret: Zoom signs
+//                      its events with it, Slatebox Live's /integrations/zoom/events), sealed the same
+//                      way under its own field, shown only as its fingerprint. The connectors read it
+//                      as signingSecret, Zoom's as webhookSecret (settings.connectors.oauthApps.zoom.webhookSecret)
 //   createdAt/By, updatedAt/By
 // The values a document holds win over the settings file's; settings stay the fallback (and keep
 // what admin does not edit: scopes, resources). A secret belongs to its client id: changing the
@@ -63,7 +66,9 @@ export const APP_PROVIDERS = Object.freeze([...Object.keys(KNOWN_PROVIDERS), ...
 export const EDITABLE_PROVIDERS = Object.freeze(APP_PROVIDERS.filter((provider) => provider !== 'google'))
 const ownerOf = (provider) => ({ ownerType: 'server', ownerId: 'connector-oauth-app', provider })
 const signingOwnerOf = (provider) => ({ ownerType: 'server', ownerId: 'connector-oauth-app', provider: `${provider}|signing` })
-const hasSigning = (provider) => Boolean(NATIVE_APPS[provider]?.signingSecret)
+const hasSigning = (provider) => Boolean(NATIVE_APPS[provider]?.signingSecret || KNOWN_PROVIDERS[provider]?.webhookSecret)
+// the name the connectors (and the settings file) give a provider's signing secret
+export const signingKeyOf = (provider) => (KNOWN_PROVIDERS[provider]?.webhookSecret ? 'webhookSecret' : 'signingSecret')
 const nameOf = (provider) => KNOWN_PROVIDERS[provider]?.name || NATIVE_APPS[provider]?.name || provider
 
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code })
@@ -120,11 +125,12 @@ export function createIntegrationApps({ rows, master, settingsApps = () => ({}),
     const out = { ...settings }
     for (const doc of docs) {
       if (!EDITABLE_PROVIDERS.includes(doc?._id) || typeof doc.clientId !== 'string' || !CLIENT_TEXT.test(doc.clientId)) continue
-      const { clientSecret: settingsSecret, clientId: settingsId, signingSecret: settingsSigning, ...kept } = settings[doc._id] || {}
+      const key = signingKeyOf(doc._id)
+      const { clientSecret: settingsSecret, clientId: settingsId, [key]: settingsSigning, ...kept } = settings[doc._id] || {}
       const sameApp = settingsId === doc.clientId
       const secret = secretOf(doc) || (sameApp ? settingsSecret : null) || null
       const signing = signingOf(doc) || (sameApp ? settingsSigning : null) || null
-      out[doc._id] = { ...kept, clientId: doc.clientId, ...(secret && { clientSecret: secret }), ...(signing && { signingSecret: signing }) }
+      out[doc._id] = { ...kept, clientId: doc.clientId, ...(secret && { clientSecret: secret }), ...(signing && { [key]: signing }) }
     }
     return out
   }
@@ -199,18 +205,19 @@ export function createIntegrationApps({ rows, master, settingsApps = () => ({}),
       updatedAt: doc?.updatedAt ?? null,
       updatedBy: doc?.updatedBy ?? null,
       console: VENDOR_CONSOLES[provider] || null,
-      ...(hasSigning(provider) && { signing: signingRowOf(doc, fromSettings, admin, source) }),
+      ...(hasSigning(provider) && { signing: signingRowOf(doc, fromSettings, admin, source, provider) }),
     }
   }
 
   // The signing secret, like the client secret: which one is set (a fingerprint), never its value.
-  function signingRowOf(doc, fromSettings, admin, source) {
+  function signingRowOf(doc, fromSettings, admin, source, provider) {
     if (admin && doc.signingSecret) {
       const readable = Boolean(signingOf(doc))
       return { hasSecret: readable, secretSource: readable ? 'admin' : null, secretFingerprint: readable ? doc.signingFingerprint ?? null : null, ...(!readable && { secretUnreadable: true }) }
     }
-    if (fromSettings?.signingSecret && (source === 'settings' || fromSettings.clientId === doc?.clientId))
-      return { hasSecret: true, secretSource: 'settings', secretFingerprint: keyFingerprint(fromSettings.signingSecret) }
+    const settingsSigning = fromSettings?.[signingKeyOf(provider)]
+    if (settingsSigning && (source === 'settings' || fromSettings.clientId === doc?.clientId))
+      return { hasSecret: true, secretSource: 'settings', secretFingerprint: keyFingerprint(settingsSigning) }
     return { hasSecret: false, secretSource: null, secretFingerprint: null }
   }
 
@@ -300,7 +307,7 @@ export function createIntegrationApps({ rows, master, settingsApps = () => ({}),
 
 const ROW_OUT = {
   type: 'object',
-  description: 'One provider: provider, name, editable (false for Google: settings only), source (admin, settings or none: where the client id in use comes from), clientId (public), settingsClientId, hasSecret, secretSource (admin or settings), secretFingerprint (sha256:12345678…WXYZ, never the secret), secretUnreadable (saved under another key-encryption key: enter it again), adminSaved, updatedAt, updatedBy, console { label, url } (where the vendor\'s apps are registered), and for Slack signing { hasSecret, secretSource, secretFingerprint } (its signing secret, never the value).',
+  description: 'One provider: provider, name, editable (false for Google: settings only), source (admin, settings or none: where the client id in use comes from), clientId (public), settingsClientId, hasSecret, secretSource (admin or settings), secretFingerprint (sha256:12345678…WXYZ, never the secret), secretUnreadable (saved under another key-encryption key: enter it again), adminSaved, updatedAt, updatedBy, console { label, url } (where the vendor\'s apps are registered), and for Slack and Linear signing { hasSecret, secretSource, secretFingerprint } (its signing secret, never the value; for Zoom its webhook secret token).',
 }
 const PROVIDER_IN = { type: 'string', pattern: '^[a-z][a-z0-9-]{1,30}$', description: 'The provider, as connectors.apps.list gives it (asana, hubspot, box, zoom, pitch, salesforce, microsoft, github, slack, linear).' }
 const TEXT_IN = (what) => ({ type: 'string', minLength: 1, maxLength: 600, description: `The ${what}, one line.` })
@@ -340,7 +347,7 @@ export function integrationAppActions(store) {
       idempotency: 'optional',
       replay: 'rerun',
       successStatus: 200,
-      input: { type: 'object', properties: { provider: PROVIDER_IN, clientId: TEXT_IN('client id'), clientSecret: TEXT_IN('client secret'), signingSecret: { ...TEXT_IN('signing secret (Slack and Linear only)'), writeOnly: true } }, required: ['provider'], additionalProperties: false },
+      input: { type: 'object', properties: { provider: PROVIDER_IN, clientId: TEXT_IN('client id'), clientSecret: TEXT_IN('client secret'), signingSecret: { ...TEXT_IN('signing secret (Slack and Linear), or Zoom\'s webhook secret token'), writeOnly: true } }, required: ['provider'], additionalProperties: false },
       output: ROW_OUT,
       handler: async (principal, input, { deps }) => {
         const actor = await guardControlWrite(principal, deps, { action: 'connectors.apps.set', target: { kind: 'integration-app', id: input.provider }, doing: 'change integration apps', refusal: personOnly })

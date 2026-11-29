@@ -4,7 +4,8 @@
 // Listen to a call: where the call is (another tab, the microphone, or Zoom), the microphone mixed
 // in with a tab, an optional meeting link, Tell the room, then Start. Start stays off until Tell
 // the room was clicked (dialogState). Zoom shows the side panel's way in only once Zoom turned it
-// on (status.zoom.panel); until then one sentence, not a disabled button. From a huddle (huddle
+// on (status.zoom.panel); until then one sentence, not a disabled button. Under Zoom too: turn a
+// past Zoom meeting into the slate (PastMeetingImport.jsx). From a huddle (huddle
 // true) the sound is the huddle's, so there is no source to pick.
 import React, { useMemo, useState } from 'react'
 import PropTypes from 'prop-types'
@@ -26,6 +27,7 @@ import { UI_WORDS, liveWords } from '../../common/live/words.mjs'
 import { dialogState, onMac, tellTheRoomText } from './live-ui-model.mjs'
 import { tabCaptureSupported } from './capture.js'
 import TellTheRoom from './TellTheRoom'
+import { PastMeetingSection } from './PastMeetingImport'
 
 export default function ListenDialog({ open, onClose, onStart, shareId, status, cloud, huddle = false, minutes = null, starting = false }) {
   const words = liveWords({ cloud })
@@ -76,6 +78,7 @@ export default function ListenDialog({ open, onClose, onStart, shareId, status, 
                 )
                 : <Typography variant="body2" sx={{ ml: 4 }} data-live-zoom-waiting="">{view.zoomLine.text}</Typography>
             )}
+            {source === 'zoom' && <Box sx={{ ml: 4, mt: 1.5 }}><PastMeetingSection shareId={shareId} /></Box>}
             {view.macNote && source === 'tab' && <Typography variant="body2" sx={{ mt: 1 }}>{view.macNote}</Typography>}
           </Box>
         )}

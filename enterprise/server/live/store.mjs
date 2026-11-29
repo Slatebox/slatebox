@@ -22,7 +22,8 @@
 //                        servers), lastRevision (the slate revision it last saved or read), agents
 //                        ('live', 'paused' while people paused agents on the slate, 'resumable' once
 //                        they resumed and a catch-up waits) and latency (the last windows' fold, save
-//                        and end-to-end milliseconds: numbers only).
+//                        and end-to-end milliseconds: numbers only), and gaps (a dropped Zoom
+//                        stream's "Gap in listening at 2:41 PM" notes: a time, never anything said).
 //   ledger   LiveLedger   the call's ledger (enterprise/live/ledger.mjs): one row per key, by session.
 //                        Paraphrases of at most 8 words and speaker labels, never what was said.
 //   notes    LiveNotes    which notes and lines on the slate are the agent's (as recipeNotes: the
@@ -104,6 +105,7 @@ export const SESSION_FIELDS = Object.freeze([
 ])
 export const AGENT_STATES = Object.freeze(['live', 'paused', 'resumable'])
 export const LATENCY_KEEP = 200
+export const GAPS_KEEP = 50
 export const SESSION_STATES = Object.freeze(['open', 'moving', 'ended'])
 // a row still ticking within this long counts as open (a server that died leaves its rows open)
 export const OPEN_WITHIN_MS = 3 * 60_000
@@ -170,6 +172,15 @@ export function createSessionRecord(collection, { now = Date.now } = {}) {
     async latency(id, { foldMs = 0, saveMs = 0, e2eMs = 0 } = {}) {
       const entry = [foldMs, saveMs, e2eMs].map((n) => Math.max(0, Math.round(Number(n) || 0)))
       await collection.updateOne({ _id: id }, { $push: { latency: { $each: [entry], $slice: -LATENCY_KEEP } } })
+    },
+    /** A moment the agent could not hear and could not carry on from: { at (ms in the call), text } (the last 50 kept). */
+    async addGap(id, { at, text }) {
+      await collection.updateOne({ _id: id }, { $push: { gaps: { $each: [{ at: Math.max(0, Math.round(Number(at) || 0)), text: String(text).slice(0, 120) }], $slice: -GAPS_KEEP } } })
+    },
+    /** The session's gaps, in order. */
+    async gaps(id) {
+      const doc = await collection.findOne({ _id: id })
+      return Array.isArray(doc?.gaps) ? doc.gaps : []
     },
     /** The person's session listening on a slate now (Ask Slatebox steers it), or null. */
     async openOn(userId, slateId) {

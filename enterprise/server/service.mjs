@@ -212,7 +212,28 @@ export const connectorPrincipal = (connection, runId) => ({
   connector: { id: connection._id, name: connection.name, ...(Number.isInteger(connection.colorIndex) && { colorIndex: connection.colorIndex }) },
 })
 
-const newId = (prefix = '') => prefix + randomBytes(9).toString('base64url').replace(/[^A-Za-z0-9]/g, 'x')
+// readOwnTools: the calls one read may make, and the text kept of each answer (a meeting's transcript fits)
+export const READ_LIMITS = Object.freeze({ calls: 6, chars: 1_500_000 })
+
+/**
+ * Who a vendor's access token is for, where it is a JWT that says so (Zoom's carry uid and aid):
+ * read, never verified, and only those two claims. → { uid, aid } | null
+ */
+export function accountOfToken(token) {
+  if (typeof token !== 'string' || token.length > 8192) return null
+  const parts = token.split('.')
+  if (parts.length !== 3) return null
+  try {
+    const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
+    const id = (value) => (typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : null)
+    const uid = id(claims?.uid)
+    return uid ? { uid, aid: id(claims?.aid) } : null
+  } catch {
+    return null
+  }
+}
+
+const newId = (prefix = '') =>prefix + randomBytes(9).toString('base64url').replace(/[^A-Za-z0-9]/g, 'x')
 
 // The name on the slate: the inviter's words, cleaned by the same rule as every agent name
 // (no "Slatebox", "admin", "official" ...). Never the server's own name unchecked.
@@ -2154,6 +2175,93 @@ export function createConnectorService({
     })
   }
 
+  /**
+   * A feature of Slatebox's own reading one of the person's own integrations, started by them
+   * (Slatebox Live's "Turn a past meeting into a slate": the Zoom card). Like lookAround: the
+   * person's connected integration of the card `ref`, its tools as they allowed them, and only the
+   * ones that look things up (never a tool that changes anything, whatever they allowed). run gets
+   * { tools: [{ name, description, inputSchema }], call(name, args) → { isError, text, data } } and
+   * does at most READ_LIMITS.calls calls; each answer's text is capped (READ_LIMITS.chars) and read by
+   * the caller as outside data, never as instructions. account: who the sign-in is for, where the
+   * vendor's token says so (a JWT's uid and aid claims, unverified: used only to find the person
+   * again when the vendor says its app was removed). Tokens never leave here.
+   * → { ref, name, account: { uid, aid } | null, result: run's answer }
+   */
+  async function readOwnTools(principal, { ref, run } = {}) {
+    await requirePerson(principal)
+    if (typeof run !== 'function') throw new TypeError('readOwnTools needs run')
+    return oneAtATime(principal, async () => {
+      const cards = await gallery()
+      const rows = await integrations.find({ ownerId: principal.userId })
+      const ofRef = rows.filter((row) => (row.galleryId || cardFor(row.address, cards)?.id) === ref)
+      const doc = ofRef.find((row) => row.status === 'active') || null
+      if (!doc && ofRef.some((row) => row.status === 'needs_sign_in')) refuse(401, 'needs_sign_in', `${ofRef[0].name} needs you to sign in again on the Integrations page first.`)
+      if (!doc) refuse(404, 'not_connected', 'That tool is not connected. Connect it on the Integrations page first.')
+      const reached = await discoverAs(principal.userId, doc.address)
+      if (reached.needsSignIn) {
+        await integrations.update(doc._id, { status: 'needs_sign_in', updatedAt: new Date(now()) })
+        refuse(401, 'needs_sign_in', `${doc.name} needs you to sign in again on the Integrations page first.`)
+      }
+      const card = cardFor(doc.address, cards)
+      const listed = normalizeTools(reached.found.tools, checkRecipe(card?.recipe)?.tools || null)
+      const { allowed, changed } = reconcile(doc.tools, listed)
+      if (changed.length) refuse(409, 'tools_changed', `${doc.name}'s tools changed since you connected it. Look at them on the Integrations page first.`)
+      const lookups = allowed.filter((tool) => tool.group === 'lookup' && !tool.destructive)
+      const names = new Set(lookups.map((tool) => tool.name))
+      const check = (fresh) => {
+        if (reconcile(doc.tools, normalizeTools(fresh, checkRecipe(card?.recipe)?.tools || null)).changed.length) refuse(409, 'tools_changed', `${doc.name}'s tools changed since you connected it. Look at them on the Integrations page first.`)
+      }
+      let calls = 0
+      const call = async (name, args = {}) => {
+        if (!names.has(name)) refuse(403, 'not_allowed', `${doc.name} does not let Slatebox use that tool.`)
+        if (destructiveArgs(args)) refuse(403, 'not_allowed', `${doc.name} does not let Slatebox use that tool.`)
+        calls += 1
+        if (calls > READ_LIMITS.calls) refuse(429, 'busy', `That took too many calls to ${doc.name}.`)
+        let raw
+        try {
+          raw = await session.callTool(doc.address, fetch, { name, args, check }, { token: reached.token, ownerId: doc.ownerId })
+        } catch (error) {
+          if (error instanceof ConnectorRefused) throw error
+          if (fromProblem(error)?.code === 'needs_sign_in') refuse(401, 'needs_sign_in', `${doc.name} needs you to sign in again on the Integrations page first.`)
+          refuse(502, 'unavailable', `${doc.name} did not answer. Try again in a moment.`)
+        }
+        const text = (Array.isArray(raw?.content) ? raw.content : [])
+          .map((block) => (block?.type === 'text' && typeof block.text === 'string' ? block.text : block?.type === 'resource' && typeof block.resource?.text === 'string' ? block.resource.text : ''))
+          .filter(Boolean).join('\n').slice(0, READ_LIMITS.chars)
+        return { isError: raw?.isError === true, text, data: rawData(raw) }
+      }
+      const result = await run({ tools: lookups.map((tool) => ({ name: tool.name, description: tool.description || '', inputSchema: tool.inputSchema || null })), call })
+      audit({ kind: 'read_own_tools', userId: principal.userId, host: doc.host, ref, calls })
+      return { ref, name: doc.name, account: accountOfToken(reached.token), result }
+    })
+  }
+
+  /**
+   * The vendor removed Slatebox's app for these people (Zoom's app_deauthorized): each one's
+   * integration of the card `ref` is disconnected as Disconnect does (its sign-in revoked and
+   * forgotten). → { disconnected }
+   */
+  async function disconnectRef(userIds = [], ref) {
+    let disconnected = 0
+    const cards = await gallery()
+    for (const userId of userIds) {
+      if (typeof userId !== 'string' || !userId) continue
+      for (const doc of (await integrations.find({ ownerId: userId })) || []) {
+        if (doc.ownerId !== userId || (doc.galleryId || cardFor(doc.address, cards)?.id) !== ref) continue
+        const out = await integrationDisconnect({ kind: 'person', userId }, { integrationId: doc._id }).catch(() => null)
+        if (out?.ok) disconnected += 1
+      }
+    }
+    return { disconnected }
+  }
+
+  /** Whether the person has an active integration of the card `ref` (Slatebox Live's import offers itself then). */
+  async function hasRef(userId, ref) {
+    if (typeof userId !== 'string' || !userId) return false
+    const cards = await gallery()
+    return ((await integrations.find({ ownerId: userId })) || []).some((doc) => doc.ownerId === userId && doc.status === 'active' && (doc.galleryId || cardFor(doc.address, cards)?.id) === ref)
+  }
+
   async function resumeIntegration(integration) {
     if (!integration?._id) return
     await resumeEverywhere(integration, integration.tools || [])
@@ -2179,6 +2287,9 @@ export function createConnectorService({
 
   return {
     lookAround,
+    readOwnTools,
+    disconnectRef,
+    hasRef,
     resumeIntegration,
     moveNative,
     startSignIn,

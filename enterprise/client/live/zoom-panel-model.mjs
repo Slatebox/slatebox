@@ -1,0 +1,155 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// What the side panel inside a Zoom meeting shows and does (ZoomPanel.jsx and ZoomBar.jsx), apart
+// from React, so the test reads it:
+//   panelView     which one thing the panel shows: one honest sentence while Zoom has not turned
+//                 listening inside meetings on (live.status zoom.panel and .rtms), outside Zoom, on a
+//                 Zoom older than 6.5.5, outside a meeting; then sign in, then pick the slate
+//   startListening  live.zoom.prepare first (every check, and the meeting bound by Zoom's app
+//                 context), then zoomSdk.startRTMS(), then the meeting chat's notice (sendMessageToChat)
+//   stopListening live.zoom.stop (pause or stop), then zoomSdk.stopRTMS()
+//   zoomBar       live.zoom.state as the Listening bar's shape (ListeningBar.jsx)
+// Pure.
+import { ZOOM_WORDS, liveWords } from '../../common/live/words.mjs'
+
+export const ZOOM_SDK_CAPABILITIES = Object.freeze(['startRTMS', 'stopRTMS', 'getMeetingContext', 'getMeetingUUID', 'getAppContext', 'sendMessageToChat', 'openUrl'])
+export const ZOOM_MIN_CLIENT = Object.freeze([6, 5, 5])
+// where the panel keeps the meeting it is in for this tab (the canvas reads it: ZoomBar)
+export const ZOOM_PANEL_KEY = 'slatebox:zoom-panel'
+
+/** Whether a Zoom client version ("6.5.5.1234", "6.6.0") is 6.5.5 or later. Unknown: false. */
+export function clientSupported(version) {
+  const parts = String(version || '').split('.').map((p) => Number.parseInt(p, 10))
+  if (parts.length < 2 || parts.some((p, i) => i < 3 && !Number.isFinite(p))) return false
+  for (let i = 0; i < 3; i += 1) {
+    const have = parts[i] || 0
+    if (have > ZOOM_MIN_CLIENT[i]) return true
+    if (have < ZOOM_MIN_CLIENT[i]) return false
+  }
+  return true
+}
+
+/**
+ * flags: live.status's zoom { rtms, panel } (null before it answered); zoom: { inZoom, runningContext,
+ * clientVersion } (null before zoomSdk.config answered); signedIn: a person (not a guest).
+ * → { kind: 'loading' | 'off' | 'not-in-zoom' | 'old-client' | 'not-in-meeting' | 'sign-in' | 'pick', text? }
+ */
+export function panelView({ flags = null, zoom = null, signedIn = false, loggingIn = false } = {}) {
+  if (loggingIn) return { kind: 'loading' }
+  if (!signedIn) return { kind: 'sign-in', text: ZOOM_WORDS.signIn }
+  if (!flags) return { kind: 'loading' }
+  if (!flags.panel || !flags.rtms) return { kind: 'off', text: ZOOM_WORDS.panelOff }
+  if (!zoom) return { kind: 'loading' }
+  if (!zoom.inZoom) return { kind: 'not-in-zoom', text: ZOOM_WORDS.notInZoom }
+  if (!clientSupported(zoom.clientVersion)) return { kind: 'old-client', text: ZOOM_WORDS.oldClient }
+  if (zoom.runningContext !== 'inMeeting') return { kind: 'not-in-meeting', text: ZOOM_WORDS.notInMeeting }
+  return { kind: 'pick' }
+}
+
+/** The meeting chat's notice: who started the agent, the notice page, the slate, and how to keep out. */
+export function chatNotice({ starterName = null, origin = '', shareId = null } = {}) {
+  return ZOOM_WORDS.chatNotice({
+    starter: starterName,
+    noticeLink: origin ? `${origin}/live/notice` : null,
+    slateLink: origin && shareId ? `${origin}/canvas/${encodeURIComponent(shareId)}` : null,
+  })
+}
+
+const messageOf = (error) => String(error?.reason || error?.message || ZOOM_WORDS.notSetUp)
+
+/**
+ * Start listening: prepare (every check) → startRTMS (Zoom asks the host where it must) → the chat notice.
+ * sdk: zoomSdk; call(method, input) → Meteor.callAsync. → { ok: true, prepared, told } | { ok: false, step, message }
+ */
+export async function startListening({ sdk, call, meetingUuid, shareId, origin = '', timeZone = null }) {
+  let appContext
+  try {
+    appContext = (await sdk.getAppContext())?.context
+  } catch {
+    return { ok: false, step: 'context', message: ZOOM_WORDS.notThisMeeting }
+  }
+  let prepared
+  try {
+    prepared = await call('live.zoom.prepare', { shareId, meetingUuid, appContext, ...(timeZone && { timeZone }) })
+  } catch (error) {
+    return { ok: false, step: 'prepare', message: messageOf(error) }
+  }
+  if (prepared.state !== 'running') {
+    try {
+      await sdk.startRTMS()
+    } catch (error) {
+      await call('live.zoom.stop', { meetingUuid }).catch(() => {})
+      return { ok: false, step: 'start', message: String(error?.message || ZOOM_WORDS.notThisMeeting) }
+    }
+  }
+  const notice = chatNotice({ starterName: prepared.starterName, origin, shareId: prepared.shareId || shareId })
+  let told = true
+  try {
+    await sdk.sendMessageToChat({ message: notice })
+  } catch {
+    told = false
+  }
+  return { ok: true, prepared, told, notice }
+}
+
+/** Pause (pause true) or Stop: the server first, then Zoom stops sharing the audio. → { ok } */
+export async function stopListening({ sdk, call, meetingUuid, pause = false }) {
+  let ok = true
+  try {
+    await call('live.zoom.stop', { meetingUuid, pause })
+  } catch {
+    ok = false
+  }
+  try {
+    await sdk.stopRTMS()
+  } catch { /* Zoom stopped it already */ }
+  return { ok }
+}
+
+/**
+ * live.zoom.state as the Listening bar's bar (ListeningBar.jsx), or a line for the states the bar
+ * does not show. → { kind: 'start' | 'waiting' | 'bar' | 'ended', bar?, text? }
+ */
+export function zoomBar(state, { cloud = false, now = Date.now() } = {}) {
+  const words = liveWords({ cloud })
+  const s = state?.state || 'none'
+  if (s === 'none') return { kind: 'start' }
+  if (s === 'waiting') return { kind: 'waiting', text: ZOOM_WORDS.waiting }
+  if (s === 'ended') return { kind: 'ended', text: state.message || ZOOM_WORDS.stopped }
+  if (s === 'dropped') return { kind: 'start', text: ZOOM_WORDS.dropped, resume: true }
+  const paused = s === 'paused'
+  const started = state.startedAt ? Date.parse(state.startedAt) : null
+  const seconds = Number.isFinite(started) ? Math.max(0, Math.floor((now - started) / 1000)) : null
+  return {
+    kind: 'bar',
+    bar: {
+      label: paused ? words.paused : words.listening,
+      elapsed: seconds === null ? null : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
+      minutes: cloud && Number.isInteger(state.minutesLeft) ? `${state.minutesLeft} listening ${state.minutesLeft === 1 ? 'minute' : 'minutes'} left this month.` : null,
+      controls: { pause: !paused, resume: paused, stop: true, undo: state.undoable > 0, undoAll: state.undoable > 0, instruct: !paused, optOut: !paused },
+      speakers: Array.isArray(state.speakers) ? state.speakers : [],
+      message: state.summary || state.message || (paused ? ZOOM_WORDS.paused : null),
+      catchUp: Boolean(state.catchUp),
+      optoutPath: null,
+      ended: null,
+    },
+  }
+}
+
+/** The panel's meeting for this tab, as the canvas reads it: { meetingUuid, at } | null (12 hours at most). */
+export function readPanel(storage, now = Date.now()) {
+  try {
+    const value = JSON.parse(storage?.getItem(ZOOM_PANEL_KEY) || 'null')
+    if (!value || typeof value.meetingUuid !== 'string' || !Number.isFinite(value.at) || now - value.at > 12 * 3600_000) return null
+    return value
+  } catch {
+    return null
+  }
+}
+
+export function savePanel(storage, { meetingUuid }, now = Date.now()) {
+  try {
+    storage?.setItem(ZOOM_PANEL_KEY, JSON.stringify({ meetingUuid, at: now }))
+  } catch { /* storage off: the panel asks again */ }
+}

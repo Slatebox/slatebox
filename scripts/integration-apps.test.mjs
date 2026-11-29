@@ -310,7 +310,9 @@ test('the admin card says at a glance which secrets are saved and which are miss
   const card = readFileSync(new URL('../web/app/imports/ui/pages/admin/ai/IntegrationApps.jsx', import.meta.url), 'utf8')
   // one status chip per secret: green saved, amber missing or unreadable
   assert.match(card, /<SecretStatus kind="client" name="Client secret" saved=\{app\.hasSecret\} unreadable=\{app\.secretUnreadable\} \/>/)
-  assert.match(card, /app\.signing && <SecretStatus kind="signing" name="Signing secret" saved=\{app\.signing\.hasSecret\} unreadable=\{app\.signing\.secretUnreadable\} \/>/)
+  assert.match(card, /app\.signing && <SecretStatus kind="signing" name=\{signingName\(app\.provider\)\} saved=\{app\.signing\.hasSecret\} unreadable=\{app\.signing\.secretUnreadable\} \/>/)
+  // Zoom calls its signing secret the webhook secret token
+  assert.match(card, /const signingName = \(provider\) => \(provider === 'zoom' \? 'Webhook secret token' : 'Signing secret'\)/)
   assert.match(card, /color=\{ok \? 'success' : 'warning'\}/)
   assert.match(card, /`\$\{name\} saved` : unreadable \? `\$\{name\} unreadable` : `\$\{name\} missing`/)
   // a saved secret's field says so; the field itself is always empty (the value is never sent back)

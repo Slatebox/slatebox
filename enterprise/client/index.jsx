@@ -6,6 +6,7 @@
 // (<EnterpriseSlot name="..."/>) through api.fill(name, Component).
 // context: { edition, via, features, agentInvite }; the invite UI fills its slots unless the
 // server's kill switch took invited agents away (agentInvite false).
+import React from 'react'
 import AgentsOnSlate, { InvitedAgentControls } from './AgentsOnSlate'
 import IntegrationsPage from './IntegrationsPage'
 import { GoogleExport, GoogleImport } from './GoogleIntegration'
@@ -15,9 +16,19 @@ import RecipesAdmin from './recipes/RecipesAdmin'
 import TeamRecipes from './recipes/TeamRecipes'
 import ProfileRecipes from './recipes/ProfileRecipes'
 import CanvasRecipes from './recipes/CanvasRecipes'
-import { registerLive } from './live/index.js'
+import { registerLive, ZoomImportEntry } from './live/index.js'
 
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite'] })
+
+// The + menu's imports from connected tools: each shows only where it can run.
+function ImportMenu(props) {
+  return (
+    <>
+      <GoogleImport {...props} />
+      <ZoomImportEntry {...props} />
+    </>
+  )
+}
 
 export function register(api, context) {
   // Admin tools › Team addresses: Slatebox Cloud only (the server refuses everywhere else too).
@@ -43,5 +54,6 @@ export function register(api, context) {
   // Google: Save to Google Drive and Export to Google Docs in the export panel,
   // Import from Google Drive in the + menu.
   api.fill('slate.export.google', GoogleExport)
-  api.fill('addmenu.import', GoogleImport)
+  // and Slatebox Live's "Turn a past Zoom meeting into a slate" (it reads the person's Zoom connection)
+  api.fill('addmenu.import', ImportMenu)
 }

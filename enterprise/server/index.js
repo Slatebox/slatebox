@@ -36,11 +36,13 @@ export function register(api, context) {
   registerTeamAddresses(api, context)
   // Recipes: agents that keep a project's slates up to date (./recipes). Their own switches.
   registerRecipes(api, context)
+  // the connector service once it runs (null while invited agents are off: their kill switch)
+  let started = null
   // Slatebox Live: the agent that builds a slate from a call (./live). Its own switch (settings.live.enabled).
-  registerLive(api, context)
+  // Its Zoom pieces read the Zoom app and a person's Zoom connection from the connectors.
+  registerLive(api, context, { connectors: () => started })
   // Nothing a person can reach is added while the kill switch is on.
   if (!context?.agentInvite) return
-  let started = null
   const starting = () => Object.assign(new Error('Outside agents are starting. Try again in a moment.'), { status: 409, code: 'starting' })
   const running = () => {
     if (!started) throw starting()

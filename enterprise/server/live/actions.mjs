@@ -17,6 +17,8 @@
 // Listening to calls: server administrators; admin.mjs), live.transcript.get and .delete (the
 // starter and their team's admins; transcripts.mjs) and live.sessions.list. Every change is in the
 // activity log: live.settings.changed for a team's or the server's, live.transcript.deleted.
+// Zoom (zoom/): live.zoom.prepare, .state and .stop for the side panel inside a meeting (zoom/panel.mjs),
+// and live.zoom.import, a past meeting's transcript into the slate (zoom/import.mjs).
 import { defineAction } from '/server/actions/registry.mjs'
 import { problem } from '/server/actions/errors.mjs'
 import { MESSAGE_CODES } from '../../common/live/words.mjs'
@@ -211,6 +213,87 @@ export function liveActions(service) {
         if (UPDATE_STATUS[out.code]) throw problem(UPDATE_STATUS[out.code], out.code, out.message)
         return { status: 200, body: out }
       },
+    }),
+    // ---------- Zoom: the side panel inside a meeting, and a past meeting into a slate ----------
+    defineAction({
+      ...people,
+      id: 'live.zoom.prepare',
+      title: 'Listening to calls: start from inside Zoom',
+      description: 'The side panel inside a Zoom meeting asks before Zoom shares the meeting\'s audio: listening inside Zoom is on here, Zoom\'s app context (appContext, from zoomSdk.getAppContext) names this meeting (meetingUuid), and the same checks as live.open pass (your plan, the team\'s switches, who may start it, edit rights on the slate, minutes left, a speech-to-text provider). The agent then waits two minutes for Zoom to start the stream; a paused or dropped call on the same slate carries on. timeZone (an IANA name) is how the slate says the time of a gap.',
+      kind: 'write',
+      changesNoSlate: true,
+      input: obj({
+        slateId: ID, shareId: ID,
+        meetingUuid: { type: 'string', minLength: 1, maxLength: 128 },
+        appContext: { type: 'string', minLength: 16, maxLength: 8192, description: 'zoomSdk.getAppContext()\'s context, as Zoom gives it.' },
+        timeZone: { type: 'string', maxLength: 64 },
+      }, ['meetingUuid', 'appContext']),
+      output: open({ meetingUuid: { type: 'string' }, slateId: { type: 'string' }, shareId: { type: ['string', 'null'] }, plan, state: { type: 'string' }, resumed: { type: 'boolean' }, starterName: { type: ['string', 'null'] }, expiresAt: { type: 'string' } }),
+      audit: { inside: 'the session records live.session.started once Zoom streams (enterprise/server/live/session.mjs), not when the panel asks' },
+      handler: call(guarded((s, p, i) => {
+        if ((i.slateId === undefined) === (i.shareId === undefined)) throw new LiveError('invalid', 'Name the slate to listen on, by its id or its share id.', 400)
+        return s.zoom.prepare(p, i)
+      })),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.zoom.state',
+      title: 'Listening to calls: inside Zoom now',
+      description: 'What the side panel inside a Zoom meeting shows: state (none, waiting, listening, paused, dropped or ended), the slate, the session, minutes left, the speakers\' labels, the last update\'s summary, how many updates can be undone and why it ended. Never what was said. Only the person who started the agent in that meeting.',
+      kind: 'read',
+      input: obj({ meetingUuid: { type: 'string', minLength: 1, maxLength: 128 } }, ['meetingUuid']),
+      output: open({ state: { type: 'string', enum: ['none', 'waiting', 'listening', 'paused', 'dropped', 'ended'] }, slateId: { type: 'string' }, shareId: { type: ['string', 'null'] }, sessionId: { type: ['string', 'null'] }, undoable: { type: 'integer' } }),
+      handler: call(guarded((s, p, i) => s.zoom.state(p, i))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.zoom.stop',
+      title: 'Listening to calls: pause or stop inside Zoom',
+      description: 'The side panel\'s Pause (pause true: the call carries on when you start listening again, within 30 minutes) or Stop (the agent adds its recap). The server holding the stream takes it within seconds; the panel also asks Zoom to stop sharing the audio. Only the person who started the agent in that meeting.',
+      kind: 'write',
+      changesNoSlate: true,
+      input: obj({ meetingUuid: { type: 'string', minLength: 1, maxLength: 128 }, pause: { type: 'boolean' } }, ['meetingUuid']),
+      output: open({ ok: { type: 'boolean' }, state: { type: 'string' } }),
+      audit: { inside: 'the session records live.session.ended when it stops (enterprise/server/live/session.mjs)' },
+      handler: call(guarded((s, p, i) => s.zoom.stop(p, i))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.zoom.slates',
+      title: 'Listening to calls: slates for a Zoom meeting',
+      description: 'Your most recently saved slates (at most 10: name and share id), for the side panel inside a Zoom meeting to pick the one the agent builds.',
+      kind: 'read',
+      input: obj({}),
+      output: open({ slates: { type: 'array', items: obj({ shareId: { type: 'string' }, name: { type: 'string' } }) } }),
+      handler: call(guarded((s, p) => s.zoom.slates(p))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.zoom.importReady',
+      title: 'Listening to calls: can a past Zoom meeting come in',
+      description: 'Whether "Turn a past Zoom meeting into a slate" is on here (on) and your Zoom card is connected on Integrations (connected).',
+      kind: 'read',
+      input: obj({}),
+      output: obj({ on: { type: 'boolean' }, connected: { type: 'boolean' } }, ['on', 'connected']),
+      handler: call(guarded((s, p) => s.zoom.importReady(p))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.zoom.import',
+      title: 'Listening to calls: turn a past Zoom meeting into a slate',
+      description: 'The Slatebox agent reads a past Zoom meeting\'s transcript through your own Zoom connection (the Zoom card on Integrations) and builds the slate from it: a mind map, decisions, actions, open questions and a recap, each window one update that undo takes back. Name the meeting by meetingId (its number or UUID), or give words from its title (query; neither: your most recent meeting with a transcript). The slate: slateId or shareId. Counts a quarter of the meeting\'s minutes against your listening minutes on Slatebox Cloud.',
+      kind: 'write',
+      input: obj({
+        slateId: ID, shareId: ID,
+        meetingId: { type: 'string', minLength: 1, maxLength: 128 },
+        query: { type: 'string', maxLength: 200 },
+      }),
+      output: open({ ok: { type: 'boolean' }, sessionId: { type: 'string' }, updates: { type: 'integer' }, recap: { type: 'boolean' }, topic: { type: ['string', 'null'] }, minutes: { type: 'integer' }, shareId: { type: ['string', 'null'] }, code: { type: 'string' }, message: { type: 'string' } }),
+      audit: { inside: 'the import records live.session.started and live.session.ended (source zoom.after), and the save core records each save' },
+      handler: call(guarded((s, p, i) => {
+        if ((i.slateId === undefined) === (i.shareId === undefined)) throw new LiveError('invalid', 'Name the slate to build, by its id or its share id.', 400)
+        return s.zoom.importMeeting(p, i)
+      })),
     }),
     // ---------- privacy and switches ----------
     defineAction({

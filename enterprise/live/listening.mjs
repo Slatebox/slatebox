@@ -9,7 +9,7 @@
 // Pure.
 
 export const LISTENING_COLLECTION = 'liveListening'
-const SOURCES = Object.freeze(['device', 'daily', 'zoom.rtms', 'zoom.import'])
+const SOURCES = Object.freeze(['device', 'daily', 'zoom.rtms', 'zoom.after'])
 
 /** A person's first name as the badge shows it, or null. */
 export function firstName(user) {

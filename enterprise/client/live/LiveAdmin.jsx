@@ -6,7 +6,8 @@
 // longest call and calls at once per server, the most days a transcript is kept, the Zoom pieces with
 // a status line each (a piece the settings file has off shows why, not a switch), the
 // speech-to-text binding in AI control, and today's minutes. On Slatebox Cloud also each plan's
-// listening minutes, the daily budget and today's spend; a self-hosted server shows no money.
+// listening minutes, the daily budget and today's spend; a self-hosted server shows no money, and
+// the guided setup of its own Zoom app (the addresses to register with Zoom).
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Meteor } from 'meteor/meteor'
@@ -22,7 +23,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import confirmService from '/imports/ui/common/confirm'
 import useServerAdmin from '/imports/ui/common/useServerAdmin'
-import { LIVE_WORDS, SETTINGS_WORDS } from '../../common/live/words.mjs'
+import { LIVE_WORDS, SETTINGS_WORDS, ZOOM_WORDS } from '../../common/live/words.mjs'
 import { dollars, microsOf, zoomLine } from './controls-model.mjs'
 
 const W = SETTINGS_WORDS
@@ -110,6 +111,16 @@ export default function LiveAdmin() {
               : <Typography key={name} variant="body2" color="text.secondary">{line.label}: {line.text}</Typography>
           })}
         </Box>
+        {/* a self-hosted server registers its own Zoom app: the addresses to give Zoom (no prices) */}
+        {!view.cloud && (
+          <Box sx={{ display: 'grid', gap: 0.5 }} data-admin-live-zoom-setup="">
+            <Typography variant="body2" fontWeight={650}>{ZOOM_WORDS.setupTitle}</Typography>
+            <Typography variant="body2" color="text.secondary">{ZOOM_WORDS.setupIntro}</Typography>
+            <Box component="ol" sx={{ m: 0, pl: 3 }}>
+              {ZOOM_WORDS.setupSteps({ origin: window.location.origin }).map((step) => <Typography component="li" variant="body2" key={step}>{step}</Typography>)}
+            </Box>
+          </Box>
+        )}
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography variant="body2" color="text.secondary">{W.provider}{view.provider.label ? ` (${view.provider.label})` : ''}</Typography>
           <Button component={Link} to={view.provider.link} size="small">{W.providerLink}</Button>

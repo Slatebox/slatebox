@@ -41,6 +41,12 @@
 // own window's principal, stopping at the first one a person changed something of since (it stays
 // as they left it); answers how many it took back. A board itself stays (a board cannot be taken off
 // a slate), emptied of the agent's cards.
+// Gaps (gap({ note: true }), a server feed's stream that dropped: Zoom's cannot be resumed): a
+// "Gap in listening at 2:41 PM" note, kept with the session (sessions.addGap) so every later save
+// keeps it, saved as an update of its own.
+// A past call (importCall, Zoom's transcript after the meeting): its lines in windows of
+// IMPORT_LIMITS.lines, each folded and saved once (no cursor pacing: one presence run a window, as
+// ever), then the recap.
 // Latency, per window, in liveSessions (numbers only): fold ms, save ms, and end to end (from the
 // window's first sentence to its notes saved). Targets: p50 10 s, p95 20 s.
 // The ledger, the agent's notes, the receipts and where the session is are in the database, so undo
@@ -52,14 +58,18 @@ import { CENTER_KEY, desiredFromLedger } from '../../live/desired.mjs'
 import { LIVE_BOARDS, planBoards, refuseAgentLanes, specOf } from '../../live/components.mjs'
 import { RECAP_REASONS, recapBoard, runRecap, summaryNote, tidyLedger } from '../../live/recap.mjs'
 import { steer as readInstruction } from '../../live/steering.mjs'
-import { STEER_WORDS, UPDATE_WORDS } from '../../common/live/words.mjs'
+import { STEER_WORDS, UPDATE_WORDS, gapLine } from '../../common/live/words.mjs'
 import { LIMITS } from '../../common/live/protocol.mjs'
+import { LIVE_LIMITS } from '../../live/requests.mjs'
 import { reconcileBoard, reconcileSlate, connectorId, contentHash, matchNewItems } from '../recipes/reconcile.mjs'
 import { takesOwnership, touchedSince } from '../recipes/ownership.mjs'
 import { livePrincipal, liveTokenId } from './principal.mjs'
 
 export const LIVE_PREFIX = 'lv'
 export const PIPELINE_TIMING = Object.freeze({ tickMs: 500, attempts: 2 })
+// a past call's windows: lines a window, the new notes one may add (a model answer's most rows: no
+// pacing to keep, so a window may add all it found), and windows at most (the import's 6000 lines)
+export const IMPORT_LIMITS = Object.freeze({ lines: 20, maxNew: LIVE_LIMITS.rowsPerAnswer, windows: 300 })
 const NODE = 'node:'
 
 // The meeting's topic: the slate's name, unless nobody named it (or it took a board's name when the
@@ -251,6 +261,8 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
         desired.notes.push(summaryNote(theRecap))
         desired.boards.push(recapBoard(theRecap))
       }
+      // the moments the agent could not hear and could not carry on from (a dropped Zoom stream)
+      for (const gap of (store.sessions.gaps ? await store.sessions.gaps(session.id) : [])) desired.notes.push({ key: `gap:${gap.at}`, text: gap.text })
       const result = reconcileSlate({
         desired, current: read.slate, owned, touched, waiting: new Set(), prefix: LIVE_PREFIX, instanceId: session.id, slateId: session.slateId,
         source: 'the call', now: new Date(now()),
@@ -635,9 +647,19 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
         window.add(seg, now())
         if (window.due(now())) closeWindow()
       },
-      // a moment the agent could not hear: what came before is a window of its own
-      gap() {
-        if (!ended) closeWindow()
+      // a moment the agent could not hear: what came before is a window of its own. With note (a
+      // stream that dropped and cannot carry on), the moment is a note on the slate too.
+      gap({ at = 0, note = false, wallAt = null, timeZone = null } = {}) {
+        if (ended) return chain
+        closeWindow()
+        if (!note || !store.sessions.addGap) return chain
+        return queue(async () => {
+          await store.sessions.addGap(me.id, { at: Math.max(0, Math.round(Number(at) || 0)), text: gapLine({ at: wallAt ?? now(), timeZone }) })
+          localSeq += 1
+          const seq = (await store.sessions.nextSeq(me.id)) ?? localSeq
+          const saved = await saveWindow(me, await store.ledger.rows(me.id), seq, { kind: 'gap' })
+          if (saved.receipt) say('saved', { receiptId: saved.receipt._id, summary: saved.receipt.summary, counts: saved.receipt.counts })
+        })
       },
       // a speaker opted out at atMs (from the call's start): their lines from then on leave the open window
       optout(label, atMs = null) {
@@ -693,5 +715,44 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
     }
   }
 
-  return { open, undo, undoAll, catchUp, instruct, finish, saveWindow }
+  /**
+   * A past call into the slate (Zoom's transcript after the meeting): segments (input.mjs, final,
+   * in order) in windows of IMPORT_LIMITS.lines, each folded and saved as one update, then the recap.
+   * session: { id, starterId, slateId } with its liveSessions row made. → { ok, windows, updates, recap, code? }
+   */
+  async function importCall({ session, segments = [] }) {
+    const agent = ai(session)
+    const lines = segments.filter((seg) => seg?.final && String(seg.text || '').trim())
+    let windows = 0
+    let updates = 0
+    for (let i = 0; i < lines.length && windows < IMPORT_LIMITS.windows; i += IMPORT_LIMITS.lines) {
+      const chunk = lines.slice(i, i + IMPORT_LIMITS.lines)
+      const at = now()
+      const win = Object.freeze({
+        seq: windows + 1,
+        lines: chunk.map((seg) => Object.freeze({ speaker: seg.speakerLabel || null, text: String(seg.text).trim(), t0: seg.t0, t1: seg.t1 })),
+        openedAt: at, lastAt: at, closedAt: at,
+        startMs: Math.min(...chunk.map((seg) => seg.t0)), endMs: Math.max(...chunk.map((seg) => seg.t1)),
+        speakers: [...new Set(chunk.map((seg) => seg.speakerLabel).filter(Boolean))],
+      })
+      windows += 1
+      const rows = await store.ledger.rows(session.id)
+      const folded = await foldWindow({ window: win, rows, ai: agent, config: { maxNew: IMPORT_LIMITS.maxNew } })
+      if (!folded.upserts.length) continue
+      await store.ledger.save(session.id, folded.upserts)
+      const seq = (await store.sessions.nextSeq(session.id)) ?? windows
+      const saved = await saveWindow(session, await store.ledger.rows(session.id), seq, { kind: 'import' })
+      if (saved.outcome === 'paused') return { ok: updates > 0, windows, updates, recap: false, code: 'agents_paused' }
+      if (saved.outcome === 'gone') return { ok: false, windows, updates, recap: false, code: 'not_found' }
+      if (saved.receipt) updates += 1
+    }
+    const recap = await finish(session, { reason: 'ended' }).catch((error) => {
+      log.error?.(`[live] ${session.id}: the recap failed: ${error?.message}`)
+      return null
+    })
+    if (recap?.receiptId) updates += 1
+    return { ok: updates > 0, windows, updates, recap: Boolean(recap?.receiptId), ...(!updates && { code: lines.length ? 'nothing_found' : 'empty' }) }
+  }
+
+  return { open, undo, undoAll, catchUp, instruct, finish, saveWindow, importCall }
 }

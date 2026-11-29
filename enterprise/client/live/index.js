@@ -10,7 +10,8 @@
 //                    providers, blocked domains, and the team's recent calls with their transcripts
 //   profile.live     the person's own 'Let the agent listen in my calls' and their recent calls
 //   admin.live       the install's switches and the Cloud-wide daily budget
-//   page.zoomPanel   the side panel inside a Zoom meeting (/zoom/panel)
+//   page.zoomPanel   the side panel inside a Zoom meeting (/zoom/panel): sign in, pick the slate,
+//                    then the slate itself with the Zoom bar (canvas.live inside the panel)
 // context: { edition, via, features, agentInvite } (enterprise/client/index.jsx).
 
 import ListenButton from './ListenButton'
@@ -18,6 +19,7 @@ import HuddleListen from './HuddleListen'
 import LiveTeamSettings from './LiveTeamSettings'
 import LiveProfile from './LiveProfile'
 import LiveAdmin from './LiveAdmin'
+import ZoomPanel from './ZoomPanel'
 import { setLiveContext } from './live-context.js'
 
 export const LIVE_SLOTS = Object.freeze(['canvas.live', 'huddle.live', 'team.live', 'profile.live', 'admin.live', 'page.zoomPanel'])
@@ -29,7 +31,11 @@ export const LIVE_COMPONENTS = Object.freeze({
   'team.live': LiveTeamSettings,
   'profile.live': LiveProfile,
   'admin.live': LiveAdmin,
+  'page.zoomPanel': ZoomPanel,
 })
+// the + menu's "Turn a past Zoom meeting into a slate" (addmenu.import is shared with Google's import:
+// enterprise/client/index.jsx fills it with both)
+export { ZoomImportEntry } from './PastMeetingImport'
 
 /** Fills each of Live's slots that has its piece in this build. → { filled: [slot] } */
 export function registerLive(api, context, components = LIVE_COMPONENTS) {

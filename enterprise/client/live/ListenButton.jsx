@@ -7,8 +7,8 @@
 // Listening bar for the person who started it, and a read-only Listening badge for everyone else
 // with the slate open (live.listening: no transcript). It also owns the listening session a huddle
 // asks for (HuddleListen), so a page holds one session at a time, and offers Carry on listening
-// after a reload that handed the session over.
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+// after a reload that handed the session over. Inside Zoom's side panel it is the Zoom bar (ZoomBar.jsx).
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -31,6 +31,8 @@ import { liveContext, onHuddleAsk } from './live-context.js'
 import useCallListening from './useCallListening'
 import ListenDialog from './ListenDialog'
 import ListeningBar, { ListeningBadge, useTick } from './ListeningBar'
+import ZoomBar from './ZoomBar'
+import { readPanel } from './zoom-panel-model.mjs'
 
 const PLACE = { position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 136px)', zIndex: 1210 }
 
@@ -53,7 +55,24 @@ function GateAction({ action }) {
 }
 GateAction.propTypes = { action: PropTypes.object }
 
+/**
+ * canvas.live: inside Zoom's side panel (it opened this slate: readPanel), the Zoom bar; everywhere
+ * else, Listen to a call in the browser.
+ */
 export default function ListenButton({ slate, canEdit }) {
+  const zoom = useMemo(() => {
+    try {
+      return readPanel(window.sessionStorage)
+    } catch {
+      return null
+    }
+  }, [])
+  if (zoom) return <ZoomBar slate={slate} canEdit={canEdit} meetingUuid={zoom.meetingUuid} />
+  return <BrowserListen slate={slate} canEdit={canEdit} />
+}
+ListenButton.propTypes = { slate: PropTypes.object, canEdit: PropTypes.bool }
+
+function BrowserListen({ slate, canEdit }) {
   const { cloud } = liveContext()
   const words = liveWords({ cloud })
   const shareId = slate?.shareId || null
@@ -148,7 +167,7 @@ export default function ListenButton({ slate, canEdit }) {
   )
 }
 
-ListenButton.propTypes = {
+BrowserListen.propTypes = {
   slate: PropTypes.object,
   canEdit: PropTypes.bool,
 }

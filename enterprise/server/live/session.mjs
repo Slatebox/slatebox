@@ -12,9 +12,13 @@
 //   a browser   on /live/ws (the voice relay's door, api.addSocket): hello { ticket, v, source }
 //               within 5 s, the ticket taken once (tickets.mjs), then the relay's admit (the server's
 //               and the person's limits). Pause, resume, instruct, optout, undo, catchup and end come from it.
-//   a server    feed (Zoom's live meeting audio, a later part): no browser socket; the binding is
-//               given, audio arrives through source { onFrame, onEnd }, and the same controls are
-//               the returned session's methods.
+//   a server    feed (Zoom's live meeting audio, zoom/receiver.mjs): no browser socket; the binding
+//               is given, audio arrives through source { onFrame, onEnd }, and the same controls are
+//               the returned session's methods. A frame may name its speaker ({ pcm, rate, speaker }:
+//               Zoom names who is talking in each packet); the session keeps when each one started
+//               and names what the provider heard by who was talking then, over the provider's own
+//               "Speaker 2". What the browser would be told goes to onReport (the state, minutes
+//               left, the speakers) and onEvent (saved, undone, notice) instead.
 //
 // The life of a session:
 //   1. prepare(binding): who may listen (entitlement), the administrator's and team's switches, edit
@@ -55,6 +59,9 @@ import { livePrincipal } from './principal.mjs'
 
 const OPEN = 1
 const MIN = 60_000
+// a server feed's speaker changes kept, and how early a sentence may start before its speaker's packets
+const VOICE_KEEP = 4000
+const VOICE_SLACK_MS = 400
 export const SESSION_TIMING = Object.freeze({
   helloMs: 5_000, connectMs: 15_000, pingMs: 20_000, tickMs: 60_000,
   maxClientBuffer: 1024 * 1024, maxMessagesPerSecond: 20,
@@ -77,8 +84,10 @@ const NO_PIPELINE = Object.freeze({
 /**
  * deps: {
  *   client?               the browser's ws-like socket (browser way in)
- *   source?, binding?     a server feed: { onFrame(fn({ pcm, rate })), onEnd(fn(reason)) } and its binding
- *                         { userId, slateId, source, resume? } (server way in)
+ *   source?, binding?     a server feed: { onFrame(fn({ pcm, rate, speaker? })), onEnd(fn(reason)) } and its
+ *                         binding { userId, slateId, source, resume?, toldAt? } (server way in)
+ *   onReport?(view), onEvent?(type, fields)   a server feed's: what a browser would be told
+ *   endsWithSource?       false: the source's end does not close the session (its owner decides)
  *   admit?(binding)       → { ok } | { ok: false, reason, message } (the relay's limits)
  *   redeem(ticket)        → { userId, surface, slateId, resume } | null
  *   prepare(binding)      → prepared (see open.mjs prepare) | { error: closing reason, code?, message? }
@@ -99,13 +108,13 @@ const NO_PIPELINE = Object.freeze({
  *   timing, now, setTimer, clearTimer, setTick, clearTick, newId, log
  * }
  * → { id, close(reason, message?), moving(), done, state(), userId(), admitted(), pause(), resume(),
- *     instruct(text), optout(speaker), undo(), undoAll(), catchUp(), end(), segments() }
+ *     instruct(text), optout(speaker), undo(), undoAll(), catchUp(), end(), segments(), markGap(), elapsedMs() }
  */
 export function createCallSession(deps) {
   const {
     client = null, redeem, prepare, meterFor, openStream, mintReconnect, admit = async () => ({ ok: true }),
     allowed = async () => null, record = null, audit = null, pipelineFor = null, handOff = null, config, roster = null,
-    transcriptFor = null, forget = null,
+    transcriptFor = null, forget = null, onReport = null, onEvent = null,
     cloud = false, now = Date.now, newId, log = console,
   } = deps
   const newPublicId = deps.newPublicId || (() => publicSessionId(globalThis.crypto.getRandomValues(new Uint8Array(10))))
@@ -149,6 +158,9 @@ export function createCallSession(deps) {
   let rosterId = null
   let rosterTimer = null
   let transcript = null
+  // a server feed's speakers by when they started talking, in the provider stream's own time
+  let voices = []
+  let audioMs = 0
   const timers = new Set()
   let doneResolve
   const done = new Promise((resolve) => { doneResolve = resolve })
@@ -176,12 +188,27 @@ export function createCallSession(deps) {
     client.send(serverMessage(type, fields))
   }
   const speakerList = () => [...speakers.keys()].slice(0, LIMITS.speakers).map((label) => ({ label, out: optedOut.has(label) }))
-  const status = () => toClient('status', {
-    state: phase === 'live' ? (paused ? 'paused' : 'listening') : phase === 'reconnecting' ? 'reconnecting' : 'starting',
-    minutesLeft: meter?.leftMinutes?.() ?? null,
-    speakers: speakerList(),
-  })
-  const notice = (reason, seconds) => toClient('notice', { reason, seconds: Math.max(0, Math.round(seconds)) })
+  const status = () => {
+    const view = {
+      state: phase === 'live' ? (paused ? 'paused' : 'listening') : phase === 'reconnecting' ? 'reconnecting' : 'starting',
+      minutesLeft: meter?.leftMinutes?.() ?? null,
+      speakers: speakerList(),
+    }
+    if (serverFeed && onReport) {
+      try { onReport(view) } catch { /* the feed's own */ }
+    }
+    return toClient('status', view)
+  }
+  const told = (type, fields) => {
+    if (serverFeed && onEvent) {
+      try { onEvent(type, fields) } catch { /* the feed's own */ }
+    }
+  }
+  const notice = (reason, seconds) => {
+    const fields = { reason, seconds: Math.max(0, Math.round(seconds)) }
+    told('notice', fields)
+    return toClient('notice', fields)
+  }
 
   // ---------- the pipeline's view of the session ----------
   const sessionView = () => Object.freeze({
@@ -193,6 +220,7 @@ export function createCallSession(deps) {
   function emit(type, fields) {
     if (type !== 'saved' && type !== 'undone' && type !== 'notice' && type !== 'status') return
     if (type === 'status') return status()
+    told(type, fields)
     try {
       toClient(type, fields)
     } catch (error) {
@@ -210,6 +238,9 @@ export function createCallSession(deps) {
 
   // ---------- speech to text ----------
   function openProvider() {
+    // the provider's times start again with each stream
+    voices = []
+    audioMs = 0
     const opened = openStream({
       protocol: prepared.protocol, connection: prepared.connection, rules: prepared.rules ?? null,
       onEvent: (event) => onSttEvent(event, opened),
@@ -250,7 +281,9 @@ export function createCallSession(deps) {
 
   function heard(event) {
     if (phase !== 'live' && phase !== 'reconnecting' && !draining) return
-    const label = speakerLabel(event.speakerLabel ?? '') || null
+    // a server feed names its speakers (who was talking when this was said), over the provider's labels
+    const named = voices.length ? voiceAt(Number(event.t0) || 0) : null
+    const label = speakerLabel(named ?? event.speakerLabel ?? '') || null
     // a speaker who opted out is dropped before anything reads what they said, from that moment on
     if (label && optedOut.drops(label, streamOffset + (Number(event.t0) || 0))) return
     let seg
@@ -311,13 +344,34 @@ export function createCallSession(deps) {
 
   const elapsed = () => (startedAt === null ? 0 : Math.max(0, now() - startedAt))
 
+  // who was talking at t (ms in the provider stream's time): the last one who started by then
+  function voiceAt(t) {
+    let found = null
+    for (const voice of voices) {
+      if (voice.at > t + VOICE_SLACK_MS) break
+      found = voice.label
+    }
+    return found
+  }
+
   // ---------- audio in ----------
-  function onAudio({ pcm, rate }) {
+  function onAudio({ pcm, rate, speaker = null }) {
     if (phase !== 'live' || paused || !stream) return
     const inRate = stream.inRate
     const given = rate || inRate
     const bytes = given === inRate ? pcm : resample(pcm, given, inRate)
-    if (stream.write(bytes)) meter?.heard(pcmMs(pcm.byteLength, given))
+    if (serverFeed && speaker) {
+      const label = speakerLabel(String(speaker))
+      if (label && voices.at(-1)?.label !== label) {
+        voices.push({ at: audioMs, label })
+        if (voices.length > VOICE_KEEP) voices = voices.slice(-VOICE_KEEP)
+      }
+    }
+    const ms = pcmMs(pcm.byteLength, given)
+    if (stream.write(bytes)) {
+      audioMs += ms
+      meter?.heard(ms)
+    }
   }
 
   // ---------- browser messages ----------
@@ -584,6 +638,18 @@ export function createCallSession(deps) {
     return quietly(() => sink.catchUp?.())
   }
 
+  /**
+   * A server feed's stream dropped and cannot be resumed (Zoom's): the moment is marked on the slate
+   * (a "Gap in listening at 2:41 PM" note, in the call's own time zone where known), before the
+   * session closes.
+   */
+  async function markGap({ reason = 'dropped', timeZone = null } = {}) {
+    if (phase !== 'live' && phase !== 'reconnecting') return undefined
+    const at = Math.round(elapsed())
+    notice('gap', 0)
+    return quietly(() => sink.gap({ at, reason, note: true, wallAt: now(), timeZone }))
+  }
+
   // ---------- the end ----------
   /** This server is stopping (SIGTERM): a ticket to carry on at the next one. */
   async function moving() {
@@ -608,6 +674,7 @@ export function createCallSession(deps) {
     if (phase === 'closing' && reason !== 'moving') return done
     const wasLive = startedAt !== null
     phase = 'closed'
+    told('closing', { reason, message: String(message).slice(0, LIMITS.message) })
     for (const handle of timers) clearTimer(handle)
     timers.clear()
     if (ticker) clearTick(ticker)
@@ -689,7 +756,8 @@ export function createCallSession(deps) {
     if (!deps.binding || !deps.source) throw new Error('A call session needs a browser socket, or a binding and an audio source.')
     source = deps.binding.source || 'zoom.rtms'
     deps.source.onFrame((frame) => onAudio(frame))
-    deps.source.onEnd((reason) => { if (phase !== 'closed') close(reason === 'moving' ? 'moving' : 'ended') })
+    // the feed's owner may decide what the source's end means (Zoom's receiver: a pause, a stop, a drop)
+    if (deps.endsWithSource !== false) deps.source.onEnd((reason) => { if (phase !== 'closed') close(reason === 'moving' ? 'moving' : 'ended') })
     phase = 'preparing'
     Promise.resolve().then(() => begin({ ...deps.binding, surface: 'call.listen' })).catch((error) => {
       log.error?.(`[live] ${id}: ${error?.message}`)
@@ -706,5 +774,7 @@ export function createCallSession(deps) {
     pause, resume, instruct, optout, undo, undoAll, catchUp,
     end: () => close('ended'),
     segments: () => heardSegments,
+    markGap,
+    elapsedMs: () => Math.round(elapsed()),
   }
 }

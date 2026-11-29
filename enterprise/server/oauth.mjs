@@ -95,6 +95,8 @@ export const KNOWN_PROVIDERS = Object.freeze({
     }),
     tokenAuth: 'basic',
     revoke: Object.freeze({ url: 'https://zoom.us/oauth/revoke', style: 'zoom' }),
+    // Zoom signs its webhooks (Slatebox Live's RTMS events, app_deauthorized) with the app's secret token
+    webhookSecret: true,
   }),
   pitch: Object.freeze({ issuer: 'https://auth.pitch.com/', name: 'Pitch', resources: Object.freeze(['https://mcp.pitch.com']), revoke: Object.freeze({ url: 'https://auth.pitch.com/oauth/revoke' }) }),
   salesforce: Object.freeze({ issuer: 'https://login.salesforce.com', name: 'Salesforce', resources: Object.freeze(['https://api.salesforce.com']), revoke: Object.freeze({ url: 'https://login.salesforce.com/services/oauth2/revoke' }) }),

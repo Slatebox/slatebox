@@ -20,6 +20,12 @@
 // retention is above 0; a sweep every few hours that deletes a call's records once its team's
 // retention passed; and the app's removal hooks (/server/removal-hooks.mjs) for deleted slates and
 // accounts.
+// Zoom (zoom/): the receiver of Zoom's webhooks (meeting.rtms_started and _stopped, app_deauthorized)
+// with its streams, links and handled events (liveZoomStreams, liveZoomLinks, liveZoomEvents), the
+// side panel's actions and the after-call import. The Zoom app (client id, secret, webhook secret
+// token) is the connectors' Integration apps' (connectors() gives the running connector service);
+// a stream's session is a server-fed CallSession built from the same dependencies as a browser's.
+// This server stopping hands each Zoom stream it holds on (onTerminate).
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
@@ -70,8 +76,14 @@ import { createTranscriptService, createTranscriptWriter } from './transcripts.m
 import { SWEEP_EVERY_MS, accountRemoved, forgetCall, slatesRemoved, sweepRetention } from './retention.mjs'
 import { createLiveAdmin } from './admin.mjs'
 import { budgetState } from './allowance.mjs'
+import { onTerminate } from '/server/shutdown.mjs'
+import { createCallSession } from './session.mjs'
+import { ZOOM_COLLECTIONS, createZoomEvents, createZoomLinks, createZoomStreams } from './zoom/streams.mjs'
+import { createZoomReceiver } from './zoom/receiver.mjs'
+import { createZoomPanel } from './zoom/panel.mjs'
+import { createZoomImport, IMPORT_SOURCE } from './zoom/import.mjs'
 
-const collections = Object.fromEntries(Object.values(LIVE_COLLECTIONS).map((name) => [name, new Mongo.Collection(name)]))
+const collections = Object.fromEntries([...Object.values(LIVE_COLLECTIONS), ...Object.values(ZOOM_COLLECTIONS)].map((name) => [name, new Mongo.Collection(name)]))
 export const liveStore = createLiveStore((name) => collections[name].rawCollection())
 
 const REFRESH_MS = 60_000
@@ -127,6 +139,14 @@ function connectProvider(url, headers, { rules = null } = {}) {
   return new WebSocket(url, { headers, perMessageDeflate: false, maxPayload: 1024 * 1024, handshakeTimeout: 15000, ...(rules && { lookup: guardedLookup(rules) }) })
 }
 
+// Zoom's stream sockets: only to Zoom's own hosts (the address comes in a signed webhook, and is checked again here)
+const ZOOM_HOST = /(^|\.)zoom\.us$/i
+function connectZoom(url) {
+  const host = new URL(url).hostname
+  if (!ZOOM_HOST.test(host)) throw new Error('A Zoom stream is only opened to Zoom.')
+  return new WebSocket(url, { perMessageDeflate: false, maxPayload: 1024 * 1024, handshakeTimeout: 15000 })
+}
+
 // Still signed in: an account with a login (signing out everywhere stops the agent within a minute).
 async function signedIn(userId) {
   const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { isAnonymous: 1, 'services.resume.loginTokens': 1 } })
@@ -138,7 +158,7 @@ async function signedIn(userId) {
  * api: the enterprise host's (its audit). → { config(), refresh(), status, store, services (the actions'),
  * pipeline, sessionDeps (the listen socket's sessions'), openElsewhere }
  */
-export async function startLiveGating({ settings, cloud, log = console, api = null }) {
+export async function startLiveGating({ settings, cloud, log = console, api = null, connectors = () => null }) {
   let current = liveConfig(settings)
   const said = new Set()
   async function refresh() {
@@ -327,9 +347,73 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
   }
   Meteor.setTimeout(() => sweep().catch((error) => log.warn?.('[live] the retention sweep failed', error?.message)), 60_000)
   Meteor.setInterval(() => sweep().catch((error) => log.warn?.('[live] the retention sweep failed', error?.message)), SWEEP_EVERY_MS)
+  // ---------- Zoom ----------
+  const zoomStreams = createZoomStreams(collections[ZOOM_COLLECTIONS.streams].rawCollection())
+  const zoomLinks = createZoomLinks(collections[ZOOM_COLLECTIONS.links].rawCollection())
+  const zoomEvents = createZoomEvents(collections[ZOOM_COLLECTIONS.events].rawCollection())
+  for (const store of [zoomStreams, zoomLinks, zoomEvents]) await store.ensureIndexes().catch((error) => log.warn?.('[live] zoom indexes', error?.message))
+  const zoomApp = async () => {
+    const apps = await connectors()?.integrationApps?.apps?.()
+    return apps?.zoom?.clientId ? apps.zoom : null
+  }
+  // the transcripts of a person's Zoom calls (Zoom's app removed)
+  async function forgetZoomCalls(userIds) {
+    const ids = (await liveStore.sessions.find({ userId: { $in: userIds }, source: { $in: ['zoom.rtms', IMPORT_SOURCE] } }, { projection: { _id: 1 } }).toArray()).map((row) => row._id)
+    if (!ids.length) return 0
+    return (await liveStore.transcripts.deleteMany({ sessionId: { $in: ids } }))?.deletedCount ?? 0
+  }
+  const zoomReceiver = createZoomReceiver({
+    streams: zoomStreams,
+    links: zoomLinks,
+    config: () => current,
+    app: zoomApp,
+    connect: connectZoom,
+    startSession: ({ binding, source, handOff, onReport, onEvent }) => createCallSession({ ...sessionDeps, binding, source, handOff, onReport, onEvent, endsWithSource: false }),
+    disconnect: async (userIds) => {
+      const service = connectors()?.service
+      return service?.disconnectRef ? service.disconnectRef(userIds, 'zoom') : { disconnected: 0 }
+    },
+    forgetZoomCalls,
+    audit,
+    clock: { now: Date.now, setInterval: Meteor.setInterval, clearInterval: Meteor.clearInterval, setTimeout: Meteor.setTimeout },
+    log,
+  })
+  onTerminate(() => zoomReceiver.terminate())
+  const zoomPanel = createZoomPanel({
+    config: () => current,
+    app: zoomApp,
+    vet: (principal, input) => open.vet(principal, input),
+    streams: zoomStreams,
+    links: zoomLinks,
+    undoable: (sessionId) => liveStore.receipts.countDocuments({ sessionId, undoneAt: null }),
+  })
+  const zoomImport = createZoomImport({
+    config: () => current,
+    cloud,
+    vet: (principal, input) => open.vet(principal, input),
+    readOwnTools: (principal, input) => {
+      const service = connectors()?.service
+      if (!service?.readOwnTools) throw Object.assign(new Error('not connected'), { code: 'not_connected' })
+      return service.readOwnTools(principal, input)
+    },
+    pipeline,
+    sessions: liveStore.sessionRecord,
+    io: liveStore.usageIo,
+    links: zoomLinks,
+    retentionFor: teamSwitches.retentionFor,
+    transcriptFor: (args) => createTranscriptWriter({ collection: liveStore.transcripts, ...args }),
+    hasRef: (userId, ref) => connectors()?.service?.hasRef?.(userId, ref) ?? false,
+    audit,
+    newId: () => Random.id(),
+  })
+
   addRemovalHooks({
     slatesRemoved: (ids) => slatesRemoved(liveStore, ids),
-    accountRemoved: (userId) => accountRemoved(liveStore, userId),
+    accountRemoved: async (userId) => {
+      await zoomStreams.removeForUsers([userId])
+      await zoomLinks.removeUser(userId)
+      return accountRemoved(liveStore, userId)
+    },
   })
   // The Listening badge for everyone with the slate open: its open sessions, as listening.mjs shapes
   // them (no transcript, no provider, no cost: started, paused, where from, the starter's first name).
@@ -368,7 +452,15 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
       team,
       admin,
       transcripts,
+      zoom: { prepare: zoomPanel.prepare, state: zoomPanel.state, stop: zoomPanel.stop, importMeeting: zoomImport.importMeeting, importReady: zoomImport.importReady,
+        async slates(principal) {
+          const user = await Meteor.users.findOneAsync({ _id: principal.userId }, { fields: { orgId: 1 } })
+          const rows = await actionDeps.listSlates({ userId: principal.userId, orgId: user?.orgId || null, scope: 'mine', limit: 10 })
+          return { slates: rows.filter((row) => row.shareId).map((row) => ({ shareId: row.shareId, name: String(row.options?.name || 'Untitled slate').slice(0, 120) })) }
+        },
+      },
     },
+    zoom: { receiver: zoomReceiver, events: zoomEvents, app: zoomApp },
     sweep,
     // the switches the Zoom paths check too (a meeting's hosts and participants' emails)
     switches: teamSwitches,

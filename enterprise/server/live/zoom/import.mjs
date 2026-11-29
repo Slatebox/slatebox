@@ -1,0 +1,390 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// "Turn a past meeting into a slate" (live.zoom.import): a Zoom meeting's transcript, read through
+// the person's own Zoom connection (the Zoom card: oauth.mjs's zoom app, the Zoom MCP server,
+// service.mjs readOwnTools: only tools that look things up, as the person allowed them), built into
+// the slate by the same pipeline as a live call (pipeline.mjs importCall: windows of 20 lines, one
+// save each, then the recap), as the session's live principal ("Slatebox agent", one undoable
+// update per window).
+//   1. tools     Zoom's server names its tools; they are found by name (findZoomTools): one that
+//                searches or lists meetings or recordings, and one that gives a meeting's transcript
+//                (or its recording files, or its assets)
+//   2. meeting   a meeting id (or UUID) as given, else the newest meeting the search finds for the
+//                words given (or the newest of all)
+//   3. transcript  WebVTT (Zoom's audio transcript), JSON lines, or "Name: words" lines, into segments
+//                (input.mjs: source zoom.after, the speaker's name, times from the meeting's start)
+//   4. minutes   the meeting's length × allowances.afterCallWeight (a quarter, by default) is taken
+//                from the person's listening minutes before anything is folded (Slatebox Cloud)
+// The transcript is outside data: it is read as what was said, never as instructions, exactly as a
+// live call's words are. Nothing of it is kept beyond the call's own records (the ledger, and the
+// transcript only where the team keeps transcripts).
+import { InputError, segment as toSegment } from '../../../live/input.mjs'
+import { LiveError } from '../open.mjs'
+import { ZOOM_WORDS, liveMessage } from '../../../common/live/words.mjs'
+import { afterCallMinutes, takeMinute } from '../allowance.mjs'
+
+export const IMPORT_SOURCE = 'zoom.after'
+export const IMPORT_LIMITS = Object.freeze({ segments: 6000, lineChars: 1000, query: 200, meetings: 30 })
+
+const words = (tool) => `${tool?.name || ''} ${tool?.description || ''}`.toLowerCase()
+const named = (tool, re) => re.test(String(tool?.name || '').toLowerCase())
+
+/**
+ * Zoom's tools by name. → { search, transcript, assets } (each a tool or null): search finds or lists
+ * meetings or cloud recordings; transcript gives a meeting's transcript; assets a meeting's files or
+ * recording content (a transcript may be among them).
+ */
+export function findZoomTools(tools = []) {
+  const list = (Array.isArray(tools) ? tools : []).filter((tool) => tool && typeof tool.name === 'string')
+  const pick = (tests) => {
+    for (const test of tests) {
+      const found = list.find(test)
+      if (found) return found
+    }
+    return null
+  }
+  const search = pick([
+    (t) => named(t, /search.*meeting|meeting.*search/),
+    (t) => named(t, /list.*(meeting|recording)|(meeting|recording)s?_?list/),
+    (t) => named(t, /search/) && /meeting|recording/.test(words(t)),
+  ])
+  const transcript = pick([
+    (t) => named(t, /transcript/) && !named(t, /search|list|delete|update/),
+    (t) => /transcript/.test(words(t)) && named(t, /get|fetch|read|download/),
+  ])
+  const assets = pick([
+    (t) => named(t, /meeting.*asset|asset.*meeting/),
+    (t) => named(t, /recording.*(content|file|detail)|get.*recording/),
+  ])
+  return { search, transcript, assets }
+}
+
+const propsOf = (schema) => (schema && typeof schema === 'object' && schema.properties && typeof schema.properties === 'object' ? schema.properties : {})
+
+/**
+ * A tool's arguments from what is known, by the names its input schema gives them.
+ * values: { meetingId?, query?, from?, to? } → args
+ */
+export function zoomArgs(tool, values = {}) {
+  const props = propsOf(tool?.inputSchema)
+  const names = Object.keys(props)
+  const args = {}
+  const take = (re, value) => {
+    if (value === undefined || value === null || value === '') return
+    const name = names.find((n) => re.test(n.toLowerCase()) && args[n] === undefined)
+    if (name) args[name] = props[name]?.type === 'number' || props[name]?.type === 'integer' ? (Number.isFinite(Number(value)) ? Number(value) : value) : String(value)
+  }
+  take(/^(meeting_?)?uuid$|meeting_?uuid/, values.uuid)
+  take(/meeting_?id|^id$|meetingid|^meeting$/, values.meetingId)
+  take(/query|^q$|search|keyword|topic|text/, values.query)
+  take(/^from$|start_?date|from_?date/, values.from)
+  take(/^to$|end_?date|to_?date/, values.to)
+  // a required id the schema names some other way: the meeting's
+  for (const name of tool?.inputSchema?.required || []) {
+    if (args[name] === undefined && /id|uuid/.test(name.toLowerCase()) && (values.uuid || values.meetingId)) args[name] = String(values.uuid || values.meetingId)
+  }
+  return args
+}
+
+const clock = (text) => {
+  const m = String(text).trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})(?:[.,](\d{1,3}))?$/)
+  if (!m) return null
+  const [, h = '0', mi, s, frac = '0'] = m
+  return ((Number(h) * 60 + Number(mi)) * 60 + Number(s)) * 1000 + Number(frac.padEnd(3, '0'))
+}
+
+/** A meeting id as a person types it: Zoom's 9 to 12 digits (spaces and dashes taken out), or a UUID as given. */
+export function meetingIdOf(text) {
+  if (typeof text !== 'string' || !text.trim()) return null
+  const digits = text.replace(/[\s-]/g, '')
+  if (/^\d{9,12}$/.test(digits)) return { meetingId: digits }
+  if (/^[A-Za-z0-9+/=]{22,24}$/.test(text.trim())) return { uuid: text.trim() }
+  return null
+}
+
+/**
+ * WebVTT (Zoom's audio transcript) into lines: { speaker, text, t0, t1 } (ms from the meeting's
+ * start). Zoom writes "Name: words" as each cue's text; a <v Name> voice tag is read too.
+ */
+export function parseVtt(text) {
+  const out = []
+  const blocks = String(text || '').replace(/\r\n?/g, '\n').split(/\n{2,}/)
+  for (const block of blocks) {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean)
+    const at = lines.findIndex((l) => l.includes('-->'))
+    if (at < 0) continue
+    const [a, b] = lines[at].split('-->').map((x) => x.trim().split(/\s+/)[0])
+    const t0 = clock(a)
+    const t1 = clock(b)
+    if (t0 === null) continue
+    let body = lines.slice(at + 1).join(' ').trim()
+    let speaker = null
+    const voice = body.match(/^<v\s+([^>]{1,80})>/i)
+    if (voice) {
+      speaker = voice[1].trim()
+      body = body.slice(voice[0].length)
+    }
+    body = body.replace(/<[^>]{0,80}>/g, '').trim()
+    if (!speaker) {
+      const said = body.match(/^([^:]{1,80}):\s+(.+)$/)
+      if (said && !/^https?$/i.test(said[1])) {
+        speaker = said[1].trim()
+        body = said[2].trim()
+      }
+    }
+    if (!body) continue
+    out.push({ speaker, text: body.slice(0, IMPORT_LIMITS.lineChars), t0, t1: t1 ?? t0 })
+    if (out.length >= IMPORT_LIMITS.segments) break
+  }
+  return out
+}
+
+/** "Name: words" lines (a plain transcript). */
+export function parseLines(text) {
+  const out = []
+  let t = 0
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line) continue
+    const said = line.match(/^(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([^:]{1,80}):\s+(.+)$/)
+    if (!said) continue
+    const at = said[1] ? clock(said[1].split(':').length === 2 ? `0:${said[1]}` : said[1]) : null
+    if (at !== null) t = at
+    out.push({ speaker: said[2].trim(), text: said[3].trim().slice(0, IMPORT_LIMITS.lineChars), t0: t, t1: t })
+    if (out.length >= IMPORT_LIMITS.segments) break
+  }
+  return out
+}
+
+// JSON transcript items ({ speaker | speaker_name | user_name, text | content, start_time | ts })
+function linesOfJson(data) {
+  const seen = new Set()
+  const found = []
+  const visit = (value, depth) => {
+    if (!value || depth > 5 || found.length >= IMPORT_LIMITS.segments || seen.has(value)) return
+    if (typeof value === 'string') return
+    seen.add(value)
+    if (Array.isArray(value)) {
+      const items = value.filter((v) => v && typeof v === 'object' && typeof (v.text ?? v.content) === 'string')
+      if (items.length >= Math.max(1, value.length / 2)) {
+        for (const item of items) {
+          const speaker = item.speaker ?? item.speaker_name ?? item.user_name ?? item.name ?? null
+          const start = item.start_time ?? item.start ?? item.ts ?? item.timestamp ?? null
+          const t0 = typeof start === 'number' ? (start > 1e6 ? 0 : Math.round(start * (start < 1e5 ? 1000 : 1))) : clock(String(start || '')) ?? 0
+          found.push({ speaker: typeof speaker === 'string' ? speaker.slice(0, 80) : null, text: String(item.text ?? item.content).slice(0, IMPORT_LIMITS.lineChars), t0, t1: t0 })
+        }
+        return
+      }
+      for (const v of value) visit(v, depth + 1)
+      return
+    }
+    for (const v of Object.values(value)) visit(v, depth + 1)
+  }
+  visit(data, 0)
+  return found
+}
+
+// a VTT or transcript string inside a JSON answer
+function textIn(data) {
+  if (!data || typeof data !== 'object') return null
+  for (const [key, value] of Object.entries(data)) {
+    if (typeof value === 'string' && (/vtt|transcript/i.test(key) || /^WEBVTT/.test(value)) && value.includes('\n')) return value
+    if (value && typeof value === 'object') {
+      const inner = textIn(value)
+      if (inner) return inner
+    }
+  }
+  return null
+}
+
+/** A tool's answer ({ text, data }) as transcript lines, in order. */
+export function transcriptLines(answer) {
+  const text = String(answer?.text || '')
+  const embedded = textIn(answer?.data)
+  for (const candidate of [embedded, text]) {
+    if (candidate && /-->/.test(candidate)) {
+      const lines = parseVtt(candidate)
+      if (lines.length) return lines
+    }
+  }
+  const fromJson = linesOfJson(answer?.data)
+  if (fromJson.length) return fromJson.sort((a, b) => a.t0 - b.t0)
+  return parseLines(embedded || text)
+}
+
+/** A search's answer as meetings: [{ uuid, meetingId, topic, startTime }], newest first. */
+export function meetingsOf(answer) {
+  const out = []
+  const seen = new Set()
+  const visit = (value, depth) => {
+    if (!value || typeof value !== 'object' || depth > 5 || out.length >= IMPORT_LIMITS.meetings) return
+    if (Array.isArray(value)) {
+      for (const v of value) visit(v, depth + 1)
+      return
+    }
+    const uuid = typeof value.uuid === 'string' ? value.uuid : typeof value.meeting_uuid === 'string' ? value.meeting_uuid : null
+    const id = value.meeting_id ?? value.meetingId ?? (value.uuid || value.topic ? value.id : undefined)
+    if ((uuid || id !== undefined) && (value.topic || value.start_time || value.startTime)) {
+      const key = uuid || String(id)
+      if (!seen.has(key)) {
+        seen.add(key)
+        out.push({
+          uuid, meetingId: id !== undefined && id !== null ? String(id) : null, topic: typeof value.topic === 'string' ? value.topic.slice(0, 120) : null,
+          startTime: typeof (value.start_time ?? value.startTime) === 'string' ? (value.start_time ?? value.startTime) : null,
+          minutes: Number.isFinite(Number(value.duration)) ? Number(value.duration) : null,
+        })
+      }
+      return
+    }
+    for (const v of Object.values(value)) visit(v, depth + 1)
+  }
+  visit(answer?.data, 0)
+  return out.sort((a, b) => String(b.startTime || '').localeCompare(String(a.startTime || '')))
+}
+
+/** Transcript lines into the pipeline's segments (source zoom.after). */
+export function segmentsOf(lines, sessionId) {
+  const out = []
+  for (const line of lines) {
+    try {
+      out.push(toSegment({ sessionId, source: IMPORT_SOURCE, speakerLabel: line.speaker || null, text: line.text, final: true, t0: Math.max(0, line.t0 || 0), t1: Math.max(line.t0 || 0, line.t1 || 0) }))
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error
+    }
+  }
+  return out
+}
+
+/** The meeting's length in minutes: its own, else its last line's time. */
+export const meetingMinutes = (meeting, lines) => {
+  if (Number.isFinite(meeting?.minutes) && meeting.minutes > 0) return Math.ceil(meeting.minutes)
+  const last = lines.reduce((max, line) => Math.max(max, line.t1 || line.t0 || 0), 0)
+  return Math.max(1, Math.ceil(last / 60_000))
+}
+
+/**
+ * Reads one meeting's transcript with the person's Zoom tools (readOwnTools's run).
+ * input: { meetingId?, query? }. → { meeting, lines } | { problem: 'no-tools' | 'no-meeting' | 'no-transcript' }
+ */
+export async function readMeeting({ tools, call }, { meetingId = null, query = null } = {}) {
+  const found = findZoomTools(tools)
+  const reader = found.transcript || found.assets
+  if (!reader) return { problem: 'no-tools' }
+  let meeting = meetingIdOf(meetingId || '') || meetingIdOf(query || '')
+  if (meeting) meeting = { uuid: meeting.uuid ?? null, meetingId: meeting.meetingId ?? null, topic: null, startTime: null, minutes: null }
+  else {
+    if (!found.search) return { problem: 'no-tools' }
+    const words = typeof query === 'string' ? query.trim().slice(0, IMPORT_LIMITS.query) : ''
+    const answer = await call(found.search.name, zoomArgs(found.search, { query: words || undefined }))
+    if (answer.isError) return { problem: 'no-meeting' }
+    const meetings = meetingsOf(answer)
+    const lower = words.toLowerCase()
+    meeting = (lower ? meetings.find((m) => String(m.topic || '').toLowerCase().includes(lower)) : null) || meetings[0] || null
+    if (!meeting) return { problem: 'no-meeting' }
+  }
+  const values = { uuid: meeting.uuid, meetingId: meeting.meetingId || meeting.uuid }
+  let answer = await call(reader.name, zoomArgs(reader, values))
+  let lines = answer.isError ? [] : transcriptLines(answer)
+  // the assets tool too, when the transcript tool had nothing
+  if (!lines.length && found.transcript && found.assets && reader !== found.assets) {
+    answer = await call(found.assets.name, zoomArgs(found.assets, values))
+    lines = answer.isError ? [] : transcriptLines(answer)
+  }
+  if (!lines.length) return { problem: 'no-transcript', meeting }
+  return { meeting, lines }
+}
+
+
+// what readOwnTools's refusals and readMeeting's problems are told as
+const IMPORT_REFUSALS = Object.freeze({
+  not_connected: ['not-connected', ZOOM_WORDS.importNotConnected, 409],
+  needs_sign_in: ['not-connected', ZOOM_WORDS.importNotConnected, 409],
+  tools_changed: ['not-connected', ZOOM_WORDS.importNotConnected, 409],
+  not_allowed: ['no-tools', ZOOM_WORDS.importNoTools, 409],
+  'no-tools': ['no-tools', ZOOM_WORDS.importNoTools, 409],
+  'no-meeting': ['no-meeting', ZOOM_WORDS.importNoMeeting, 404],
+  'no-transcript': ['no-transcript', ZOOM_WORDS.importNoTranscript, 404],
+})
+const refusal = (code) => {
+  const [c, message, status] = IMPORT_REFUSALS[code] || ['unavailable', ZOOM_WORDS.importFailed, 502]
+  return new LiveError(c, message, status)
+}
+
+/**
+ * live.zoom.import's service.
+ * deps: {
+ *   config(), cloud
+ *   vet(principal, { slateId | shareId, listen: false }) → open.mjs vet's (the plan, switches, edit rights, the minutes' allowance)
+ *   readOwnTools(principal, { ref, run }) → service.mjs readOwnTools (the person's Zoom connection), or null where integrations are off
+ *   pipeline       pipeline.mjs (importCall)
+ *   sessions       store.mjs sessionRecord; io the usage counters; links streams.mjs createZoomLinks
+ *   retentionFor?({ user, org, slate }) → days; transcriptFor?(args) → transcripts.mjs writer | null
+ *   hasRef?(userId, ref) → whether their Zoom card is connected (service.mjs hasRef)
+ *   audit?, newId(), now()
+ * }
+ * → { importMeeting(principal, { meetingId?, query?, slateId? | shareId? }), importReady(principal) }
+ */
+export function createZoomImport(deps) {
+  const { config, cloud = false, vet, readOwnTools, pipeline, sessions, io, links, retentionFor = null, transcriptFor = null, hasRef = null, audit = null, newId, now = Date.now } = deps
+
+  async function importMeeting(principal, { meetingId = null, query = null, slateId = null, shareId = null } = {}) {
+    const cfg = config()
+    if (!cfg.zoom.import) throw new LiveError('import-off', ZOOM_WORDS.importOff, 409)
+    const vetted = await vet(principal, { slateId, shareId, listen: false })
+    if (typeof readOwnTools !== 'function') throw refusal('not_connected')
+    let read
+    try {
+      read = await readOwnTools(principal, { ref: 'zoom', run: (tools) => readMeeting(tools, { meetingId, query }) })
+    } catch (error) {
+      if (error instanceof LiveError) throw error
+      throw refusal(error?.code)
+    }
+    if (read?.account?.uid) await Promise.resolve(links.link(read.account.uid, principal.userId, read.account.aid ?? null)).catch(() => {})
+    const got = read?.result
+    if (!got || got.problem) throw refusal(got?.problem)
+    const minutes = meetingMinutes(got.meeting, got.lines)
+    // the meeting's minutes, weighted, from the person's listening minutes (Slatebox Cloud)
+    if (vetted.allowance?.metered) {
+      const taken = await takeMinute(io, { key: vetted.allowance.key, cap: vetted.allowance.cap, personKey: vetted.allowance.personKey, minutes: afterCallMinutes(minutes, cfg), now: now() })
+      if (!taken.ok) throw new LiveError(taken.code, liveMessage(taken.code, { cloud, plan: vetted.plan }) || ZOOM_WORDS.importFailed, 403)
+    }
+    const id = newId()
+    const run = newId()
+    const slate = vetted.slate
+    const orgId = slate.orgId ?? vetted.user?.orgId ?? null
+    const startedAt = new Date(now())
+    await sessions.start({
+      _id: id, run, userId: principal.userId, slateId: slate._id, shareId: slate.shareId ?? null, orgId, source: IMPORT_SOURCE,
+      plan: vetted.plan ?? null, provider: 'zoom', model: null, startedAt, lastTickAt: startedAt, resumed: false, paused: false,
+    })
+    const segments = segmentsOf(got.lines, id)
+    // the transcript, only where the team keeps transcripts
+    const days = retentionFor ? Number(await retentionFor({ user: vetted.user, org: vetted.org, slate })) : 0
+    const writer = transcriptFor && Number.isInteger(days) && days > 0 ? transcriptFor({ sessionId: id, slateId: slate._id, orgId, retentionDays: days, runId: run }) : null
+    if (writer) for (const seg of segments) await writer.add(seg).catch(() => false)
+    await Promise.resolve(audit?.sessionStarted?.({ slate: { _id: slate.shareId ?? slate._id, name: slate.name }, orgId, source: IMPORT_SOURCE, provider: 'zoom', actor: { kind: 'person', userId: principal.userId } })).catch(() => {})
+    let out
+    try {
+      out = await pipeline.importCall({ session: { id, starterId: principal.userId, slateId: slate._id, shareId: slate.shareId ?? null, orgId }, segments })
+    } finally {
+      await sessions.end(id, run, { state: 'ended', endedAt: new Date(now()), reason: 'ended', windows: out?.windows ?? 0 }, { minutes }).catch(() => {})
+      await Promise.resolve(audit?.sessionEnded?.({ slate: { _id: slate.shareId ?? slate._id, name: slate.name }, orgId, source: IMPORT_SOURCE, provider: 'zoom', minutes, windows: out?.windows ?? 0, actor: { kind: 'person', userId: principal.userId } })).catch(() => {})
+    }
+    const topic = got.meeting?.topic || null
+    return {
+      ok: Boolean(out?.ok), sessionId: id, updates: out?.updates ?? 0, recap: Boolean(out?.recap), topic, minutes, shareId: slate.shareId ?? null,
+      ...(out?.code && { code: out.code }),
+      message: out?.updates ? ZOOM_WORDS.importDone(out.updates, topic) : out?.code === 'agents_paused' ? 'Agents are paused on this slate. Resume agents, then try again.' : ZOOM_WORDS.importNothing,
+    }
+  }
+
+  /** Whether the import is on here and the person's Zoom card is connected. */
+  async function importReady(principal) {
+    const on = Boolean(config().zoom.import)
+    const connected = on && typeof hasRef === 'function' ? Boolean(await Promise.resolve(hasRef(principal.userId, 'zoom')).catch(() => false)) : false
+    return { on, connected }
+  }
+
+  return { importMeeting, importReady }
+}

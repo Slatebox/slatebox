@@ -190,6 +190,27 @@ export function createLiveOpen(deps) {
     return { ticket, expiresAt, path: LIVE_PATH, v: LIVE_PROTOCOL_VERSION, source, slateId: slate._id, toldAt }
   }
 
+  /**
+   * 1 to 7 for a session that comes in from a server (Zoom's side panel asks before Zoom streams):
+   * the same checks as live.open, without a ticket. An after-call import (listen false) needs no
+   * speech-to-text provider and no free session.
+   * → { slate, plan, starterName, allowance, user, org } or throws LiveError
+   */
+  async function vet(principal, { slateId = null, shareId = null, meetingLink = null, listen = true } = {}) {
+    const userId = principal?.kind === 'person' ? principal.userId : null
+    if (!userId) throw refuse('needs-account')
+    if (!limiter.take(userId)) throw new LiveError('rate', 'Too many tries to start listening. Wait a minute and try again.', 429)
+    const slate = await findSlate(slateId !== null ? { slateId } : { shareId })
+    const checked = await check(userId, slate, now(), meetingLink)
+    if (checked.refused) throw Object.assign(refuse(checked.refused.code, checked.refused), checked.refused.message ? { message: checked.refused.message } : {})
+    if (listen) {
+      const route = await provider(checked, false)
+      if (route.refused) throw Object.assign(refuse(route.refused.code), route.refused.message ? { message: route.refused.message } : {})
+      if ((await openSessions(userId)) >= perPerson()) throw new LiveError('busy', CLOSING_WORDS.another, 429)
+    }
+    return { slate, plan: checked.access.plan, starterName: nameOf(checked.user), allowance: checked.allowance, user: checked.user, org: checked.org }
+  }
+
   const sessionRefusal = (refused) => ({ error: REASON_OF[refused.code] || 'blocked', code: refused.code, ...(refused.message && { message: refused.message }), plan: refused.plan ?? null })
 
   /**
@@ -241,5 +262,5 @@ export function createLiveOpen(deps) {
     return null
   }
 
-  return { open, prepare, allowed }
+  return { open, prepare, allowed, vet }
 }

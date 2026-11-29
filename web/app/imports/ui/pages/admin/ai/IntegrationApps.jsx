@@ -38,12 +38,16 @@ function secretTextOf(app) {
 const SIGNING_OFF = {
   slack: 'No signing secret set: Slack\'s link previews, Send to slate and /slatebox stay off until it is.',
   linear: 'No signing secret set: Linear\'s webhooks are refused until it is, so recipes only see changes on their schedule.',
+  zoom: 'No webhook secret token set: Zoom\'s events (listening inside a meeting, and Zoom telling Slatebox its app was removed) are refused until it is.',
 }
+
+// Zoom calls its signing secret the webhook "Secret Token"
+const signingName = (provider) => (provider === 'zoom' ? 'Webhook secret token' : 'Signing secret')
 
 function signingTextOf(signing, provider) {
   if (signing.secretUnreadable) return 'The saved signing secret was stored under another SLATEBOX_KEY_ENCRYPTION_KEY and cannot be read. Enter it again.'
   if (!signing.hasSecret) return SIGNING_OFF[provider] || 'No signing secret set.'
-  return `Signing secret set (${signing.secretSource === 'admin' ? 'here' : 'settings file'}): ${signing.secretFingerprint}`
+  return `${signingName(provider)} set (${signing.secretSource === 'admin' ? 'here' : 'settings file'}): ${signing.secretFingerprint}`
 }
 
 // The Slack app's manifest for this server, to paste when creating the app (read-only, nothing secret).
@@ -168,7 +172,7 @@ function AppRow({ app, secretsAvailable, onChanged }) {
         <Typography variant="subtitle2" sx={{ flex: '1 1 160px' }}>{app.name}</Typography>
         <Chip size="small" variant={app.source === 'none' ? 'outlined' : 'filled'} color={app.source === 'admin' ? 'primary' : 'default'} label={SOURCE[app.source] || app.source} data-integration-app-source={app.source} />
         {app.editable && <SecretStatus kind="client" name="Client secret" saved={app.hasSecret} unreadable={app.secretUnreadable} />}
-        {app.editable && app.signing && <SecretStatus kind="signing" name="Signing secret" saved={app.signing.hasSecret} unreadable={app.signing.secretUnreadable} />}
+        {app.editable && app.signing && <SecretStatus kind="signing" name={signingName(app.provider)} saved={app.signing.hasSecret} unreadable={app.signing.secretUnreadable} />}
         {app.console && <Link href={app.console.url} target="_blank" rel="noopener noreferrer" variant="body2">{app.console.label}</Link>}
       </Box>
       {!app.editable ? (
@@ -188,7 +192,7 @@ function AppRow({ app, secretsAvailable, onChanged }) {
             inputProps={{ spellCheck: false, autoComplete: 'new-password', 'data-integration-app-secret': app.provider }}
             helperText={secretsAvailable ? secretText : 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store client secrets.'} />
           {app.signing && (
-            <TextField size="small" type="password" label="Signing secret" placeholder={app.signing.hasSecret && !app.signing.secretUnreadable ? SAVED_PLACEHOLDER : ''} InputLabelProps={{ shrink: true }} value={signing} onChange={(e) => setSigning(e.target.value)}
+            <TextField size="small" type="password" label={signingName(app.provider)} placeholder={app.signing.hasSecret && !app.signing.secretUnreadable ? SAVED_PLACEHOLDER : ''} InputLabelProps={{ shrink: true }} value={signing} onChange={(e) => setSigning(e.target.value)}
               disabled={!secretsAvailable}
               inputProps={{ spellCheck: false, autoComplete: 'new-password', 'data-integration-app-signing-secret': app.provider }}
               helperText={secretsAvailable ? signingTextOf(app.signing, app.provider) : 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store secrets.'} />

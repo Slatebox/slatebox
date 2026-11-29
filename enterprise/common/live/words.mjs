@@ -373,3 +373,86 @@ export const SETTINGS_WORDS = Object.freeze({
   failed: 'That could not be saved. Try again.',
   numbersBad: 'Use whole numbers.',
 })
+
+/**
+ * A dropped stream's note on the slate: "Gap in listening at 2:41 PM", in the call's time zone where
+ * the panel said it (an IANA name), else UTC (said so).
+ */
+export function gapLine({ at = Date.now(), timeZone = null } = {}) {
+  const when = new Date(Number(at) || Date.now())
+  let zone = typeof timeZone === 'string' && /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(timeZone) ? timeZone : null
+  let time
+  try {
+    time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone || 'UTC' }).format(when)
+  } catch {
+    zone = null
+    time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(when)
+  }
+  return `Gap in listening at ${time}${zone ? '' : ' UTC'}`
+}
+
+// The Zoom pieces: the side panel inside a meeting (/zoom/panel), its chat notice, the after-call
+// import, and a self-hosted server's guided Zoom setup. Nothing here names a plan or a price: the
+// panel's plan refusals are liveMessage's.
+export const ZOOM_WORDS = Object.freeze({
+  panelTitle: 'Slatebox',
+  panelOff: 'Starting the agent from inside Zoom is not turned on yet. Until it is, open the slate in your browser and use Listen to a call, which works with Zoom too.',
+  openSlatebox: 'Open Slatebox',
+  oldClient: 'Listening from inside Zoom needs Zoom 6.5.5 or later. Update Zoom (your picture › Check for updates), then open Slatebox again.',
+  notInZoom: 'This page runs inside Zoom: open it from the Apps panel in a Zoom meeting.',
+  notInMeeting: 'Open Slatebox from the Apps panel in a Zoom meeting to let the agent listen.',
+  signIn: 'Sign in to Slatebox to let the agent build a slate from this meeting.',
+  signInAction: 'Sign in',
+  pickSlate: 'Which slate should the agent build?',
+  newSlate: 'A new slate for this meeting',
+  recent: 'Or one of your recent slates',
+  noRecent: 'You have no slates you can edit yet.',
+  start: 'Start listening',
+  starting: 'Starting…',
+  waiting: 'Waiting for Zoom to share the meeting audio. If the host has to approve apps, Zoom asks them now.',
+  listening: 'The agent is listening and building the slate.',
+  paused: 'Paused. The agent hears nothing until you resume.',
+  stopped: 'The agent stopped listening and added its recap. The slate is the record.',
+  dropped: 'The stream from Zoom dropped, so the agent stopped hearing the meeting. Start listening again to carry on: the slate goes on where it left off.',
+  chatFailed: 'Zoom did not post the notice in the meeting chat. Tell the room yourself: copy the notice below into the chat.',
+  chatNotice: ({ starter, noticeLink = null, slateLink = null } = {}) => {
+    const who = typeof starter === 'string' && starter.trim() ? starter.trim().split(/\s+/)[0].slice(0, 40) : 'someone in this call'
+    const links = [noticeLink, slateLink].filter((x) => typeof x === 'string' && x).join(' ')
+    return `Slatebox agent is building a slate from this call, started by ${who}${links ? `: ${links}` : ''}. Say "Slatebox stop" or "Slatebox opt out".`
+  },
+  // refusals of live.zoom.prepare beyond liveMessage's
+  zoomOff: 'Listening from inside Zoom is not turned on on this server.',
+  notSetUp: 'This server\'s Zoom app is not set up yet. A server administrator enters it in Admin › AI control › Integration apps › Zoom.',
+  notThisMeeting: 'Zoom did not confirm this meeting. Close Slatebox and open it again from the Apps panel.',
+  busy: 'Someone else already has the agent listening to this meeting.',
+  notYours: 'Only the person who started the agent in this meeting can pause or stop it.',
+  // the after-call import (Listen to a call, and the + menu)
+  importTitle: 'Turn a past Zoom meeting into a slate',
+  importHint: 'The agent reads the meeting\'s transcript through your Zoom connection and builds the slate from it: a mind map, decisions, actions, open questions and a recap.',
+  importField: 'Meeting ID, or words from its title',
+  importFieldHint: 'Leave it empty for your most recent meeting with a transcript.',
+  importAction: 'Build the slate',
+  importing: 'Reading the meeting…',
+  importDone: (updates, topic) => `Done: ${updates} ${updates === 1 ? 'update' : 'updates'} from ${topic || 'the meeting'}. Undo takes them back one at a time.`,
+  importNothing: 'The agent read the meeting but found nothing to put on the slate.',
+  importNotConnected: 'Connect Zoom on the Integrations page first, then come back.',
+  connectAction: 'Open Integrations',
+  importNoTranscript: 'Zoom has no transcript for that meeting. Zoom keeps one when the meeting is recorded to the cloud with audio transcripts turned on.',
+  importNoMeeting: 'No Zoom meeting with a transcript matched that.',
+  importNoTools: 'Your Zoom connection does not offer meeting transcripts. Connect Zoom again on the Integrations page and allow its meeting and recording tools.',
+  importOff: 'Turning a past Zoom meeting into a slate is turned off on this server.',
+  importFailed: 'Zoom did not answer. Try again in a moment.',
+  // Admin › Listening to calls on a self-hosted server: the Zoom app this server registers itself
+  setupTitle: 'Set up Zoom for this server',
+  setupIntro: 'Listening inside Zoom and the after-call import use a Zoom app this server registers itself, in the Zoom App Marketplace.',
+  setupSteps: ({ origin = '' } = {}) => [
+    'In the Zoom App Marketplace, choose Develop › Build App › General App, managed by each user.',
+    `OAuth redirect address and its allow list: ${origin}/connectors/oauth/callback`,
+    `Home address, and the domain allow list for the side panel: ${origin}/zoom/panel and ${origin.replace(/^https?:\/\//, '') || 'this server\'s domain'}`,
+    'Features › Surface: turn on Meetings, and Zoom Apps with these features: startRTMS, stopRTMS, getMeetingContext, getMeetingUUID, getAppContext, sendMessageToChat and openUrl.',
+    `Events (the event notification endpoint): ${origin}/integrations/zoom/events, with meeting.rtms_started and meeting.rtms_stopped. Use the same address as the deauthorization notification endpoint.`,
+    'Scopes: meeting:read:meeting_audio for listening, and the Zoom card\'s read scopes for the after-call import.',
+    'Enter the app\'s client id, client secret and webhook secret token in Admin › AI control › Integration apps › Zoom.',
+    'Then turn on live.zoom.rtms and live.zoom.panel in this server\'s settings file and restart it.',
+  ],
+})

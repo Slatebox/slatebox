@@ -156,9 +156,11 @@ test('live.status and live.usage are registry reads, DDP only, for people and gu
   const actions = liveActions(() => ({ status: async () => ({ available: false }), usage: async () => ({ month: 'm' }) }))
   // the writes: live.open (the listen socket's ticket, scripts/live-open.test.mjs), live.undo and
   // live.catchUp (the agent's updates, scripts/live-pipeline.test.mjs); the privacy and switches
-  // actions (scripts/live-team-settings.test.mjs, live-admin.test.mjs, live-retention.test.mjs)
+  // actions (scripts/live-team-settings.test.mjs, live-admin.test.mjs, live-retention.test.mjs); Zoom's
+  // side panel and after-call import (scripts/live-zoom-panel-model.test.mjs, live-zoom-import.test.mjs)
   assert.deepEqual(actions.map((a) => a.id), [
     'live.status', 'live.usage', 'live.open', 'live.undo', 'live.undoAll', 'live.instruct', 'live.optOut', 'live.catchUp',
+    'live.zoom.prepare', 'live.zoom.state', 'live.zoom.stop', 'live.zoom.slates', 'live.zoom.importReady', 'live.zoom.import',
     'live.me.get', 'live.me.set', 'live.team.get', 'live.team.set', 'live.admin.get', 'live.admin.set', 'live.transcript.get', 'live.transcript.delete', 'live.sessions.list',
   ])
   // every one of them is for a person through DDP, never an /api/v1 route

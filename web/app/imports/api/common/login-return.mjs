@@ -1,7 +1,7 @@
 // Where signing in returns a person: to the workshop room they were joining (?room=), to the
 // consent page an MCP app sent them to (?oauth=<request id>), to the device sign-in page the
 // slatebox command sent them to (?device=<code> or ?device=1), to the invitation to join a moved
-// team (?join=<token>, /team-move/join), or to the pay sheet a &pay= link
+// team (?join=<token>, /team-move/join), to Slatebox Live's side panel inside Zoom (?zoom=panel), or to the pay sheet a &pay= link
 // asked for (Login.jsx adds billing/pay/pay-url.mjs loginReturn), otherwise home. A login
 // link opens in a new tab, so the place is also remembered (thirty minutes, read once). Only
 // these shapes of address are ever returned; anything else goes home.
@@ -17,7 +17,7 @@ const LIFETIME_MS = 30 * 60 * 1000
 const allowed = (path) =>
   (typeof path === 'string' && (/^\/workshops\?room=[a-f0-9]{10}$/.test(path) || /^\/oauth\/consent\?request=[0-9a-f]{32}$/.test(path) ||
     /^\/device(\?code=[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4})?$/.test(path) ||
-    /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) ||
+    /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path)))
 
 export function loginDestination(query) {
@@ -27,6 +27,8 @@ export function loginDestination(query) {
   if (REQUEST.test(request || '')) return `/oauth/consent?request=${request}`
   const join = query.get('join')
   if (JOIN_TOKEN.test(join || '')) return `/team-move/join?token=${join}`
+  // Slatebox Live's side panel inside a Zoom meeting (?zoom=panel): back to the panel
+  if (query.get('zoom') === 'panel') return '/zoom/panel'
   const device = query.get('device')
   if (device !== null) {
     const code = deviceCodeFromQuery(new URLSearchParams({ code: device }))

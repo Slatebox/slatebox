@@ -17,8 +17,12 @@
 // Who may listen (entitlement.mjs): on Slatebox Cloud, Slatebox Pro and Business; on a self-hosted
 // server, every signed-in account. Listening minutes and Cloud's daily budget: allowance.mjs.
 // The listen-only socket (/live/ws, session.mjs), the opt-out page (/live/optout/<id>,
-// optout-route.mjs) and the notice page (/live/notice, notice-page.mjs) are registered here, at once, since the app mounts sockets and routes at its
-// start; its sessions are built from the dependencies meteor.js makes at startup.
+// optout-route.mjs), the notice page (/live/notice, notice-page.mjs) and Zoom's addresses
+// (zoom/routes.mjs: POST /integrations/zoom/events, signed by the Zoom app's webhook secret token,
+// and the side panel's GET /zoom/panel headers) are registered here, at once, since the app mounts
+// sockets and routes at its start; its sessions are built from the dependencies meteor.js makes at
+// startup. connectors(): the running connector service (its Integration apps hold the Zoom app; its
+// readOwnTools reads a person's Zoom connection), or null where invited agents are off.
 /* eslint-disable no-console */
 import { liveConfig } from '../../live/config.mjs'
 import { LIVE_PATH, CLOSE_CODES, serverMessage } from '../../common/live/protocol.mjs'
@@ -27,6 +31,7 @@ import { liveActions } from './actions.mjs'
 import { createCallSession } from './session.mjs'
 import { optOutRoutes } from './optout-route.mjs'
 import { noticeRoute } from '../../live/notice-page.mjs'
+import { zoomRoutes } from './zoom/routes.mjs'
 
 // a connection before Live has started on this server: told to try again, and done at once
 function notReady({ client }) {
@@ -42,7 +47,7 @@ function notReady({ client }) {
  * (config: liveConfig's from the settings file, which later parts of Live read; running(): the
  * gating started at server start, with the administrator's stored overrides, or null before then).
  */
-export function registerLive(api, context, { log = console, start = null } = {}) {
+export function registerLive(api, context, { log = console, start = null, connectors = () => null } = {}) {
   const config = liveConfig(context?.settings)
   for (const problem of config.problems) log.warn?.('[live]', problem)
   if (!config.enabled) return { enabled: false }
@@ -56,6 +61,13 @@ export function registerLive(api, context, { log = console, start = null } = {})
   for (const route of optOutRoutes({ roster: () => started?.store?.roster ?? null })) api.addRoute(route)
   // the notice page Tell the room links to (/live/notice): what is captured, by whom, how long it is kept
   api.addRoute(noticeRoute({ about: () => (started?.about ? started.about() : null) }))
+  // Zoom's webhooks and the side panel's page (each Zoom piece is behind settings.live.zoom.*)
+  for (const route of zoomRoutes({
+    secret: async () => (started?.zoom ? (await started.zoom.app())?.webhookSecret ?? null : null),
+    events: { claim: (id) => (started?.zoom ? started.zoom.events.claim(id) : Promise.resolve(false)) },
+    receiver: () => started?.zoom?.receiver ?? null,
+    log: (entry) => log.info?.('[live]', JSON.stringify(entry)),
+  })) api.addRoute(route)
   api.addSocket({
     path: LIVE_PATH,
     // the relay gives the browser's socket and its admit; everything else is the running server's
@@ -67,7 +79,7 @@ export function registerLive(api, context, { log = console, start = null } = {})
   })
   api.onStartup(async () => {
     const begin = start || (await import('./meteor.js')).startLiveGating
-    started = await begin({ settings: context?.settings || {}, cloud: context?.via === 'cloud', log, api })
+    started = await begin({ settings: context?.settings || {}, cloud: context?.via === 'cloud', log, api, connectors })
   })
   return { enabled: true, config, running: () => started }
 }
