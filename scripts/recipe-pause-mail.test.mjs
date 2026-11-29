@@ -131,3 +131,38 @@ test('wiring: the real mail sender, only with a mail server; the queue and runne
   const templates = readFileSync(new URL('../web/app/server/email/templates.mjs', import.meta.url), 'utf8')
   assert.match(templates, /export function recipePaused\(/)
 })
+
+test('runs over the limit at the same moment send one email, and the limit\'s own skips do not keep it over', async () => {
+  const w = createRecipeWorld({ recipes: [] })
+  await w.store.instances.insertOne({ ...instance, state: 'active', triggers: [], rev: 0, failures: 0 })
+  const told = []
+  const q = createRecipeQueue({ store: w.store, clock: w.clock, worker: 'x', limits: { ...RECIPE_LIMITS, runsPerDayPerInstance: 2 }, onOverLimit: async (i) => { told.push(i._id) } })
+  const row = await w.store.instances.findOne({ _id: 'i1' })
+  await q.enqueue(row, { kind: 'manual' })
+  await q.enqueue(row, { kind: 'manual' })
+  // a burst of webhooks, all turned away together
+  const burst = await Promise.all([1, 2, 3, 4].map(() => q.enqueue(row, { kind: 'manual' })))
+  assert.ok(burst.every((r) => r.skippedReason === 'budget'))
+  assert.deepEqual(told, ['i1'], 'one email for the burst')
+  // runs keep being asked for, more often than the limit: once its own runs are a day old it runs
+  // again ("It starts again on its own tomorrow"), however many the limit turned away meanwhile
+  w.advance(12 * 3600000)
+  const later = await Promise.all([1, 2, 3, 4].map(() => q.enqueue(row, { kind: 'manual' })))
+  assert.ok(later.every((r) => r.skippedReason === 'budget'))
+  w.advance(12 * 3600000 + 1)
+  const next = await q.enqueue(row, { kind: 'manual' })
+  assert.equal(next.state, 'queued', 'it runs again')
+  assert.equal(next.skippedReason, null)
+})
+
+test('a stop it is already in sends no second email (two runs that both find the sign-in gone)', async () => {
+  const w = createRecipeWorld({ recipes: [{ manifest: testGraph.manifest, run: testGraph.run }] })
+  await w.store.instances.insertOne({ ...instance, recipeId: 'test-graph', state: 'active', triggers: [], rev: 0, failures: 0 })
+  const row = await w.store.instances.findOne({ _id: 'i1' })
+  await Promise.all([w.runner.stopInstance(row, 'needs_sign_in', 'sign_in'), w.runner.stopInstance(row, 'needs_sign_in', 'sign_in')])
+  await w.runner.stopInstance(row, 'needs_sign_in', 'sign_in')
+  assert.deepEqual(w.pauseMails.map(([id, reason]) => [id, reason]), [['i1', 'sign_in']])
+  // a different reason is news
+  await w.runner.stopInstance(row, 'blocked_access', 'access')
+  assert.deepEqual(w.pauseMails.map(([, reason]) => reason), ['sign_in', 'access'])
+})

@@ -112,7 +112,9 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
   }
 
   async function runsToday(instanceId) {
-    return runs.countDocuments({ instanceId, mode: 'run', created: { $gt: asDate(clock() - 86400000) } })
+    // runs it made or tried; the ones the limit itself turned away do not count, or a recipe asked
+    // to run more often than its limit would never run again
+    return runs.countDocuments({ instanceId, mode: 'run', skippedReason: { $ne: 'budget' }, created: { $gt: asDate(clock() - 86400000) } })
   }
 
   /** A run, queued now (manual, inbound, preview, a fold). Over the daily limit it is recorded skipped. */
@@ -120,8 +122,7 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
     const doc = runDoc(instance, trigger, { mode, id, dueAt })
     let overLimit = false
     if (mode === 'run' && (await runsToday(instance._id)) >= limits.runsPerDayPerInstance) {
-      // the first run over the limit today tells the person it runs for (pause-mail.mjs), once
-      overLimit = (await runs.countDocuments({ instanceId: instance._id, mode: 'run', skippedReason: 'budget', created: { $gt: asDate(clock() - 86400000) } })) === 0
+      overLimit = true
       Object.assign(doc, { state: 'skipped', skippedReason: 'budget', finishedAt: asDate(clock()), log: [logLine(clock(), 'warn', 'budget', `Over ${limits.runsPerDayPerInstance} runs today.`)] })
     }
     try {
@@ -130,8 +131,18 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
       if (!isDuplicate(error)) throw error
       return runs.findOne({ _id: doc._id })
     }
+    // the first run over the limit in a day tells the person it runs for (pause-mail.mjs), once: one
+    // atomic claim on the instance, so runs turned away at the same moment send one email
     if (overLimit) {
-      try { await onOverLimit(instance, { limit: limits.runsPerDayPerInstance }) } catch {}
+      try {
+        const claimed = await instances.updateOne(
+          { _id: instance._id, $or: [{ overLimitToldAt: null }, { overLimitToldAt: { $lte: asDate(clock() - 86400000) } }] },
+          { $set: { overLimitToldAt: asDate(clock()) } },
+        )
+        if (claimed.modifiedCount > 0) await onOverLimit(instance, { limit: limits.runsPerDayPerInstance })
+      } catch {
+        // the run is already recorded skipped; a missed email never fails the enqueue
+      }
     }
     return doc
   }
