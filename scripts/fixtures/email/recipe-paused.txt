@@ -1,0 +1,16 @@
+Subject: Your recipe "Living architecture" paused
+Preheader: Living architecture paused itself in Platform. Its last 3 runs failed in a row.
+
+Hi Ada,
+
+Your recipe "Living architecture" paused
+
+Living architecture, in the project Platform, paused itself. Its last 3 runs failed in a row.
+
+Open its Runs on the project's Recipes tab to see what went wrong. Fix that (often a setting, or its access to GitHub), then choose Resume.
+
+The project's recipes: https://app.slatebox.com/projects/p1?tab=recipes
+
+-- 
+You got this email because a recipe in a Slatebox project runs for you.
+Slatebox LLC · Privacy: https://slatebox.com/privacy/

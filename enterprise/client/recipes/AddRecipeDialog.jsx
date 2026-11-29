@@ -27,14 +27,17 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CircularProgress from '@mui/material/CircularProgress'
 import SnapSlate from '/imports/ui/components/SnapSlate'
+import { Meteor } from 'meteor/meteor'
 import { openSignInWindow } from '../signin'
 import { connectLinear } from '../linear'
+import { connectSlack } from '../slack'
+import { connectGoogle, preloadGoogle } from '../google'
 import { refreshCatalog, useCatalog } from './availability'
 import recipesApi from './recipesApi'
 import ConfigForm from './ConfigForm'
 import RecipePermissions from './RecipePermissions'
 import {
-  COST_WORDS, INTEGRATION_WORDS, addRecipeSteps, createdInstance, defaultConfig, defaultTriggers, grantsOf, groupCatalog, instanceName, needsConnection,
+  COST_WORDS, INTEGRATION_WORDS, addRecipeSteps, connectKind, connectWords, createdInstance, defaultConfig, defaultTriggers, grantsOf, groupCatalog, instanceName, needsConnection,
   optionalTriggers, outputsLine, previewSummary, recipeErrorWords, triggerFrom, triggerKey, triggerWords, validateConfig, withoutEmptyMaps,
 } from './recipesModel.mjs'
 
@@ -56,29 +59,56 @@ function RecipeChoice({ manifest, onPick }) {
   )
 }
 
+// Slatebox's own one-click sign-ins (Connect, Allow on the vendor's page, done).
+const SIGN_INS = { linear: connectLinear, slack: connectSlack }
+
 function ConnectStep({ manifest, projectId }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [google, setGoogle] = useState(null)
   const name = INTEGRATION_WORDS[manifest.integration]
-  // Linear: its own one-click sign-in (Connect, Authorize on Linear, done).
-  async function connectToLinear() {
+  const kind = connectKind(manifest)
+  // Google's window must open inside the click: get its client and load its script ahead of it.
+  useEffect(() => {
+    if (kind !== 'google') return undefined
+    let live = true
+    Meteor.callAsync('google.status', {}).then((status) => {
+      if (!live) return
+      setGoogle(status || { configured: false })
+      if (status?.configured) preloadGoogle().catch(() => {})
+    }).catch(() => live && setGoogle({ configured: false }))
+    return () => { live = false }
+  }, [kind])
+  const failed = (error) => setNote(error?.reason || error?.message || `${name} didn't finish connecting. Try again.`)
+  async function signIn() {
     setNote('')
     setBusy(true)
     try {
-      const outcome = await connectLinear()
-      if (!outcome.ok) setNote(outcome.message || 'Linear didn\'t finish connecting. Try again.')
+      const outcome = await SIGN_INS[manifest.integration]()
+      if (!outcome.ok) setNote(outcome.message || `${name} didn't finish connecting. Try again.`)
       refreshCatalog()
     } catch (error) {
-      setNote(error?.reason || error?.message || 'Linear didn\'t finish connecting. Try again.')
+      failed(error)
     } finally {
       setBusy(false)
     }
   }
-  if (manifest.integration === 'linear') {
+  function signInGoogle() {
+    setNote('')
+    setBusy(true)
+    connectGoogle(google.clientId).then(() => refreshCatalog()).catch(failed).finally(() => setBusy(false))
+  }
+  const button = (onClick, disabled = false) => (
+    <Button variant="contained" disableElevation data-recipe-connect={manifest.integration} onClick={onClick} disabled={busy || disabled}>{busy ? 'Connecting…' : `Connect ${name}`}</Button>
+  )
+  if (kind === 'sign-in' || kind === 'google') {
+    const notSetUp = kind === 'google' && google && !google.configured
     return (
       <Box sx={{ display: 'grid', gap: 2, justifyItems: 'start' }}>
-        <Typography>{manifest.label} reads Linear as you, with your access there. It changes something in Linear only when you allow it for this recipe.</Typography>
-        <Button variant="contained" disableElevation onClick={connectToLinear} disabled={busy}>{busy ? 'Connecting…' : 'Connect Linear'}</Button>
+        <Typography>{connectWords(manifest)}</Typography>
+        {notSetUp
+          ? <Typography color="text.secondary">{name} is not set up on this server yet. An admin adds its Google client to the server settings.</Typography>
+          : button(kind === 'google' ? signInGoogle : signIn, kind === 'google' && !google)}
         {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
       </Box>
     )
@@ -105,13 +135,9 @@ function ConnectStep({ manifest, projectId }) {
   const label = manifest.integration === 'github' ? 'Install Slatebox on GitHub' : `Connect ${name}`
   return (
     <Box sx={{ display: 'grid', gap: 2, justifyItems: 'start' }}>
-      <Typography>
-        {manifest.integration === 'github'
-          ? 'Pick the repos Slatebox may read. It writes only what you allow for each recipe, such as pull requests on slatebox/… branches.'
-          : `${manifest.label} reads ${name} as you. Connect it once and every recipe can use it.`}
-      </Typography>
+      <Typography>{connectWords(manifest)}</Typography>
       {manifest.connectUrl
-        ? <Button variant="contained" disableElevation onClick={connect}>{label}</Button>
+        ? <Button variant="contained" disableElevation data-recipe-connect={manifest.integration} onClick={connect}>{label}</Button>
         : <Typography color="text.secondary">{name} is not set up on this server yet. An admin adds it in Admin › Integration apps.</Typography>}
       {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
     </Box>

@@ -5,14 +5,42 @@
 // run (feature 'recipes', detached: no person waits on it), billed the owner's normal way: their
 // own key when they set one, else their allowance or credits on Slatebox Cloud; a self-hosted
 // install's admin keys, with no meter. The model is AI control's settings.ai.use.recipes (falling
-// back to connectors, then the default) and each prompt is the registry prompt
-// recipes.<recipeId>.<purpose>, editable in Admin › AI › Prompts.
+// back to connectors, then the default) and each instruction is the registry prompt
+// recipes.<recipeId>.<purpose> (or recipes.<purpose>, shared by several recipes), editable in
+// Admin › AI control › Prompts (web/app/server/ai-control/prompts/recipes.mjs). A recipe passes the
+// material it read as prompt and the instruction's values as values; the instruction comes first.
 // A refusal (no allowance left, the meter off for this person, a provider's no) makes ctx.ai.json
 // answer null: the run keeps its deterministic part and ends partial (ai_refused).
 import { BudgetExceeded } from './budgets.mjs'
 
 export const AI_FEATURE = 'recipes'
 export const PROMPT_ID = (recipeId, purpose) => `recipes.${recipeId}.${purpose}`
+export const SHARED_PROMPT_ID = (purpose) => `recipes.${purpose}`
+export const SYSTEM_PROMPT_ID = 'recipes.system'
+
+/**
+ * The registry prompt a recipe's call uses: its own (recipes.<recipeId>.<purpose>), else one several
+ * recipes share (recipes.<purpose>), else null (a recipe whose words are not in the registry sends
+ * its material alone). prompts: { has(id) → bool }.
+ */
+export function instructionId(prompts, recipeId, purpose) {
+  if (!prompts?.has) return null
+  for (const id of [PROMPT_ID(recipeId, purpose), SHARED_PROMPT_ID(purpose)]) if (id !== SYSTEM_PROMPT_ID && prompts.has(id)) return id
+  return null
+}
+
+/** What req() is sent for one recipe call: the registry's system text, one user turn, the answer tool forced. */
+export function recipeRequest({ purpose, prompt, schema, maxOut, userId, promptId, text }) {
+  return {
+    feature: AI_FEATURE, sdkChat: true, userId, promptId,
+    system: text(SYSTEM_PROMPT_ID),
+    prompts: [{ role: 'user', content: prompt }],
+    functions: [{ name: 'answer', description: `The ${purpose} this recipe asked for.`, parameters: schema }],
+    function_call: { name: 'answer' }, maxTokens: maxOut,
+    maxResponseValidationRetries: 1,
+    validateResponse: ({ toolCall }) => (toolCall?.name === 'answer' && toolCall.arguments && typeof toolCall.arguments === 'object' ? null : { code: 'invalid-call', retryPrompt: 'Call answer once.' }),
+  }
+}
 export const AI_CALL_LIMITS = Object.freeze({ maxIn: 16000, maxOut: 4000, purpose: /^[a-z][a-z0-9_-]{0,40}$/ })
 
 /** Runs fn inside one metered action for the instance's owner (runAIAction from server/metering/context.mjs). */
@@ -29,15 +57,18 @@ export const estimateTokens = (text) => Math.ceil(String(text || '').length / 4)
  *   budget   the run's budget (budgets.mjs)
  *   onRefused(code)  the run ends partial with this reason
  */
-export function createRecipeAI({ instance, recipeId, budget, complete, signal = null, onRefused = () => {}, log = () => {} }) {
+export function createRecipeAI({ instance, recipeId, budget, complete, prompts = null, signal = null, onRefused = () => {}, log = () => {} }) {
   let refused = null
-  async function json({ prompt, schema, maxIn = AI_CALL_LIMITS.maxIn, maxOut = 2000, purpose }) {
+  async function json({ prompt, values = {}, schema, maxIn = AI_CALL_LIMITS.maxIn, maxOut = 2000, purpose }) {
     if (refused) return null
     if (typeof purpose !== 'string' || !AI_CALL_LIMITS.purpose.test(purpose)) throw new Error('ctx.ai.json needs a purpose (lowercase words)')
     if (!schema || typeof schema !== 'object') throw new Error('ctx.ai.json needs the answer\'s schema')
     // A prompt is text or plain data (names, lists): data goes to the model as JSON, never as
     // "[object Object]".
-    const input = typeof prompt === 'string' ? prompt : prompt == null ? '' : JSON.stringify(prompt)
+    const material = typeof prompt === 'string' ? prompt : prompt == null ? '' : JSON.stringify(prompt)
+    // The instruction, from the registry (an administrator's published version, else the built-in text).
+    const id = instructionId(prompts, recipeId, purpose)
+    const input = [id ? prompts.text(id, values) : '', material].filter(Boolean).join('\n\n')
     const cappedIn = Math.min(maxIn, AI_CALL_LIMITS.maxIn)
     const text = estimateTokens(input) > cappedIn ? input.slice(0, cappedIn * 4) : input
     const outCap = Math.min(maxOut, AI_CALL_LIMITS.maxOut)
@@ -49,7 +80,7 @@ export function createRecipeAI({ instance, recipeId, budget, complete, signal = 
       return null
     }
     try {
-      const answer = await complete({ promptId: PROMPT_ID(recipeId, purpose), purpose, prompt: text, schema, maxOut: outCap, userId: instance.ownerId, signal })
+      const answer = await complete({ promptId: id || PROMPT_ID(recipeId, purpose), purpose, prompt: text, schema, maxOut: outCap, userId: instance.ownerId, signal })
       budget.record('tokensIn', answer?.tokensIn ?? estimate)
       budget.record('tokensOut', answer?.tokensOut ?? 0)
       return answer?.json && typeof answer.json === 'object' ? answer.json : null

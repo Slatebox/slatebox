@@ -102,7 +102,7 @@ export default async function run(ctx) {
       if (!draft) {
         modelCalls++
         const answer = await ctx.ai.json({
-          prompt: `Draw the components and flows this design doc describes, as a graph: a node per component, service, store or actor (a short label), an edge per call, read or write (a short label). Only what the doc says.\n\n# ${read.title}\n\n${read.text.slice(0, DESIGN_LIMITS.draftChars)}`,
+          prompt: `# ${read.title}\n\n${read.text.slice(0, DESIGN_LIMITS.draftChars)}`,
           schema: DRAFT_SCHEMA, maxIn: DESIGN_LIMITS.draftIn, maxOut: DESIGN_LIMITS.draftOut, purpose: 'draft',
         })
         if (answer?.nodes) {

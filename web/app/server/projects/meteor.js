@@ -14,6 +14,7 @@ import { slateSaveCore } from '../slate-save'
 import { deleteOwnedSlate, generateSlateShareId } from '../methods/slates'
 import { projectAccess } from './access-meteor'
 import { createProjectsCore } from './core.mjs'
+import { SLATE_CHANGES_PUBLICATION, WATCHED_SLATE_FIELDS, createSlateChangesPublisher } from './slate-changes.mjs'
 import { projectsHost } from './host.mjs'
 
 const appOrigin = () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()
@@ -62,6 +63,19 @@ Meteor.publish(CONSTANTS.publications.projects, async function publishProjects()
   if (!user) return this.ready()
   const ids = await projectAccess.readableDriveIds(user)
   return Projects.find({ rootId: { $in: ids } }, { fields: { name: 1, description: 1, color: 1, ownerId: 1, orgId: 1, rootId: 1, parentId: 1, depth: 1, lastSaved: 1, recipesPaused: 1 } })
+})
+
+// The open project page's slate list, kept live (slate-changes.mjs): a slate added, taken out, moved
+// between folders or renamed by anyone re-lists the page. Only a counter is sent, never slates.
+const publishSlateChanges = createSlateChangesPublisher({
+  userOf: (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1, orgId: 1 } }),
+  listableProjectIds: (user, projectId, options) => projectAccess.listableProjectIds(user, projectId, options),
+  observe: (projectIds, callbacks) => Slates.find({ projectId: { $in: projectIds } }, { fields: WATCHED_SLATE_FIELDS }).observeChangesAsync(callbacks),
+  setTimer: (fn, ms) => Meteor.setTimeout(fn, ms),
+  clearTimer: (handle) => Meteor.clearTimeout(handle),
+})
+Meteor.publish(SLATE_CHANGES_PUBLICATION, function publishProjectSlateChanges(projectId, input) {
+  return publishSlateChanges(this, projectId, input)
 })
 
 // The link route (/p/<key>): which project the key opens, so the page can go there. A plain method:

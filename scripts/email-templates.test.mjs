@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   DEFAULT_LOGO_URL, PRIVACY_URL, VML_MAX_WIDTH, enrollAccount, firstNameOf, greeting, joinMovedTeam, libraryDecision, loginLink, logoUrlFor,
-  meterAlert, passkeyAdded, proMergeLink, resetPassword, verifyEmail, vmlButton,
+  meterAlert, passkeyAdded, proMergeLink, recipePaused, resetPassword, verifyEmail, vmlButton,
 } from '../web/app/server/email/templates.mjs'
 import { SAMPLES } from './email-samples.mjs'
 import { libraryNotice } from '../web/app/server/library/notify.mjs'
@@ -27,6 +27,7 @@ const all = () => [
   meterAlert({ text: 'Half of the budget is spent.', adminUrl: url }),
   joinMovedTeam({ firstName: 'Ada', teamName: 'Acme', url, days: 14 }),
   passkeyAdded({ firstName: 'Ada', passkeyName: 'iCloud Keychain', url }),
+  recipePaused({ firstName: 'Ada', recipeName: 'Decision log', projectName: 'Platform', why: 'Its last 3 runs failed in a row.', resume: 'Fix it, then choose Resume.', url }),
 ]
 
 test('every email has the layout: logo, preheader, one button, the raw link, why it came, privacy, and a text twin', () => {

@@ -212,7 +212,7 @@ export async function recordCallSites(appRoot, { disabled = false, offFirst = fa
 // ---- the prompt sites outside Meteor files: loaded before the hooks, as they are ----------------
 async function loadPure(root) {
   const at = (path) => import(pathToFileURL(root + path).href)
-  const [shapes, execChat, teammate, refine, registry, render, translate, context, prompts, interview, interviewRules, personal, voiceConfig, voiceAdapters, sources, start, uploads] = await Promise.all([
+  const [shapes, execChat, teammate, refine, registry, render, translate, context, prompts, interview, interviewRules, personal, voiceConfig, voiceAdapters, sources, start, uploads, recipeMetering] = await Promise.all([
     at('server/shapes/shape-core.mjs'), at('server/methods/ai/exec-chat.mjs'), at('server/agents/teammate.mjs'),
     at('server/library/refine-ai.mjs'), at('server/actions/index.mjs'), at('server/actions/client-render.mjs'),
     // invited agents (enterprise/, beside web/): the plan and layout prompts, with the registry's text
@@ -229,15 +229,17 @@ async function loadPure(root) {
     at('server/start/interview-core.mjs').catch(() => null),
     // learning from a data export (About you, S3 2026-11-26): its one request
     at('server/profile/import-core.mjs').catch(() => null),
+    // recipes (enterprise/, beside web/): each recipe's call, with the registry's instructions (2026-11-28)
+    at('../../enterprise/server/recipes/metering.mjs').catch(() => null),
   ])
   const manifest = render.buildClientManifest(registry.createAppRegistry())
   const exec = render.renderExecTool(manifest).exec
-  return { shapes, execChat, teammate, refine, manifest, execTool: { name: exec.name, description: exec.description, parameters: exec.inputSchema }, translate, context, promptText: prompts.promptText, promptIds: prompts.PROMPT_IDS, interview, interviewRules, personal, voiceConfig, voiceAdapters, sources, start, uploads }
+  return { shapes, execChat, teammate, refine, manifest, execTool: { name: exec.name, description: exec.description, parameters: exec.inputSchema }, translate, context, promptText: prompts.promptText, promptIds: prompts.PROMPT_IDS, interview, interviewRules, personal, voiceConfig, voiceAdapters, sources, start, uploads, recipeMetering }
 }
 
 const clone = (value) => JSON.parse(JSON.stringify(value))
 
-async function recordPure({ shapes, execChat, teammate, refine, manifest, execTool, translate, context, promptText, promptIds, interview, interviewRules, voiceConfig, voiceAdapters, sources, uploads }) {
+async function recordPure({ shapes, execChat, teammate, refine, manifest, execTool, translate, context, promptText, promptIds, interview, interviewRules, voiceConfig, voiceAdapters, sources, uploads, recipeMetering }) {
   const out = {}
   // custom shapes: the first ask, then the retry naming what was wrong and how many are missing
   const asked = []
@@ -306,6 +308,34 @@ async function recordPure({ shapes, execChat, teammate, refine, manifest, execTo
   if (voiceConfig && voiceAdapters) Object.assign(out, recordVoice({ voiceConfig, voiceAdapters, promptText }))
   if (sources) Object.assign(out, recordSources({ sources }))
   if (uploads) Object.assign(out, recordUploads({ uploads }))
+  if (recipeMetering) Object.assign(out, await recordRecipes({ metering: recipeMetering, promptText, promptIds }))
+  return out
+}
+
+// ---- recipes (enterprise/server/recipes/metering.mjs): each recipe's call, instruction first ------
+async function recordRecipes({ metering, promptText, promptIds }) {
+  const out = {}
+  const prompts = { has: (id) => promptIds.includes(id), text: promptText }
+  const budget = { fits: () => true, record: () => {} }
+  const schema = { type: 'object', properties: { answer: { type: 'string' } } }
+  const calls = [
+    ['slack-decision-log', 'ledger', '## T1\n0. [2026-03-02] U01 (Ana): Ship on Friday.\n', { channelName: 'launch' }],
+    ['slack-digest', 'summary', '## C01 (#launch)\n- slipped: Release notes, now due 2026-03-09\n', {}],
+    ['slack-concepts', 'clusters', '- checkout\n- cart', { channel: '#launch', clusters: 8 }],
+    ['github-architecture', 'module_label', { module: 'billing', path: 'src/billing', files: ['invoice.ts'] }, {}],
+    ['github-pr-impact', 'pr_summary', { title: 'Split billing', modules: [{ name: 'billing', change: 'added' }] }, {}],
+    ['linear-roadmap', 'roadmap_week', { updates: [{ project: 'Checkout', health: 'atRisk', update: 'Vendor is late.' }] }, {}],
+    ['google-sheet-board', 'columns', 'Headers: "Task", "Owner"', { board: 'team board', fields: 'title, owner' }],
+    ['google-design-doc', 'draft', '# Checkout\n\nThe web app calls the checkout service.', {}],
+    ['webhook-render', 'text', 'The gateway calls the auth service.', {}],
+  ]
+  for (const [recipeId, purpose, material, values] of calls) {
+    let asked = null
+    const ai = metering.createRecipeAI({ instance: { ownerId: 'ana' }, recipeId, budget, prompts, complete: async (args) => { asked = args; return { json: null } } })
+    await ai.json({ purpose, prompt: material, values, schema, maxOut: 300 })
+    const request = metering.recipeRequest({ ...asked, text: promptText })
+    out[`recipes:${recipeId}:${purpose}`] = { request: clone(request), retries: clone([request.validateResponse({ toolCall: null }), request.validateResponse({ toolCall: { name: 'answer', arguments: {} } })]) }
+  }
   return out
 }
 

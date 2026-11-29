@@ -68,11 +68,12 @@ const validDesired = (desired) => desired && Array.isArray(desired.slates)
  * deps: { store, queue, clock, recipeOf(id) → { manifest, run }, projects (A.6), switches, vendors (Map),
  *         slates (the app side: read, waiting, events, apply, applyPreview, comment, paused, board,
  *         addBoard, boardEdits, mermaidHash), presence, permissions, outbound, intercepts,
- *         complete (the model call), withAI, audit, notify, firstName, quarantine, origin,
+ *         complete (the model call), prompts (the registry's instructions: has(id), text(id, values)), withAI, audit, notify,
+ *         onPaused(instance, reason, { integration }) (the owner's email when it pauses itself, pause-mail.mjs), firstName, quarantine, origin,
  *         budgetOverrides, limits }
  */
 export function createRunner(deps) {
-  const { store, queue, clock = Date.now, recipeOf, projects, switches, vendors = new Map(), slates, presence = null, permissions, outbound, intercepts = null, complete, withAI = (_i, fn) => fn(), audit = async () => {}, notify = async () => {}, firstName = async () => null, quarantine = (v) => v, origin = () => '', budgetOverrides = () => null, limits = RECIPE_LIMITS } = deps
+  const { store, queue, clock = Date.now, recipeOf, projects, switches, vendors = new Map(), slates, presence = null, permissions, outbound, intercepts = null, complete, prompts = null, withAI = (_i, fn) => fn(), audit = async () => {}, notify = async () => {}, onPaused = async () => {}, firstName = async () => null, quarantine = (v) => v, origin = () => '', budgetOverrides = () => null, limits = RECIPE_LIMITS } = deps
 
   const emitSafe = (event) => outbound?.emit(event).catch(() => [])
 
@@ -82,6 +83,12 @@ export function createRunner(deps) {
 
   /** Stops an instance until a person acts (and says why, to its owner and to hooks). */
   async function stopInstance(instance, state, reason, run = null) {
+    // Is this a new stop (not one it is already in, for the same reason)? Two runs of it that stop it
+    // at once (both find the sign-in gone) email its owner once.
+    const moved = await store.instances.updateOne(
+      { _id: instance._id, $or: [{ state: { $ne: state } }, { pausedReason: { $ne: reason } }] },
+      { $set: { state, pausedReason: reason } },
+    )
     await setInstance(instance._id, { state, pausedReason: reason, pausedBy: null, nextDueAt: null, debounceUntil: null, pendingTrigger: null, slateSaves: [], savesDueAt: null })
     // A run of it under way stops too: its signal aborts at the next heartbeat (the run itself, when
     // it is the one stopping the instance, ends on its own).
@@ -89,6 +96,16 @@ export function createRunner(deps) {
     await emitSafe({ type: 'recipe.paused', instance, run, data: { reason, by: null } })
     await audit({ action: 'recipe.paused', instance, details: { instanceId: instance._id, reason } })
     await notify(instance.ownerId, { code: `recipe_${reason}`, instanceId: instance._id, projectId: instance.projectId, text: `${instance.name} stopped: ${reasonText(reason)}` }).catch(() => {})
+    if (moved.modifiedCount > 0) await tellOwner(instance, reason)
+  }
+
+  // The email to the person it runs for (pause-mail.mjs): only for a pause the recipe made itself;
+  // an admin's pause of every recipe, or a person's, sends none.
+  async function tellOwner(instance, reason) {
+    if (reason === 'admin') return
+    try {
+      await onPaused(instance, reason, { integration: recipeOf(instance.recipeId)?.manifest?.integration ?? null })
+    } catch {}
   }
 
   async function switchesSay(instance, run) {
@@ -434,6 +451,7 @@ export function createRunner(deps) {
         await emitSafe({ type: 'recipe.paused', instance, run, data: { reason: 'failures', by: null } })
         await audit({ action: 'recipe.paused', instance, details: { instanceId: instance._id, reason: 'failures' } })
         await notify(instance.ownerId, { code: 'recipe_failures', instanceId: instance._id, projectId: instance.projectId, text: `${instance.name} stopped after 3 failed runs in a row.` }).catch(() => {})
+        await tellOwner(instance, 'failures')
       }
       if (finished.state === 'failed') await emitSafe({ type: 'run.failed', instance, run, data: { name: String(err?.name || 'Error').slice(0, 60), status: Number.isInteger(err?.status) ? err.status : null, code: String(err?.code || 'failed').slice(0, 60) } })
       return { state: finished.state, error: err }
@@ -449,7 +467,7 @@ export function createRunner(deps) {
     let partial = null
     const principal = recipePrincipal(instance, run._id, manifest)
     const vendorSessions = await openVendors(instance, manifest, signal, budget)
-    const ai = createRecipeAI({ instance, recipeId: manifest.id, budget, complete, signal, onRefused: (code) => { partial = partial || (code === 'budget' ? 'budget' : 'ai_refused') }, log: say })
+    const ai = createRecipeAI({ instance, recipeId: manifest.id, budget, complete, prompts, signal, onRefused: (code) => { partial = partial || (code === 'budget' ? 'budget' : 'ai_refused') }, log: say })
     const { ctx, log: recipeLog, emitted, cursor, cursorChanged } = createRecipeContext({
       instance, run, manifest, signal, clock, budget, vendors: vendorSessions, ai, store, quarantine,
       readSlate: async (role, key = '') => {
