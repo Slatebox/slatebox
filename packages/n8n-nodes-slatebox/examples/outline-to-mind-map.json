@@ -1,0 +1,43 @@
+{
+	"name": "Slatebox: turn meeting notes into a mind map and a board row",
+	"nodes": [
+		{
+			"parameters": { "path": "meeting-notes", "httpMethod": "POST", "responseMode": "lastNode" },
+			"name": "Webhook",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2,
+			"position": [0, 0]
+		},
+		{
+			"parameters": {
+				"resource": "slate",
+				"operation": "createFromOutline",
+				"name": "={{ $json.body.title }}",
+				"outline": "={{ $json.body.outline }}",
+				"additionalFields": {}
+			},
+			"name": "Mind map",
+			"type": "n8n-nodes-slatebox.slatebox",
+			"typeVersion": 1,
+			"position": [260, 0]
+		},
+		{
+			"parameters": {
+				"resource": "board",
+				"operation": "addRow",
+				"slate": { "__rl": true, "mode": "url", "value": "https://app.slatebox.com/canvas/your-team-board" },
+				"lane": "To do",
+				"label": "=Review {{ $('Webhook').item.json.body.title }}",
+				"boardFields": {}
+			},
+			"name": "Board row",
+			"type": "n8n-nodes-slatebox.slatebox",
+			"typeVersion": 1,
+			"position": [520, 0]
+		}
+	],
+	"connections": {
+		"Webhook": { "main": [[{ "node": "Mind map", "type": "main", "index": 0 }]] },
+		"Mind map": { "main": [[{ "node": "Board row", "type": "main", "index": 0 }]] }
+	}
+}

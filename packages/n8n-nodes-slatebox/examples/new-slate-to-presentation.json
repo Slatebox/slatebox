@@ -1,0 +1,27 @@
+{
+	"name": "Slatebox: present every new slate",
+	"nodes": [
+		{
+			"parameters": { "event": "newSlate", "scope": "mine", "pollTimes": { "item": [{ "mode": "everyHour" }] } },
+			"name": "Slatebox Trigger",
+			"type": "n8n-nodes-slatebox.slateboxTrigger",
+			"typeVersion": 1,
+			"position": [0, 0]
+		},
+		{
+			"parameters": {
+				"resource": "presentation",
+				"operation": "create",
+				"slate": { "__rl": true, "mode": "id", "value": "={{ $json.shareId }}" },
+				"presentationOptions": { "brief": "A short walkthrough for the team" }
+			},
+			"name": "Slatebox",
+			"type": "n8n-nodes-slatebox.slatebox",
+			"typeVersion": 1,
+			"position": [260, 0]
+		}
+	],
+	"connections": {
+		"Slatebox Trigger": { "main": [[{ "node": "Slatebox", "type": "main", "index": 0 }]] }
+	}
+}

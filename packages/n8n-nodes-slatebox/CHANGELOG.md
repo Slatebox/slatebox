@@ -1,0 +1,7 @@
+# Changelog
+
+## 0.1.0
+
+- First release: the Slatebox node (create a slate from text or an outline, find slates, get a
+  share link, add sticky notes, add a board row, ask the Slatebox agent to draw, create a
+  presentation) and the Slatebox Trigger (new slate, polling), with the Slatebox API credential.

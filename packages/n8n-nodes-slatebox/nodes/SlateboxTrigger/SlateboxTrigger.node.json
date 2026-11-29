@@ -1,0 +1,18 @@
+{
+	"node": "n8n-nodes-slatebox.slateboxTrigger",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Productivity"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://github.com/Slatebox/slatebox/tree/main/packages/n8n-nodes-slatebox#credentials"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://github.com/Slatebox/slatebox/tree/main/packages/n8n-nodes-slatebox#readme"
+			}
+		]
+	}
+}

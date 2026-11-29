@@ -1,0 +1,134 @@
+# n8n-nodes-slatebox
+
+n8n nodes for [Slatebox](https://slatebox.com), the free, open-source canvas for your team and
+agents. Make slates from text or outlines, add sticky notes and board rows, ask the Slatebox agent
+to draw, make presentations, and start a workflow when a slate is made.
+
+The nodes work with Slatebox Cloud (`https://app.slatebox.com`) and with your own Slatebox server.
+
+[Installation](#installation) ·
+[Credentials](#credentials) ·
+[Operations](#operations) ·
+[Trigger](#trigger) ·
+[Example workflows](#example-workflows) ·
+[Compatibility](#compatibility) ·
+[Development](#development) ·
+[Publishing](#publishing-maintainers)
+
+## Installation
+
+On self-hosted n8n, follow n8n's
+[community nodes installation guide](https://docs.n8n.io/integrations/community-nodes/installation/):
+in **Settings → Community Nodes**, choose **Install** and enter `n8n-nodes-slatebox`.
+
+On n8n Cloud, community nodes install from the nodes panel once n8n has verified them.
+
+## Credentials
+
+The nodes sign in with a Slatebox personal API token.
+
+1. In Slatebox, open your profile, then **Developer access**, and create a token.
+2. In n8n, create a **Slatebox API** credential:
+   - **API Token**: the token you created.
+   - **Server Address**: keep `https://app.slatebox.com` for Slatebox Cloud, or enter the address
+     of your own Slatebox server.
+3. Save. n8n checks the token by reading your account (`GET /api/v1/me`).
+
+The token acts as you: the nodes can open and change only the slates you can. Revoke it in
+Slatebox at any time, under Developer access.
+
+## Operations
+
+Pick a slate from the list, or give its ID or its address (`…/canvas/<id>`).
+
+| Resource | Operation | What it does |
+| --- | --- | --- |
+| Slate | Create From Text | Makes a diagram slate from plain-text steps (up to 1,200 characters and 24 notes; join two steps with `→` or `->`). |
+| Slate | Create From Outline | Makes a mind map slate from an indented outline: one idea per line, nested by spaces, tabs or Markdown bullets. The name becomes the central idea. |
+| Slate | Get Many | Finds slates by name: yours, your team's, or a project's, newest first (up to 100). |
+| Slate | Get Share Link | Returns the slate's address, who can open it and its embed. With **Turn On Link Sharing**, turns on a link anyone holding can open, as reader, commenter or editor (slate owners only). |
+| Sticky Note | Create | Adds sticky notes to a slate, one per line (up to 50), in a row. Optional fill color, and a note to start beside. |
+| Board | Add Row | Adds a card to a lane of a board on a slate (a team board, a pipeline, a budget …), with an amount on pipeline and budget boards. Name the board when the slate holds more than one. |
+| Agent | Ask To Draw | Asks the Slatebox agent to draw or change something on a slate, in plain words. The agent works in the open on the slate; removals wait for a person to approve them. On Slatebox Cloud it counts toward your agent use, as asking in the app does. |
+| Presentation | Create | Plans a presentation of a slate, in a style you choose (or one the agent picks), with an optional brief. |
+
+Each operation returns Slatebox's answer, including the slate's `shareId` and `url`, so the next
+node can use them. The Slatebox node can also be used as a tool by n8n's AI Agent node.
+
+When Slatebox refuses a change (for example, a lane that is full), the node fails with
+Slatebox's own explanation. Turn on **Continue On Fail** to receive it as an `error` field
+instead. If a board changes between reading it and adding the row, the node reads it again and
+tries once more.
+
+## Trigger
+
+**Slatebox Trigger** starts a workflow when a slate is made: yours, your team's, or one
+project's. It checks on n8n's polling schedule (for example every minute) and returns each new
+slate once, oldest first. When you test the node, it returns your newest slate as a sample.
+
+## Example workflows
+
+Import these from the [`examples`](examples) folder (**Workflows → Import from File**), then pick
+your Slatebox API credential in each Slatebox node:
+
+- [`form-to-sticky-notes.json`](examples/form-to-sticky-notes.json): every answer to an n8n form
+  becomes a sticky note on a slate.
+- [`outline-to-mind-map.json`](examples/outline-to-mind-map.json): a webhook receives meeting
+  notes as an outline, makes a mind map slate, and adds a "Review" row to a team board.
+- [`new-slate-to-presentation.json`](examples/new-slate-to-presentation.json): each new slate of
+  yours gets a presentation.
+
+## Compatibility
+
+Built and tested with n8n node API version 1 and `@n8n/node-cli` 0.58. Requires a Slatebox server
+with the `/api/v1` API (Slatebox Cloud, or a self-hosted Slatebox of the same release).
+
+Sign-in is by API token only for now: Slatebox's OAuth tokens are issued for its MCP endpoint,
+not for `/api/v1`. The trigger polls, because Slatebox does not yet offer webhook subscriptions.
+
+## Development
+
+```sh
+npm install
+npm run build
+npm test        # builds, then runs the tests (node:test, no network)
+npm run lint    # n8n's community node rules
+npm run dev     # n8n with these nodes loaded (needs Docker or Podman)
+```
+
+The tests replace n8n's HTTP layer with recorded answers. Inside the Slatebox repository they also
+check every request body against the app's API description
+(`web/app/server/actions/generated/openapi.json`) and read every outline back with the app's
+Mermaid reader.
+
+This package is not an npm workspace of the Slatebox repository (the root `package.json` excludes
+it), so its tooling never enters the app's install.
+
+## Publishing (maintainers)
+
+n8n verifies only packages published from GitHub Actions with npm provenance. The workflow is
+[`.github/workflows/n8n-nodes-slatebox-publish.yml`](../../.github/workflows/n8n-nodes-slatebox-publish.yml)
+in the repository root. It publishes when a tag `n8n-nodes-slatebox@X.Y.Z` is pushed, after
+checking that the tag matches `package.json` and running lint, build and tests.
+
+One-time setup (owner):
+
+1. npm Trusted Publishing can only be added to a package that already exists, so the first
+   version goes out with a token: on npmjs.com create a granular access token that may publish
+   new packages for the Slatebox account, and add it to the GitHub repository as the Actions
+   secret `NPM_TOKEN`. The workflow still publishes with provenance.
+2. After the first publish, open the package on npmjs.com, add GitHub Actions under
+   **Settings → Trusted Publishers** (owner `Slatebox`, repository `slatebox`, workflow
+   `n8n-nodes-slatebox-publish.yml`), then delete the `NPM_TOKEN` secret and the token.
+
+Each release:
+
+1. Bump `version` in `package.json` and add a `CHANGELOG.md` entry; ship it to main.
+2. Push the tag `n8n-nodes-slatebox@X.Y.Z` on that commit. The workflow publishes it.
+3. Check the published package: `npx @n8n/scan-community-package n8n-nodes-slatebox`.
+4. Submit it for verification at [creators.n8n.io/nodes](https://creators.n8n.io/nodes). n8n's
+   review can take a few weeks. Once verified, it installs from the nodes panel on n8n Cloud too.
+
+## License
+
+[MIT](LICENSE.md)

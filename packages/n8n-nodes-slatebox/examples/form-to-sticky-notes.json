@@ -1,0 +1,31 @@
+{
+	"name": "Slatebox: collect ideas as sticky notes",
+	"nodes": [
+		{
+			"parameters": {
+				"formTitle": "Share an idea",
+				"formFields": { "values": [{ "fieldLabel": "Idea", "requiredField": true }] }
+			},
+			"name": "On form submission",
+			"type": "n8n-nodes-base.formTrigger",
+			"typeVersion": 2.2,
+			"position": [0, 0]
+		},
+		{
+			"parameters": {
+				"resource": "stickyNote",
+				"operation": "create",
+				"slate": { "__rl": true, "mode": "url", "value": "https://app.slatebox.com/canvas/your-slate-id" },
+				"notes": "={{ $json.Idea }}",
+				"options": {}
+			},
+			"name": "Slatebox",
+			"type": "n8n-nodes-slatebox.slatebox",
+			"typeVersion": 1,
+			"position": [260, 0]
+		}
+	],
+	"connections": {
+		"On form submission": { "main": [[{ "node": "Slatebox", "type": "main", "index": 0 }]] }
+	}
+}
