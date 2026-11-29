@@ -83,6 +83,12 @@ export function createRunner(deps) {
 
   /** Stops an instance until a person acts (and says why, to its owner and to hooks). */
   async function stopInstance(instance, state, reason, run = null) {
+    // Is this a new stop (not one it is already in, for the same reason)? Two runs of it that stop it
+    // at once (both find the sign-in gone) email its owner once.
+    const moved = await store.instances.updateOne(
+      { _id: instance._id, $or: [{ state: { $ne: state } }, { pausedReason: { $ne: reason } }] },
+      { $set: { state, pausedReason: reason } },
+    )
     await setInstance(instance._id, { state, pausedReason: reason, pausedBy: null, nextDueAt: null, debounceUntil: null, pendingTrigger: null, slateSaves: [], savesDueAt: null })
     // A run of it under way stops too: its signal aborts at the next heartbeat (the run itself, when
     // it is the one stopping the instance, ends on its own).
@@ -90,7 +96,7 @@ export function createRunner(deps) {
     await emitSafe({ type: 'recipe.paused', instance, run, data: { reason, by: null } })
     await audit({ action: 'recipe.paused', instance, details: { instanceId: instance._id, reason } })
     await notify(instance.ownerId, { code: `recipe_${reason}`, instanceId: instance._id, projectId: instance.projectId, text: `${instance.name} stopped: ${reasonText(reason)}` }).catch(() => {})
-    await tellOwner(instance, reason)
+    if (moved.modifiedCount > 0) await tellOwner(instance, reason)
   }
 
   // The email to the person it runs for (pause-mail.mjs): only for a pause the recipe made itself;
