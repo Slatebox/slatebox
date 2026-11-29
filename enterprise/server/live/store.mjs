@@ -25,13 +25,20 @@
 //   ledger   LiveLedger   the call's ledger (enterprise/live/ledger.mjs): one row per key, by session.
 //                        Paraphrases of at most 8 words and speaker labels, never what was said.
 //   notes    LiveNotes    which notes and lines on the slate are the agent's (as recipeNotes: the
-//                        reconcile's rows), by session and slate
-//   receipts LiveReceipts one per saved window: its run, the save runs it made (slates.undo takes them
-//                        back), the revision, a summary and counts, and what it added; undoneAt once undone
+//                        reconcile's rows), by session and slate; and its boards (kind board, the
+//                        board's id) with their lanes and cards (kind lane and card, by boardKey)
+//   receipts LiveReceipts one per saved update (a window, a typed instruction, the recap): its run, the
+//                        save runs it made (slates.undo takes them back), its board edits with the
+//                        edits that take them back, the revision, a summary and counts, what it
+//                        added, and for an instruction or the tidy pass the ledger rows as they were;
+//                        undoneAt once undone. The recap's receipt (kind recap) holds the recap.
+//   roster   LiveRoster   the opt-out page's (optout.mjs): its short random id, the session, the
+//                        speaker labels heard and who opted out. Labels only, never anything said
+//                        or the slate; gone 10 minutes after the session ends (and 12 hours at most).
 // The administrator's overrides live in SystemSettings under _id 'live' (config.mjs STORED_KEYS).
 
 export const LIVE_COLLECTIONS = Object.freeze({
-  usage: 'liveUsage', tickets: 'liveTickets', sessions: 'liveSessions', ledger: 'liveLedger', notes: 'liveNotes', receipts: 'liveReceipts',
+  usage: 'liveUsage', tickets: 'liveTickets', sessions: 'liveSessions', ledger: 'liveLedger', notes: 'liveNotes', receipts: 'liveReceipts', roster: 'liveRoster',
 })
 export const LIVE_SETTINGS_ID = 'live'
 export const USAGE_KEEP_DAYS = 400
@@ -155,6 +162,11 @@ export function createSessionRecord(collection, { now = Date.now } = {}) {
       const entry = [foldMs, saveMs, e2eMs].map((n) => Math.max(0, Math.round(Number(n) || 0)))
       await collection.updateOne({ _id: id }, { $push: { latency: { $each: [entry], $slice: -LATENCY_KEEP } } })
     },
+    /** The person's session listening on a slate now (Ask Slatebox steers it), or null. */
+    async openOn(userId, slateId) {
+      const rows = await collection.find({ userId, slateId, state: 'open', lastTickAt: { $gt: new Date(now() - OPEN_WITHIN_MS) } }, { sort: { lastTickAt: -1 }, limit: 1 }).toArray()
+      return rows[0]?._id ?? null
+    },
     /** A person's sessions open now on any server, these ids aside. */
     openSessions(userId, { except = [] } = {}) {
       return collection.countDocuments({
@@ -181,6 +193,14 @@ export function createPipelineStore({ ledger, notes, receipts }, { now = Date.no
       async rows(sessionId) {
         return (await ledger.find({ sessionId }, { sort: { firstAt: 1, key: 1 } }).toArray()).map(strip)
       },
+      /** Rows put back as they were (an undone instruction or tidy pass): a tombstone too; absent rows go. */
+      async restore(sessionId, rows = []) {
+        for (const row of rows) {
+          const _id = `${sessionId}:${row.key}`
+          await ledger.deleteOne({ _id })
+          if (!row.absent) await ledger.updateOne({ _id }, { $set: { ...strip(row), sessionId, expiresAt: keep() } }, { upsert: true })
+        }
+      },
       async save(sessionId, rows = []) {
         for (const row of rows) {
           const _id = `${sessionId}:${row.key}`
@@ -199,25 +219,109 @@ export function createPipelineStore({ ledger, notes, receipts }, { now = Date.no
       },
     },
     notes: {
+      /** The agent's notes and lines on the slate (its boards' rows apart). */
       async owned(sessionId, slateId) {
-        const rows = await notes.find({ instanceId: sessionId, slateId }).toArray()
+        const rows = await notes.find({ instanceId: sessionId, slateId, boardKey: { $exists: false } }).toArray()
         return new Map(rows.map(({ expiresAt, ...row }) => [row.noteId, row]))
       },
       async save(sessionId, slateId, updates = [], removals = []) {
         for (const row of updates) {
-          const { _id, expiresAt, ...fields } = row
+          const { _id, expiresAt, boardKey: _b, ...fields } = row
           await upsert(notes, { _id: `${sessionId}:${slateId}:${row.noteId}` }, { $set: { ...fields, instanceId: sessionId, slateId }, $setOnInsert: { expiresAt: keep() } })
         }
-        if (removals.length) await notes.deleteMany({ instanceId: sessionId, slateId, noteId: { $in: removals } })
+        if (removals.length) await notes.deleteMany({ instanceId: sessionId, slateId, boardKey: { $exists: false }, noteId: { $in: removals } })
+      },
+      /** The agent's boards on the slate: Map(board key → { key, noteId: the board's id }). */
+      async boards(sessionId, slateId) {
+        const rows = await notes.find({ instanceId: sessionId, slateId, kind: 'board' }).toArray()
+        return new Map(rows.map(({ expiresAt, ...row }) => [row.key, row]))
+      },
+      /** A board of this key an earlier session on the slate added (a second call fills the same log). */
+      findBoard: (slateId, key) => notes.findOne({ slateId, kind: 'board', key }, { sort: { updated: -1 } }),
+      async saveBoardRow(sessionId, slateId, key, boardId, now = new Date()) {
+        await upsert(notes, { _id: `${sessionId}:${slateId}:board:${key}` }, { $set: { instanceId: sessionId, slateId, noteId: boardId, key, kind: 'board', boardKey: key, owner: 'recipe', personProps: [], gone: false, pending: false, updated: now }, $setOnInsert: { expiresAt: keep() } })
+      },
+      /** A board's lanes and cards the agent keeps: Map(item id → row). */
+      async board(sessionId, slateId, boardKey) {
+        const rows = await notes.find({ instanceId: sessionId, slateId, boardKey, kind: { $in: ['card', 'lane'] } }).toArray()
+        return new Map(rows.map(({ expiresAt, ...row }) => [row.noteId, row]))
+      },
+      async saveBoard(sessionId, slateId, boardKey, updates = [], removals = []) {
+        for (const row of updates) {
+          const { _id, expiresAt, ...fields } = row
+          await upsert(notes, { _id: `${sessionId}:${slateId}:${boardKey}:${row.noteId}` }, { $set: { ...fields, boardKey, instanceId: sessionId, slateId }, $setOnInsert: { expiresAt: keep() } })
+        }
+        if (removals.length) await notes.deleteMany({ instanceId: sessionId, slateId, boardKey, kind: { $in: ['card', 'lane'] }, noteId: { $in: removals } })
       },
     },
     receipts: {
       insert: (doc) => receipts.insertOne({ ...doc, undoneAt: null, expiresAt: keep() }),
       newest: (sessionId) => receipts.findOne({ sessionId, undoneAt: null }, { sort: { windowSeq: -1 } }),
+      /** The recap saved at the end of the call, while not undone (every later save keeps it). */
+      recap: (sessionId) => receipts.findOne({ sessionId, kind: 'recap', undoneAt: null }, { sort: { windowSeq: -1 } }),
       async undone(id, at) {
         await receipts.updateOne({ _id: id }, { $set: { undoneAt: new Date(at) } })
       },
       list: (sessionId) => receipts.find({ sessionId }, { sort: { windowSeq: 1 } }).toArray(),
+    },
+  }
+}
+
+export const ROSTER_KEEP_MS = Object.freeze({ open: 12 * 3600_000, ended: 10 * 60_000 })
+export const ROSTER_SPEAKERS = 50
+
+/**
+ * The opt-out page's records (optout.mjs), one per session: open(sessionId, newId) → its page id (a
+ * session that moved keeps its page), speakers(id, labels), optOut(id, label) → 'done' | 'unknown' |
+ * 'gone', page(id) → { labels, out, open } | null, forSession(sessionId) → id | null, outs(id) →
+ * [{ label, at }], close(id).
+ */
+export function createRoster(collection, { now = Date.now } = {}) {
+  return {
+    async open(sessionId, newId) {
+      const had = await collection.findOne({ sessionId })
+      if (had) {
+        await collection.updateOne({ _id: had._id }, { $set: { open: true, expiresAt: new Date(now() + ROSTER_KEEP_MS.open) } })
+        return had._id
+      }
+      for (let tries = 0; tries < 3; tries += 1) {
+        const _id = newId()
+        try {
+          await collection.insertOne({ _id, sessionId, labels: [], out: [], open: true, createdAt: new Date(now()), expiresAt: new Date(now() + ROSTER_KEEP_MS.open) })
+          return _id
+        } catch (error) {
+          if (!isDuplicate(error)) throw error
+        }
+      }
+      throw new Error('no free opt-out page id')
+    },
+    async speakers(id, labels = []) {
+      const doc = await collection.findOne({ _id: id })
+      if (!doc) return
+      const fresh = labels.filter((label) => typeof label === 'string' && label && !doc.labels.includes(label)).slice(0, Math.max(0, ROSTER_SPEAKERS - doc.labels.length))
+      if (fresh.length) await collection.updateOne({ _id: id }, { $addToSet: { labels: { $each: fresh } } })
+    },
+    async optOut(id, label) {
+      const doc = await collection.findOne({ _id: id })
+      if (!doc || !doc.open) return 'gone'
+      if (!doc.labels.includes(label)) return 'unknown'
+      if (!doc.out.some((o) => o.label === label)) await collection.updateOne({ _id: id }, { $push: { out: { label, at: new Date(now()) } } })
+      return 'done'
+    },
+    async page(id) {
+      const doc = await collection.findOne({ _id: id })
+      return doc ? { labels: [...doc.labels], out: doc.out.map((o) => o.label), open: Boolean(doc.open) } : null
+    },
+    async forSession(sessionId) {
+      const doc = await collection.findOne({ sessionId, open: true })
+      return doc?._id ?? null
+    },
+    async outs(id) {
+      const doc = await collection.findOne({ _id: id })
+      return doc ? doc.out.map((o) => ({ label: o.label, at: o.at })) : []
+    },
+    async close(id) {
+      await collection.updateOne({ _id: id }, { $set: { open: false, expiresAt: new Date(now() + ROSTER_KEEP_MS.ended) } })
     },
   }
 }
@@ -232,6 +336,7 @@ export function createLiveStore(collection, { now = Date.now } = {}) {
   const ledger = collection(LIVE_COLLECTIONS.ledger)
   const notes = collection(LIVE_COLLECTIONS.notes)
   const receipts = collection(LIVE_COLLECTIONS.receipts)
+  const rosterRows = collection(LIVE_COLLECTIONS.roster)
   return {
     usage,
     tickets,
@@ -243,6 +348,7 @@ export function createLiveStore(collection, { now = Date.now } = {}) {
     usageIo: createLiveUsageIo(usage),
     ticketStore: createTicketStore(tickets),
     sessionRecord: createSessionRecord(sessions, { now }),
+    roster: createRoster(rosterRows, { now }),
     async ensureIndexes() {
       await usage.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
       await tickets.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
@@ -253,6 +359,9 @@ export function createLiveStore(collection, { now = Date.now } = {}) {
       await ledger.createIndex({ sessionId: 1, firstAt: 1 })
       await notes.createIndex({ instanceId: 1, slateId: 1 })
       await receipts.createIndex({ sessionId: 1, windowSeq: -1 })
+      await notes.createIndex({ slateId: 1, kind: 1, key: 1 })
+      await rosterRows.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+      await rosterRows.createIndex({ sessionId: 1 })
     },
   }
 }

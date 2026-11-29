@@ -34,6 +34,9 @@
 // Slatebox Live (2026-11-29) added three sites (live:build, live:recap, live:steer): folding a window of a call into the
 // ledger, the recap and a typed instruction (enterprise/live/requests.mjs), born in the registry (prompts/live.mjs) and
 // recorded new; every site before them kept its bytes.
+// Its smart components and steering (P5, same day) recorded live:build and live:steer again: a decision row now carries
+// its status (proposed or agreed, for the decision log's lanes) and a typed instruction reads into focus-on and stop-topic
+// too; only those two sites' Live texts changed, and every other site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

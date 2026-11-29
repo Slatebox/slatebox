@@ -20,16 +20,21 @@
 //     optout    { speaker? }                    stop hearing that speaker (by the label status lists),
 //                                               or without one, the person who started the agent
 //     undo      {}                              take back the agent's latest update
+//     undoall   {}                              take back every update from this call, newest first
 //     catchup   {}                              after people resumed agents on the slate: add what the
 //                                               agent heard while they were paused (one update)
 //     end       {}                              stop listening
 //   server → browser
-//     ready     { sessionId, v, inRate, resumed, limits: { sessionMinutes, idleSeconds } }
+//     ready     { sessionId, v, inRate, resumed, limits: { sessionMinutes, idleSeconds }, optout? }
+//                                               optout: the no-account opt-out page's path
+//                                               (/live/optout/<id>) to share with the room
 //     status    { state, minutesLeft, speakers: [{ label, out }] }      minutesLeft null where not counted
 //     caption   { speaker, text, final }        only with hello captions: never stored, never shown to others
 //     saved     { receiptId, summary, counts }  the agent saved an update to the slate (undo takes it back)
 //     undone    { ok, receiptId, message }      what undo (or catch up) did: ok false with the reason
 //                                               (agents paused, nothing left); receiptId null then
+//     steered   { ok, intent, message }         what a typed instruction did (steering.mjs): ok false
+//                                               with the sentence when nothing changed
 //     notice    { reason, seconds }             listening ends in that many seconds (limit, idle,
 //                                               allowance), a moment of not hearing (gap), people
 //                                               paused agents on the slate (agents-paused: the agent
@@ -70,6 +75,10 @@ export const LIMITS = Object.freeze({
   micFrameBytes: 1 + 12000,
 })
 
+// the opt-out page's path (enterprise/server/live/optout-route.mjs) and a typed instruction's intents
+// (enterprise/live/requests.mjs STEER_INTENTS, checked equal by live-protocol)
+export const OPTOUT_PATH = /^\/live\/optout\/[a-z2-9]{10}$/
+export const STEER_INTENT_NAMES = Object.freeze(['make-procon', 'group', 'rename', 'drop', 'focus-on', 'stop-topic', 'none'])
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const TICKET = /^[A-Za-z0-9_-]{16,128}$/
 const ID = /^[A-Za-z0-9_:-]{1,80}$/
@@ -156,6 +165,10 @@ const CLIENT = {
     only(msg, [])
     return { type: 'undo' }
   },
+  undoall(msg) {
+    only(msg, [])
+    return { type: 'undoall' }
+  },
   catchup(msg) {
     only(msg, [])
     return { type: 'catchup' }
@@ -182,6 +195,7 @@ const SERVER = {
     if (typeof msg.sessionId !== 'string' || !ID.test(msg.sessionId)) throw new LiveProtocolError('ready names the session.')
     if (!Number.isInteger(msg.inRate) || msg.inRate < 8000 || msg.inRate > 48000) throw new LiveProtocolError('ready gives the audio rate.')
     if (!isObject(msg.limits) || !Number.isInteger(msg.limits.sessionMinutes) || !Number.isInteger(msg.limits.idleSeconds)) throw new LiveProtocolError('ready gives the limits.')
+    if (msg.optout !== undefined && (typeof msg.optout !== 'string' || !OPTOUT_PATH.test(msg.optout))) throw new LiveProtocolError('ready optout is the opt-out page\'s path.')
     return msg
   },
   status(msg) {
@@ -199,6 +213,10 @@ const SERVER = {
   },
   undone(msg) {
     if (typeof msg.ok !== 'boolean' || (msg.receiptId !== null && (typeof msg.receiptId !== 'string' || !ID.test(msg.receiptId))) || typeof msg.message !== 'string' || msg.message.length > LIMITS.message) throw new LiveProtocolError('undone is { ok, receiptId, message }.')
+    return msg
+  },
+  steered(msg) {
+    if (typeof msg.ok !== 'boolean' || !STEER_INTENT_NAMES.includes(msg.intent) || typeof msg.message !== 'string' || msg.message.length > LIMITS.message) throw new LiveProtocolError('steered is { ok, intent, message }.')
     return msg
   },
   notice(msg) {

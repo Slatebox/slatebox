@@ -156,7 +156,7 @@ test('live.status and live.usage are registry reads, DDP only, for people and gu
   const actions = liveActions(() => ({ status: async () => ({ available: false }), usage: async () => ({ month: 'm' }) }))
   // the writes: live.open (the listen socket's ticket, scripts/live-open.test.mjs), live.undo and
   // live.catchUp (the agent's updates, scripts/live-pipeline.test.mjs)
-  assert.deepEqual(actions.map((a) => a.id), ['live.status', 'live.usage', 'live.open', 'live.undo', 'live.catchUp'])
+  assert.deepEqual(actions.map((a) => a.id), ['live.status', 'live.usage', 'live.open', 'live.undo', 'live.undoAll', 'live.instruct', 'live.optOut', 'live.catchUp'])
   assert.deepEqual(await actions[0].handler(person('ana'), { shareId: 's' }, {}), { status: 200, body: { available: false } })
   for (const id of ['live.status', 'live.usage']) {
     const action = actions.find((a) => a.id === id)

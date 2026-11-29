@@ -10,11 +10,11 @@
 //           (ROW_FIELDS); there is no field for a feeling, a mood, a tone or a sentiment, and none
 //           is ever kept, whatever an answer holds.
 // Pure.
-import { ROW_KINDS } from './requests.mjs'
+import { DECISION_STATUSES, ROW_KINDS } from './requests.mjs'
 
 export const NOISE_LIMITS = Object.freeze({ words: 8, verbatim: 6 })
 // what an answer's row may carry; nothing else is read
-export const ROW_FIELDS = Object.freeze(['key', 'kind', 'text', 'topic', 'speaker', 'owner', 'due'])
+export const ROW_FIELDS = Object.freeze(['key', 'kind', 'text', 'topic', 'speaker', 'owner', 'due', 'status'])
 // names of fields that would read people rather than what they said: never kept anywhere
 export const SENTIMENT_WORDS = Object.freeze(['sentiment', 'emotion', 'mood', 'tone', 'feeling', 'affect', 'attitude'])
 const SENTIMENT_KEY = new RegExp(SENTIMENT_WORDS.join('|'), 'i')
@@ -118,6 +118,7 @@ export function cleanRow(raw, { lines = [], speakers = [] } = {}) {
   // only a speaker the window heard: the model never names someone who did not speak
   if (speaker && speakers.includes(speaker)) out.speaker = speaker
   else if (speakers.length === 1) out.speaker = speakers[0]
+  if (raw.kind === 'decision' && DECISION_STATUSES.includes(raw.status)) out.status = raw.status
   if (raw.kind === 'action') {
     const owner = line(raw.owner, 80)
     if (owner && /\p{L}/u.test(owner)) out.owner = capWords(owner, 4)

@@ -45,14 +45,14 @@ test('every call.* prompt is in the registry on Building a slate from a call, re
   assert.match(build, /Drop small talk/)
   assert.match(build, /Add at most 6 new rows/)
   for (const kind of ['topic', 'idea', 'decision', 'action', 'question', 'pro', 'con']) assert.match(build, new RegExp(`\\b${kind}\\b`), kind)
-  for (const intent of ['make-procon', 'group', 'rename', 'drop', 'focus']) assert.match(prompts.byId['call.steer'].body, new RegExp(intent), intent)
+  for (const intent of ['make-procon', 'group', 'rename', 'drop', 'focus-on', 'stop-topic']) assert.match(prompts.byId['call.steer'].body, new RegExp(intent), intent)
   // the values the code gives are the server's own
   assert.throws(() => promptText('call.build', { maxNew: 'six' }))
 })
 
 test('the requests carry the registry\'s words, keep the material and the typed instruction apart, and force their tool', () => {
   assert.deepEqual([...ROW_KINDS], ['topic', 'idea', 'decision', 'action', 'question', 'pro', 'con'])
-  assert.deepEqual([...STEER_INTENTS], ['make-procon', 'group', 'rename', 'drop', 'focus', 'none'])
+  assert.deepEqual([...STEER_INTENTS], ['make-procon', 'group', 'rename', 'drop', 'focus-on', 'stop-topic', 'none'])
   const build = liveRequest({ purpose: 'build', material: 'This stretch of the call:\n[00:01] Speaker 1: March it is.', userId: 'ana', text: promptText })
   assert.equal(build.feature, 'call-build')
   assert.equal(build.system, promptText('call.system'))

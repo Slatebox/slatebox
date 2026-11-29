@@ -13,7 +13,18 @@ export const LIVE_PROMPTS = Object.freeze({ system: 'call.system', build: 'call.
 
 // What a ledger row is (the fold keeps the ledger; the desired state turns it into notes).
 export const ROW_KINDS = Object.freeze(['topic', 'idea', 'decision', 'action', 'question', 'pro', 'con'])
-export const STEER_INTENTS = Object.freeze(['make-procon', 'group', 'rename', 'drop', 'focus', 'none'])
+// What a typed instruction can ask of the agent (steering.mjs turns each into a ledger edit):
+//   make-procon  weigh a topic as pros and cons (its own pros-cons board)
+//   group        put notes together under one heading
+//   rename       a note or a topic gets a new name, and keeps it
+//   drop         a note goes, and stays gone
+//   focus-on     one topic in the center of the map
+//   stop-topic   no more notes about a topic (its open questions are parked)
+//   none         anything else: nothing changes
+export const STEER_INTENTS = Object.freeze(['make-procon', 'group', 'rename', 'drop', 'focus-on', 'stop-topic', 'none'])
+// A decision's status as the fold hears it: put forward (proposed) or agreed. Final is never the
+// agent's: only a person moves a decision to Final (components.mjs).
+export const DECISION_STATUSES = Object.freeze(['proposed', 'agreed'])
 export const LIVE_LIMITS = Object.freeze({
   // a row's text: a paraphrase of at most 8 words, so a little room for long words
   rowText: 80,
@@ -43,6 +54,7 @@ export const FOLD_SCHEMA = Object.freeze({
           speaker: str(80, 'The speaker label it came from, as given.'),
           owner: str(80, 'An action\'s owner, as named.'),
           due: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'An action\'s due date, year-month-day.' },
+          status: { type: 'string', enum: [...DECISION_STATUSES], description: 'A decision\'s status: proposed (put forward, not yet agreed) or agreed.' },
         },
         required: ['key', 'kind', 'text'],
         additionalProperties: false,

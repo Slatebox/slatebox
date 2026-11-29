@@ -29,7 +29,9 @@ export function windowTiming(window = LIVE_DEFAULTS.window) {
  *   add(segment, at) → boolean       collects a final segment (false: interim, or nothing to read)
  *   due(at) → boolean                whether the open window should close now
  *   close(at) → window | null        the window as the fold reads it, and a fresh one opens with the next segment
- *   drop(speaker)                    takes a speaker's lines out of the open window (they opted out)
+ *   drop(speaker, fromMs?)           takes a speaker's lines out of the open window (they opted out):
+ *                                    those that start at or after fromMs (ms from the call's start),
+ *                                    or all of them without it
  *   open() → boolean, seq() → number  whether a window is collecting, and how many have closed
  * }
  * A closed window: { seq, lines: [{ speaker, text, t0, t1 }], openedAt, lastAt, closedAt, startMs, endMs, speakers }
@@ -78,9 +80,10 @@ export function createWindow(timing = windowTiming()) {
       lastAt = null
       return out
     },
-    drop(speaker) {
+    drop(speaker, fromMs = null) {
       if (!speaker) return
-      lines = lines.filter((line) => line.speaker !== speaker)
+      const from = Number.isFinite(fromMs) ? fromMs : -Infinity
+      lines = lines.filter((line) => line.speaker !== speaker || !(Number(line.t0) >= from))
       chars = lines.reduce((sum, line) => sum + line.text.length, 0)
       if (!lines.length) {
         openedAt = null

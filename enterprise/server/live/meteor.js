@@ -39,6 +39,7 @@ import { SlateEvents } from '/server/slate-save.js'
 import req from '/server/methods/ai/req'
 import { promptText } from '/server/ai-control/prompts/index.mjs'
 import { LIVE_FEATURES } from '../../live/requests.mjs'
+import { STEER_WORDS } from '../../common/live/words.mjs'
 import { createLiveSlates } from './slates.mjs'
 import { createLivePipeline } from './pipeline.mjs'
 import { spendBudget } from './allowance.mjs'
@@ -50,6 +51,7 @@ import { createListenTickets } from './tickets.mjs'
 import { createListenMeter } from './listen-meter.mjs'
 import { openStream } from './stt/index.mjs'
 import { liveAudit } from './audit.mjs'
+import { createLiveOptOut } from './optout-route.mjs'
 
 const collections = Object.fromEntries(Object.values(LIVE_COLLECTIONS).map((name) => [name, new Mongo.Collection(name)]))
 export const liveStore = createLiveStore((name) => collections[name].rawCollection())
@@ -67,14 +69,15 @@ const registry = createAppRegistry({
 
 const liveSlates = createLiveSlates({
   registry,
-  readSlate: (slateId) => Slates.findOneAsync({ _id: slateId }, { fields: { nodes: 1, revision: 1, shareId: 1, options: 1 } }),
+  readSlate: (slateId) => Slates.findOneAsync({ _id: slateId }, { fields: { nodes: 1, revision: 1, shareId: 1, options: 1, creative: 1, boards: 1 } }),
   events: (slateId, since) => SlateEvents.rawCollection().find({ slateId, revision: { $gt: since ?? -1 } }, { sort: { revision: 1 }, limit: 2000, projection: { slateId: 1, revision: 1, actor: 1, properties: 1, moves: 1 } }).toArray(),
   paused: async (slateId) => (await suggestionStore.controlsOf(slateId)).paused,
   runOf: (tokenId, idempotencyKey) => actionDeps.operationRuns.findOneAsync({ tokenId, idempotencyKey }, { fields: { _id: 1 } }),
 })
 
-// A fold: call.build on Slatebox's own binding, one metered action on the plan route (planPaid).
-// A refusal (the meter paused, no provider) is the fold's to skip; on Cloud its cost joins the day's budget.
+// A fold (and the recap and a typed instruction, the same part): call.build on Slatebox's own
+// binding, one metered action on the plan route (planPaid). A refusal (the meter paused, no provider)
+// is the caller's to skip; on Cloud its cost joins the day's budget.
 const foldAgent = ({ cloud, io }) => (session) => ({
   userId: session.starterId,
   text: (id, values) => promptText(id, values),
@@ -169,6 +172,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     ai: foldAgent({ cloud, io: liveStore.usageIo }),
     store: { ...liveStore.pipeline, sessions: liveStore.sessionRecord },
     config: () => current,
+    audit,
     clock: { now: Date.now, setInterval: Meteor.setInterval, clearInterval: Meteor.clearInterval },
     log,
   })
@@ -185,6 +189,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     mintReconnect: async ({ binding, resume }) => (await tickets.mint({ userId: binding.userId, surface: binding.surface, slateId: binding.slateId, resume })).ticket,
     record: liveStore.sessionRecord,
     audit,
+    roster: liveStore.roster,
     config: () => current,
     cloud,
     newId: () => Random.id(),
@@ -195,7 +200,20 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     refresh,
     status,
     store: liveStore,
-    services: { status: status.status, usage: status.usage, open: open.open, undo: pipeline.undo, catchUp: pipeline.catchUp },
+    services: {
+      status: status.status, usage: status.usage, open: open.open, undo: pipeline.undo, undoAll: pipeline.undoAll, catchUp: pipeline.catchUp,
+      // by session, or by the slate the person listens on (Ask Slatebox on that slate)
+      async instruct(principal, input) {
+        let sessionId = input.sessionId ?? null
+        if (!sessionId) {
+          const slate = await findSlate({ shareId: input.shareId })
+          sessionId = slate ? await liveStore.sessionRecord.openOn(principal.userId, slate._id) : null
+          if (!sessionId) return { ok: false, intent: 'none', receiptId: null, code: 'not_listening', message: STEER_WORDS.notListening }
+        }
+        return pipeline.instruct({ sessionId, userId: principal.userId, text: input.text })
+      },
+      optOut: createLiveOptOut({ sessions: liveStore.sessionRecord, roster: liveStore.roster }),
+    },
     pipeline,
     sessionDeps,
     openElsewhere: (userId, { except = [] } = {}) => liveStore.sessionRecord.openSessions(userId, { except }),

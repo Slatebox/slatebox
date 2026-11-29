@@ -7,12 +7,15 @@
 // (the registry refuses an audit spec on a read). live.open hands out a ticket for the listen socket
 // (open.mjs): a person only, never a token or a guest; the session it opens records
 // live.session.started at hello (session.mjs), not here, since a ticket that is never used starts nothing.
-// live.undo and live.catchUp change the agent's updates to the slate (pipeline.mjs): only the person
-// who started the session, from any server (the receipts and the ledger are in the database).
+// live.undo, live.undoAll and live.catchUp change the agent's updates to the slate (pipeline.mjs),
+// live.instruct steers it with a typed instruction (steering.mjs; by session, or by the slate the
+// person is listening on, for Ask Slatebox), and live.optOut stops it hearing a speaker
+// (optout-route.mjs): only the person who started the session, from any server (the receipts, the
+// ledger and the opt-out roster are in the database).
 import { defineAction } from '/server/actions/registry.mjs'
 import { problem } from '/server/actions/errors.mjs'
 import { MESSAGE_CODES } from '../../common/live/words.mjs'
-import { BROWSER_SOURCES, LIVE_PATH } from '../../common/live/protocol.mjs'
+import { BROWSER_SOURCES, LIMITS, LIVE_PATH, STEER_INTENT_NAMES } from '../../common/live/protocol.mjs'
 import { LIVE_PLANS } from './entitlement.mjs'
 import { LiveError } from './open.mjs'
 
@@ -34,7 +37,15 @@ const update = open({
 // agents paused on the slate is a moment, not a failure.
 const UPDATE_STATUS = { not_found: 404 }
 
-/** The actions, over a getter for the running services (set at server start): { status, usage, open, undo, catchUp }. */
+const undoneAll = open({
+  ok: { type: 'boolean' }, count: { type: 'integer', minimum: 0 }, stoppedAt: { type: ['string', 'null'] }, code: { type: 'string' }, message: { type: 'string' },
+})
+const steered = open({
+  ok: { type: 'boolean' }, intent: { type: 'string', enum: [...STEER_INTENT_NAMES] }, receiptId: { type: ['string', 'null'] }, summary: { type: 'string' },
+  counts: open({}), code: { type: 'string' }, message: { type: 'string' },
+})
+
+/** The actions, over a getter for the running services (set at server start): { status, usage, open, undo, undoAll, catchUp, instruct, optOut }. */
 export function liveActions(service) {
   const call = (fn) => async (principal, input, ctx) => ({ status: 200, body: await fn(service(), principal, input, ctx) })
   return [
@@ -99,6 +110,59 @@ export function liveActions(service) {
       audit: { inside: 'slates.undo records the undo on the slate, as every saved edit is recorded (the save core)' },
       handler: async (principal, input) => {
         const out = await service().undo({ sessionId: input.sessionId, userId: principal.userId })
+        if (UPDATE_STATUS[out.code]) throw problem(UPDATE_STATUS[out.code], out.code, out.message)
+        return { status: 200, body: out }
+      },
+    }),
+    defineAction({
+      id: 'live.undoAll',
+      title: 'Listening to calls: undo everything from this call',
+      description: 'Takes back every update the Slatebox agent saved to the slate from this listening session, newest first, each as the agent (notes with slates.undo, board cards with the edits that reverse them). It stops at the first update someone else changed something of since, which stays as they left it, and answers how many it took back (count) and where it stopped (stoppedAt). Boards the agent added stay on the slate, emptied of its cards. Only the person who started the session may. ok false with code agents_paused while people paused agents on the slate, nothing_to_undo when nothing is left.',
+      toolset: 'live',
+      kind: 'write',
+      principals: ['person'],
+      mounts: { ddp: true },
+      input: obj({ sessionId: SESSION_ID }, ['sessionId']),
+      output: undoneAll,
+      audit: { inside: 'the pipeline records live.undone with how many updates it took back (enterprise/server/live/pipeline.mjs), and the save core records each save' },
+      handler: async (principal, input) => {
+        const out = await service().undoAll({ sessionId: input.sessionId, userId: principal.userId })
+        if (UPDATE_STATUS[out.code]) throw problem(UPDATE_STATUS[out.code], out.code, out.message)
+        return { status: 200, body: out }
+      },
+    }),
+    defineAction({
+      id: 'live.instruct',
+      title: 'Listening to calls: tell the agent what to change',
+      description: `Steers the Slatebox agent while it listens, in plain words (at most ${LIMITS.instruction} characters), such as "make pricing a pro/con", "group the venue notes", "rename the launch topic to Spring launch", "drop that note", "focus on hiring" or "stop on the budget". The agent reads it into one change (intent: ${STEER_INTENT_NAMES.join(', ')}) and saves it as one update that undo takes back. Name the session (sessionId), or the slate you are listening on (shareId, as Ask Slatebox does). Only the person who started the session may. ok false with the sentence to show when nothing changed.`,
+      toolset: 'live',
+      kind: 'write',
+      principals: ['person'],
+      mounts: { ddp: true },
+      input: obj({ sessionId: SESSION_ID, shareId: ID, text: { type: 'string', minLength: 1, maxLength: LIMITS.instruction } }, ['text']),
+      output: steered,
+      audit: { inside: 'slates.applyOperations records the save on the slate (the save core); the instruction itself is never kept' },
+      handler: async (principal, input) => {
+        if (!input.sessionId && !input.shareId) throw problem(400, 'invalid_request', 'Name the listening session (sessionId) or the slate (shareId).')
+        const out = await service().instruct(principal, input)
+        if (UPDATE_STATUS[out.code]) throw problem(UPDATE_STATUS[out.code], out.code, out.message)
+        return { status: 200, body: out }
+      },
+    }),
+    defineAction({
+      id: 'live.optOut',
+      title: 'Listening to calls: stop hearing a speaker',
+      description: 'Stops the Slatebox agent hearing one speaker of the call from now on (speaker: their label as the Listening bar lists it, a Zoom name or a "Speaker 2"): what they say is never folded into the slate or kept. What they said before stays. Only the person who started the session may; anyone in the call can also say "Slatebox opt out" or open the opt-out page.',
+      toolset: 'live',
+      kind: 'write',
+      changesNoSlate: true,
+      principals: ['person'],
+      mounts: { ddp: true },
+      input: obj({ sessionId: SESSION_ID, speaker: { type: 'string', minLength: 1, maxLength: LIMITS.speaker } }, ['sessionId', 'speaker']),
+      output: open({ ok: { type: 'boolean' }, code: { type: 'string' }, message: { type: 'string' } }),
+      audit: { inside: 'the session records live.optout with how many have opted out, never who (enterprise/server/live/session.mjs)' },
+      handler: async (principal, input) => {
+        const out = await service().optOut({ sessionId: input.sessionId, userId: principal.userId, speaker: input.speaker })
         if (UPDATE_STATUS[out.code]) throw problem(UPDATE_STATUS[out.code], out.code, out.message)
         return { status: 200, body: out }
       },

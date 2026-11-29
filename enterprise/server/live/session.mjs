@@ -23,7 +23,10 @@
 //   2. The first minute is taken (listen-meter.mjs: the person's listening minutes, and Slatebox's
 //      spend on the plan route on Cloud), then the provider's stream opens.
 //   3. ready; audio flows; each segment goes to the pipeline sink (speakers who opted out are
-//      dropped here, before anything reads them).
+//      dropped here, before anything reads them, from the moment they did: enterprise/live/optout.mjs).
+//      A final segment that says "Slatebox opt out" opts its speaker out; "Slatebox stop" ends the
+//      session (neither reaches the pipeline). The opt-out page (/live/optout/<id>, the roster) is
+//      opened here; who opts out there is read every few seconds.
 //   4. Each minute: the session's own limits (180 minutes, a 10-minute idle stop, a warning a minute
 //      before either), the person may still listen (signed in, switches, edit rights), and the next
 //      minute is taken (none while paused).
@@ -43,6 +46,7 @@ import {
 import { CLOSING_WORDS, closingMessage } from '../../common/live/words.mjs'
 import { CLOSING_WORDS as VOICE_WORDS } from '/imports/api/common/voice-protocol.mjs'
 import { InputError, segment as toSegment } from '../../live/input.mjs'
+import { createOptOuts, phraseIn, publicSessionId } from '../../live/optout.mjs'
 import { sessionStop } from './allowance.mjs'
 import { resample, pcmMs } from './stt/pcm.mjs'
 import { livePrincipal } from './principal.mjs'
@@ -59,11 +63,13 @@ export const SESSION_TIMING = Object.freeze({
   warnMs: 60_000,
   // how long a closing session waits for the provider's last finals before the pipeline ends
   drainMs: 3_000,
+  // how often the opt-out page's choices are read
+  rosterMs: 5_000,
 })
 
 // a pipeline that keeps nothing (no sink given): what is heard goes nowhere
 const NO_PIPELINE = Object.freeze({
-  segment() {}, gap() {}, instruct() {}, optout() {}, undo: async () => ({ ok: false }), catchUp: async () => ({ ok: false }), end: async () => {}, windows: () => 0,
+  segment() {}, gap() {}, instruct: async () => ({ ok: false }), optout() {}, undo: async () => ({ ok: false }), undoAll: async () => ({ ok: false }), catchUp: async () => ({ ok: false }), end: async () => {}, windows: () => 0,
 })
 
 /**
@@ -82,19 +88,21 @@ const NO_PIPELINE = Object.freeze({
  *   handOff?({ binding, resume })  a server feed's moving (no browser to hand a ticket to)
  *   allowed?(binding, prepared) → null | { reason: 'blocked' | 'plan' | 'budget' | 'denied', code?, message? }
  *   record?               { start(doc), tick(id, run, set, inc), end(id, run, set, inc) } (liveSessions)
- *   audit?                { sessionStarted(entry), sessionEnded(entry) } (audit.mjs liveAudit)
+ *   audit?                { sessionStarted(entry), sessionEnded(entry), optOut(entry) } (audit.mjs liveAudit)
+ *   roster?               store.mjs createRoster (the opt-out page); newPublicId?() its page id
  *   config()              liveConfig as it stands now; cloud
  *   timing, now, setTimer, clearTimer, setTick, clearTick, newId, log
  * }
  * → { id, close(reason, message?), moving(), done, state(), userId(), admitted(), pause(), resume(),
- *     instruct(text), optout(speaker), undo(), catchUp(), end(), segments() }
+ *     instruct(text), optout(speaker), undo(), undoAll(), catchUp(), end(), segments() }
  */
 export function createCallSession(deps) {
   const {
     client = null, redeem, prepare, meterFor, openStream, mintReconnect, admit = async () => ({ ok: true }),
-    allowed = async () => null, record = null, audit = null, pipelineFor = null, handOff = null, config,
+    allowed = async () => null, record = null, audit = null, pipelineFor = null, handOff = null, config, roster = null,
     cloud = false, now = Date.now, newId, log = console,
   } = deps
+  const newPublicId = deps.newPublicId || (() => publicSessionId(globalThis.crypto.getRandomValues(new Uint8Array(10))))
   const timing = { ...SESSION_TIMING, ...(deps.timing || {}) }
   const setTimer = deps.setTimer || setTimeout
   const clearTimer = deps.clearTimer || clearTimeout
@@ -131,7 +139,9 @@ export function createCallSession(deps) {
   let drained = null
   const warned = new Set()
   const speakers = new Map()
-  const optedOut = new Set()
+  const optedOut = createOptOuts()
+  let rosterId = null
+  let rosterTimer = null
   const timers = new Set()
   let doneResolve
   const done = new Promise((resolve) => { doneResolve = resolve })
@@ -234,8 +244,8 @@ export function createCallSession(deps) {
   function heard(event) {
     if (phase !== 'live' && phase !== 'reconnecting' && !draining) return
     const label = speakerLabel(event.speakerLabel ?? '') || null
-    // a speaker who opted out is dropped before anything reads what they said
-    if (label && optedOut.has(label)) return
+    // a speaker who opted out is dropped before anything reads what they said, from that moment on
+    if (label && optedOut.drops(label, streamOffset + (Number(event.t0) || 0))) return
     let seg
     try {
       seg = toSegment({
@@ -248,8 +258,22 @@ export function createCallSession(deps) {
     }
     lastSpeechAt = now()
     warned.delete('idle')
+    // the spoken phrases: "Slatebox stop" ends the session, "Slatebox opt out" opts its speaker out.
+    // Neither reaches the pipeline (a speaker without a label cannot be told apart, so is not opted out).
+    if (seg.final && !draining) {
+      const phrase = phraseIn(seg.text)
+      if (phrase === 'stop') {
+        close('ended')
+        return
+      }
+      if (phrase === 'optout') {
+        if (label) optout(label, { at: seg.t0, via: 'spoken' }).catch(() => {})
+        return
+      }
+    }
     if (label && !speakers.has(label) && speakers.size < LIMITS.speakers) {
       speakers.set(label, true)
+      if (rosterId) Promise.resolve(roster.speakers(rosterId, [label])).catch(() => {})
       status()
     }
     if (seg.final) heardSegments += 1
@@ -323,6 +347,7 @@ export function createCallSession(deps) {
       case 'instruct': return instruct(msg.text)
       case 'optout': return optout(msg.speaker)
       case 'undo': return undo()
+      case 'undoall': return undoAll()
       case 'catchup': return catchUp()
       default: return undefined
     }
@@ -362,6 +387,9 @@ export function createCallSession(deps) {
     if (phase !== 'preparing') return undefined
     if (!first.ok) return close(first.close, closingMessage(first.close, { cloud, code: first.close === 'plan' ? 'allowance-used' : null, plan: prepared.plan ?? null }))
     sink = pipelineFor ? (pipelineFor({ session: sessionView(), emit }) || NO_PIPELINE) : NO_PIPELINE
+    // the opt-out page (a session that moved keeps its own)
+    if (roster) rosterId = await Promise.resolve(roster.open(id, newPublicId)).catch((error) => { log.warn?.(`[live] ${id}: no opt-out page: ${error?.message}`); return null })
+    if (phase !== 'preparing') return undefined
     phase = 'connecting'
     try {
       stream = openProvider()
@@ -384,8 +412,10 @@ export function createCallSession(deps) {
     toClient('ready', {
       sessionId: id, v: LIVE_PROTOCOL_VERSION, inRate: stream.inRate, resumed,
       limits: { sessionMinutes: limits().sessionMinutes, idleSeconds: limits().idleMinutes * 60 },
+      ...(rosterId && { optout: `/live/optout/${rosterId}` }),
     })
     status()
+    if (rosterId) rosterTimer = setTick(() => { readRoster().catch((error) => log.warn?.(`[live] ${id}: the opt-out page could not be read: ${error?.message}`)) }, timing.rosterMs)
     record?.start({
       _id: id, run, userId: binding.userId, slateId: binding.slateId, shareId: prepared.slate?.shareId ?? null, orgId: prepared.orgId ?? null,
       source, plan: prepared.plan ?? null, provider: prepared.provider ?? null, model: prepared.model ?? null,
@@ -472,22 +502,54 @@ export function createCallSession(deps) {
     return undefined
   }
   async function instruct(text) {
-    if (phase !== 'live' && phase !== 'reconnecting') return
-    await quietly(() => sink.instruct(text))
+    if (phase !== 'live' && phase !== 'reconnecting') return undefined
+    // the phrases typed: the person who typed them (the one who started the agent)
+    const phrase = phraseIn(text)
+    if (phrase === 'stop') return close('ended')
+    if (phrase === 'optout') return optout(null, { via: 'typed' })
+    return quietly(() => sink.instruct(text, { at: Math.round(elapsed()) }))
   }
-  async function optout(speaker = null) {
+  /**
+   * A speaker opted out (typed, spoken or on the page): what they say from `at` (ms from the call's
+   * start; now when not given) is dropped. Without a label: the person who started the agent, by their
+   * name (Daily and Zoom label people so).
+   */
+  async function optout(speaker = null, { at = null, via = 'typed' } = {}) {
     if (phase !== 'live' && phase !== 'reconnecting') return
-    // without a label: the person who started the agent, by their name (Daily and Zoom label people so)
     const label = speakerLabel(speaker ?? '') || speakerLabel(prepared.starterName ?? '')
     if (!label) return
-    optedOut.add(label)
+    const from = Number.isFinite(at) ? at : Math.round(elapsed())
+    if (!optedOut.add(label, from)) return
     if (!speakers.has(label) && speakers.size < LIMITS.speakers) speakers.set(label, true)
-    await quietly(() => sink.optout(label))
+    await quietly(() => sink.optout(label, from))
+    if (rosterId && via !== 'page') {
+      await Promise.resolve(roster.speakers(rosterId, [label])).catch(() => {})
+      await Promise.resolve(roster.optOut(rosterId, label)).catch(() => {})
+    }
+    // the activity log: that someone opted out and how many have, never who
+    Promise.resolve(audit?.optOut?.({
+      slate: { _id: prepared.slate?.shareId ?? binding.slateId, name: prepared.slate?.name }, orgId: prepared.orgId ?? null, source, count: optedOut.size,
+      actor: { kind: 'person', userId: binding.userId },
+    })).catch(() => {})
     status()
+  }
+  // who opted out on the page since: from the moment they did
+  async function readRoster() {
+    if (!rosterId || (phase !== 'live' && phase !== 'reconnecting')) return
+    const outs = await roster.outs(rosterId)
+    for (const { label, at } of outs) {
+      if (optedOut.has(label)) continue
+      const wall = at instanceof Date ? at.getTime() : Number(at)
+      await optout(label, { at: Number.isFinite(wall) && startedAt !== null ? Math.max(0, wall - startedAt) : null, via: 'page' })
+    }
   }
   async function undo() {
     if (phase !== 'live' && phase !== 'reconnecting') return undefined
     return quietly(() => sink.undo())
+  }
+  async function undoAll() {
+    if (phase !== 'live' && phase !== 'reconnecting') return undefined
+    return quietly(() => sink.undoAll?.())
   }
   async function catchUp() {
     if (phase !== 'live' && phase !== 'reconnecting') return undefined
@@ -524,6 +586,10 @@ export function createCallSession(deps) {
     ticker = null
     if (pingTimer) clearTick(pingTimer)
     pingTimer = null
+    if (rosterTimer) clearTick(rosterTimer)
+    rosterTimer = null
+    // the page goes with the session (a session that moves keeps it for the next server)
+    if (rosterId && reason !== 'moving') Promise.resolve(roster.close(rosterId)).catch(() => {})
     try {
       if (clientOpen()) {
         client.send(serverMessage('closing', { reason, message: String(message).slice(0, LIMITS.message), ...extra }))
@@ -607,7 +673,7 @@ export function createCallSession(deps) {
     state: () => phase,
     userId: () => binding?.userId ?? null,
     admitted: () => binding !== null,
-    pause, resume, instruct, optout, undo, catchUp,
+    pause, resume, instruct, optout, undo, undoAll, catchUp,
     end: () => close('ended'),
     segments: () => heardSegments,
   }

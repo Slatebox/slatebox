@@ -3,9 +3,17 @@
 //
 // The call's ledger: what the agent understood so far, as typed rows the desired state (desired.mjs)
 // turns into notes. One row:
-//   { key, kind, data: { text, topic?, owner?, due? }, speakers: [label], firstAt, lastAt, mentions,
-//     state: 'open' | 'tombstoned', deletedByPerson?, window, updatedWindow }
-//   kind       topic | idea | decision | action | question | pro | con
+//   { key, kind, data: { text, topic?, owner?, due?, status?, group?, renamed?, procon?, focus?, stopped? },
+//     speakers: [label], firstAt, lastAt, mentions, state: 'open' | 'tombstoned', deletedByPerson?,
+//     mergedInto?, dropped?, window, updatedWindow }
+//   kind       topic | idea | decision | action | question | pro | con, and group (a heading a typed
+//              instruction or the recap's tidy pass made: never the fold's)
+//   status     a decision's: proposed or agreed (agreed wins: a decision never goes back to proposed)
+//   group      a point's heading (a group row's key) under its topic
+//   renamed    a person named it (steering): the call never renames it again
+//   procon     a topic people asked to weigh as pros and cons (its own board, components.mjs)
+//   focus      the topic in the center of the map (steering's focus-on)
+//   stopped    a topic people asked the agent to stop on: no new notes about it
 //   key        stable across windows: the family and a slug of the subject (topic:venue,
 //              point:book-the-lake-house), as the channel ledger keys its rows
 //              (recipes/_slack-ledger/fold.mjs ledgerKey). A point keeps its key when its kind changes
@@ -63,7 +71,8 @@ export function merge(rows = [], upserts = [], { at = { startMs: 0, endMs: 0 }, 
   const changed = new Map()
   const added = []
   const mentioned = new Set()
-  const stats = { added: 0, updated: 0, tombstoned: 0, capped: 0, branched: 0 }
+  const stats = { added: 0, updated: 0, tombstoned: 0, capped: 0, branched: 0, stopped: 0 }
+  const stopped = new Set(rows.filter((row) => row.kind === 'topic' && isOpen(row) && row.data?.stopped).map((row) => row.key))
   let budget = Math.max(0, maxNew)
   const bySlugText = (family, text) => {
     const slug = slugOf(text)
@@ -108,9 +117,19 @@ export function merge(rows = [], upserts = [], { at = { startMs: 0, endMs: 0 }, 
       stats.tombstoned += 1
       continue
     }
-    const data = { text: item.text }
+    // a name a person gave (steering's rename) stays, whatever the call says next
+    const data = { text: before?.data?.renamed ? before.data.text : item.text }
     const topicKey = item.topic ? `topic:${slugOf(item.topic)}` : before?.data?.topic ?? null
     if (topicKey && item.kind !== 'topic') data.topic = topicKey
+    // no new notes about a topic people stopped the agent on
+    if (!before && topicKey && stopped.has(topicKey)) {
+      stats.stopped += 1
+      continue
+    }
+    if (item.kind === 'decision') {
+      const was = before?.data?.status
+      data.status = was === 'agreed' || item.status === 'agreed' ? 'agreed' : item.status || was || 'agreed'
+    }
     if (item.kind === 'action') {
       const owner = item.owner ?? before?.data?.owner
       const due = item.due ?? before?.data?.due

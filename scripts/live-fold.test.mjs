@@ -124,6 +124,9 @@ test('golden: the 5-minute standup folds into the expected ledger and mind map',
   assert.equal(desired.graph.layout, 'mindmap')
   const fix = desired.graph.nodes.find((n) => n.key === 'point:fix-okta')
   assert.equal(fix.text, 'Fix Okta callback\nAction · Cy · for Cy · due Dec 2 · 1:15')
-  assert.deepEqual(desired.notes, [], 'no branch has more than 7 notes')
-  assert.deepEqual(desired.boards, [])
+  assert.deepEqual(desired.notes.filter((n) => n.key.startsWith('group:')), [], 'no branch has more than 7 notes')
+  // the call's smart components (components.mjs): its decisions, actions, open questions, and the
+  // offsite weighed as pros and cons; the decision log's legend says only people mark a decision final
+  assert.deepEqual(desired.boards.map((b) => b.key), ['decisions', 'actions', 'questions', 'procon:offsite'])
+  assert.deepEqual(desired.notes.map((n) => n.key), ['legend:decisions'])
 })

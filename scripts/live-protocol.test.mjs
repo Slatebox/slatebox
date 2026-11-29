@@ -19,8 +19,8 @@ test('the socket, its version and what each side may say', () => {
   assert.equal(LIVE_PATH, '/live/ws')
   assert.equal(LIVE_PROTOCOL_VERSION, 1)
   assert.deepEqual([...BROWSER_SOURCES], ['device', 'daily'])
-  assert.deepEqual([...CLIENT_TYPES].sort(), ['catchup', 'end', 'hello', 'instruct', 'optout', 'pause', 'resume', 'undo'])
-  assert.deepEqual([...SERVER_TYPES].sort(), ['caption', 'closing', 'notice', 'ready', 'saved', 'status', 'undone'])
+  assert.deepEqual([...CLIENT_TYPES].sort(), ['catchup', 'end', 'hello', 'instruct', 'optout', 'pause', 'resume', 'undo', 'undoall'])
+  assert.deepEqual([...SERVER_TYPES].sort(), ['caption', 'closing', 'notice', 'ready', 'saved', 'status', 'steered', 'undone'])
   // listen-only: nothing that plays audio or runs a tool goes to the browser
   for (const type of ['tool', 'tool_cancel', 'transcript', 'interrupt', 'activity']) assert.ok(!SERVER_TYPES.includes(type), type)
   // voice's reasons, and budget, plan and blocked, each with its own close code
@@ -139,4 +139,18 @@ test('closing and notice words: one for every reason, no plan or price on a self
   assert.match(closingMessage('budget', { cloud: true }), /paused for today/)
   for (const words of [CLOSING_WORDS, NOTICE_WORDS]) for (const line of Object.values(words)) assert.doesNotMatch(line, /\bAI\b|colour|cancell/)
   assert.ok(LIVE_WORDS.cloud && LIVE_WORDS.selfHost)
+})
+
+test('steering, undo everything and the opt-out page on the wire', async () => {
+  const { STEER_INTENT_NAMES } = await import('../enterprise/common/live/protocol.mjs')
+  const { STEER_INTENTS } = await import('../enterprise/live/requests.mjs')
+  assert.deepEqual([...STEER_INTENT_NAMES], [...STEER_INTENTS], 'the browser knows every intent the agent reads')
+  assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'undoall' })), { type: 'undoall' })
+  assert.throws(() => parseClientMessage(JSON.stringify({ type: 'undoall', all: true })), LiveProtocolError)
+  const steered = parseServerMessage(serverMessage('steered', { ok: true, intent: 'make-procon', message: 'Weighing Pricing as pros and cons.' }))
+  assert.equal(steered.intent, 'make-procon')
+  assert.throws(() => serverMessage('steered', { ok: true, intent: 'delete-everything', message: 'x' }), LiveProtocolError)
+  const ready = { sessionId: 's1', v: 1, inRate: 16000, resumed: false, limits: { sessionMinutes: 180, idleSeconds: 600 } }
+  assert.equal(parseServerMessage(serverMessage('ready', { ...ready, optout: '/live/optout/abcdefghjk' })).optout, '/live/optout/abcdefghjk')
+  assert.throws(() => serverMessage('ready', { ...ready, optout: 'https://elsewhere.example/x' }), LiveProtocolError)
 })

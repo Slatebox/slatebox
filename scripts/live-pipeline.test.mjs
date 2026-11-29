@@ -7,9 +7,7 @@
 // standup (enterprise/live/fixtures/standup.mjs). Run with --import ./scripts/enterprise-resolve.mjs.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyPlanToJSON } from 'slateboxjs/operations'
 import { createLivePipeline, LIVE_PREFIX, summaryOf } from '../enterprise/server/live/pipeline.mjs'
-import { createLiveSlates } from '../enterprise/server/live/slates.mjs'
 import { createPipelineStore, createSessionRecord } from '../enterprise/server/live/store.mjs'
 import { liveActions } from '../enterprise/server/live/actions.mjs'
 import { liveTokenId } from '../enterprise/server/live/principal.mjs'
@@ -18,7 +16,7 @@ import { CENTER_KEY } from '../enterprise/live/desired.mjs'
 import { noteId } from '../enterprise/server/recipes/reconcile.mjs'
 import { UPDATE_WORDS } from '../enterprise/common/live/words.mjs'
 import { parseServerMessage, serverMessage } from '../enterprise/common/live/protocol.mjs'
-import { problem } from '../web/app/server/actions/errors.mjs'
+import { fakeLiveApp } from './fakes/live-app.mjs'
 import { createMemoryCollection } from './fakes/mongo-memory.mjs'
 import { STANDUP_EXPECTED, STANDUP_TOPIC, standupModel, standupSegments } from '../enterprise/live/fixtures/standup.mjs'
 
@@ -28,87 +26,11 @@ const idOf = (key) => noteId(LIVE_PREFIX, `node:${key}`)
 const clone = (v) => structuredClone(v)
 const byId = (nodes) => new Map(nodes.map((n) => [n.options.id, n]))
 
-// The app's registry as the pipeline meets it: slates.applyOperations (the real engine's applier,
-// a revision a save, an operation run per save, the event log) and slates.undo (the caller's newest
-// run taken back, note by note, unless someone changed that note since).
+// The app's registry as the pipeline meets it (scripts/fakes/live-app.mjs): slates.applyOperations
+// (the real engine's applier for notes, add_component and the board reducer for boards, a revision a
+// save, an operation run per canvas save, the event log) and slates.undo.
 function fakeApp({ name = STANDUP_TOPIC } = {}) {
-  const app = { slate: { _id: SLATE, shareId: SHARE, revision: 0, nodes: [], options: { name } }, events: [], runs: [], calls: [], paused: false, failNext: 0, failCode: 'slate_changed' }
-  const notesOf = (nodes) => new Map(nodes.map((n) => [n.options.id, JSON.stringify(n)]))
-  const changedProps = (before, after) => {
-    const out = []
-    const b = byId(before)
-    const a = byId(after)
-    for (const [id, node] of a) {
-      if (!b.has(id)) out.push([id, '*'])
-      else if (JSON.stringify(b.get(id)) !== JSON.stringify(node)) {
-        for (const key of Object.keys(node.options)) if (JSON.stringify(node.options[key]) !== JSON.stringify(b.get(id).options[key])) out.push([id, key === 'xPos' ? 'x' : key === 'yPos' ? 'y' : key])
-        if (JSON.stringify(node.relationships) !== JSON.stringify(b.get(id).relationships)) out.push([id, 'associations'])
-      }
-    }
-    for (const id of b.keys()) if (!a.has(id)) out.push([id, '*'])
-    return out
-  }
-  const save = (nodes, actor) => {
-    const before = app.slate.nodes
-    app.slate.nodes = nodes
-    app.slate.revision += 1
-    app.events.push({ slateId: SLATE, revision: app.slate.revision, actor, properties: changedProps(before, nodes) })
-    return before
-  }
-  app.registry = {
-    async run(principal, id, input, { idempotencyKey } = {}) {
-      app.calls.push({ id, principal, input: clone(input), idempotencyKey })
-      if (app.paused) throw problem(423, 'agents_paused', 'People on this slate paused its agents.')
-      if (id === 'slates.applyOperations') {
-        assert.equal(input.shareId, SHARE)
-        assert.equal(input.mode, 'save')
-        assert.ok(Number.isInteger(input.expectedRevision), 'a canvas plan names its revision')
-        if (app.failNext > 0) {
-          app.failNext -= 1
-          throw problem(409, app.failCode, 'The slate changed.')
-        }
-        const applied = applyPlanToJSON({ nodes: clone(app.slate.nodes) }, input.plan, { requireMatches: false }).slate
-        const before = save(applied.nodes, { userId: principal.userId, tokenId: principal.tokenId })
-        const run = { _id: `run${app.runs.length + 1}`, tokenId: principal.tokenId, idempotencyKey, before: clone(before), after: clone(applied.nodes), undoneBy: null, plan: input.plan }
-        app.runs.push(run)
-        return { status: 201, body: { revision: app.slate.revision } }
-      }
-      if (id === 'slates.undo') {
-        const run = [...app.runs].reverse().find((r) => r.tokenId === principal.tokenId && !r.undoneBy)
-        if (!run) throw problem(409, 'nothing_to_undo', 'Nothing to undo.')
-        const was = notesOf(run.before)
-        const became = notesOf(run.after)
-        const now = clone(app.slate.nodes)
-        const current = byId(now)
-        let nodes = now
-        for (const [nid, json] of became) {
-          if (!was.has(nid)) nodes = nodes.filter((n) => n.options.id !== nid)
-          else if (was.get(nid) !== json && JSON.stringify(current.get(nid)) === json) nodes = nodes.map((n) => (n.options.id === nid ? JSON.parse(was.get(nid)) : n))
-        }
-        for (const [nid, json] of was) if (!became.has(nid) && !current.has(nid)) nodes.push(JSON.parse(json))
-        const ids = new Set(nodes.map((n) => n.options.id))
-        for (const n of nodes) n.relationships = { ...(n.relationships || {}), associations: (n.relationships?.associations || []).filter((a) => ids.has(a.childId) && ids.has(a.parentId || n.options.id)) }
-        save(nodes, { userId: principal.userId, tokenId: principal.tokenId })
-        run.undoneBy = 'undo'
-        return { status: 200, body: { ok: true, shareId: SHARE, undone: run._id, revision: app.slate.revision, operations: [], left: [] } }
-      }
-      throw new Error(`unexpected ${id}`)
-    },
-  }
-  // a person's own edit, as a canvas save (their user id, no token)
-  app.personEdit = (fn) => {
-    const nodes = clone(app.slate.nodes)
-    fn(nodes)
-    save(nodes, { userId: 'ben' })
-  }
-  app.slates = createLiveSlates({
-    registry: app.registry,
-    readSlate: async (slateId) => (slateId === SLATE ? clone(app.slate) : null),
-    events: async (slateId, since) => app.events.filter((e) => e.slateId === slateId && e.revision > (since ?? -1)),
-    paused: async () => app.paused,
-    runOf: async (tokenId, key) => app.runs.find((r) => r.tokenId === tokenId && r.idempotencyKey === key) || null,
-  })
-  app.saves = () => app.calls.filter((c) => c.id === 'slates.applyOperations')
+  const app = fakeLiveApp({ name, slateId: SLATE, shareId: SHARE })
   app.note = (key) => app.slate.nodes.find((n) => n.options.id === idOf(key)) || null
   return app
 }
@@ -154,10 +76,11 @@ test('golden: the standup becomes a native mind map, one applyOperations a windo
     }
   }
   await r.sink.end()
-  const saves = r.app.saves()
+  const saves = r.app.canvasSaves()
   const receipts = await r.store.receipts.list(r.sessionId)
-  // one save a window that changed the slate: not the three of small talk, the one with nothing new,
-  // nor the one that only named a theme for the first time (a theme is a branch from its second mention)
+  // one save of notes a window that changed the slate: not the three of small talk, the one with
+  // nothing new, nor the one that only named a theme for the first time (a theme is a branch from its
+  // second mention); the window's board saves (add_component, workshop_edits) go with it
   assert.equal(saves.length, 15)
   assert.equal(receipts.length, 15)
   const runIds = saves.map((s) => s.principal.runId)
@@ -167,11 +90,20 @@ test('golden: the standup becomes a native mind map, one applyOperations a windo
     assert.equal(s.principal.tokenId, liveTokenId(r.sessionId))
     assert.equal(s.principal.tokenName, 'Slatebox agent')
     assert.ok(s.input.plan.operations.length <= 50)
-    // native notes and lines only: no boards, no components, nothing laid over the canvas
+    // native notes and lines only, nothing laid over the canvas
     for (const op of s.input.plan.operations) assert.ok(['add_nodes', 'update_nodes', 'connect_nodes', 'disconnect_nodes', 'delete_nodes', 'update_connections'].includes(op.kind), op.kind)
   }
-  // each save names the revision it read
-  saves.forEach((s, i) => assert.equal(s.input.expectedRevision, i, 'the slate only changed by these saves'))
+  // the boards are native library components, as the same agent
+  for (const b of r.app.boardSaves()) {
+    assert.equal(b.principal.tokenId, liveTokenId(r.sessionId))
+    assert.ok(['add_component', 'workshop_edits'].includes(b.input.plan.operations[0].kind))
+  }
+  // each save names the revision it read (every save, board saves too, moves the slate's revision by one)
+  r.app.saves().forEach((s, i) => {
+    const op = s.input.plan.operations[0]
+    if (op.kind === 'add_component') assert.equal(op.expectedRevision, i, 'add_component names the slate revision')
+    else if (op.kind !== 'workshop_edits') assert.equal(s.input.expectedRevision, i, 'the slate only changed by these saves')
+  })
   // the cursor: one plan of at most 3 steps a run, ended when saved
   assert.equal(r.presence.plans.length, 15)
   for (const p of r.presence.plans) {
@@ -188,7 +120,8 @@ test('golden: the standup becomes a native mind map, one applyOperations a windo
   // one line into each note: a point that moved under its theme lost its line from the center
   const lines = r.app.slate.nodes.flatMap((n) => n.relationships?.associations || [])
   assert.equal(lines.length, STANDUP_EXPECTED.graph.edges.length)
-  assert.equal(r.app.slate.nodes.length, 1 + STANDUP_EXPECTED.ledger.length)
+  // the map's notes, and the decision log's legend beside it
+  assert.equal(r.app.slate.nodes.length, 1 + STANDUP_EXPECTED.ledger.length + 1)
   assert.equal(r.app.note('point:fix-okta').options.text, 'Fix Okta callback\nAction · Cy · for Cy · due Dec 2 · 1:15')
   // receipts: each window, its run, its saves, the revision, words and counts; the browser was told.
   // The first: the center and the first point under it (its theme is not a branch yet)
@@ -266,10 +199,10 @@ test("only the agent's own notes are removed; a person's notes and lines stay", 
 test('423 agents_paused stops saving but folding goes on; once resumed, one catch-up saves the rest', async () => {
   const r = await rig()
   await r.playTo(4 * 15_000 - 1) // windows 1 to 4 saved
-  const savedBefore = r.app.saves().length
+  const savedBefore = r.app.canvasSaves().length
   r.app.paused = true
   await r.playTo(7 * 15_000 - 1) // windows 5 to 7: folded, refused
-  const refused = r.app.saves().length - savedBefore
+  const refused = r.app.canvasSaves().length - savedBefore
   assert.equal(refused, 1, 'the first refusal marks the session; later windows do not try')
   assert.equal((await r.store.sessions.place(r.sessionId)).agents, 'paused')
   assert.ok(r.emitted.some((e) => e.type === 'notice' && e.reason === 'agents-paused'))
@@ -284,33 +217,33 @@ test('423 agents_paused stops saving but folding goes on; once resumed, one catc
   assert.equal((await r.pipeline.catchUp({ sessionId: r.sessionId, userId: 'ana' })).code, 'agents_paused')
   // people resume agents: the next window offers the catch-up and saves nothing itself
   r.app.paused = false
-  const beforeResume = r.app.saves().length
+  const beforeResume = r.app.canvasSaves().length
   await r.playTo(9 * 15_000 - 1)
-  assert.equal(r.app.saves().length, beforeResume, 'nothing saved until the person catches up')
+  assert.equal(r.app.canvasSaves().length, beforeResume, 'nothing saved until the person catches up')
   assert.equal((await r.store.sessions.place(r.sessionId)).agents, 'resumable')
   assert.equal(r.emitted.filter((e) => e.type === 'notice' && e.reason === 'catch-up').length, 1, 'offered once')
   const caught = await r.sink.catchUp()
   assert.equal(caught.ok, true)
-  assert.equal(r.app.saves().length, beforeResume + 1, 'one save')
+  assert.equal(r.app.canvasSaves().length, beforeResume + 1, 'one save')
   assert.ok(r.app.note('point:release-notes'), 'what was heard while paused is on the slate')
   assert.ok(r.app.note('point:lake-house'))
   assert.equal((await r.store.sessions.place(r.sessionId)).agents, 'live')
   assert.ok(r.emitted.some((e) => e.type === 'saved' && e.receiptId === caught.receiptId))
   // a second catch-up has nothing left; windows save on their own again
   assert.equal((await r.pipeline.catchUp({ sessionId: r.sessionId, userId: 'ana' })).message, UPDATE_WORDS.nothingToCatchUp)
-  const live = r.app.saves().length
+  const live = r.app.canvasSaves().length
   await r.playTo(10 * 15_000 - 1)
-  assert.equal(r.app.saves().length, live + 1)
+  assert.equal(r.app.canvasSaves().length, live + 1)
   await r.sink.end()
 })
 
 test('slate_changed is retried once on a fresh read; a second conflict carries the window to the next', async () => {
   const r = await rig()
   await r.playTo(2 * 15_000 - 1)
-  const before = r.app.saves().length
+  const before = r.app.canvasSaves().length
   r.app.failNext = 1
   await r.playTo(3 * 15_000 - 1)
-  assert.equal(r.app.saves().length, before + 2, 'refused, then saved on the second try')
+  assert.equal(r.app.canvasSaves().length, before + 2, 'refused, then saved on the second try')
   const receipts = await r.store.receipts.list(r.sessionId)
   assert.equal(receipts.length, 2)
   assert.ok(r.app.note('point:which-idps'))

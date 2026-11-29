@@ -16,14 +16,16 @@
 //
 // Who may listen (entitlement.mjs): on Slatebox Cloud, Slatebox Pro and Business; on a self-hosted
 // server, every signed-in account. Listening minutes and Cloud's daily budget: allowance.mjs.
-// The listen-only socket (/live/ws, session.mjs) is registered here, at once, since the app mounts
-// sockets at its start; its sessions are built from the dependencies meteor.js makes at startup.
+// The listen-only socket (/live/ws, session.mjs) and the opt-out page (/live/optout/<id>,
+// optout-route.mjs) are registered here, at once, since the app mounts sockets and routes at its
+// start; its sessions are built from the dependencies meteor.js makes at startup.
 /* eslint-disable no-console */
 import { liveConfig } from '../../live/config.mjs'
 import { LIVE_PATH, CLOSE_CODES, serverMessage } from '../../common/live/protocol.mjs'
 import { CLOSING_WORDS } from '../../common/live/words.mjs'
 import { liveActions } from './actions.mjs'
 import { createCallSession } from './session.mjs'
+import { optOutRoutes } from './optout-route.mjs'
 
 // a connection before Live has started on this server: told to try again, and done at once
 function notReady({ client }) {
@@ -49,6 +51,8 @@ export function registerLive(api, context, { log = console, start = null } = {})
     return started.services
   }
   api.addActions(liveActions(running))
+  // the no-account opt-out page (/live/optout/<id>): routes are mounted at start, the roster once Live runs
+  for (const route of optOutRoutes({ roster: () => started?.store?.roster ?? null })) api.addRoute(route)
   api.addSocket({
     path: LIVE_PATH,
     // the relay gives the browser's socket and its admit; everything else is the running server's

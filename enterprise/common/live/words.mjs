@@ -41,10 +41,11 @@ const COMMON = Object.freeze({
  * The notice Tell the room copies: who started the agent and where the slate is, in plain words.
  * starter: the person's name; link: the slate's address.
  */
-export function roomNotice({ starter, link }) {
+export function roomNotice({ starter, link, optOutLink = null }) {
   const who = typeof starter === 'string' && starter.trim() ? starter.trim().slice(0, 80) : 'someone in this call'
   const where = typeof link === 'string' && link ? ` See the slate: ${link}` : ''
-  return `The Slatebox agent is building a slate from this call, started by ${who}. It keeps no audio and never quotes anyone.${where} Type "${COMMON.optOutWords}" in this chat to keep your words out, or "${COMMON.stopWords}" to stop it.`
+  const page = typeof optOutLink === 'string' && optOutLink ? ` or open ${optOutLink}` : ''
+  return `The Slatebox agent is building a slate from this call, started by ${who}. It keeps no audio and never quotes anyone.${where} Say or type "${COMMON.optOutWords}"${page} to keep your words out, or "${COMMON.stopWords}" to stop it.`
 }
 
 const CLOUD = Object.freeze({
@@ -141,6 +142,40 @@ export const UPDATE_WORDS = Object.freeze({
   nothingToCatchUp: 'The slate already has everything the agent heard.',
   notYours: 'Only the person who started the agent can change its updates.',
   slateChanged: 'The slate kept changing while the agent saved. It tries again with the next update.',
+  undoneAll: (n) => (n ? `The agent took back ${n === 1 ? 'its update' : `all ${n} of its updates`} from this call.` : 'There is nothing from this call left to undo.'),
+  undoneSome: (n) => `The agent took back ${n} ${n === 1 ? 'update' : 'updates'}, newest first, and stopped at one someone changed since: it stays as they left it.`,
+  boardsStay: 'Boards the agent added stay on the slate, emptied of its cards.',
+  recapSaved: 'The agent added the recap: a summary and a Recap board.',
+})
+
+// What the agent says back to a typed instruction (steering.mjs).
+export const STEER_WORDS = Object.freeze({
+  none: 'The agent could not turn that into a change to the slate. Try, for example, "make pricing a pro/con" or "group the venue notes".',
+  empty: 'Type what the agent should change.',
+  unavailable: 'The agent could not read that instruction right now. Try again in a moment.',
+  whichTopic: 'The agent could not tell which topic you mean. Name it as it is on the slate.',
+  whichNotes: 'Name at least two notes to group.',
+  whichNote: 'The agent could not tell which note you mean. Name it as it is on the slate.',
+  procon: (topic) => `Weighing ${topic} as pros and cons.`,
+  grouped: (n, name) => `Put ${n} notes under ${name}.`,
+  renamed: (name) => `Renamed it ${name}. The agent keeps that name.`,
+  dropped: (n) => `Took away ${n === 1 ? 'that note' : `${n} notes`}. The agent will not bring ${n === 1 ? 'it' : 'them'} back.`,
+  focused: (topic) => `Put ${topic} at the center of the map.`,
+  stopped: (topic) => `No more notes about ${topic}. Its open questions are parked.`,
+  notListening: 'The agent is not listening on this slate right now.',
+})
+
+// The no-account opt-out page (/live/optout/<id>, optout.mjs). It never shows the slate or anything said.
+export const OPTOUT_WORDS = Object.freeze({
+  title: 'Keep your words out of the Slatebox agent',
+  intro: 'Someone in your call let the Slatebox agent listen to build a slate. Pick your name or label, and the agent stops hearing you from now on. What you said before stays as it was.',
+  done: (label) => `Done. The agent no longer hears ${label}.`,
+  gone: 'This listening session has ended, so the agent is not hearing anyone. There is nothing to do.',
+  limited: 'Too many requests from here. Wait a minute and try again.',
+  allOut: 'The agent no longer hears anyone in this call.',
+  nobody: 'The agent has not heard anyone speak yet. Open this page again once you have spoken, or say "Slatebox opt out" in the call.',
+  alreadyOut: 'Not heard any more:',
+  privacy: COMMON.privacy,
 })
 
 /**
