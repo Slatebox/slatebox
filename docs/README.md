@@ -10,6 +10,8 @@ Welcome! This documentation provides technical details, architectural insights, 
 
 - **Architecture:** High-level concepts, patterns, decisions.
 - **Features:** End-to-end descriptions of user-facing features.
+  - [Slatebox Live: the agent that builds a slate from a call](live.md) (listening to calls, Zoom, privacy, settings)
+  - [Recipes](recipes.md), [Projects](projects.md), [Integrations](integrations.md), [Webhooks](webhooks.md)
 - **Flows:** Detailed walkthroughs of specific processes or data flows.
   - [AI Slate Generation](flows/ai-slate-generation.md)
 - **Components:** Documentation for specific UI or backend components.

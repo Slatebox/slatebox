@@ -1,0 +1,282 @@
+# Slatebox Live: the agent that builds a slate from a call
+
+Slatebox Live lets the Slatebox agent listen to a call and build the slate as people talk: a mind
+map of the call's topics, decisions, action items, open questions, pros and cons, and a recap when
+the call ends. Everything it makes is a native SlateboxJS note, line or board, never an overlay.
+People keep editing the slate during the call, and their edits always win.
+
+Live is enterprise code (`enterprise/`, the Slatebox Enterprise License). On Slatebox Cloud it is
+part of Slatebox Pro and Business. On a self-hosted server it is on for every signed-in account.
+
+| Where | What |
+|---|---|
+| `enterprise/live/` | The pure domain: settings (`config.mjs`), the input format, the window, the fold, the ledger, the desired mind map, smart components, recap, steering, opt-out, the notice page |
+| `enterprise/server/live/` | The server: plan gating and listening minutes, the CallSession and its listen-only socket, speech-to-text adapters (`stt/`), saves and undo, privacy and admin, retention, Zoom (`zoom/`) |
+| `enterprise/client/live/` | The browser: Listen to a call, Tell the room, the Listening bar, the huddle source, Team settings, Profile, Admin, the Zoom side panel |
+| `enterprise/common/live/` | The socket protocol and every word the browser and server say (`words.mjs`) |
+
+## Where the sound comes from
+
+Each source becomes one input format, `{ sessionId, source, speakerLabel?, text, final, t0, t1 }`
+(`enterprise/live/input.mjs`), before anything reads what was said.
+
+| Source | What it is | Status |
+|---|---|---|
+| `device` | **Listen to a call** on a slate: a call in another browser tab (Google Meet, Microsoft Teams, Zoom in the browser, with "Share tab audio" turned on), the person's microphone, or both | On everywhere |
+| `daily` | **Listen to this huddle** in a Slatebox huddle: everyone's audio, mixed in the browser | On wherever huddles run |
+| `zoom.rtms` | Zoom's live meeting audio (Realtime Media Streams), started from the Slatebox side panel inside a Zoom meeting. No bot joins the call | Off until Zoom turns RTMS on for the Slatebox app (`settings.live.zoom.rtms`, `settings.live.zoom.panel`) |
+| `zoom.after` | **Turn a past Zoom meeting into a slate**: a meeting's transcript, read through the person's own Zoom connection | On where the Zoom card is connected (`settings.live.zoom.import`) |
+
+While a Zoom piece is off, the app says so in one sentence and shows no control for it ("Listening
+inside Zoom is waiting on Zoom's review. Use a call tab or your microphone for now.").
+
+## Starting
+
+1. On a slate the person can edit, **Listen to a call** opens the dialog. They pick the source and,
+   optionally, paste the meeting link (so a team's blocked domains can be checked).
+2. **Tell the room** copies a short notice to paste in the call's chat: the agent is listening, who
+   started it, a link to the notice page (`/live/notice`) and how to opt out. **Start listening**
+   stays off until they do, and the server refuses a ticket without a recent Tell the room
+   (`open.mjs`, within two hours). Listening never starts unannounced. Inside Zoom, the side panel
+   posts the notice in the meeting chat itself.
+3. `live.open` checks everything (`open.mjs`) and hands out a single-use ticket for the
+   listen-only socket at `/live/ws`. Every check runs again at hello and every minute: Live is on,
+   the account is a real one, the plan includes it, the person may edit the slate, the person's,
+   team's and server's switches, the hold, the daily budget, a listening minute left, a
+   speech-to-text provider the team allows, and one session per person at a time.
+4. The Listening bar appears with Pause, Stop, Undo last, Undo everything from this call, the
+   speakers heard (each with **Opt out**) and a box to tell the agent what to change. Everyone else
+   with the slate open sees a small badge: the agent is listening, since when, and the first name of
+   who started it (never who else spoke or anything said).
+
+## The pipeline
+
+Per window of the call (`enterprise/server/live/pipeline.mjs`):
+
+1. **Hear.** The CallSession (`session.mjs`) sends the audio to the speech-to-text provider bound to
+   *Listening to calls* and gets back what was said. No audio goes back and nothing is stored.
+2. **Window.** Settled sentences (never a provider's interim guess) are collected for 8 to 15
+   seconds, closing at a pause of 1.5 seconds once 8 have passed (`window.mjs`).
+3. **Fold.** Small talk and greetings are left out first (`noise.mjs`); the rest goes to one small
+   *Building a slate from a call* request (`fold.mjs`, prompt `call.build`) that updates the call's
+   ledger: stable keys, paraphrases of at most 8 words, at most 6 new notes a window, never a quote,
+   never a feeling.
+4. **Desired state.** The ledger becomes a mind map: the call's topic in the center, themes as
+   branches once they come up twice, each idea, decision, action, question, pro and con on its
+   branch with who said it and when (`desired.mjs`).
+5. **Reconcile and save.** The recipes' reconcile (`enterprise/server/recipes/reconcile.mjs`) adds
+   what is new and updates the agent's own notes. It never moves a note it placed, never changes or
+   deletes a note a person changed, and removes only its own. One save per window goes through
+   `slates.applyOperations` as the person who started it, through a teammate-style principal
+   (`builtin: 'slatebox'`, `tokenId: agent:live:<sessionId>`). It saves directly, wears the
+   "Slatebox agent" cursor and keeps an operation run that `slates.undo` takes back.
+6. **Receipt.** Each saved update has a receipt (what it added, the save runs, the board edits and
+   the edits that take them back), so Undo last takes back exactly one window.
+
+When people pause agents on the slate, saving stops and listening goes on; once they resume, the
+Listening bar offers one **Catch up** save.
+
+## What is created
+
+- **The mind map**: native notes and lines, as above.
+- **Decision log**: a `team-board` with lanes Proposed, Agreed and Final. The agent never puts a
+  card in Final: only a person marks a decision final.
+- **Action items**: a `team-board` with lanes To do, Doing and Done, each card with its owner and
+  due date when the call said them.
+- **Open questions**: a `triage` board renamed Open, Parked and Answered.
+- **Pros and cons**: a `pros-cons` board for a topic the call weighed, or one people asked for.
+- **Recap**, when the call ends (Stop, a quiet stretch, the longest session, the minutes running
+  out, or Zoom's stream stopping): one tidy pass that merges the agent's own duplicate notes, a
+  two-sentence summary note, and a Recap board with Decisions, Actions and Open questions
+  (`recap.mjs`, prompt `call.recap`). It is one update, so Undo last takes it back too.
+
+A slate holds at most 8 boards; a board the slate has no room for is not added. Boards are added
+with `add_component` and filled with `workshop_edits`, so a card a person moved, renamed or removed
+is theirs from then on.
+
+## Steering, undo and opt-out
+
+- **Steering.** Type an instruction in the Listening bar (or Zoom's panel, or Ask Slatebox on a slate
+  the agent is listening on), such as "make pricing a pro/con" or "group the venue notes". One
+  `call.steer` request reads it into one intent: make a pro/con, group, rename, drop, focus on a
+  topic, or stop a topic. Each is one update that Undo last takes back. The instruction is the only
+  thing read as an instruction; what was said is always read as data.
+- **Undo last** takes back the agent's newest update from this call. **Undo everything from this
+  call** takes back each update, newest first, and stops at a note someone changed since, which
+  stays as they left it. Boards the agent added stay, emptied of its cards.
+- **Opt-out.** Anyone in the call can keep their words out from that moment on: say
+  "Slatebox opt out", use the opt-out page linked from the notice (`/live/optout/<id>`: no account, shows only the
+  speaker labels), or the starter presses **Opt out** beside a speaker. Their later words are dropped
+  before anything reads them, never folded and never in a transcript. "Slatebox stop" ends the
+  session for everyone.
+
+## Privacy
+
+- **Audio is never stored.** It goes to the speech-to-text provider while the agent listens and is
+  then forgotten.
+- **Transcripts are kept 30 days by default**, only so the person who started the agent and their
+  team's admins can check what it heard. A team admin can set 0, and then no transcript is ever
+  written and the call's ledger goes when the call ends. The slate is the record and stays until its
+  owners delete it.
+- **No training.** Slatebox never uses a call to train models.
+- **No voiceprints and no emotion readouts.** Speakers are labels ("Speaker 2", or a name Zoom or
+  Daily gives). The agent never guesses at feelings, mood or tone, and the ledger has no field for one.
+- **No quotes.** Notes are paraphrases of at most 8 words; a row that repeats 6 or more words
+  in a row of what was said is refused.
+- **The activity log** records that a call started and ended, how long, how many updates, that
+  someone opted out (never who), settings changes, transcript deletions, undo-all and Zoom
+  deauthorization: never what was said (`audit.mjs`, actions `live.*`).
+- **Retention sweep** (`retention.mjs`): once a call's team retention has passed, its transcript,
+  ledger, the agent's note list, receipts and opt-out roster are deleted. Deleting a slate deletes its
+  calls' records; deleting an account deletes every call that person started.
+
+## Settings for people, teams and administrators
+
+- **Profile › Let the agent listen in my calls.** Off, no one can start the agent as that person.
+- **Team settings › Listening to calls** (the team's owner and admins): whether the agent may listen
+  to the team's calls, who may start it (everyone, owners and admins, or chosen people), how long
+  transcripts are kept (0 to 30 days), which speech-to-text services are allowed, and calls the agent
+  stays out of (web domains matched against the meeting link and participants' email addresses).
+  Recent calls the agent listened to, with their transcripts (show, delete), are listed there too.
+  Where a slate belongs to another team than the person's, the stricter team's choices win.
+- **Admin › Listening to calls** (server administrators): the install's switch, the hold (no new
+  calls, or stop every call at the end of its current minute), the longest call, calls at once per
+  server, the most days any team keeps transcripts, and each Zoom piece (each can be turned off here;
+  one is on only where the settings file turns it on). What an administrator stores there
+  (SystemSettings `live`) wins over the settings file for `on`, `hold`, `limits`, `retentionDays`,
+  `zoom` and, on Slatebox Cloud, `allowances` and `dailyBudgetMicros`.
+
+## Configuration
+
+### `settings.live`
+
+Server-side only (never `public`). No secrets live here: providers and keys belong to AI control.
+Every number is held to a sane range; a value outside it falls back to the default and is reported
+once at start (`enterprise/live/config.mjs`).
+
+| Key | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | `false` turns Live off on this server: nothing is registered |
+| `on` | `true` | The install switch (Admin › Listening to calls): `false` refuses new calls and closes running ones within a minute |
+| `zoom.rtms` | `false` | Zoom's live meeting audio. Turn it on once Zoom turned RTMS on for the app |
+| `zoom.panel` | `false` | The side panel inside a Zoom meeting (`/zoom/panel`). Turn it on once Zoom approved the app's Meetings surface |
+| `zoom.import` | `true` | Turning a past Zoom meeting into a slate |
+| `limits.sessionMinutes` | `180` | The longest the agent listens in one go (5 to 480) |
+| `limits.idleMinutes` | `10` | The quiet stretch that ends a session (1 to 60) |
+| `limits.perPod` | `20` | Sessions at once on each server (1 to 500) |
+| `limits.perPerson` | `1` | Sessions at once per person (1 to 5) |
+| `allowances.proMinutesPerMonth` | `600` | Slatebox Cloud: listening minutes a month for Slatebox Pro (0 turns it off) |
+| `allowances.businessMinutesPerSeatPerMonth` | `1200` | Slatebox Cloud: listening minutes a month per Business seat, pooled for the team |
+| `allowances.afterCallWeight` | `0.25` | Slatebox Cloud: what one minute of an imported past meeting counts as |
+| `dailyBudgetMicros` | `25000000` | Slatebox Cloud: what all listening and building may cost Slatebox in a day, in micro-dollars; once reached, no new session starts until the next day (0: none starts) |
+| `hold` | `'none'` | `'none'`, `'new-sessions'` (no new session starts) or `'all'` (running sessions also close at the end of their current minute) |
+| `retentionDays` | `30` | The most days any team keeps transcripts (0: none). Teams may choose fewer |
+| `window.minSeconds` | `8` | The shortest a window lasts before a pause may close it |
+| `window.maxSeconds` | `15` | The longest a window lasts |
+| `window.pauseMs` | `1500` | The pause that closes a window once `window.minSeconds` have passed |
+
+### AI control
+
+Two parts in /admin/ai, both an administrator's choice only (`useKey: false`): a person's or team's
+own connection never serves them.
+
+- **Listening to calls: speech to text** (`call.listen`, needs `listen`). Pick a model of a
+  listening provider. It never falls back to a text or voice model. Unset, it uses the Deepgram key
+  saved under **AI control › Services** (the one huddle transcription uses), with model `nova-3`
+  unless another is saved beside the key. With neither, listening says it is not available.
+- **Building a slate from a call** (`call.build`, needs `tools`): the fold, the recap and steering
+  (request features `call-build`, `call-recap`, `call-steer`). Unset, it follows the conversation's
+  binding. Its words are registry prompts (`call.system`, `call.build`, `call.recap`,
+  `call.steer`) in /admin/ai › Prompts, with evals and fixtures beside the others.
+
+Listening provider presets (`web/app/server/ai-control/provider-presets.mjs`):
+
+| Preset | Protocol | Models |
+|---|---|---|
+| `deepgram-live`, Deepgram (listening to calls) | `deepgram-listen`, `wss://api.deepgram.com/v1/listen` | `nova-3` |
+| `openai-transcribe`, OpenAI transcription (listening to calls) | `openai-transcription`, the OpenAI Realtime API in transcription mode | `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` |
+| `whisper-local`, your own Whisper server (listening to calls) | `whisper-http`, any OpenAI-compatible `/v1/audio/transcriptions` at an address you give | `whisper-large-v3` |
+
+A key always travels in a header, never in a URL, and a provider's own messages never reach the
+browser.
+
+### Zoom
+
+Zoom listening uses the same Zoom app as the Zoom card (`oauthApps.zoom`), with more set up in the
+Zoom App Marketplace: see [integrations.md](integrations.md#apps-an-operator-registers). Its
+addresses:
+
+| Address | What |
+|---|---|
+| `POST /integrations/zoom/events` | Every Zoom event of the app, checked first (`x-zm-signature` over the raw body with the app's secret token, `oauthApps.zoom.webhookSecret`, signed in the last five minutes), then answered at once: `endpoint.url_validation`, `meeting.rtms_started`, `meeting.rtms_stopped` and `app_deauthorized`. It is also the deauthorization address |
+| `GET /zoom/panel` | The side panel's home page inside a meeting, with the headers Zoom requires (HSTS, nosniff, a CSP for Zoom's Apps SDK, a referrer policy) |
+
+The RTMS stream is read over Zoom's WebSocket protocol directly (`zoom/rtms.mjs`, no native SDK):
+audio only, L16 16 kHz mono, the mixed stream, with the speaker Zoom names in each packet. A dropped
+stream leaves a "Gap in listening at 2:41 PM" note and carries on as the same call when started
+again. Deauthorizing the app deletes that Zoom user's Zoom connection, their pending streams and
+the transcripts of their Zoom calls. The side panel needs Zoom 6.5.5 or later.
+
+## Limits
+
+- 180 minutes a session and a 10-minute quiet stop by default, with a warning a minute before.
+- One session per person; 20 per server by default.
+- At most 6 new notes a window, 8 words a note, 8 boards a slate.
+- A typed instruction is at most 500 characters.
+- A Zoom import reads the transcript in windows of 20 lines, one save each, then the recap.
+
+## Slatebox Cloud
+
+On Slatebox Cloud, listening to calls is part of **Slatebox Pro** and **Slatebox Business**. What
+they cost is on the pricing page, not here.
+
+- **Pro** includes 10 listening hours a month for the person (`allowances.proMinutesPerMonth`).
+- **Business** includes 20 listening hours a month per seat, pooled for the whole team
+  (`allowances.businessMinutesPerSeatPerMonth`, the same seat pool the meter uses). A person with
+  both draws on Pro first.
+- **Free accounts** see an honest upgrade prompt instead of **Start listening**: "Listening to
+  calls is part of Slatebox Pro and Business."
+- A minute is taken before it is heard. When the minutes run out the agent says so a minute ahead,
+  then stops and adds the recap; minutes come back on the 1st of the month (UTC).
+- An imported past meeting counts a quarter of a minute for each minute of the meeting
+  (`allowances.afterCallWeight`).
+- Slatebox pays for the listening and building on its own providers through the meter's `plan`
+  route (`PLAN_PAID_FEATURES`): never a person's own key, Pro credits or balance. A Cloud-wide
+  daily budget (`dailyBudgetMicros`) and the administrator's hold stop new sessions when needed;
+  Admin › Listening to calls shows today's minutes, calls and spend.
+- The allowances and the budget are config-driven: change them in Admin › Listening to calls (used
+  within a minute, no deploy) or in the settings file.
+
+## Self-hosted servers
+
+On a self-hosted server, listening to calls is on for every signed-in account. There is nothing to
+buy and nothing is counted per person. The administrator chooses the services it uses:
+
+1. **Speech to text.** In Admin › AI control, connect one listening provider and pick its model for
+   *Listening to calls: speech to text*:
+   - a Deepgram key (the `deepgram-live` preset), or just the Deepgram key under
+     **AI control › Services**, which Live uses when nothing else is picked;
+   - OpenAI transcription (the `openai-transcribe` preset) with your OpenAI key;
+   - your own Whisper-compatible server (the `whisper-local` preset): any OpenAI-compatible
+     `/v1/audio/transcriptions` at an address you run, so no call leaves your network.
+2. **Building the slate.** *Building a slate from a call* follows your conversation model unless you
+   pick another.
+3. **Zoom (optional).** Listening inside Zoom needs a Zoom app your server registers itself. Admin ›
+   Listening to calls shows the steps with your own addresses:
+   - In the Zoom App Marketplace: Develop › Build App › General App, managed by each user.
+   - OAuth redirect address: `<your Slatebox address>/connectors/oauth/callback`.
+   - Home address and domain allow list: `<your Slatebox address>/zoom/panel` and your domain.
+   - Surface: Meetings, with Zoom Apps features `startRTMS`, `stopRTMS`, `getMeetingContext`,
+     `getMeetingUUID`, `getAppContext`, `sendMessageToChat` and `openUrl`.
+   - Event notification endpoint: `<your Slatebox address>/integrations/zoom/events`, with the
+     events `meeting.rtms_started` and `meeting.rtms_stopped`; use the same address for
+     deauthorization.
+   - Scopes: `meeting:read:meeting_audio` for listening, and the Zoom card's read scopes for the
+     after-call import.
+   - Enter the app's client id, client secret and secret token in Admin › AI control › Integration
+     apps › Zoom, then set `zoom.rtms` and `zoom.panel` to `true` under `live` in the settings file
+     and restart.
+   Without it, people still use **Listen to a call** with Zoom in a browser tab, and the after-call
+   import works with your Zoom app's read scopes.
+4. **Privacy notice.** The notice page at `/live/notice` names the services you picked, says how
+   long transcripts are kept on your server and how anyone keeps their words out.
