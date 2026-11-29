@@ -342,6 +342,27 @@ export function libraryDecision({ firstName, subject, headline, message, publicU
   })
 }
 
+/**
+ * A recipe paused itself (enterprise/server/recipes/pause-mail.mjs): to the person it runs for, why
+ * in plain words and how to start it again, with a button to the project's Recipes tab.
+ */
+export function recipePaused({ firstName, recipeName, projectName, why, resume, url, logoUrl }) {
+  // one line each (a subject with a line break in it is two headers): control characters become spaces
+  const oneLine = (value) => Array.from(String(value)).map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? ' ' : c)).join('').replace(/\s+/g, ' ').trim().slice(0, 80)
+  const name = oneLine(recipeName || 'A recipe')
+  const project = oneLine(projectName || '')
+  return renderEmail({
+    subject: `Your recipe "${name}" paused`,
+    preheader: `${name} paused itself${project ? ` in ${project}` : ''}. ${String(why || '')}`.slice(0, 160),
+    headline: `Your recipe "${name}" paused`,
+    firstName,
+    paragraphs: [`${name}${project ? `, in the project ${project},` : ''} paused itself. ${String(why || '')}`, String(resume || '')],
+    cta: { label: 'Open the project\'s recipes', url, textLabel: 'The project\'s recipes', shortLabel: 'Open recipes' },
+    reason: 'You got this email because a recipe in a Slatebox project runs for you.',
+    logoUrl,
+  })
+}
+
 /** The meter's alert to the instance's alert address (staff, not customers). */
 export function meterAlert({ text, adminUrl, logoUrl }) {
   return renderEmail({

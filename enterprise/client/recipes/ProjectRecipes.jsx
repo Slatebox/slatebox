@@ -227,7 +227,10 @@ function InstanceCard({ instance, manifest, role, onSetUp, onOpen }) {
         )}
         {canPause(instance.state) && canStop && <Button size="small" disabled={busy} onClick={() => act(() => recipesApi.pause({ instanceId: instance._id }))}>Pause</Button>}
         {canResume(instance.state) && canEdit && <Button size="small" disabled={busy} onClick={() => act(() => recipesApi.resume({ instanceId: instance._id }))}>Resume</Button>}
-        {instance.state === 'needs_sign_in' && mine && <Button size="small" component={Link} to="/integrations">Sign in again</Button>}
+        {/* Signed in again (the catalog says its integration is connected): Resume starts it; until then, Sign in again. */}
+        {instance.state === 'needs_sign_in' && mine && (manifest?.connected
+          ? <Button size="small" disabled={busy} data-recipe-resume-signed-in={instance._id} onClick={() => act(() => recipesApi.resume({ instanceId: instance._id }))}>Resume</Button>
+          : <Button size="small" component={Link} to="/integrations">Sign in again</Button>)}
         {instance.state === 'blocked_access' && manager && !mine && <Button size="small" disabled={busy} onClick={() => act(() => recipesApi.transfer({ instanceId: instance._id }), 'It now runs for you. Turn on its changes outside Slatebox again if you want them.')}>Take it over</Button>}
         {instance.state !== 'draft' && <Button size="small" onClick={() => onOpen(instance, 'runs')}>Runs</Button>}
       </Box>

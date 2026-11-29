@@ -149,6 +149,12 @@ test('the add dialog skips Connect when the integration is connected', () => {
   assert.equal(needsConnection({ integration: null }), false)
 })
 
+test('a recipe that needs sign-in: Sign in again until its integration is connected, then Resume (what its pause email says)', () => {
+  const card = ent('recipes/ProjectRecipes.jsx')
+  assert.match(card, /instance\.state === 'needs_sign_in' && mine && \(manifest\?\.connected\s*\? <Button size="small" disabled=\{busy\} data-recipe-resume-signed-in=\{instance\._id\} onClick=\{\(\) => act\(\(\) => recipesApi\.resume\(/)
+  assert.match(card, /: <Button size="small" component=\{Link\} to="\/integrations">Sign in again<\/Button>\)\}/)
+})
+
 test('every recipe that needs an integration gets a one-click Connect (Slack and Google too)', () => {
   assert.equal(connectKind({ integration: 'linear' }), 'sign-in')
   assert.equal(connectKind({ integration: 'slack' }), 'sign-in')

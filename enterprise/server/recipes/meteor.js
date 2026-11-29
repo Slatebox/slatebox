@@ -14,6 +14,7 @@
 // settings.recipes.off is set, the install switch is off, or Cloud's key does not hold.
 /* eslint-disable no-console */
 import { Meteor } from 'meteor/meteor'
+import { Email } from 'meteor/email'
 import { Mongo, MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -30,7 +31,8 @@ import { loadMasterKey, open as openSealed, seal } from '/server/metering/vault.
 import { SlateEvents } from '/server/slate-save.js'
 import { slateBoards } from '/imports/api/common/slate-boards.mjs'
 import { firstNameOf } from '/imports/api/common/agent-label.mjs'
-import { Messages, Organizations, Slates } from '/imports/api/common/models'
+import { Messages, Organizations, Projects, Slates } from '/imports/api/common/models'
+import { firstNameOf as emailFirstName } from '/server/email/templates.mjs'
 import AuthManager from '/imports/api/common/AuthManager'
 import CONSTANTS from '/imports/api/common/constants'
 import { createMcpFetch, checkMcpUrl } from '../mcp-fetch.mjs'
@@ -50,6 +52,7 @@ import { createRecipeService } from './service.mjs'
 import { recipeRequest, withRecipeAI } from './metering.mjs'
 import { contentHash } from './reconcile.mjs'
 import { STATUS_ROLE } from './status-slate.mjs'
+import { createPauseMailer } from './pause-mail.mjs'
 
 const collections = Object.fromEntries(Object.values(COLLECTIONS).map((name) => [name, new Mongo.Collection(name)]))
 const store = createRecipeStore((name) => collections[name].rawCollection())
@@ -210,7 +213,19 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (shareId) await Messages.insertAsync({ author: 'Slatebox', timestamp: Date.now(), slateShareId: shareId, userId: 'slatebox', text: String(message.text || '').slice(0, 1000), type: 'chat' })
   }
 
-  const queue = createRecipeQueue({ store, clock, worker })
+  // The email to the person a recipe runs for when it pauses itself (pause-mail.mjs): only where this
+  // server has a mail server; the status slate's chat line (notify) goes either way.
+  const mailAvailable = () => Boolean(process.env.MAIL_URL || Meteor.settings.packages?.email?.service)
+  const tellOwner = createPauseMailer({
+    sendEmail: (mail) => (mailAvailable() ? Email.sendAsync({ from: Meteor.settings.mailFrom || 'no-reply@slatebox.com', ...mail }) : null),
+    loadOwner: async (userId) => {
+      const user = await Meteor.users.findOneAsync(userId, { fields: { emails: 1, isAnonymous: 1, 'profile.firstName': 1 } })
+      return user && { email: user.emails?.[0]?.address, isAnonymous: Boolean(user.isAnonymous), firstName: emailFirstName(user) }
+    },
+    projectName: async (projectId) => (await Projects.findOneAsync({ _id: projectId }, { fields: { name: 1 } }))?.name || '',
+    appOrigin,
+  })
+  const queue = createRecipeQueue({ store, clock, worker, onOverLimit: (instance, { limit }) => tellOwner(instance, 'budget', { limit, integration: recipeOf(instance.recipeId)?.manifest?.integration ?? null }) })
   const scheduler = createScheduler({ store, clock, queue })
   const hookAllowed = createHookAuthority({ projects })
   const outbound = createOutbound({ store, clock, fetch: hookFetch, sealer, notify, hookAllowed, log: (level, code, msg) => log({ kind: 'delivery', level, code, msg }) })
@@ -240,7 +255,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   }
   runner = createRunner({
     store, queue, clock, recipeOf, projects, switches, vendors, slates: slatesAdapter(), presence, permissions, outbound, intercepts,
-    complete: completeWith(), prompts: RECIPE_PROMPTS, withAI: withRecipeAI(runAIAction), audit, notify, firstName, quarantine: (value) => quarantine(value), origin: appOrigin,
+    complete: completeWith(), prompts: RECIPE_PROMPTS, withAI: withRecipeAI(runAIAction), audit, notify, onPaused: tellOwner, firstName, quarantine: (value) => quarantine(value), origin: appOrigin,
     budgetOverrides: () => Meteor.settings.selfHosted?.recipes?.budgets || null,
     onUnexpected: (error, where) => console.warn('[recipes] run failed', where.recipeId, where.runId, String(error?.stack || error).split('\n').slice(0, 6).join(' | ')),
   })

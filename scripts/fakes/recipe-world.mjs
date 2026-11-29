@@ -27,6 +27,9 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
   const slates = createFakeSlates({ slates: projects.slates, onSave: (save) => listener?.slateSaved(save) })
   const audits = []
   const notices = []
+  // what the person a recipe runs for is emailed when it pauses itself (pause-mail.mjs): [instanceId, reason, extra]
+  const pauseMails = []
+  const onPaused = async (instance, reason, extra) => { pauseMails.push([instance._id, reason, extra]) }
   const fetched = []
   const routes = new Map() // url → (request) => { status, body }
   const fetch = async (url, init) => {
@@ -78,7 +81,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
   const randomId = () => `id${++n}`
 
   function createPod(worker = 'a') {
-    const queue = createRecipeQueue({ store, clock, worker, randomId })
+    const queue = createRecipeQueue({ store, clock, worker, randomId, onOverLimit: (instance, extra) => onPaused(instance, 'budget', extra) })
     const scheduler = createScheduler({ store, clock, queue })
     const hookAllowed = createHookAuthority({ projects: projects.api })
     const outbound = createOutbound({ store, clock, fetch, sealer, randomId, hookAllowed, notify: async (u, m) => { notices.push({ to: u, ...m }) } })
@@ -88,7 +91,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
     const permissions = createPermissions({ store, clock, audit, randomId, manifestOf: (id) => recipeOf(id)?.manifest, vendorOf: (kind) => vendorPlugins.get(kind.split('.')[0]), emit: (e) => outbound.emit(e), onRevoked: (instance) => runner.stopInstance(instance, 'paused', 'grant_revoked') })
     runner = createRunner({
       store, queue, clock, recipeOf, projects: projects.api, switches, vendors: vendorPlugins, slates: slates.adapter, permissions, outbound, intercepts, complete,
-      audit, notify: async (u, m) => { notices.push({ to: u, ...m }) }, firstName: async (id) => (id === 'ana' ? 'Ana' : null), origin: () => 'https://app.test',
+      audit, notify: async (u, m) => { notices.push({ to: u, ...m }) }, onPaused, firstName: async (id) => (id === 'ana' ? 'Ana' : null), origin: () => 'https://app.test',
     })
     const slateSaves = createSlateSaveListener({ store, queue, clock, ...(saveLimits && { limits: saveLimits }) })
     const service = createRecipeService({
@@ -125,7 +128,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
   const pod = createPod('a')
   listener = pod.slateSaves
   return {
-    store, db, clock, advance: (ms) => { at += ms }, projects, slates, audits, notices, fetched, routes, performed, aiCalls, state, sealer,
+    store, db, clock, advance: (ms) => { at += ms }, projects, slates, audits, notices, pauseMails, fetched, routes, performed, aiCalls, state, sealer,
     createPod, ...pod,
     person: (userId) => ({ kind: 'person', userId }),
     agent: (userId, scopes = ['recipes:read', 'recipes:write', 'recipes:run']) => ({ kind: 'agent', userId, tokenId: `tok_${userId}`, scopes }),

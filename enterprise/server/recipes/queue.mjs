@@ -91,9 +91,10 @@ export const logLine = (at, level, code, msg) => ({
 })
 
 /**
- * @param {{ store, clock: () => number, worker: string, limits?: object, random?: () => string }} deps
+ * @param {{ store, clock: () => number, worker: string, limits?: object, random?: () => string, onOverLimit?: (instance, { limit }) => Promise }} deps
+ *   onOverLimit: the first run over the daily limit tells the person it runs for (pause-mail.mjs)
  */
-export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limits = RECIPE_LIMITS, randomId }) {
+export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limits = RECIPE_LIMITS, randomId, onOverLimit = async () => {} }) {
   const { instances, runs } = store
   const running = new Set() // this process's runs (perProcess)
   const newId = randomId || (() => Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12))
@@ -117,7 +118,10 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
   /** A run, queued now (manual, inbound, preview, a fold). Over the daily limit it is recorded skipped. */
   async function enqueue(instance, trigger, { mode = 'run', id, dueAt } = {}) {
     const doc = runDoc(instance, trigger, { mode, id, dueAt })
+    let overLimit = false
     if (mode === 'run' && (await runsToday(instance._id)) >= limits.runsPerDayPerInstance) {
+      // the first run over the limit today tells the person it runs for (pause-mail.mjs), once
+      overLimit = (await runs.countDocuments({ instanceId: instance._id, mode: 'run', skippedReason: 'budget', created: { $gt: asDate(clock() - 86400000) } })) === 0
       Object.assign(doc, { state: 'skipped', skippedReason: 'budget', finishedAt: asDate(clock()), log: [logLine(clock(), 'warn', 'budget', `Over ${limits.runsPerDayPerInstance} runs today.`)] })
     }
     try {
@@ -125,6 +129,9 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
     } catch (error) {
       if (!isDuplicate(error)) throw error
       return runs.findOne({ _id: doc._id })
+    }
+    if (overLimit) {
+      try { await onOverLimit(instance, { limit: limits.runsPerDayPerInstance }) } catch {}
     }
     return doc
   }
