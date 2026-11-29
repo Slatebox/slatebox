@@ -21,7 +21,13 @@ async function setup({ post = { channel: LEADERS, format: 'bullets' } } = {}) {
   const sw = slackWorld({ owner: 'ana' })
   sw.clock.at = MONDAY
   await sw.deliver(MESSAGES)
-  const w = createRecipeWorld({ recipes: [S4], realVendors: { slack: sw.vendor }, now: MONDAY })
+  // hooks.beforePost: runs (awaited) as the vendor is about to post, to race a person's click with it.
+  const hooks = { beforePost: null }
+  const slack = { ...sw.vendor, perform: async (write, opts) => {
+    if (hooks.beforePost) await hooks.beforePost(write)
+    return sw.vendor.perform(write, opts)
+  } }
+  const w = createRecipeWorld({ recipes: [S4], realVendors: { slack }, now: MONDAY })
   const advance = (ms) => {
     w.advance(ms)
     sw.clock.at += ms
@@ -38,7 +44,7 @@ async function setup({ post = { channel: LEADERS, format: 'bullets' } } = {}) {
     return out
   }
   const outsideWrites = () => w.audits.filter((a) => a.action === 'recipe.outside_write')
-  return { sw, w, ana, id: recipe.instanceId, first, again, advance, outsideWrites }
+  return { sw, w, ana, id: recipe.instanceId, first, again, advance, outsideWrites, hooks }
 }
 
 test('no permission: the post waits as a card and nothing is sent; approving sends one post with the digest\'s link; reruns that week never post again', async () => {
@@ -100,6 +106,39 @@ test('with the permission for that one channel the next week\'s post goes by its
   assert.deepEqual((await again()).result.writes, [], 'the same week again: no second post')
   assert.equal(sw.api.posted.length, 1)
   await assert.rejects(w.service.grant(ana, id, { kind: 'slack.post', scope: { channels: [LEADERS, OTHER] } }), 'one channel per permission')
+})
+
+test('the permission arrives while the card waits, and the person approves the card while the run posts: one post, never two', async () => {
+  const { sw, w, ana, id, first, again, hooks } = await setup()
+  const cardId = first.result.writes[0].cardId
+  await w.service.grant(ana, id, { kind: 'slack.post', scope: { channels: [LEADERS] } })
+  let answer = null
+  hooks.beforePost = async () => {
+    // The run is about to post; the person clicks Approve on the waiting card at that moment.
+    hooks.beforePost = null
+    answer = await w.service.decideWrite(ana, cardId, 'approve').then((r) => r, (e) => e)
+  }
+  const granted = await again()
+  assert.ok(answer, 'the click happened mid-post')
+  assert.equal(answer.code, 'already_decided', 'the card was already taken by the run')
+  assert.deepEqual(granted.result.writes.map((x) => x.state), ['done'])
+  assert.equal(sw.api.posted.length, 1, 'one post')
+  assert.equal((await w.store.cards.findOne({ _id: cardId })).state, 'done')
+})
+
+test('a post Slack refused under the permission is tried again on the next run, once', async () => {
+  const { sw, w, ana, id, first, again } = await setup({ post: { channel: LEADERS, format: 'link' } })
+  await w.service.grant(ana, id, { kind: 'slack.post', scope: { channels: [LEADERS] } })
+  sw.api.refuse = { 'chat.postMessage': 'internal_error' }
+  await again()
+  assert.equal(sw.api.posted.length, 0)
+  assert.equal((await w.store.cards.findOne({ _id: first.result.writes[0].cardId })).state, 'failed', 'not left as being made')
+  sw.api.refuse = {}
+  const retry = await again()
+  assert.deepEqual(retry.result.writes.map((x) => x.state), ['done'])
+  assert.equal(sw.api.posted.length, 1)
+  assert.deepEqual((await again()).result.writes, [])
+  assert.equal(sw.api.posted.length, 1)
 })
 
 test('no post set up: no write, and no card', async () => {
