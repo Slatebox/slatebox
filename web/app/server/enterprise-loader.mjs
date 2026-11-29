@@ -20,6 +20,11 @@
 //                                      back to their owners or been deleted by then)
 //   api.onProjectAccessLost(fn)        fn({ projectId, userId, orgId }) after someone loses their
 //                                      role in a drive (unshared, lowered, left the team, deleted)
+//   api.addSocket({ path, createSession, sessionDeps, perPod, perPerson, openElsewhere })
+//                                      a WebSocket door of its own on the app's HTTP server, under
+//                                      /live/ only (Slatebox Live's listen-only socket): the voice
+//                                      relay (server/voice/relay.mjs) with its origin check, waiting
+//                                      limits and drain, built by server/enterprise.js (mountSockets)
 // and reads projects (drives of slates) through context.projects (server/projects/api.mjs).
 // On Slatebox Cloud every action, method and route is checked again when it is called, so a Cloud
 // key that ends while the server runs locks them then, not at the next restart (a self-hosted
@@ -31,12 +36,17 @@ import { audit } from './audit/recorder.mjs'
 import { projectsHost } from './projects/host.mjs'
 
 const ROUTE_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+// Enterprise sockets live under one prefix, so none can take the voice relay's /voice/ws, DDP's
+// /websocket and /sockjs, or any path the MIT app answers.
+export const SOCKET_PREFIX = '/live/'
+const SOCKET_PATH = /^\/live\/[a-z0-9][a-z0-9/-]{0,62}$/
 
 export function createEnterpriseHost({ projectHooks = { deleted: [], accessLost: [] } } = {}) {
   const actions = []
   const methods = {}
   const routes = []
   const startups = []
+  const sockets = []
   const api = Object.freeze({
     addActions(definitions) {
       if (!Array.isArray(definitions)) throw new Error('enterprise: addActions takes a list of action definitions')
@@ -68,9 +78,48 @@ export function createEnterpriseHost({ projectHooks = { deleted: [], accessLost:
       if (typeof fn !== 'function') throw new Error('enterprise: onProjectAccessLost takes a function')
       projectHooks.accessLost.push(fn)
     },
+    addSocket({ path, createSession, sessionDeps = {}, perPod, perPerson, openElsewhere } = {}) {
+      if (typeof path !== 'string' || !path.startsWith(SOCKET_PREFIX) || !SOCKET_PATH.test(path)) throw new Error(`enterprise: a socket's path is under ${SOCKET_PREFIX} (lowercase letters, digits, dashes and slashes)`)
+      if (sockets.some((socket) => socket.path === path)) throw new Error(`enterprise: socket ${path} is registered twice`)
+      if (typeof createSession !== 'function') throw new Error(`enterprise: socket ${path} needs createSession`)
+      if (!sessionDeps || typeof sessionDeps !== 'object') throw new Error(`enterprise: socket ${path} takes sessionDeps as an object`)
+      for (const [name, fn] of Object.entries({ perPod, perPerson, openElsewhere })) {
+        if (fn !== undefined && typeof fn !== 'function') throw new Error(`enterprise: socket ${path} takes ${name} as a function`)
+      }
+      sockets.push(Object.freeze({ path, createSession, sessionDeps, perPod, perPerson, openElsewhere }))
+    },
   })
-  const isEmpty = () => !actions.length && !Object.keys(methods).length && !routes.length && !startups.length
-  return { actions, methods, routes, startups, api, isEmpty }
+  const isEmpty = () => !actions.length && !Object.keys(methods).length && !routes.length && !startups.length && !sockets.length
+  return { actions, methods, routes, startups, sockets, api, isEmpty }
+}
+
+// What a socket's session factory answers when Cloud's key ended while the server ran: the socket is
+// closed with a plain reason, and the relay counts it as done at once.
+function lockedSession({ client }, reason) {
+  try {
+    client?.close?.(1008, (LICENSE_WORDS[reason] || LICENSE_WORDS.cloud_no_key).slice(0, 120))
+  } catch { /* already gone */ }
+  return { id: null, done: Promise.resolve(), admitted: () => false, state: () => 'closed', userId: () => null, moving: async () => {} }
+}
+
+/**
+ * Builds one relay per enterprise socket on the app's HTTP server (server/enterprise.js, at startup).
+ * createRelay: server/voice/relay.mjs createVoiceRelay; onTerminate: server/shutdown.mjs's, so a
+ * rollout's SIGTERM drains each one (every open session is handed on) before the process exits.
+ * → the relays, by path
+ */
+export function mountSockets({ host = enterpriseHost, server, origins, forwardedCount = 0, createRelay, onTerminate, log = console }) {
+  if (typeof createRelay !== 'function') throw new Error('enterprise: mountSockets needs createRelay')
+  const relays = {}
+  for (const socket of host.sockets) {
+    const relay = createRelay({
+      server, origins, forwardedCount, path: socket.path, createSession: socket.createSession, sessionDeps: socket.sessionDeps, log,
+      ...(socket.perPod && { perPod: socket.perPod }), ...(socket.perPerson && { perPerson: socket.perPerson }), ...(socket.openElsewhere && { openElsewhere: socket.openElsewhere }),
+    })
+    relays[socket.path] = relay
+    onTerminate?.(() => relay.drain())
+  }
+  return relays
 }
 
 // The server's one host. server/enterprise.js fills it; server/actions/mount.js adds its actions
@@ -131,6 +180,14 @@ function guardedApi(api, current) {
     // A hook does nothing while Cloud's key has ended (it never fails the delete that fires it).
     onProjectDeleted: (fn) => api.onProjectDeleted((...args) => (current().unlocked ? fn(...args) : undefined)),
     onProjectAccessLost: (fn) => api.onProjectAccessLost((...args) => (current().unlocked ? fn(...args) : undefined)),
+    // each connection is checked when it comes: a socket opened after Cloud's key ended is closed at once
+    addSocket: (socket = {}) => api.addSocket(typeof socket.createSession !== 'function' ? socket : {
+      ...socket,
+      createSession(deps) {
+        const now = current()
+        return now.unlocked ? socket.createSession(deps) : lockedSession(deps, now.reason)
+      },
+    }),
   })
 }
 

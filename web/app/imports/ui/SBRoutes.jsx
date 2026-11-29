@@ -19,6 +19,7 @@ import CSSUnicorn from './components/ai/Unicorn'
 import { enterpriseState } from '../api/common/edition.mjs'
 import { signedOutPath } from '../api/client/signOut'
 import PhoneViewGate from './components/PhoneViewGate'
+import EnterpriseSlot from './common/EnterpriseSlot'
 
 // Pages a first visit never opens (a slate, the start page and My Slates stay in the first load): each loads
 // when its route is first opened.
@@ -184,6 +185,8 @@ export default function SBRoutes() {
       />
       <Route path="/profile" element={<ProfileRoute />} />
       <Route path="/integrations" element={<PrivateRoute><Integrations /></PrivateRoute>} />
+      {/* Slatebox Live's side panel inside a Zoom meeting (enterprise code; renders nothing elsewhere) */}
+      <Route path="/zoom/panel" element={<EnterpriseSlot name="page.zoomPanel" />} />
       <Route path="/projects" element={<PrivateRoute><Projects /></PrivateRoute>} />
       <Route path="/projects/:projectId/:folderId?" element={<PrivateRoute><ProjectFor /></PrivateRoute>} />
       <Route path="/p/:accessKey" element={<ProjectLink />} />

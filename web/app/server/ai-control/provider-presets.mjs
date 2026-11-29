@@ -14,7 +14,7 @@
 // on its binding (a person's own connection uses the provider's own default voice).
 //
 // Pure data and functions: no Meteor, no database.
-import { AI_PRICES, VOICE_PRICES } from '../metering/prices.mjs'
+import { AI_PRICES, LISTEN_PRICES, VOICE_PRICES } from '../metering/prices.mjs'
 
 const BEARER = Object.freeze({ style: 'bearer' })
 
@@ -39,6 +39,16 @@ const suggestedVoice = (model, label, { voices, transcriptionModel = null }) => 
     }) : null,
   })
 }
+// A streaming speech-to-text model (Slatebox Live's call.listen): it only turns speech into text, and
+// is priced per minute heard (metering/prices.mjs LISTEN_PRICES).
+const suggestedListen = (model, label) => {
+  const row = LISTEN_PRICES.find((p) => p.model === model)
+  return Object.freeze({
+    model, label, capabilities: Object.freeze({ listen: true }),
+    prices: row ? Object.freeze({ perMinute: row.perMinute, currency: 'USD' }) : null,
+  })
+}
+
 // https://developers.openai.com/api/docs/models (marin and cedar are the ones OpenAI recommends)
 const OPENAI_VOICES = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse']
 // https://aistudio.google.com/docs/live-api/capabilities (the prebuilt text-to-speech voices)
@@ -101,6 +111,23 @@ export const PROVIDER_PRESETS = Object.freeze({
       suggestedVoice('gemini-3.1-flash-live-preview', 'Gemini 3.1 Flash Live (preview)', { voices: GEMINI_VOICES }),
     ]),
   }),
+  // Listening providers (Slatebox Live, enterprise/server/live): the server holds their stream; the
+  // browser never sees it, and only an administrator binds them (Listening to calls).
+  'deepgram-live': preset('deepgram-live', {
+    label: 'Deepgram (listening to calls)', baseUrl: 'wss://api.deepgram.com/v1/listen', protocol: 'deepgram-listen',
+    auth: Object.freeze({ style: 'header', name: 'Authorization', prefix: 'Token ' }),
+    models: Object.freeze([suggestedListen('nova-3', 'Nova-3')]),
+  }),
+  'openai-transcribe': preset('openai-transcribe', {
+    label: 'OpenAI transcription (listening to calls)', baseUrl: 'wss://api.openai.com/v1/realtime?intent=transcription', protocol: 'openai-transcription',
+    models: Object.freeze([suggestedListen('gpt-4o-transcribe', 'GPT-4o Transcribe'), suggestedListen('gpt-4o-mini-transcribe', 'GPT-4o mini Transcribe')]),
+  }),
+  // An operator's own Whisper server (self-host): any OpenAI-compatible /v1/audio/transcriptions at an
+  // address of its own. Nothing is bundled in the image.
+  'whisper-local': preset('whisper-local', {
+    label: 'Your own Whisper server (listening to calls)', baseUrl: null, baseUrlLocked: false, protocol: 'whisper-http',
+    models: Object.freeze([suggestedListen('whisper-large-v3', 'Whisper large-v3')]),
+  }),
   other: preset('other', { label: 'Other (OpenAI-compatible)', baseUrl: null, baseUrlLocked: false }),
 })
 export const PRESET_IDS = Object.freeze(Object.keys(PROVIDER_PRESETS))
@@ -115,6 +142,9 @@ export const PROTOCOL_TEXT = Object.freeze({
   'openai-images': 'speaks the OpenAI images API',
   'openai-realtime': 'talks through the OpenAI Realtime API',
   'gemini-live': 'talks through the Gemini Live API',
+  'deepgram-listen': 'listens through Deepgram\'s live API',
+  'openai-transcription': 'listens through the OpenAI Realtime API (transcription)',
+  'whisper-http': 'listens through an OpenAI-compatible transcription API',
 })
 
 const hostOf = (url) => {

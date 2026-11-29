@@ -22,14 +22,21 @@ export function sourceText(resolved, titles = {}) {
     case 'stability': return 'Built-in image service'
     case 'default': return 'The default'
     case 'builtin': return 'The built-in default'
+    case 'service': return 'The Deepgram key under Services'
+    case 'unset': return 'Nothing set'
     default: return resolved.source || ''
   }
 }
 
-const VERB = { tools: 'cannot call tools', vision: 'cannot read images', images: 'cannot make images' }
-/** Why a model cannot serve a part (its flags miss what the part needs), or null. */
+const VERB = { tools: 'cannot call tools', vision: 'cannot read images', images: 'cannot make images', listen: 'cannot turn speech into text' }
+/**
+ * Why a model cannot serve a part (its flags miss what the part needs), or null. A listen part takes
+ * only a listening model, and a listening model serves nothing else.
+ */
 export function gapOf(needs = [], model = {}) {
   const caps = model.capabilities || {}
+  if (needs.includes('listen')) return caps.listen === true ? null : VERB.listen
+  if (caps.listen === true) return 'only turns speech into text'
   const need = needs.find((n) => (n === 'images' ? caps.images !== true : caps[n] === false))
   return need ? VERB[need] : null
 }
@@ -59,6 +66,10 @@ export function choiceGroups({ providers = [], models = [], keys = {}, needs = [
 export function defaultChoiceText(surface, rows = [], defaultRoute = null) {
   if (surface.surface === 'default') return `Use the built-in default (Meta (Muse) · Muse Ember)`
   if (surface.surface === 'images') return 'Use the default (the built-in image service, Stability)'
+  // a listen part never follows a text model: unset, it uses the Deepgram key under Services, if any
+  if ((surface.needs || []).includes('listen')) {
+    return surface.resolved?.source === 'service' ? 'Use the default (the Deepgram key under Services)' : 'Use the default (nothing: add a Deepgram key under Services, or choose a listening model)'
+  }
   const parent = surface.follows && surface.follows !== 'default' ? rows.find((r) => r.surface === surface.follows) : null
   if (parent && parent.binding?.use !== 'default') {
     const route = parent.binding.use === 'off' ? 'turned off' : routeText(parent.resolved?.route)

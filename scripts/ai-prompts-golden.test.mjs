@@ -31,6 +31,9 @@
 // no prompt text changed.
 // Recipes (2026-11-28) added nine sites (recipes:<recipe>:<purpose>): each recipe's instruction moved from its run into the
 // registry (prompts/recipes.mjs) so administrators see and edit it, born there and recorded new; every site before them kept its bytes.
+// Slatebox Live (2026-11-29) added three sites (live:build, live:recap, live:steer): folding a window of a call into the
+// ledger, the recap and a typed instruction (enterprise/live/requests.mjs), born in the registry (prompts/live.mjs) and
+// recorded new; every site before them kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

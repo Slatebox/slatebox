@@ -21,7 +21,7 @@ import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { ReasonDialog } from './ReasonDialog'
-import { capsText, checkResultText, modelFormDefaults, numberOrNull, priceText, unpricedCaption, unpricedIds } from './catalog-view.mjs'
+import { capsText, checkResultText, listensFor, modelFormDefaults, numberOrNull, priceText, unpricedCaption, unpricedIds } from './catalog-view.mjs'
 
 // Admin › AI control › Models: the models each provider serves, what they can do and what they cost
 // per million tokens. Metering charges these prices from the next call. Test sends one short
@@ -46,6 +46,8 @@ function ModelDialog({ open, providers, onClose, onDone }) {
   }, [open])
   if (!open) return null
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
+  // a listening provider's model (Listening to calls) only turns speech into text, priced per minute heard
+  const listens = listensFor(providers, form.provider)
   const find = async () => {
     setError('')
     try {
@@ -58,14 +60,16 @@ function ModelDialog({ open, providers, onClose, onDone }) {
     setBusy(true)
     setError('')
     try {
-      const input = numberOrNull(form.inputPerM)
-      const output = numberOrNull(form.outputPerM)
-      const image = numberOrNull(form.imageEach)
-      if ([input, output, image].some((n) => Number.isNaN(n))) throw new Error('Prices are numbers in dollars.')
+      const input = listens ? null : numberOrNull(form.inputPerM)
+      const output = listens ? null : numberOrNull(form.outputPerM)
+      const image = listens ? null : numberOrNull(form.imageEach)
+      const minute = listens ? numberOrNull(form.perMinute) : null
+      if ([input, output, image, minute].some((n) => Number.isNaN(n))) throw new Error('Prices are numbers in dollars.')
+      const tokenPrices = input === null && output === null && image === null ? null : { inputPerM: input, outputPerM: output, imageEach: image }
       const model = {
-        provider: form.provider, model: form.model.trim(), label: form.label.trim() || null, capabilities: form.caps,
-        maxOutput: numberOrNull(form.maxOutput), status: form.status,
-        prices: input === null && output === null && image === null ? null : { inputPerM: input, outputPerM: output, imageEach: image },
+        provider: form.provider, model: form.model.trim(), label: form.label.trim() || null, capabilities: listens ? { listen: true } : form.caps,
+        maxOutput: listens ? null : numberOrNull(form.maxOutput), status: form.status,
+        prices: listens ? (minute === null ? null : { perMinute: minute }) : tokenPrices,
       }
       await Meteor.callAsync('ai.models.save', { models: [model] })
       onDone(`Saved ${model.label || model.model}.`)
@@ -85,24 +89,33 @@ function ModelDialog({ open, providers, onClose, onDone }) {
           </TextField>
           <Stack direction="row" spacing={1} alignItems="flex-start">
             <TextField label="Model id" value={form.model} onChange={set('model')} disabled={form.existing} fullWidth helperText="As the provider names it, for example muse-ember-1.0." />
-            {!form.existing && <Button onClick={find} disabled={!form.provider} sx={{ mt: 1 }}>Find models</Button>}
+            {!form.existing && !listens && <Button onClick={find} disabled={!form.provider} sx={{ mt: 1 }}>Find models</Button>}
           </Stack>
           {found && (found.ok
             ? <TextField select label="Models the provider lists" value="" onChange={(e) => setForm({ ...form, model: e.target.value })}>{found.models.map((m) => <MenuItem key={m.id} value={m.id}>{m.id}</MenuItem>)}</TextField>
             : <Alert severity="warning">{found.message}</Alert>)}
           <TextField label="Name shown" value={form.label} onChange={set('label')} placeholder="Muse Ember" />
-          <Box>
-            <Typography variant="body2" color="text.secondary">What it can do</Typography>
-            {CAPS.map(([cap, text]) => <FormControlLabel key={cap} control={<Checkbox checked={Boolean(form.caps[cap])} onChange={(e) => setForm({ ...form, caps: { ...form.caps, [cap]: e.target.checked } })} />} label={text} />)}
-          </Box>
-          <Stack direction="row" spacing={2}>
-            <TextField label="Price in ($ per M tokens)" value={form.inputPerM} onChange={set('inputPerM')} />
-            <TextField label="Price out ($ per M tokens)" value={form.outputPerM} onChange={set('outputPerM')} />
-          </Stack>
-          <Stack direction="row" spacing={2}>
-            <TextField label="Or per picture ($)" value={form.imageEach} onChange={set('imageEach')} />
-            <TextField label="Longest answer (tokens)" value={form.maxOutput} onChange={set('maxOutput')} />
-          </Stack>
+          {listens ? (
+            <>
+              <Typography variant="body2" color="text.secondary">Turns speech into text for Listening to calls, and nothing else.</Typography>
+              <TextField label="Price ($ per minute heard)" value={form.perMinute} onChange={set('perMinute')} />
+            </>
+          ) : (
+            <>
+              <Box>
+                <Typography variant="body2" color="text.secondary">What it can do</Typography>
+                {CAPS.map(([cap, text]) => <FormControlLabel key={cap} control={<Checkbox checked={Boolean(form.caps[cap])} onChange={(e) => setForm({ ...form, caps: { ...form.caps, [cap]: e.target.checked } })} />} label={text} />)}
+              </Box>
+              <Stack direction="row" spacing={2}>
+                <TextField label="Price in ($ per M tokens)" value={form.inputPerM} onChange={set('inputPerM')} />
+                <TextField label="Price out ($ per M tokens)" value={form.outputPerM} onChange={set('outputPerM')} />
+              </Stack>
+              <Stack direction="row" spacing={2}>
+                <TextField label="Or per picture ($)" value={form.imageEach} onChange={set('imageEach')} />
+                <TextField label="Longest answer (tokens)" value={form.maxOutput} onChange={set('maxOutput')} />
+              </Stack>
+            </>
+          )}
           <TextField select label="Status" value={form.status} onChange={set('status')}>
             <MenuItem value="enabled">On</MenuItem>
             <MenuItem value="disabled">Off (no part of Slatebox can use it)</MenuItem>

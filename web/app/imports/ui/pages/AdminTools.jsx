@@ -153,6 +153,10 @@ export default function AdminTools() {
             <Grid size={12}>
               <EnterpriseSlot name="admin.recipes" />
             </Grid>
+            {/* Admin › Listening to calls: the install's switches for Slatebox Live (enterprise/client/live); empty elsewhere */}
+            <Grid size={12}>
+              <EnterpriseSlot name="admin.live" />
+            </Grid>
             <Grid size={12}>
               <AIControlCard />
             </Grid>

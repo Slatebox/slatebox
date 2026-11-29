@@ -82,6 +82,8 @@ test('fixed prices, estimates and per-action ceilings', () => {
     'start.build': 5000,
     // voice (2026-11-26): what one minute of a voice session is held for (server/voice/meter.mjs)
     voice: 50_000, 'voice-chat': 50_000, 'voice-interview': 50_000,
+    // Slatebox Live (2026-11-29): a minute of listening to a call, and folding a window of it into the slate
+    'call-listen': 8000, 'call-build': 2000,
   })
   assert.equal(actionCeilingMicros('interview'), 50_000)
   assert.equal(actionCeilingMicros('personal.suggest'), 50_000)
@@ -89,6 +91,9 @@ test('fixed prices, estimates and per-action ceilings', () => {
   assert.equal(actionCeilingMicros('profile.import'), 50_000)
   // the most one minute of voice may spend
   for (const feature of ['voice', 'voice-chat', 'voice-interview']) assert.equal(actionCeilingMicros(feature), 200_000, feature)
+  // the most one minute of listening may spend, and one fold
+  assert.equal(actionCeilingMicros('call-listen'), 20_000)
+  assert.equal(actionCeilingMicros('call-build'), 50_000)
   assert.equal(actionCeilingMicros('generation'), 200_000)
   // A custom shape is a short prompt and at most one retry.
   assert.equal(actionCeilingMicros('shape'), 60_000)

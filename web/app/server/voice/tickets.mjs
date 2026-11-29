@@ -41,13 +41,17 @@ function checkResume(resume) {
 }
 
 /**
- * deps: { store, now?(), random?(bytes) → Buffer }
+ * deps: { store, surfaces? (the parts a ticket may be for: the voice parts by default; another socket
+ *         on the same relay, such as Slatebox Live's listen-only one, names its own), now?(), random?(bytes) → Buffer }
  * → { mint({ userId, surface, slateId?, resume? }) → { ticket, expiresAt }, redeem(ticket) → { userId, surface, slateId, resume } | null }
  */
-export function createTickets({ store, now = Date.now, random = randomBytes, ttlMs = TICKET_TTL_MS }) {
+export function createTickets({ store, surfaces = VOICE_SURFACES, now = Date.now, random = randomBytes, ttlMs = TICKET_TTL_MS }) {
+  if (!Array.isArray(surfaces) || !surfaces.length || surfaces.some((s) => typeof s !== 'string' || !s)) throw new TicketError('surfaces is a list of the parts a ticket may be for.')
+  const allowed = Object.freeze([...surfaces])
+  const voiceOnly = allowed.every((s) => VOICE_SURFACES.includes(s))
   async function mint({ userId, surface, slateId = null, resume = null }) {
     if (typeof userId !== 'string' || !userId) throw new TicketError('A ticket is for a signed-in person.')
-    if (!VOICE_SURFACES.includes(surface)) throw new TicketError(`${surface} is not a voice part.`)
+    if (!allowed.includes(surface)) throw new TicketError(voiceOnly ? `${surface} is not a voice part.` : `${surface} is not a part this ticket can be for.`)
     if (slateId !== null && (typeof slateId !== 'string' || !SLATE_ID.test(slateId))) throw new TicketError('slateId is a slate id.')
     const ticket = random(32).toString('base64url')
     const at = now()
@@ -64,6 +68,8 @@ export function createTickets({ store, now = Date.now, random = randomBytes, ttl
     if (!doc) return null
     // the store's filter keeps expired tickets out; checked again so a store without it cannot let one in
     if (!(doc.expiresAt instanceof Date) || doc.expiresAt.getTime() <= now()) return null
+    // a ticket minted for another socket's parts (a shared store) never opens this one
+    if (!allowed.includes(doc.surface)) return null
     return { userId: doc.userId, surface: doc.surface, slateId: doc.slateId ?? null, resume: doc.resume ?? null }
   }
 

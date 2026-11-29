@@ -5,7 +5,7 @@
 // control (ai-control/resolve.mjs). Slatebox never routes a request somewhere the person did not
 // choose. Nothing here names a model, and nothing reads a key from the settings file.
 import { EndpointRefused, checkEndpointUrl, endpointRules } from './endpoint-policy.mjs'
-import { chatConnectionTypes, isRealtimeProtocol } from '../../ai-control/providers.mjs'
+import { chatConnectionTypes, isListenProtocol, isRealtimeProtocol } from '../../ai-control/providers.mjs'
 
 import {
   BUILTIN_ONLY_FEATURES, SURFACES, USE_SURFACES, followChain, isVoiceSurface, rootSurface, surface as surfaceById, surfaceForRequest,
@@ -230,6 +230,8 @@ function useChain(feature) {
 
 /** Whether a connection talks (its type speaks a realtime voice protocol). */
 export const talks = (connection) => isRealtimeProtocol(connection?.protocol || connectionType(connection?.type)?.protocol)
+/** Whether a connection listens (the server's own route to a streaming speech-to-text provider). */
+export const listens = (connection) => isListenProtocol(connection?.protocol) || connection?.capabilities?.listen === true
 
 // The feature a found choice is reported under (the one its messages name): the surface whose own
 // key was set, or, for a choice found under default, the feature on the first row.
@@ -266,7 +268,10 @@ function fromLegacy(holder, surfaceId, scope) {
  */
 export function resolveAIChoice({ feature, person = null, team = null, ownProviders = true }) {
   const scopes = { me: person, team }
-  const steps = ownProviders
+  // a part that is not a choice people make (catalogue useKey false: the eval judge, Slatebox Live's
+  // listening and building, which Slatebox pays for) is always the server's, whatever their default says
+  const own = ownProviders && surfaceById(feature)?.useKey !== false
+  const steps = own
     ? [() => fromUse(person, feature, scopes, ['me', 'team']), () => fromLegacy(person, feature, 'me'),
       () => fromUse(team, feature, { team }, ['team']), () => fromLegacy(team, feature, 'team')]
     : []
@@ -291,6 +296,8 @@ export function connectionLabel(connection, { withHost = true } = {}) {
   return connection.model ? `${connection.model} at ${host}` : `${connectionType(connection.type)?.label || connection.name} (${host})`
 }
 
+const FIX_LISTEN = 'An administrator chooses a listening model in Admin → AI control.'
+
 /**
  * What the chosen model cannot do for this request, or null. Unknown capabilities are tried;
  * only a capability marked false (or, for making images, not marked true) stops a request.
@@ -309,6 +316,16 @@ export function capabilityGap({ feature, connection, request = {}, label = conne
       message: voice
         ? `${label} cannot talk. ${fix || `Choose a voice model for ${title} in your AI settings.`}`
         : `${label} is a voice model and answers nothing else. ${fix || `Choose another model for ${title} in your AI settings.`}`,
+    }
+  }
+  // a listen part takes only a model that turns speech into text, every other part only one that does not
+  if (needs.includes('listen') !== listens(connection)) {
+    const listen = needs.includes('listen')
+    return {
+      need: listen ? 'listen' : 'text',
+      message: listen
+        ? `${label} cannot turn speech into text. ${fix || FIX_LISTEN}`
+        : `${label} only turns speech into text. ${fix || `Choose another model for ${title}.`}`,
     }
   }
   let need = null

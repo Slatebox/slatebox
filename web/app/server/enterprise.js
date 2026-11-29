@@ -9,8 +9,11 @@
 // (server/enterprise-license.mjs). A build without it still starts, without integrations.
 import express from 'express'
 import { Meteor } from 'meteor/meteor'
+import { WebApp } from 'meteor/webapp'
 import app from './expressApp'
-import { enterpriseHost, loadEnterprise } from './enterprise-loader.mjs'
+import { enterpriseHost, loadEnterprise, mountSockets } from './enterprise-loader.mjs'
+import { createVoiceRelay } from './voice/relay.mjs'
+import { onTerminate } from './shutdown.mjs'
 import { enterpriseAccess } from './enterprise-license.mjs'
 import { enterpriseStatusFor } from './enterprise-status.mjs'
 import { Permissions } from '../imports/api/common/models'
@@ -37,9 +40,20 @@ if (result.loaded) {
   if (Object.keys(enterpriseHost.methods).length) Meteor.methods(enterpriseHost.methods)
   for (const { method, path, handler } of enterpriseHost.routes) routes[method.toLowerCase()](path, handler)
   for (const fn of enterpriseHost.startups) Meteor.startup(fn)?.catch?.((error) => console.error('[enterprise] startup', error))
+  // Enterprise sockets (under /live/): the voice relay's door, each on a path of its own, from the same
+  // origins as the voice relay, drained on a rollout's SIGTERM like it.
+  if (enterpriseHost.sockets.length) {
+    Meteor.startup(() => {
+      const origins = [process.env.ROOT_URL, ...(Array.isArray(Meteor.settings.voice?.origins) ? Meteor.settings.voice.origins : [])].filter(Boolean)
+      mountSockets({
+        host: enterpriseHost, server: WebApp.httpServer, origins, createRelay: createVoiceRelay, onTerminate,
+        forwardedCount: Number.parseInt(process.env.HTTP_FORWARDED_COUNT || '0', 10) || 0,
+      })
+    })
+  }
   console.log(
     `[enterprise] ${result.access.via === 'cloud' ? 'Cloud edition' : 'self-hosted'}: ${result.name} registered ${enterpriseHost.actions.length} actions, ` +
-      `${Object.keys(enterpriseHost.methods).length} methods, ${enterpriseHost.routes.length} routes` +
+      `${Object.keys(enterpriseHost.methods).length} methods, ${enterpriseHost.routes.length} routes, ${enterpriseHost.sockets.length} sockets` +
       (result.features.length ? '' : ' (invited agents are switched off: settings.connectors.off)')
   )
   if (result.access.reason === 'grace') console.warn('[enterprise]', result.access.words)

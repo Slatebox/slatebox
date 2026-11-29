@@ -16,10 +16,11 @@ async function world() {
 }
 
 test('the parts that can be bound: default and every part a call site sends', () => {
-  assert.deepEqual(BINDABLE_SURFACES, ['default', 'chat', 'chat.route', 'generation', 'presentation', 'vision', 'images', 'shape', 'workshop', 'workshop.draft', 'canvas', 'agent.slatebox', 'library', 'connectors', 'recipes', 'interview', 'personal.suggest', 'profile.sources', 'profile.import', 'start.interview', 'voice', 'voice.chat', 'voice.interview', 'eval'])
+  assert.deepEqual(BINDABLE_SURFACES, ['default', 'chat', 'chat.route', 'generation', 'presentation', 'vision', 'images', 'shape', 'workshop', 'workshop.draft', 'canvas', 'agent.slatebox', 'library', 'connectors', 'recipes', 'interview', 'personal.suggest', 'profile.sources', 'profile.import', 'start.interview', 'voice', 'voice.chat', 'voice.interview', 'call.listen', 'call.build', 'eval'])
   // the interview (S2, 2026-11-26): an administrator binds it, or turns it off, like any part; so For you's suggestion (S4),
   // and so is learning from a connected tool (profile.sources, S3, 2026-11-26) or a data export (profile.import, S3), and the start page's use-case interview (S6)
   // voice (2026-11-26): one binding (voice) covers every voice part, and each part can be bound on its own
+  // Slatebox Live (2026-11-29): listening to calls and building a slate from a call, an administrator's choice only
 })
 
 test('set, clear and turn off per part; the next request goes to the new model', async () => {

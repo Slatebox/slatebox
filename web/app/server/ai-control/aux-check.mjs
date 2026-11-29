@@ -1,5 +1,5 @@
 // "Test connection" for the services beside the models: Stability (pictures), Google picture search,
-// Noun Project (icons) and Deepgram (call transcription). One small request each, sent only to the
+// Noun Project (icons) and Deepgram (call transcription), and for listening models (Slatebox Live). One small request each, sent only to the
 // service's own address, with no redirects; the answer never carries the key.
 //
 // Pure apart from the injected fetch (the guarded one: endpoint rules, no redirects, a size cap).
@@ -45,26 +45,71 @@ function probeFor(connection) {
   }
 }
 
+// A listening provider's model (Slatebox Live's call.listen): a request that proves the key and, where
+// the provider says, that the model is served, without streaming any audio. Its live address is a
+// WebSocket (wss://…/v1/listen, wss://…/v1/realtime); the probe asks the same host over https.
+function listenProbeFor(connection) {
+  const key = connection.apiKey || ''
+  const https = (url) => url.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:')
+  let base
+  try {
+    base = new URL(https(connection.baseUrl))
+  } catch {
+    return null
+  }
+  const authHeader = () => {
+    const auth = connection.auth || { style: 'bearer' }
+    if (!key || auth.style === 'none') return {}
+    if (auth.style === 'header') return { [auth.name]: `${auth.prefix || ''}${key}` }
+    return { Authorization: `Bearer ${key}` }
+  }
+  switch (connection.protocol) {
+    case 'deepgram-listen':
+      return { url: `${base.origin}/v1/projects`, headers: { Authorization: `Token ${key}` } }
+    case 'openai-transcription':
+      return { url: `${base.origin}/v1/models/${encodeURIComponent(connection.model || '')}`, headers: authHeader() }
+    case 'whisper-http': {
+      // an OpenAI-compatible server: its models list, beside /v1/audio/transcriptions
+      const path = base.pathname.replace(/\/+$/, '').replace(/\/audio\/transcriptions$/, '')
+      return { url: `${base.origin}${path.endsWith('/v1') ? path : `${path}/v1`}/models`, headers: authHeader() }
+    }
+    default:
+      return null
+  }
+}
+
+/**
+ * A listening model's Test: connection { protocol, baseUrl, apiKey, model, auth? }, the same options
+ * and answer as checkAuxConnection.
+ */
+export async function checkListenConnection(connection, options) {
+  const probe = listenProbeFor(connection)
+  if (!probe) return { ok: false, reachable: false, models: null, modelListed: null, chat: 'failed', tools: 'unknown', message: `Slatebox does not know how to test ${connection.protocol}.` }
+  return runProbe(connection, probe, options)
+}
+
 /**
  * connection: { type, baseUrl, apiKey, model? } (an aux connection with its key);
  * options: { fetch (the guarded fetch), timeoutMs }.
  * → { ok, reachable, models: null, modelListed: null, chat: 'ok'|'failed', tools: 'unknown', message }
  * (the same shape as a model connection's test, so ai.check answers alike).
  */
-export async function checkAuxConnection(connection, { fetch: fetcher, timeoutMs = 15000 }) {
-  const out = { ok: false, reachable: false, models: null, modelListed: null, chat: 'failed', tools: 'unknown', message: '' }
+export async function checkAuxConnection(connection, options) {
   const probe = probeFor(connection)
-  if (!probe) {
-    out.message = `Slatebox does not know how to test ${connection.type}.`
-    return out
-  }
+  if (!probe) return { ok: false, reachable: false, models: null, modelListed: null, chat: 'failed', tools: 'unknown', message: `Slatebox does not know how to test ${connection.type}.` }
+  return runProbe(connection, probe, options)
+}
+
+async function runProbe(connection, probe, { fetch: fetcher, timeoutMs = 15000 }) {
+  const out = { ok: false, reachable: false, models: null, modelListed: null, chat: 'failed', tools: 'unknown', message: '' }
+  const host = new URL(probe.url).host
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   let response
   try {
     response = await fetcher(probe.url, { method: 'GET', redirect: 'error', signal: controller.signal, headers: { Accept: 'application/json', ...probe.headers } })
   } catch (error) {
-    out.message = error.name === 'AbortError' ? `${new URL(connection.baseUrl).host} did not answer in time.` : `Slatebox could not reach ${new URL(connection.baseUrl).host}.`
+    out.message = error.name === 'AbortError' ? `${host} did not answer in time.` : `Slatebox could not reach ${host}.`
     return out
   } finally {
     clearTimeout(timer)

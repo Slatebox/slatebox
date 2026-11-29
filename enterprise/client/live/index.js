@@ -1,0 +1,29 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// The browser half of Slatebox Live (the agent that builds a slate from a call). The MIT app leaves
+// five slots for it; each is filled once its piece is in this build, so a slot with nothing here
+// renders nothing (no control that does nothing):
+//   canvas.live      Listen to a call, Tell the room and the Listening bar, on a slate
+//   huddle.live      the same from a Slatebox huddle (its own call audio)
+//   team.live        a team's switches: whether the agent may listen, who may start it, retention
+//   admin.live       the install's switches and the Cloud-wide daily budget
+//   page.zoomPanel   the side panel inside a Zoom meeting (/zoom/panel)
+// context: { edition, via, features, agentInvite } (enterprise/client/index.jsx).
+
+export const LIVE_SLOTS = Object.freeze(['canvas.live', 'huddle.live', 'team.live', 'admin.live', 'page.zoomPanel'])
+
+// slot → component, as each piece lands (Live's later packages add their line here)
+export const LIVE_COMPONENTS = Object.freeze({})
+
+/** Fills each of Live's slots that has its piece in this build. → { filled: [slot] } */
+export function registerLive(api, _context, components = LIVE_COMPONENTS) {
+  const filled = []
+  for (const [slot, component] of Object.entries(components)) {
+    if (!LIVE_SLOTS.includes(slot)) throw new Error(`enterprise: Slatebox Live has no slot ${slot}`)
+    if (!component) continue
+    api.fill(slot, component)
+    filled.push(slot)
+  }
+  return { filled }
+}

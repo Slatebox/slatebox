@@ -221,7 +221,8 @@ export async function poolFor(user, now = Date.now()) {
 
 // Everything route() needs for one person and one kind of use.
 // allowanceTaken: the personalization allowance's hold was refused (meter-core.mjs), so it is not offered again.
-export async function routeFor({ user, kind, feature, estimateMicros, minutes, running, countsAsDraft, allowanceTaken = null, now = Date.now() }) {
+// planPaid: a paid plan's own feature (policy.mjs PLAN_PAID_FEATURES), set only by the server code that checked the plan.
+export async function routeFor({ user, kind, feature, estimateMicros, minutes, running, countsAsDraft, allowanceTaken = null, planPaid = false, now = Date.now() }) {
   const settings = await meterSettings()
   const aiScope = await ownAIScope(user, kind, feature)
   const pool = await poolFor(user, now)
@@ -236,7 +237,7 @@ export async function routeFor({ user, kind, feature, estimateMicros, minutes, r
   const decision = route({
     kind, person: personOf(user, settings, now, pool), teamId: user?.orgId || null, keys: { personal: personalKeys, team: teamKeys },
     usage, wallets: { personal, team }, global, estimateMicros, minutes, running, countsAsDraft, feature, settings: pool ? creditsForPool(settings, pool) : settings, now,
-    allowanceTaken,
+    allowanceTaken, planPaid: planPaid === true,
   })
   return { decision, settings, usage, global, wallets: { personal, team } }
 }
@@ -403,13 +404,13 @@ installMeter(createMeter({
   async decide(opts) {
     const userId = opts.userId ?? Meteor.userId()
     const user = userId && await Meteor.users.findOneAsync(userId, userFields)
-    const { decision } = await routeFor({ user, kind: opts.kind, feature: opts.feature, estimateMicros: opts.estimateMicros, countsAsDraft: opts.countsAsDraft, allowanceTaken: opts.allowanceTaken ?? null })
+    const { decision } = await routeFor({ user, kind: opts.kind, feature: opts.feature, estimateMicros: opts.estimateMicros, countsAsDraft: opts.countsAsDraft, allowanceTaken: opts.allowanceTaken ?? null, planPaid: opts.planPaid === true })
     return { decision, userId: user?._id ?? null, address: callerAddress() }
   },
   credentials: (keyOwner, feature, userId) => credentialsFor(keyOwner, 'ai', feature, userId),
   onSpend({ route: spentOn, now }) {
-    // the personalization allowance counts in the shared budget too (record.mjs)
-    if (spentOn === 'free' || spentOn === 'allowance') checkAlerts(now).catch(error => console.error('meter alert check failed', error.message))
+    // the personalization allowance and the paid plans' own features count in the shared budget too (record.mjs)
+    if (spentOn === 'free' || spentOn === 'allowance' || spentOn === 'plan') checkAlerts(now).catch(error => console.error('meter alert check failed', error.message))
   },
 }))
 

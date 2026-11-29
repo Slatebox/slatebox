@@ -16,7 +16,7 @@ export { AUDIT_GROUPS }
 
 // id → { group, text }. text is the row's sentence after the person's name; {target} is the
 // target's name (or its kind when it has none), {from} {to} {role} {mode} {format} {count}
-// {method} {actionId} {domain} {group} the details of the same names.
+// {method} {actionId} {domain} {group} {source} {minutes} {windows} the details of the same names.
 export const AUDIT_ACTIONS = Object.freeze({
   // Slates
   'slate.created': { group: 'slates', text: 'created {target}' },
@@ -82,6 +82,14 @@ export const AUDIT_ACTIONS = Object.freeze({
   'recipe.hook_removed': { group: 'recipes', text: 'removed a webhook from {target}' },
   'recipe.hook_secret_rotated': { group: 'recipes', text: 'rotated a webhook secret of {target}' },
   'recipe.install_enabled': { group: 'recipes', text: 'turned recipes {outcome} on this server' },
+  // Slatebox Live (enterprise/server/live): the agent that builds a slate from a call. Never what was said.
+  'live.session.started': { group: 'live', text: 'started the agent listening to a call on {target} ({source})' },
+  'live.session.ended': { group: 'live', text: 'stopped the agent listening to a call on {target} after {minutes} minutes and {windows} updates' },
+  'live.settings.changed': { group: 'live', text: 'changed how the agent may listen to calls' },
+  'live.transcript.deleted': { group: 'live', text: 'deleted the transcript of a call on {target}' },
+  'live.undone': { group: 'live', text: 'took back what the agent added from a call on {target} ({count} updates)' },
+  'live.zoom.deauthorized': { group: 'live', text: 'removed the Slatebox app from Zoom' },
+  'live.optout': { group: 'live', text: 'asked the agent to stop hearing them on {target}' },
   // Sign-in
   'signin.succeeded': { group: 'signin', text: 'signed in ({method})' },
   'signin.failed': { group: 'signin', text: 'failed to sign in ({method})' },
@@ -139,6 +147,9 @@ export const DETAIL_KEYS = Object.freeze([
   'projectId', 'targetProjectId',
   // recipes
   'instanceId', 'recipeId', 'runId', 'outcome', 'kind', 'hookId',
+  // Slatebox Live: where the audio came from (source, above), how long, which speech-to-text provider,
+  // how many updates it saved, and how long transcripts are kept
+  'minutes', 'provider', 'windows', 'retentionDays',
 ])
 export const DETAIL_MAX = 120
 export const NAME_MAX = 120

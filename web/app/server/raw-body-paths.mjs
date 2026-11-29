@@ -6,8 +6,11 @@
 //   /integrations/slack/          Slack's events, interactivity and commands (Slack's signature,
 //                                 enterprise/server/slack/verify.mjs)
 //   /integrations/linear/events   Linear's webhook for recipes (Linear-Signature, enterprise/server/recipes/vendors/linear)
+//   /integrations/zoom/           Zoom's webhooks for Slatebox Live: meeting streams starting and stopping,
+//                                 the endpoint check and deauthorization (x-zm-signature, enterprise/server/live)
 export const SLACK_PREFIX = '/integrations/slack/'
-export const RAW_BODY_PREFIXES = Object.freeze(['/hooks/recipes/', '/integrations/github/events', '/integrations/google/watch', SLACK_PREFIX, '/integrations/linear/events'])
+export const ZOOM_PREFIX = '/integrations/zoom/'
+export const RAW_BODY_PREFIXES = Object.freeze(['/hooks/recipes/', '/integrations/github/events', '/integrations/google/watch', SLACK_PREFIX, '/integrations/linear/events', ZOOM_PREFIX])
 
 /** Whether a path's body stays unread for its own signature check. */
 export const isRawBodyPath = (path) => typeof path === 'string' && RAW_BODY_PREFIXES.some((prefix) => path.startsWith(prefix))

@@ -15,13 +15,21 @@ export const CHAT_PROTOCOLS = Object.freeze(['openai-chat', 'anthropic-messages'
 // only the voice parts, and people's and teams' own connections may name them too.
 export const REALTIME_PROTOCOLS = Object.freeze(['openai-realtime', 'gemini-live'])
 export const isRealtimeProtocol = (protocol) => REALTIME_PROTOCOLS.includes(protocol)
-// Every protocol a model provider (and so a connection) may speak.
-export const MODEL_PROTOCOLS = Object.freeze([...CHAT_PROTOCOLS, ...REALTIME_PROTOCOLS])
+// The streaming speech-to-text protocols Slatebox Live listens through (enterprise/server/live): a
+// provider of one serves only the listen parts (call.listen), and only as the server's own choice:
+// people's and teams' own connections never name one (chatConnectionTypes leaves them out).
+//   deepgram-listen        Deepgram's live WebSocket (wss://api.deepgram.com/v1/listen)
+//   openai-transcription   OpenAI's Realtime API in transcription mode (intent=transcription)
+//   whisper-http           an operator's own OpenAI-compatible /v1/audio/transcriptions server
+export const LISTEN_PROTOCOLS = Object.freeze(['deepgram-listen', 'openai-transcription', 'whisper-http'])
+export const isListenProtocol = (protocol) => LISTEN_PROTOCOLS.includes(protocol)
+// Every protocol a model provider may speak (a connection: every one but the listening ones).
+export const MODEL_PROTOCOLS = Object.freeze([...CHAT_PROTOCOLS, ...REALTIME_PROTOCOLS, ...LISTEN_PROTOCOLS])
 export const AUX_PROTOCOLS = Object.freeze(['stability-images', 'google-cse', 'nounproject', 'deepgram'])
 export const PROTOCOLS = Object.freeze([...MODEL_PROTOCOLS, ...AUX_PROTOCOLS])
 // How an "Other" provider takes its key (named presets fix theirs).
 export const AUTH_STYLES = Object.freeze(['bearer', 'header', 'none'])
-export const PROVIDER_CAPS = Object.freeze(['tools', 'vision', 'json', 'images', 'reasoning', 'voice'])
+export const PROVIDER_CAPS = Object.freeze(['tools', 'vision', 'json', 'images', 'reasoning', 'voice', 'listen'])
 export const TOOL_CHOICES = Object.freeze(['auto', 'named', 'required'])
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/
@@ -49,9 +57,12 @@ export const BUILTIN_PROVIDERS = Object.freeze({
     label: 'Noun Project icons', protocol: 'nounproject', baseUrl: 'https://api.thenounproject.com',
     auth: Object.freeze({ style: 'oauth1' }), keyLabel: 'Key and secret as key:secret', keyParts: Object.freeze(['key', 'secret']), settingsKey: 'nounProject.key',
   }),
+  // Its key transcribes huddles (methods/daily.js) and, while Listening to calls is unset, listens to
+  // calls for Slatebox Live (resolve.mjs DEEPGRAM_LISTEN_ROUTE) with the model saved beside it.
   deepgram: aux('deepgram', {
     label: 'Deepgram (call transcription)', protocol: 'deepgram', baseUrl: 'https://api.deepgram.com',
     auth: Object.freeze({ style: 'header', name: 'Authorization', prefix: 'Token ' }), settingsKey: 'deepgram.secret',
+    modelLabel: 'Listening model (for example nova-3)',
   }),
 })
 export const BUILTIN_PROVIDER_IDS = Object.freeze(Object.keys(BUILTIN_PROVIDERS))
@@ -168,13 +179,14 @@ const typeOf = (row, builtin) => Object.freeze({
 export function chatConnectionTypes(stored = {}) {
   const out = {}
   for (const p of Object.values(PROVIDER_PRESETS)) {
-    if (!p.baseUrlLocked) continue
+    if (!p.baseUrlLocked || isListenProtocol(p.protocol)) continue
     out[p.id] = typeOf({ ...p, preset: p.id, keyRequired: true, baseUrlLocked: true }, true)
   }
   const other = PROVIDER_PRESETS.other
   out['openai-compatible'] = typeOf({ ...other, preset: 'other', baseUrl: null }, true)
   for (const [id, provider] of Object.entries(mergeProviders(stored))) {
-    if (!MODEL_PROTOCOLS.includes(provider.protocol)) continue
+    // a listening provider is the server's own (Slatebox Live), never a person's or team's connection
+    if (!MODEL_PROTOCOLS.includes(provider.protocol) || isListenProtocol(provider.protocol)) continue
     out[id] = typeOf({ ...provider, keyRequired: provider.auth?.style !== 'none' }, false)
   }
   return out

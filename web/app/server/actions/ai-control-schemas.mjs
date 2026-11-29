@@ -18,7 +18,7 @@ const caps = (description) => ({
 export const providerInput = {
   type: 'object',
   properties: {
-    preset: { type: 'string', enum: [...PRESET_IDS], description: 'What the provider is: meta (Muse), openai, anthropic, deepinfra, together, groq, fireworks, openrouter, mistral, xai, gemini, the voice providers openai-realtime and gemini-live (talking with the agent), or other (any OpenAI-compatible address).' },
+    preset: { type: 'string', enum: [...PRESET_IDS], description: 'What the provider is: meta (Muse), openai, anthropic, deepinfra, together, groq, fireworks, openrouter, mistral, xai, gemini, the voice providers openai-realtime and gemini-live (talking with the agent), the listening providers deepgram-live, openai-transcribe and whisper-local (an address of its own; listening to calls), or other (any OpenAI-compatible address).' },
     id: { ...SLUG, description: 'Its id here; the preset\'s by default (meta, deepinfra, ...).' },
     label: { type: 'string', minLength: 1, maxLength: 80, description: 'The name shown; the preset\'s by default.' },
     baseUrl: { type: 'string', maxLength: 500, description: 'For other only: the address up to /v1. Named presets keep their own address.' },
@@ -67,6 +67,7 @@ export const modelInput = {
         audioInputPerM: { type: ['number', 'null'], minimum: 0, description: 'Voice models: dollars per million tokens of what the person says.' },
         audioOutputPerM: { type: ['number', 'null'], minimum: 0, description: 'Voice models: dollars per million tokens of what the agent says.' },
         cachedAudioInputPerM: { type: ['number', 'null'], minimum: 0, description: 'Voice models: dollars per million cached audio input tokens, where the provider prices them apart.' },
+        perMinute: { type: ['number', 'null'], minimum: 0, description: 'Listening models: dollars per minute of audio heard.' },
         currency: { type: 'string', enum: ['USD'] },
       },
       additionalProperties: false,

@@ -11,15 +11,21 @@
 // A voice part (catalogue needs voice) stops after 3: it never falls to the default or the built-in
 // default, which answer in text. Unset all the way up, it has no server model (source 'unset',
 // route null), and only a person's or team's own voice connection can serve it.
+// A listen part (catalogue needs listen: Slatebox Live's call.listen) stops after 3 too. Unset, it
+// uses the Deepgram key saved under Services (source 'service', DEEPGRAM_LISTEN_ROUTE: the key and
+// the model beside it are opened per session, ai-settings-core.mjs serverRoute); with no such key it
+// has no server model (source 'unset'). It never falls to a text or voice model, and people's and
+// teams' own connections never serve it (catalogue useKey false).
 // A person's or team's own AI (Cloud and self-hosted alike, ai-settings-core.mjs) comes before 2 to
 // 6 for them, and never before 1 or a part an administrator turned off.
 //
 // The request path keeps its own sensible values (no administrator knobs): a 90 second time limit,
 // 2 retries for a failing service, 3 tries for an answer of the right shape, the provider's tool
 // choice, and the call site's temperature and answer size.
-import { followChain, isVoiceSurface, surface as surfaceById, surfaceForRequest } from './catalogue.mjs'
+import { followChain, isListenSurface, isVoiceSurface, surface as surfaceById, surfaceForRequest } from './catalogue.mjs'
 import { EMPTY_SNAPSHOT, modelId, parsePromptRef } from './snapshot.mjs'
 import { BUILTIN_DEFAULT, PROVIDER_PRESETS, providerFromPreset } from './provider-presets.mjs'
+import { isListenProtocol } from './providers.mjs'
 
 export { BUILTIN_DEFAULT }
 
@@ -28,6 +34,21 @@ export const CODE_LIMITS = Object.freeze({ timeoutMs: 90000, infraRetries: 2, sh
 
 /** The built-in image service generated pictures use while nothing is set for them. */
 export const STABILITY_ROUTE = Object.freeze({ provider: 'stability', model: 'stable-diffusion-v1-6', label: 'Stability AI (built in)', aux: true })
+
+// The listening preset the Services key speaks (Deepgram's live API), for the route below.
+const DEEPGRAM_LIVE = PROVIDER_PRESETS['deepgram-live']
+
+/**
+ * Listening to calls with nothing set: the Deepgram key saved under AI control › Services (the one
+ * huddle transcription uses). model is the one saved beside the key, else defaultModel (the preset's
+ * first suggestion); both are filled in when the key is opened for a session.
+ */
+export const DEEPGRAM_LISTEN_ROUTE = Object.freeze({
+  provider: 'deepgram', providerLabel: 'Deepgram (call transcription)', preset: DEEPGRAM_LIVE.id, model: null,
+  defaultModel: DEEPGRAM_LIVE.models[0].model, modelId: null, label: 'Deepgram (the key under Services)',
+  protocol: DEEPGRAM_LIVE.protocol, baseUrl: DEEPGRAM_LIVE.baseUrl, auth: DEEPGRAM_LIVE.auth, toolChoice: 'auto',
+  capabilities: Object.freeze({ listen: true }), prices: DEEPGRAM_LIVE.models[0].prices, maxOutput: null, keyFingerprint: null, aux: true,
+})
 
 /** A surface id, or a request feature (lane-chat -> workshop), to its surface id; null for built-in-only paths. */
 export function toSurface(name) {
@@ -53,6 +74,8 @@ function routeOf(snapshot, model, provider) {
     capabilities: { ...(model.capabilities || {}) }, prices: model.prices ?? null, maxOutput: model.maxOutput ?? null,
     keyFingerprint: snapshot?.keys?.[provider._id]?.keyFingerprint ?? null,
     ...(model.voices && { voices: [...model.voices] }), ...(model.transcriptionModel && { transcriptionModel: model.transcriptionModel }),
+    // a listening provider's stream takes its key as the provider says (Deepgram: Authorization: Token …)
+    ...(isListenProtocol(provider.protocol) && { auth: provider.auth ?? null }),
   }
 }
 
@@ -75,7 +98,8 @@ function builtinRoute(snapshot) {
 /**
  * The route of one part of Slatebox.
  * → { surface, builtinOnly, enabled, disabledMessage, disabledBy, source, followed, route }
- *   source: 'off-global' | 'off' | 'part' | 'followed' | 'stability' | 'default' | 'builtin' | 'unset' (a voice part with nothing bound)
+ *   source: 'off-global' | 'off' | 'part' | 'followed' | 'stability' | 'default' | 'builtin' | 'unset' (a voice or listen part with nothing bound)
+ *           | 'service' (a listen part on the Deepgram key under Services)
  *   route: { provider, providerLabel, preset, model, modelId, label, protocol, baseUrl, toolChoice,
  *            capabilities, prices, maxOutput, keyFingerprint, voice (a voice part's binding: its voice, or null),
  *            voices?, transcriptionModel? } | { error } | STABILITY_ROUTE | null
@@ -104,6 +128,11 @@ export function resolveModel(snapshot, { surface } = {}) {
     return { ...base, enabled: true, disabledMessage: null, source: followed ? 'followed' : 'part', followed, route: voiced }
   }
   if (isVoiceSurface(id)) return { ...base, enabled: true, disabledMessage: null, source: 'unset', route: null }
+  if (isListenSurface(id)) {
+    const key = snap.keys?.[DEEPGRAM_LISTEN_ROUTE.provider]
+    if (!key) return { ...base, enabled: true, disabledMessage: null, source: 'unset', route: null }
+    return { ...base, enabled: true, disabledMessage: null, source: 'service', route: { ...DEEPGRAM_LISTEN_ROUTE, keyFingerprint: key.keyFingerprint ?? null } }
+  }
   if (followChain(id).includes('images')) return { ...base, enabled: true, disabledMessage: null, source: 'stability', route: STABILITY_ROUTE }
   const fallback = snap.bindings.default
   if (fallback?.use === 'model') return { ...base, enabled: true, disabledMessage: null, source: 'default', route: fromModelId(snap, fallback.model) }

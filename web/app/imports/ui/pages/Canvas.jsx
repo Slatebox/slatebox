@@ -1704,6 +1704,8 @@ export default function Canvas() {
         <EnterpriseSlot name="canvas.recipes" slate={slate.current} canEdit={!viewOnly && !commentOnly}
           readSelection={() => selectedOwnNotes().map((n) => n.options?.id).filter(Boolean)} />
       )}
+      {/* Listen to a call: the agent builds this slate from a call, and its Listening bar (enterprise code; nothing elsewhere). */}
+      {slate.current && !asEmbed && Meteor.userId() && <EnterpriseSlot name="canvas.live" slate={slate.current} canEdit={!viewOnly && !commentOnly} />}
     </Grid>
   )
 }

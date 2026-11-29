@@ -93,6 +93,25 @@ export async function holdFree(io, { payerId, kind, countsAsDraft, draftsPerDay,
   return refuse('ai-today')
 }
 
+/**
+ * The plan route (policy.mjs PLAN_PAID_FEATURES): Slatebox pays, so only the shared budget's month is
+ * held, up to the AI pause, as the allowance's hold is; nothing is set on the person's own counters.
+ * → { ok: true, route: 'plan', holdMicros, leftMicros, keys } | { ok: false, code: 'ai-paused' }
+ */
+export async function holdPlan(io, { keys, ceilingMicros, estimateMicros, globalCap, now }) {
+  const need = Math.max(1, estimateMicros)
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const global = (await io.get('counters', keys.global)) || {}
+    const left = globalCap - (global.freeMicros || 0) - (global.heldMicros || 0)
+    if (left < need) return refuse('ai-paused')
+    const hold = Math.max(1, Math.min(ceilingMicros, left))
+    if (await io.incIf('counters', keys.global, { heldMicros: hold }, [{ sum: { freeMicros: 1, heldMicros: 1 }, max: globalCap - hold }], now)) {
+      return { ok: true, route: 'plan', holdMicros: hold, leftMicros: hold, keys }
+    }
+  }
+  return refuse('ai-paused')
+}
+
 export const withMargin = (micros, marginPercent) => Math.ceil(micros * (100 + marginPercent) / 100)
 
 /**
@@ -123,7 +142,7 @@ export async function holdWallet(io, { walletId, estimateMicros, ceilingMicros, 
 // How much of a spend comes out of the hold. Mutates the hold's remaining amount.
 export function takeFromHold(hold, { costMicros, chargeMicros }) {
   if (!hold) return 0
-  if (hold.route === 'free' || hold.route === 'allowance') {
+  if (hold.route === 'free' || hold.route === 'allowance' || hold.route === 'plan') {
     const take = Math.min(costMicros, hold.leftMicros)
     hold.leftMicros -= take
     return take
@@ -138,6 +157,12 @@ export async function releaseHold(io, hold, { ok }, now) {
   if (!hold || hold.released) return
   hold.released = true
   if (hold.route === 'allowance') return releaseAllowance(io, hold, { ok }, now)
+  if (hold.route === 'plan') {
+    const left = hold.leftMicros
+    hold.leftMicros = 0
+    if (left) await io.add('counters', hold.keys.global, { heldMicros: -left }, now)
+    return
+  }
   if (hold.route === 'free') {
     const left = hold.leftMicros
     hold.leftMicros = 0

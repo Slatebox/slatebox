@@ -414,9 +414,31 @@ function guestRoute(input, person) {
   }
 }
 
+// The features Slatebox's paid plans pay for on Slatebox's own bindings (Slatebox Live: listening to a
+// call and building its slate, enterprise/server/live). Their server code alone sets planPaid, after it
+// checked the plan (Pro, or a Business team) and the plan's own allowance of listening minutes; the
+// meter then pays from the shared budget, never from a person's own key, their Pro credits or their
+// balance, and they are charged nothing. A browser's input never sets it.
+export const PLAN_PAID_FEATURES = Object.freeze(['call-build', 'call-listen'])
+
+// The plan route: the shared budget's AI pause and an administrator's stop on the person still stop
+// it; nothing else here does.
+function planRoute(input) {
+  const { kind, person, settings } = input
+  if (!person || person.anonymous) return refuse('guest', copyFor(settings || {}).guestAI)
+  if (person.freeStopped) return refuse('free-stopped', copyFor(settings || {}).freeStopped)
+  if (settings) {
+    const { level } = budgetLevel({ ...(input.global || {}), budget: settings.budget })
+    if (level >= settings.budget.pauseAiAt) return refuse('ai-paused', copyFor(settings).aiPaused)
+  }
+  return { ok: true, route: 'plan', payer: { type: 'user', id: person.id }, kind }
+}
+export const isPlanPaid = input => input?.planPaid === true && PLAN_PAID_FEATURES.includes(input.feature)
+
 /**
  * route({ kind: 'ai'|'imageSearch'|'imageGeneration'|'voice'|'video', person, teamId, keys, usage, wallets, global,
- *         estimateMicros, minutes, running, countsAsDraft, feature, settings, now, allowanceTaken? })
+ *         estimateMicros, minutes, running, countsAsDraft, feature, settings, now, allowanceTaken?, planPaid? })
+ * planPaid: true only from server code that checked the person's plan (PLAN_PAID_FEATURES): route plan.
  * usage.allowanceToday: { feature: uses today } (allowance.mjs allowanceUsage). allowanceTaken: the
  *   allowance's hold was refused ('used-up' | 'paused', meter-core.mjs), so the meter decides.
  * person: { id, anonymous, emailVerified, freeStopped, included?, pro?, proPastDue?, creditShare?, pool? }
@@ -427,13 +449,14 @@ function guestRoute(input, person) {
  *   budget's stages do not apply. proPastDue: Pro whose last payment failed. creditShare: the
  *   part of this month Pro covers (monthShare), when less than all of it: the month's allowances
  *   are cut to it, and an ok decision carries it for the hold (meter-core.mjs).
- * → { ok: true, route: 'byok'|'allowance'|'free'|'balance', payer, kind, keyOwner?, fellBackToVoice?, notice?,
+ * → { ok: true, route: 'plan'|'byok'|'allowance'|'free'|'balance', payer, kind, keyOwner?, fellBackToVoice?, notice?,
  *     guest?, draftsPerDay?, perAddressPerDay?, pro?, creditShare?, allowance? }  (guest… on the guest route: see guestRoute)
  * → { ok: false, code, message, allowance?: 'used-up' }
- * Order: own key, the personalization allowance (its features only), the included amount (Pro
- * credits), balance. Video that cannot run falls back to voice.
+ * Order: the plan route (planPaid, its features only), own key, the personalization allowance (its
+ * features only), the included amount (Pro credits), balance. Video that cannot run falls back to voice.
  */
 export function route(input) {
+  if (isPlanPaid(input)) return planRoute(input)
   const { kind, person, teamId = null, keys = {}, settings } = input
   // The guest allowance (allowance.mjs): a guest's turn of the start page's interview, or the build of its tile. A
   // guest has no other way to pay, so past it the words say to save the account (code guest: the pay sheet asks them to).

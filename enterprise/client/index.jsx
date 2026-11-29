@@ -15,6 +15,7 @@ import RecipesAdmin from './recipes/RecipesAdmin'
 import TeamRecipes from './recipes/TeamRecipes'
 import ProfileRecipes from './recipes/ProfileRecipes'
 import CanvasRecipes from './recipes/CanvasRecipes'
+import { registerLive } from './live/index.js'
 
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite'] })
 
@@ -30,6 +31,8 @@ export function register(api, context) {
   api.fill('admin.recipes', RecipesAdmin)
   api.fill('team.recipes', TeamRecipes)
   api.fill('profile.recipes', ProfileRecipes)
+  // Slatebox Live: the agent that builds a slate from a call (./live). Not behind the invited agents' switch.
+  registerLive(api, context)
   if (!context?.agentInvite) return
   // The slate's invited agents: each one chip on the app's roster, "+ Invite agent" and the walkthrough.
   api.fill('canvas.agents', AgentsOnSlate)

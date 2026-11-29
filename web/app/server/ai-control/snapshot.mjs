@@ -21,7 +21,7 @@ export const POLL_MS = 5000
 const MAX_BACKOFF_MS = 60000
 const PROMPT_ID = /^[a-z0-9][a-z0-9_.-]{0,95}$/
 const ID_CHARS = /^[A-Za-z0-9_.:/@|-]{1,260}$/
-const CAPS = ['tools', 'vision', 'images', 'json', 'reasoning', 'voice']
+const CAPS = ['tools', 'vision', 'images', 'json', 'reasoning', 'voice', 'listen']
 const VOICE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
 const DEFAULT_STATE = Object.freeze({ generation: 0, aiEnabled: true, aiDisabledMessage: null })
@@ -79,7 +79,7 @@ function modelProblem(doc, providers) {
   if (doc.voices != null && (!Array.isArray(doc.voices) || doc.voices.length > 64 || doc.voices.some((v) => typeof v !== 'string' || !VOICE_NAME.test(v)))) return 'voices is a list of voice names'
   if (doc.prices != null) {
     if (!isObject(doc.prices)) return 'prices is an object'
-    for (const key of ['inputPerM', 'outputPerM', 'imageEach', 'audioInputPerM', 'audioOutputPerM', 'cachedAudioInputPerM']) {
+    for (const key of ['inputPerM', 'outputPerM', 'imageEach', 'audioInputPerM', 'audioOutputPerM', 'cachedAudioInputPerM', 'perMinute']) {
       const value = doc.prices[key]
       if (value !== undefined && value !== null && !(Number.isFinite(value) && value >= 0)) return `prices.${key} is a price of 0 or more`
     }
@@ -89,15 +89,17 @@ function modelProblem(doc, providers) {
 
 /**
  * What a part of Slatebox needs that a model cannot do, or null. A voice part takes only a model
- * that talks (voice: a realtime provider's model, marked so when it is saved); every other part
- * only a model that does not ('text').
+ * that talks (voice: a realtime provider's model, marked so when it is saved), a listen part only a
+ * model that turns speech into text (listen: a listening provider's model, marked so too); every
+ * other part only a model that does neither ('text').
  */
 export function capabilityGap(surfaceId, model) {
   const at = surfaceById(surfaceId)
   const caps = model?.capabilities || {}
   const needs = at?.needs || []
   if (needs.includes('voice')) return caps.voice === true ? null : 'voice'
-  if (caps.voice === true) return 'text'
+  if (needs.includes('listen')) return caps.listen === true ? null : 'listen'
+  if (caps.voice === true || caps.listen === true) return 'text'
   return needs.find((need) => (need === 'images' ? caps.images !== true : caps[need] === false)) || null
 }
 

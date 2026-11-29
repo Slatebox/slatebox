@@ -72,6 +72,7 @@ export function priceText(model) {
   if (!p) return 'Unpriced'
   if (typeof p.inputPerM === 'number' && typeof p.outputPerM === 'number') return `${dollars(p.inputPerM)} / ${dollars(p.outputPerM)} per M`
   if (typeof p.imageEach === 'number') return `${dollars(p.imageEach)} per picture`
+  if (typeof p.perMinute === 'number') return `${dollars(p.perMinute)} per minute heard`
   return 'Unpriced'
 }
 
@@ -100,7 +101,11 @@ export const unpricedIds = (warnings = []) => new Set(warnings.filter((w) => w.k
 export const unpricedCaption = (warnings = []) => warnings.find((w) => w.kind === 'unpriced')?.caption || 'Charged at the highest rate until you add a price'
 
 /** What a model can do, in words ("tools, vision"). */
-export const capsText = (caps = {}) => ['tools', 'vision', 'images', 'json', 'reasoning'].filter((c) => caps[c]).join(', ') || '—'
+export const capsText = (caps = {}) => (caps.listen ? 'listens (speech to text)' : ['tools', 'vision', 'images', 'json', 'reasoning'].filter((c) => caps[c]).join(', ') || '—')
+
+/** The listening protocols (a provider of one turns speech into text: Slatebox Live's Listening to calls). */
+export const LISTEN_PROTOCOLS = Object.freeze(['deepgram-listen', 'openai-transcription', 'whisper-http'])
+export const listensFor = (providers = [], id) => LISTEN_PROTOCOLS.includes(providers.find((p) => p.id === id)?.protocol)
 
 /**
  * The Add a provider form as it opens: every field its first render reads is set (a form that
@@ -139,7 +144,7 @@ export function modelFormDefaults(open = null, providers = []) {
   return {
     provider: m.provider || open?.provider || providers[0]?.id || '', model: m.model || '', label: m.label || '',
     caps: m.capabilities || { tools: true }, maxOutput: m.maxOutput ?? '',
-    inputPerM: m.prices?.inputPerM ?? '', outputPerM: m.prices?.outputPerM ?? '', imageEach: m.prices?.imageEach ?? '',
+    inputPerM: m.prices?.inputPerM ?? '', outputPerM: m.prices?.outputPerM ?? '', imageEach: m.prices?.imageEach ?? '', perMinute: m.prices?.perMinute ?? '',
     status: m.status || 'enabled', existing: Boolean(open?.model),
   }
 }

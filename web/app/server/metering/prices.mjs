@@ -93,6 +93,37 @@ export function voiceCostMicros(usage = {}, price) {
   return Math.ceil(perToken / 1e6)
 }
 
+// Streaming speech to text (Slatebox Live's call.listen, enterprise/server/live), dollars per minute of
+// audio heard. Kept apart from both tables above: a listening model never prices a text or voice call.
+// An unknown listening model is priced at the dearest listening row, so a new one is never counted as
+// cheap; an operator's own server (whisper-http) is priced by the administrator on its model row.
+const READ_4 = '2026-11-29'
+export const LISTEN_PRICES = Object.freeze([
+  { model: 'nova-3', perMinute: 0.0077, source: 'https://deepgram.com/pricing', read: READ_4 },
+  { model: 'gpt-4o-transcribe', perMinute: 0.006, source: OPENAI, read: READ_4 },
+  { model: 'gpt-4o-mini-transcribe', perMinute: 0.003, source: OPENAI, read: READ_4 },
+].map(Object.freeze))
+const DEAREST_LISTEN = LISTEN_PRICES.reduce((a, b) => (b.perMinute > a.perMinute ? b : a))
+// The most a model row may say a minute of listening costs, in dollars: catches a price per hour.
+export const MAX_PRICE_PER_MINUTE = 1
+
+/**
+ * The price of a listening model: the model row's own price per minute an administrator set in AI
+ * control (prices: { perMinute }), else the table's row, else the dearest listening row.
+ * → { model, perMinute, source }
+ */
+export function listenPrice(model, rowPrices = null) {
+  if (rowPrices && Number.isFinite(rowPrices.perMinute) && rowPrices.perMinute >= 0) return Object.freeze({ model, perMinute: rowPrices.perMinute, source: 'db' })
+  return LISTEN_PRICES.find((row) => row.model === model) || DEAREST_LISTEN
+}
+
+/** What minutes of listening cost, in whole micro-dollars (rounded up). price: listenPrice's. */
+export function listenCostMicros(minutes, price) {
+  const heard = Number.isFinite(minutes) && minutes > 0 ? minutes : 0
+  const perMinute = Math.round((Number.isFinite(price?.perMinute) ? price.perMinute : DEAREST_LISTEN.perMinute) * 1e6)
+  return Math.ceil(heard * perMinute)
+}
+
 // The most a settings row may say a million tokens cost, in dollars: a sane bound that catches a
 // price typed in cents or per thousand tokens.
 export const MAX_PRICE_PER_MILLION = 1000

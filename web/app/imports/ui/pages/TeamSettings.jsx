@@ -495,6 +495,8 @@ export default function TeamSettings() {
         )}
         {/* Allow recipes for this team (enterprise code, where recipes are on; nothing elsewhere). */}
         <EnterpriseSlot name="team.recipes" />
+        {/* Whether the agent may listen to this team's calls, and for how long transcripts are kept (enterprise code; nothing elsewhere). */}
+        <EnterpriseSlot name="team.live" />
       </>
     )
   } else if (active === 'branding') {

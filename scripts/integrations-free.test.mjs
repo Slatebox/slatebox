@@ -32,10 +32,17 @@ test('an active Business membership is one that is active and has not ended', ()
 })
 
 test('no plan gates integrations anywhere in enterprise/: no Pro check, no "Pro ended", no upsell', () => {
+  // Slatebox Live (the agent that builds a slate from a call) is not an integration: on Slatebox Cloud it is part of
+  // Slatebox Pro and Business (owner decision, 2026-11-29), so its own directories (live/) may name and check those
+  // plans. Nothing else in enterprise/ may, and Live's code is never imported by an integration's.
   const walk = (dir) => readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
+    if (name === 'live' && statSync(path).isDirectory()) return []
     return statSync(path).isDirectory() ? walk(path) : [path]
   })
+  for (const path of walk(join(root, 'enterprise')).filter((p) => /\.(m?js|jsx)$/.test(p) && !/[\\/]index\.jsx?$/.test(p))) {
+    assert.doesNotMatch(read(relative(root, path)), /from '\.\.?\/(\.\.\/)*(live|common\/live|server\/live|client\/live)\//, `${relative(root, path)} imports Slatebox Live`)
+  }
   const gate = /requirePro|GOOGLE_PRO|PRO_REQUIRED|INTEGRATIONS_PRO|pro_required|pro_ended|proEnded|followPro|proActive|invitesAgents|usePaySheet|openPay|Renew Pro|Slatebox Pro|Slatebox Business|Pro or Business|Needs Slatebox/
   // integrations-migrate.mjs is the one place that names the old 'pro_ended' state: it resumes such rows.
   for (const path of walk(join(root, 'enterprise')).filter((p) => /\.(m?js|jsx)$/.test(p) && !p.endsWith('integrations-migrate.mjs'))) {

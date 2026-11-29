@@ -38,6 +38,7 @@ import {
 } from '../../jotai/atoms'
 
 import HuddleProperties from '../HuddleProperties'
+import EnterpriseSlot from '../../common/EnterpriseSlot'
 
 
 const theme = createTheme()
@@ -285,7 +286,7 @@ export default function CollaborationHuddle({ slate }) {
                     <VideocamIcon />
                   </IconButton>
                 </Tooltip>,
-              ] : [])}
+              ] : []).concat(joined ? [<EnterpriseSlot key="live" name="huddle.live" slate={slate} />] : [])}
             </Grid>
           )}
           <DailyAudio onPlayFailed={handlePlayFailed} />

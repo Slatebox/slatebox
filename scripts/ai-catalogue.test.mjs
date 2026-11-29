@@ -48,8 +48,10 @@ const ESTIMATES_BEFORE = {
 // from a data export (S3) is one call over a slightly longer sample (3,000 and 50,000 µ$).
 // Voice (2026-11-26) is metered by the minute under each voice part's own feature: a minute is held for
 // 50,000 µ$ and may spend at most 200,000 µ$ (server/voice/meter.mjs).
-const ESTIMATES_ADDED = { interview: 2000, 'personal.suggest': 3000, 'personal.build': 5000, 'start.interview': 2000, 'start.build': 5000, 'profile.sources': 2000, 'profile.import': 3000, voice: 50_000, 'voice-chat': 50_000, 'voice-interview': 50_000 }
-const CEILINGS_ADDED = { interview: 50_000, 'personal.suggest': 50_000, 'personal.build': 50_000, 'start.interview': 50_000, 'start.build': 50_000, 'profile.sources': 50_000, 'profile.import': 50_000, voice: 200_000, 'voice-chat': 200_000, 'voice-interview': 200_000 }
+// Slatebox Live (2026-11-29): listening to a call is metered per minute held (8,000 µ$, at most 20,000 µ$ a
+// minute), and folding a window of it into the slate as a conversation turn (2,000 and 50,000 µ$).
+const ESTIMATES_ADDED = { interview: 2000, 'personal.suggest': 3000, 'personal.build': 5000, 'start.interview': 2000, 'start.build': 5000, 'profile.sources': 2000, 'profile.import': 3000, voice: 50_000, 'voice-chat': 50_000, 'voice-interview': 50_000, 'call-listen': 8000, 'call-build': 2000 }
+const CEILINGS_ADDED = { interview: 50_000, 'personal.suggest': 50_000, 'personal.build': 50_000, 'start.interview': 50_000, 'start.build': 50_000, 'profile.sources': 50_000, 'profile.import': 50_000, voice: 200_000, 'voice-chat': 200_000, 'voice-interview': 200_000, 'call-listen': 20_000, 'call-build': 50_000 }
 const CEILINGS_BEFORE = { generation: 200_000, vision: 200_000, presentation: 200_000, shape: 60_000 }
 
 test('every request feature reaches the same choice as before the catalogue', () => {

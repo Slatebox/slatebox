@@ -4,7 +4,7 @@
 import { aiActionsPerDay, creditsForShare, dayKey, messageFor, monthKey } from './policy.mjs'
 import { ESTIMATES, actionCeilingMicros, actionEstimateMicros, aiCostMicros } from './prices.mjs'
 import { recordUsage } from './record.mjs'
-import { holdFree, holdWallet, releaseHold } from './holds.mjs'
+import { holdFree, holdPlan, holdWallet, releaseHold } from './holds.mjs'
 import { addressBucket, isProxyAddress } from './client-address.mjs'
 import { creditsForPool, poolMonthKey } from './pool.mjs'
 import { holdAllowance } from './allowance.mjs'
@@ -13,7 +13,8 @@ const defaultError = (code, message) => Object.assign(new Error(message), { erro
 
 /**
  * deps: { enabled(), io (holds.mjs io + record.mjs io), settings() → metering settings,
- *         decide({ userId?, kind, feature, estimateMicros, countsAsDraft, allowanceTaken? }) → { decision, userId, address? }
+ *         decide({ userId?, kind, feature, estimateMicros, countsAsDraft, allowanceTaken?, planPaid? }) → { decision, userId, address? }
+ *           (planPaid: set by server code only, for a paid plan's own feature: policy.mjs PLAN_PAID_FEATURES)
  *           (address: the caller's network address, counted on the guest route; allowanceTaken: the
  *           allowance's hold was refused, so the meter decides without it: policy.mjs route),
  *         credentials(keyOwner, feature, userId), onSpend?({ costMicros, route, kind, now }),
@@ -36,7 +37,18 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         countsAsDraft: opts.countsAsDraft !== false, hold: null, finished: false,
       }
       const at = now()
-      if (decision.route === 'byok') {
+      if (decision.route === 'plan') {
+        // A paid plan's own feature (policy.mjs PLAN_PAID_FEATURES): Slatebox pays from the shared
+        // budget, so only its month is held, up to the AI pause; the person's counters are untouched.
+        const { budget } = settings
+        const hold = await holdPlan(io, {
+          keys: { global: `global:${monthKey(at)}` }, ceilingMicros: action.ceilingMicros, estimateMicros,
+          globalCap: Math.floor(budget.monthlyMicros * budget.pauseAiAt / 100), now: at,
+        })
+        if (!hold.ok) throw await makeError(hold.code, messageFor(hold.code, null, settings), { userId })
+        action.hold = hold
+        action.ceilingMicros = Math.min(action.ceilingMicros, hold.holdMicros)
+      } else if (decision.route === 'byok') {
         action.credentials = await credentials(decision.keyOwner, opts.feature, userId)
       } else if (decision.route === 'allowance') {
         // The personalization allowance (allowance.mjs): one of today's uses, taken atomically, and the

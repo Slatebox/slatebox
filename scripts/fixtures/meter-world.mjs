@@ -84,6 +84,8 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
         usage: usage(), wallets: { personal: w ? { ...w, recentTopUpMicros: 0 } : null }, global: (({ monthFreeMicros, todayFreeMicros }) => ({ monthFreeMicros, todayFreeMicros }))(global()),
         estimateMicros: opts.estimateMicros, countsAsDraft: opts.countsAsDraft, feature: opts.feature, settings, now: clock(),
         allowanceTaken: opts.allowanceTaken ?? null,
+        // as meteor.js decide passes it: only server code sets it, for a paid plan's own feature
+        planPaid: opts.planPaid === true,
       })
       return { decision, userId: 'u1', address }
     },

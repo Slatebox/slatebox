@@ -20,7 +20,7 @@ import {
   featureTitle, normalizeConnection, operatorConfig, parseRef, publicConnection, resolveAIChoice, surfaceFor,
 } from './connections.mjs'
 import { USE_SURFACES } from '../../ai-control/catalogue.mjs'
-import { BUILTIN_PROVIDERS } from '../../ai-control/providers.mjs'
+import { BUILTIN_PROVIDERS, isListenProtocol } from '../../ai-control/providers.mjs'
 import { keyFingerprint } from '../../ai-control/keys.mjs'
 import { PROVIDER_PRESETS } from '../../ai-control/provider-presets.mjs'
 
@@ -465,6 +465,18 @@ export function createAISettings({
     const route = control?.route
     if (!route) return { ref: 'builtin', scope: 'server', connection: null, own: false, feature, rules: null, error: NO_SERVER_MODEL }
     if (route.error) return { ref: 'builtin', scope: 'server', connection: null, own: false, feature, rules: null, error: route.error }
+    // listening to calls with nothing set: the Deepgram key under Services (resolve.mjs DEEPGRAM_LISTEN_ROUTE),
+    // opened now with the model saved beside it (else the preset's first)
+    if (route.aux && isListenProtocol(route.protocol)) {
+      const base = { ref: `service:${route.provider}`, scope: 'server', own: false, feature, provider: route.provider, modelId: null, source: control.source, label: route.label }
+      const key = keySource ? await keySource.keyFor(route.provider, { use: forRequest }) : { error: `${route.providerLabel} has no active key. An administrator adds one in Admin → AI control.` }
+      if (key.error || !key.apiKey) return { ...base, connection: null, rules: null, error: key.error || NO_SERVER_MODEL }
+      const connection = {
+        name: route.provider, type: route.provider, baseUrl: route.baseUrl, model: key.model || route.defaultModel, apiKey: key.apiKey,
+        capabilities: { ...route.capabilities }, protocol: route.protocol, auth: route.auth, prices: route.prices ?? null,
+      }
+      return { ...base, connection, rules: rulesFor('server') }
+    }
     // generated pictures with nothing set: the built-in image service (stabilityai.js)
     if (route.aux) return { ref: 'builtin', scope: 'builtin', connection: null, own: false, feature, rules: null, source: control.source }
     const admin = Boolean(user && await isAdmin(user._id))
@@ -479,6 +491,8 @@ export function createAISettings({
       capabilities: route.capabilities || {}, toolChoice: route.toolChoice, ...(route.maxOutput && { maxTokens: route.maxOutput }),
       // a voice part's route: its protocol, the binding's voice and the model's transcription model (server/voice)
       ...(route.voice !== undefined && { protocol: route.protocol, voice: route.voice, ...(route.transcriptionModel && { transcriptionModel: route.transcriptionModel }), prices: route.prices ?? null }),
+      // a listen part's route: its protocol, how its key is sent and its price per minute (enterprise/server/live)
+      ...(isListenProtocol(route.protocol) && { protocol: route.protocol, auth: route.auth ?? null, prices: route.prices ?? null }),
     }
     const rules = rulesFor('server')
     let error = null

@@ -15,7 +15,7 @@ import { M5_MARKER, runM5 } from '../metering/migrations.mjs'
 import { operatorConfig, setProviderSource } from '../methods/ai/connections.mjs'
 import { MAX_CHECK_RESPONSE_BYTES, assertEndpointHost, checkEndpointUrl, endpointRules, guardedLookup } from '../methods/ai/endpoint-policy.mjs'
 import { checkConnection, listModels } from '../methods/ai/connection-check.mjs'
-import { checkAuxConnection } from './aux-check.mjs'
+import { checkAuxConnection, checkListenConnection } from './aux-check.mjs'
 import WebSocket from 'ws'
 import { checkRealtime } from '../voice/check.mjs'
 import { createCatalogOps, createWriteLimit, dbPriceFor } from './models.mjs'
@@ -180,6 +180,7 @@ export const aiCatalog = createCatalogOps({
   listModels: (connection) => listModels(connection, { fetch: guardedFetch(serverRules()) }),
   check: (connection) => checkConnection(connection, { fetch: guardedFetch(serverRules(), { maxBytes: MAX_CHECK_RESPONSE_BYTES }) }),
   checkRealtime: (connection) => voiceCheck(connection),
+  checkListen: (connection) => checkListenConnection(connection, { fetch: guardedFetch(serverRules(), { maxBytes: MAX_CHECK_RESPONSE_BYTES }) }),
 })
 
 /**

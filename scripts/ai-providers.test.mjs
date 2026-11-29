@@ -31,6 +31,10 @@ const PRESETS = {
   // voice (2026-11-26): the realtime providers the relay holds the socket to
   'openai-realtime': ['OpenAI Realtime (voice)', 'wss://api.openai.com/v1/realtime', 'openai-realtime', 'auto'],
   'gemini-live': ['Google Gemini Live (voice)', 'wss://generativelanguage.googleapis.com', 'gemini-live', 'auto'],
+  // Slatebox Live (2026-11-29): the listening providers, speech to text for calls; an operator's own Whisper server has an address of its own
+  'deepgram-live': ['Deepgram (listening to calls)', 'wss://api.deepgram.com/v1/listen', 'deepgram-listen', 'auto'],
+  'openai-transcribe': ['OpenAI transcription (listening to calls)', 'wss://api.openai.com/v1/realtime?intent=transcription', 'openai-transcription', 'auto'],
+  'whisper-local': ['Your own Whisper server (listening to calls)', null, 'whisper-http', 'auto'],
   other: ['Other (OpenAI-compatible)', null, 'openai-chat', 'auto'],
 }
 
@@ -39,7 +43,7 @@ test('the presets: every named provider with its fixed address, protocol and too
   for (const [id, [label, baseUrl, protocol, toolChoice]] of Object.entries(PRESETS)) {
     const p = PROVIDER_PRESETS[id]
     assert.deepEqual([p.label, p.baseUrl, p.protocol, p.toolChoice], [label, baseUrl, protocol, toolChoice], id)
-    assert.equal(p.baseUrlLocked, id !== 'other', id)
+    assert.equal(p.baseUrlLocked, id !== 'other' && id !== 'whisper-local', id)
   }
   assert.equal(PROVIDER_PRESETS.anthropic.auth.name, 'x-api-key')
   assert.deepEqual(PROVIDER_PRESETS.meta.models.map((m) => [m.model, m.prices.inputPerM, m.prices.outputPerM]), [['muse-ember-1.0', 0.3, 1.5], ['muse-spark-1.3', 1.25, 4.25]])

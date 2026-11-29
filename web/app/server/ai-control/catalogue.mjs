@@ -12,7 +12,9 @@
 //   follows         the surface whose choice applies while this one is unset; null for the root
 //   needs           what a model must do for it: tools | vision | images | voice (talks in real time:
 //                   only a realtime provider's models, server/voice; a voice part never falls back
-//                   to a text model, and a text part never to a voice model)
+//                   to a text model, and a text part never to a voice model) | listen (turns speech
+//                   into text: only a listening provider's models, a streaming speech-to-text
+//                   service; a listen part never falls back to a text or voice model, nor they to it)
 //   requestFeatures the `feature` names call sites pass to req() for it
 //   meterFeatures   the `feature` names runAIAction meters it under; estimate and ceiling (µ$) apply
 //                   to each of them
@@ -27,7 +29,7 @@
 // Pure data and functions: no Meteor, so the node tests, exec and the browser can all read it.
 
 const ID = /^[a-z0-9][a-z0-9.-]{0,47}$/
-const NEEDS = ['tools', 'vision', 'images', 'voice']
+const NEEDS = ['tools', 'vision', 'images', 'voice', 'listen']
 
 function defineSurfaces(rows) {
   const byId = new Map()
@@ -42,8 +44,11 @@ function defineSurfaces(rows) {
     if (row.builtinOnly && row.follows != null) throw new Error(`ai-control catalogue: built-in-only ${row.id} follows nothing`)
     for (const need of row.needs || []) if (!NEEDS.includes(need)) throw new Error(`ai-control catalogue: ${row.id} needs ${need}`)
     if ((row.needs || []).includes('voice') && row.needs.length !== 1) throw new Error(`ai-control catalogue: voice part ${row.id} needs voice only (its tool runs through the surface's own text path)`)
+    if ((row.needs || []).includes('listen') && row.needs.length !== 1) throw new Error(`ai-control catalogue: listen part ${row.id} needs listen only (what it hears is read by the surface's own text path)`)
     const parent = row.follows != null ? byId.get(row.follows) : null
     if (parent && parent.id !== 'default' && parent.needs.includes('voice') !== (row.needs || []).includes('voice')) throw new Error(`ai-control catalogue: ${row.id} and ${parent.id} must both talk or both not`)
+    if (parent && parent.id !== 'default' && parent.needs.includes('listen') !== (row.needs || []).includes('listen')) throw new Error(`ai-control catalogue: ${row.id} and ${parent.id} must both listen or both not`)
+    if ((row.needs || []).includes('listen') && row.follows === 'default') throw new Error(`ai-control catalogue: listen part ${row.id} never follows default (a text model cannot listen)`)
     for (const feature of row.requestFeatures || []) {
       if (requestOwner.has(feature)) throw new Error(`ai-control catalogue: request feature ${feature} belongs to ${requestOwner.get(feature)} and ${row.id}`)
       requestOwner.set(feature, row.id)
@@ -138,6 +143,17 @@ export const SURFACES = defineSurfaces([
   { id: 'voice', title: 'Talking with the agent (voice)', follows: 'default', needs: ['voice'], requestFeatures: ['voice'], meterFeatures: ['voice'], estimate: 50000, ceiling: 200000 },
   { id: 'voice.chat', title: 'Voice: Ask Slatebox on slates and boards', follows: 'voice', needs: ['voice'], requestFeatures: ['voice-chat'], meterFeatures: ['voice-chat'], estimate: 50000, ceiling: 200000 },
   { id: 'voice.interview', title: 'Voice: getting to know you (the interview)', follows: 'voice', needs: ['voice'], requestFeatures: ['voice-interview'], meterFeatures: ['voice-interview'], estimate: 50000, ceiling: 200000 },
+  // Slatebox Live (enterprise/server/live): the agent that builds a slate from a call. Both parts are an
+  // administrator's choice only (useKey false): Slatebox pays for them on its own bindings (the meter's
+  // plan route, metering/policy.mjs PLAN_PAID_FEATURES), so a person's or team's own connection never
+  // serves them. Listening turns the call's audio into text with a streaming speech-to-text provider
+  // (needs listen); unset, it uses the Deepgram key saved under AI control › Services, if any
+  // (ai-control/resolve.mjs DEEPGRAM_LISTEN_ROUTE), never a text or voice model. It is metered per
+  // minute held: the estimate is what one minute is held for, the ceiling the most one minute may spend
+  // (µ$). Building folds each few seconds of what was said into the slate (one small tool call a window,
+  // the call's recap and plain-language steering); unset, it follows the conversation's binding.
+  { id: 'call.listen', title: 'Listening to calls: speech to text', follows: null, needs: ['listen'], useKey: false, bindable: true, requestFeatures: ['call-listen'], meterFeatures: ['call-listen'], estimate: 8000, ceiling: 20000 },
+  { id: 'call.build', title: 'Building a slate from a call', follows: 'chat', needs: ['tools'], useKey: false, bindable: true, requestFeatures: ['call-build', 'call-recap', 'call-steer'], meterFeatures: ['call-build'], estimate: 2000, ceiling: 50000 },
   // Prompt test runs and eval gates name their model per call; the row keeps them out of `chat`.
   { id: 'admin.test', title: 'Admin test runs', follows: null, useKey: false, estimate: 30000, ceiling: 200000 },
   // The judge of the live evals (scripts/evals): an administrator's choice only, never a person's, so a model other
@@ -150,6 +166,10 @@ export const SURFACE_IDS = Object.freeze(SURFACES.map((s) => s.id))
 export const surface = (id) => BY_ID.get(id) || null
 /** Whether a surface talks (needs a realtime voice model). */
 export const isVoiceSurface = (id) => Boolean(BY_ID.get(id)?.needs.includes('voice'))
+/** Whether a surface listens (needs a streaming speech-to-text model). */
+export const isListenSurface = (id) => Boolean(BY_ID.get(id)?.needs.includes('listen'))
+/** The listen parts (Slatebox Live's call.listen). */
+export const LISTEN_SURFACES = Object.freeze(SURFACES.filter((s) => s.needs.includes('listen')).map((s) => s.id))
 /** The voice parts people open a voice session for (voice.open): every voice surface but the root. */
 export const VOICE_SURFACES = Object.freeze(SURFACES.filter((s) => s.needs.includes('voice') && s.follows !== 'default').map((s) => s.id))
 

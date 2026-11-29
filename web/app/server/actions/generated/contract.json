@@ -11238,6 +11238,8 @@
               "voice",
               "voice.chat",
               "voice.interview",
+              "call.listen",
+              "call.build",
               "eval"
             ],
             "description": "For target binding: the part of Slatebox."
@@ -11416,7 +11418,11 @@
               "recipes.linear-roadmap.roadmap_week",
               "recipes.google-sheet-board.columns",
               "recipes.google-design-doc.draft",
-              "recipes.webhook-render.text"
+              "recipes.webhook-render.text",
+              "call.system",
+              "call.build",
+              "call.recap",
+              "call.steer"
             ],
             "description": "For target prompt: the prompt."
           },
@@ -11518,9 +11524,12 @@
                   "gemini",
                   "openai-realtime",
                   "gemini-live",
+                  "deepgram-live",
+                  "openai-transcribe",
+                  "whisper-local",
                   "other"
                 ],
-                "description": "What the provider is: meta (Muse), openai, anthropic, deepinfra, together, groq, fireworks, openrouter, mistral, xai, gemini, the voice providers openai-realtime and gemini-live (talking with the agent), or other (any OpenAI-compatible address)."
+                "description": "What the provider is: meta (Muse), openai, anthropic, deepinfra, together, groq, fireworks, openrouter, mistral, xai, gemini, the voice providers openai-realtime and gemini-live (talking with the agent), the listening providers deepgram-live, openai-transcribe and whisper-local (an address of its own; listening to calls), or other (any OpenAI-compatible address)."
               },
               "id": {
                 "type": "string",
@@ -12030,6 +12039,9 @@
                     },
                     "voice": {
                       "type": "boolean"
+                    },
+                    "listen": {
+                      "type": "boolean"
                     }
                   },
                   "additionalProperties": false,
@@ -12095,6 +12107,14 @@
                       ],
                       "minimum": 0,
                       "description": "Voice models: dollars per million cached audio input tokens, where the provider prices them apart."
+                    },
+                    "perMinute": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "description": "Listening models: dollars per minute of audio heard."
                     },
                     "currency": {
                       "type": "string",
@@ -12421,7 +12441,7 @@
           "changes": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 24,
+            "maxItems": 26,
             "items": {
               "type": "object",
               "properties": {
@@ -12451,6 +12471,8 @@
                     "voice",
                     "voice.chat",
                     "voice.interview",
+                    "call.listen",
+                    "call.build",
                     "eval"
                   ],
                   "description": "The part of Slatebox, for example shape or agent.slatebox; default is everything not set."
@@ -12776,7 +12798,11 @@
               "recipes.linear-roadmap.roadmap_week",
               "recipes.google-sheet-board.columns",
               "recipes.google-design-doc.draft",
-              "recipes.webhook-render.text"
+              "recipes.webhook-render.text",
+              "call.system",
+              "call.build",
+              "call.recap",
+              "call.steer"
             ],
             "description": "The prompt, for example shape.system."
           }
@@ -13029,7 +13055,11 @@
               "recipes.linear-roadmap.roadmap_week",
               "recipes.google-sheet-board.columns",
               "recipes.google-design-doc.draft",
-              "recipes.webhook-render.text"
+              "recipes.webhook-render.text",
+              "call.system",
+              "call.build",
+              "call.recap",
+              "call.steer"
             ],
             "description": "The prompt, for example shape.system."
           },
@@ -13311,7 +13341,11 @@
               "recipes.linear-roadmap.roadmap_week",
               "recipes.google-sheet-board.columns",
               "recipes.google-design-doc.draft",
-              "recipes.webhook-render.text"
+              "recipes.webhook-render.text",
+              "call.system",
+              "call.build",
+              "call.recap",
+              "call.steer"
             ],
             "description": "The prompt, for example shape.system."
           },
@@ -13592,7 +13626,11 @@
               "recipes.linear-roadmap.roadmap_week",
               "recipes.google-sheet-board.columns",
               "recipes.google-design-doc.draft",
-              "recipes.webhook-render.text"
+              "recipes.webhook-render.text",
+              "call.system",
+              "call.build",
+              "call.recap",
+              "call.steer"
             ],
             "description": "The prompt, for example shape.system."
           },
@@ -13649,6 +13687,8 @@
               "voice",
               "voice.chat",
               "voice.interview",
+              "call.listen",
+              "call.build",
               "eval"
             ],
             "description": "Whose binding (model chain) to test against."
@@ -23174,6 +23214,7 @@
               "projects",
               "agents",
               "recipes",
+              "live",
               "signin",
               "sso",
               "scim",
@@ -23234,6 +23275,13 @@
               "recipe.hook_removed",
               "recipe.hook_secret_rotated",
               "recipe.install_enabled",
+              "live.session.started",
+              "live.session.ended",
+              "live.settings.changed",
+              "live.transcript.deleted",
+              "live.undone",
+              "live.zoom.deauthorized",
+              "live.optout",
               "signin.succeeded",
               "signin.failed",
               "signin.breakGlass",
@@ -23591,6 +23639,7 @@
               "projects",
               "agents",
               "recipes",
+              "live",
               "signin",
               "sso",
               "scim",
@@ -23651,6 +23700,13 @@
               "recipe.hook_removed",
               "recipe.hook_secret_rotated",
               "recipe.install_enabled",
+              "live.session.started",
+              "live.session.ended",
+              "live.settings.changed",
+              "live.transcript.deleted",
+              "live.undone",
+              "live.zoom.deauthorized",
+              "live.optout",
               "signin.succeeded",
               "signin.failed",
               "signin.breakGlass",

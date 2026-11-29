@@ -3,8 +3,8 @@
 // generation in one call), so each pod picks it up within one poll. Keys are kept by keys.mjs.
 //
 // Pure apart from the injected store, key store, address checks and probes.
-import { MAX_PRICE_PER_MILLION } from '../metering/prices.mjs'
-import { BUILTIN_PROVIDERS, PROVIDER_CAPS, ProviderError, isRealtimeProtocol, mergeProviders, normalizeProvider, publicProvider } from './providers.mjs'
+import { MAX_PRICE_PER_MILLION, MAX_PRICE_PER_MINUTE } from '../metering/prices.mjs'
+import { BUILTIN_PROVIDERS, PROVIDER_CAPS, ProviderError, isListenProtocol, isRealtimeProtocol, mergeProviders, normalizeProvider, publicProvider } from './providers.mjs'
 import { PROVIDER_PRESETS, providerFromPreset } from './provider-presets.mjs'
 import { modelId } from './snapshot.mjs'
 
@@ -14,7 +14,7 @@ const MAX_IMAGE_PRICE = 10
 // A voice name as providers spell them (Kore, marin, en-US-Chirp3-HD-Kore): letters, digits and . _ -
 export const VOICE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 export const MAX_VOICES = 64
-const PRICE_FIELDS = ['inputPerM', 'outputPerM', 'imageEach', 'audioInputPerM', 'audioOutputPerM', 'cachedAudioInputPerM', 'currency']
+const PRICE_FIELDS = ['inputPerM', 'outputPerM', 'imageEach', 'audioInputPerM', 'audioOutputPerM', 'cachedAudioInputPerM', 'perMinute', 'currency']
 
 /** Checks a voice model's voices list: distinct names, at most 64. → the list, or throws ModelError. */
 export function normalizeVoices(voices) {
@@ -66,6 +66,13 @@ export function normalizeModel(input, { providers = {} } = {}) {
   if (realtime) capabilities.voice = true
   else if (capabilities.voice === true) throw new ModelError('Only a voice provider\'s models talk (a realtime voice provider).')
   else delete capabilities.voice
+  // a listening provider's models turn speech into text (Listening to calls) and do nothing else; no other model listens
+  const listens = isListenProtocol(provider.protocol)
+  if (listens) {
+    for (const key of Object.keys(capabilities)) delete capabilities[key]
+    capabilities.listen = true
+  } else if (capabilities.listen === true) throw new ModelError('Only a listening provider\'s models turn speech into text.')
+  else delete capabilities.listen
   const voices = normalizeVoices(input.voices)
   if (voices.length && !realtime) throw new ModelError('Only a voice provider\'s models have voices.')
   let transcriptionModel = null
@@ -89,8 +96,15 @@ export function normalizeModel(input, { providers = {} } = {}) {
       return value
     }
     const extra = Object.keys(input.prices).find((key) => !PRICE_FIELDS.includes(key))
-    if (extra) throw new ModelError(`${extra} is not a price field (inputPerM, outputPerM, imageEach${realtime ? ', audioInputPerM, audioOutputPerM, cachedAudioInputPerM' : ''}).`)
+    if (extra) throw new ModelError(`${extra} is not a price field (inputPerM, outputPerM, imageEach${realtime ? ', audioInputPerM, audioOutputPerM, cachedAudioInputPerM' : ''}${listens ? ', perMinute' : ''}).`)
     if (input.prices.currency !== undefined && input.prices.currency !== 'USD') throw new ModelError('Prices are in US dollars (currency USD).')
+    const perMinute = price('perMinute', MAX_PRICE_PER_MINUTE)
+    if (perMinute !== null && !listens) throw new ModelError('Only a listening provider\'s models have a price per minute.')
+    // a listening model is priced per minute heard, and by nothing else
+    if (listens) {
+      const other = ['inputPerM', 'outputPerM', 'imageEach'].find((key) => input.prices[key] !== undefined && input.prices[key] !== null)
+      if (other) throw new ModelError('A listening model is priced per minute heard (perMinute), not per token or picture.')
+    }
     prices = { inputPerM: price('inputPerM', MAX_PRICE_PER_MILLION), outputPerM: price('outputPerM', MAX_PRICE_PER_MILLION), imageEach: price('imageEach', MAX_IMAGE_PRICE), currency: 'USD' }
     if ((prices.inputPerM === null) !== (prices.outputPerM === null)) throw new ModelError('Give both the input and output price, or neither.')
     // what a voice model's audio costs: what the person says (in) and what the agent says (out)
@@ -103,6 +117,7 @@ export function normalizeModel(input, { providers = {} } = {}) {
       if (cached !== null) prices.cachedAudioInputPerM = cached
       if ((prices.audioInputPerM === null) !== (prices.audioOutputPerM === null)) throw new ModelError('Give both the audio input and audio output price, or neither.')
     }
+    if (listens) prices = { perMinute, currency: 'USD' }
   }
   const status = input.status === undefined ? 'enabled' : input.status
   if (!['enabled', 'disabled'].includes(status)) throw new ModelError('status is enabled or disabled.')
@@ -163,11 +178,12 @@ export const presetsView = () => Object.values(PROVIDER_PRESETS).map((p) => ({
  *   listModels?(connection) → { ok, models, message } (connection-check.mjs listModels)
  *   check?(connection) → a test result (connection-check.mjs checkConnection)
  *   checkRealtime?(connection) → the same for a voice provider's model (server/voice/check.mjs)
+ *   checkListen?(connection) → the same for a listening provider's model (aux-check.mjs checkListenConnection)
  * }
  */
 export function createCatalogOps({
   store, snapshot, keys = null, checkUrl, assertHost = async () => {}, readProvider = async (id) => snapshot()?.providers?.[id] ?? null,
-  listModels = null, check = null, checkRealtime = null,
+  listModels = null, check = null, checkRealtime = null, checkListen = null,
 }) {
   const checked = async (input, { trusted = false } = {}) => {
     try {
@@ -294,9 +310,14 @@ export function createCatalogOps({
     const protocol = snapshot()?.providers?.[providerId]?.protocol
     return isRealtimeProtocol(protocol) ? protocol : null
   }
-  // a voice provider lists no models the way a chat provider does: its suggestions are on Add a provider
+  const listensOf = (providerId) => {
+    const protocol = snapshot()?.providers?.[providerId]?.protocol
+    return isListenProtocol(protocol) ? protocol : null
+  }
+  // a voice or listening provider lists no models the way a chat provider does: its suggestions are on Add a provider
   const notForVoice = (providerId) => {
     if (realtimeOf(providerId)) throw new ModelError('A voice provider\'s models are not listed here: add them from its suggestions, or by their id.', 409)
+    if (listensOf(providerId)) throw new ModelError('A listening provider\'s models are not listed here: add them from its suggestions, or by their id.', 409)
   }
 
   async function discoverModels({ provider }) {
@@ -314,8 +335,14 @@ export function createCatalogOps({
     if (!model) throw new ModelError(`There is no model ${id}.`, 404)
     const protocol = realtimeOf(model.provider)
     if (protocol && !checkRealtime) throw new ModelError('Testing voice models is not available on this server.', 503)
+    const listening = listensOf(model.provider)
+    if (listening && !checkListen) throw new ModelError('Testing listening models is not available on this server.', 503)
     const connection = await connectionOf(model.provider, model.model)
     if (protocol) return { id, ...(await checkRealtime({ ...connection, protocol })) }
+    if (listening) {
+      const provider = snapshot().providers[model.provider]
+      return { id, ...(await checkListen({ ...connection, protocol: listening, auth: provider.auth || null })) }
+    }
     return { id, ...(await check(connection)) }
   }
 

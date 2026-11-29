@@ -20,12 +20,13 @@ const fail = (message, status = 400, details) => {
 /**
  * The parts an administrator can bind in this build: chosen per part, not served by a built-in
  * service only, and sent by some call site (generation.notes has no request of its own yet, so a
- * binding of it would do nothing); default is what every other part follows. The eval judge is bound
- * here although people never choose it (catalogue `bindable`).
+ * binding of it would do nothing); default is what every other part follows. The eval judge and
+ * Slatebox Live's two parts (call.listen, call.build) are bound here although people never choose
+ * them (catalogue `bindable`).
  */
 export const BINDABLE_SURFACES = Object.freeze(SURFACES.filter((s) => s.bindable && s.inBuild && s.id !== 'admin.test' && (s.id === 'default' || s.requestFeatures.length)).map((s) => s.id))
 
-const CANNOT = Object.freeze({ tools: 'call tools', vision: 'read images', images: 'make images', voice: 'talk in real time', text: 'answer in text' })
+const CANNOT = Object.freeze({ tools: 'call tools', vision: 'read images', images: 'make images', voice: 'talk in real time', listen: 'turn speech into text', text: 'answer in text' })
 
 /**
  * Checks one change: { surface, use: 'default' | 'model' | 'off', model?, voice? }. voice: for a

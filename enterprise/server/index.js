@@ -25,6 +25,7 @@ import { slackRecipeIngest } from './recipes/vendors/slack/hand-off.mjs'
 import { signInRoutes } from './routes.mjs'
 import { registerTeamAddresses } from '../team-addresses/index.mjs'
 import { registerRecipes } from './recipes/index.mjs'
+import { registerLive } from './live/index.mjs'
 
 // library.cloud: a self-hosted install receives Slatebox Cloud's approved Community integrations (cloud-library.mjs).
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite', 'library.cloud'] })
@@ -35,6 +36,8 @@ export function register(api, context) {
   registerTeamAddresses(api, context)
   // Recipes: agents that keep a project's slates up to date (./recipes). Their own switches.
   registerRecipes(api, context)
+  // Slatebox Live: the agent that builds a slate from a call (./live). Its own switch (settings.live.enabled).
+  registerLive(api, context)
   // Nothing a person can reach is added while the kill switch is on.
   if (!context?.agentInvite) return
   let started = null
