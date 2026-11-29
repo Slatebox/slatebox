@@ -94,7 +94,16 @@ When a target date moves in Linear, that project's card changes and says by how 
 nothing else on the board does. Move a card yourself to plan on the slate and it stays there until
 Linear changes that project again; then it follows Linear. Your own notes and stickies stay.
 Grouping by initiative needs a Linear admin to have installed Slatebox for the workspace; otherwise
-the recipe groups by team and says so. The roadmap never changes anything in Linear.
+the recipe groups by team and says so.
+
+To plan in Linear from the slate, allow date changes once on the Integrations page (Linear ›
+*Let recipes change project target dates*: Linear asks you to allow write access, because it has no
+narrower access for a project's dates). Then moving a card to another lane proposes one change in
+Linear: the project's target date becomes the last day of that quarter (*Later*: the quarter after
+next), or none for *No target date*; *Overdue* is not a plan and changes nothing. With the recipe's
+permission (`linear.update_project`) the change is made at once, otherwise it waits on an approval
+card on the recipe's status slate. Linear wins: if the project's date changes in Linear first, the
+waiting card is withdrawn and the card follows Linear. Nothing but the target date is ever changed.
 
 **Cycle board** (`linear-cycle-board`). Pick up to five teams. Each team's current cycle is a slate
 in the Cycles folder, "ENG cycle 48 (Nov 24 – Dec 7)":

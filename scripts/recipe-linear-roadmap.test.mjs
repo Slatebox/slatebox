@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import L1 from '../enterprise/recipes/linear-roadmap/index.mjs'
 import { validateManifest } from '../enterprise/common/recipes/manifest.mjs'
 import { createVendor } from '../enterprise/server/recipes/vendors/linear/index.mjs'
-import { roadmapLane, quarterOf, collapseBlockers, todayIso } from '../enterprise/recipes/_linear/workgraph.mjs'
+import { roadmapLane, quarterOf, collapseBlockers, laneTargetDate, todayIso } from '../enterprise/recipes/_linear/workgraph.mjs'
 import { ORG, P, PROJECTS, TEAMS, NOW } from '../enterprise/recipes/_linear/fixtures/acme.mjs'
 import { projectOf } from '../enterprise/server/recipes/vendors/linear/session.mjs'
 import { fakeLinear } from './fakes/linear-api.mjs'
@@ -18,10 +18,12 @@ import { createRecipeWorld } from './fakes/recipe-world.mjs'
 const slateOf = async (w, instanceId, role) => (await w.store.instances.findOne({ _id: instanceId })).slateMap[role]
 const ALL_TEAMS = Object.values(TEAMS).map((t) => t.id)
 
-function setup({ config = {}, fakeOpts = {}, ai = [] } = {}) {
+const DATE_SCOPES = ['read', 'issues:create', 'comments:create', 'write']
+
+function setup({ config = {}, fakeOpts = {}, ai = [], scopes = ['read', 'issues:create', 'comments:create'] } = {}) {
   const projects = structuredClone(PROJECTS)
   const fake = fakeLinear({ projects, ...fakeOpts })
-  const vendor = createVendor({ accountOf: async () => ({ status: 'active', organizationId: ORG }), tokenFor: async () => 'tok', fetch: fake.fetch, deliveries: { claim: async () => true }, later: (fn) => fn() })
+  const vendor = createVendor({ accountOf: async () => ({ status: 'active', organizationId: ORG, scopes }), tokenFor: async () => 'tok', fetch: fake.fetch, deliveries: { claim: async () => true }, later: (fn) => fn() })
   const w = createRecipeWorld({ recipes: [L1], realVendors: { linear: vendor }, now: NOW, ai })
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Acme roadmap' })
   const ana = w.person('ana')
@@ -29,6 +31,7 @@ function setup({ config = {}, fakeOpts = {}, ai = [] } = {}) {
     const { recipe } = await w.service.create(ana, drive, { recipeId: 'linear-roadmap', config: { teams: ALL_TEAMS, ...config } })
     await w.service.activate(ana, recipe.instanceId)
     const [first] = await w.drain()
+    s.instanceId = recipe.instanceId
     return { recipe, first }
   }
   const again = async () => {
@@ -38,15 +41,17 @@ function setup({ config = {}, fakeOpts = {}, ai = [] } = {}) {
     const [out] = await w.drain()
     return out
   }
-  return { w, fake, projects, ana, start, again }
+  const s = { w, fake, projects, ana, start, again, instanceId: null }
+  return s
 }
 const boardsOf = (w, slateId) => [...w.slates.boards.entries()].filter(([k]) => k.startsWith(`${slateId}:`)).map(([k, b]) => ({ key: k.slice(slateId.length + 1), ...b }))
 const laneOf = (board, card) => board.lanes.find((l) => l.id === card.laneId)?.label
 
-test('the manifest is valid, Linear-only, read-only and names its events', () => {
+test('the manifest is valid, Linear-only, offers one write (a project\'s target date, scoped to teams) and names its events', () => {
   assert.equal(validateManifest(L1.manifest), null)
   assert.equal(L1.manifest.integration, 'linear')
-  assert.deepEqual(L1.manifest.writes, [])
+  assert.deepEqual(L1.manifest.writes.map((w) => w.kind), ['linear.update_project'])
+  assert.match(L1.manifest.writes[0].describe({ teams: [TEAMS.WEB.id] }), /for one team; never any other field/)
   assert.deepEqual(L1.manifest.triggers.filter((t) => t.default).map((t) => t.event || t.kind), ['linear.project', 'schedule'])
 })
 
@@ -246,4 +251,92 @@ test('today is the team\'s day: a project due today is not overdue on a Pacific 
   assert.equal(roadmapLane('2026-11-27', todayIso(evening, 'America/Los_Angeles')), 'this-quarter')
   const p = projectOf({ ...structuredClone(PROJECTS[0]), teams: { nodes: [{ ...TEAMS.WEB, timezone: 'America/Los_Angeles' }, { ...TEAMS.ENG, timezone: 'x"; drop' }] } })
   assert.deepEqual(p.teams.map((t) => t.timezone), ['America/Los_Angeles', null], 'Linear\'s team zone is read, a malformed one is not')
+})
+
+// ---------- write-back: a person's move changes the project's target date in Linear ----------
+
+const moveCard = async (s, title, lane) => {
+  const roadmapId = await slateOf(s.w, s.instanceId, 'roadmap')
+  const board = boardsOf(s.w, roadmapId).find((b) => b.title === 'Web')
+  const card = board.cards.find((c) => c.label.startsWith(title))
+  s.w.slates.personMoveCard(roadmapId, board.key, card.id, board.lanes.find((l) => l.label === lane).id)
+  return { roadmapId, boardKey: board.key, cardId: card.id }
+}
+const cardNow = (s, at) => {
+  const board = boardsOf(s.w, at.roadmapId).find((b) => b.key === at.boardKey)
+  const card = board.cards.find((c) => c.id === at.cardId)
+  return { label: card.label, lane: laneOf(board, card) }
+}
+
+test('a lane is a target date: the last day of that quarter, none, and Overdue is no plan', () => {
+  assert.equal(laneTargetDate('this-quarter', '2026-11-27'), '2026-12-31')
+  assert.equal(laneTargetDate('next-quarter', '2026-11-27'), '2027-03-31')
+  assert.equal(laneTargetDate('later', '2026-11-27'), '2027-06-30')
+  assert.equal(laneTargetDate('no-date', '2026-11-27'), null)
+  assert.equal(laneTargetDate('overdue', '2026-11-27'), undefined)
+  assert.equal(roadmapLane(laneTargetDate('later', '2026-11-27'), '2026-11-27'), 'later', 'the date lands in the lane it was moved to')
+})
+
+test('a person\'s move waits as an approval card without the permission, and is made once with it: the project\'s target date, nothing else', async () => {
+  const s = setup({ scopes: DATE_SCOPES })
+  await s.start()
+  const at = await moveCard(s, 'Checkout v2', 'Next quarter')
+  const first = await s.again()
+  assert.equal(first.state, 'done', JSON.stringify(first.run?.log))
+  assert.deepEqual(first.result.writes.map((w) => w.state), ['card'], 'no permission: one approval card')
+  assert.equal(s.fake.mutations.length, 0)
+  assert.equal(cardNow(s, at).lane, 'Next quarter', 'the card stays where the person put it')
+
+  await s.w.service.grant(s.ana, s.instanceId, { kind: 'linear.update_project', scope: { teams: [TEAMS.WEB.id], fields: ['targetDate'] } })
+  const second = await s.again()
+  assert.deepEqual(second.result.writes.map((w) => w.state), ['done'])
+  assert.deepEqual(s.fake.mutations, [{ op: 'UpdateProjectTargetDate', variables: { id: P.p1, targetDate: '2027-03-31' } }])
+
+  // Linear now has the new date: the card is Linear's again, in that lane, and nothing more is proposed.
+  const third = await s.again()
+  assert.deepEqual(third.result.writes, [])
+  assert.equal(s.fake.mutations.length, 1)
+  assert.deepEqual(cardNow(s, at), { label: 'Checkout v2 · Mar 31, 2027 · at risk · slipped +102d', lane: 'Next quarter' })
+})
+
+test('No target date clears it; Overdue changes nothing in Linear', async () => {
+  const s = setup({ scopes: DATE_SCOPES })
+  await s.start()
+  await s.w.service.grant(s.ana, s.instanceId, { kind: 'linear.update_project', scope: { teams: [TEAMS.WEB.id], fields: ['targetDate'] } })
+  await moveCard(s, 'Checkout v2', 'No target date')
+  await moveCard(s, 'Referral program', 'Overdue')
+  const out = await s.again()
+  assert.equal(out.state, 'done')
+  assert.deepEqual(s.fake.mutations, [{ op: 'UpdateProjectTargetDate', variables: { id: P.p1, targetDate: null } }])
+})
+
+test('Linear wins: a date Linear changed before the approval retires the waiting card, and nothing is written', async () => {
+  const s = setup({ scopes: DATE_SCOPES })
+  await s.start()
+  const at = await moveCard(s, 'Checkout v2', 'Later')
+  const first = await s.again()
+  assert.deepEqual(first.result.writes.map((w) => w.state), ['card'])
+  s.projects.find((p) => p.id === P.p1).targetDate = '2026-12-22'
+  const second = await s.again()
+  assert.deepEqual(second.result.writes, [])
+  assert.equal(cardNow(s, at).lane, 'This quarter', 'the card follows Linear')
+  const cards = await s.w.store.cards.find({ instanceId: s.instanceId }).toArray()
+  assert.ok(cards.length >= 1 && cards.every((c) => c.state !== 'waiting'), 'its waiting card was retired')
+  await s.w.service.grant(s.ana, s.instanceId, { kind: 'linear.update_project', scope: { teams: [TEAMS.WEB.id], fields: ['targetDate'] } })
+  await s.again()
+  assert.equal(s.fake.mutations.length, 0, 'a permission granted later writes nothing for a move Linear overtook')
+})
+
+test('without date changes allowed when Linear was connected, a move stays on the slate, no card is proposed, and the log says where to allow it', async () => {
+  const s = setup()
+  await s.start()
+  const at = await moveCard(s, 'Checkout v2', 'Next quarter')
+  const out = await s.again()
+  assert.deepEqual(out.result.writes, [])
+  assert.equal(s.fake.mutations.length, 0)
+  assert.equal(cardNow(s, at).lane, 'Next quarter')
+  assert.ok(out.run.log.some((l) => l.code === 'no_date_access' && /Integrations page/.test(l.msg)))
+  const roadmapId = await slateOf(s.w, s.instanceId, 'roadmap')
+  s.w.slates.keepAll(roadmapId)
+  assert.ok(s.w.slates.notesOf(roadmapId).some((n) => /Move a card to plan on the slate/.test(n.text)), 'the legend promises no change in Linear')
 })

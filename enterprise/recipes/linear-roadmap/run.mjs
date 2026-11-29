@@ -11,12 +11,22 @@
 // board keys drawn, with where each card and board was drawn (a card stays on its board, a board on
 // its slate). A project whose target date changed since the last run is reclaimed: a card a
 // person moved follows Linear again. The edges seen, for roadmap.new_blocker.
+//
+// Write-back (only when the person let recipes change project dates when they connected Linear):
+// a card a person moved to another lane, on a project Linear has not changed since that move, is
+// proposed as one target-date change in Linear (linear.update_project: the last day of that
+// quarter, or none; Overdue is no plan). The runtime makes it only under the person's permission,
+// else it waits on an approval card. Linear wins: once Linear changes the project's date, the move
+// is never proposed again until the person moves the card again, and its waiting cards are retired.
+// held[projectId] = [lane the person moved it to, Linear's target date then] ('!' once Linear moved it).
+// Only the card on the board the project is drawn on counts.
 import { hashOf, plain } from '../_shared/text.mjs'
-import { daysBetween, isClosedProject, quarterOf, nextQuarter, todayIso } from '../_linear/workgraph.mjs'
+import { daysBetween, dayWords, isClosedProject, keyOf, laneTargetDate, quarterOf, nextQuarter, roadmapLane, ROADMAP_LANES, todayIso } from '../_linear/workgraph.mjs'
 import { dependencySlate, healthSlate, roadmapPlacement, roadmapSlates } from './render.mjs'
 
 const SUMMARY_SCHEMA = Object.freeze({ type: 'object', additionalProperties: false, required: ['summary'], properties: { summary: { type: 'string', maxLength: 600 } } })
 const WEEK = 7 * 86400000
+const MAX_WRITES = 20
 
 export default async function run(ctx) {
   const config = { groupBy: 'team', blockers: true, staleDays: 14, summary: false, ...ctx.instance.config }
@@ -70,7 +80,61 @@ export default async function run(ctx) {
   const quarter = quarterOf(today)
   const quarterLine = `This quarter is ${quarter.label}; next is ${nextQuarter(quarter).label}.`
   const teamNames = [...new Set(projects.flatMap((p) => p.teams || []).filter((t) => config.teams.includes(t.id)).map((t) => t.key))]
-  const roadmap = roadmapSlates({ org, projects, by, today, now, slips, reclaim, teams: teamNames, groupsBefore: cursor.boards || [], quarterLine, placed: cursor.placed || {}, slateOfBoard: cursor.slateOfBoard || {} })
+  const dates = Boolean(linear.can?.projectDates)
+  const roadmap = roadmapSlates({ org, projects, by, today, now, slips, reclaim, teams: teamNames, groupsBefore: cursor.boards || [], quarterLine, placed: cursor.placed || {}, slateOfBoard: cursor.slateOfBoard || {}, dates })
+  const placement = roadmapPlacement(roadmap)
+
+  // A person's moves on the roadmap, proposed as target-date changes in Linear.
+  const writes = []
+  const retire = []
+  const held = Object.fromEntries(Object.entries(cursor.held || {}).filter(([id]) => open.some((p) => p.id === id)))
+  if (cursor.lastTarget && typeof ctx.slates.boardState === 'function') {
+    const byKey = new Map(open.map((p) => [keyOf(org, 'project', p.id), p]))
+    const drawnOn = new Map(Object.entries(placement.placed).flatMap(([board, ids]) => ids.map((id) => [id, board])))
+    const keysOf = (p, except = null) => ROADMAP_LANES.map((l) => l.key).filter((k) => k !== except).map((k) => `date:${p.id}:${k}`)
+    let waiting = 0
+    for (const slate of roadmap) {
+      for (const b of (await ctx.slates.boardState('roadmap', slate.key || '')) || []) for (const card of b.cards || []) {
+        const p = byKey.get(card.key)
+        if (!p || drawnOn.get(p.id) !== b.key) continue
+        const was = held[p.id]
+        const target = p.targetDate || null
+        if (card.owner !== 'person' || !card.lane || card.lane === roadmapLane(target, today)) {
+          // the card is with Linear again: nothing of that move is still waiting
+          if (was) {
+            retire.push(...keysOf(p))
+            delete held[p.id]
+          }
+          continue
+        }
+        if (reclaim.has(p.id)) {
+          // Linear changed the date since: Linear wins, until the person moves the card again
+          held[p.id] = [card.lane, '!']
+          retire.push(...keysOf(p))
+          continue
+        }
+        if (was && was[0] === card.lane && was[1] !== target) continue
+        const day = laneTargetDate(card.lane, today)
+        const teamId = (p.teams || []).find((t) => config.teams.includes(t.id))?.id
+        if (day === undefined || !teamId) continue
+        if (!dates) {
+          waiting += 1
+          continue
+        }
+        if (writes.length >= MAX_WRITES) continue
+        if (was && was[0] !== card.lane) retire.push(...keysOf(p, card.lane))
+        held[p.id] = [card.lane, target]
+        writes.push({
+          kind: 'linear.update_project',
+          target: { projectId: p.id, teamId, name: plain(p.name, 80) },
+          body: { targetDate: day },
+          key: `date:${p.id}:${card.lane}`,
+          summary: plain(day ? `Move ${p.name}'s target date to ${dayWords(day, now)} in Linear` : `Clear ${p.name}'s target date in Linear`, 120),
+        })
+      }
+    }
+    if (waiting) ctx.log('info', 'no_date_access', 'Cards you moved stay on the slate only: to change target dates in Linear from the roadmap, allow it on the Integrations page (Linear).')
+  }
   const deps = dependencySlate({ org, projects, blockers: relations, now })
 
   // The weekly summary: once a week at most, over the update excerpts only.
@@ -106,7 +170,8 @@ export default async function run(ctx) {
     lastTarget: Object.fromEntries(open.map((p) => [p.id, p.targetDate || null])),
     sig: signature,
     boards: roadmap.flatMap((s) => s.boards.filter((b) => b.cards.length).map((b) => b.key)),
-    ...roadmapPlacement(roadmap),
+    ...placement,
+    held,
     stale: health.stale.map((s) => s.id),
     edges: edgeIds,
     summary,
@@ -114,6 +179,8 @@ export default async function run(ctx) {
   })
   return {
     desired: { slates: [...roadmap, deps.slate, health.slate] },
+    writes,
+    retire: [...new Set(retire)].slice(0, 200),
     summary: `${open.length} open projects, ${deps.edges.length} blocking ${deps.edges.length === 1 ? 'link' : 'links'}, ${health.stale.length} stale ${health.stale.length === 1 ? 'update' : 'updates'}.`,
     source: 'Linear',
     stats: { projects: projects.length },

@@ -83,6 +83,19 @@ export function roadmapLane(targetDate, today) {
   return 'later'
 }
 
+/**
+ * The target date a card moved to a roadmap lane asks Linear for (write-back): the last day of that
+ * quarter (Later: the quarter after next), null for No target date. Overdue is no plan: undefined.
+ */
+export function laneTargetDate(lane, today) {
+  const now = quarterOf(today)
+  if (lane === 'this-quarter') return now.end
+  if (lane === 'next-quarter') return nextQuarter(now).end
+  if (lane === 'later') return nextQuarter(nextQuarter(now)).end
+  if (lane === 'no-date') return null
+  return undefined
+}
+
 export const isClosedProject = (p) => ['completed', 'canceled'].includes(p.state)
 export const keyOf = (org, kind, id) => `lin:${org}:${kind}:${id}`
 

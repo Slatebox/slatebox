@@ -33,7 +33,7 @@ export function cardLabel(project, { now, slipDays = 0 }) {
  * slate, so a 25th project or a new group sorting in never moves cards (and people's moves on them)
  * to another board or slate. → [slate]
  */
-export function roadmapSlates({ org, projects, by, today, now, slips = {}, reclaim = new Set(), teams = [], groupsBefore = [], quarterLine = '', placed = {}, slateOfBoard = {} }) {
+export function roadmapSlates({ org, projects, by, today, now, slips = {}, reclaim = new Set(), teams = [], groupsBefore = [], quarterLine = '', placed = {}, slateOfBoard = {}, dates = false }) {
   const open = projects.filter((p) => !isClosedProject(p))
   const boardOf = new Map(Object.entries(placed || {}).flatMap(([key, ids]) => (Array.isArray(ids) ? ids.map((id) => [id, key]) : [])))
   const groups = new Map()
@@ -81,7 +81,11 @@ export function roadmapSlates({ org, projects, by, today, now, slips = {}, recla
   }
   const drawn = new Set(boards.map((b) => b.key))
   for (const key of groupsBefore) if (!drawn.has(key)) boards.push({ key, component: 'team-board', title: 'No open projects', lanes: lanes(), cards: [] })
-  const legend = `From Linear (${teams.join(', ') || 'your teams'}): each open project in the lane its target date puts it, as of ${dayWords(today, now)}. ${quarterLine} Move a card to plan on the slate; Linear's next change to that project moves it back.`
+  // dates: the person let recipes change project dates in Linear, so a move can change one
+  const move = dates
+    ? 'Move a card to another lane to change its target date in Linear (that quarter\'s last day, or none). Without the recipe\'s permission, the move waits for your approval on its status slate. Linear\'s next change to that project wins.'
+    : 'Move a card to plan on the slate; Linear\'s next change to that project moves it back.'
+  const legend = `From Linear (${teams.join(', ') || 'your teams'}): each open project in the lane its target date puts it, as of ${dayWords(today, now)}. ${quarterLine} ${move}`
   // Boards onto slates of 8: each on the slate it was on while that one has room, the rest in order.
   const sets = []
   const room = (s) => (sets[s]?.length || 0) < ROADMAP_LIMITS.boardsPerSlate
@@ -105,7 +109,7 @@ export function roadmapSlates({ org, projects, by, today, now, slips = {}, recla
     ...(s && { key: String(s + 1) }),
     name: s ? `Roadmap (${s + 1})` : 'Roadmap',
     boards: set,
-    notes: [{ key: 'legend', anchor: 'legend', text: plain(legend, 400) }],
+    notes: [{ key: 'legend', anchor: 'legend', text: plain(legend, 500) }],
   }))
 }
 
