@@ -111,9 +111,15 @@ export default async function run(ctx) {
     const got = await ctx.vendor.linear.projects(config.linearTeams)
     if (!got.complete) ctx.log('warn', 'many_projects', 'More than 200 open Linear projects: the first 200 are read.')
     const kept = ctx.instance.cursor?.linear || {}
-    const base = kept.week === week ? kept.base || null : kept.last || null
+    // the start of this week: kept at this week's first run, or the last run of the week just before
+    // (an older snapshot is not this week's start: weeks without a digest would show as one week's slips)
+    const weekBefore = new Date(Date.parse(`${week}T00:00:00Z`) - 7 * 86400000).toISOString().slice(0, 10)
+    let base = null
+    if (kept.week === week) base = kept.base || null
+    else if (kept.week === weekBefore) base = kept.last || null
+    const gap = !base && Boolean(kept.week) && kept.week !== week && kept.week !== weekBefore
     const snapshot = linearSnapshot(got.projects)
-    linear = linearSection({ projects: got.projects, week, today, tz, base, teams: config.linearTeams })
+    linear = linearSection({ projects: got.projects, week, today, tz, base, gap, teams: config.linearTeams })
     nodes.push(...linear.nodes)
     frames.push(linear.frame)
     ctx.setCursor({ linear: { week, base, last: snapshot } })

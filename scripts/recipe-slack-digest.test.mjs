@@ -175,3 +175,23 @@ test('the next week: a slipped target date and a health change against how the w
   const again = await w.run(S4, s4, { ai, trigger: { kind: 'manual' }, vendors: { linear: lin.session } })
   assert.ok(linearTexts(again).includes('Slipped: Checkout v2, Dec 19 → Jan 8'))
 })
+
+test('a digest after weeks without one has no start of the week: older changes never show as this week\'s slips', async () => {
+  const { w, s4 } = await digestWorld({ linearTeams: LINEAR_TEAMS })
+  const lin = linearOf()
+  const ai = fakeAi(summaryModel)
+  await w.run(S4, s4, { ai, trigger: { kind: 'schedule' }, vendors: { linear: lin.session } })
+  // three weeks pass with no digest; Linear moved a date somewhere in between
+  lin.projects.find((p) => p.id === P.p1).targetDate = '2026-12-28'
+  w.clock.at = MONDAY + 21 * 86400000
+  const later = await w.run(S4, s4, { ai, trigger: { kind: 'schedule' }, vendors: { linear: lin.session } })
+  const texts = later.result.desired.slates[0].graph.nodes.filter((n) => n.key.startsWith('linear/')).map((n) => n.text)
+  assert.ok(!texts.some((t) => t.startsWith('Slipped:')), 'no slip is claimed for a week it did not happen in')
+  assert.ok(texts.includes('Slips and health changes show from next week\'s digest on (last week had no digest that read Linear).'))
+  assert.match(later.result.summary, /; Linear: 0 slipped, /)
+  // the week after compares with that digest again
+  lin.projects.find((p) => p.id === P.p1).targetDate = '2027-01-08'
+  w.clock.at += 7 * 86400000
+  const next = await w.run(S4, s4, { ai, trigger: { kind: 'schedule' }, vendors: { linear: lin.session } })
+  assert.ok(next.result.desired.slates[0].graph.nodes.some((n) => n.text === 'Slipped: Checkout v2, Dec 28 → Jan 8'))
+})

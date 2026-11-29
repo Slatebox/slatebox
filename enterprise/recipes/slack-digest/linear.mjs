@@ -31,9 +31,10 @@ export function linearSnapshot(projects) {
 /**
  * The section's notes. projects: session.projects(teams).projects (open ones); week: its Monday (ISO);
  * today (ISO, the owner's zone); base: the snapshot from the start of the week, or null; teams: the
- * picked team ids. → { frame, nodes, totals: { slipped, worse, overdue, updates } }
+ * picked team ids; gap: the last digest that read Linear was before last week (so there is no start).
+ * → { frame, nodes, totals: { slipped, worse, overdue, updates } }
  */
-export function linearSection({ projects, week, today, tz = 'UTC', base = null, teams = [] }) {
+export function linearSection({ projects, week, today, tz = 'UTC', base = null, gap = false, teams = [] }) {
   const nodes = []
   const members = []
   const note = (key, text, link = null) => {
@@ -54,7 +55,8 @@ export function linearSection({ projects, week, today, tz = 'UTC', base = null, 
     note(`update:${p.id}`, `Update on ${p.name}${health}: ${p.lastUpdate.excerpt || 'no text'}`, p.lastUpdate.url || p.url)
   }
   if (!nodes.length) note('none', 'No Linear project news this week.')
-  if (!base) note('first', 'Slips and health changes show from next week\'s digest on (this is the first one that saw these projects).')
+  if (!base && gap) note('first', 'Slips and health changes show from next week\'s digest on (last week had no digest that read Linear).')
+  else if (!base) note('first', 'Slips and health changes show from next week\'s digest on (this is the first one that saw these projects).')
 
   const keys = [...new Set(projects.flatMap((p) => p.teams || []).filter((t) => teams.includes(t.id)).map((t) => t.key))].sort()
   const totals = { slipped: slipped.length, worse: worse.length, overdue: overdue.length, updates: updates.length }
