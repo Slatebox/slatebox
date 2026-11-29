@@ -402,3 +402,15 @@ test('the admin card checks the client id before sending it and warns before a n
   assert.match(card, />Save without a secret</)
   assert.match(card, /setSecret\(e\.target\.value\); setReplacing\(false\)/, 'pasting a new secret dismisses the warning')
 })
+
+test('the new-client-id warning renders inside the card that owns its state, not the Slack manifest', async () => {
+  const { readFileSync } = await import('node:fs')
+  const card = readFileSync(new URL('../web/app/imports/ui/pages/admin/ai/IntegrationApps.jsx', import.meta.url), 'utf8')
+  const manifest = card.slice(card.indexOf('function SlackManifest('), card.indexOf('function SecretStatus('))
+  const row = card.slice(card.indexOf('function AppRow('))
+  for (const name of ['replacing', 'setReplacing', 'inputOf', 'busy']) {
+    assert.ok(!new RegExp(`\\b${name}\\b`).test(manifest), `SlackManifest must not use AppRow's ${name}`)
+  }
+  assert.match(row, /\{replacing && \(/)
+  assert.ok(row.indexOf('{replacing && (') < row.indexOf('<ReasonDialog'), 'the warning sits in the AppRow render')
+})

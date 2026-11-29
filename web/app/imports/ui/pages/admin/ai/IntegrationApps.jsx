@@ -81,17 +81,6 @@ function SlackManifest() {
           <Box component="pre" sx={{ ...mono, maxHeight: 280, overflow: 'auto', p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>{text}</Box>
         </Box>
       )}
-      {replacing && (
-        <Alert severity="warning" sx={{ mt: 1 }} data-integration-app-new-id={app.provider}
-          action={(
-            <Box sx={{ display: 'flex', gap: 1 }}>
-              <Button size="small" color="inherit" onClick={() => setReplacing(false)}>Cancel</Button>
-              <Button size="small" color="inherit" disabled={busy} onClick={() => { setReplacing(false); send(inputOf()) }}>Save without a secret</Button>
-            </Box>
-          )}>
-          {NEW_APP_CLEARS}
-        </Alert>
-      )}
       {problem && <Alert severity="warning" sx={{ mt: 1 }}>{problem}</Alert>}
     </Box>
   )
@@ -208,6 +197,17 @@ function AppRow({ app, secretsAvailable, onChanged }) {
       )}
       {app.provider === 'slack' && app.editable && <SlackManifest />}
       {app.updatedAt && <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>Changed here {new Date(app.updatedAt).toLocaleString()}</Typography>}
+      {replacing && (
+        <Alert severity="warning" sx={{ mt: 1 }} data-integration-app-new-id={app.provider}
+          action={(
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <Button size="small" color="inherit" onClick={() => setReplacing(false)}>Cancel</Button>
+              <Button size="small" color="inherit" disabled={busy} onClick={() => { setReplacing(false); send(inputOf()) }}>Save without a secret</Button>
+            </Box>
+          )}>
+          {NEW_APP_CLEARS}
+        </Alert>
+      )}
       {problem && <Alert severity="warning" sx={{ mt: 1 }}>{problem}</Alert>}
       {note && <Alert severity="success" sx={{ mt: 1 }}>{note}</Alert>}
       {app.editable && (
