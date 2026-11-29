@@ -19,7 +19,8 @@ function context(userId) {
   return {
     userId,
     sent,
-    stop: () => stops.forEach((fn) => fn()),
+    stopped: false,
+    stop() { this.stopped = true; stops.forEach((fn) => fn()) },
     added: (collection, id, fields) => sent.push(['added', collection, id, { ...fields }]),
     changed: (collection, id, fields) => sent.push(['changed', collection, id, { ...fields }]),
     ready: () => sent.push(['ready']),
@@ -34,7 +35,7 @@ function clock() {
   return {
     setTimer: (fn) => { const id = next++; pending.set(id, fn); return id },
     clearTimer: (id) => pending.delete(id),
-    flush: () => { const fns = [...pending.values()]; pending.clear(); fns.forEach((fn) => fn()) },
+    flush: async () => { const fns = [...pending.values()]; pending.clear(); await Promise.all(fns.map((fn) => fn())) },
     pending,
   }
 }
@@ -75,14 +76,14 @@ test('a member watching the project gets a counter, not slates, and it goes up o
   watched[0].callbacks.added('b', {})
   watched[0].callbacks.changed('c', { projectId: drive.projectId })
   assert.equal(t.pending.size, 1)
-  t.flush()
+  await t.flush()
   watched[0].callbacks.removed('a')
-  t.flush()
+  await t.flush()
   assert.deepEqual(ctx.sent.slice(2), [['changed', SLATE_CHANGES_COLLECTION, drive.projectId, { n: 1 }], ['changed', SLATE_CHANGES_COLLECTION, drive.projectId, { n: 2 }]])
   ctx.stop()
   assert.equal(watched[0].stopped, true, 'leaving the page stops the watch')
   watched[0].callbacks.added('late', {})
-  t.flush()
+  await t.flush()
   assert.equal(ctx.sent.length, 4, 'nothing after it stops')
 })
 
@@ -106,6 +107,22 @@ test('only who may list the project may watch it: a link\'s holder yes, anyone e
   const missing = context('ben')
   await publish(missing, { $gt: '' }, {})
   assert.deepEqual(missing.sent, [['ready']])
+})
+
+test('one who loses access while the page is open stops hearing about it: the watch ends, no counter', async () => {
+  const { w, drive, publish, watched, t } = await world()
+  const ctx = context('ben')
+  await publish(ctx, drive.projectId, {})
+  watched[0].callbacks.added('a', {})
+  await t.flush()
+  assert.deepEqual(ctx.sent.at(-1), ['changed', SLATE_CHANGES_COLLECTION, drive.projectId, { n: 1 }])
+  await w.core.share(w.person('ana'), drive.projectId, { userId: 'ben', role: 'none' })
+  assert.deepEqual(await w.access.listableProjectIds(await w.users.findOne({ _id: 'ben' }), drive.projectId, {}), [], 'ben is unshared')
+  watched[0].callbacks.added('b', {})
+  await t.flush()
+  assert.equal(ctx.sent.length, 3, 'no counter after access is gone')
+  assert.equal(ctx.stopped, true, 'the subscription is stopped')
+  assert.equal(watched[0].stopped, true, 'and its watch with it')
 })
 
 test('a folder page watches its folder', async () => {

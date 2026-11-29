@@ -27,7 +27,8 @@ const isKey = (value) => typeof value === 'string' && value.length > 0 && value.
  *                                             in those projects (WATCHED_SLATE_FIELDS only)
  *   setTimer(fn, ms), clearTimer(handle)
  * → publish(context, projectId, input): context is a publication's this (userId, added, changed,
- *   ready, onStop).
+ *   ready, onStop, stop). Each re-list asks again who may list the project: one who lost access is
+ *   stopped instead of told.
  */
 export function createSlateChangesPublisher({ userOf, listableProjectIds, observe, setTimer = setTimeout, clearTimer = clearTimeout, settleMs = SLATE_CHANGES_SETTLE_MS }) {
   return async function publish(context, projectId, input = {}) {
@@ -44,9 +45,17 @@ export function createSlateChangesPublisher({ userOf, listableProjectIds, observ
     const bump = () => {
       if (initial || stopped) return
       if (timer) return
-      timer = setTimer(() => {
+      timer = setTimer(async () => {
         timer = null
         if (stopped) return
+        // Still one who may list it? Someone unshared (or whose link was turned off) while the page
+        // is open stops hearing about the project's slates.
+        const still = await Promise.resolve(userOf(context.userId)).then((now) => (now ? listableProjectIds(now, projectId, { linkKey }) : [])).catch(() => [])
+        if (stopped) return
+        if (!still.length) {
+          context.stop()
+          return
+        }
         n += 1
         context.changed(SLATE_CHANGES_COLLECTION, projectId, { n })
       }, settleMs)
