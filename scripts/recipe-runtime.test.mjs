@@ -7,6 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as testGraph from './fixtures/recipes/test-graph.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
+import { defineRecipe } from '../enterprise/common/recipes/manifest.mjs'
 import { noteId } from '../enterprise/server/recipes/reconcile.mjs'
 import { signatureHeader, verifySignature } from '../enterprise/server/recipes/webhooks/sign.mjs'
 
@@ -451,4 +452,25 @@ test('a slate whose people paused all agents is left alone; the rest of the run 
   assert.equal(w.slates.applied.filter((a) => a.slateId === mapId).length, before)
   const log = (await w.store.runs.findOne({}, { sort: { created: -1 } })).log.map((l) => l.code)
   assert.ok(log.includes('agents_paused'))
+})
+
+test('an optional integration is opened for a run only when its setting asks for it (the digest\'s Linear)', async () => {
+  const base = testGraph.manifest
+  const manifest = defineRecipe({
+    ...base, id: 'test-optional', writes: [], intercepts: [],
+    optional: { linear: { scopes: ['read'], when: 'teams' } },
+    configSchema: { ...base.configSchema, properties: { ...base.configSchema.properties, teams: { type: 'array', items: { type: 'string' } } } },
+  })
+  const run = async (ctx) => ({ desired: { slates: [{ role: 'map', key: '', name: 'Map', graph: { nodes: [{ key: 'a', text: ctx.vendor.linear ? 'with Linear' : 'without Linear' }], edges: [], layout: 'layered' } }] }, summary: 'ok' })
+  let opened = 0
+  const w = createRecipeWorld({ recipes: [{ manifest, run }], vendors: { github: { tree: async () => ({ nodes: [], sha: 'x' }) }, linear: () => { opened += 1; return { projects: async () => ({ projects: [] }) } } } })
+  const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Platform' })
+  const ana = w.person('ana')
+  const plain = await w.service.create(ana, drive, { recipeId: 'test-optional', config: { repo: 'acme/api' } })
+  assert.equal((await w.service.preview(ana, plain.recipe.instanceId)).state, 'done')
+  assert.equal(opened, 0, 'no teams picked: Linear is never opened')
+  const withTeams = await w.service.create(ana, drive, { recipeId: 'test-optional', config: { repo: 'acme/api', teams: ['t1'] } })
+  const preview = await w.service.preview(ana, withTeams.recipe.instanceId)
+  assert.equal(preview.state, 'done')
+  assert.equal(opened, 1)
 })

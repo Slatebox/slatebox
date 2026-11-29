@@ -283,5 +283,7 @@ export function targetLine(target = {}) {
   if (target.channel) return `channel ${target.channel}`
   if (target.fileId) return `file ${target.fileId}`
   if (target.identifier) return String(target.identifier)
+  // a Linear project: its name and the change ("Checkout v2: target date Mar 31, 2027")
+  if (target.projectId) return String(target.label || target.name || 'a Linear project').replace(/\s+/g, ' ').slice(0, 160)
   return 'outside Slatebox'
 }

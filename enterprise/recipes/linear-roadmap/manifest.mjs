@@ -5,7 +5,9 @@
 // roadmap a head of product annotates: a board per team (or initiative, or lead) with each project
 // in its target-date lane, a map of which projects block which (with how many issues), and every
 // project's latest health post. A slip in Linear moves one card and says by how much; people's
-// notes and stickies stay. Reads only (0 tokens unless the weekly summary is on).
+// notes and stickies stay. With the permission (and date changes allowed when Linear was
+// connected), moving a card to another lane changes the project's target date in Linear. 0 tokens
+// unless the weekly summary is on.
 import { defineRecipe } from '../../common/recipes/manifest.mjs'
 
 const ID = { type: 'string', pattern: '^[0-9a-f-]{8,64}$' }
@@ -16,7 +18,7 @@ export const manifest = defineRecipe({
   label: 'Live roadmap from Linear',
   agentName: 'Roadmap keeper',
   integration: 'linear',
-  summary: 'Your Linear projects as a living roadmap: each in its target-date lane, which projects block which, and each one\'s latest health post. A slip moves one card; your notes stay.',
+  summary: 'Your Linear projects as a living roadmap: each in its target-date lane, which projects block which, and each one\'s latest health post. A slip moves one card; your notes stay. Move a card to change its date in Linear.',
   needs: { linear: ['read'] },
   triggers: [
     { kind: 'vendor', event: 'linear.project', debounceMs: 120000, default: true },
@@ -42,8 +44,15 @@ export const manifest = defineRecipe({
     { role: 'dependencies', name: 'Dependencies', kind: 'diagram' },
     { role: 'health', name: 'Project health', kind: 'diagram' },
   ],
+  writes: [
+    {
+      kind: 'linear.update_project',
+      scopeSchema: { type: 'object', additionalProperties: false, required: ['teams'], properties: { teams: { type: 'array', minItems: 1, items: ID }, fields: { type: 'array', items: { enum: ['targetDate'] } } } },
+      describe: (scope) => `Change a project's target date in Linear when its card moves to another lane on the roadmap (the end of that quarter, or no date), for ${(scope?.teams || []).length === 1 ? 'one team' : `${(scope?.teams || []).length} teams`}; never any other field`,
+    },
+  ],
   events: ['roadmap.updated', 'roadmap.slipped', 'roadmap.stale_update', 'roadmap.new_blocker'],
-  intercepts: ['graph.ready', 'output.ready'],
+  intercepts: ['graph.ready', 'output.ready', 'writeback.proposed'],
   cost: { class: 'low', tokensPerRun: [0, 6000], vendorCallsPerRun: [2, 10] },
   idPrefix: 'lr',
 })

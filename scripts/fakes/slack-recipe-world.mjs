@@ -52,10 +52,10 @@ export function slackWorld({ messages = MESSAGES, listed = false, search = null 
     }
   }
 
-  /** One run of a recipe module for an instance: its session, a context, run(). */
-  async function run(recipe, instance, { ai = null, budget = countingBudget({ vendorCalls: 200 }), trigger = { kind: 'manual' } } = {}) {
+  /** One run of a recipe module for an instance: its session, a context, run(). vendors: other sessions it reads (the digest's Linear). */
+  async function run(recipe, instance, { ai = null, budget = countingBudget({ vendorCalls: 200 }), trigger = { kind: 'manual' }, vendors = {} } = {}) {
     const session = await vendor.session(instance, { budget })
-    const world = recipeContext({ instance, vendor: { slack: session }, ai, now: clock, trigger })
+    const world = recipeContext({ instance, vendor: { ...vendors, slack: session }, ai, now: clock, trigger })
     const result = await recipe.run(world.ctx)
     return { result, ...world, session, budget }
   }

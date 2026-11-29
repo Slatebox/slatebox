@@ -13,8 +13,12 @@
 // guidance: the API, not MCP, for headless work).
 //
 // Scopes: read (every recipe), issues:create (create and update issues: a recipe's state write-back)
-// and comments:create (its optional comment). Never write or admin. A write still needs the person's
-// standing permission per recipe, or their approval on a card (enterprise/server/recipes/permissions.mjs).
+// and comments:create (its optional comment). Never admin. write only when the person asks for it
+// ("Let recipes change project target dates": Linear has no narrower scope for a project's target
+// date), and then only on that connect; a grant holding write it did not ask for is refused. A
+// write still needs the person's standing permission per recipe, or their approval on a card
+// (enterprise/server/recipes/permissions.mjs), and the Linear vendor's hard limits hold whatever
+// the token could do: a project's target date and nothing else.
 import { SignInProblem, tokenResult } from '../oauth.mjs'
 
 export const LINEAR_ADDRESS = 'linear://workspace'
@@ -27,7 +31,9 @@ export const LINEAR_ENDPOINTS = Object.freeze({
   graphql: 'https://api.linear.app/graphql',
 })
 export const LINEAR_SCOPES = Object.freeze(['read', 'issues:create', 'comments:create'])
-// Scopes Slatebox never keeps: a grant holding one is refused and revoked.
+// Asked for only when the person lets recipes change project target dates.
+export const LINEAR_DATE_SCOPE = 'write'
+// Scopes Slatebox never keeps: a grant holding one is refused and revoked (write unless it was asked for).
 const TOO_WIDE = new Set(['write', 'admin', 'oauth:create', 'customer:write', 'initiative:write'])
 const ID = /^[0-9a-f-]{8,64}$/i
 const URL_KEY = /^[a-z0-9-]{1,64}$/i
@@ -64,10 +70,16 @@ export function linearOnlyFetch(fetch, { devOrigins = [] } = {}) {
   }
 }
 
-/** The sign-in address on Linear's own page: the person's own rights (actor=user), the three scopes. */
-export function linearAuthorizeUrl({ clientId, state, redirectUri, endpoints = LINEAR_ENDPOINTS }) {
-  return `${endpoints.authorize}?${new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: LINEAR_SCOPES.join(','), state, actor: 'user', prompt: 'consent' })}`
+/** The scopes a connect asks for: the three, and write when the person lets recipes change project dates. */
+export const linearScopesFor = ({ projectDates = false } = {}) => (projectDates ? [...LINEAR_SCOPES, LINEAR_DATE_SCOPE] : [...LINEAR_SCOPES])
+
+/** The sign-in address on Linear's own page: the person's own rights (actor=user), the scopes asked for. */
+export function linearAuthorizeUrl({ clientId, state, redirectUri, endpoints = LINEAR_ENDPOINTS, projectDates = false }) {
+  return `${endpoints.authorize}?${new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: linearScopesFor({ projectDates }).join(','), state, actor: 'user', prompt: 'consent' })}`
 }
+
+/** What a sign-in flow asked Linear for (kept on the flow when it started: signin.mjs startNative). */
+const askedScopes = (flow) => (Array.isArray(flow?.scopes) ? flow.scopes.map(String) : [])
 
 /**
  * deps: { vault, accounts { get(userId), put(doc), remove(userId) }, signIn (signin.mjs), fetch
@@ -106,20 +118,29 @@ export function createLinearService({ vault, accounts, signIn, fetch, apps, enab
       configured: Boolean(app?.clientId && app?.clientSecret && vault?.available?.()),
       connected: Boolean(row && row.status === 'active'),
       scopes: [...LINEAR_SCOPES],
+      // recipes may change project target dates (the person asked for write when they connected)
+      projectDates: Boolean(row && row.status === 'active' && (row.scopes || []).includes(LINEAR_DATE_SCOPE)),
       workspace: row?.organizationName || null,
       ...(row && { status: row.status }),
     }
   }
 
-  /** Connect: a sign-in on Linear's own page (one click: Authorize). → { flowId, authHost } for the popup. */
-  async function connect(principal) {
+  /**
+   * Connect: a sign-in on Linear's own page (one click: Authorize). projectDates: also let recipes
+   * change project target dates (asks Linear for write); left out, a connect again keeps what the
+   * person chose before (Connect again after Linear asked for it never drops date changes they
+   * allowed), and false asks for the three scopes only. → { flowId, authHost } for the popup.
+   */
+  async function connect(principal, input = {}) {
     await requirePerson(principal)
+    const choice = input?.projectDates
+    const projectDates = choice === true || (choice === undefined && ((await accounts.get(principal.userId))?.scopes || []).includes(LINEAR_DATE_SCOPE))
     if (!(await enabled())) refuse(403, 'disabled', 'Linear is turned off on this server.')
     const app = await appOf()
     if (!app?.clientId || !app?.clientSecret) refuse(422, 'not_configured', 'Linear is not set up on this server yet. An admin adds it in Admin › Integration apps.')
     if (!vault?.available?.()) refuse(422, 'vault_off', 'Linear needs the server\'s key-encryption key, which is not set.')
     try {
-      return await signIn.startNative({ userId: principal.userId, kind: 'linear', issuer: LINEAR_ISSUER, authorize: (state, redirectUri) => linearAuthorizeUrl({ clientId: app.clientId, state, redirectUri, endpoints }) })
+      return await signIn.startNative({ userId: principal.userId, kind: 'linear', issuer: LINEAR_ISSUER, scopes: linearScopesFor({ projectDates }), authorize: (state, redirectUri) => linearAuthorizeUrl({ clientId: app.clientId, state, redirectUri, endpoints, projectDates }) })
     } catch (error) {
       if (error instanceof SignInProblem) refuse(422, error.code, error.message)
       throw error
@@ -158,7 +179,8 @@ export function createLinearService({ vault, accounts, signIn, fetch, apps, enab
       await revokeQuietly(tokens.accessToken, app)
       failSignIn('scope_missing', 'Linear didn\'t allow reading. Connect again and allow it.')
     }
-    if (granted.some((s) => TOO_WIDE.has(s))) {
+    const asked = new Set(askedScopes(flow))
+    if (granted.some((s) => TOO_WIDE.has(s) && !(s === LINEAR_DATE_SCOPE && asked.has(LINEAR_DATE_SCOPE)))) {
       await revokeQuietly(tokens.accessToken, app)
       failSignIn('scope_wrong', 'Linear granted more access than Slatebox asks for, so Slatebox did not keep it.')
     }

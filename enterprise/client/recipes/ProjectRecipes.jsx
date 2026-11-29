@@ -83,6 +83,7 @@ function WaitingChanges({ instance, waiting, onChanged }) {
       {waiting.map((c) => (
         <Box key={c.cardId} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1.5, display: 'grid', gap: 1 }}>
           <Typography variant="body2">{writePermissionText(c.kind, { repos: c.target?.repo ? [c.target.repo] : [], paths: (c.files || []).map((f) => f.path) })}</Typography>
+          {c.line && c.line !== 'outside Slatebox' && <Typography variant="body2" fontWeight={600} data-recipe-waiting-line="">{c.line}</Typography>}
           {(c.files || []).length > 0 && (
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
               {c.files.map((f) => <Button key={f.path} size="small" onClick={() => download(f.path, f.content)}>Download {downloadName(f.path)}</Button>)}

@@ -76,6 +76,13 @@ export function fakeLinear(opts = {}) {
       mutations.push({ op, variables: v })
       return answer(200, { data: { issueUpdate: { success: true, issue: { id: v.id, identifier: 'ENG-200', state: { id: v.stateId, type: 'started' } } } } })
     }
+    if (op === 'UpdateProjectTargetDate') {
+      mutations.push({ op, variables: v })
+      // as Linear does: the project's date is what the next read shows
+      const project = projects.find((p) => p.id === v.id)
+      if (project) project.targetDate = v.targetDate
+      return answer(200, { data: { projectUpdate: { success: true, project: { id: v.id, targetDate: v.targetDate } } } })
+    }
     if (op === 'CreateComment') {
       mutations.push({ op, variables: v })
       return answer(200, { data: { commentCreate: { success: true, comment: { id: uuid(9999), url: 'https://linear.app/acme/issue/ENG-200#comment-1' } } } })

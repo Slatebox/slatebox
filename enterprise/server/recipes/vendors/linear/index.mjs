@@ -14,10 +14,12 @@
 //   matchInstances(e)  the RecipeInstances selector for an event: the workspace, and the team when
 //                      the event names one
 //   resolveMatch       a new instance's workspace: the owner's connected one
-//   perform(write)     linear.update_item (one issue's workflow state) and linear.comment (one
-//                      comment), only after permissions said allow or a person approved its card
+//   perform(write)     linear.update_item (one issue's workflow state), linear.update_project (one
+//                      project's target date: only when the person allowed date changes when they
+//                      connected) and linear.comment (one comment), only after permissions said
+//                      allow or a person approved its card
 //   checkHardLimits(w) never creates, deletes or archives anything; never changes a field but the
-//                      state; only issues of the teams the grant names
+//                      state (an issue) or the target date (a project); only the teams the grant names
 import { createLinearRecipeSession, LinearSignInNeeded, IDENTIFIER } from './session.mjs'
 import { freshDelivery, linearHeaders, verifyLinearSignature, LINEAR_VERIFY_LIMITS } from './verify.mjs'
 
@@ -50,12 +52,19 @@ export function triggerOf(body) {
   }
 }
 
-/** The one change linear.update_item may make (an issue's state) and linear.comment's one comment. */
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/** The one change linear.update_item may make (an issue's state), linear.update_project's (a project's target date) and linear.comment's one comment. */
 export function checkLinearHardLimits(write, grant = null) {
   const t = write?.target || {}
-  if (!isId(t.issueId) || !isId(t.teamId)) return 'refused'
+  if (!isId(write?.kind === 'linear.update_project' ? t.projectId : t.issueId) || !isId(t.teamId)) return 'refused'
   if (write.body?.delete || write.body?.archive || write.body?.create || write.target?.delete) return 'refused'
-  if (write.kind === 'linear.update_item') {
+  if (write.kind === 'linear.update_project') {
+    const fields = Object.keys(write.body || {})
+    const day = write.body?.targetDate
+    if (fields.length !== 1 || fields[0] !== 'targetDate' || !(day === null || (typeof day === 'string' && ISO_DAY.test(day)))) return 'refused'
+    if (grant && !(grant.scope?.fields || ['targetDate']).includes('targetDate')) return 'refused'
+  } else if (write.kind === 'linear.update_item') {
     const fields = Object.keys(write.body || {})
     if (fields.length !== 1 || fields[0] !== 'stateId' || !isId(write.body.stateId)) return 'refused'
     if (grant && !(grant.scope?.fields || ['state']).includes('state')) return 'refused'
@@ -128,8 +137,8 @@ export function createVendor({ accountOf, tokenFor, fetch, signingSecret = async
     name: 'linear',
 
     async session(instance, { signal = null, budget = null } = {}) {
-      await signedIn(instance)
-      return createLinearRecipeSession({ userId: instance.ownerId, tokenFor, fetch, endpoint, budget, signal })
+      const row = await signedIn(instance)
+      return createLinearRecipeSession({ userId: instance.ownerId, tokenFor, fetch, endpoint, budget, signal, scopes: row.scopes || [] })
     },
 
     routes: () => [{ method: 'POST', path: LINEAR_EVENTS_PATH, raw: true, handler: events }],
@@ -165,9 +174,12 @@ export function createVendor({ accountOf, tokenFor, fetch, signingSecret = async
       // only a team the person picked for this recipe, whatever a permission's scope names
       const teams = instance?.match?.linear?.teams || []
       if (teams.length && !teams.includes(write.target.teamId)) return { refused: 'team_not_picked' }
-      await signedIn(instance)
-      const session = createLinearRecipeSession({ userId: instance.ownerId, tokenFor, fetch, endpoint, signal, writable: true })
+      const row = await signedIn(instance)
+      // a project's date needs the wider grant the person chose when they connected; without it, nothing is asked of Linear
+      if (write.kind === 'linear.update_project' && !(row.scopes || []).includes('write')) return { refused: 'needs_date_access' }
+      const session = createLinearRecipeSession({ userId: instance.ownerId, tokenFor, fetch, endpoint, signal, writable: true, scopes: row.scopes || [] })
       if (write.kind === 'linear.update_item') return session.updateIssueState(write.target.issueId, write.body.stateId)
+      if (write.kind === 'linear.update_project') return session.updateProjectTargetDate(write.target.projectId, write.body.targetDate)
       return session.createComment(write.target.issueId, write.body.text)
     },
   }

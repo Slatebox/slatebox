@@ -29,7 +29,7 @@ install). Projects, which recipes run in, are MIT core: see [projects.md](projec
 | Decision log (`slack-decision-log`) | Decision keeper | new messages in your channels (folded every 30 minutes), 18:00 daily | A board of Decided, Revisited, Reversed and Maybe, each card linked to its thread. |
 | Project timeline (`slack-timeline`) | Timeline keeper | new messages | A launch plan with owners and dates, and a board of every commitment. A moved date shows the slip. |
 | Concept map (`slack-concepts`) | Glossary keeper | Mondays 08:00, new messages | The channels' vocabulary as a mind map, each term linked to where it was defined. |
-| Weekly channel digest (`slack-digest`) | Digest writer | Mondays 07:30 | Last week on one slate and a presentation. Can post it to a channel you allow. |
+| Weekly channel digest (`slack-digest`) | Digest writer | Mondays 07:30 | Last week on one slate and a presentation. Pick Linear teams to add a Linear frame: projects that slipped, got less healthy or are overdue, and the week's project updates (Linear is read only then). Can post it to a channel you allow. |
 | Sheet-backed live board (`google-sheet-board`) | Sheet sync | the sheet changes (Drive push, with a poll behind it) | An org chart, kanban, hiring plan, pipeline or timeline driven by a sheet. |
 | Design doc to diagram (`google-design-doc`) | Design doc reader | the doc changes | The doc's Mermaid diagrams, outline and components, each note linked to its section. |
 | Render from a webhook (`webhook-render`) | Webhook renderer | inbound data, Run now with data | A slate drawn from the graph, Mermaid, board or prose your systems post. |
@@ -94,7 +94,16 @@ When a target date moves in Linear, that project's card changes and says by how 
 nothing else on the board does. Move a card yourself to plan on the slate and it stays there until
 Linear changes that project again; then it follows Linear. Your own notes and stickies stay.
 Grouping by initiative needs a Linear admin to have installed Slatebox for the workspace; otherwise
-the recipe groups by team and says so. The roadmap never changes anything in Linear.
+the recipe groups by team and says so.
+
+To plan in Linear from the slate, allow date changes once on the Integrations page (Linear ›
+*Let recipes change project target dates*: Linear asks you to allow write access, because it has no
+narrower access for a project's dates). Then moving a card to another lane proposes one change in
+Linear: the project's target date becomes the last day of that quarter (*Later*: the quarter after
+next), or none for *No target date*; *Overdue* is not a plan and changes nothing. With the recipe's
+permission (`linear.update_project`) the change is made at once, otherwise it waits on an approval
+card on the recipe's status slate. Linear wins: if the project's date changes in Linear first, the
+waiting card is withdrawn and the card follows Linear. Nothing but the target date is ever changed.
 
 **Cycle board** (`linear-cycle-board`). Pick up to five teams. Each team's current cycle is a slate
 in the Cycles folder, "ENG cycle 48 (Nov 24 – Dec 7)":
@@ -189,6 +198,7 @@ and where:
 | `github.pull_request` | Open pull requests on `slatebox/…` branches changing only `docs/architecture/*.mmd` | Never the default or a protected branch; never merge, delete or force |
 | `slack.post` | Post the digest to #team-platform | Only the granted channels |
 | `linear.update_item` | Move an issue's status when its card moves on the cycle board, for the ENG team | Only an issue's status, never another field; only the granted and picked teams; never create, delete or archive |
+| `linear.update_project` | Change a project's target date when its card moves on the live roadmap, for the WEB team | Only a project's target date, never another field; only the granted and picked teams; never create, delete or archive. Needs date changes allowed when Linear was connected (Integrations › Linear) |
 
 Without a permission, the change becomes an approval card on the recipe's status slate; approving it
 runs it once. Every change made is recorded as `recipe.outside_write`. Taking a permission back stops

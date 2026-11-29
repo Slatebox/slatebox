@@ -6,13 +6,15 @@
 // three-sentence summary per channel (≤ 8k in, 1.5k out); with the model off the sections stand
 // alone. A rerun in the same week updates the same slate (its key is the week's Monday). The post,
 // when the owner set one up, is proposed as a write: it goes out only under the owner's standing
-// permission for that one channel, or after they approve its card.
+// permission for that one channel, or after they approve its card. With Linear teams picked, one
+// more frame from Linear (linear.mjs: one call per 50 projects, 0 tokens).
 import { channelLedgers } from '../_slack-ledger/channels.mjs'
 import { channelLabel } from '../_slack-ledger/config.mjs'
 import { daysBetween, isoDayIn, localDay } from '../_slack-ledger/dates.mjs'
 import { tsMillis } from '../_slack-ledger/signals.mjs'
 import { count, plain, shortDate } from '../_shared/text.mjs'
 import { DIGEST_SECTIONS } from './manifest.mjs'
+import { linearSection, linearSnapshot } from './linear.mjs'
 
 export const DIGEST_LIMITS = Object.freeze({ perSection: 6, concepts: 5, openDays: 3, questionDays: 14, maxIn: 8000, maxOut: 1500 })
 
@@ -102,6 +104,26 @@ export default async function run(ctx) {
     frames.push({ key: 'frame:' + ch, text: channelLabel(p.channel), members })
   }
 
+  // Linear, when teams are picked: against how the projects stood when the week began.
+  let linear = null
+  if (config.linearTeams?.length && ctx.vendor.linear) {
+    const got = await ctx.vendor.linear.projects(config.linearTeams)
+    if (!got.complete) ctx.log('warn', 'many_projects', 'More than 200 open Linear projects: the first 200 are read.')
+    const kept = ctx.instance.cursor?.linear || {}
+    // the start of this week: kept at this week's first run, or the last run of the week just before
+    // (an older snapshot is not this week's start: weeks without a digest would show as one week's slips)
+    const weekBefore = new Date(Date.parse(`${week}T00:00:00Z`) - 7 * 86400000).toISOString().slice(0, 10)
+    let base = null
+    if (kept.week === week) base = kept.base || null
+    else if (kept.week === weekBefore) base = kept.last || null
+    const gap = !base && Boolean(kept.week) && kept.week !== week && kept.week !== weekBefore
+    const snapshot = linearSnapshot(got.projects)
+    linear = linearSection({ projects: got.projects, week, today, tz, base, gap, teams: config.linearTeams })
+    nodes.push(...linear.nodes)
+    frames.push(linear.frame)
+    ctx.setCursor({ linear: { week, base, last: snapshot } })
+  }
+
   const name = `Week of ${shortDate(week + 'T00:00:00Z')}`
   const slate = {
     role: 'digest',
@@ -109,13 +131,13 @@ export default async function run(ctx) {
     name,
     folder: ['Digests'],
     graph: { nodes, edges: [], frames, layout: 'grid' },
-    ...(config.presentation !== false && { presentation: { title: `${name}: ${read.channels.map(channelLabel).join(', ')}`, from: 'frames' } }),
+    ...(config.presentation !== false && { presentation: { title: `${name}: ${[...read.channels.map(channelLabel), ...(linear ? ['Linear'] : [])].join(', ')}`, from: 'frames' } }),
   }
 
   const totals = { decisions: picked.reduce((n, p) => n + p.decisions.length, 0), slips: picked.reduce((n, p) => n + p.slips.length, 0), questions: picked.reduce((n, p) => n + p.questions.length, 0) }
   const writes = []
   if (config.post?.channel) {
-    const head = `${name} digest for ${read.channels.map(channelLabel).join(', ')}: ${count(totals.decisions, 'decision', 'decisions')}, ${totals.slips} slipped, ${count(totals.questions, 'open question', 'open questions')}.`
+    const head = `${name} digest for ${read.channels.map(channelLabel).join(', ')}: ${count(totals.decisions, 'decision', 'decisions')}, ${totals.slips} slipped, ${count(totals.questions, 'open question', 'open questions')}${linear ? `; in Linear, ${count(linear.totals.slipped, 'project', 'projects')} slipped and ${linear.totals.overdue} overdue` : ''}.`
     const bullets = config.post.format === 'bullets'
       ? picked.flatMap((p) => [...p.decisions.map((r) => `• ${r.data.title}`), ...p.slips.map((r) => `• Slipped: ${r.data.what}`)]).slice(0, 5)
       : []
@@ -126,7 +148,7 @@ export default async function run(ctx) {
   return {
     desired: { slates: [slate], ...(partial && { partial }) },
     writes,
-    summary: `${name}: ${count(totals.decisions, 'decision', 'decisions')}, ${totals.slips} slipped, ${count(totals.questions, 'open question', 'open questions')}`,
+    summary: `${name}: ${count(totals.decisions, 'decision', 'decisions')}, ${totals.slips} slipped, ${count(totals.questions, 'open question', 'open questions')}${linear ? `; Linear: ${linear.totals.slipped} slipped, ${linear.totals.overdue} overdue` : ''}`,
     stats: { modelCalls: read.stats.modelCalls + (sections.has('summary') && worth.length ? 1 : 0) },
   }
 }

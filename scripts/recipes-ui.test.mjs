@@ -215,6 +215,10 @@ test('changes outside Slatebox: exact words and scope, off by default, unverifie
   assert.deepEqual(granted.map((r) => [r.granted, r.grantId]), [[true, 'g1'], [false, null]])
   assert.equal(writePermissionText('slack.post', { channels: ['eng', '#launch'] }), 'Post to #eng and #launch')
   assert.equal(writePermissionText('github.pr_comment', {}), 'Comment on pull requests in the chosen repos, one comment kept up to date')
+  // Linear's writes in plain words, never the internal kind name
+  assert.equal(writePermissionText('linear.update_project', { teams: ['t1'], fields: ['targetDate'] }), 'Change Linear projects\' target dates in one team, and change nothing else')
+  assert.equal(writePermissionText('linear.update_item', { teams: ['t1', 't2'] }), 'Move Linear issues to another status in 2 teams, and change nothing else')
+  assert.equal(writePermissionText('linear.comment', {}), 'Comment on Linear issues in the chosen teams')
 })
 
 test('webhooks: the common events then the recipe’s own; intercept points; https public addresses only', () => {

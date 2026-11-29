@@ -9,12 +9,13 @@ import { followSignIn, openSignInWindow } from './signin'
 
 /**
  * Must be called inside the click. onPending(cancel) is told once the window is on its way.
+ * projectDates: also let recipes change project target dates (Linear asks for write access).
  * → { ok: true } | { ok: false, code, message }
  */
-export async function connectLinear({ onPending = () => {} } = {}) {
+export async function connectLinear({ onPending = () => {}, projectDates = false } = {}) {
   const win = openSignInWindow()
   try {
-    const started = await Meteor.callAsync('linear.connect', {})
+    const started = await Meteor.callAsync('linear.connect', projectDates ? { projectDates: true } : {})
     const follow = followSignIn(win, started)
     onPending(follow.cancel)
     const outcome = await follow.promise

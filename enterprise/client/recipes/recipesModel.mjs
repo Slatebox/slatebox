@@ -347,12 +347,22 @@ const list = (items, none) => {
   return `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`
 }
 
+// Linear teams are ids in a scope, so they are counted, not named.
+const teamWords = (teams) => {
+  const n = Array.isArray(teams) ? teams.length : 0
+  if (!n) return 'the chosen teams'
+  return n === 1 ? 'one team' : `${n} teams`
+}
+
 export const WRITE_KIND_WORDS = Object.freeze({
   'github.check_run': (s) => `Add a check to pushes in ${list(s.repos, 'the chosen repos')}`,
   'github.pr_comment': (s) => `Comment on pull requests in ${list(s.repos, 'the chosen repos')}, one comment kept up to date`,
   'github.pull_request': (s) => `Open pull requests in ${list(s.repos, 'the chosen repos')} on branches named slatebox/…, changing only ${list(s.paths, 'the mapped files')}`,
   'slack.post': (s) => `Post to ${list((s.channels || []).map((c) => (String(c).startsWith('#') ? c : `#${c}`)), 'the chosen channels')}`,
   'google.write_sheet': (s) => `Write back to ${list(s.files, 'the chosen sheets')}`,
+  'linear.update_item': (s) => `Move Linear issues to another status in ${teamWords(s.teams)}, and change nothing else`,
+  'linear.update_project': (s) => `Change Linear projects' target dates in ${teamWords(s.teams)}, and change nothing else`,
+  'linear.comment': (s) => `Comment on Linear issues in ${teamWords(s.teams)}`,
 })
 
 /** The exact words for one outside change a recipe may make, with its scope filled in. */
@@ -410,8 +420,9 @@ export function scopeFromConfig(kind, config = {}) {
   if (kind.startsWith('github.')) return { repos: c.repos || (c.repo ? [c.repo] : []), ...(kind === 'github.pull_request' && { paths: c.paths || ['docs/architecture/*.mmd'] }) }
   if (kind === 'slack.post') return { channels: c.postChannels || c.channels || [] }
   if (kind === 'google.write_sheet') return { files: c.fileNames || c.files || [] }
-  // Linear: the teams the recipe reads, and only an issue's status.
+  // Linear: the teams the recipe reads, and only an issue's status or a project's target date.
   if (kind === 'linear.update_item') return { teams: c.teams || [], fields: ['state'] }
+  if (kind === 'linear.update_project') return { teams: c.teams || [], fields: ['targetDate'] }
   if (kind === 'linear.comment') return { teams: c.teams || [] }
   return {}
 }

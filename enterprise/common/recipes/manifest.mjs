@@ -17,7 +17,7 @@ export const TRIGGER_KINDS = Object.freeze(['vendor', 'schedule', 'manual', 'inb
 export const OUTPUT_KINDS = Object.freeze(['diagram', 'board', 'index', 'presentation'])
 // Changes outside Slatebox a recipe may propose. Each needs a standing permission per recipe
 // (enterprise/server/recipes/permissions.mjs) or a person's approval on an action card.
-export const WRITE_KINDS = Object.freeze(['github.check_run', 'github.pr_comment', 'github.pull_request', 'slack.post', 'google.write_sheet', 'linear.update_item', 'linear.comment'])
+export const WRITE_KINDS = Object.freeze(['github.check_run', 'github.pr_comment', 'github.pull_request', 'slack.post', 'google.write_sheet', 'linear.update_item', 'linear.update_project', 'linear.comment'])
 export const INTERCEPT_POINTS = Object.freeze(['graph.ready', 'output.ready', 'writeback.proposed'])
 export const COST_CLASSES = Object.freeze(['low', 'medium', 'high'])
 export const MIN_SCHEDULE_MINUTES = 15
@@ -69,6 +69,17 @@ export function validateManifest(m) {
     if (t.debounceMs !== undefined && (!Number.isInteger(t.debounceMs) || t.debounceMs < 0 || t.debounceMs > MAX_DEBOUNCE_MS)) return `triggers[${k}].debounceMs is 0 to 6 hours`
   }
   if (!isObjectSchema(m.configSchema)) return 'configSchema is an object schema that refuses undeclared fields'
+  // An integration a recipe reads only when a setting asks for it (the weekly digest's Linear
+  // section): opened for a run only then, so a recipe without it never needs it connected.
+  if (m.optional !== undefined) {
+    if (!m.optional || typeof m.optional !== 'object') return 'optional maps an integration to { scopes, when }'
+    for (const [vendor, o] of Object.entries(m.optional)) {
+      if (!INTEGRATIONS.includes(vendor)) return `optional names an unknown integration ${vendor}`
+      if (vendor === m.integration || m.needs?.[vendor]) return `optional.${vendor} is needed already`
+      if (!Array.isArray(o?.scopes) || o.scopes.some((scope) => !isText(scope, 80))) return `optional.${vendor}.scopes is a list of scopes`
+      if (typeof o.when !== 'string' || !m.configSchema.properties[o.when]) return `optional.${vendor}.when names one of the recipe's settings`
+    }
+  }
   if (m.inputSchema !== null && m.inputSchema !== undefined && !isObjectSchema(m.inputSchema)) return 'inputSchema is null or an object schema that refuses undeclared fields'
   if (m.triggers.some((t) => t.kind === 'inbound') && !m.inputSchema) return 'an inbound trigger needs an inputSchema'
   if (!Array.isArray(m.outputs) || !m.outputs.length) return 'outputs lists the slates it keeps'
@@ -109,7 +120,15 @@ export function defineRecipe(manifest) {
     }
     return value
   }
-  return deep({ inputSchema: null, needs: {}, writes: [], events: [], intercepts: [], summary: '', ...manifest })
+  return deep({ inputSchema: null, needs: {}, optional: {}, writes: [], events: [], intercepts: [], summary: '', ...manifest })
+}
+
+/** The optional integrations an instance's settings turn on (a non-empty list, or a set value). */
+export function optionalInUse(manifest, config = {}) {
+  return Object.entries(manifest?.optional || {}).filter(([, o]) => {
+    const value = config?.[o.when]
+    return Array.isArray(value) ? value.length > 0 : Boolean(value)
+  }).map(([vendor]) => vendor)
 }
 
 /** The triggers an instance starts with: those marked default, else the first. */
@@ -128,6 +147,7 @@ export function defaultTriggers(manifest, tz = 'UTC') {
 export function publicManifest(m) {
   return {
     id: m.id, version: m.version, label: m.label, summary: m.summary, agentName: m.agentName, integration: m.integration, needs: m.needs,
+    optional: Object.fromEntries(Object.entries(m.optional || {}).map(([vendor, o]) => [vendor, { scopes: [...o.scopes], when: o.when }])),
     triggers: m.triggers.map((t) => ({ ...t })), configSchema: m.configSchema, inputSchema: m.inputSchema,
     outputs: m.outputs.map((o) => ({ ...o })),
     writes: m.writes.map((w) => ({ kind: w.kind, scopeSchema: w.scopeSchema })),

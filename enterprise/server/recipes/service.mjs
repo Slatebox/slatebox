@@ -23,6 +23,7 @@ import { nextDueFor, RECIPE_LIMITS } from './queue.mjs'
 import { newSecret, ROTATION_OVERLAP_MS } from './webhooks/sign.mjs'
 import { hostOf } from './webhooks/outbound.mjs'
 import { makeMine } from './ownership.mjs'
+import { targetLine } from './permissions.mjs'
 import { pointerOf } from './webhooks/inbound.mjs'
 
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
@@ -199,7 +200,8 @@ export function createRecipeService(deps) {
         // A waiting pull request carries its files (Mermaid the project's readers can already see),
         // so they can be downloaded without the permission.
         waiting: waiting.map((c) => ({
-          cardId: c._id, kind: c.kind, target: c.target, created: new Date(c.created).toISOString(),
+          // line: what the change is about ("acme/api #7", "ENG-212", "Checkout v2: target date Mar 31, 2027")
+          cardId: c._id, kind: c.kind, target: c.target, line: targetLine(c.target), created: new Date(c.created).toISOString(),
           ...(c.kind === 'github.pull_request' && Array.isArray(c.body?.files) && { files: c.body.files.slice(0, 40).map((f) => ({ path: String(f.path), content: String(f.content ?? '') })), summary: String(c.body.body || '').slice(0, 4000) }),
         })),
       }
