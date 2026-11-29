@@ -14,7 +14,7 @@ async function perform(z, bundle) {
     for (const card of board.cards || []) {
       if (laneId && card.laneId !== laneId) continue
       items.push({
-        // With a lane chosen, a card fires again each time it moves into that lane.
+        // With a lane chosen, a card fires once, the first time it is seen in that lane.
         id: laneId ? `${board.id}:${card.id}:${laneId}` : `${board.id}:${card.id}`,
         card_id: card.id,
         label: card.label,
@@ -43,7 +43,7 @@ module.exports = {
     inputFields: [
       slateField(),
       boardField(),
-      laneField({ helpText: 'Fire when a card arrives in this lane, for example "Done" or "Decided". Leave empty to fire for each new card.' }),
+      laneField({ helpText: 'Fire once when a card first arrives in this lane, for example "Done" or "Decided". Leave empty to fire for each new card.' }),
     ],
     perform,
     sample: samples.new_board_card,

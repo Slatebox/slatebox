@@ -43,6 +43,9 @@ const refuse = (status, code, message, details) => {
   throw new RecipeRefused(status, code, message, details)
 }
 const NOT_FOUND = 'That recipe is not there any more.'
+// The automation service a principal signed in through (a connected app limited to its own actions,
+// principal.firstParty: 'zapier'), or null for a person or a personal token.
+const appOf = (principal) => (principal?.kind === 'agent' && Array.isArray(principal.onlyActions) && typeof principal.firstParty === 'string' ? principal.firstParty : null)
 
 /** A manifest's triggers as an instance keeps them, checked: kinds the recipe takes, a valid cron at most every 15 minutes, a known time zone. */
 export function checkTriggers(manifest, triggers) {
@@ -451,6 +454,10 @@ export function createRecipeService(deps) {
     },
 
     async hooksAdd(principal, { instanceId, projectId, direction, url, events, point, failMode = 'open' }) {
+      // An automation service's sign-in (Zapier: server/oauth/integrations.mjs) subscribes to one
+      // recipe's events and nothing more: never an inbound or intercept hook, never a whole project.
+      const viaApp = appOf(principal)
+      if (viaApp && (direction !== 'outbound' || !instanceId)) refuse(403, 'not_for_this_app', 'An app that signs in to Slatebox may add only an outbound webhook on one recipe.')
       const scope = await hookScope(principal, { instanceId, projectId }, true)
       if (!['outbound', 'inbound', 'intercept'].includes(direction)) refuse(400, 'bad_hook', 'A hook is outbound, inbound or intercept.')
       if (direction === 'inbound' && !scope.instanceId) refuse(400, 'bad_hook', 'An inbound hook runs one recipe: add it on the recipe.')
@@ -486,6 +493,7 @@ export function createRecipeService(deps) {
         direction, url: direction === 'inbound' ? null : url, events: names, point: direction === 'intercept' ? point : null,
         secrets: [{ id: newId(), sealed: sealer.seal(_id, plain), created: now, retiresAt: null }],
         failMode: direction === 'intercept' ? failMode : 'open', state: 'active', failures: 0, lastDelivery: null, created: now,
+        ...(viaApp && { app: viaApp }),
       }
       await hooks.insertOne(doc)
       await audit({ action: 'recipe.hook_added', instance: scope.instance, project: scope.projectId, details: { hookId: _id, kind: direction } })
@@ -494,6 +502,9 @@ export function createRecipeService(deps) {
 
     async hooksRemove(principal, hookId) {
       const hook = await ownHook(principal, hookId)
+      // An automation service removes only the hooks it added (turning a Zap off), never one a person set up.
+      const viaApp = appOf(principal)
+      if (viaApp && hook.app !== viaApp) refuse(404, 'not_found', 'That webhook is not there any more.')
       await hooks.deleteOne({ _id: hook._id })
       await deliveries.deleteMany({ hookId: hook._id, state: 'pending' })
       await audit({ action: 'recipe.hook_removed', instance: hook.instance, project: hook.scope.projectId, details: { hookId: hook._id } })

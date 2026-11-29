@@ -5,7 +5,7 @@
 // its actions only (never /mcp), a 401 for an expired access token (so the service refreshes on its
 // own), and a stable refresh token: refreshes racing all succeed, and only Disconnect ends it.
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import express from "express";
 import { test } from "node:test";
 import * as errors from "@modelcontextprotocol/sdk/server/auth/errors.js";
@@ -319,6 +319,21 @@ test("refreshes racing with one refresh token all succeed with the same access t
   assert.notEqual(fresh.body.access_token, answers[0].body.access_token);
   assert.equal((await api("/me", fresh.body.access_token)).status, 200);
   assert.equal((await api("/me", answers[0].body.access_token)).status, 401);
+});
+
+test("a leaked refresh token alone never yields an access token: deriving one needs the server's record", async (t) => {
+  const { signIn, refresh, tick } = await setup(t);
+  const { tokens } = await signIn();
+  tick(3601 * 1000);
+  const next = (await refresh(tokens.refresh_token)).body;
+  // Whoever has only the refresh token tries the derivation for every serial the connection could be at.
+  const guesses = [];
+  for (let serial = 0; serial < 50; serial += 1) {
+    const mac = (label) => createHmac("sha256", tokens.refresh_token).update(`${label}:${serial}`).digest();
+    guesses.push(`sbo_${mac("prefix").subarray(0, 4).toString("hex")}_${mac("access").toString("base64url")}`);
+  }
+  assert.equal(guesses.includes(tokens.access_token), false, "the first access token");
+  assert.equal(guesses.includes(next.access_token), false, "a refreshed access token");
 });
 
 test("self-registered clients still rotate their refresh tokens, and a reused one still ends the connection", async (t) => {

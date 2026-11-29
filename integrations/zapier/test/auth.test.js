@@ -6,7 +6,7 @@ const { App, appTester, api, bundle, BASE, nock, reset, appError } = require('./
 
 afterEach(reset)
 
-const SCOPE = 'slates:read slates:write projects:read projects:write recipes:read recipes:write'
+const SCOPE = 'slates:read slates:write projects:read recipes:read recipes:write'
 
 test('the sign-in is OAuth 2 with PKCE, refreshing on its own', () => {
   assert.equal(App.authentication.type, 'oauth2')

@@ -8,7 +8,7 @@
 
 const { baseUrl } = require('./lib/api')
 
-const SCOPES = ['slates:read', 'slates:write', 'projects:read', 'projects:write', 'recipes:read', 'recipes:write']
+const SCOPES = ['slates:read', 'slates:write', 'projects:read', 'recipes:read', 'recipes:write']
 const SCOPE = SCOPES.join(' ')
 
 const FORM = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }

@@ -249,3 +249,26 @@ test('losing a role re-checks each recipe: one still editable through another gr
   assert.equal((await w.store.instances.findOne({ _id: id })).state, 'blocked_access')
   void ana
 })
+
+test('an automation service\'s sign-in (Zapier) adds only an outbound hook on one recipe, and removes only its own', async () => {
+  const { w, drive, ana } = setup()
+  const id = await turnedOn(w, drive, ana, { repo: 'acme/api' })
+  await w.drain()
+  const zapier = { kind: 'agent', userId: 'ana', tokenId: 'tok_zap', scopes: ['recipes:read', 'recipes:write'], onlyActions: ['recipes.hooks.add', 'recipes.hooks.remove'], firstParty: 'zapier' }
+  const refused = async (input) => {
+    await assert.rejects(() => w.service.hooksAdd(zapier, input), (error) => error.status === 403 && error.code === 'not_for_this_app')
+  }
+  await refused({ instanceId: id, direction: 'inbound' })
+  await refused({ instanceId: id, direction: 'intercept', url: 'https://hooks.zapier.com/x', point: 'graph.ready' })
+  await refused({ projectId: drive, direction: 'outbound', url: 'https://hooks.zapier.com/x' })
+  const { hook } = await w.service.hooksAdd(zapier, { instanceId: id, direction: 'outbound', url: 'https://hooks.zapier.com/hooks/standard/1/abc/', events: ['run.finished'] })
+  assert.equal((await w.store.hooks.findOne({ _id: hook.hookId })).app, 'zapier')
+  // A hook Ana set up herself is not Zapier's to remove, even with her sign-in.
+  const { hook: hers } = await w.service.hooksAdd(ana, { instanceId: id, direction: 'outbound', url: 'https://ana.example.com/events' })
+  await assert.rejects(() => w.service.hooksRemove(zapier, hers.hookId), (error) => error.status === 404)
+  assert.ok(await w.store.hooks.findOne({ _id: hers.hookId }), 'her hook stays')
+  assert.deepEqual(await w.service.hooksRemove(zapier, hook.hookId), { removed: true })
+  // A personal token (no app) is unchanged: it may still add a project-wide hook.
+  const token = { kind: 'agent', userId: 'ana', tokenId: 'tok_me', scopes: ['recipes:write'] }
+  await w.service.hooksAdd(token, { projectId: drive, direction: 'outbound', url: 'https://ana.example.com/all' })
+})

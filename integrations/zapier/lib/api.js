@@ -42,7 +42,6 @@ const SCOPE_WORDS = {
   'slates:read': 'read your slates',
   'slates:write': 'change your slates',
   'projects:read': 'read your projects',
-  'projects:write': 'change your projects',
   'recipes:read': 'read your recipes',
   'recipes:write': 'change your recipes',
 }

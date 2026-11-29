@@ -45,7 +45,7 @@ export const AUTOMATION_ACTIONS = Object.freeze([
   'projects.list',
   'recipes.mine', 'recipes.list', 'recipes.runs', 'recipes.hooks.add', 'recipes.hooks.remove',
 ])
-export const AUTOMATION_SCOPES = Object.freeze(['slates:read', 'slates:write', 'projects:read', 'projects:write', 'recipes:read', 'recipes:write'])
+export const AUTOMATION_SCOPES = Object.freeze(['slates:read', 'slates:write', 'projects:read', 'recipes:read', 'recipes:write'])
 
 const policy = ({ id, name, offered }) => Object.freeze({
   integration: id,

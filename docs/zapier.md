@@ -26,8 +26,9 @@ Cloud administrator turns it on.
 - A Zapier token works on `/api/v1` for Zapier's actions only, never on `/mcp`. Anything else is
   refused with 403 `token_not_for_this`.
 
-What Zapier may ask for: `slates:read`, `slates:write`, `projects:read`, `projects:write`,
-`recipes:read`, `recipes:write`. What it may call: `account.get`, `slates.list`, `slates.get`,
+What Zapier may ask for: `slates:read`, `slates:write`, `projects:read`, `recipes:read`,
+`recipes:write` (nothing it calls changes a project, so never `projects:write`). What it may call:
+`account.get`, `slates.list`, `slates.get`,
 `slates.importMermaid`, `slates.applyOperations`, `comments.list`, `comments.add`, `agentTasks.list`,
 `agentTasks.create`, `presentations.create`, `projects.list`, `recipes.mine`, `recipes.list`, `recipes.runs`,
 `recipes.hooks.add`, `recipes.hooks.remove`. It never deletes a slate, shares one or changes settings.
@@ -59,6 +60,8 @@ Each change is listed in AI control › Changes. The same actions are `oauthInte
 - **Recipe runs, as they finish**: `POST /api/v1/recipes/hooks` subscribes an address to a recipe's
   events ([Webhooks](webhooks.md)), and `DELETE /api/v1/recipes/hooks/{hookId}` ends it. When the
   receiver answers **410 Gone** (Zapier does for a Zap that was turned off or deleted), the hook is
-  turned off at once and nothing is sent to it again.
+  turned off at once and nothing is sent to it again. Zapier's sign-in may add only an outbound
+  hook on one recipe (never inbound, intercept or project-wide hooks) and may remove only the hooks
+  it added. The Zapier app keeps each hook's secret and drops any event Slatebox did not sign.
 - **Recipes in a project**: `GET /api/v1/projects/{projectId}/recipes` (`recipes.list`) fills the
   Zapier app's recipe dropdown.

@@ -90,13 +90,39 @@ test('Recipe Run Finished subscribes an outbound hook to the recipe and keeps on
     .matchHeader('idempotency-key', /^[0-9a-f-]{36}$/)
     .reply(201, { hook: { hookId: 'hk_1', direction: 'outbound', state: 'active' }, secret: 'whsec_shown_once', url: null })
   const data = await appTester(hook.performSubscribe, bundle({ project_id: 'p_launch', instance_id: 'ri_8Kd1' }, { targetUrl: 'https://hooks.zapier.com/hooks/standard/1/abc/' }))
-  assert.deepEqual(data, { id: 'hk_1' })
+  assert.deepEqual(data, { id: 'hk_1', secret: 'whsec_shown_once' })
   assert.deepEqual(sent, { direction: 'outbound', url: 'https://hooks.zapier.com/hooks/standard/1/abc/', events: ['run.finished', 'run.failed'], instanceId: 'ri_8Kd1' })
 })
 
 test('Recipe Run Finished unsubscribes by deleting the hook', async () => {
   api().delete('/api/v1/recipes/hooks/hk_1').reply(200, { removed: true })
   assert.deepEqual(await appTester(hook.performUnsubscribe, bundle({}, { subscribeData: { id: 'hk_1' } })), { removed: true })
+})
+
+test('Recipe Run Finished drops an event Slatebox did not sign, and keeps one it did', async () => {
+  const crypto = require('node:crypto')
+  const secret = 'whsec_shown_once'
+  const content = JSON.stringify(fx.runFinishedEvent)
+  const t = '1795885212'
+  const sig = (key, body = content) => crypto.createHmac('sha256', key).update(`${t}.${body}`).digest('hex')
+  const run = (headers, body = content) => appTester(hook.perform, bundle({ state: 'any' }, {
+    cleanedRequest: JSON.parse(body), subscribeData: { id: 'hk_1', secret }, rawRequest: { method: 'POST', headers, content: body },
+  }))
+  // Zapier gives a hook's headers with an "Http-" prefix; either spelling is read.
+  assert.equal((await run({ 'Http-Slatebox-Signature': `t=${t},v1=${sig(secret)}` })).length, 1)
+  assert.equal((await run({ 'slatebox-signature': `t=${t},v1=${sig('whsec_old')},v1=${sig(secret)}` })).length, 1, 'a rotated secret signs beside the old one')
+  assert.deepEqual(await run({}), [], 'no signature')
+  assert.deepEqual(await run({ 'Http-Slatebox-Signature': `t=${t},v1=${sig('whsec_someone_else')}` }), [], 'a wrong secret')
+  const forged = JSON.stringify({ ...fx.runFinishedEvent, data: { ...fx.runFinishedEvent.data, state: 'failed' } })
+  assert.deepEqual(await run({ 'Http-Slatebox-Signature': `t=${t},v1=${sig(secret)}` }, forged), [], 'a changed body')
+  assert.deepEqual(await run({ 'Http-Slatebox-Signature': `t=${t},v1=zz` }), [], 'not hex')
+})
+
+test('Recipe Run Finished unsubscribes cleanly when the hook is already gone', async () => {
+  api().delete('/api/v1/recipes/hooks/hk_gone').reply(404, { error: { code: 'not_found', message: 'That webhook is not there any more.' } })
+  assert.deepEqual(await appTester(hook.performUnsubscribe, bundle({}, { subscribeData: { id: 'hk_gone' } })), { removed: true })
+  api().delete('/api/v1/recipes/hooks/hk_1').reply(403, { error: { code: 'insufficient_scope', message: 'No.', details: { requiredScope: 'recipes:write' } } })
+  await assert.rejects(() => appTester(hook.performUnsubscribe, bundle({}, { subscribeData: { id: 'hk_1' } })))
 })
 
 test('Recipe Run Finished turns a finished run event into one record', async () => {

@@ -14,7 +14,7 @@ server side works (sign-in, scopes, what Zapier may call) is in [docs/zapier.md]
 |---|---|---|---|
 | Trigger | `new_slate` | New Slate | polling, newest first by creation time |
 | Trigger | `new_comment` | New Comment | polling, per slate (optionally one note, unresolved only) |
-| Trigger | `new_board_card` | New Board Card | polling; with a lane, fires when a card arrives in it |
+| Trigger | `new_board_card` | New Board Card | polling; with a lane, fires once when a card first arrives in it |
 | Trigger | `agent_task_finished` | Agent Task Finished | polling, per slate (needs edit access) |
 | Trigger | `recipe_run_finished` | Recipe Run Finished | instant (REST hook on one recipe) |
 | Action | `create_slate` | Create Slate | from an outline or Mermaid |

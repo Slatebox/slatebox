@@ -1,10 +1,12 @@
 'use strict'
 
 // Instant: a REST hook on one recipe. Slatebox POSTs a signed event to Zapier's address when a run
-// finishes (run.finished) or fails (run.failed); turning the Zap off deletes the hook, and a 410
-// from Zapier turns a forgotten hook off at once.
+// finishes (run.finished) or fails (run.failed); the hook's secret is kept in subscribeData and an
+// event that Slatebox did not sign is dropped. Turning the Zap off deletes the hook, and a 410 from
+// Zapier turns a forgotten hook off at once.
 
-const { call, enc } = require('../lib/api')
+const { call, enc, errorCode } = require('../lib/api')
+const { SIGNATURE, headerOf, signedBy } = require('../lib/signature')
 const { projectField } = require('../lib/fields')
 const samples = require('../lib/samples')
 
@@ -64,18 +66,29 @@ async function performSubscribe(z, bundle) {
     write: true,
     body: { direction: 'outbound', url: bundle.targetUrl, events: EVENTS, instanceId: bundle.inputData.instance_id },
   })
-  // Keep only the hook's id: Zapier needs nothing else to remove it.
-  return { id: data.hook?.hookId }
+  // The hook's id (to remove it) and its signing secret (to check each event really is Slatebox's).
+  return { id: data.hook?.hookId, secret: data.secret }
 }
 
 async function performUnsubscribe(z, bundle) {
   const hookId = bundle.subscribeData?.id
   if (!hookId) return {}
-  return call(z, { method: 'DELETE', path: `/recipes/hooks/${enc(hookId)}`, write: true })
+  try {
+    return await call(z, { method: 'DELETE', path: `/recipes/hooks/${enc(hookId)}`, write: true })
+  } catch (error) {
+    // Already gone (removed in Slatebox, or the recipe was deleted): the Zap is off either way.
+    if (errorCode(error) === 'not_found') return { removed: true }
+    throw error
+  }
 }
 
 function perform(z, bundle) {
   const event = bundle.cleanedRequest || {}
+  const secret = bundle.subscribeData?.secret
+  const raw = bundle.rawRequest
+  // Anyone who learns the Zap's address could post to it: with the hook's secret, only a body
+  // Slatebox signed counts.
+  if (secret && raw && typeof raw.content === 'string' && !signedBy(secret, headerOf(raw.headers, SIGNATURE), raw.content)) return []
   if (!EVENTS.includes(event.type)) return []
   const item = fromEvent(event)
   return wanted(bundle, item.state) ? [item] : []

@@ -141,10 +141,12 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     return client ? urls.issuer + client.resourcePath : urls.resource
   }
   const refreshSecondsOf = (client) => client?.refreshSeconds || REFRESH_TOKEN_SECONDS
-  // A stable connection's access token, made from its refresh token and the access token's serial:
-  // only whoever holds the refresh token can make it, and two refreshes racing make the same one.
-  const stableAccess = (refreshValue, serial) => {
-    const mac = (label) => createHmac('sha256', `${refreshValue}`).update(`${label}:${serial}`).digest()
+  // A stable connection's access token, made from its refresh token, the access token's serial and
+  // the integration's stored secret hash (server-side only): two refreshes racing make the same one,
+  // and a refresh token alone (without the server's record) never yields an access token, so a
+  // leaked refresh token still needs the client secret at the token endpoint.
+  const stableAccess = (integration, refreshValue, serial) => {
+    const mac = (label) => createHmac('sha256', `${integration?.secretHash || ''}:${refreshValue}`).update(`${label}:${serial}`).digest()
     const prefix = mac('prefix').subarray(0, 4).toString('hex')
     return { prefix, value: `sbo_${prefix}_${mac('access').toString('base64url')}` }
   }
@@ -268,7 +270,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     const { InvalidGrantError } = errors
     const sameScopes = (a, b) => a.length === b.length && a.every((scope) => b.includes(scope))
     const answer = (current) => {
-      const access = stableAccess(refreshValue, current.accessSerial ?? 0)
+      const access = stableAccess(integration, refreshValue, current.accessSerial ?? 0)
       if (hashApiToken(access.value) !== current.tokenHash) return null
       return issued({ scopes: current.scopes }, access.value, refreshValue, Math.max(1, Math.floor((current.expiresAt - now()) / 1000)))
     }
@@ -278,7 +280,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       if (again) return again
     }
     const serial = row.accessSerial ?? 0
-    const access = stableAccess(refreshValue, serial + 1)
+    const access = stableAccess(integration, refreshValue, serial + 1)
     const updated = await apiTokens.updateAsync(
       { _id: row._id, refreshHash: row.refreshHash, accessSerial: serial, revokedAt: null },
       {
@@ -367,7 +369,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       const integration = await integrationOf(client.client_id)
       const stable = integration?.rotateRefresh === false
       const refresh = mint('sbr')
-      const access = stable ? stableAccess(refresh.value, 0) : mint('sbo')
+      const access = stable ? stableAccess(integration, refresh.value, 0) : mint('sbo')
       const doc = {
         userId: row.userId,
         kind: 'oauth',
