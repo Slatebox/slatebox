@@ -804,7 +804,7 @@ export function createSlackService({
     for (const row of (await workspaces.find({ installedBy: userId })) || []) await workspaces.put({ ...row, installedBy: null, updatedAt: new Date(now()) })
   }
 
-  /** The signing secret Slack signs its requests with (Admin › Integration apps), or null. */
+  /** The signing secret Slack signs its requests with (Admin › AI control › Integration apps), or null. */
   const signingSecret = async () => (await appOf())?.signingSecret || null
 
   return {

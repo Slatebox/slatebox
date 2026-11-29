@@ -303,3 +303,20 @@ test('the Slack manifest: this server\'s address in every URL and domain, the le
   assert.deepEqual([manifest.settings.token_rotation_enabled, manifest.settings.is_mcp_enabled, manifest.oauth_config.pkce_enabled, manifest.settings.socket_mode_enabled], [false, false, false, false])
   assert.doesNotMatch(JSON.stringify(manifest), /\bAI\b|colour|organis/)
 })
+
+test('the admin card says at a glance which secrets are saved and which are missing, never their values', async () => {
+  const { readFileSync } = await import('node:fs')
+  const card = readFileSync(new URL('../web/app/imports/ui/pages/admin/ai/IntegrationApps.jsx', import.meta.url), 'utf8')
+  // one status chip per secret: green saved, amber missing or unreadable
+  assert.match(card, /<SecretStatus kind="client" name="Client secret" saved=\{app\.hasSecret\} unreadable=\{app\.secretUnreadable\} \/>/)
+  assert.match(card, /app\.signing && <SecretStatus kind="signing" name="Signing secret" saved=\{app\.signing\.hasSecret\} unreadable=\{app\.signing\.secretUnreadable\} \/>/)
+  assert.match(card, /color=\{ok \? 'success' : 'warning'\}/)
+  assert.match(card, /`\$\{name\} saved` : unreadable \? `\$\{name\} unreadable` : `\$\{name\} missing`/)
+  // a saved secret's field says so; the field itself is always empty (the value is never sent back)
+  assert.match(card, /const SAVED_PLACEHOLDER = 'Saved\. Paste a new one to replace it'/)
+  assert.equal((card.match(/placeholder=\{app\.(signing\.)?hasSecret && !app\.(signing\.)?secretUnreadable \? SAVED_PLACEHOLDER : ''\}/g) || []).length, 2)
+  assert.doesNotMatch(card, /'New (client|signing) secret'/)
+  // the signing helper names what stays off for each provider, not Slack's features on Linear's card
+  assert.match(card, /linear: 'No signing secret set: Linear\\'s webhooks are refused until it is/)
+  assert.match(card, /signingTextOf\(app\.signing, app\.provider\)/)
+})

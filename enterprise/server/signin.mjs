@@ -59,7 +59,7 @@ export async function probe(address, fetch) {
  *          takeByState(stateHash) -> doc|null (atomic: 'opened' → 'used'), update(id, set) }
  * clients: { get(id), put(doc) } (automatic registrations, kept per issuer and redirect address)
  * vault: credentials.mjs; master: the app's master key; fetch: the sign-in fetch (GET allowed, no redirects)
- * apps(): the pre-registered apps (settings.connectors.oauthApps with Admin › Integration apps on top,
+ * apps(): the pre-registered apps (settings.connectors.oauthApps with Admin › AI control › Integration apps on top,
  *   integration-apps.mjs), or a promise of them: asked again on every plan, start and callback
  * origin(): this Slatebox's own origin
  */

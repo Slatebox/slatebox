@@ -16,7 +16,7 @@ import Typography from '@mui/material/Typography'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { connectLinear } from './linear'
 
-export const LINEAR_NOT_SET_UP = 'Linear is not set up on this server yet. An admin adds it in Admin › Integration apps.'
+export const LINEAR_NOT_SET_UP = 'Linear is not set up on this server yet. An admin adds it in Admin › AI control › Integration apps.'
 
 const errorText = (error) => {
   enterpriseSlots.lockIfRefused(error)

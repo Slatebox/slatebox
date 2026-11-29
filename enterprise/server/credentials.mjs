@@ -46,7 +46,7 @@ const ownerOf = (doc, field) => ({ ownerType: 'mcp', ownerId: doc.ownerId, provi
  *          release(id, leaseId), remove(id) }
  * master: loadMasterKey() result (null: sign-in servers are not offered)
  * fetch: the guarded sign-in fetch; secretFor(registration) -> the pre-registered app's secret (or a
- *   promise of it), asked on every refresh and revocation (Admin › Integration apps or settings)
+ *   promise of it), asked on every refresh and revocation (Admin › AI control › Integration apps or settings)
  * log: (entry) -> void, told when a server did not confirm a revocation: hosts and a reason only,
  *   never a token, a secret or the server's words
  */

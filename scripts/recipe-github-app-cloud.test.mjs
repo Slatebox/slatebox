@@ -2,7 +2,7 @@
 // makes ONE public App ("Slatebox", "Slatebox (test)" on the test server) in the Slatebox
 // organization, homepage slatebox.com; a self-hosted install makes its own private App. Both ask
 // for the same least permissions. The admin card's words (github-app-model.mjs), GitHub's return
-// to Admin › Integration apps, and the recipe catalog's one-click Connect (the install screen).
+// to Admin › AI control › Integration apps, and the recipe catalog's one-click Connect (the install screen).
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/recipe-github-app-cloud.test.mjs
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, randomBytes } from 'node:crypto'

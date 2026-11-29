@@ -346,7 +346,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   const master = loadMasterKey()
   if (!master) console.warn('[connectors] SLATEBOX_KEY_ENCRYPTION_KEY is not set: agents that need sign-in are not offered')
   // The pre-registered apps: settings.connectors.oauthApps with what an administrator entered in
-  // Admin › Integration apps on top, read again every few seconds (a pasted secret needs no restart).
+  // Admin › AI control › Integration apps on top, read again every few seconds (a pasted secret needs no restart).
   const integrationApps = createIntegrationApps({
     rows: oauthAppRows,
     master,
@@ -362,7 +362,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     master,
     fetch: signInFetch,
     // Google's sign-in is Slatebox's own OAuth client (settings.googleDocs.web); MCP servers' are the
-    // integration apps (Admin › Integration apps, else settings.connectors.oauthApps), asked on every refresh.
+    // integration apps (Admin › AI control › Integration apps, else settings.connectors.oauthApps), asked on every refresh.
     secretFor: async (registration) => (registration.provider === 'google' ? google().clientSecret : (await integrationApps.apps())[registration.provider]?.clientSecret || null),
     // Hosts and a reason only (credentials.mjs): never a token.
     log: (entry) => console.warn('[connectors]', JSON.stringify({ ...entry, at: new Date().toISOString() })),

@@ -4,7 +4,7 @@
 // The vendor apps a native integration signs people in with (not MCP: oauth.mjs KNOWN_PROVIDERS are
 // the MCP vendors). An operator registers one app with the vendor and enters it in Admin › Integration
 // apps (integration-apps.mjs) or settings.connectors.oauthApps.<provider>.
-//   slack  the Slack app (from the manifest Admin › Integration apps shows): client id, client secret
+//   slack  the Slack app (from the manifest Admin › AI control › Integration apps shows): client id, client secret
 //          and the signing secret Slack signs its events, shortcuts and commands with
 //          (enterprise/server/slack/).
 //   linear the public Linear OAuth app recipes read Linear with: client id, client secret and the

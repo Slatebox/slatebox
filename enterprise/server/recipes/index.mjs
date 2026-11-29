@@ -102,7 +102,7 @@ export function registerRecipes(api, context) {
     return started.service
   }
   api.addActions(recipeActions(running))
-  // Admin › Integration apps › GitHub App, and the installations a person may pick for a recipe.
+  // Admin › AI control › Integration apps › GitHub App, and the installations a person may pick for a recipe.
   api.addActions(githubAppActions(() => started?.vendors.get('github') || null))
   // A recipe's inbound webhook: its signed body, read raw (server/raw-body-paths.mjs).
   api.addRoute({

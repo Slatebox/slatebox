@@ -2,7 +2,7 @@
 // Not MIT: see enterprise/README.md.
 //
 // Linear for recipes: one click to connect (Connect, Authorize on Linear, done), through the public
-// Linear OAuth app Slatebox registers once (Admin › Integration apps › Linear: client id, client
+// Linear OAuth app Slatebox registers once (Admin › AI control › Integration apps › Linear: client id, client
 // secret and the webhook signing secret). Recipes read Linear's GraphQL API as the person who set
 // them up (actor=user, their own rights in Linear) with a token that lasts a day and a refresh token
 // that rotates; both are sealed in the vault (credentials.mjs, address linear://workspace), renewed
@@ -137,7 +137,7 @@ export function createLinearService({ vault, accounts, signIn, fetch, apps, enab
     const projectDates = choice === true || (choice === undefined && ((await accounts.get(principal.userId))?.scopes || []).includes(LINEAR_DATE_SCOPE))
     if (!(await enabled())) refuse(403, 'disabled', 'Linear is turned off on this server.')
     const app = await appOf()
-    if (!app?.clientId || !app?.clientSecret) refuse(422, 'not_configured', 'Linear is not set up on this server yet. An admin adds it in Admin › Integration apps.')
+    if (!app?.clientId || !app?.clientSecret) refuse(422, 'not_configured', 'Linear is not set up on this server yet. An admin adds it in Admin › AI control › Integration apps.')
     if (!vault?.available?.()) refuse(422, 'vault_off', 'Linear needs the server\'s key-encryption key, which is not set.')
     try {
       return await signIn.startNative({ userId: principal.userId, kind: 'linear', issuer: LINEAR_ISSUER, scopes: linearScopesFor({ projectDates }), authorize: (state, redirectUri) => linearAuthorizeUrl({ clientId: app.clientId, state, redirectUri, endpoints, projectDates }) })

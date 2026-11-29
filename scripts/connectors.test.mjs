@@ -910,7 +910,7 @@ test('the gallery: the enabled cards, whether this person may invite (anyone sig
 test('the gallery: Slack, Asana and HubSpot appear once their vendor app is set up (they have no automatic registration)', async () => {
   const world = makeWorld()
   // and, since 2026-11-26, the other vendors with no automatic registration (docs/integrations.md says what each operator registers)
-  // (Slack's card is native now: its Slack app, entered in Admin › Integration apps, the same way)
+  // (Slack's card is native now: its Slack app, entered in Admin › AI control › Integration apps, the same way)
   assert.deepEqual(INVITE_CARDS.filter((c) => c.needsApp).map((c) => c.id).sort(), ['asana', 'box', 'gmail', 'googlecalendar', 'googlechat', 'googledocs', 'googlesheets', 'hubspot',
     'microsoft365', 'microsoftdirectory', 'pitch', 'salesforce', 'slack', 'zoom'])
   const before = await world.service.gallery(world.ada)

@@ -3,7 +3,7 @@
 //
 // The Slatebox GitHub App's credentials: settings.connectors.githubApp
 //   { appId, slug, clientId, clientSecret, privateKey, webhookSecret, apiUrl?, webUrl? }
-// or what an administrator entered in Admin › Integration apps › GitHub App (one document,
+// or what an administrator entered in Admin › AI control › Integration apps › GitHub App (one document,
 // githubAppSettings _id 'app'; the secret parts sealed with the vault, bound to this use; never
 // returned, only fingerprints). The document wins over the settings file.
 //
@@ -167,7 +167,7 @@ export function createGithubAppSettings({ rows, master, settings = () => ({}), f
   /** GitHub's code back, exchanged once for the new App's credentials (stored sealed). */
   async function finishManifest({ code, state }) {
     const flow = typeof state === 'string' ? await flows.take(state) : null
-    if (!flow) throw refuse(400, 'invalid_request', 'That setup link expired. Start again from Admin › Integration apps.')
+    if (!flow) throw refuse(400, 'invalid_request', 'That setup link expired. Start again from Admin › AI control › Integration apps.')
     if (typeof code !== 'string' || !/^[\w-]{1,100}$/.test(code)) throw refuse(400, 'invalid_request', 'GitHub sent no code.')
     const c = await credentials()
     const res = await fetch(`${c.apiUrl}/app-manifests/${encodeURIComponent(code)}/conversions`, {

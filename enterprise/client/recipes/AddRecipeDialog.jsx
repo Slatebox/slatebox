@@ -138,7 +138,7 @@ function ConnectStep({ manifest, projectId }) {
       <Typography>{connectWords(manifest)}</Typography>
       {manifest.connectUrl
         ? <Button variant="contained" disableElevation data-recipe-connect={manifest.integration} onClick={connect}>{label}</Button>
-        : <Typography color="text.secondary">{name} is not set up on this server yet. An admin adds it in Admin › Integration apps.</Typography>}
+        : <Typography color="text.secondary">{name} is not set up on this server yet. An admin adds it in Admin › AI control › Integration apps.</Typography>}
       {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
     </Box>
   )

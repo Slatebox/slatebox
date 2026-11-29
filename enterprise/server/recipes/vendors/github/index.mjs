@@ -13,7 +13,7 @@
 //                      approved its card (perform.mjs)
 //   checkHardLimits(w) 'refused' | null
 // Plus installUrl(userId, projectId) for the "Install Slatebox on GitHub" button, and appSettings
-// (Admin › Integration apps › GitHub App).
+// (Admin › AI control › Integration apps › GitHub App).
 //
 // deps: { collections: { installations, deliveries, appSettings, flows } (Mongo driver collections),
 //         master (vault key or null), settings() → settings.connectors.githubApp, fetch?, now?, log?,
@@ -178,7 +178,7 @@ export function createVendor(deps) {
     /** Where "Install Slatebox on GitHub" goes: GitHub's install screen, with Slatebox's signed state. */
     async installUrl(userId, projectId = null) {
       const c = await appSettings.credentials()
-      if (!c.slug || !c.webhookSecret) throw Object.assign(new Error('The GitHub App is not set up on this server yet. An admin sets it up in Admin › Integration apps.'), { status: 409, code: 'github_app_missing' })
+      if (!c.slug || !c.webhookSecret) throw Object.assign(new Error('The GitHub App is not set up on this server yet. An admin sets it up in Admin › AI control › Integration apps.'), { status: 409, code: 'github_app_missing' })
       const state = signState(c.webhookSecret, { userId, projectId, at: now() })
       return `${c.webUrl}/apps/${encodeURIComponent(c.slug)}/installations/new?state=${encodeURIComponent(state)}`
     },

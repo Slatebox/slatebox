@@ -3,7 +3,7 @@
 //
 // The GitHub App's registry actions (each a Meteor method, an /api/v1 route where mounted, an exec
 // call and an MCP tool, from one definition):
-//   connectors.githubApp.get       Admin › Integration apps › GitHub App: ids and fingerprints, never secrets
+//   connectors.githubApp.get       Admin › AI control › Integration apps › GitHub App: ids and fingerprints, never secrets
 //   connectors.githubApp.set       an administrator enters the App's credentials (secrets sealed). A person only.
 //   connectors.githubApp.clear     forgets them (the settings file's App, if any, serves again). A person only.
 //   connectors.githubApp.manifest  the form an admin's browser posts to GitHub to make the App in one click

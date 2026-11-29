@@ -178,7 +178,7 @@ test('the Integrations page has a Linear section like Google\'s: one-click Conne
   assert.match(source, /data-linear-project-dates=""[^>]*onClick=\{\(\) => connect\(true\)\}/)
   assert.match(source, /Meteor\.callAsync\('linear\.disconnect', \{\}\)/)
   assert.match(source, /role="alertdialog" aria-label="Disconnect Linear\?"/)
-  assert.match(source, /export const LINEAR_NOT_SET_UP = 'Linear is not set up on this server yet\. An admin adds it in Admin › Integration apps\.'/)
+  assert.match(source, /export const LINEAR_NOT_SET_UP = 'Linear is not set up on this server yet\. An admin adds it in Admin › AI control › Integration apps\.'/)
   for (const words of [source.match(/>([^<>{}]+)</g).join(' '), ...source.match(/'[^']{20,}'/g)]) {
     assert.doesNotMatch(words, /\bAI\b|pay|price|billing|subscription/i, 'plain words: agent, never AI; no payment words')
   }

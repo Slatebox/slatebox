@@ -4,6 +4,8 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
+import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined'
+import ErrorOutlineOutlined from '@mui/icons-material/ErrorOutlineOutlined'
 import Link from '@mui/material/Link'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
@@ -31,9 +33,15 @@ function secretTextOf(app) {
   return `Secret set (${app.secretSource === 'admin' ? 'here' : 'settings file'}): ${app.secretFingerprint}`
 }
 
-function signingTextOf(signing) {
+// What stays off until a provider's signing secret is set.
+const SIGNING_OFF = {
+  slack: 'No signing secret set: Slack\'s link previews, Send to slate and /slatebox stay off until it is.',
+  linear: 'No signing secret set: Linear\'s webhooks are refused until it is, so recipes only see changes on their schedule.',
+}
+
+function signingTextOf(signing, provider) {
   if (signing.secretUnreadable) return 'The saved signing secret was stored under another SLATEBOX_KEY_ENCRYPTION_KEY and cannot be read. Enter it again.'
-  if (!signing.hasSecret) return 'No signing secret set: Slack\'s link previews, Send to slate and /slatebox stay off until it is.'
+  if (!signing.hasSecret) return SIGNING_OFF[provider] || 'No signing secret set.'
   return `Signing secret set (${signing.secretSource === 'admin' ? 'here' : 'settings file'}): ${signing.secretFingerprint}`
 }
 
@@ -76,6 +84,19 @@ function SlackManifest() {
     </Box>
   )
 }
+
+// At a glance: which secret is saved and which is missing (green or amber), never the value.
+function SecretStatus({ name, saved, unreadable, kind }) {
+  const ok = saved && !unreadable
+  const label = ok ? `${name} saved` : unreadable ? `${name} unreadable` : `${name} missing`
+  return (
+    <Chip size="small" variant="outlined" color={ok ? 'success' : 'warning'} label={label}
+      icon={ok ? <CheckCircleOutlined /> : <ErrorOutlineOutlined />}
+      data-integration-app-status={kind} data-saved={ok ? 'true' : 'false'} />
+  )
+}
+
+const SAVED_PLACEHOLDER = 'Saved. Paste a new one to replace it'
 
 function clientIdHint(app) {
   if (app.source === 'settings') return 'From the settings file. Save to use it from here.'
@@ -129,6 +150,8 @@ function AppRow({ app, secretsAvailable, onChanged }) {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Typography variant="subtitle2" sx={{ flex: '1 1 160px' }}>{app.name}</Typography>
         <Chip size="small" variant={app.source === 'none' ? 'outlined' : 'filled'} color={app.source === 'admin' ? 'primary' : 'default'} label={SOURCE[app.source] || app.source} data-integration-app-source={app.source} />
+        {app.editable && <SecretStatus kind="client" name="Client secret" saved={app.hasSecret} unreadable={app.secretUnreadable} />}
+        {app.editable && app.signing && <SecretStatus kind="signing" name="Signing secret" saved={app.signing.hasSecret} unreadable={app.signing.secretUnreadable} />}
         {app.console && <Link href={app.console.url} target="_blank" rel="noopener noreferrer" variant="body2">{app.console.label}</Link>}
       </Box>
       {!app.editable ? (
@@ -143,15 +166,15 @@ function AppRow({ app, secretsAvailable, onChanged }) {
           <TextField size="small" label="Client id" value={clientId} onChange={(e) => setClientId(e.target.value)}
             inputProps={{ spellCheck: false, autoComplete: 'off', 'data-integration-app-client-id': app.provider }}
             helperText={clientIdHint(app)} />
-          <TextField size="small" type="password" label={app.hasSecret ? 'New client secret' : 'Client secret'} value={secret} onChange={(e) => setSecret(e.target.value)}
+          <TextField size="small" type="password" label="Client secret" placeholder={app.hasSecret && !app.secretUnreadable ? SAVED_PLACEHOLDER : ''} InputLabelProps={{ shrink: true }} value={secret} onChange={(e) => setSecret(e.target.value)}
             disabled={!secretsAvailable}
             inputProps={{ spellCheck: false, autoComplete: 'new-password', 'data-integration-app-secret': app.provider }}
             helperText={secretsAvailable ? secretText : 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store client secrets.'} />
           {app.signing && (
-            <TextField size="small" type="password" label={app.signing.hasSecret ? 'New signing secret' : 'Signing secret'} value={signing} onChange={(e) => setSigning(e.target.value)}
+            <TextField size="small" type="password" label="Signing secret" placeholder={app.signing.hasSecret && !app.signing.secretUnreadable ? SAVED_PLACEHOLDER : ''} InputLabelProps={{ shrink: true }} value={signing} onChange={(e) => setSigning(e.target.value)}
               disabled={!secretsAvailable}
               inputProps={{ spellCheck: false, autoComplete: 'new-password', 'data-integration-app-signing-secret': app.provider }}
-              helperText={secretsAvailable ? signingTextOf(app.signing) : 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store secrets.'} />
+              helperText={secretsAvailable ? signingTextOf(app.signing, app.provider) : 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store secrets.'} />
           )}
         </Box>
       )}
