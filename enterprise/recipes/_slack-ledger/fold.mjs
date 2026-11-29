@@ -59,12 +59,9 @@ export const FOLD_SCHEMA = Object.freeze({
 
 // The model's view of the candidate threads: numbered messages, author ids with names, the day each
 // was sent, and what the ledger already says about the thread. Trimmed to the per-thread cap.
-function promptOf(candidates, { names, tz, channelName, prior }) {
-  const lines = [
-    `Read these Slack threads from #${channelName} and return what they decided, committed to (with dates as YYYY-MM-DD, resolved against the day each message was sent), asked, and the vocabulary they use.`,
-    'Only what the messages say. A decision someone later walks back in the same thread is "reversed"; one reopened for discussion is "revisited". A commitment whose date a later message changes is "moved", with the new date. Owners and deciders are the U… ids shown. message is the number of the message the row comes from.',
-    '',
-  ]
+function promptOf(candidates, { names, tz, prior }) {
+  // the instruction is the registry's recipes.ledger, with channelName (metering.mjs puts it first)
+  const lines = []
   candidates.forEach((thread, i) => {
     const id = 'T' + (i + 1)
     thread.promptId = id
@@ -182,9 +179,9 @@ export async function foldChannel({ channel, messages, rows = [], ai = null, nam
       const d = byKey.get(ledgerKey.decision(channel.id, threadTs))
       return d ? `decision "${d.data.title}" (${d.data.status})` : null
     }
-    const prompt = promptOf(candidates, { names, tz, channelName: channel.name || channel.id, prior })
+    const prompt = promptOf(candidates, { names, tz, prior })
     stats.modelCalls++
-    const answer = await ai.json({ prompt, schema: FOLD_SCHEMA, maxIn: FOLD_LIMITS.maxIn, maxOut: FOLD_LIMITS.maxOut, purpose }).catch(() => null)
+    const answer = await ai.json({ prompt, values: { channelName: channel.name || channel.id }, schema: FOLD_SCHEMA, maxIn: FOLD_LIMITS.maxIn, maxOut: FOLD_LIMITS.maxOut, purpose }).catch(() => null)
     if (answer && Array.isArray(answer.threads)) {
       const byPrompt = new Map(candidates.map((t) => [t.promptId, t]))
       for (const entry of answer.threads) {

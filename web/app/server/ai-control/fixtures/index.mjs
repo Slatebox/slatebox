@@ -16,6 +16,7 @@ import voice from './voice.mjs'
 import profileSources from './profile-sources.mjs'
 import profileImport from './profile-import.mjs'
 import start from './start.mjs'
+import recipes from './recipes.mjs'
 
-export const FIXTURES = Object.freeze(Object.fromEntries([shape, workshop, workshopDraft, canvas, agent, presentation, library, connectors, interview, personal, ...voice, profileSources, profileImport, start].map((f) => [f.surface, f])))
+export const FIXTURES = Object.freeze(Object.fromEntries([shape, workshop, workshopDraft, canvas, agent, presentation, library, connectors, interview, personal, ...voice, profileSources, profileImport, start, recipes].map((f) => [f.surface, f])))
 export const fixtureFor = (surface) => FIXTURES[surface] || null

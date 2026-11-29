@@ -59,13 +59,14 @@ export const MAPPING_SCHEMA = Object.freeze({ type: 'object', additionalProperti
 /** The model's mapping from the header and five rows (≤ 2k tokens), kept only where it names a real header. */
 export async function proposeColumns(ai, header, rows, template, guessed) {
   const spec = SHEET_TEMPLATES[template]
+  // the instruction is the registry's recipes.google-sheet-board.columns (metering.mjs puts it first)
+  const values = { board: spec.label.toLowerCase(), fields: [...spec.required, ...spec.optional].join(', ') }
   const prompt = [
-    `A Google Sheet will become a ${spec.label.toLowerCase()}. Say which header holds each of: ${[...spec.required, ...spec.optional].join(', ')}. Use the headers exactly as written; leave out any with no match.`,
     `Headers: ${header.map((h) => JSON.stringify(h)).join(', ')}`,
     'First rows:',
     ...rows.slice(0, 5).map((r) => '- ' + r.map((c) => plain(c, 40)).join(' | ')),
   ].join('\n').slice(0, 8000)
-  const answer = await ai.json({ prompt, schema: MAPPING_SCHEMA, maxIn: 2000, maxOut: 300, purpose: 'columns' })
+  const answer = await ai.json({ prompt, values, schema: MAPPING_SCHEMA, maxIn: 2000, maxOut: 300, purpose: 'columns' })
   if (!answer?.columns) return null
   const out = { ...guessed }
   for (const [column, name] of Object.entries(answer.columns)) if ([...spec.required, ...spec.optional].includes(column) && header.includes(name) && !Object.values(out).includes(name)) out[column] = name

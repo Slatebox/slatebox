@@ -99,7 +99,6 @@ export default async function run(ctx) {
         maxIn: 4000,
         maxOut: 250,
         prompt: {
-          task: 'Summarize the architectural impact of this pull request in at most 3 short bullets.',
           title: `${pr.title ?? ''}`.slice(0, 200),
           body: ctx.quarantine(`${pr.body ?? ''}`.slice(0, 2000)),
           modules: impact.modules.map((m) => ({ name: m.name, change: m.kind })),

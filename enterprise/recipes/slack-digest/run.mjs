@@ -58,9 +58,8 @@ export default async function run(ctx) {
   let partial = read.partial
   const worth = picked.filter((p) => p.decisions.length || p.slips.length || p.questions.length)
   if (sections.has('summary') && worth.length) {
+    // the instruction is the registry's recipes.slack-digest.summary (metering.mjs puts it first)
     const prompt = [
-      'Write a three-sentence summary of last week for each Slack channel below, for a leader who was not in it: what was decided, what slipped, what is still open. Plain words, no names of people you are not given.',
-      '',
       ...worth.flatMap((p) => [
         `## ${p.channel.id} (${channelLabel(p.channel)})`,
         ...p.decisions.map((r) => `- decided (${r.data.status}): ${r.data.title}${r.data.rationale ? ', because ' + r.data.rationale : ''}`),

@@ -98,7 +98,8 @@ export function searchMatches(messages = MESSAGES, channel = CHANNEL) {
  */
 export function foldModel(prompt) {
   const threads = []
-  for (const section of prompt.split(/\n## /).slice(1)) {
+  // the threads may open the prompt (the instruction comes from the registry, before them, only in the app)
+  for (const section of `\n${prompt}`.split(/\n## /).slice(1)) {
     const id = section.split('\n')[0].trim()
     const lines = section.split('\n').slice(1).filter((l) => /^\d+\. /.test(l))
     const find = (re) => lines.findIndex((l) => re.test(l))

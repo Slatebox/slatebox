@@ -105,6 +105,9 @@ export const SURFACES = defineSurfaces([
   // the meter's workshop estimate and default ceiling apply (5,000 and 50,000 µ$).
   { id: 'library', title: 'Library review and refinement', follows: 'chat', ownRow: true, needs: ['tools'], requestFeatures: ['library-refine'], meterFeatures: ['library-refine'] },
   { id: 'connectors', title: 'Outside agents: planning and laying out results', follows: 'chat', needs: ['tools'], requestFeatures: ['connectors'], meterFeatures: ['connectors'] },
+  // Recipes (enterprise/server/recipes): the agents that keep a project's slates up to date from a team's tools.
+  // Unset, they follow outside agents; they meter as connectors do (the workshop estimate, the default ceiling).
+  { id: 'recipes', title: 'Recipes: keeping project slates up to date', follows: 'connectors', needs: ['tools'], requestFeatures: ['recipes'], meterFeatures: ['recipes'] },
   // The interview (About you): the agent asks about the person's work, one question a turn, and proposes facts
   // with its remember tool for the person to keep. A conversation turn, metered as one (chat's estimate and ceiling).
   { id: 'interview', title: 'Getting to know you (the interview)', follows: 'chat', needs: ['tools'], requestFeatures: ['interview'], meterFeatures: ['interview'], estimate: 2000, ceiling: 50000 },

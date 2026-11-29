@@ -13,6 +13,7 @@ import voice from './voice.mjs'
 import profileSources from './profile-sources.mjs'
 import profileImport from './profile-import.mjs'
 import start from './start.mjs'
+import recipes from './recipes.mjs'
 
-export const EVALS = Object.freeze({ shape, workshop, 'workshop.draft': workshopDraft, canvas, 'agent.slatebox': agent, presentation, library, connectors, interview, 'personal.suggest': personal, ...voice, 'profile.sources': profileSources, 'profile.import': profileImport, 'start.interview': start })
+export const EVALS = Object.freeze({ shape, workshop, 'workshop.draft': workshopDraft, canvas, 'agent.slatebox': agent, presentation, library, connectors, interview, 'personal.suggest': personal, ...voice, 'profile.sources': profileSources, 'profile.import': profileImport, 'start.interview': start, recipes })
 export const evalsFor = (surface) => EVALS[surface] || []

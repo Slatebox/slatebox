@@ -81,7 +81,7 @@ export default async function run(ctx) {
     if (excerpts.length) {
       const answer = await ctx.ai.json({
         purpose: 'roadmap_week', schema: SUMMARY_SCHEMA, maxIn: 6000, maxOut: 300,
-        prompt: { task: 'Write three plain sentences on how the roadmap stands this week, from these project updates. Name the projects at risk.', updates: excerpts.map((p) => ({ project: p.name, health: p.health, update: ctx.quarantine(p.lastUpdate.excerpt) })) },
+        prompt: { updates: excerpts.map((p) => ({ project: p.name, health: p.health, update: ctx.quarantine(p.lastUpdate.excerpt) })) },
       })
       if (answer?.summary) {
         summary = plain(answer.summary, 600)

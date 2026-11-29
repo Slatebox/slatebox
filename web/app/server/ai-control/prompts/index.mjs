@@ -15,8 +15,9 @@ import voice from './voice.mjs'
 import profileSources from './profile-sources.mjs'
 import profileImport from './profile-import.mjs'
 import start from './start.mjs'
+import recipes from './recipes.mjs'
 
-export const prompts = createPromptRegistry([shape, workshop, exec, agent, presentation, library, connectors, interview, personal, voice, profileSources, profileImport, start])
+export const prompts = createPromptRegistry([shape, workshop, exec, agent, presentation, library, connectors, interview, personal, voice, profileSources, profileImport, start, recipes])
 
 /** The text a call site sends for a prompt: a pinned or published version, else version 0. */
 export const promptText = (id, values) => prompts.text(id, values)

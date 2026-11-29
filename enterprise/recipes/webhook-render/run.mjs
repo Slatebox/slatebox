@@ -52,7 +52,7 @@ export default async function run(ctx) {
     size = cards.length
   } else {
     modelCalls++
-    const answer = await ctx.ai.json({ prompt: `Turn this description into a diagram: a node per thing it names (a short label), an edge per relation (a short label). Only what it says.\n\n${data.text}`, schema: TEXT_SCHEMA, maxIn: 8000, maxOut: 1500, purpose: 'text' })
+    const answer = await ctx.ai.json({ prompt: data.text, schema: TEXT_SCHEMA, maxIn: 8000, maxOut: 1500, purpose: 'text' })
     if (!answer?.nodes) throw Object.assign(new Error('The agent could not draw that text just now. Post it again, or post a graph.'), { status: 503, code: 'ai_refused' })
     const { graph } = graphFromJson(answer)
     slate.graph = graph

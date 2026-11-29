@@ -113,7 +113,10 @@ test('library and connectors have landed: both are in this build; connectors run
   assert.equal(surface('connectors').edition, null)
   const inBuild = SURFACES.filter((s) => s.inBuild && s.useKey).map((s) => s.id)
   assert.deepEqual(inBuild, ['default', 'chat', 'chat.route', 'generation', 'generation.notes', 'presentation', 'vision', 'images', 'shape',
-    'workshop', 'workshop.draft', 'canvas', 'agent.slatebox', 'library', 'connectors', 'interview', 'personal.suggest', 'profile.sources', 'profile.import', 'start.interview', 'voice', 'voice.chat', 'voice.interview'])
+    'workshop', 'workshop.draft', 'canvas', 'agent.slatebox', 'library', 'connectors', 'recipes', 'interview', 'personal.suggest', 'profile.sources', 'profile.import', 'start.interview', 'voice', 'voice.chat', 'voice.interview'])
+  // recipes (2026-11-28): their own part, so their prompts are in AI control; unset, they follow outside agents
+  assert.deepEqual(followChain('recipes'), ['recipes', 'connectors', 'chat', 'default'])
+  assert.equal(surfaceForRequest('recipes'), 'recipes')
   // learning from a connected tool follows the conversation until an administrator binds it, like the interview
   assert.deepEqual(followChain('profile.sources'), ['profile.sources', 'chat', 'default'])
   assert.equal(surfaceForRequest('profile.sources'), 'profile.sources')

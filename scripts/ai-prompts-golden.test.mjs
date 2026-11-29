@@ -29,6 +29,8 @@
 // the three exec sites' typings and tool index are generated from the registry and the engine contract, and to stay within
 // its budget the index now names the ai and components methods in one line each, inputs in describe; recorded again,
 // no prompt text changed.
+// Recipes (2026-11-28) added nine sites (recipes:<recipe>:<purpose>): each recipe's instruction moved from its run into the
+// registry (prompts/recipes.mjs) so administrators see and edit it, born there and recorded new; every site before them kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

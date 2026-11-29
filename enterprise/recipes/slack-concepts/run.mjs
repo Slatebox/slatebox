@@ -46,14 +46,12 @@ export default async function run(ctx) {
     const due = ctx.run.trigger.kind !== 'vendor' || all.length - (mine.terms || 0) >= CONCEPT_LIMITS.newTermsToCluster
     if (due && all.length) {
       const top = [...all].sort((a, b) => b.data.mentions - a.data.mentions).slice(0, Math.min(80, max * 2))
+      // the instruction is the registry's recipes.slack-concepts.clusters (metering.mjs puts it first)
       const prompt = [
-        `Group these terms from the Slack channel ${channelLabel(channel)} into at most ${CONCEPT_LIMITS.clusters} clusters of related ideas, with a short label each (sentence case).`,
-        'List as aliases only terms that mean exactly the same thing as another listed term (an abbreviation, an older name).',
-        '',
         ...top.map((r) => `- ${r.data.term}${r.data.definition ? ': ' + plain(r.data.definition, 120) : ''}${r.data.relatedTerms?.length ? ' (related: ' + r.data.relatedTerms.join(', ') + ')' : ''}`),
       ].join('\n')
       modelCalls++
-      const answer = await ctx.ai.json({ prompt, schema: CLUSTER_SCHEMA, maxIn: CONCEPT_LIMITS.maxIn, maxOut: CONCEPT_LIMITS.maxOut, purpose: 'clusters' })
+      const answer = await ctx.ai.json({ prompt, values: { channel: channelLabel(channel), clusters: CONCEPT_LIMITS.clusters }, schema: CLUSTER_SCHEMA, maxIn: CONCEPT_LIMITS.maxIn, maxOut: CONCEPT_LIMITS.maxOut, purpose: 'clusters' })
       if (answer?.clusters) {
         const known = new Set(all.map((r) => termKey(r.data.term)))
         mine.clusters = {}
