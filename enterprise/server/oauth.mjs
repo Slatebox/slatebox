@@ -99,7 +99,23 @@ export const KNOWN_PROVIDERS = Object.freeze({
     webhookSecret: true,
   }),
   pitch: Object.freeze({ issuer: 'https://auth.pitch.com/', name: 'Pitch', resources: Object.freeze(['https://mcp.pitch.com']), revoke: Object.freeze({ url: 'https://auth.pitch.com/oauth/revoke' }) }),
-  salesforce: Object.freeze({ issuer: 'https://login.salesforce.com', name: 'Salesforce', resources: Object.freeze(['https://api.salesforce.com']), revoke: Object.freeze({ url: 'https://login.salesforce.com/services/oauth2/revoke' }) }),
+  // Salesforce's hosted MCP servers (api.salesforce.com/platform/mcp/v1/...) name the org's own sign-in
+  // server in their protected resource metadata, by address (probed 2026-11-29): login.salesforce.com
+  // for /{server}, test.salesforce.com for /sandbox/{server}, and the org's My Domain for
+  // /d/{mydomain}/[develop/|sandbox/|scratch/]{server} (e.g. https://acme.my.salesforce.com,
+  // https://acme--uat.sandbox.my.salesforce.com). One packaged External Client App works in every
+  // org that installs it, so all of them are this provider's.
+  //   issuers   the other issuers that are this vendor's (a pattern over the whole issuer); their
+  //             metadata must still state that issuer exactly, and every endpoint must be on its host
+  //   revoke.atIssuer  the documented revocation path is on each org's own sign-in host
+  salesforce: Object.freeze({
+    issuer: 'https://login.salesforce.com',
+    issuers: /^https:\/\/(?:test\.salesforce\.com|[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?(?:--[a-z0-9]{1,40})?(?:\.[a-z]{2,20})?\.my\.salesforce\.com)$/,
+    name: 'Salesforce',
+    resources: Object.freeze(['https://api.salesforce.com']),
+    scopes: Object.freeze(['mcp_api', 'refresh_token']),
+    revoke: Object.freeze({ url: 'https://login.salesforce.com/services/oauth2/revoke', atIssuer: true }),
+  }),
   // Microsoft's own remote MCP servers (Work IQ for Microsoft 365, the Entra directory server, Azure
   // DevOps): one multi-tenant Entra app, which each tenant's administrator consents to.
   microsoft: Object.freeze({
@@ -144,8 +160,19 @@ export const KNOWN_PROVIDERS = Object.freeze({
   }),
 })
 
+/** Whether an issuer is this known provider's: its own, or one its `issuers` pattern names. */
+const issuerOf = (known, issuer) => typeof issuer === 'string' && (known.issuer === issuer || Boolean(known.issuers?.test(issuer)))
+
 /** The known provider an issuer (as the protected resource metadata names it) belongs to, or null. */
-const knownOf = (issuer) => Object.values(KNOWN_PROVIDERS).find((p) => p.issuer === issuer) || null
+const knownOf = (issuer) => Object.values(KNOWN_PROVIDERS).find((p) => issuerOf(p, issuer)) || null
+
+/** A known provider's documented revocation address for this issuer (revoke.atIssuer: on that org's own sign-in host). */
+function revokeUrlOf(known, issuer) {
+  if (!known?.revoke?.url) return null
+  if (!known.revoke.atIssuer || !issuer || !issuerOf(known, issuer)) return known.revoke.url
+  const url = new URL(known.revoke.url)
+  return new URL(url.pathname, issuer).href
+}
 
 // What a person is told. Never the server's own words.
 export class SignInProblem extends Error {
@@ -316,7 +343,7 @@ export async function discoverSignIn({ address, challenge = null, fetch, devOrig
     // The metadata's revocation endpoint (RFC 7009), else the known provider's documented one.
     ...(meta.revocation_endpoint
       ? { revocationEndpoint: checkEndpoint(meta.revocation_endpoint, { devOrigins }) }
-      : known?.revoke && { revocationEndpoint: known.revoke.url, ...(known.revoke.style && { revocation: known.revoke.style }) }),
+      : known?.revoke && { revocationEndpoint: revokeUrlOf(known, issuer), ...(known.revoke.style && { revocation: known.revoke.style }) }),
     issParameter: meta.authorization_response_iss_parameter_supported === true,
     cimd: meta.client_id_metadata_document_supported === true,
     authMethods: stringList(meta.token_endpoint_auth_methods_supported),
@@ -325,6 +352,12 @@ export async function discoverSignIn({ address, challenge = null, fetch, devOrig
     ...(known?.resourceParam === false && { noResource: true }),
     ...(known?.tokenAuth && { tokenAuth: known.tokenAuth }),
     ...(known?.authorizeParams && { authorizeParams: { ...known.authorizeParams } }),
+  }
+  // An issuer a known provider's pattern names (a Salesforce org's My Domain) signs in and issues
+  // tokens on its own host only: the operator's client secret is never sent anywhere else.
+  if (known && known.issuer !== issuer) {
+    const host = new URL(issuer).origin
+    for (const endpoint of [server.authorizationEndpoint, server.tokenEndpoint, server.revocationEndpoint]) if (endpoint && new URL(endpoint).origin !== host) fail('sign_in_unsafe', UNSAFE)
   }
   return {
     resource: prm.resource,
@@ -358,7 +391,7 @@ export function appFor(issuer, apps = {}, resource = undefined) {
     if (!app || typeof app.clientId !== 'string' || !app.clientId) continue
     const known = KNOWN_PROVIDERS[provider]
     const appIssuer = known?.issuer || (typeof app.issuer === 'string' ? app.issuer : null)
-    if (appIssuer && appIssuer === issuer) {
+    if (appIssuer && (known ? issuerOf(known, issuer) : appIssuer === issuer)) {
       if (resource !== undefined && !resourcesOf(provider, app).includes(originOf(resource))) return { refused: known?.name || provider }
       return {
         provider,
@@ -392,7 +425,7 @@ export function reachOf(scopes = []) {
 }
 
 /** The known provider an issuer belongs to (for its name and the fact that it needs an app), or null. */
-export const knownProvider = (issuer) => Object.entries(KNOWN_PROVIDERS).find(([, p]) => p.issuer === issuer)?.[0] || null
+export const knownProvider = (issuer) => Object.entries(KNOWN_PROVIDERS).find(([, p]) => issuerOf(p, issuer))?.[0] || null
 
 // Servers with automatic registration whose metadata lists every scope they have, writes included,
 // and whose challenge names none, by origin: the least their card needs, when the server lists it.
@@ -589,7 +622,8 @@ const OTHER_REVOCATION = Object.freeze({ 'https://slack.com': SLACK_REVOKE, 'htt
 
 export function revocationOf(server) {
   if (!server || typeof server !== 'object') return null
-  const known = knownOf(server.issuer)?.revoke || OTHER_REVOCATION[server.issuer] || null
+  const provider = knownOf(server.issuer)
+  const known = (provider?.revoke && { ...provider.revoke, url: revokeUrlOf(provider, server.issuer) }) || OTHER_REVOCATION[server.issuer] || null
   if (typeof server.revocationEndpoint === 'string' && server.revocationEndpoint) {
     // The vendor's own endpoint named in its metadata (or saved without its style) is still read
     // the vendor's way: Slack's auth.revoke answers 200 when it fails, wherever the URL came from.

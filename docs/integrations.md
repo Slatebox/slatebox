@@ -204,7 +204,7 @@ administrator does, for their own install. Each one needs:
 | `box` | Box | Box Developer Console: an OAuth 2.0 app with the *Manage AI Requests* scope (or the admin's predefined *Box MCP Server* integration) | what the server names |
 | `zoom` | Zoom, and Slatebox Live's Zoom listening and after-call import ([live.md](live.md#zoom)) | Zoom Marketplace: Develop › Build app › General app, managed by each user, with the read scopes below; PKCE on. For Slatebox Live also: **Home URL** and domain allow list `<your Slatebox address>/zoom/panel` and your domain; **Surface** Meetings with the Zoom Apps SDK features `startRTMS`, `stopRTMS`, `getMeetingContext`, `getMeetingUUID`, `getAppContext`, `sendMessageToChat`, `openUrl`; **Event subscription** (event notification endpoint URL) `<your Slatebox address>/integrations/zoom/events` with the events `meeting.rtms_started` and `meeting.rtms_stopped`; **Deauthorization notification endpoint URL** the same `/integrations/zoom/events`; then enter its **webhook secret token** as well (settings: `oauthApps.zoom.webhookSecret`; Zoom signs every event with it, `x-zm-signature`). Zoom must review the RTMS scope, events and Meetings surface before they work; until then `settings.live.zoom.rtms` and `.panel` stay `false` | read-only: `meeting:read:search meeting:read:assets cloud_recording:read:content cloud_recording:read:list_user_recordings my_notes:read:content hub:read:content agentic_search:read:search agentic_search:read:ask` (Zoom's metadata lists its write and delete scopes too; Slatebox never asks for them unless `scopes` says so); for Slatebox Live's listening, the app scope `meeting:read:meeting_audio` (RTMS; Zoom does not allow it to be optional) |
 | `pitch` | Pitch | ask Pitch for an OAuth client for an MCP client | `openid profile email offline_access` |
-| `salesforce` | Salesforce | in each Salesforce org: an External Client App (not a Connected App) with the `mcp_api` and `refresh_token` scopes, and the org's admin turns on the hosted MCP server | `mcp_api refresh_token` |
+| `salesforce` | Salesforce | one External Client App (not a Connected App) with the `mcp_api` and `refresh_token` scopes, PKCE and a client secret, packaged so every org can install it (Slatebox Cloud's is listed under Salesforce below) | `mcp_api refresh_token` |
 | `microsoft` | Microsoft 365, Microsoft Entra directory (and a pasted Azure DevOps address) | Microsoft Entra admin center: App registrations › New, *Accounts in any organizational directory* (multi-tenant), platform *Web* with the redirect URL, a client secret; API permissions (delegated): Work IQ `WorkIQAgent.Ask` (its only permission; it reads and writes, so the card's write tools start off), the Microsoft MCP Server for Enterprise's `MCP.User.Read.All` and `MCP.Group.Read.All`, Azure DevOps if you want it, and `offline_access` | Work IQ `fdcc1f02-fc51-4226-8753-f668596af7f7/WorkIQAgent.Ask`; directory `api://e8c77dc2-69b3-43f4-bc51-3213c9d915b4/.default`; Azure DevOps `https://mcp.dev.azure.com/.default`; each with `offline_access` |
 | `google` | Gmail, Google Calendar, Google Docs, Google Sheets, Google Chat | Google Cloud console: an OAuth client of type *Web application* with *Use this client for an AI-powered agent* checked, the redirect URL; enable each API and its MCP API (`gmailmcp`, `calendarmcp`, `docsmcp`, `sheetsmcp`, `chatmcp` `.googleapis.com`) | read-only by default: `gmail.readonly`; `calendar.calendarlist.readonly calendar.events.readonly`; `documents.readonly drive.readonly`; `spreadsheets.readonly drive.readonly`; `chat.spaces.readonly chat.messages.readonly` (Slatebox also asks Google for offline access) |
 
@@ -219,12 +219,26 @@ Each tenant or workspace decides for itself too:
   verification and a yearly security assessment; a Google Workspace organization can instead mark the
   app internal or trusted for its own users.
 - **Slack**, **Box**, **Zoom**: a workspace or account admin may need to approve the app.
+- **Salesforce**: the org's admin does two things once (Enterprise Edition or above, or Developer
+  Edition): installs the app's package (on Slatebox Cloud,
+  `https://login.salesforce.com/packaging/installPackage.apexp?p0=04tfj000000oWntAAE`; in a sandbox the
+  same link on `test.salesforce.com`), then turns on the server in Setup › API Catalog › MCP Servers
+  (`sobject-reads`; it can take two minutes). The card connects at
+  `https://api.salesforce.com/platform/mcp/v1/platform/sobject-reads`, which signs in at
+  `login.salesforce.com`. A sandbox, or an org that turned off sign-in at `login.salesforce.com`, gives
+  its My Domain at the sign-in step (`acme`, `acme--uat`, `acme.my.salesforce.com` or any of the org's
+  own addresses): Slatebox then connects at the org's own address
+  (`/platform/mcp/v1/d/<mydomain>/[develop/|sandbox/|scratch/]platform/sobject-reads`), whose metadata
+  names the org's My Domain (`https://<mydomain>.my.salesforce.com`, `…develop.my.salesforce.com`,
+  `…sandbox.my.salesforce.com`) or `test.salesforce.com` as its sign-in server. Each of those is
+  Salesforce's, so the one app serves them all; their endpoints must be on that same host.
 
 Slatebox's own sign-in steps stay as strict for these as for every server (PKCE, the issuer checked
 exactly, every address public and https), with each vendor's documented exceptions built in:
 Microsoft's issuer is its `{tenantid}` template, it does not advertise PKCE (Entra supports it) and its
 token service refuses the `resource` parameter; Google and Box spell their issuer with and without a
-trailing slash; Zoom takes its client secret only in a Basic header; Google's servers answer without a
+trailing slash; Salesforce signs in at `login.salesforce.com`, `test.salesforce.com` or the org's own
+`*.my.salesforce.com` My Domain; Zoom takes its client secret only in a Basic header; Google's servers answer without a
 sign-in until a tool is called, so their cards sign in first.
 
 ## Who can do what

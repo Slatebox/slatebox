@@ -60,7 +60,7 @@ import LockOutlined from '@mui/icons-material/LockOutlined'
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded'
 import Hexagon from '/imports/ui/components/AgentMark.jsx'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
-import { GALLERY, addressProblem, cardFor, filterCards, groupsIn, lookalikeHost, settingsLinkOf } from '../common/gallery.mjs'
+import { GALLERY, addressProblem, cardFor, filterCards, groupsIn, lookalikeHost, orgAddressFor, settingsLinkOf } from '../common/gallery.mjs'
 import { cardState, connectedAction, STATUS_WORDS } from '../common/integration-words.mjs'
 import { followSignIn, openSignInWindow } from './signin'
 import { connectSlack, SLACK_ADMIN_NOTE } from './slack'
@@ -217,6 +217,9 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
   const [clientId, setClientId] = useState('')
   const [key, setKey] = useState('')
   const [showKey, setShowKey] = useState(false)
+  // A card whose server has one address per org (Salesforce): the person's org (My Domain), and its problem.
+  const [orgDomain, setOrgDomain] = useState('')
+  const [orgProblem, setOrgProblem] = useState('')
   const pending = useRef(null)
   const [address, setAddress] = useState('')
   const [found, setFound] = useState(null)
@@ -259,6 +262,7 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
     if (!open) {
       pending.current?.cancel()
       setStep('choose'); setFound(null); setError(''); setAddressError(''); setAddress(''); setShowAll(false); setKey(''); setClientId(''); setShowKey(false); setAlready(null); setConnected(null); setRule('ask'); setFilter({ group: 'all', query: '' })
+      setOrgDomain(''); setOrgProblem('')
       setCustomName(''); setJustConnected(null); setSuggesting(false)
     } else if (!reconnect && !upgrade) {
       setTabState(rememberedTab())
@@ -371,6 +375,17 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
       }
       setError(errorText(e), link)
     }
+  }
+
+  // The card's address for the person's own org (a Salesforce sandbox or My Domain), then discovery there.
+  function useOrg(event) {
+    event?.preventDefault?.()
+    const built = orgAddressFor(card, orgDomain)
+    if (!built) return
+    if (built.problem) return setOrgProblem(built.problem)
+    setOrgProblem('')
+    setAddress(built.address)
+    discover(built.address)
   }
 
   // The popup is opened inside the click, before the server is asked, so the browser allows it.
@@ -737,6 +752,20 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                 <LinearProgress sx={{ mt: 1.5, height: 6, borderRadius: 3 }} />
               </Box>
             )}
+            {step === 'signin' && card?.orgSetup && (
+              <Box sx={section} data-invite-org-setup="">
+                <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.75 }}>{card.orgSetup.title}</Typography>
+                <Box component="ol" sx={{ m: 0, pl: 2.5, display: 'grid', gap: 0.5 }}>
+                  {card.orgSetup.steps.map((item) => (
+                    <Typography component="li" variant="body2" key={item.text}>
+                      {item.text}
+                      {item.link && <>{' '}<a href={item.link.href} target="_blank" rel="noopener noreferrer">{item.link.label}</a></>}
+                      {item.other && <>{' '}(or <a href={item.other.href} target="_blank" rel="noopener noreferrer">{item.other.label}</a>)</>}
+                    </Typography>
+                  ))}
+                </Box>
+              </Box>
+            )}
             {step === 'signin' && (plan.method === 'oauth' || plan.keyAllowed) && (
               <Box sx={(t) => ({ ...section(t), display: 'grid', gap: 1.5 })}>
                 {plan.method === 'oauth' && (
@@ -752,6 +781,18 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                       {plan.reach ? ` ${plan.reach}` : ''}
                       {' '}What it gives Slatebox is kept encrypted for you alone, never shown to anyone on the slate, and removed when you remove the agent.
                     </Typography>
+                  </Box>
+                )}
+                {plan.method === 'oauth' && card?.orgDomain && (
+                  <Box component="form" onSubmit={useOrg} data-invite-org-domain="" sx={(t) => ({ borderTop: '1px solid #e7e8dd', pt: 1.25, ...t.applyStyles('dark', { borderTopColor: '#3a5244' }) })}>
+                    <Typography variant="body2" sx={{ mb: 1 }}>{card.orgDomain.ask}</Typography>
+                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
+                      <TextField size="small" fullWidth label={card.orgDomain.label} placeholder={card.orgDomain.placeholder} value={orgDomain}
+                        onChange={(e) => { setOrgDomain(e.target.value); if (orgProblem) setOrgProblem('') }}
+                        error={Boolean(orgProblem)} helperText={orgProblem || card.orgDomain.help}
+                        inputProps={{ maxLength: 300, autoCapitalize: 'none', spellCheck: false, 'data-invite-org-domain-input': '' }} />
+                      <Button type="submit" variant="outlined" disabled={!orgDomain.trim()} data-invite-org-domain-go="" sx={{ flexShrink: 0, px: 2 }}>Use it</Button>
+                    </Box>
                   </Box>
                 )}
                 {plan.keyAllowed && (

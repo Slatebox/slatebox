@@ -821,9 +821,29 @@ const LISTED = [
 
   // ---- Business ----
   {
+    // Salesforce's read-only hosted MCP server. The address here signs in at login.salesforce.com
+    // (production and Developer Edition orgs); a sandbox, or an org that signs in at its own My
+    // Domain only, connects at its org's own address instead (salesforceAddress: the walkthrough
+    // asks for the My Domain), which is still this card (ORG_ADDRESSES).
     id: 'salesforce', needsApp: 'salesforce', group: 'business', name: 'Salesforce', url: 'https://api.salesforce.com/platform/mcp/v1/platform/sobject-reads', job: 'Accounts and opportunities',
     lands: 'Brings Salesforce accounts, opportunities, contacts and cases onto the slate for pipeline and account reviews. It only reads.',
     try: 'Show my open opportunities by stage', signIn: 'oauth', cost: 'Uses your Salesforce account',
+    // What the org's Salesforce admin does once before anyone signs in (shown at the sign-in step).
+    orgSetup: Object.freeze({
+      title: 'Your Salesforce admin does this once',
+      steps: Object.freeze([
+        Object.freeze({ text: 'Install the Slatebox app in your org.', link: Object.freeze({ href: 'https://login.salesforce.com/packaging/installPackage.apexp?p0=04tfj000000oWntAAE', label: 'Install the app' }),
+          other: Object.freeze({ href: 'https://test.salesforce.com/packaging/installPackage.apexp?p0=04tfj000000oWntAAE', label: 'in a sandbox' }) }),
+        Object.freeze({ text: 'In Setup, open API Catalog › MCP Servers and turn on sobject-reads. It can take two minutes to start working.' }),
+      ]),
+    }),
+    // A sandbox, or an org that turned off login.salesforce.com: the person gives their My Domain.
+    orgDomain: Object.freeze({
+      ask: 'A sandbox, or does your org sign in at its own address?',
+      label: 'Your My Domain',
+      placeholder: 'acme, acme--uat or acme.my.salesforce.com',
+      help: 'Find it in Salesforce Setup › My Domain. Slatebox then signs you in at your org\'s own page.',
+    }),
     recipe: { rounds: 1, calls: 2, intents: [] },
   },
   {
@@ -1048,11 +1068,69 @@ export function canonicalAddress(raw) {
   return `${url.protocol}//${url.host.toLowerCase()}${path}`
 }
 
+// Salesforce's hosted MCP servers have one address per kind of org (forcedotcom/mcp-hosted wiki,
+// "Connecting Your MCP Client"; each shape probed 2026-11-29, its protected resource metadata naming
+// the sign-in server in brackets):
+//   /platform/mcp/v1/{server}                               production, Developer Edition [login.salesforce.com]
+//   /platform/mcp/v1/sandbox/{server}                       sandbox, scratch [test.salesforce.com]
+//   /platform/mcp/v1/d/{mydomain}/{server}                  production [{mydomain}.my.salesforce.com]
+//   /platform/mcp/v1/d/{mydomain}/develop/{server}          Developer Edition [{mydomain}.develop.my.salesforce.com]
+//   /platform/mcp/v1/d/{mydomain}--{sandbox}/sandbox/{server}  sandbox [{mydomain}--{sandbox}.sandbox.my.salesforce.com]
+//   /platform/mcp/v1/d/{mydomain}/scratch/{server}          scratch [{mydomain}.scratch.my.salesforce.com]
+// The My Domain form works for every org and is the only one that works when an org turned off
+// login.salesforce.com or test.salesforce.com.
+const SF_MCP = 'https://api.salesforce.com/platform/mcp/v1/'
+const SF_SERVER = 'platform/sobject-reads'
+const SF_NAME = '[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?(?:--[a-z0-9]{1,40})?'
+const SF_KINDS = ['develop', 'sandbox', 'scratch']
+const SF_ADDRESS = new RegExp(`^https://api\\.salesforce\\.com/platform/mcp/v1/(?:sandbox/|d/${SF_NAME}/(?:(?:${SF_KINDS.join('|')})/)?)?${SF_SERVER}$`)
+const SF_HOST = new RegExp(`^(${SF_NAME})(?:\\.(${SF_KINDS.join('|')}))?\\.(?:my\\.salesforce\\.com|lightning\\.force\\.com|my\\.salesforce-setup\\.com)$`)
+const SF_BARE = new RegExp(`^${SF_NAME}$`)
+const SF_ASK = 'Enter your My Domain as Setup › My Domain shows it, like acme, acme--uat or acme.my.salesforce.com.'
+
+/**
+ * The Salesforce MCP address for what a person typed as their org: a My Domain name (acme; a
+ * sandbox's acme--uat; a Developer Edition's acme-dev-ed), any of their org's own addresses
+ * (acme.my.salesforce.com, acme--uat.sandbox.my.salesforce.com, acme.lightning.force.com), or
+ * login.salesforce.com / test.salesforce.com. → { address } or { problem } (plain words).
+ */
+export function salesforceAddress(input) {
+  const text = String(input || '').trim().toLowerCase()
+  if (!text || text.length > 300) return { problem: SF_ASK }
+  if (SF_ADDRESS.test(text.replace(/\/+$/, ''))) return { address: text.replace(/\/+$/, '') }
+  let host = text
+  if (/[./:]/.test(text)) {
+    try {
+      host = new URL(/^[a-z]+:\/\//.test(text) ? text : `https://${text}`).hostname
+    } catch {
+      return { problem: SF_ASK }
+    }
+    if (host === 'login.salesforce.com') return { address: SF_MCP + SF_SERVER }
+    if (host === 'test.salesforce.com') return { address: `${SF_MCP}sandbox/${SF_SERVER}` }
+    const match = host.match(SF_HOST)
+    if (!match) return { problem: SF_ASK }
+    const [, name, kind] = match
+    // A sandbox's My Domain always carries its sandbox's name after "--".
+    const sort = kind || (name.includes('--') ? 'sandbox' : '')
+    return { address: `${SF_MCP}d/${name}/${sort ? sort + '/' : ''}${SF_SERVER}` }
+  }
+  if (!SF_BARE.test(host)) return { problem: SF_ASK }
+  const sort = host.includes('--') ? 'sandbox' : /-dev-ed$/.test(host) ? 'develop' : ''
+  return { address: `${SF_MCP}d/${host}/${sort ? sort + '/' : ''}${SF_SERVER}` }
+}
+
+// The built-in cards whose server has one address per customer org: every one of those is the card.
+const ORG_ADDRESSES = Object.freeze({ salesforce: Object.freeze({ matches: (canonical) => SF_ADDRESS.test(canonical), build: salesforceAddress }) })
+
+/** A card's own address for a person's org from what they typed (card.orgDomain), or null when it has none. */
+export const orgAddressFor = (card, input) => (card && card.origin !== 'community' && ORG_ADDRESSES[card.id] ? ORG_ADDRESSES[card.id].build(input) : null)
+
 /** The gallery card a pasted address is, or null (cards: the live gallery, else the built-in one). */
 export const cardFor = (address, cards = GALLERY) => {
   const canonical = canonicalAddress(address)
   if (!canonical) return null
-  return cards.find((card) => canonicalAddress(card.url) === canonical) || cards.find((card) => (card.aliases || []).some((alias) => canonicalAddress(alias) === canonical)) || null
+  return cards.find((card) => canonicalAddress(card.url) === canonical) || cards.find((card) => (card.aliases || []).some((alias) => canonicalAddress(alias) === canonical))
+    || cards.find((card) => card.origin !== 'community' && ORG_ADDRESSES[card.id]?.matches(canonical)) || null
 }
 
 /** The retired listing an address is (an invited copy still works; its chip says why it is not listed), or null. */
