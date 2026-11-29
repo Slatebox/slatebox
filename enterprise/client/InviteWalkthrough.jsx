@@ -59,6 +59,7 @@ import LightbulbOutlined from '@mui/icons-material/LightbulbOutlined'
 import LockOutlined from '@mui/icons-material/LockOutlined'
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded'
 import Hexagon from '/imports/ui/components/AgentMark.jsx'
+import IntegrationLogo from './IntegrationLogo'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { GALLERY, addressProblem, cardFor, filterCards, groupsIn, lookalikeHost, orgAddressFor, settingsLinkOf } from '../common/gallery.mjs'
 import { cardState, connectedAction, STATUS_WORDS } from '../common/integration-words.mjs'
@@ -575,7 +576,7 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                       const blocked = integration.status !== 'active'
                       return (
                         <Box key={integration.integrationId} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} data-invite-integration={integration.name}>
-                          <Hexagon color={MARK} size={18} style={{}} />
+                          <IntegrationLogo card={integration} decorative size={22} mark={14} radius="6px" fallback={<Hexagon color={MARK} size={18} style={{}} />} />
                           <Typography variant="body2" sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
                             <b>{integration.name}</b> · {integration.host}{blocked ? ` · ${STATUS_WORDS[integration.status] || integration.status}` : ''}
                           </Typography>
@@ -650,9 +651,11 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                           }),
                         })}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-                          <Box aria-hidden="true" sx={(t) => ({ width: 34, height: 34, borderRadius: '10px', display: 'grid', placeItems: 'center', flexShrink: 0, bgcolor: '#e6efdf', ...t.applyStyles('dark', { bgcolor: 'rgba(190,215,181,0.12)' }) })}>
-                            <Hexagon color={item.featured ? MARK : '#6f8d78'} size={20} style={{}} />
-                          </Box>
+                          <IntegrationLogo card={item} decorative fallback={(
+                            <Box aria-hidden="true" sx={(t) => ({ width: 34, height: 34, borderRadius: '10px', display: 'grid', placeItems: 'center', flexShrink: 0, bgcolor: '#e6efdf', ...t.applyStyles('dark', { bgcolor: 'rgba(190,215,181,0.12)' }) })}>
+                              <Hexagon color={item.featured ? MARK : '#6f8d78'} size={20} style={{}} />
+                            </Box>
+                          )} />
                           <Box sx={{ minWidth: 0 }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
                               <Typography variant="subtitle2" sx={{ fontWeight: 750, lineHeight: 1.3 }}>{item.name}</Typography>
@@ -681,9 +684,11 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                     <Box key={item.id} data-gallery-not-set-up={item.id} aria-disabled="true"
                       sx={(t) => ({ ...surface(t), p: 1.75, display: 'flex', flexDirection: 'column', gap: 0.75, opacity: 0.72, borderStyle: 'dashed' })}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-                        <Box aria-hidden="true" sx={(t) => ({ width: 34, height: 34, borderRadius: '10px', display: 'grid', placeItems: 'center', flexShrink: 0, bgcolor: '#eceee8', ...t.applyStyles('dark', { bgcolor: 'rgba(255,255,255,0.06)' }) })}>
-                          <Hexagon color="#9aa39a" size={20} style={{}} />
-                        </Box>
+                        <IntegrationLogo card={item} decorative fallback={(
+                          <Box aria-hidden="true" sx={(t) => ({ width: 34, height: 34, borderRadius: '10px', display: 'grid', placeItems: 'center', flexShrink: 0, bgcolor: '#eceee8', ...t.applyStyles('dark', { bgcolor: 'rgba(255,255,255,0.06)' }) })}>
+                            <Hexagon color="#9aa39a" size={20} style={{}} />
+                          </Box>
+                        )} />
                         <Box sx={{ minWidth: 0 }}>
                           <Typography variant="subtitle2" sx={{ fontWeight: 750, lineHeight: 1.3 }}>{item.name}</Typography>
                           <Typography variant="caption" color="text.secondary" component="div" sx={{ lineHeight: 1.35 }}>{item.job}</Typography>

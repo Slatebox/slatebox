@@ -13,6 +13,7 @@ import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
+import IntegrationLogo from './IntegrationLogo'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { connectLinear } from './linear'
 
@@ -56,6 +57,7 @@ export default function LinearIntegration() {
   return (
     <Box data-linear-integration={state} sx={(t) => ({ bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 1.75, sm: 2 }, ...t.applyStyles('dark', { bgcolor: '#23362d', borderColor: '#3a5244' }) })}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+        <IntegrationLogo card="linear-recipes" decorative size={30} mark={18} radius="8px" />
         <Typography variant="h6" component="h2" sx={{ flex: 1, fontWeight: 700 }}>Linear projects and issues</Typography>
         {!status.connected && !needsSignIn && <Button variant="contained" data-linear-connect="" disabled={busy || !status.configured} onClick={() => connect(false)}>{busy ? 'Connecting…' : 'Connect Linear'}</Button>}
         {(status.connected || needsSignIn) && !confirming && <Button color="error" data-linear-disconnect="" onClick={() => setConfirming(true)}>Disconnect</Button>}

@@ -30,6 +30,7 @@ import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import Hexagon from '/imports/ui/components/AgentMark.jsx'
+import IntegrationLogo from './IntegrationLogo'
 import { agentColor } from '/imports/ui/components/AgentPresenceListener.jsx'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import InviteWalkthrough from './InviteWalkthrough'
@@ -176,7 +177,7 @@ function IntegrationRow({ integration, onChanged, onDisconnected, onReview, onSi
     <Box sx={(t) => ({ ...card(t), scrollMarginTop: 80, ...(highlight && { outline: '2px solid #2e7d32', outlineOffset: 2 }) })} data-integration-row={integration.name} data-integration-status={integration.status}
       id={`integration-${integration.integrationId}`} tabIndex={-1}>
       <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <Hexagon color={agentColor(integration.colorIndex ?? 1)} size={26} style={{}} />
+        <IntegrationLogo card={integration} size={32} mark={20} radius="9px" fallback={<Hexagon color={agentColor(integration.colorIndex ?? 1)} size={26} style={{}} />} />
         <Box sx={{ flex: 1, minWidth: 220 }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 750, lineHeight: 1.3 }}>{integration.name}</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>

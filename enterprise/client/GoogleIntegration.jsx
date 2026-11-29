@@ -17,6 +17,7 @@ import Grid from '@mui/material/Grid2'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import IntegrationLogo from './IntegrationLogo'
 import { currentSlate, globalMessage } from '/imports/ui/jotai/atoms'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { connectGoogle, pickFiles, preloadGoogle } from './google'
@@ -67,6 +68,7 @@ export default function GoogleIntegration({ integrations = [], onChanged }) {
   return (
     <Box data-google-integration={row ? row.status : 'none'} sx={(t) => ({ bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 1.75, sm: 2 }, ...t.applyStyles('dark', { bgcolor: '#23362d', borderColor: '#3a5244' }) })}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+        <IntegrationLogo card="googledrive" decorative size={30} mark={18} radius="8px" />
         <Typography variant="h6" component="h2" sx={{ flex: 1, fontWeight: 700 }}>Google Drive and Docs</Typography>
         {!row && <Button variant="contained" data-google-connect="" disabled={busy || !status.configured} onClick={connect}>{busy ? 'Connecting…' : 'Connect Google'}</Button>}
         {row && !confirming && <Button color="error" data-google-disconnect="" onClick={() => setConfirming(true)}>Disconnect</Button>}
