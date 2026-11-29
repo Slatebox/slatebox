@@ -1,0 +1,29 @@
+{
+  "name": "zapier-slatebox",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The Slatebox app for Zapier: start Zaps from new slates, comments, board cards, agent tasks and recipe runs, and create slates, notes, cards, comments and presentations from other apps.",
+  "license": "MIT",
+  "author": "Slatebox LLC",
+  "homepage": "https://slatebox.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Slatebox/slatebox.git",
+    "directory": "integrations/zapier"
+  },
+  "main": "index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "validate": "zapier-platform validate"
+  },
+  "dependencies": {
+    "zapier-platform-core": "19.3.0"
+  },
+  "devDependencies": {
+    "nock": "^14.0.0",
+    "zapier-platform-cli": "19.3.0"
+  }
+}
