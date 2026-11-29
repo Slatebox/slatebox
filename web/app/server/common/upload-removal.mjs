@@ -13,7 +13,15 @@
 //     deleted: the upload keys the slate used before and no longer uses are queued, and removed after
 //     the grace period (GRACE_MS) only when no stored document still names them. Undo, a duplicated
 //     slate, a copy, a snapshot (kept 3 days), a library item or an open suggestion that still names
-//     the file keeps it.
+//     the file keeps it;
+//   - an agent suggests a photo (server/agents/suggestions.mjs): its file is queued as the suggestion
+//     is made, due a day after the suggestion expires, and again when a person discards it. Kept, it
+//     is a note on the slate, which keeps it; discarded, withdrawn or left to expire, nothing names it
+//     by then and it is removed.
+//
+// The orphan sweep (createOrphanSweep) finds photos stored before the suggestion path queued them:
+// it lists the stored photos, keeps every one a document names, and only reports the rest unless
+// asked to apply, when it queues them (the grace period and the reference check still run first).
 //
 // A file removed from a bucket behind a CDN is dropped from the CDN too (deps.cdn,
 // cdn-invalidation.mjs), so it stops being served at once rather than when its cached copy expires.
@@ -26,6 +34,8 @@
 
 /** How long a released file waits before it may be removed: past the 3-day snapshot window and any undo. */
 export const GRACE_MS = 7 * 24 * 60 * 60 * 1000
+/** How long after a suggestion expires its photo is checked: the database drops expired suggestions within minutes. */
+export const EXPIRY_SLACK_MS = 24 * 60 * 60 * 1000
 /** How long one server holds a claimed queue item before another may take it. */
 export const LEASE_MS = 15 * 60 * 1000
 /** The first retry after a failure; doubled for each further failure, up to MAX_RETRY_MS. */
@@ -188,6 +198,8 @@ export async function referencedKeys(documents, keys) {
  * @param {object} deps
  * @param deps.queue   { put(item), claim({ at, limit, leaseMs }) -> items, done(item), later(item, { dueAt, attempts, failure }) }
  *                     An item: { _id, kind: 'file' | 'account', key?, userId?, since?, dueAt, attempts }.
+ *                     put of a file already queued keeps the later of the two waits, so a release
+ *                     never brings a check before a suggestion that names the file has expired.
  *                     done and later change the row only while it is still the claimed one (same
  *                     _id and dueAt): a file released again during a run keeps its new wait.
  * @param deps.files   { listUploadsOf(userId, since) -> keys, remove(key) }: the file store.
@@ -198,13 +210,15 @@ export async function referencedKeys(documents, keys) {
  * @param deps.log     (message, details) for what was done and what failed; details never hold a key.
  */
 export function createUploadRemoval({ queue, files, isUsed, cdn = null, now = Date.now, log = () => {}, graceMs = GRACE_MS }) {
-  /** Files a save or a deleted slate stopped using: removed after the grace period if nothing names them then. */
-  async function released(keys) {
+  /**
+   * Files a save, a deleted slate or a suggestion stopped using (or will): removed after the grace
+   * period, and not before notBefore (a suggestion's expiry), if nothing names them then.
+   */
+  async function released(keys, { notBefore = 0 } = {}) {
     const at = now()
-    for (const key of new Set(keys)) {
-      // Released again: the grace period starts again.
-      await queue.put({ _id: `file:${key}`, kind: 'file', key, dueAt: at + graceMs, attempts: 0 })
-    }
+    const dueAt = Math.max(at + graceMs, Number.isFinite(notBefore) ? notBefore : 0)
+    // Released again: the grace period starts again (the queue keeps the later wait).
+    await Promise.all([...new Set(keys)].map((key) => queue.put({ _id: `file:${key}`, kind: 'file', key, dueAt, attempts: 0 })))
   }
 
   /** An account was removed: its uploads are removed on the next run (run it at once with sweep()). */
@@ -303,4 +317,60 @@ export function createUploadRemoval({ queue, files, isUsed, cdn = null, now = Da
   }
 
   return { released, accountRemoved, sweep }
+}
+
+// ---- the orphan sweep ------------------------------------------------------------------------
+
+/** How old a stored photo must be before the orphan sweep reads it: past the grace period, and past a new upload's first save. */
+export const ORPHAN_MIN_AGE_MS = GRACE_MS + DAY_MS
+// A person's photo (the phone app's, as slates.addPhoto stores it, and the editor's JPEG and PNG
+// uploads, which share its name): <day>/u_<userId>_<id>.jpg or .png.
+const PHOTO_FILE = new RegExp(`^\\d{4}/\\d{2}/\\d{2}/u_${ID}_${ID}\\.(?:jpg|png)$`)
+
+/** The key when it names a stored photo the orphan sweep may read, else null. */
+export const photoFileKey = (key) => (typeof key === 'string' && PHOTO_FILE.test(key) ? key : null)
+
+/**
+ * Photos in the file store that nothing names: left by photo suggestions that were discarded or
+ * expired before their files were queued. Reports counts only (never a key). Dry run unless
+ * apply: then the orphans are queued (released), so the grace period and the reference check run
+ * again before anything is removed. A photo any document names (a slate, a snapshot, a suggestion,
+ * a library item...) is never queued.
+ * @param deps.listFolder (dayFolder) -> the keys of that day's uploads (<day>/u_...)
+ * @param deps.isUsed     (Set of keys) -> Set of the keys a stored document names
+ * @param deps.release    (keys) -> queued for removal (createUploadRemoval released)
+ * @param deps.queued     (keys) -> Set of those already waiting on the removal queue: a run after
+ *                        one that hit the limit queues the next ones, not the same ones again
+ * @param deps.dateFolder the day folder of a time (upload-keys.mjs)
+ */
+export function createOrphanSweep({ listFolder, isUsed, release, queued = async () => new Set(), dateFolder, now = Date.now, log = () => {}, minAgeMs = ORPHAN_MIN_AGE_MS }) {
+  async function run({ apply = false, since, limit = 5000 } = {}) {
+    const until = now() - minAgeMs
+    const start = Number.isFinite(new Date(since).getTime()) ? new Date(since).getTime() : until
+    const report = { mode: apply ? 'apply' : 'dry-run', folders: 0, photos: 0, referenced: 0, orphans: 0, waiting: 0, queued: 0 }
+    // The day of `since` to the day before the day of `until` (dayFoldersBetween adds a day each
+    // side): every photo in them is at least minAgeMs old.
+    const folders = dayFoldersBetween(start + DAY_MS, until - 2 * DAY_MS, dateFolder)
+    // One folder after another: a bucket listed thousands of folders at once would throttle.
+    const keys = new Set()
+    await folders.reduce(async (previous, folder) => {
+      await previous
+      const listed = await listFolder(folder)
+      listed.filter(photoFileKey).forEach((key) => keys.add(key))
+    }, Promise.resolve())
+    const used = keys.size ? await isUsed(keys) : new Set()
+    const orphans = [...keys].filter((key) => !used.has(key))
+    Object.assign(report, { folders: folders.length, photos: keys.size, referenced: keys.size - orphans.length, orphans: orphans.length })
+    // Orphans already on the queue (an earlier run's) wait there: counted, never queued again.
+    const waiting = orphans.length ? await queued(orphans) : new Set()
+    report.waiting = orphans.filter((key) => waiting.has(key)).length
+    if (apply && orphans.length > report.waiting) {
+      const batch = orphans.filter((key) => !waiting.has(key)).slice(0, Math.max(0, limit))
+      await release(batch)
+      report.queued = batch.length
+    }
+    log('orphan photo sweep', report)
+    return report
+  }
+  return { run }
 }

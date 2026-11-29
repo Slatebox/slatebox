@@ -1,12 +1,16 @@
 // The Meteor side of common/upload-removal.mjs: the queue (uploadRemovals), the file store, the
 // reference check over the database, and the sweep that runs the queue every hour on each server
-// (each item is claimed, so two servers never run the same one).
+// (each item is claimed, so two servers never run the same one). admin.orphanPhotos runs the orphan
+// sweep: a dry run by default (counts only), apply: true queues what nothing names.
 import { Meteor } from 'meteor/meteor'
 import { Mongo, MongoInternals } from 'meteor/mongo'
-import { Slates } from '../imports/api/common/models'
-import { createUploadRemoval, referencedKeys, uploadKeysIn } from './common/upload-removal.mjs'
-import { deleteStoredFile, listUploadsOf, storedFileCdn } from './common/fileStore'
+import CONSTANTS from '../imports/api/common/constants'
+import { AgentSuggestions, Slates } from '../imports/api/common/models'
+import { createOrphanSweep, createUploadRemoval, referencedKeys, uploadKeysIn } from './common/upload-removal.mjs'
+import { dateFolder } from './common/upload-keys.mjs'
+import { deleteStoredFile, listUploadFolder, listUploadsOf, storedFileCdn } from './common/fileStore'
 import { createCdnInvalidator } from './common/cdn-invalidation.mjs'
+import { isInstanceAdmin } from './permissions'
 
 export const UploadRemovals = new Mongo.Collection('uploadRemovals')
 const queueRows = () => UploadRemovals.rawCollection()
@@ -41,7 +45,10 @@ async function* everyDocument() {
 }
 
 const queue = {
-  put: (item) => queueRows().replaceOne({ _id: item._id }, { ...item, queuedAt: Date.now() }, { upsert: true }),
+  // A file queued again keeps the later wait ($max); an account is queued as asked.
+  put: ({ _id, dueAt, ...item }) => (item.kind === 'file'
+    ? queueRows().updateOne({ _id }, { $set: { ...item, queuedAt: Date.now() }, $unset: { failure: '' }, $max: { dueAt } }, { upsert: true })
+    : queueRows().replaceOne({ _id }, { ...item, dueAt, queuedAt: Date.now() }, { upsert: true })),
   async claim({ at, limit, leaseMs }) {
     const items = []
     while (items.length < limit) {
@@ -89,20 +96,28 @@ function sweepSoon() {
   return running
 }
 
-/** Files a save or a deleted slate stopped using. Never throws. */
-export function releaseUploads(keys) {
+/** Files a save, a deleted slate or a suggestion stopped using (notBefore: not checked before then). Never throws. */
+export function releaseUploads(keys, options) {
   if (!keys?.length) return Promise.resolve()
-  return uploadRemoval.released(keys).catch((error) => log('could not queue released uploads', { name: error?.name }))
+  return uploadRemoval.released(keys, options).catch((error) => log('could not queue released uploads', { name: error?.name }))
 }
 
 /**
- * The slates matching selector are about to be removed: the files they show are released (removed
+ * The slates matching selector are about to be removed: the files they show, and the photos agents
+ * suggested on them (their suggestions go with them, suggestions-removal.js), are released (removed
  * after the grace period when nothing else shows them). Never throws.
  */
 export async function releaseUploadsOfSlates(selector) {
   try {
     const keys = new Set()
-    for await (const slate of Slates.rawCollection().find(selector)) for (const key of uploadKeysIn(slate)) keys.add(key)
+    const ids = []
+    const add = (value) => uploadKeysIn(value).forEach((key) => keys.add(key))
+    await Slates.rawCollection().find(selector).forEach((slate) => {
+      const { _id: slateId } = slate
+      ids.push(slateId)
+      add(slate)
+    })
+    if (ids.length) await AgentSuggestions.rawCollection().find({ slateId: { $in: ids } }, { projection: { items: 1 } }).forEach((action) => add(action.items))
     await releaseUploads([...keys])
   } catch (error) {
     log('could not read the slates\' uploads', { name: error?.name })
@@ -121,6 +136,49 @@ export async function removeUploadsOfAccount(user) {
     log('could not queue the account\'s uploads', { name: error?.name })
   }
 }
+
+// Which of these files wait on the queue now, read a thousand at a time.
+async function queuedFiles(keys) {
+  const found = new Set()
+  for (let i = 0; i < keys.length; i += 1000) {
+    const ids = keys.slice(i, i + 1000).map((key) => `file:${key}`)
+    // eslint-disable-next-line no-await-in-loop -- one page after another keeps each query small
+    await queueRows().find({ _id: { $in: ids } }, { projection: { key: 1 } }).forEach((row) => { found.add(row.key) })
+  }
+  return found
+}
+
+// The orphan sweep reads every day folder from the first upload day, unless asked to start later.
+const FIRST_UPLOAD_DAY = Date.UTC(2015, 0, 1)
+const orphanSweep = createOrphanSweep({
+  listFolder: listUploadFolder,
+  isUsed: (keys) => referencedKeys(everyDocument(), keys),
+  release: (keys) => uploadRemoval.released(keys),
+  queued: queuedFiles,
+  dateFolder,
+  log,
+})
+let sweepingOrphans = null
+
+Meteor.methods({
+  /**
+   * The orphan photo sweep, for a server administrator: { apply, since } (since: a date, the first
+   * upload day by default). Answers counts only. One run at a time on this server.
+   */
+  async [CONSTANTS.methods.admin.orphanPhotos]({ apply = false, since = FIRST_UPLOAD_DAY } = {}) {
+    if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw new Meteor.Error('denied', 'Only an administrator of this server can sweep stored photos.')
+    if (typeof apply !== 'boolean' || !Number.isFinite(new Date(since).getTime())) throw new Meteor.Error('invalid', 'apply is true or false; since is a date.')
+    if (sweepingOrphans) throw new Meteor.Error('busy', 'A sweep is already running on this server. Try again when it ends.')
+    // It reads the whole file store and database: the caller's other methods do not wait for it.
+    this.unblock()
+    sweepingOrphans = orphanSweep.run({ apply, since: new Date(since).getTime() })
+    try {
+      return await sweepingOrphans
+    } finally {
+      sweepingOrphans = null
+    }
+  },
+})
 
 Meteor.startup(async () => {
   await queueRows().createIndex({ dueAt: 1 })

@@ -8,6 +8,7 @@ import { firstNameOf } from '../../imports/api/common/agent-label.mjs'
 import { editDirectlyEnabled } from '../../imports/api/common/agent-settings.mjs'
 import { deps } from '../actions/mount'
 import { presence } from '../presence/meteor'
+import { releaseUploads } from '../upload-removal'
 import { createSuggestionStore } from './suggestions.mjs'
 
 export const AgentSlateControls = new Mongo.Collection('agentSlateControls')
@@ -22,6 +23,8 @@ export const suggestions = createSuggestionStore({
   },
   findName: async (userId) => firstNameOf(await Meteor.users.findOneAsync(userId, { fields: { profile: 1, emails: 1 } })),
   newId: () => Random.id(17),
+  // A suggested photo's file: removed once its suggestion is discarded or gone and nothing names it.
+  release: releaseUploads,
   // The agents working on a slate now and whose account each runs as (never published).
   presenceOwners: async (slateId) => (await AgentPresence.rawCollection().find({ slateId, agentKey: { $exists: true } }, { projection: { agentKey: 1, ownerId: 1 } }).toArray())
     .map((row) => ({ agentId: row.agentKey, ownerId: row.ownerId })),

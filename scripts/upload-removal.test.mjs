@@ -51,7 +51,11 @@ function memoryQueue() {
   const rows = new Map();
   return {
     rows,
-    async put(item) { rows.set(item._id, { ...item }); },
+    // a file queued again keeps the later wait, as the Mongo put's $max does
+    async put(item) {
+      const row = rows.get(item._id);
+      rows.set(item._id, item.kind === "file" && row ? { ...item, dueAt: Math.max(row.dueAt, item.dueAt) } : { ...item });
+    },
     async claim({ at, limit, leaseMs }) {
       const due = [...rows.values()].filter((row) => row.dueAt <= at).sort((a, b) => a.dueAt - b.dueAt).slice(0, limit);
       for (const row of due) row.dueAt = at + leaseMs;
