@@ -66,7 +66,8 @@ export async function channelLedgers(ctx, { channels, fold = true, config = {}, 
           const already = backfilled && state?.foldedTs ? Number(state.foldedTs) : 0
           const since = already ? already * 1000 - CHANNEL_LIMITS.overlapMs : at - CHANNEL_LIMITS.backfillDays * 86400000
           backfilled = true
-          const back = await slack.backfill(channelId, { since })
+          // A look (anything after setup) reads newest first and stops at since: one page when quiet.
+          const back = await slack.backfill(channelId, { since, newest: Boolean(already) })
           searchedAt = new Date(at).toISOString()
           stats.searched++
           // What an earlier fold already read is not read twice: before the overlap by its ts, inside
@@ -76,7 +77,9 @@ export async function channelLedgers(ctx, { channels, fold = true, config = {}, 
           messages = [...back.messages.filter((m) => !seen.has(m.ts) && Number(m.ts) > floor), ...messages]
           // A thread is read in full when the search saw 3 or more replies, or a decision in it.
           const marked = new Set(back.messages.filter((m) => DECISION.test(String(m.text || ''))).map((m) => m.threadTs || m.ts))
-          if (fold === true) for (const t of back.threads || []) if ((t.replies >= 3 || marked.has(t.ts)) && !pending.includes(t.ts)) pending.push(t.ts)
+          // Queued whichever recipe searched (the digest only queues them: the next fold that may spend
+          // the gated read reads them), so a setup the digest made first loses no busy thread.
+          for (const t of back.threads || []) if ((t.replies >= 3 || marked.has(t.ts)) && !pending.includes(t.ts)) pending.push(t.ts)
           if (back.partial) partial = partial || 'threads_loading'
         }
         // Busy threads the search found: their replies, one gated read at a time.

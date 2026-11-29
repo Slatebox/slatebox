@@ -151,3 +151,69 @@ test('the digest on its own: its channels read by search, never conversations.hi
   for (const method of ['conversations.history', 'conversations.replies']) assert.equal(w.fake.counts[method] || 0, 0, method)
   assert.equal(w.gates.rows.size, 0, 'the gate the Slack agent shares is untouched')
 })
+
+// Slack's search as it pages: count per page, sort_dir asc or desc, after: a whole day (exclusive).
+function pagedWorld() {
+  const indexed = [...MESSAGES]
+  const search = (query, page, params = {}) => {
+    if (!query.includes(`in:#${CHANNEL.name}`)) return { matches: [], pages: 1 }
+    const after = query.match(/after:(\d{4}-\d{2}-\d{2})/)?.[1]
+    const floor = after ? Date.parse(after + 'T00:00:00Z') / 1000 + 86400 : 0
+    const all = indexed.filter((m) => Number(m.ts) >= floor).sort((a, b) => Number(a.ts) - Number(b.ts))
+    if (params.sort_dir === 'desc') all.reverse()
+    const count = Number(params.count) || 20
+    return { matches: searchMatches(all.slice((page - 1) * count, page * count)), pages: Math.max(1, Math.ceil(all.length / count)) }
+  }
+  return { w: slackWorld({ search }), indexed }
+}
+// Short acknowledgments (noise to the fold: no model call), n of them from a second on, 2 s apart.
+const chatter = (n, fromSec) => Array.from({ length: n }, (_, i) => ({ ts: `${fromSec + i * 2}.${String(i).padStart(6, '0')}`, user: 'U0RAJ', text: 'nice' }))
+
+test('a busy channel: a look reads newest first and stops at the last message read, so the new ones are read however busy the day was, and a quiet look reads back only to the overlap', async () => {
+  const { w, indexed } = pagedWorld()
+  const s1 = w.addInstance('s1', 'slack-decision-log', { channels: [CHANNEL.id] })
+  await w.run(S1, s1, { trigger: poll })
+  const setup = w.fake.counts['search.messages']
+  indexed.push(...chatter(450, NOW / 1000 + 60))
+  w.clock.at += 30 * MIN
+  await w.run(S1, s1, { trigger: poll })
+  const state = () => w.stores.folds._rows.get(`slackfold:${w.integration.slackTeamId}:${CHANNEL.id}`)
+  assert.equal(state().foldedTs, indexed.at(-1).ts, 'the 450 read')
+
+  // 300 more and one real question: today now holds more than the 5 pages a search reads.
+  indexed.push(...chatter(300, NOW / 1000 + 30 * 60 + 60))
+  const question = { ts: `${NOW / 1000 + 50 * 60}.000900`, user: 'U0SAM', text: 'Who can review the PSP failover plan?' }
+  indexed.push(question)
+  w.clock.at += 30 * MIN
+  const before = w.fake.counts['search.messages']
+  await w.run(S1, s1, { trigger: poll })
+  assert.ok(rowsOf(w).some((r) => r.key === `q:${CHANNEL.id}:${question.ts}`), 'the new question is read')
+  assert.equal(state().foldedTs, question.ts)
+  assert.ok(w.fake.counts['search.messages'] - before <= 5, 'within the 5 pages a search reads, newest first')
+
+  w.clock.at += 30 * MIN
+  const quiet = w.fake.counts['search.messages']
+  await w.run(S1, s1, { trigger: poll })
+  const overlap = indexed.filter((m) => Number(m.ts) >= Number(question.ts) - CHANNEL_LIMITS.overlapMs / 1000).length
+  assert.equal(w.fake.counts['search.messages'] - quiet, Math.ceil(overlap / 100), 'nothing new: only the pages back to the 15-minute overlap')
+  assert.ok(Math.ceil(overlap / 100) < 5, 'not the whole day')
+  assert.equal(setup, 1, 'setup: one page')
+})
+
+test('the digest set the channel up first: the busy threads its search found are still read in full by the decision log', async () => {
+  const { w } = pollWorld()
+  const thread = MESSAGES.find((m) => MESSAGES.filter((r) => r.threadTs === m.ts).length >= 3)
+  assert.ok(thread, 'the fixture has a busy thread')
+  w.api.replies[thread.ts] = MESSAGES.filter((m) => m.ts === thread.ts || m.threadTs === thread.ts)
+  w.clock.at = Date.parse('2026-11-23T07:30:00Z')
+  const s4 = w.addInstance('s4', 'slack-digest', { channels: [CHANNEL.id] })
+  await w.run(S4, s4, { ai: fakeAi(foldModel), trigger: poll })
+  assert.equal(w.fake.counts['conversations.replies'] || 0, 0, 'the digest never spends the gated read')
+  const state = w.stores.folds._rows.get(`slackfold:${w.integration.slackTeamId}:${CHANNEL.id}`)
+  assert.ok(state.pendingThreads.includes(thread.ts), 'queued for a fold that may read it')
+
+  const s1 = w.addInstance('s1', 'slack-decision-log', { channels: [CHANNEL.id] })
+  w.clock.at += 2 * MIN
+  await w.run(S1, s1, { ai: fakeAi(foldModel), trigger: poll })
+  assert.ok((w.fake.counts['conversations.replies'] || 0) >= 1, 'the decision log reads it')
+})
