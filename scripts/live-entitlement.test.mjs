@@ -1,0 +1,167 @@
+// Slatebox Live's plan gating (enterprise/server/live/entitlement.mjs) and live.status / live.usage
+// (status.mjs, actions.mjs): on Slatebox Cloud listening comes with Slatebox Pro and Business, a
+// Business team pools its seats' minutes, and a person with both draws on Pro first; a self-hosted
+// server has it for every signed-in account. Run with --import ./scripts/enterprise-resolve.mjs.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { liveAccess, emailConfirmed } from '../enterprise/server/live/entitlement.mjs'
+import { createLiveStatus } from '../enterprise/server/live/status.mjs'
+import { liveActions } from '../enterprise/server/live/actions.mjs'
+import { createLiveUsageIo } from '../enterprise/server/live/store.mjs'
+import { takeMinute, usageKeys } from '../enterprise/server/live/allowance.mjs'
+import { liveConfig } from '../enterprise/live/config.mjs'
+import { createMemoryCollection } from './fakes/mongo-memory.mjs'
+
+const NOW = Date.parse('2026-11-29T12:00:00Z')
+const DAY = 86400_000
+const cloud = { public: { edition: 'cloud' } }
+const selfHost = { public: { edition: 'self-host' } }
+const confirmed = (extra = {}) => ({ _id: 'ana', emails: [{ address: 'ana@example.com', verified: true }], ...extra })
+const pro = { status: 'active', currentPeriodEnd: NOW + 10 * DAY }
+const team = (business, id = 'team1') => ({ _id: id, ...(business && { business }) })
+
+test('a self-hosted server: every signed-in account may listen, confirmed or not; guests may not', () => {
+  assert.deepEqual(liveAccess({ settings: selfHost, user: confirmed(), now: NOW }), { on: true, plan: 'self-host', pool: null })
+  assert.deepEqual(liveAccess({ settings: {}, user: { _id: 'bo', emails: [{ address: 'bo@example.com', verified: false }] }, now: NOW }), { on: true, plan: 'self-host', pool: null }, 'a server with no mail never asks')
+  assert.deepEqual(liveAccess({ settings: selfHost, user: { _id: 'g', isAnonymous: true }, now: NOW }), { on: false, code: 'needs-account' })
+  assert.deepEqual(liveAccess({ settings: selfHost, user: null, now: NOW }), { on: false, code: 'needs-account' })
+  assert.deepEqual(liveAccess({ settings: selfHost, user: confirmed({ isDisabled: true }), now: NOW }), { on: false, code: 'needs-account' })
+})
+
+test('Slatebox Cloud, free: off with needs-plan', () => {
+  assert.deepEqual(liveAccess({ settings: cloud, user: confirmed(), now: NOW }), { on: false, code: 'needs-plan' })
+  assert.deepEqual(liveAccess({ settings: cloud, user: confirmed({ orgId: 'team1' }), org: team(null), now: NOW }), { on: false, code: 'needs-plan' })
+  // Pro that ended (past its period and the grace), or on a dispute hold, is free again
+  assert.equal(liveAccess({ settings: cloud, user: confirmed({ pro: { status: 'active', currentPeriodEnd: NOW - 5 * DAY } }), now: NOW }).code, 'needs-plan')
+  assert.equal(liveAccess({ settings: cloud, user: confirmed({ pro: { ...pro, hold: true } }), now: NOW }).code, 'needs-plan')
+  assert.equal(liveAccess({ settings: cloud, user: confirmed({ pro: { status: 'canceled', currentPeriodEnd: NOW + DAY } }), now: NOW }).code, 'needs-plan')
+})
+
+test('Slatebox Cloud, Pro: on, its own minutes', () => {
+  assert.deepEqual(liveAccess({ settings: cloud, user: confirmed({ pro }), now: NOW }), { on: true, plan: 'pro', pool: null })
+  assert.deepEqual(liveAccess({ settings: cloud, user: confirmed({ pro: { status: 'trialing', currentPeriodEnd: NOW + DAY } }), now: NOW }).plan, 'pro')
+})
+
+test('Slatebox Cloud, Business: on, pooled over the seats paid for, else the joined members', () => {
+  const user = confirmed({ orgId: 'team1' })
+  assert.deepEqual(liveAccess({ settings: cloud, user, org: team({ status: 'active', members: 7 }), members: 3, now: NOW }), { on: true, plan: 'business', pool: { id: 'team1', members: 7 } })
+  assert.deepEqual(liveAccess({ settings: cloud, user, org: team({ status: 'active' }), members: 3, now: NOW }), { on: true, plan: 'business', pool: { id: 'team1', members: 3 } }, 'a staff-written contract: the joined members')
+  assert.deepEqual(liveAccess({ settings: cloud, user, org: team({ status: 'active', until: NOW + DAY }), now: NOW }).pool, { id: 'team1', members: 1 })
+  // another team's membership is not this person's
+  assert.equal(liveAccess({ settings: cloud, user, org: team({ status: 'active' }, 'team2'), now: NOW }).code, 'needs-plan')
+})
+
+test('Slatebox Cloud, a lapsed Business is off, and says it lapsed', () => {
+  const user = confirmed({ orgId: 'team1' })
+  assert.deepEqual(liveAccess({ settings: cloud, user, org: team({ status: 'active', until: NOW - 1 }), now: NOW }), { on: false, code: 'needs-plan', lapsed: true })
+  assert.deepEqual(liveAccess({ settings: cloud, user, org: team({ status: 'canceled' }), now: NOW }), { on: false, code: 'needs-plan', lapsed: true })
+})
+
+test('Slatebox Cloud, Pro and Business together: Pro first, as the meter draws', () => {
+  const access = liveAccess({ settings: cloud, user: confirmed({ orgId: 'team1', pro }), org: team({ status: 'active', members: 5 }), now: NOW })
+  assert.deepEqual(access, { on: true, plan: 'pro', pool: null })
+})
+
+test('Slatebox Cloud refuses guests and unconfirmed addresses, whatever they hold', () => {
+  assert.deepEqual(liveAccess({ settings: cloud, user: { _id: 'g', isAnonymous: true, pro }, now: NOW }), { on: false, code: 'needs-account' })
+  const unconfirmed = { _id: 'bo', orgId: 'team1', emails: [{ address: 'bo@example.com', verified: false }], pro }
+  assert.deepEqual(liveAccess({ settings: cloud, user: unconfirmed, org: team({ status: 'active' }), now: NOW }), { on: false, code: 'needs-confirmed-email' })
+  assert.deepEqual(liveAccess({ settings: cloud, user: { _id: 'cy' }, now: NOW }), { on: false, code: 'needs-confirmed-email' })
+  assert.equal(emailConfirmed(confirmed()), true)
+  assert.equal(emailConfirmed({ emails: [{ address: 'x', verified: 'yes' }] }), false)
+  // cloud passed explicitly wins over the settings' edition
+  assert.equal(liveAccess({ settings: selfHost, cloud: true, user: confirmed(), now: NOW }).code, 'needs-plan')
+})
+
+// live.status for the four plan states, over the real usage io on an in-memory collection
+function world({ users, orgs = {}, members = {}, cloudServer = true, stored = null, listenReady = true, canEdit = true }) {
+  const io = createLiveUsageIo(createMemoryCollection('liveUsage'))
+  const config = liveConfig({}, stored)
+  const status = createLiveStatus({
+    config: () => config,
+    cloud: cloudServer,
+    io,
+    now: () => NOW,
+    person: async (id) => {
+      const user = users[id] || null
+      return { user, org: user?.orgId ? orgs[user.orgId] || null : null, members: members[user?.orgId] || 1 }
+    },
+    listenReady: async () => listenReady,
+    canEdit: async () => canEdit,
+  })
+  return { io, status, config }
+}
+const person = (userId) => ({ kind: 'person', userId })
+
+test('live.status: self-host, free, Pro and Business', async () => {
+  const users = {
+    host: confirmed({ _id: 'host' }),
+    free: confirmed({ _id: 'free' }),
+    pro: confirmed({ _id: 'pro', pro }),
+    biz: confirmed({ _id: 'biz', orgId: 'team1' }),
+  }
+  const orgs = { team1: team({ status: 'active', members: 4 }) }
+  const zoom = { rtms: false, panel: false, import: true }
+
+  const selfHosted = world({ users, cloudServer: false })
+  assert.deepEqual(await selfHosted.status.status(person('host')), { available: true, zoom, plan: 'self-host', minutesLeft: null, minutesPerMonth: null })
+
+  const { status, io, config } = world({ users, orgs })
+  const free = await status.status(person('free'))
+  assert.equal(free.available, false)
+  assert.equal(free.code, 'needs-plan')
+  assert.match(free.message, /part of Slatebox Pro and Business/)
+  assert.deepEqual(free.zoom, zoom)
+
+  const proStatus = await status.status(person('pro'))
+  assert.deepEqual(proStatus, { available: true, zoom, plan: 'pro', minutesLeft: config.allowances.proMinutesPerMonth, minutesPerMonth: config.allowances.proMinutesPerMonth })
+
+  const seats = 4 * config.allowances.businessMinutesPerSeatPerMonth
+  await takeMinute(io, { key: usageKeys.org('team1', NOW), cap: seats, personKey: usageKeys.user('biz', NOW), minutes: 30, now: NOW })
+  const biz = await status.status(person('biz'), { shareId: 'slate1' })
+  assert.deepEqual(biz, { available: true, zoom, plan: 'business', minutesLeft: seats - 30, minutesPerMonth: seats, pool: { members: 4, minutesUsed: 30, yourMinutes: 30 } })
+
+  const usage = await status.usage(person('biz'))
+  assert.deepEqual(usage, { month: '2026-11', plan: 'business', metered: true, minutesPerMonth: seats, minutesUsed: 30, minutesLeft: seats - 30, yourMinutes: 30, members: 4 })
+  assert.deepEqual(await status.usage(person('free')), { month: '2026-11', plan: null, metered: false, code: 'needs-plan' })
+  assert.deepEqual(await selfHosted.status.usage(person('host')), { month: '2026-11', plan: 'self-host', metered: false })
+
+  const guest = await status.status({ kind: 'guest', userId: 'nobody' })
+  assert.equal(guest.code, 'needs-account')
+})
+
+test('live.status: why not, in order (turned off, edit access, hold, budget, minutes, provider)', async () => {
+  const users = { pro: confirmed({ _id: 'pro', pro }) }
+  assert.equal((await world({ users, stored: null, canEdit: false }).status.status(person('pro'), { shareId: 's' })).code, 'no-edit')
+  assert.equal((await world({ users, canEdit: false }).status.status(person('pro'))).available, true, 'no slate named, no edit check')
+  assert.equal((await world({ users, stored: { hold: 'new-sessions' } }).status.status(person('pro'))).code, 'held')
+  assert.equal((await world({ users, stored: { allowances: { proMinutesPerMonth: 0 } } }).status.status(person('pro'))).code, 'allowance-off')
+  assert.equal((await world({ users, listenReady: false }).status.status(person('pro'))).code, 'no-provider')
+  const spent = world({ users })
+  await spent.io.add(usageKeys.global(NOW), { micros: spent.config.dailyBudgetMicros }, NOW)
+  const budget = await spent.status.status(person('pro'))
+  assert.equal(budget.code, 'budget')
+  assert.match(budget.message, /paused for today/)
+  assert.equal(budget.plan, 'pro', 'what the person has is still said')
+  const used = world({ users })
+  await takeMinute(used.io, { key: usageKeys.user('pro', NOW), cap: used.config.allowances.proMinutesPerMonth, minutes: used.config.allowances.proMinutesPerMonth, now: NOW })
+  const out = await used.status.status(person('pro'))
+  assert.equal(out.code, 'allowance-used')
+  assert.equal(out.minutesLeft, 0)
+  const off = createLiveStatus({ config: () => liveConfig({ live: { enabled: false } }), cloud: true, io: used.io, person: async () => ({ user: users.pro }) })
+  assert.equal((await off.status(person('pro'))).code, 'turned-off')
+})
+
+test('live.status and live.usage are registry reads, DDP only, for people and guests, with no activity log entry', async () => {
+  const actions = liveActions(() => ({ status: async () => ({ available: false }), usage: async () => ({ month: 'm' }) }))
+  assert.deepEqual(actions.map((a) => a.id), ['live.status', 'live.usage'])
+  assert.deepEqual(await actions[0].handler(person('ana'), { shareId: 's' }, {}), { status: 200, body: { available: false } })
+  for (const id of ['live.status', 'live.usage']) {
+    const action = actions.find((a) => a.id === id)
+    assert.ok(action, id)
+    assert.equal(action.kind, 'read')
+    assert.deepEqual(action.principals, ['person', 'guest'])
+    assert.ok(!action.mounts.http, "no /api/v1 route")
+    assert.equal(action.audit, null, 'a read keeps no activity log entry (the registry refuses one)')
+  }
+})

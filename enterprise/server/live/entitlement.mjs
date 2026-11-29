@@ -1,0 +1,48 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// Who may let the Slatebox agent listen to a call (owner, 2026-11-29). On Slatebox Cloud it is part
+// of the paid plans: a person with live Slatebox Pro, or a member of a team with an active Slatebox
+// Business membership, whose seats pool their listening minutes (the same pool the meter uses,
+// /server/metering/pool.mjs teamPool). A person with both draws on Pro first, as the meter does.
+// A self-hosted server has it for every signed-in account: what it costs there is its administrator's
+// own speech-to-text provider. Modeled on team-security.mjs teamSecurityOn. Pure.
+//
+// Refused everywhere: no account, a guest (an anonymous account the app made for a visitor) and a
+// disabled account. Refused on Cloud: an account whose email address is not confirmed yet (a
+// self-hosted server may run with no mail at all, so it does not ask).
+import { isCloudEdition } from '/imports/api/common/edition.mjs'
+import { businessActive } from '/imports/api/business/membership.mjs'
+import { proActive } from '/server/pro-billing.mjs'
+import { teamPool } from '/server/metering/pool.mjs'
+
+export const LIVE_PLANS = Object.freeze(['self-host', 'pro', 'business'])
+// why liveAccess says no (the words for each: enterprise/common/live/words.mjs refusalText)
+export const ACCESS_CODES = Object.freeze(['needs-account', 'needs-confirmed-email', 'needs-plan'])
+
+/** Whether the account's email address is confirmed (its first address, as the app's sign-up confirms it). */
+export const emailConfirmed = (user) => user?.emails?.[0]?.verified === true
+
+const refuse = (code, extra = {}) => ({ on: false, code, ...extra })
+
+/**
+ * settings: Meteor.settings (its edition); user: the person's users document (pro, orgId, emails,
+ * isAnonymous, isDisabled); org: their team's organizations document, or null; members: the team's
+ * joined members (business-billing.mjs billableMembers), used when the membership does not say how
+ * many seats it pays for. cloud: whether this server is Slatebox Cloud (default: its edition; the
+ * enterprise code that calls this only runs on Cloud with Cloud's own key).
+ * → { on: true, plan: 'self-host' | 'pro', pool: null }
+ *   | { on: true, plan: 'business', pool: { id, members } }
+ *   | { on: false, code, lapsed? } (lapsed: the person's team had Business and it has ended)
+ */
+export function liveAccess({ settings, user, org = null, now = Date.now(), members = 1, cloud = isCloudEdition(settings) }) {
+  if (!user?._id || user.isAnonymous === true || user.isDisabled === true) return refuse('needs-account')
+  if (!cloud) return { on: true, plan: 'self-host', pool: null }
+  if (!emailConfirmed(user)) return refuse('needs-confirmed-email')
+  if (proActive(user.pro, now)) return { on: true, plan: 'pro', pool: null }
+  const pool = teamPool({ user, org, members, now })
+  if (pool) return { on: true, plan: 'business', pool: { id: pool.id, members: pool.members } }
+  const mine = Boolean(user.orgId && org && org._id === user.orgId)
+  const lapsed = mine && Boolean(org.business && typeof org.business === 'object') && !businessActive(org, now)
+  return refuse('needs-plan', lapsed ? { lapsed: true } : {})
+}

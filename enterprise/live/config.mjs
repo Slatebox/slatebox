@@ -12,7 +12,14 @@
 //   allowances         Slatebox Cloud's paid plans: proMinutesPerMonth, businessMinutesPerSeatPerMonth,
 //                      afterCallWeight (what an imported minute counts as)
 //   dailyBudgetMicros  Slatebox Cloud: what all listening and building may cost in a day (µ$)
+//   hold               an administrator's switch: 'none', 'new-sessions' (no new session starts) or
+//                      'all' (running sessions also close at the end of their current minute)
 //   retentionDays      how long transcripts are kept (0: none)
+// An administrator's stored overrides (SystemSettings 'live', written from Admin) win over the
+// settings file for allowances, limits, dailyBudgetMicros, hold and retentionDays, through the same
+// checks; enabled and zoom stay the deployment's. Every allowance and budget number Live uses is
+// read from here: 0 turns that allowance off (the plan gets no listening minutes; a daily budget of 0
+// lets no new session start on Cloud).
 // Pure.
 
 export const LIVE_DEFAULTS = Object.freeze({
@@ -21,8 +28,11 @@ export const LIVE_DEFAULTS = Object.freeze({
   limits: Object.freeze({ sessionMinutes: 180, idleMinutes: 10, perPod: 20, perPerson: 1 }),
   allowances: Object.freeze({ proMinutesPerMonth: 600, businessMinutesPerSeatPerMonth: 1200, afterCallWeight: 0.25 }),
   dailyBudgetMicros: 25_000_000,
+  hold: 'none',
   retentionDays: 30,
 })
+
+export const LIVE_HOLDS = Object.freeze(['none', 'new-sessions', 'all'])
 
 // [min, max] for each number: a value outside is the default, never clamped to something unexpected
 const RANGES = Object.freeze({
@@ -44,6 +54,15 @@ function number(value, name, fallback, problems) {
   return value
 }
 
+function oneOf(value, name, allowed, fallback, problems) {
+  if (value === undefined || value === null) return fallback
+  if (!allowed.includes(value)) {
+    problems.push(`settings live: ${name} is one of ${allowed.join(', ')}; the default ${fallback} is used`)
+    return fallback
+  }
+  return value
+}
+
 function flag(value, name, fallback, problems) {
   if (value === undefined || value === null) return fallback
   if (typeof value !== 'boolean') {
@@ -53,17 +72,35 @@ function flag(value, name, fallback, problems) {
   return value
 }
 
+// what an administrator may store over the settings file (Admin › Listening to calls)
+export const STORED_KEYS = Object.freeze(['allowances', 'limits', 'dailyBudgetMicros', 'hold', 'retentionDays'])
+
 /**
- * settings: Meteor.settings. → { enabled, zoom, limits, allowances, dailyBudgetMicros, retentionDays,
+ * settings: Meteor.settings; stored: the administrator's overrides (SystemSettings 'live', or null).
+ * → { enabled, zoom, limits, allowances, dailyBudgetMicros, hold, retentionDays,
  * problems: [sentence] } (problems: what was not taken, said once at start)
  */
-export function liveConfig(settings = {}) {
+export function liveConfig(settings = {}, stored = null) {
   const raw = isObject(settings?.live) ? settings.live : {}
+  const over = isObject(stored) ? stored : {}
   const problems = []
   const zoomIn = isObject(raw.zoom) ? raw.zoom : {}
-  const limitsIn = isObject(raw.limits) ? raw.limits : {}
-  const allowancesIn = isObject(raw.allowances) ? raw.allowances : {}
   const d = LIVE_DEFAULTS
+  // the file's value through its checks, then the stored one through the same checks over it
+  const layered = (group, name, fallback) => {
+    const fromFile = number(isObject(raw[group]) ? raw[group][name] : undefined, name, fallback, problems)
+    const storedProblems = []
+    const out = number(isObject(over[group]) ? over[group][name] : undefined, name, fromFile, storedProblems)
+    problems.push(...storedProblems.map((line) => line.replace('settings live:', 'stored live:')))
+    return out
+  }
+  const top = (name, read) => {
+    const fromFile = read(raw[name], d[name], problems)
+    const storedProblems = []
+    const out = read(over[name], fromFile, storedProblems)
+    problems.push(...storedProblems.map((line) => line.replace('settings live:', 'stored live:')))
+    return out
+  }
   const out = {
     enabled: flag(raw.enabled, 'enabled', d.enabled, problems),
     zoom: Object.freeze({
@@ -71,10 +108,11 @@ export function liveConfig(settings = {}) {
       panel: flag(zoomIn.panel, 'zoom.panel', d.zoom.panel, problems),
       import: flag(zoomIn.import, 'zoom.import', d.zoom.import, problems),
     }),
-    limits: Object.freeze(Object.fromEntries(Object.entries(d.limits).map(([name, fallback]) => [name, number(limitsIn[name], name, fallback, problems)]))),
-    allowances: Object.freeze(Object.fromEntries(Object.entries(d.allowances).map(([name, fallback]) => [name, number(allowancesIn[name], name, fallback, problems)]))),
-    dailyBudgetMicros: number(raw.dailyBudgetMicros, 'dailyBudgetMicros', d.dailyBudgetMicros, problems),
-    retentionDays: number(raw.retentionDays, 'retentionDays', d.retentionDays, problems),
+    limits: Object.freeze(Object.fromEntries(Object.entries(d.limits).map(([name, fallback]) => [name, layered('limits', name, fallback)]))),
+    allowances: Object.freeze(Object.fromEntries(Object.entries(d.allowances).map(([name, fallback]) => [name, layered('allowances', name, fallback)]))),
+    dailyBudgetMicros: top('dailyBudgetMicros', (value, fallback, list) => number(value, 'dailyBudgetMicros', fallback, list)),
+    hold: top('hold', (value, fallback, list) => oneOf(value, 'hold', LIVE_HOLDS, fallback, list)),
+    retentionDays: top('retentionDays', (value, fallback, list) => number(value, 'retentionDays', fallback, list)),
   }
   return Object.freeze({ ...out, problems: Object.freeze(problems) })
 }
