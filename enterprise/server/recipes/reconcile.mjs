@@ -200,7 +200,9 @@ const styleOf = (node) => {
 export function reconcileSlate({ desired, current, owned = new Map(), touched = new Map(), waiting = new Set(), gone = null, prefix, instanceId, slateId, source = '', now = new Date() }) {
   const { notes: onSlate, lines: linesOnSlate } = readSlate(current)
   const present = new Set(onSlate.keys())
-  const { changed: flipped, dropped } = flipTouched(owned, touched, present, now, waiting)
+  // what is on the slate, lines too: a line of the recipe's that is still there is still its own
+  // (only a line a person removed is theirs from then on)
+  const { changed: flipped, dropped } = flipTouched(owned, touched, new Set([...present, ...linesOnSlate.keys()]), now, waiting)
   const ops = { add: [], update: [], connect: [], relabel: [], disconnect: [], remove: [] }
   const ownedUpdates = [...flipped]
   const ownedRemovals = [...dropped]

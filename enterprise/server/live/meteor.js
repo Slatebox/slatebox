@@ -10,12 +10,16 @@
 //
 // What is kept: a ticket (hashed, 60 s, then gone) and one LiveSessions row per session (who, which
 // slate, which provider and model, when, why it ended, minutes, cost). Audio is never stored, and
-// neither is anything said: what is heard goes to the pipeline that builds the slate.
+// neither is anything said: what is heard goes to the pipeline that builds the slate (pipeline.mjs),
+// which keeps the call's ledger of paraphrases, the agent's notes and a receipt per saved window.
+// The pipeline saves through the app's own registry as the session's live principal (slates.mjs),
+// and folds with Slatebox's own call.build binding on the meter's plan route (planPaid: never a
+// person's own key or Pro credits); on Cloud a fold's cost adds to the day's Live budget too.
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import WebSocket from 'ws'
-import { Organizations, SystemSettings } from '/imports/api/common/models'
+import { Organizations, Slates, SystemSettings } from '/imports/api/common/models'
 import { businessActive } from '/imports/api/business/membership.mjs'
 import { MEMBER_FIELDS, billableMembers } from '/server/business-billing.mjs'
 import { aiControl } from '/server/ai-control/index.mjs'
@@ -23,8 +27,21 @@ import { resolveModel } from '/server/ai-control/resolve.mjs'
 import { tokenLike } from '/server/actions/principal.mjs'
 import { aiSettings } from '/server/methods/ai/ai-settings'
 import { connectionFetch, guardedLookup } from '/server/methods/ai/endpoint-policy.mjs'
-import { installedMeter } from '/server/metering/context.mjs'
+import { installedMeter, runAIAction } from '/server/metering/context.mjs'
 import { canEditSlate, findSlate } from '/server/common/slate-access'
+import { createAppRegistry } from '/server/actions/index.mjs'
+import { deps as actionDeps, idempotency } from '/server/actions/mount'
+import { sessionAuthorization } from '/server/exec/conversation.mjs'
+import { resolvePresentationSlate } from '/server/methods/creative-slates'
+import { suggestions as suggestionStore } from '/server/agents/suggestions-meteor.js'
+import { presence } from '/server/presence/meteor'
+import { SlateEvents } from '/server/slate-save.js'
+import req from '/server/methods/ai/req'
+import { promptText } from '/server/ai-control/prompts/index.mjs'
+import { LIVE_FEATURES } from '../../live/requests.mjs'
+import { createLiveSlates } from './slates.mjs'
+import { createLivePipeline } from './pipeline.mjs'
+import { spendBudget } from './allowance.mjs'
 import { liveConfig } from '../../live/config.mjs'
 import { LIVE_COLLECTIONS, LIVE_SETTINGS_ID, createLiveStore } from './store.mjs'
 import { createLiveStatus } from './status.mjs'
@@ -40,9 +57,34 @@ export const liveStore = createLiveStore((name) => collections[name].rawCollecti
 const REFRESH_MS = 60_000
 const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, pro: 1, profile: 1 }
 
-// What builds the slate from what is heard (a later part sets it): ({ session, emit }) → sink.
-let pipelineFor = null
-export const setLivePipeline = (fn) => { pipelineFor = typeof fn === 'function' ? fn : null }
+// The registry the agent saves through: the app's own, with the starter's session rights on each
+// slate (as recipes/meteor.js), so the agent can do no more on a slate than they could.
+const registry = createAppRegistry({
+  deps: { ...actionDeps, authorizeTokenForSlate: async (token, shareId, write = false) => sessionAuthorization(await resolvePresentationSlate(shareId, token.userId), token.userId, write) },
+  idempotency,
+  limiter: null, // a session's own limits bound it (one save a window, its minutes)
+})
+
+const liveSlates = createLiveSlates({
+  registry,
+  readSlate: (slateId) => Slates.findOneAsync({ _id: slateId }, { fields: { nodes: 1, revision: 1, shareId: 1, options: 1 } }),
+  events: (slateId, since) => SlateEvents.rawCollection().find({ slateId, revision: { $gt: since ?? -1 } }, { sort: { revision: 1 }, limit: 2000, projection: { slateId: 1, revision: 1, actor: 1, properties: 1, moves: 1 } }).toArray(),
+  paused: async (slateId) => (await suggestionStore.controlsOf(slateId)).paused,
+  runOf: (tokenId, idempotencyKey) => actionDeps.operationRuns.findOneAsync({ tokenId, idempotencyKey }, { fields: { _id: 1 } }),
+})
+
+// A fold: call.build on Slatebox's own binding, one metered action on the plan route (planPaid).
+// A refusal (the meter paused, no provider) is the fold's to skip; on Cloud its cost joins the day's budget.
+const foldAgent = ({ cloud, io }) => (session) => ({
+  userId: session.starterId,
+  text: (id, values) => promptText(id, values),
+  complete: (request) => runAIAction({ feature: LIVE_FEATURES.build, kind: 'ai', userId: session.starterId, countsAsDraft: false, planPaid: true }, async (action) => {
+    const before = action?.spentMicros || 0
+    const turn = await req(request)
+    if (cloud && action) await spendBudget(io, { micros: (action.spentMicros || 0) - before }).catch(() => {})
+    return turn
+  }),
+})
 
 // The provider's socket: its key in a header, never the URL; its address looked up with the rules of
 // the server's level (a name that resolves to a private address is refused where they say so).
@@ -59,7 +101,7 @@ async function signedIn(userId) {
 /**
  * Starts Live's gating on this server. cloud: Slatebox Cloud by its key (context.via === 'cloud').
  * api: the enterprise host's (its audit). → { config(), refresh(), status, store, services (the actions'),
- * sessionDeps (the listen socket's sessions'), openElsewhere }
+ * pipeline, sessionDeps (the listen socket's sessions'), openElsewhere }
  */
 export async function startLiveGating({ settings, cloud, log = console, api = null }) {
   let current = liveConfig(settings)
@@ -121,6 +163,15 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     openSessions: (userId) => liveStore.sessionRecord.openSessions(userId),
   })
   const audit = api ? liveAudit(api) : null
+  const pipeline = createLivePipeline({
+    slates: liveSlates,
+    presence,
+    ai: foldAgent({ cloud, io: liveStore.usageIo }),
+    store: { ...liveStore.pipeline, sessions: liveStore.sessionRecord },
+    config: () => current,
+    clock: { now: Date.now, setInterval: Meteor.setInterval, clearInterval: Meteor.clearInterval },
+    log,
+  })
   const sessionDeps = {
     redeem: (ticket) => tickets.redeem(ticket),
     prepare: (binding) => open.prepare(binding),
@@ -130,7 +181,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
       userId: binding.userId, sessionId, model: prepared.model, price: prepared.price,
     }),
     openStream: (opts) => openStream({ ...opts, connect: connectProvider, fetchFor: (baseUrl, rules) => connectionFetch(baseUrl, rules), log }),
-    pipelineFor: (args) => (pipelineFor ? pipelineFor(args) : null),
+    pipelineFor: (args) => pipeline.open(args),
     mintReconnect: async ({ binding, resume }) => (await tickets.mint({ userId: binding.userId, surface: binding.surface, slateId: binding.slateId, resume })).ticket,
     record: liveStore.sessionRecord,
     audit,
@@ -144,7 +195,8 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     refresh,
     status,
     store: liveStore,
-    services: { status: status.status, usage: status.usage, open: open.open },
+    services: { status: status.status, usage: status.usage, open: open.open, undo: pipeline.undo, catchUp: pipeline.catchUp },
+    pipeline,
     sessionDeps,
     openElsewhere: (userId, { except = [] } = {}) => liveStore.sessionRecord.openSessions(userId, { except }),
   }

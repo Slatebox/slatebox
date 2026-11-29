@@ -120,12 +120,27 @@ export const CLOSING_WORDS = Object.freeze({
   signedOut: 'The agent stopped listening because you signed out.',
 })
 
-// Notices while listening: a minute before the end, and a moment the agent could not hear.
+// Notices while listening: a minute before the end, a moment the agent could not hear, and people
+// pausing (and resuming) agents on the slate.
 export const NOTICE_WORDS = Object.freeze({
   limit: 'The agent stops listening in a minute: this call reached the longest it listens in one go.',
   idle: 'The agent stops listening in a minute unless someone speaks.',
   allowance: 'This is the last listening minute this month.',
   gap: 'The agent missed a few seconds while it reconnected.',
+  'agents-paused': COMMON.agentsPaused,
+  'catch-up': 'Agents are back on. Catch up adds what the agent heard while they were paused, as one update you can undo.',
+})
+
+// What the agent says about its own updates to the slate (undo and catch up).
+export const UPDATE_WORDS = Object.freeze({
+  undone: 'The agent took back its last update.',
+  nothingToUndo: 'There is nothing from this call left to undo.',
+  undoPaused: 'Agents are paused on this slate, so the agent cannot take back its update now. Resume agents, then undo.',
+  catchUpPaused: 'Agents are still paused on this slate. Resume agents, then catch up.',
+  caughtUp: 'The agent caught up with the call.',
+  nothingToCatchUp: 'The slate already has everything the agent heard.',
+  notYours: 'Only the person who started the agent can change its updates.',
+  slateChanged: 'The slate kept changing while the agent saved. It tries again with the next update.',
 })
 
 /**

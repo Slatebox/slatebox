@@ -16,10 +16,23 @@
 //   sessions LiveSessions one row per listening session (session.mjs): who, which slate and team,
 //                        where the audio came from, the provider and model, when, why it ended,
 //                        minutes, cost, updates and moves. Never audio, a transcript, a caption or an
-//                        instruction: only SESSION_FIELDS are ever written. Kept 400 days.
+//                        instruction: only SESSION_FIELDS are ever written. Kept 400 days. The
+//                        pipeline keeps its own place there too: windowSeq (windows numbered across
+//                        servers), lastRevision (the slate revision it last saved or read), agents
+//                        ('live', 'paused' while people paused agents on the slate, 'resumable' once
+//                        they resumed and a catch-up waits) and latency (the last windows' fold, save
+//                        and end-to-end milliseconds: numbers only).
+//   ledger   LiveLedger   the call's ledger (enterprise/live/ledger.mjs): one row per key, by session.
+//                        Paraphrases of at most 8 words and speaker labels, never what was said.
+//   notes    LiveNotes    which notes and lines on the slate are the agent's (as recipeNotes: the
+//                        reconcile's rows), by session and slate
+//   receipts LiveReceipts one per saved window: its run, the save runs it made (slates.undo takes them
+//                        back), the revision, a summary and counts, and what it added; undoneAt once undone
 // The administrator's overrides live in SystemSettings under _id 'live' (config.mjs STORED_KEYS).
 
-export const LIVE_COLLECTIONS = Object.freeze({ usage: 'liveUsage', tickets: 'liveTickets', sessions: 'liveSessions' })
+export const LIVE_COLLECTIONS = Object.freeze({
+  usage: 'liveUsage', tickets: 'liveTickets', sessions: 'liveSessions', ledger: 'liveLedger', notes: 'liveNotes', receipts: 'liveReceipts',
+})
 export const LIVE_SETTINGS_ID = 'live'
 export const USAGE_KEEP_DAYS = 400
 
@@ -71,7 +84,10 @@ export function createTicketStore(collection) {
 export const SESSION_FIELDS = Object.freeze([
   '_id', 'run', 'userId', 'slateId', 'shareId', 'orgId', 'source', 'plan', 'provider', 'model', 'state', 'reason',
   'startedAt', 'endedAt', 'lastTickAt', 'minutes', 'costMicros', 'windows', 'moves', 'expiresAt',
+  'windowSeq', 'lastRevision', 'agents', 'latency',
 ])
+export const AGENT_STATES = Object.freeze(['live', 'paused', 'resumable'])
+export const LATENCY_KEEP = 200
 export const SESSION_STATES = Object.freeze(['open', 'moving', 'ended'])
 // a row still ticking within this long counts as open (a server that died leaves its rows open)
 export const OPEN_WITHIN_MS = 3 * 60_000
@@ -115,6 +131,30 @@ export function createSessionRecord(collection, { now = Date.now } = {}) {
       const add = counts(inc)
       await collection.updateOne({ _id: id, run }, { $set: fields, ...(Object.keys(add).length && { $inc: add }) })
     },
+    /** A session's row (who started it, which slate), or null. */
+    get: (id) => collection.findOne({ _id: id }),
+    /** The next window number of a session, across servers (null: no row yet). */
+    async nextSeq(id) {
+      // the driver (6.x) answers the document itself
+      const doc = await collection.findOneAndUpdate({ _id: id }, { $inc: { windowSeq: 1 } }, { returnDocument: 'after' })
+      return Number.isInteger(doc?.windowSeq) ? doc.windowSeq : null
+    },
+    /** Where the pipeline is: { lastRevision, agents } (agents 'live' when unset). */
+    async place(id) {
+      const doc = await collection.findOne({ _id: id })
+      return { lastRevision: Number.isInteger(doc?.lastRevision) ? doc.lastRevision : null, agents: AGENT_STATES.includes(doc?.agents) ? doc.agents : 'live' }
+    },
+    async setPlace(id, { lastRevision, agents } = {}) {
+      const set = {}
+      if (Number.isInteger(lastRevision)) set.lastRevision = lastRevision
+      if (AGENT_STATES.includes(agents)) set.agents = agents
+      if (Object.keys(set).length) await collection.updateOne({ _id: id }, { $set: set })
+    },
+    /** One window's timing in milliseconds (metadata only): the last LATENCY_KEEP are kept. */
+    async latency(id, { foldMs = 0, saveMs = 0, e2eMs = 0 } = {}) {
+      const entry = [foldMs, saveMs, e2eMs].map((n) => Math.max(0, Math.round(Number(n) || 0)))
+      await collection.updateOne({ _id: id }, { $push: { latency: { $each: [entry], $slice: -LATENCY_KEEP } } })
+    },
     /** A person's sessions open now on any server, these ids aside. */
     openSessions(userId, { except = [] } = {}) {
       return collection.countDocuments({
@@ -124,15 +164,82 @@ export function createSessionRecord(collection, { now = Date.now } = {}) {
   }
 }
 
+const isDuplicateKey = isDuplicate
+const upsert = (collection, filter, update) => collection.updateOne(filter, update, { upsert: true })
+const strip = ({ _id, sessionId, expiresAt, ...row }) => row
+
+/**
+ * The pipeline's records (pipeline.mjs): the ledger, the agent's notes and the receipts.
+ *   ledger.rows(sessionId) → rows; ledger.save(sessionId, rows): a row someone tombstoned stays so
+ *   notes.owned(sessionId, slateId) → Map<noteId, row>; notes.save(sessionId, slateId, updates, removals)
+ *   receipts.insert(doc); receipts.newest(sessionId) (not undone); receipts.undone(id, at); receipts.list(sessionId)
+ */
+export function createPipelineStore({ ledger, notes, receipts }, { now = Date.now } = {}) {
+  const keep = () => new Date(now() + USAGE_KEEP_DAYS * 86400_000)
+  return {
+    ledger: {
+      async rows(sessionId) {
+        return (await ledger.find({ sessionId }, { sort: { firstAt: 1, key: 1 } }).toArray()).map(strip)
+      },
+      async save(sessionId, rows = []) {
+        for (const row of rows) {
+          const _id = `${sessionId}:${row.key}`
+          const doc = { ...strip(row), sessionId }
+          if (row.state === 'tombstoned') {
+            await upsert(ledger, { _id }, { $set: doc, $setOnInsert: { expiresAt: keep() } })
+            continue
+          }
+          // a tombstone written meanwhile (an undo, a person's delete seen elsewhere) is never overwritten
+          try {
+            await ledger.updateOne({ _id, state: { $ne: 'tombstoned' } }, { $set: doc, $setOnInsert: { expiresAt: keep() } }, { upsert: true })
+          } catch (error) {
+            if (!isDuplicateKey(error)) throw error
+          }
+        }
+      },
+    },
+    notes: {
+      async owned(sessionId, slateId) {
+        const rows = await notes.find({ instanceId: sessionId, slateId }).toArray()
+        return new Map(rows.map(({ expiresAt, ...row }) => [row.noteId, row]))
+      },
+      async save(sessionId, slateId, updates = [], removals = []) {
+        for (const row of updates) {
+          const { _id, expiresAt, ...fields } = row
+          await upsert(notes, { _id: `${sessionId}:${slateId}:${row.noteId}` }, { $set: { ...fields, instanceId: sessionId, slateId }, $setOnInsert: { expiresAt: keep() } })
+        }
+        if (removals.length) await notes.deleteMany({ instanceId: sessionId, slateId, noteId: { $in: removals } })
+      },
+    },
+    receipts: {
+      insert: (doc) => receipts.insertOne({ ...doc, undoneAt: null, expiresAt: keep() }),
+      newest: (sessionId) => receipts.findOne({ sessionId, undoneAt: null }, { sort: { windowSeq: -1 } }),
+      async undone(id, at) {
+        await receipts.updateOne({ _id: id }, { $set: { undoneAt: new Date(at) } })
+      },
+      list: (sessionId) => receipts.find({ sessionId }, { sort: { windowSeq: 1 } }).toArray(),
+    },
+  }
+}
+
+const collection_upsert = (collection, filter, update) => collection.updateOne(filter, update, { upsert: true })
+
 /** @param {(name: string) => object} collection  a driver collection by name */
 export function createLiveStore(collection, { now = Date.now } = {}) {
   const usage = collection(LIVE_COLLECTIONS.usage)
   const tickets = collection(LIVE_COLLECTIONS.tickets)
   const sessions = collection(LIVE_COLLECTIONS.sessions)
+  const ledger = collection(LIVE_COLLECTIONS.ledger)
+  const notes = collection(LIVE_COLLECTIONS.notes)
+  const receipts = collection(LIVE_COLLECTIONS.receipts)
   return {
     usage,
     tickets,
     sessions,
+    ledger,
+    notes,
+    receipts,
+    pipeline: createPipelineStore({ ledger, notes, receipts }, { now }),
     usageIo: createLiveUsageIo(usage),
     ticketStore: createTicketStore(tickets),
     sessionRecord: createSessionRecord(sessions, { now }),
@@ -142,6 +249,10 @@ export function createLiveStore(collection, { now = Date.now } = {}) {
       await sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
       await sessions.createIndex({ userId: 1, state: 1, lastTickAt: -1 })
       await sessions.createIndex({ slateId: 1, startedAt: -1 })
+      for (const c of [ledger, notes, receipts]) await c.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+      await ledger.createIndex({ sessionId: 1, firstAt: 1 })
+      await notes.createIndex({ instanceId: 1, slateId: 1 })
+      await receipts.createIndex({ sessionId: 1, windowSeq: -1 })
     },
   }
 }

@@ -20,14 +20,21 @@
 //     optout    { speaker? }                    stop hearing that speaker (by the label status lists),
 //                                               or without one, the person who started the agent
 //     undo      {}                              take back the agent's latest update
+//     catchup   {}                              after people resumed agents on the slate: add what the
+//                                               agent heard while they were paused (one update)
 //     end       {}                              stop listening
 //   server → browser
 //     ready     { sessionId, v, inRate, resumed, limits: { sessionMinutes, idleSeconds } }
 //     status    { state, minutesLeft, speakers: [{ label, out }] }      minutesLeft null where not counted
 //     caption   { speaker, text, final }        only with hello captions: never stored, never shown to others
 //     saved     { receiptId, summary, counts }  the agent saved an update to the slate (undo takes it back)
+//     undone    { ok, receiptId, message }      what undo (or catch up) did: ok false with the reason
+//                                               (agents paused, nothing left); receiptId null then
 //     notice    { reason, seconds }             listening ends in that many seconds (limit, idle,
-//                                               allowance), or a moment of not hearing (gap)
+//                                               allowance), a moment of not hearing (gap), people
+//                                               paused agents on the slate (agents-paused: the agent
+//                                               keeps listening, saves nothing) or resumed them
+//                                               (catch-up: the browser offers Catch up)
 //     closing   { reason, message, reconnect? } the session ends; reconnect { ticket } to carry on
 //                                               (reason moving), within its 60 s
 // Keepalive is WebSocket ping and pong (the server pings every 20 s).
@@ -49,7 +56,7 @@ export const CLOSE_CODES = Object.freeze({
   ended: 1000, idle: 4003, moving: 4004, limit: 4005, busy: 4006, denied: 4401, unavailable: 4503, error: 1011,
   budget: 4007, plan: 4402, blocked: 4403,
 })
-export const NOTICE_REASONS = Object.freeze(['limit', 'idle', 'allowance', 'gap'])
+export const NOTICE_REASONS = Object.freeze(['limit', 'idle', 'allowance', 'gap', 'agents-paused', 'catch-up'])
 
 export const LIMITS = Object.freeze({
   messageBytes: 8 * 1024,
@@ -149,6 +156,10 @@ const CLIENT = {
     only(msg, [])
     return { type: 'undo' }
   },
+  catchup(msg) {
+    only(msg, [])
+    return { type: 'catchup' }
+  },
   end(msg) {
     only(msg, [])
     return { type: 'end' }
@@ -184,6 +195,10 @@ const SERVER = {
   },
   saved(msg) {
     if (typeof msg.receiptId !== 'string' || !ID.test(msg.receiptId) || typeof msg.summary !== 'string' || msg.summary.length > LIMITS.summary || !isObject(msg.counts)) throw new LiveProtocolError('saved is { receiptId, summary, counts }.')
+    return msg
+  },
+  undone(msg) {
+    if (typeof msg.ok !== 'boolean' || (msg.receiptId !== null && (typeof msg.receiptId !== 'string' || !ID.test(msg.receiptId))) || typeof msg.message !== 'string' || msg.message.length > LIMITS.message) throw new LiveProtocolError('undone is { ok, receiptId, message }.')
     return msg
   },
   notice(msg) {

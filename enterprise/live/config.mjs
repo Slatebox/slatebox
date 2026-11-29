@@ -15,6 +15,9 @@
 //   hold               an administrator's switch: 'none', 'new-sessions' (no new session starts) or
 //                      'all' (running sessions also close at the end of their current minute)
 //   retentionDays      how long transcripts are kept (0: none)
+//   window             how what is heard is cut into windows for the agent (window.mjs): minSeconds
+//                      (8) and maxSeconds (15) a window lasts, and pauseMs (1500), the pause that
+//                      closes one once minSeconds have passed
 // An administrator's stored overrides (SystemSettings 'live', written from Admin) win over the
 // settings file for allowances, limits, dailyBudgetMicros, hold and retentionDays, through the same
 // checks; enabled and zoom stay the deployment's. Every allowance and budget number Live uses is
@@ -30,6 +33,7 @@ export const LIVE_DEFAULTS = Object.freeze({
   dailyBudgetMicros: 25_000_000,
   hold: 'none',
   retentionDays: 30,
+  window: Object.freeze({ minSeconds: 8, maxSeconds: 15, pauseMs: 1500 }),
 })
 
 export const LIVE_HOLDS = Object.freeze(['none', 'new-sessions', 'all'])
@@ -39,6 +43,7 @@ const RANGES = Object.freeze({
   sessionMinutes: [5, 480], idleMinutes: [1, 60], perPod: [1, 500], perPerson: [1, 5],
   proMinutesPerMonth: [0, 100_000], businessMinutesPerSeatPerMonth: [0, 100_000], afterCallWeight: [0, 1],
   dailyBudgetMicros: [0, 10_000_000_000], retentionDays: [0, 365],
+  minSeconds: [3, 60], maxSeconds: [5, 120], pauseMs: [300, 10_000],
 })
 
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -72,12 +77,27 @@ function flag(value, name, fallback, problems) {
   return value
 }
 
+// The window's timing is the deployment's (the file only). A window never lasts less than it may
+// close at: maxSeconds below minSeconds takes both defaults.
+function windowOf(raw, problems) {
+  const d = LIVE_DEFAULTS.window
+  let minSeconds = number(raw.minSeconds, 'minSeconds', d.minSeconds, problems)
+  let maxSeconds = number(raw.maxSeconds, 'maxSeconds', d.maxSeconds, problems)
+  const pauseMs = number(raw.pauseMs, 'pauseMs', d.pauseMs, problems)
+  if (maxSeconds < minSeconds) {
+    problems.push(`settings live: window.maxSeconds is at least window.minSeconds; the defaults ${d.minSeconds} and ${d.maxSeconds} are used`)
+    minSeconds = d.minSeconds
+    maxSeconds = d.maxSeconds
+  }
+  return Object.freeze({ minSeconds, maxSeconds, pauseMs })
+}
+
 // what an administrator may store over the settings file (Admin › Listening to calls)
 export const STORED_KEYS = Object.freeze(['allowances', 'limits', 'dailyBudgetMicros', 'hold', 'retentionDays'])
 
 /**
  * settings: Meteor.settings; stored: the administrator's overrides (SystemSettings 'live', or null).
- * → { enabled, zoom, limits, allowances, dailyBudgetMicros, hold, retentionDays,
+ * → { enabled, zoom, limits, allowances, dailyBudgetMicros, hold, retentionDays, window,
  * problems: [sentence] } (problems: what was not taken, said once at start)
  */
 export function liveConfig(settings = {}, stored = null) {
@@ -113,6 +133,7 @@ export function liveConfig(settings = {}, stored = null) {
     dailyBudgetMicros: top('dailyBudgetMicros', (value, fallback, list) => number(value, 'dailyBudgetMicros', fallback, list)),
     hold: top('hold', (value, fallback, list) => oneOf(value, 'hold', LIVE_HOLDS, fallback, list)),
     retentionDays: top('retentionDays', (value, fallback, list) => number(value, 'retentionDays', fallback, list)),
+    window: windowOf(isObject(raw.window) ? raw.window : {}, problems),
   }
   return Object.freeze({ ...out, problems: Object.freeze(problems) })
 }

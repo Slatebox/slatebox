@@ -220,3 +220,22 @@ test('a board the recipe just added: its component\'s empty lanes are renamed to
   const again = reconcileBoard({ desired: { ...desired, cards: [] }, current: later, owned: kept, instanceId: 'i1', slateId: 's1' })
   assert.deepEqual(again.edits, [])
 })
+
+test('a line the recipe drew stays its own while it is on the slate: when the source moves an edge, the old line goes', () => {
+  const first = run(graph([{ key: 'a', text: 'a' }, { key: 'b', text: 'b' }, { key: 'c', text: 'c' }], [{ from: 'a', to: 'c' }]), { nodes: [] })
+  const slate = apply({ nodes: [] }, first.plans)
+  const owned = own(first.ownedUpdates)
+  const oldLine = connectorId(noteId('ga', 'node:a'), noteId('ga', 'node:c'))
+  // the source now hangs c off b
+  const second = run(graph([{ key: 'a', text: 'a' }, { key: 'b', text: 'b' }, { key: 'c', text: 'c' }], [{ from: 'b', to: 'c' }]), slate, owned)
+  assert.ok(!second.ownedUpdates.some((r) => r.noteId === oldLine && r.owner === 'person'), 'the line was not taken for a person\'s')
+  assert.ok(second.ownedRemovals.includes(oldLine))
+  const after = apply(slate, second.plans)
+  const lines = after.nodes.flatMap((n) => (n.relationships?.associations || []).map((x) => `${x.parentId || n.options.id}->${x.childId}`))
+  assert.deepEqual(lines, [connectorId(noteId('ga', 'node:b'), noteId('ga', 'node:c'))])
+  // a line a person removed is theirs: not drawn again
+  const removed = apply(slate, [{ message: 'x', operations: [{ kind: 'disconnect_nodes', from: { ids: [noteId('ga', 'node:a')] }, to: { ids: [noteId('ga', 'node:c')] } }] }])
+  const third = run(graph([{ key: 'a', text: 'a' }, { key: 'b', text: 'b' }, { key: 'c', text: 'c' }], [{ from: 'a', to: 'c' }]), removed, own(first.ownedUpdates))
+  assert.equal(third.plans.length, 0)
+  assert.ok(third.ownedUpdates.some((r) => r.noteId === oldLine && r.owner === 'person'))
+})

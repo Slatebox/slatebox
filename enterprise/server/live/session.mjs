@@ -4,14 +4,14 @@
 // One CallSession: the agent listening to a call, modeled on the voice relay's session
 // (web/app/server/voice/session.mjs). Audio comes in from one source, goes to the speech-to-text
 // provider AI control binds to Listening to calls (stt/), and what is heard comes out as segments
-// (enterprise/live/input.mjs) to the pipeline that builds the slate (later parts). Listen-only: no
+// (enterprise/live/input.mjs) to the pipeline that builds the slate (pipeline.mjs). Listen-only: no
 // audio goes back and there are no tools. Keys, the provider's messages and what was said stay
 // here; the browser sees status, its own optional captions, what was saved and why it ended.
 //
 // Two ways in, one session:
 //   a browser   on /live/ws (the voice relay's door, api.addSocket): hello { ticket, v, source }
 //               within 5 s, the ticket taken once (tickets.mjs), then the relay's admit (the server's
-//               and the person's limits). Pause, resume, instruct, optout, undo and end come from it.
+//               and the person's limits). Pause, resume, instruct, optout, undo, catchup and end come from it.
 //   a server    feed (Zoom's live meeting audio, a later part): no browser socket; the binding is
 //               given, audio arrives through source { onFrame, onEnd }, and the same controls are
 //               the returned session's methods.
@@ -63,7 +63,7 @@ export const SESSION_TIMING = Object.freeze({
 
 // a pipeline that keeps nothing (no sink given): what is heard goes nowhere
 const NO_PIPELINE = Object.freeze({
-  segment() {}, gap() {}, instruct() {}, optout() {}, undo: async () => ({ ok: false }), end: async () => {}, windows: () => 0,
+  segment() {}, gap() {}, instruct() {}, optout() {}, undo: async () => ({ ok: false }), catchUp: async () => ({ ok: false }), end: async () => {}, windows: () => 0,
 })
 
 /**
@@ -76,7 +76,8 @@ const NO_PIPELINE = Object.freeze({
  *   prepare(binding)      → prepared (see open.mjs prepare) | { error: closing reason, code?, message? }
  *   meterFor({ binding, prepared, sessionId }) → listen-meter.mjs createListenMeter
  *   openStream(opts)      → stt/index.mjs openStream with connect and fetchFor bound
- *   pipelineFor?({ session, emit }) → sink { segment, gap, instruct, optout, undo, end, windows }
+ *   pipelineFor?({ session, emit }) → sink { segment, gap, instruct, optout, undo, catchUp, end, windows }
+ *                         (pipeline.mjs createLivePipeline's open)
  *   mintReconnect({ binding, resume }) → ticket
  *   handOff?({ binding, resume })  a server feed's moving (no browser to hand a ticket to)
  *   allowed?(binding, prepared) → null | { reason: 'blocked' | 'plan' | 'budget' | 'denied', code?, message? }
@@ -86,7 +87,7 @@ const NO_PIPELINE = Object.freeze({
  *   timing, now, setTimer, clearTimer, setTick, clearTick, newId, log
  * }
  * → { id, close(reason, message?), moving(), done, state(), userId(), admitted(), pause(), resume(),
- *     instruct(text), optout(speaker), undo(), end(), segments() }
+ *     instruct(text), optout(speaker), undo(), catchUp(), end(), segments() }
  */
 export function createCallSession(deps) {
   const {
@@ -171,9 +172,9 @@ export function createCallSession(deps) {
     source, plan: prepared.plan ?? null, startedAt, resumed,
     principal: (runId) => livePrincipal({ id, starterId: binding.userId }, runId),
   })
-  // what the pipeline may say to the browser: saved updates and notices, never anything it heard
+  // what the pipeline may say to the browser: saved and undone updates and notices, never anything it heard
   function emit(type, fields) {
-    if (type !== 'saved' && type !== 'notice' && type !== 'status') return
+    if (type !== 'saved' && type !== 'undone' && type !== 'notice' && type !== 'status') return
     if (type === 'status') return status()
     try {
       toClient(type, fields)
@@ -322,6 +323,7 @@ export function createCallSession(deps) {
       case 'instruct': return instruct(msg.text)
       case 'optout': return optout(msg.speaker)
       case 'undo': return undo()
+      case 'catchup': return catchUp()
       default: return undefined
     }
   }
@@ -487,6 +489,10 @@ export function createCallSession(deps) {
     if (phase !== 'live' && phase !== 'reconnecting') return undefined
     return quietly(() => sink.undo())
   }
+  async function catchUp() {
+    if (phase !== 'live' && phase !== 'reconnecting') return undefined
+    return quietly(() => sink.catchUp?.())
+  }
 
   // ---------- the end ----------
   /** This server is stopping (SIGTERM): a ticket to carry on at the next one. */
@@ -601,7 +607,7 @@ export function createCallSession(deps) {
     state: () => phase,
     userId: () => binding?.userId ?? null,
     admitted: () => binding !== null,
-    pause, resume, instruct, optout, undo,
+    pause, resume, instruct, optout, undo, catchUp,
     end: () => close('ended'),
     segments: () => heardSegments,
   }

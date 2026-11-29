@@ -7,6 +7,8 @@
 // (the registry refuses an audit spec on a read). live.open hands out a ticket for the listen socket
 // (open.mjs): a person only, never a token or a guest; the session it opens records
 // live.session.started at hello (session.mjs), not here, since a ticket that is never used starts nothing.
+// live.undo and live.catchUp change the agent's updates to the slate (pipeline.mjs): only the person
+// who started the session, from any server (the receipts and the ledger are in the database).
 import { defineAction } from '/server/actions/registry.mjs'
 import { problem } from '/server/actions/errors.mjs'
 import { MESSAGE_CODES } from '../../common/live/words.mjs'
@@ -22,7 +24,17 @@ const base = { toolset: 'live', principals: ['person', 'guest'], mounts: { ddp: 
 
 const ID = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$' }
 
-/** The actions, over a getter for the running services (set at server start): { status, usage, open }. */
+const SESSION_ID = { type: 'string', minLength: 1, maxLength: 80, pattern: '^[A-Za-z0-9_:-]+$', description: 'The listening session, as ready.sessionId gave it.' }
+const update = open({
+  ok: { type: 'boolean' }, receiptId: { type: ['string', 'null'] }, summary: { type: 'string' },
+  counts: open({ added: { type: 'integer' }, updated: { type: 'integer' }, removed: { type: 'integer' } }),
+  code: { type: 'string' }, message: { type: 'string' },
+})
+// A refusal said as an answer the browser shows (ok false, the code and the sentence), not an error:
+// agents paused on the slate is a moment, not a failure.
+const UPDATE_STATUS = { not_found: 404 }
+
+/** The actions, over a getter for the running services (set at server start): { status, usage, open, undo, catchUp }. */
 export function liveActions(service) {
   const call = (fn) => async (principal, input, ctx) => ({ status: 200, body: await fn(service(), principal, input, ctx) })
   return [
@@ -72,6 +84,40 @@ export function liveActions(service) {
           if (error instanceof LiveError) throw problem(error.status, error.code, error.message)
           throw error
         }
+      },
+    }),
+    defineAction({
+      id: 'live.undo',
+      title: 'Listening to calls: undo the agent\'s last update',
+      description: 'Takes back the newest update the Slatebox agent saved to the slate from this listening session that is not undone yet: one window of the call, one undo (each of its saves taken back with slates.undo, as the agent). What it added is not added again. Only the person who started the session may. While people paused agents on the slate, it answers ok false with code agents_paused and the sentence to show; nothing_to_undo when every update is undone.',
+      toolset: 'live',
+      kind: 'write',
+      principals: ['person'],
+      mounts: { ddp: true },
+      input: obj({ sessionId: SESSION_ID }, ['sessionId']),
+      output: update,
+      audit: { inside: 'slates.undo records the undo on the slate, as every saved edit is recorded (the save core)' },
+      handler: async (principal, input) => {
+        const out = await service().undo({ sessionId: input.sessionId, userId: principal.userId })
+        if (UPDATE_STATUS[out.code]) throw problem(UPDATE_STATUS[out.code], out.code, out.message)
+        return { status: 200, body: out }
+      },
+    }),
+    defineAction({
+      id: 'live.catchUp',
+      title: 'Listening to calls: catch up after agents were paused',
+      description: 'After people resumed agents on the slate, saves what the Slatebox agent heard while they were paused, as one update (undo takes it back). Only the person who started the session may. Answers ok false with code agents_paused while agents are still paused.',
+      toolset: 'live',
+      kind: 'write',
+      principals: ['person'],
+      mounts: { ddp: true },
+      input: obj({ sessionId: SESSION_ID }, ['sessionId']),
+      output: update,
+      audit: { inside: 'slates.applyOperations records the save on the slate (the save core)' },
+      handler: async (principal, input) => {
+        const out = await service().catchUp({ sessionId: input.sessionId, userId: principal.userId })
+        if (UPDATE_STATUS[out.code]) throw problem(UPDATE_STATUS[out.code], out.code, out.message)
+        return { status: 200, body: out }
       },
     }),
   ]
