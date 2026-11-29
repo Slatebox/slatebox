@@ -119,3 +119,21 @@ test('only Linear\'s own https hosts are fetched', async () => {
   assert.deepEqual(linearScopes('read issues:create,comments:create'), ['read', 'issues:create', 'comments:create'])
   assert.deepEqual(linearScopes(['read']), ['read'])
 })
+
+test('the Integrations page has a Linear section like Google\'s: one-click Connect inside the click, the date offer, disconnect with a confirm', async () => {
+  const { readFileSync } = await import('node:fs')
+  const page = readFileSync(new URL('../enterprise/client/IntegrationsPage.jsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../enterprise/client/LinearIntegration.jsx', import.meta.url), 'utf8')
+  assert.ok(page.indexOf('<LinearIntegration />') > page.indexOf('<GoogleIntegration '), 'beside Google, before the agents')
+  assert.match(source, /Meteor\.callAsync\('linear\.status', \{\}\)/)
+  assert.match(source, /if \(!status\?\.enabled\) return null/, 'nothing where Linear is off')
+  assert.match(source, /onClick=\{\(\) => connect\(false\)\}/, 'Connect is the click itself (connectLinear opens its window at once)')
+  assert.match(source, /connectLinear\(\{ projectDates \}\)/)
+  assert.match(source, /data-linear-project-dates=""[^>]*onClick=\{\(\) => connect\(true\)\}/)
+  assert.match(source, /Meteor\.callAsync\('linear\.disconnect', \{\}\)/)
+  assert.match(source, /role="alertdialog" aria-label="Disconnect Linear\?"/)
+  assert.match(source, /export const LINEAR_NOT_SET_UP = 'Linear is not set up on this server yet\. An admin adds it in Admin › Integration apps\.'/)
+  for (const words of [source.match(/>([^<>{}]+)</g).join(' '), ...source.match(/'[^']{20,}'/g)]) {
+    assert.doesNotMatch(words, /\bAI\b|pay|price|billing|subscription/i, 'plain words: agent, never AI; no payment words')
+  }
+})
