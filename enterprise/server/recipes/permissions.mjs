@@ -19,6 +19,10 @@ import { isDuplicate } from './store.mjs'
 
 export { WRITE_KINDS }
 
+// A write made once per key is settled by any of these (made under a grant or an approved card,
+// being made, or declined by the person).
+const ONCE_SETTLED = Object.freeze(['done', 'running', 'declined'])
+
 export const HARD_LIMITS = Object.freeze({
   // The branch a pull request comes from, as the target names it (ref or branch, as the GitHub vendor
   // pushes to target.branch): every name given is a slatebox/ branch, and at least one is given.
@@ -191,8 +195,12 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     return { ref, ...(answer.commit && { commit: String(answer.commit).slice(0, 40) }), ...(held && { held }) }
   }
 
-  /** One proposed write, decided and done. → the run's writes[] entry. */
+  /**
+   * One proposed write, decided and done. → the run's writes[] entry, or null for a write made once
+   * per key (write.once, such as a weekly post) that was already made, approved or declined.
+   */
   async function perform(instance, write, run, { signal = null, intercept = null } = {}) {
+    if (write?.once && write.key && (await cards.findOne({ instanceId: instance._id, key: write.key, state: { $in: ONCE_SETTLED } }))) return null
     const decided = await check(instance, write)
     if (decided.decision === 'refused') {
       await emit({ type: 'writeback.declined', instance, run, data: { kind: write.kind, target: targetLine(write.target), reason: decided.reason } }).catch(() => {})
@@ -220,6 +228,11 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
       // A card still waiting for the same change (proposed before the permission was given) is done
       // with: this write carries the newer body.
       if (write.key) await cards.updateMany({ instanceId: instance._id, key: write.key, state: 'waiting' }, { $set: { state: 'superseded', updated: new Date(clock()), runId: run?._id ?? null } })
+      // A write made once per key is remembered as made, so no later run makes it again.
+      if (write.once && write.key) {
+        const now = new Date(clock())
+        await cards.updateOne({ instanceId: instance._id, key: write.key }, { $set: { kind: write.kind, target: write.target, body, bodyHash: hashOf(body), state: 'done', via: 'grant', ref: ref ?? null, runId: run?._id ?? null, updated: now }, $setOnInsert: { _id: newId(), ownerId: instance.ownerId, created: now } }, { upsert: true })
+      }
       // held: files a person changed on the branch, left as they are (the vendor never writes over them)
       return { kind: write.kind, target: targetLine(write.target), state: 'done', ...(ref && { ref }), ...(commit && { commit }), ...(held && { held }) }
     }

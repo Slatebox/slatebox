@@ -7,8 +7,8 @@
 // week's rows, and lays out one frame per channel. One model call writes a three-sentence summary
 // per channel (≤ 8k in, 1.5k out); with the model off the sections stand alone. A rerun in the same
 // week updates the same slate (its key is the week's Monday). The post, when the owner set one up,
-// is proposed as a write: it goes out only under the owner's standing permission for that one
-// channel, or after they approve its card.
+// is proposed as a write made once per week: it goes out only under the owner's standing permission
+// for that one channel, or after they approve its card, and a rerun that week never posts again.
 import { channelLedgers } from '../_slack-ledger/channels.mjs'
 import { channelLabel } from '../_slack-ledger/config.mjs'
 import { daysBetween, isoDayIn, localDay } from '../_slack-ledger/dates.mjs'
@@ -122,7 +122,7 @@ export default async function run(ctx) {
     const bullets = config.post.format === 'bullets'
       ? picked.flatMap((p) => [...p.decisions.map((r) => `• ${r.data.title}`), ...p.slips.map((r) => `• Slipped: ${r.data.what}`)]).slice(0, 5)
       : []
-    writes.push({ kind: 'slack.post', target: { channel: config.post.channel }, body: { text: [head, ...bullets].join('\n'), slateRef: { role: 'digest', key: week } }, key: `digest:${week}` })
+    writes.push({ kind: 'slack.post', target: { channel: config.post.channel }, body: { text: [head, ...bullets].join('\n'), slateRef: { role: 'digest', key: week } }, key: `digest:${week}`, once: true })
   }
   ctx.emit('digest.published', { week, channels: read.channels.map((c) => c.id), ...totals, postProposed: writes.length > 0 })
 
