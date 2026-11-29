@@ -1,0 +1,47 @@
+[
+	{
+		"name": "commentId",
+		"type": "text",
+		"label": "Comment ID"
+	},
+	{
+		"name": "noteId",
+		"type": "text",
+		"label": "Note ID"
+	},
+	{
+		"name": "author",
+		"type": "text",
+		"label": "Author"
+	},
+	{
+		"name": "yours",
+		"type": "boolean",
+		"label": "Yours"
+	},
+	{
+		"name": "text",
+		"type": "text",
+		"label": "Text"
+	},
+	{
+		"name": "resolved",
+		"type": "boolean",
+		"label": "Resolved"
+	},
+	{
+		"name": "created",
+		"type": "date",
+		"label": "Created"
+	},
+	{
+		"name": "agentTask",
+		"type": "text",
+		"label": "Agent task started"
+	},
+	{
+		"name": "agentNote",
+		"type": "text",
+		"label": "Why no agent task started"
+	}
+]

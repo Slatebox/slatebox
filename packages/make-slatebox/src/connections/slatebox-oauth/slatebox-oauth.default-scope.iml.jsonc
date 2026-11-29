@@ -1,0 +1,8 @@
+[
+	"slates:read",
+	"slates:write",
+	"projects:read",
+	"projects:write",
+	"recipes:read",
+	"recipes:write"
+]

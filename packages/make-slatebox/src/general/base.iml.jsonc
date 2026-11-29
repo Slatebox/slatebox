@@ -1,0 +1,38 @@
+{
+	"baseUrl": "{{ifempty(connection.baseUrl, 'https://app.slatebox.com')}}/api/v1",
+	"headers": {
+		"authorization": "Bearer {{ifempty(connection.accessToken, connection.apiToken)}}",
+		"accept": "application/json"
+	},
+	"response": {
+		"error": {
+			"401": {
+				"type": "InvalidAccessTokenError",
+				"message": "{{ifempty(body.error.message, 'Slatebox did not accept the connection. Reconnect it.')}}"
+			},
+			"403": {
+				"type": "InvalidConfigurationError",
+				"message": "{{ifempty(body.error.message, 'This connection may not do that.')}}"
+			},
+			"404": {
+				"type": "DataError",
+				"message": "{{ifempty(body.error.message, 'Slatebox found no such slate, or you cannot open it.')}}"
+			},
+			"409": {
+				"type": "DataError",
+				"message": "[409] {{ifempty(body.error.message, 'The slate changed. Run the module again.')}}{{if(body.error.code, ' (' + body.error.code + ')', '')}}"
+			},
+			"429": {
+				"type": "RateLimitError",
+				"message": "{{ifempty(body.error.message, 'Slatebox asks to slow down. Try again shortly.')}}"
+			},
+			"message": "[{{statusCode}}] {{ifempty(body.error.message, 'Slatebox could not do that.')}}{{if(body.error.code, ' (' + body.error.code + ')', '')}}"
+		}
+	},
+	"log": {
+		"sanitize": [
+			"request.headers.authorization",
+			"request.headers.idempotency-key"
+		]
+	}
+}

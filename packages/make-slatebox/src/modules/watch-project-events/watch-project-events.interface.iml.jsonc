@@ -1,0 +1,85 @@
+[
+	{
+		"name": "deliveryId",
+		"type": "text",
+		"label": "Delivery ID (the same on a repeated delivery)"
+	},
+	{
+		"name": "id",
+		"type": "text",
+		"label": "Event ID"
+	},
+	{
+		"name": "type",
+		"type": "text",
+		"label": "Event"
+	},
+	{
+		"name": "at",
+		"type": "date",
+		"label": "When"
+	},
+	{
+		"name": "project",
+		"type": "collection",
+		"label": "Project",
+		"spec": [
+			{
+				"name": "id",
+				"type": "text",
+				"label": "Project ID"
+			}
+		]
+	},
+	{
+		"name": "instance",
+		"type": "collection",
+		"label": "Recipe",
+		"spec": [
+			{
+				"name": "id",
+				"type": "text",
+				"label": "Recipe ID"
+			},
+			{
+				"name": "recipeId",
+				"type": "text",
+				"label": "Recipe kind"
+			},
+			{
+				"name": "name",
+				"type": "text",
+				"label": "Recipe name"
+			}
+		]
+	},
+	{
+		"name": "run",
+		"type": "collection",
+		"label": "Run",
+		"spec": [
+			{
+				"name": "id",
+				"type": "text",
+				"label": "Run ID"
+			},
+			{
+				"name": "trigger",
+				"type": "collection",
+				"label": "Started by",
+				"spec": [
+					{
+						"name": "kind",
+						"type": "text",
+						"label": "Kind"
+					}
+				]
+			}
+		]
+	},
+	{
+		"name": "data",
+		"type": "any",
+		"label": "Data (IDs, counts and Slatebox addresses; never note text)"
+	}
+]

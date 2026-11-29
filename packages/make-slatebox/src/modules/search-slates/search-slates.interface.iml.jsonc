@@ -1,0 +1,47 @@
+[
+	{
+		"name": "shareId",
+		"type": "text",
+		"label": "Slate ID"
+	},
+	{
+		"name": "name",
+		"type": "text",
+		"label": "Name"
+	},
+	{
+		"name": "description",
+		"type": "text",
+		"label": "Description"
+	},
+	{
+		"name": "visibility",
+		"type": "text",
+		"label": "Visibility"
+	},
+	{
+		"name": "owner",
+		"type": "text",
+		"label": "Owner (you, team or someone)"
+	},
+	{
+		"name": "projectId",
+		"type": "text",
+		"label": "Project ID"
+	},
+	{
+		"name": "created",
+		"type": "date",
+		"label": "Created"
+	},
+	{
+		"name": "updated",
+		"type": "date",
+		"label": "Last edited"
+	},
+	{
+		"name": "url",
+		"type": "url",
+		"label": "Address"
+	}
+]

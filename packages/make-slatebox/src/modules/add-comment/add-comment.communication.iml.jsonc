@@ -1,0 +1,14 @@
+{
+	"url": "/slates/{{encodeURL(parameters.shareId)}}/comments",
+	"method": "POST",
+	"headers": {
+		"Idempotency-Key": "make-{{uuid}}"
+	},
+	"body": {
+		"noteId": "{{parameters.noteId}}",
+		"text": "{{parameters.text}}"
+	},
+	"response": {
+		"output": "{{body}}"
+	}
+}

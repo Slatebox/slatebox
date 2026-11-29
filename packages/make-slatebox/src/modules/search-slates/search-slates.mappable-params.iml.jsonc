@@ -1,0 +1,69 @@
+[
+	{
+		"name": "scope",
+		"type": "select",
+		"label": "Which slates",
+		"required": true,
+		"default": "mine",
+		"options": [
+			{
+				"label": "Mine (slates I own)",
+				"value": "mine"
+			},
+			{
+				"label": "My team’s (slates of my team I can open)",
+				"value": "team"
+			},
+			{
+				"label": "One project’s",
+				"value": "project",
+				"nested": [
+					{
+						"name": "projectId",
+						"type": "select",
+						"label": "Project",
+						"options": "rpc://listProjects",
+						"help": "A project (a shared drive of slates) you can edit.",
+						"required": true
+					}
+				]
+			}
+		]
+	},
+	{
+		"name": "q",
+		"type": "text",
+		"label": "Name contains",
+		"validate": {
+			"max": 200
+		}
+	},
+	{
+		"name": "sort",
+		"type": "select",
+		"label": "Order",
+		"default": "updated",
+		"options": [
+			{
+				"label": "Latest edited first",
+				"value": "updated"
+			},
+			{
+				"label": "Newest first",
+				"value": "created"
+			}
+		]
+	},
+	{
+		"name": "limit",
+		"type": "uinteger",
+		"label": "Limit",
+		"required": true,
+		"default": 25,
+		"validate": {
+			"min": 1,
+			"max": 100
+		},
+		"help": "The most slates returned (up to 100)."
+	}
+]

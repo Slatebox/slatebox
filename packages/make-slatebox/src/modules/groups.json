@@ -1,0 +1,41 @@
+[
+	{
+		"label": "Triggers",
+		"modules": [
+			"watchNewSlates",
+			"watchProjectEvents"
+		]
+	},
+	{
+		"label": "Slates",
+		"modules": [
+			"createSlateFromOutline",
+			"drawMermaid",
+			"getSlate",
+			"searchSlates"
+		]
+	},
+	{
+		"label": "Notes and boards",
+		"modules": [
+			"addStickyNote",
+			"addBoardCard"
+		]
+	},
+	{
+		"label": "Comments and agent",
+		"modules": [
+			"addComment",
+			"listComments",
+			"askAgent",
+			"listAgentTasks",
+			"createPresentation"
+		]
+	},
+	{
+		"label": "Other",
+		"modules": [
+			"makeApiCall"
+		]
+	}
+]

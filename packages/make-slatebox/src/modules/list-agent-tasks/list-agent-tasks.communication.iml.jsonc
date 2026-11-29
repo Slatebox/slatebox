@@ -1,0 +1,23 @@
+{
+	"url": "/slates/{{encodeURL(parameters.shareId)}}/agent-tasks",
+	"method": "GET",
+	"qs": {
+		"all": "{{parameters.all}}"
+	},
+	"response": {
+		"iterate": "{{body.tasks}}",
+		"limit": "{{parameters.limit}}",
+		"output": {
+			"id": "{{item.id}}",
+			"shareId": "{{item.shareId}}",
+			"status": "{{item.status}}",
+			"text": "{{item.text}}",
+			"assignee": "{{item.assignee}}",
+			"askedBy": "{{item.askedBy}}",
+			"nodeId": "{{item.nodeId}}",
+			"waiting": "{{item.waiting}}",
+			"createdAt": "{{parseDate(item.createdAt)}}",
+			"updatedAt": "{{parseDate(item.updatedAt)}}"
+		}
+	}
+}

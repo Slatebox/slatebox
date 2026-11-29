@@ -1,0 +1,35 @@
+[
+	{
+		"name": "presentationId",
+		"type": "text",
+		"label": "Presentation ID"
+	},
+	{
+		"name": "version",
+		"type": "uinteger",
+		"label": "Version"
+	},
+	{
+		"name": "name",
+		"type": "text",
+		"label": "Name"
+	},
+	{
+		"name": "published",
+		"type": "boolean",
+		"label": "Published"
+	},
+	{
+		"name": "style",
+		"type": "text",
+		"label": "Style"
+	},
+	{
+		"name": "steps",
+		"type": "array",
+		"label": "Steps",
+		"spec": {
+			"type": "any"
+		}
+	}
+]

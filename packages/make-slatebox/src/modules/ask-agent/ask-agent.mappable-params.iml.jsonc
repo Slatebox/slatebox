@@ -1,0 +1,29 @@
+[
+	{
+		"name": "shareId",
+		"type": "select",
+		"label": "Slate",
+		"required": true,
+		"options": "rpc://listSlates",
+		"help": "Pick one of your slates, or map a slate ID (the part after /canvas/ in its address)."
+	},
+	{
+		"name": "text",
+		"type": "text",
+		"label": "Request",
+		"multiline": true,
+		"required": true,
+		"help": "What the agent should do, for example \"Group these notes by theme\". The agent works in the open on the slate; removals wait for a person to approve them.",
+		"validate": {
+			"max": 500
+		}
+	},
+	{
+		"name": "nodeId",
+		"type": "select",
+		"label": "About note",
+		"required": false,
+		"options": "rpc://listNotes",
+		"help": "The note the request is about; its comment thread gets the reply."
+	}
+]

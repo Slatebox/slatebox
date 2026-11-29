@@ -1,0 +1,48 @@
+[
+	{
+		"url": "/slates/{{encodeURL(parameters.shareId)}}",
+		"method": "GET",
+		"qs": {
+			"fields": "text",
+			"limit": 1
+		},
+		"response": {
+			"temp": {
+				"revision": "{{body.revision}}"
+			}
+		}
+	},
+	{
+		"url": "/slates/{{encodeURL(parameters.shareId)}}/operations",
+		"method": "POST",
+		"headers": {
+			"Idempotency-Key": "make-{{uuid}}"
+		},
+		"body": {
+			"userMessage": "Add a sticky note.",
+			"expectedRevision": "{{temp.revision}}",
+			"plan": {
+				"message": "Add a sticky note.",
+				"operations": [
+					{
+						"kind": "add_nodes",
+						"count": 1,
+						"preset": "sticky",
+						"text": "{{parameters.text}}",
+						"style": {
+							"backgroundColor": "{{parameters.color}}"
+						},
+						"placement": {
+							"relativeTo": "{{parameters.nextTo}}",
+							"direction": "right",
+							"gap": 24
+						}
+					}
+				]
+			}
+		},
+		"response": {
+			"output": "{{body}}"
+		}
+	}
+]

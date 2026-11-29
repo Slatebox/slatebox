@@ -1,0 +1,45 @@
+[
+	{
+		"name": "scope",
+		"type": "select",
+		"label": "Which slates",
+		"required": true,
+		"default": "mine",
+		"options": [
+			{
+				"label": "Mine (slates I own)",
+				"value": "mine"
+			},
+			{
+				"label": "My team’s (slates of my team I can open)",
+				"value": "team"
+			},
+			{
+				"label": "One project’s",
+				"value": "project",
+				"nested": [
+					{
+						"name": "projectId",
+						"type": "select",
+						"label": "Project",
+						"options": "rpc://listProjects",
+						"help": "A project (a shared drive of slates) you can edit.",
+						"required": true
+					}
+				]
+			}
+		]
+	},
+	{
+		"name": "limit",
+		"type": "uinteger",
+		"label": "Limit",
+		"required": true,
+		"default": 10,
+		"validate": {
+			"min": 1,
+			"max": 100
+		},
+		"help": "The most new slates returned in one run (Slatebox lists up to 100 of the newest slates per check)."
+	}
+]

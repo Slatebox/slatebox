@@ -1,0 +1,31 @@
+{
+	"url": "{{ifempty(connection.baseUrl, 'https://app.slatebox.com')}}/api/v1/recipes/hooks",
+	"method": "POST",
+	"headers": {
+		"authorization": "Bearer {{ifempty(connection.accessToken, connection.apiToken)}}",
+		"accept": "application/json",
+		"Idempotency-Key": "make-{{uuid}}"
+	},
+	"body": {
+		"direction": "outbound",
+		"projectId": "{{parameters.projectId}}",
+		"url": "{{webhook.url}}",
+		"events": "{{parameters.events}}"
+	},
+	"response": {
+		"data": {
+			"externalHookId": "{{body.hook.hookId}}"
+		},
+		"error": {
+			"message": "[{{statusCode}}] {{ifempty(body.error.message, 'Slatebox could not add the webhook.')}}"
+		}
+	},
+	"log": {
+		"sanitize": [
+			"request.headers.authorization",
+			"request.body.url",
+			"response.body.secret",
+			"response.body.hook.url"
+		]
+	}
+}

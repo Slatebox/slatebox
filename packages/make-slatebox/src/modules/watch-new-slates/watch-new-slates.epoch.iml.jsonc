@@ -1,0 +1,9 @@
+{
+	"response": {
+		"limit": 100,
+		"output": {
+			"label": "{{item.name}}",
+			"date": "{{parseDate(ifempty(item.created, item.updated))}}"
+		}
+	}
+}

@@ -1,0 +1,29 @@
+[
+	{
+		"name": "name",
+		"type": "text",
+		"label": "Name",
+		"help": "The slate’s name. When the outline has several top-level ideas, this is the central idea (or \"Outline\").",
+		"validate": {
+			"max": 200
+		}
+	},
+	{
+		"name": "outline",
+		"type": "text",
+		"label": "Outline",
+		"multiline": true,
+		"required": true,
+		"help": "One idea per line. Indent with spaces or tabs to nest; bullets, numbers and # headings are read. Up to 20,000 characters and 1,000 ideas.",
+		"validate": {
+			"max": 20000
+		}
+	},
+	{
+		"name": "projectId",
+		"type": "select",
+		"label": "Project",
+		"options": "rpc://listProjects",
+		"help": "Make the slate in this project. Leave empty for a private slate of yours."
+	}
+]

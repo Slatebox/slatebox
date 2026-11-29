@@ -1,0 +1,325 @@
+{
+	"fileVersion": 1,
+	"generalCodeFiles": {
+		"base": "general/base.iml.jsonc",
+		"common": null,
+		"readme": "README.md",
+		"groups": "modules/groups.json"
+	},
+	"components": {
+		"connection": {
+			"slateboxOauth": {
+				"label": "Slatebox (sign in)",
+				"connectionType": "oauth",
+				"codeFiles": {
+					"communication": "connections/slatebox-oauth/slatebox-oauth.oauth-communication.iml.jsonc",
+					"params": "connections/slatebox-oauth/slatebox-oauth.params.iml.jsonc",
+					"common": null,
+					"scopeList": "connections/slatebox-oauth/slatebox-oauth.scope-list.iml.jsonc",
+					"defaultScope": "connections/slatebox-oauth/slatebox-oauth.default-scope.iml.jsonc"
+				}
+			},
+			"slateboxToken": {
+				"label": "Slatebox (API token)",
+				"connectionType": "basic",
+				"codeFiles": {
+					"communication": "connections/slatebox-token/slatebox-token.communication.iml.jsonc",
+					"params": "connections/slatebox-token/slatebox-token.params.iml.jsonc",
+					"common": null
+				}
+			}
+		},
+		"webhook": {
+			"projectEvents": {
+				"label": "Project events",
+				"webhookType": "web",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "webhooks/project-events/project-events.communication.iml.jsonc",
+					"params": "webhooks/project-events/project-events.params.iml.jsonc",
+					"attach": "webhooks/project-events/project-events.attach.iml.jsonc",
+					"detach": "webhooks/project-events/project-events.detach.iml.jsonc",
+					"update": null,
+					"requiredScope": "webhooks/project-events/project-events.required-scope.iml.jsonc"
+				}
+			}
+		},
+		"module": {
+			"watchNewSlates": {
+				"label": "Watch New Slates",
+				"description": "Starts when a slate is made: yours, your team’s, or one project’s.",
+				"moduleType": "trigger",
+				"actionCrud": null,
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "modules/watch-new-slates/watch-new-slates.communication.iml.jsonc",
+					"staticParams": "modules/watch-new-slates/watch-new-slates.static-params.iml.jsonc",
+					"mappableParams": "modules/watch-new-slates/watch-new-slates.mappable-params.iml.jsonc",
+					"interface": "modules/watch-new-slates/watch-new-slates.interface.iml.jsonc",
+					"samples": "modules/watch-new-slates/watch-new-slates.samples.iml.jsonc",
+					"epoch": "modules/watch-new-slates/watch-new-slates.epoch.iml.jsonc",
+					"scope": "modules/watch-new-slates/watch-new-slates.scope.iml.jsonc"
+				}
+			},
+			"watchProjectEvents": {
+				"label": "Watch Project Events",
+				"description": "Starts right away when a recipe in a project runs, changes a slate, or waits for approval.",
+				"moduleType": "instant_trigger",
+				"actionCrud": null,
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"webhook": "projectEvents",
+				"codeFiles": {
+					"communication": "modules/watch-project-events/watch-project-events.communication.iml.jsonc",
+					"staticParams": "modules/watch-project-events/watch-project-events.static-params.iml.jsonc",
+					"mappableParams": "modules/watch-project-events/watch-project-events.mappable-params.iml.jsonc",
+					"interface": "modules/watch-project-events/watch-project-events.interface.iml.jsonc",
+					"samples": "modules/watch-project-events/watch-project-events.samples.iml.jsonc"
+				}
+			},
+			"createSlateFromOutline": {
+				"label": "Create a Slate from an Outline",
+				"description": "Makes a mind map slate from an indented outline, one idea per line.",
+				"moduleType": "action",
+				"actionCrud": "create",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "modules/create-slate-from-outline/create-slate-from-outline.communication.iml.jsonc",
+					"staticParams": "modules/create-slate-from-outline/create-slate-from-outline.static-params.iml.jsonc",
+					"mappableParams": "modules/create-slate-from-outline/create-slate-from-outline.mappable-params.iml.jsonc",
+					"interface": "modules/create-slate-from-outline/create-slate-from-outline.interface.iml.jsonc",
+					"samples": "modules/create-slate-from-outline/create-slate-from-outline.samples.iml.jsonc",
+					"scope": "modules/create-slate-from-outline/create-slate-from-outline.scope.iml.jsonc"
+				}
+			},
+			"drawMermaid": {
+				"label": "Draw a Mermaid Diagram",
+				"description": "Draws a Mermaid flowchart, mind map or Gantt chart as real notes and lines, on a new slate or beside what a slate holds.",
+				"moduleType": "action",
+				"actionCrud": "create",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "modules/draw-mermaid/draw-mermaid.communication.iml.jsonc",
+					"staticParams": "modules/draw-mermaid/draw-mermaid.static-params.iml.jsonc",
+					"mappableParams": "modules/draw-mermaid/draw-mermaid.mappable-params.iml.jsonc",
+					"interface": "modules/draw-mermaid/draw-mermaid.interface.iml.jsonc",
+					"samples": "modules/draw-mermaid/draw-mermaid.samples.iml.jsonc",
+					"scope": "modules/draw-mermaid/draw-mermaid.scope.iml.jsonc"
+				}
+			},
+			"addStickyNote": {
+				"label": "Add a Sticky Note",
+				"description": "Adds a sticky note to a slate.",
+				"moduleType": "action",
+				"actionCrud": "create",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "modules/add-sticky-note/add-sticky-note.communication.iml.jsonc",
+					"staticParams": "modules/add-sticky-note/add-sticky-note.static-params.iml.jsonc",
+					"mappableParams": "modules/add-sticky-note/add-sticky-note.mappable-params.iml.jsonc",
+					"interface": "modules/add-sticky-note/add-sticky-note.interface.iml.jsonc",
+					"samples": "modules/add-sticky-note/add-sticky-note.samples.iml.jsonc",
+					"scope": "modules/add-sticky-note/add-sticky-note.scope.iml.jsonc"
+				}
+			},
+			"addBoardCard": {
+				"label": "Add a Card to a Board",
+				"description": "Adds a card to a lane of a board on a slate: a team board, a pipeline, a budget and others.",
+				"moduleType": "action",
+				"actionCrud": "create",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "modules/add-board-card/add-board-card.communication.iml.jsonc",
+					"staticParams": "modules/add-board-card/add-board-card.static-params.iml.jsonc",
+					"mappableParams": "modules/add-board-card/add-board-card.mappable-params.iml.jsonc",
+					"interface": "modules/add-board-card/add-board-card.interface.iml.jsonc",
+					"samples": "modules/add-board-card/add-board-card.samples.iml.jsonc",
+					"scope": "modules/add-board-card/add-board-card.scope.iml.jsonc"
+				}
+			},
+			"addComment": {
+				"label": "Add a Comment",
+				"description": "Comments on a note of a slate. A comment that starts with \"@Slatebox\" asks the Slatebox agent.",
+				"moduleType": "action",
+				"actionCrud": "create",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "modules/add-comment/add-comment.communication.iml.jsonc",
+					"staticParams": "modules/add-comment/add-comment.static-params.iml.jsonc",
+					"mappableParams": "modules/add-comment/add-comment.mappable-params.iml.jsonc",
+					"interface": "modules/add-comment/add-comment.interface.iml.jsonc",
+					"samples": "modules/add-comment/add-comment.samples.iml.jsonc",
+					"scope": "modules/add-comment/add-comment.scope.iml.jsonc"
+				}
+			},
+			"askAgent": {
+				"label": "Ask the Slatebox Agent",
+				"description": "Asks the Slatebox agent to draw or change something on a slate, in plain words.",
+				"moduleType": "action",
+				"actionCrud": "create",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "modules/ask-agent/ask-agent.communication.iml.jsonc",
+					"staticParams": "modules/ask-agent/ask-agent.static-params.iml.jsonc",
+					"mappableParams": "modules/ask-agent/ask-agent.mappable-params.iml.jsonc",
+					"interface": "modules/ask-agent/ask-agent.interface.iml.jsonc",
+					"samples": "modules/ask-agent/ask-agent.samples.iml.jsonc",
+					"scope": "modules/ask-agent/ask-agent.scope.iml.jsonc"
+				}
+			},
+			"createPresentation": {
+				"label": "Create a Presentation",
+				"description": "Plans a presentation of a slate, in a style you choose or one the agent picks.",
+				"moduleType": "action",
+				"actionCrud": "create",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "modules/create-presentation/create-presentation.communication.iml.jsonc",
+					"staticParams": "modules/create-presentation/create-presentation.static-params.iml.jsonc",
+					"mappableParams": "modules/create-presentation/create-presentation.mappable-params.iml.jsonc",
+					"interface": "modules/create-presentation/create-presentation.interface.iml.jsonc",
+					"samples": "modules/create-presentation/create-presentation.samples.iml.jsonc",
+					"scope": "modules/create-presentation/create-presentation.scope.iml.jsonc"
+				}
+			},
+			"getSlate": {
+				"label": "Get a Slate",
+				"description": "Gets a slate’s name, address, access and boards.",
+				"moduleType": "action",
+				"actionCrud": "read",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "modules/get-slate/get-slate.communication.iml.jsonc",
+					"staticParams": "modules/get-slate/get-slate.static-params.iml.jsonc",
+					"mappableParams": "modules/get-slate/get-slate.mappable-params.iml.jsonc",
+					"interface": "modules/get-slate/get-slate.interface.iml.jsonc",
+					"samples": "modules/get-slate/get-slate.samples.iml.jsonc",
+					"scope": "modules/get-slate/get-slate.scope.iml.jsonc"
+				}
+			},
+			"searchSlates": {
+				"label": "Search Slates",
+				"description": "Finds slates by name: yours, your team’s, or one project’s.",
+				"moduleType": "search",
+				"actionCrud": "read",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "modules/search-slates/search-slates.communication.iml.jsonc",
+					"staticParams": "modules/search-slates/search-slates.static-params.iml.jsonc",
+					"mappableParams": "modules/search-slates/search-slates.mappable-params.iml.jsonc",
+					"interface": "modules/search-slates/search-slates.interface.iml.jsonc",
+					"samples": "modules/search-slates/search-slates.samples.iml.jsonc",
+					"scope": "modules/search-slates/search-slates.scope.iml.jsonc"
+				}
+			},
+			"listComments": {
+				"label": "List Comments",
+				"description": "Lists the comments on a slate, or on one of its notes.",
+				"moduleType": "search",
+				"actionCrud": "read",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "modules/list-comments/list-comments.communication.iml.jsonc",
+					"staticParams": "modules/list-comments/list-comments.static-params.iml.jsonc",
+					"mappableParams": "modules/list-comments/list-comments.mappable-params.iml.jsonc",
+					"interface": "modules/list-comments/list-comments.interface.iml.jsonc",
+					"samples": "modules/list-comments/list-comments.samples.iml.jsonc",
+					"scope": "modules/list-comments/list-comments.scope.iml.jsonc"
+				}
+			},
+			"listAgentTasks": {
+				"label": "List Agent Tasks",
+				"description": "Lists what people and automations asked the agents to do on a slate.",
+				"moduleType": "search",
+				"actionCrud": "read",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "modules/list-agent-tasks/list-agent-tasks.communication.iml.jsonc",
+					"staticParams": "modules/list-agent-tasks/list-agent-tasks.static-params.iml.jsonc",
+					"mappableParams": "modules/list-agent-tasks/list-agent-tasks.mappable-params.iml.jsonc",
+					"interface": "modules/list-agent-tasks/list-agent-tasks.interface.iml.jsonc",
+					"samples": "modules/list-agent-tasks/list-agent-tasks.samples.iml.jsonc",
+					"scope": "modules/list-agent-tasks/list-agent-tasks.scope.iml.jsonc"
+				}
+			},
+			"makeApiCall": {
+				"label": "Make an API Call",
+				"description": "Calls any Slatebox API action with your connection.",
+				"moduleType": "universal",
+				"actionCrud": null,
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "modules/make-api-call/make-api-call.communication.iml.jsonc",
+					"staticParams": "modules/make-api-call/make-api-call.static-params.iml.jsonc",
+					"mappableParams": "modules/make-api-call/make-api-call.mappable-params.iml.jsonc",
+					"interface": "modules/make-api-call/make-api-call.interface.iml.jsonc",
+					"samples": "modules/make-api-call/make-api-call.samples.iml.jsonc",
+					"scope": "modules/make-api-call/make-api-call.scope.iml.jsonc"
+				}
+			}
+		},
+		"rpc": {
+			"listSlates": {
+				"label": "List slates",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "rpcs/list-slates/list-slates.communication.iml.jsonc",
+					"params": "rpcs/list-slates/list-slates.params.iml.jsonc"
+				}
+			},
+			"listProjects": {
+				"label": "List projects",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "rpcs/list-projects/list-projects.communication.iml.jsonc",
+					"params": "rpcs/list-projects/list-projects.params.iml.jsonc"
+				}
+			},
+			"listBoards": {
+				"label": "List boards of a slate",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "rpcs/list-boards/list-boards.communication.iml.jsonc",
+					"params": "rpcs/list-boards/list-boards.params.iml.jsonc"
+				}
+			},
+			"listNotes": {
+				"label": "List notes of a slate",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "rpcs/list-notes/list-notes.communication.iml.jsonc",
+					"params": "rpcs/list-notes/list-notes.params.iml.jsonc"
+				}
+			}
+		},
+		"function": {},
+		"endpoint": {}
+	},
+	"origins": [
+		{
+			"label": "Make (set the zone and app ID after creating the app)",
+			"baseUrl": "https://us1.make.com/api",
+			"appId": "slatebox-set-after-create",
+			"appVersion": 1,
+			"apikeyFile": "../.secrets/apikey"
+		}
+	]
+}

@@ -1,0 +1,52 @@
+[
+	{
+		"name": "id",
+		"type": "text",
+		"label": "Task ID"
+	},
+	{
+		"name": "shareId",
+		"type": "text",
+		"label": "Slate ID"
+	},
+	{
+		"name": "status",
+		"type": "text",
+		"label": "Status"
+	},
+	{
+		"name": "text",
+		"type": "text",
+		"label": "Request"
+	},
+	{
+		"name": "assignee",
+		"type": "text",
+		"label": "Assignee"
+	},
+	{
+		"name": "askedBy",
+		"type": "text",
+		"label": "Asked by"
+	},
+	{
+		"name": "nodeId",
+		"type": "text",
+		"label": "Note ID"
+	},
+	{
+		"name": "waiting",
+		"type": "text",
+		"label": "Waiting for approval of"
+	},
+	{
+		"name": "createdAt",
+		"type": "date",
+		"label": "Created"
+	},
+	{
+		"name": "updatedAt",
+		"type": "date",
+		"label": "Updated"
+	}
+]

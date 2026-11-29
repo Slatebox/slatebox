@@ -1,0 +1,36 @@
+[
+	{
+		"name": "shareId",
+		"type": "select",
+		"label": "Slate",
+		"required": true,
+		"options": "rpc://listSlates",
+		"help": "Pick one of your slates, or map a slate ID (the part after /canvas/ in its address)."
+	},
+	{
+		"name": "noteId",
+		"type": "select",
+		"label": "Note",
+		"required": false,
+		"options": "rpc://listNotes",
+		"help": "Only this note’s comments. Leave empty for the whole slate."
+	},
+	{
+		"name": "unresolved",
+		"type": "boolean",
+		"label": "Only unresolved",
+		"default": false
+	},
+	{
+		"name": "limit",
+		"type": "uinteger",
+		"label": "Limit",
+		"required": true,
+		"default": 50,
+		"validate": {
+			"min": 1,
+			"max": 500
+		},
+		"help": "The most comments returned."
+	}
+]

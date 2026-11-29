@@ -1,0 +1,15 @@
+{
+	"url": "/slates/mermaid",
+	"method": "POST",
+	"headers": {
+		"Idempotency-Key": "make-{{uuid}}"
+	},
+	"body": {
+		"outline": "{{parameters.outline}}",
+		"name": "{{parameters.name}}",
+		"projectId": "{{parameters.projectId}}"
+	},
+	"response": {
+		"output": "{{body}}"
+	}
+}

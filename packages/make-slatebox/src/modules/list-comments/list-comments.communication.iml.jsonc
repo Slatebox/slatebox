@@ -1,0 +1,21 @@
+{
+	"url": "/slates/{{encodeURL(parameters.shareId)}}/comments",
+	"method": "GET",
+	"qs": {
+		"noteId": "{{parameters.noteId}}",
+		"unresolved": "{{parameters.unresolved}}"
+	},
+	"response": {
+		"iterate": "{{body.comments}}",
+		"limit": "{{parameters.limit}}",
+		"output": {
+			"commentId": "{{item.commentId}}",
+			"noteId": "{{item.noteId}}",
+			"author": "{{item.author}}",
+			"yours": "{{item.yours}}",
+			"text": "{{item.text}}",
+			"resolved": "{{item.resolved}}",
+			"created": "{{parseDate(item.created)}}"
+		}
+	}
+}

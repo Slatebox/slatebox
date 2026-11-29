@@ -1,0 +1,4 @@
+# The Make API key the VS Code extension deploys with: never committed.
+.secrets/
+# Common data pulled from Make holds the OAuth client secret: never committed.
+common.json

@@ -1,0 +1,12 @@
+{
+	"output": {
+		"deliveryId": "{{headers.`slatebox-delivery`}}",
+		"id": "{{body.id}}",
+		"type": "{{body.type}}",
+		"at": "{{parseDate(body.at)}}",
+		"project": "{{body.project}}",
+		"instance": "{{body.instance}}",
+		"run": "{{body.run}}",
+		"data": "{{body.data}}"
+	}
+}

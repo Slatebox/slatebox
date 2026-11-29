@@ -1,0 +1,46 @@
+[
+	{
+		"url": "/slates/{{encodeURL(parameters.shareId)}}",
+		"method": "GET",
+		"qs": {
+			"fields": "text",
+			"limit": 1
+		},
+		"response": {
+			"temp": {
+				"revision": "{{first(map(body.boards, 'revision', 'id', parameters.boardId))}}"
+			}
+		}
+	},
+	{
+		"url": "/slates/{{encodeURL(parameters.shareId)}}/operations",
+		"method": "POST",
+		"headers": {
+			"Idempotency-Key": "make-{{uuid}}"
+		},
+		"body": {
+			"userMessage": "Add \"{{parameters.label}}\" to {{parameters.lane}}.",
+			"plan": {
+				"message": "Add \"{{parameters.label}}\" to {{parameters.lane}}.",
+				"operations": [
+					{
+						"kind": "workshop_edits",
+						"boardId": "{{parameters.boardId}}",
+						"expectedRevision": "{{temp.revision}}",
+						"edits": [
+							{
+								"kind": "add_card",
+								"lane": "{{parameters.lane}}",
+								"label": "{{parameters.label}}",
+								"amount": "{{parameters.amount}}"
+							}
+						]
+					}
+				]
+			}
+		},
+		"response": {
+			"output": "{{body}}"
+		}
+	}
+]

@@ -1,0 +1,82 @@
+[
+	{
+		"name": "url",
+		"type": "text",
+		"label": "URL",
+		"required": true,
+		"help": "A path under /api/v1, for example /slates or /slates/q7f3k2m9xa/comments. Every action is in the API description at /api/v1/openapi.json on your Slatebox server.",
+		"validate": {
+			"pattern": "^/(?!/)"
+		}
+	},
+	{
+		"name": "method",
+		"type": "select",
+		"label": "Method",
+		"required": true,
+		"default": "GET",
+		"options": [
+			{
+				"label": "GET",
+				"value": "GET"
+			},
+			{
+				"label": "POST",
+				"value": "POST"
+			},
+			{
+				"label": "PATCH",
+				"value": "PATCH"
+			},
+			{
+				"label": "PUT",
+				"value": "PUT"
+			},
+			{
+				"label": "DELETE",
+				"value": "DELETE"
+			}
+		]
+	},
+	{
+		"name": "headers",
+		"type": "array",
+		"label": "Headers",
+		"help": "Your connection already signs the request. Add Idempotency-Key to retry one write safely.",
+		"spec": [
+			{
+				"name": "key",
+				"type": "text",
+				"label": "Key"
+			},
+			{
+				"name": "value",
+				"type": "text",
+				"label": "Value"
+			}
+		]
+	},
+	{
+		"name": "qs",
+		"type": "array",
+		"label": "Query string",
+		"spec": [
+			{
+				"name": "key",
+				"type": "text",
+				"label": "Key"
+			},
+			{
+				"name": "value",
+				"type": "text",
+				"label": "Value"
+			}
+		]
+	},
+	{
+		"name": "body",
+		"type": "any",
+		"label": "Body",
+		"help": "A JSON body, for POST, PATCH and PUT."
+	}
+]

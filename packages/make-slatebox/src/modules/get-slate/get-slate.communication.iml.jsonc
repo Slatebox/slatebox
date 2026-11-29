@@ -1,0 +1,20 @@
+{
+	"url": "/slates/{{encodeURL(parameters.shareId)}}",
+	"method": "GET",
+	"qs": {
+		"fields": "text",
+		"limit": 1
+	},
+	"response": {
+		"output": {
+			"shareId": "{{body.shareId}}",
+			"name": "{{body.name}}",
+			"description": "{{body.description}}",
+			"url": "{{body.url}}",
+			"revision": "{{body.revision}}",
+			"nodeCount": "{{body.nodeCount}}",
+			"access": "{{body.access}}",
+			"boards": "{{body.boards}}"
+		}
+	}
+}

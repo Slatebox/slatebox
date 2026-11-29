@@ -1,0 +1,27 @@
+{
+	"url": "{{ifempty(parameters.baseUrl, 'https://app.slatebox.com')}}/api/v1/me",
+	"method": "GET",
+	"headers": {
+		"authorization": "Bearer {{parameters.apiToken}}",
+		"accept": "application/json"
+	},
+	"response": {
+		"uid": "{{body.id}}",
+		"metadata": {
+			"type": "text",
+			"value": "{{body.name}}"
+		},
+		"error": {
+			"401": {
+				"type": "InvalidAccessTokenError",
+				"message": "{{ifempty(body.error.message, 'Slatebox did not accept this token. Create a new one under Profile, Developer access.')}}"
+			},
+			"message": "[{{statusCode}}] {{ifempty(body.error.message, 'Slatebox did not accept this token.')}}"
+		}
+	},
+	"log": {
+		"sanitize": [
+			"request.headers.authorization"
+		]
+	}
+}

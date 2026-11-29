@@ -1,0 +1,15 @@
+{
+	"url": "/slates/{{encodeURL(parameters.shareId)}}",
+	"method": "GET",
+	"qs": {
+		"fields": "text",
+		"limit": 200
+	},
+	"response": {
+		"iterate": "{{body.nodes}}",
+		"output": {
+			"label": "{{ifempty(substring(item.text, 0, 60), item.id)}}",
+			"value": "{{item.id}}"
+		}
+	}
+}

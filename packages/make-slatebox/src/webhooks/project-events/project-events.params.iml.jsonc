@@ -1,0 +1,59 @@
+[
+	{
+		"name": "projectId",
+		"type": "select",
+		"label": "Project",
+		"options": "rpc://listProjects",
+		"help": "The project whose recipes send the events. You need to be able to change the project’s recipes.",
+		"required": true
+	},
+	{
+		"name": "events",
+		"type": "select",
+		"label": "Events",
+		"multiple": true,
+		"help": "Leave empty for every event.",
+		"options": [
+			{
+				"label": "A recipe run started",
+				"value": "run.started"
+			},
+			{
+				"label": "A recipe run finished",
+				"value": "run.finished"
+			},
+			{
+				"label": "A recipe run failed",
+				"value": "run.failed"
+			},
+			{
+				"label": "A recipe changed a slate",
+				"value": "slate.updated"
+			},
+			{
+				"label": "A recipe changed a diagram",
+				"value": "diagram.changed"
+			},
+			{
+				"label": "A change waits for a person to approve it",
+				"value": "approval.needed"
+			},
+			{
+				"label": "A recipe wrote back to the other service",
+				"value": "writeback.done"
+			},
+			{
+				"label": "A write-back was declined",
+				"value": "writeback.declined"
+			},
+			{
+				"label": "A recipe was paused",
+				"value": "recipe.paused"
+			},
+			{
+				"label": "A recipe was resumed",
+				"value": "recipe.resumed"
+			}
+		]
+	}
+]

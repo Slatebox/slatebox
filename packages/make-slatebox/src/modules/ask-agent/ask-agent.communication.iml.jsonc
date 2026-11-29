@@ -1,0 +1,15 @@
+{
+	"url": "/slates/{{encodeURL(parameters.shareId)}}/agent-tasks",
+	"method": "POST",
+	"headers": {
+		"Idempotency-Key": "make-{{uuid}}"
+	},
+	"body": {
+		"text": "{{parameters.text}}",
+		"assignee": "slatebox",
+		"nodeId": "{{parameters.nodeId}}"
+	},
+	"response": {
+		"output": "{{body.task}}"
+	}
+}

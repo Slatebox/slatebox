@@ -1,0 +1,11 @@
+{
+	"url": "/projects",
+	"method": "GET",
+	"response": {
+		"iterate": "{{body.projects}}",
+		"output": {
+			"label": "{{item.name}}",
+			"value": "{{item.projectId}}"
+		}
+	}
+}

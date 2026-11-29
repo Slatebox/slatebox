@@ -1,0 +1,37 @@
+[
+	{
+		"name": "mermaid",
+		"type": "text",
+		"label": "Mermaid",
+		"multiline": true,
+		"required": true,
+		"help": "Mermaid source (flowchart or graph, mindmap, gantt), or Markdown holding a ```mermaid block.",
+		"validate": {
+			"max": 100000
+		}
+	},
+	{
+		"name": "shareId",
+		"type": "select",
+		"label": "Slate",
+		"required": false,
+		"options": "rpc://listSlates",
+		"help": "Draw beside what this slate holds (you need edit access). Leave empty to make a new private slate."
+	},
+	{
+		"name": "name",
+		"type": "text",
+		"label": "New slate name",
+		"help": "For a new slate: its name (otherwise the diagram’s title).",
+		"validate": {
+			"max": 200
+		}
+	},
+	{
+		"name": "projectId",
+		"type": "select",
+		"label": "Project",
+		"options": "rpc://listProjects",
+		"help": "For a new slate: make it in this project. Leave empty when you pick a slate above."
+	}
+]

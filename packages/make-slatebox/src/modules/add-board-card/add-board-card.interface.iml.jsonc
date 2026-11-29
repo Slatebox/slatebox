@@ -1,0 +1,32 @@
+[
+	{
+		"name": "ok",
+		"type": "boolean",
+		"label": "Saved"
+	},
+	{
+		"name": "mode",
+		"type": "text",
+		"label": "Mode (save or preview)"
+	},
+	{
+		"name": "shareId",
+		"type": "text",
+		"label": "Slate ID"
+	},
+	{
+		"name": "revision",
+		"type": "uinteger",
+		"label": "Revision"
+	},
+	{
+		"name": "message",
+		"type": "text",
+		"label": "Message"
+	},
+	{
+		"name": "report",
+		"type": "any",
+		"label": "Report"
+	}
+]

@@ -1,0 +1,37 @@
+[
+	{
+		"name": "commentId",
+		"type": "text",
+		"label": "Comment ID"
+	},
+	{
+		"name": "noteId",
+		"type": "text",
+		"label": "Note ID"
+	},
+	{
+		"name": "author",
+		"type": "text",
+		"label": "Author"
+	},
+	{
+		"name": "yours",
+		"type": "boolean",
+		"label": "Yours"
+	},
+	{
+		"name": "text",
+		"type": "text",
+		"label": "Text"
+	},
+	{
+		"name": "resolved",
+		"type": "boolean",
+		"label": "Resolved"
+	},
+	{
+		"name": "created",
+		"type": "date",
+		"label": "Created"
+	}
+]

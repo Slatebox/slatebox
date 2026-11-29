@@ -1,0 +1,16 @@
+{
+	"url": "/slates",
+	"method": "GET",
+	"qs": {
+		"scope": "{{ifempty(parameters.scope, 'mine')}}",
+		"projectId": "{{parameters.projectId}}",
+		"limit": 100
+	},
+	"response": {
+		"iterate": "{{body.slates}}",
+		"output": {
+			"label": "{{item.name}}",
+			"value": "{{item.shareId}}"
+		}
+	}
+}

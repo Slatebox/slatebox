@@ -1,0 +1,68 @@
+[
+	{
+		"name": "ok",
+		"type": "boolean",
+		"label": "Saved"
+	},
+	{
+		"name": "mode",
+		"type": "text",
+		"label": "Mode (save or preview)"
+	},
+	{
+		"name": "shareId",
+		"type": "text",
+		"label": "Slate ID"
+	},
+	{
+		"name": "url",
+		"type": "url",
+		"label": "Address"
+	},
+	{
+		"name": "revision",
+		"type": "uinteger",
+		"label": "Revision"
+	},
+	{
+		"name": "kind",
+		"type": "text",
+		"label": "Diagram kind"
+	},
+	{
+		"name": "notes",
+		"type": "uinteger",
+		"label": "Notes drawn"
+	},
+	{
+		"name": "lines",
+		"type": "uinteger",
+		"label": "Lines drawn"
+	},
+	{
+		"name": "frames",
+		"type": "uinteger",
+		"label": "Frames drawn"
+	},
+	{
+		"name": "created",
+		"type": "array",
+		"label": "New note IDs",
+		"spec": {
+			"type": "text"
+		}
+	},
+	{
+		"name": "warnings",
+		"type": "array",
+		"label": "Warnings",
+		"spec": {
+			"type": "text"
+		}
+	},
+	{
+		"name": "message",
+		"type": "text",
+		"label": "Message"
+	}
+]

@@ -1,0 +1,14 @@
+{
+	"url": "/slates/{{encodeURL(parameters.shareId)}}/presentation",
+	"method": "POST",
+	"headers": {
+		"Idempotency-Key": "make-{{uuid}}"
+	},
+	"body": {
+		"style": "{{parameters.style}}",
+		"brief": "{{parameters.brief}}"
+	},
+	"response": {
+		"output": "{{body}}"
+	}
+}

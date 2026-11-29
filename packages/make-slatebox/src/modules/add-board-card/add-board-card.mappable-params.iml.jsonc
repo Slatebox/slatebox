@@ -1,0 +1,44 @@
+[
+	{
+		"name": "shareId",
+		"type": "select",
+		"label": "Slate",
+		"required": true,
+		"options": "rpc://listSlates",
+		"help": "Pick one of your slates, or map a slate ID (the part after /canvas/ in its address)."
+	},
+	{
+		"name": "boardId",
+		"type": "select",
+		"label": "Board",
+		"required": true,
+		"options": "rpc://listBoards",
+		"help": "A board on the slate."
+	},
+	{
+		"name": "lane",
+		"type": "text",
+		"label": "Lane",
+		"required": true,
+		"help": "The lane’s name, as the board shows it (for example \"To do\").",
+		"validate": {
+			"max": 200
+		}
+	},
+	{
+		"name": "label",
+		"type": "text",
+		"label": "Card",
+		"required": true,
+		"help": "The card’s text.",
+		"validate": {
+			"max": 200
+		}
+	},
+	{
+		"name": "amount",
+		"type": "number",
+		"label": "Amount",
+		"help": "Pipeline and budget boards: the card’s amount."
+	}
+]

@@ -1,0 +1,28 @@
+{
+	"deliveryId": "dl_8a1f",
+	"id": "ev_2b7c",
+	"type": "slate.updated",
+	"at": "2026-11-29T10:00:00.000Z",
+	"project": {
+		"id": "pr_41"
+	},
+	"instance": {
+		"id": "ri_9",
+		"recipeId": "github-architecture",
+		"name": "Architecture map"
+	},
+	"run": {
+		"id": "run_77",
+		"trigger": {
+			"kind": "webhook"
+		}
+	},
+	"data": {
+		"slateId": "q7f3k2m9xa",
+		"shareId": "q7f3k2m9xa",
+		"url": "https://app.slatebox.com/canvas/q7f3k2m9xa",
+		"added": 3,
+		"updated": 1,
+		"removed": 0
+	}
+}

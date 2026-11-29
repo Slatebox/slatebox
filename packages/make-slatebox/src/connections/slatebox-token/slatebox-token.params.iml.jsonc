@@ -1,0 +1,20 @@
+[
+	{
+		"name": "apiToken",
+		"type": "password",
+		"label": "API token",
+		"required": true,
+		"help": "In Slatebox, open your profile, then Developer access, and create a token. It acts as you: Make can open and change only the slates you can."
+	},
+	{
+		"name": "baseUrl",
+		"type": "url",
+		"label": "Server address",
+		"required": true,
+		"default": "https://app.slatebox.com",
+		"help": "Keep https://app.slatebox.com for Slatebox Cloud, or enter the https address of your own Slatebox server (no path).",
+		"validate": {
+			"pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$"
+		}
+	}
+]

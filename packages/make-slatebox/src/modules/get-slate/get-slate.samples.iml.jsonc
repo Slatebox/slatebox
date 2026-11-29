@@ -1,0 +1,23 @@
+{
+	"shareId": "q7f3k2m9xa",
+	"name": "Launch plan",
+	"description": "",
+	"url": "https://app.slatebox.com/canvas/q7f3k2m9xa",
+	"revision": 12,
+	"nodeCount": 18,
+	"access": {
+		"visibility": "private",
+		"yourRole": "EDIT",
+		"isOwner": true,
+		"canEdit": true,
+		"linkRole": null
+	},
+	"boards": [
+		{
+			"id": "main",
+			"title": "Team board",
+			"kind": "lanes",
+			"revision": 7
+		}
+	]
+}

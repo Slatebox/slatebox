@@ -1,0 +1,26 @@
+{
+	"url": "/slates",
+	"method": "GET",
+	"qs": {
+		"scope": "{{parameters.scope}}",
+		"projectId": "{{parameters.projectId}}",
+		"q": "{{parameters.q}}",
+		"sort": "{{parameters.sort}}",
+		"limit": "{{parameters.limit}}"
+	},
+	"response": {
+		"iterate": "{{body.slates}}",
+		"limit": "{{parameters.limit}}",
+		"output": {
+			"shareId": "{{item.shareId}}",
+			"name": "{{item.name}}",
+			"description": "{{item.description}}",
+			"visibility": "{{item.visibility}}",
+			"owner": "{{item.owner}}",
+			"projectId": "{{item.projectId}}",
+			"created": "{{parseDate(item.created)}}",
+			"updated": "{{parseDate(item.updated)}}",
+			"url": "{{item.url}}"
+		}
+	}
+}

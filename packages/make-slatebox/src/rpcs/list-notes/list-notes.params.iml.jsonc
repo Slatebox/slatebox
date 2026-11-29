@@ -1,0 +1,8 @@
+[
+	{
+		"name": "shareId",
+		"type": "text",
+		"label": "Slate",
+		"required": true
+	}
+]

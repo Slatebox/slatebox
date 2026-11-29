@@ -1,0 +1,60 @@
+[
+	{
+		"name": "shareId",
+		"type": "select",
+		"label": "Slate",
+		"required": true,
+		"options": "rpc://listSlates",
+		"help": "Pick one of your slates, or map a slate ID (the part after /canvas/ in its address)."
+	},
+	{
+		"name": "style",
+		"type": "select",
+		"label": "Style",
+		"help": "Leave empty and the agent picks one.",
+		"options": [
+			{
+				"label": "Voyage",
+				"value": "voyage"
+			},
+			{
+				"label": "Stage",
+				"value": "stage"
+			},
+			{
+				"label": "Editorial",
+				"value": "editorial"
+			},
+			{
+				"label": "Neon",
+				"value": "neon"
+			},
+			{
+				"label": "Sketch",
+				"value": "sketch"
+			},
+			{
+				"label": "Blueprint",
+				"value": "blueprint"
+			},
+			{
+				"label": "Journey",
+				"value": "journey"
+			},
+			{
+				"label": "Calm",
+				"value": "calm"
+			}
+		]
+	},
+	{
+		"name": "brief",
+		"type": "text",
+		"label": "Brief",
+		"multiline": true,
+		"help": "What the presentation should focus on or bring out.",
+		"validate": {
+			"max": 4000
+		}
+	}
+]

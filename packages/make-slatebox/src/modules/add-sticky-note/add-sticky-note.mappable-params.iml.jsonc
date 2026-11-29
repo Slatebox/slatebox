@@ -1,0 +1,34 @@
+[
+	{
+		"name": "shareId",
+		"type": "select",
+		"label": "Slate",
+		"required": true,
+		"options": "rpc://listSlates",
+		"help": "Pick one of your slates, or map a slate ID (the part after /canvas/ in its address)."
+	},
+	{
+		"name": "text",
+		"type": "text",
+		"label": "Text",
+		"multiline": true,
+		"required": true,
+		"validate": {
+			"max": 10000
+		}
+	},
+	{
+		"name": "color",
+		"type": "color",
+		"label": "Color",
+		"help": "Leave empty for the usual sticky note color."
+	},
+	{
+		"name": "nextTo",
+		"type": "select",
+		"label": "Next to note",
+		"required": false,
+		"options": "rpc://listNotes",
+		"help": "Put the sticky note to the right of this note. Leave empty to add it beside the slate’s rightmost note."
+	}
+]

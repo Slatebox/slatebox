@@ -1,0 +1,94 @@
+[
+	{
+		"name": "shareId",
+		"type": "text",
+		"label": "Slate ID"
+	},
+	{
+		"name": "name",
+		"type": "text",
+		"label": "Name"
+	},
+	{
+		"name": "description",
+		"type": "text",
+		"label": "Description"
+	},
+	{
+		"name": "url",
+		"type": "url",
+		"label": "Address"
+	},
+	{
+		"name": "revision",
+		"type": "uinteger",
+		"label": "Revision"
+	},
+	{
+		"name": "nodeCount",
+		"type": "uinteger",
+		"label": "Notes"
+	},
+	{
+		"name": "access",
+		"type": "collection",
+		"label": "Access",
+		"spec": [
+			{
+				"name": "visibility",
+				"type": "text",
+				"label": "Visibility"
+			},
+			{
+				"name": "yourRole",
+				"type": "text",
+				"label": "Your role"
+			},
+			{
+				"name": "isOwner",
+				"type": "boolean",
+				"label": "You own it"
+			},
+			{
+				"name": "canEdit",
+				"type": "boolean",
+				"label": "You can edit it"
+			},
+			{
+				"name": "linkRole",
+				"type": "text",
+				"label": "Share link role"
+			}
+		]
+	},
+	{
+		"name": "boards",
+		"type": "array",
+		"label": "Boards",
+		"spec": {
+			"type": "collection",
+			"spec": [
+				{
+					"name": "id",
+					"type": "text",
+					"label": "Board ID"
+				},
+				{
+					"name": "title",
+					"type": "text",
+					"label": "Title"
+				},
+				{
+					"name": "kind",
+					"type": "text",
+					"label": "Kind"
+				},
+				{
+					"name": "revision",
+					"type": "uinteger",
+					"label": "Revision"
+				}
+			]
+		}
+	}
+]

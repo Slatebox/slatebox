@@ -1,0 +1,120 @@
+{
+	"authorize": {
+		"temp": {
+			"code_verifier": "{{uuid}}-{{uuid}}"
+		},
+		"url": "https://app.slatebox.com/oauth/authorize",
+		"qs": {
+			"response_type": "code",
+			"client_id": "slatebox-make",
+			"redirect_uri": "{{oauth.localRedirectUri}}",
+			"scope": "{{join(oauth.scope, ' ')}}",
+			"code_challenge": "{{base64url(sha256(temp.code_verifier, 'base64'))}}",
+			"code_challenge_method": "S256",
+			"resource": "https://app.slatebox.com/api/v1/integrations/make"
+		},
+		"response": {
+			"temp": {
+				"code": "{{query.code}}"
+			}
+		}
+	},
+	"token": {
+		"url": "https://app.slatebox.com/oauth/token",
+		"method": "POST",
+		"type": "urlencoded",
+		"body": {
+			"grant_type": "authorization_code",
+			"code": "{{temp.code}}",
+			"code_verifier": "{{temp.code_verifier}}",
+			"redirect_uri": "{{oauth.localRedirectUri}}",
+			"client_id": "slatebox-make",
+			"client_secret": "{{common.clientSecret}}",
+			"resource": "https://app.slatebox.com/api/v1/integrations/make"
+		},
+		"response": {
+			"data": {
+				"accessToken": "{{body.access_token}}",
+				"refreshToken": "{{body.refresh_token}}",
+				"expires": "{{addSeconds(now, body.expires_in)}}"
+			},
+			"expires": "{{addDays(now, 90)}}"
+		},
+		"log": {
+			"sanitize": [
+				"request.body.code",
+				"request.body.code_verifier",
+				"request.body.client_secret",
+				"response.body.access_token",
+				"response.body.refresh_token"
+			]
+		}
+	},
+	"refresh": {
+		"condition": "{{data.expires < addMinutes(now, 5)}}",
+		"url": "https://app.slatebox.com/oauth/token",
+		"method": "POST",
+		"type": "urlencoded",
+		"body": {
+			"grant_type": "refresh_token",
+			"refresh_token": "{{data.refreshToken}}",
+			"client_id": "slatebox-make",
+			"client_secret": "{{common.clientSecret}}"
+		},
+		"response": {
+			"data": {
+				"accessToken": "{{body.access_token}}",
+				"refreshToken": "{{ifempty(body.refresh_token, data.refreshToken)}}",
+				"expires": "{{addSeconds(now, body.expires_in)}}"
+			},
+			"expires": "{{addDays(now, 90)}}"
+		},
+		"log": {
+			"sanitize": [
+				"request.body.refresh_token",
+				"request.body.client_secret",
+				"response.body.access_token",
+				"response.body.refresh_token"
+			]
+		}
+	},
+	"info": {
+		"url": "https://app.slatebox.com/api/v1/me",
+		"method": "GET",
+		"headers": {
+			"authorization": "Bearer {{connection.accessToken}}"
+		},
+		"response": {
+			"uid": "{{body.id}}",
+			"metadata": {
+				"type": "text",
+				"value": "{{body.name}}"
+			},
+			"error": {
+				"message": "[{{statusCode}}] {{ifempty(body.error.message, 'Slatebox did not accept this sign-in.')}}"
+			}
+		},
+		"log": {
+			"sanitize": [
+				"request.headers.authorization"
+			]
+		}
+	},
+	"invalidate": {
+		"url": "https://app.slatebox.com/oauth/revoke",
+		"method": "POST",
+		"type": "urlencoded",
+		"body": {
+			"token": "{{connection.refreshToken}}",
+			"token_type_hint": "refresh_token",
+			"client_id": "slatebox-make",
+			"client_secret": "{{common.clientSecret}}"
+		},
+		"log": {
+			"sanitize": [
+				"request.body.token",
+				"request.body.client_secret"
+			]
+		}
+	}
+}
