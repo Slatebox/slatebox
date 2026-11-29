@@ -253,6 +253,8 @@ const CONSTANTS = {
       shareOfVoiceRun: 'admin.shareOfVoice.run',
       // Growth (server/growth/meteor.js, Slatebox Cloud only): the funnel by source and by week
       growth: 'admin.growth',
+      // Installs (server/installs/meteor.js, Slatebox Cloud only): self-host adoption from public counts
+      installs: 'admin.installs',
       // The orphan photo sweep (server/upload-removal.js): a dry run unless apply
       orphanPhotos: 'admin.orphanPhotos',
     },

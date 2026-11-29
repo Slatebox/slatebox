@@ -11,7 +11,7 @@ import MySlates from './pages/MySlates'
 import Canvas from './pages/Canvas'
 import AIPassthrough from './pages/AIPassthrough'
 import NotFound from './pages/NotFound'
-import { adminRouteState, selfHostedServer } from '../api/common/server-admin.mjs'
+import { adminRouteState, installStatsOn, selfHostedServer } from '../api/common/server-admin.mjs'
 import { growthOn } from '../api/common/growth.mjs'
 import useServerAdmin from './common/useServerAdmin'
 import CONSTANTS from '../api/common/constants'
@@ -37,6 +37,8 @@ const AIControl = lazy(() => import('./pages/admin/ai/AIControl'))
 // Admin › Updates, on a self-hosted server only (Slatebox Cloud has no such page)
 const Updates = lazy(() => import('./pages/admin/updates/Updates'))
 const Growth = lazy(() => import('./pages/admin/Growth'))
+// Admin › Installs, on Slatebox Cloud only: self-host adoption from public download counts
+const Installs = lazy(() => import('./pages/admin/Installs'))
 const TeamSettings = lazy(() => import('./pages/TeamSettings'))
 // The activity log: a team's (its owner and admins) and the server administrator's view of all of them
 const TeamAudit = lazy(() => import('./pages/TeamAudit'))
@@ -232,6 +234,7 @@ export default function SBRoutes() {
       <Route path="/admin/audit" element={<PrivateRoute><AdminRoute><AdminAudit /></AdminRoute></PrivateRoute>} />
       {selfHostedServer(Meteor.settings) && <Route path="/admin/updates" element={<PrivateRoute><AdminRoute><Updates /></AdminRoute></PrivateRoute>} />}
       {growthOn(Meteor.settings) && <Route path="/admin/growth" element={<PrivateRoute><AdminRoute><Growth /></AdminRoute></PrivateRoute>} />}
+      {installStatsOn(Meteor.settings) && <Route path="/admin/installs" element={<PrivateRoute><AdminRoute><Installs /></AdminRoute></PrivateRoute>} />}
       <Route path="/library" element={<Library />} />
       <Route
         path="/library/mine"

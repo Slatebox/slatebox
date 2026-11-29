@@ -19,7 +19,7 @@ import Box from '@mui/material/Box'
 import CONSTANTS from '../../api/common/constants'
 import { globalMessage } from '../jotai/atoms'
 import useServerAdmin from '../common/useServerAdmin'
-import { ADMIN_SECTIONS, CLOUD_SECTIONS, SELF_HOST_SECTIONS, selfHostedServer } from '../../api/common/server-admin.mjs'
+import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION, SELF_HOST_SECTIONS, installStatsOn, selfHostedServer } from '../../api/common/server-admin.mjs'
 import { growthOn } from '../../api/common/growth.mjs'
 import AdminOverview from './admin/AdminOverview'
 import FreeBudget from './admin/FreeBudget'
@@ -110,6 +110,11 @@ export default function AdminTools() {
                 {section.title}
               </Button>
             ))}
+            {installStatsOn(Meteor.settings) && (
+              <Button component={RouterLink} to={INSTALLS_SECTION.to} size="small" disableElevation variant="outlined" data-admin-section={INSTALLS_SECTION.id}>
+                {INSTALLS_SECTION.title}
+              </Button>
+            )}
             {selfHostedServer(Meteor.settings) && SELF_HOST_SECTIONS.map((section) => (
               <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation variant="outlined" data-admin-section={section.id}>
                 {section.title}

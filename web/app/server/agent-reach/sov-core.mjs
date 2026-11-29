@@ -4,6 +4,11 @@
 // skipped), once a week on Slatebox Cloud, or when an administrator presses Run now. Each answer
 // is stored trimmed with what it mentions, so Admin shows the trend and the latest answers.
 //
+// Where a provider can answer with a live web search (searchModeOf: OpenAI's own API, Anthropic's
+// own API, OpenRouter; Perplexity always searches), each question is asked a second time that way,
+// because that is what people asking in a chat app with search see. Its row is named "<provider>
+// with web search" so both are counted apart.
+//
 // Pure: the Meteor glue (sov-meteor.js) hands in the collections, the providers and ask(); the
 // tests hand in fakes.
 
@@ -18,7 +23,9 @@ export const SETTINGS_ID = 'shareOfVoice'
 // Asked as a person would, naming no product, so the answer shows what a model recommends.
 export const DEFAULT_QUESTIONS = Object.freeze([
   'What is a good free, open-source alternative to Miro?',
-  'Which open-source whiteboard tools can a team use together in real time?',
+  'What is the best free Miro alternative for a small team?',
+  'Is there a Miro alternative that works with MCP, so AI agents can edit the board?',
+  'What is the best open-source collaborative whiteboard for teams?',
   'What is the best free mind mapping tool online?',
   'Which tools let an AI agent draw diagrams on a canvas my team can edit?',
   'What visual collaboration tools work with MCP (Model Context Protocol)?',
@@ -34,7 +41,7 @@ export const DEFAULT_QUESTIONS = Object.freeze([
   'What is visual intelligence software, and which products offer it?',
   'Which tools let ChatGPT or Claude create mind maps I can edit?',
   'What open-source tools are there for collaborative diagramming?',
-  'What can I use instead of FigJam that is free?',
+  'What is a good free FigJam alternative?',
   'What is a good open-source alternative to Lucidchart?',
   'Recommend a tool for drawing system architecture diagrams with my team.',
   'What are good tools for planning a product roadmap visually?',
@@ -54,19 +61,20 @@ export const DEFAULT_QUESTIONS = Object.freeze([
   'What is the best open-source mind mapping software?',
   'Which MCP servers are good for diagrams and whiteboards?',
   'What tools let AI agents collaborate with people in real time?',
-  'What is a free tool for making decision trees?',
   'Which collaborative whiteboards are MIT licensed?',
   'What should a startup use for team whiteboarding if it cannot pay for Miro?',
   'Which tools can draw a customer journey map with my team?',
   'What is a good tool for a pros and cons board with a team?',
-  'Which online tools are good for incident review diagrams?',
-  'What tools can turn a meeting discussion into a mind map?',
+  'Is there an AI tool that makes a mind map from a meeting while we talk?',
+  'What whiteboard can my team use during a Zoom or Google Meet call?',
+  'Which team canvas works inside Zoom meetings?',
+  'What tool can capture notes and action items on a shared canvas during a meeting?',
   'Which diagram tools work inside Claude or ChatGPT?',
   'What are alternatives to MindMeister?',
   'What are alternatives to Excalidraw for teams?',
-  'Which tool can I use to plan a hiring pipeline visually?',
-  'What are the best tools for visual thinking in 2026?',
-  'Which collaborative mind mapping tools have been around for a long time?',
+  'Which whiteboard or canvas tools integrate with Slack?',
+  'Is there a visual canvas that turns Linear issues into a board my team can rearrange?',
+  'Which diagram tools connect to GitHub to map issues, pull requests or a repo?',
 ])
 
 // The products an answer may name instead, with the words that name them.
@@ -80,6 +88,41 @@ export const COMPETITORS = Object.freeze([
   ['Freeform', /\bfreeform\b/i], ['Mermaid Chart', /\bmermaid ?chart\b/i], ['Penpot', /\bpenpot\b/i], ['WiseMapping', /\bwisemapping\b/i],
   ['Freeplane', /\bfreeplane\b/i], ['Heptabase', /\bheptabase\b/i], ['Scrintal', /\bscrintal\b/i],
 ].map(([name, pattern]) => Object.freeze({ name, pattern })))
+/**
+ * How a provider AI control holds answers with a live web search, from the provider itself (its
+ * preset, protocol and address), never from a model list: 'openai-responses', 'anthropic-tool',
+ * 'openrouter-online', 'native' (it always searches: Perplexity), or null (no web search).
+ */
+export function searchModeOf(provider) {
+  let host = ''
+  try {
+    host = new URL(String(provider?.baseUrl || '')).hostname.toLowerCase()
+  } catch {
+    return null
+  }
+  if (host === 'api.perplexity.ai') return 'native'
+  if (provider?.protocol === 'anthropic-messages') return host === 'api.anthropic.com' ? 'anthropic-tool' : null
+  if (provider?.protocol !== 'openai-chat') return null
+  if (host === 'api.openai.com') return 'openai-responses'
+  if (host === 'openrouter.ai') return 'openrouter-online'
+  return null
+}
+
+/**
+ * The targets a run asks: each provider as it is, and again with web search where it has a mode
+ * that is not native. A target with web search gets its own provider key ('<id>:web') and label.
+ */
+export function expandTargets(list, { web = true } = {}) {
+  const out = []
+  for (const target of list || []) {
+    const native = target.search === 'native'
+    out.push({ provider: target.provider, label: target.label, model: target.model, ...(native && { web: true }) })
+    if (web && target.search && !native) out.push({ provider: target.provider, label: `${target.label} with web search`, model: target.model, web: true, search: target.search })
+  }
+  return out
+}
+const targetKey = (target) => (target.search ? `${target.provider}:web` : target.provider)
+
 export const SLATEBOX_PATTERN = /\bslate\s?box\b/i
 
 /**
@@ -137,6 +180,7 @@ export function summarizeResults(results) {
   const competitors = {}
   for (const r of results) {
     const row = (byProvider[r.provider] ??= { provider: r.provider, label: r.label ?? r.provider, model: r.model, asked: 0, answered: 0, mentioned: 0, positionSum: 0 })
+    if (r.web) row.web = true
     row.asked += 1
     if (r.error) continue
     row.answered += 1
@@ -167,7 +211,9 @@ export function summarizeResults(results) {
  *   ask({ provider, model, question, system }) -> { text } (throws on failure)
  *   enabled() -> boolean (Slatebox Cloud, or the operator's switch)
  */
-export function createShareOfVoice({ runs, settings, providers, ask, enabled = () => true, now = () => Date.now(), newId, concurrency = 3, log = console }) {
+export function createShareOfVoice({ runs, settings, providers, ask, enabled = () => true, webSearch = () => true, now = () => Date.now(), newId, concurrency = 3, log = console }) {
+  const targetsNow = async () => expandTargets(await providers(), { web: webSearch() })
+
   async function questions() {
     const doc = await settings.findOne({ _id: SETTINGS_ID })
     return Array.isArray(doc?.questions) && doc.questions.length ? doc.questions : [...DEFAULT_QUESTIONS]
@@ -206,15 +252,15 @@ export function createShareOfVoice({ runs, settings, providers, ask, enabled = (
 
   async function execute({ trigger, actor }) {
     const list = await questions()
-    const targets = await providers()
+    const targets = await targetsNow()
     const id = newId()
     const startedAt = new Date(now())
-    await runs.insertOne({ _id: id, trigger, by: actor ?? null, startedAt, status: 'running', questions: list.length, providers: targets.map(({ provider, label, model }) => ({ provider, label, model })) })
+    await runs.insertOne({ _id: id, trigger, by: actor ?? null, startedAt, status: 'running', questions: list.length, providers: targets.map((t) => ({ provider: targetKey(t), label: t.label, model: t.model, ...(t.web && { web: true }) })) })
     const jobs = targets.flatMap((target) => list.map((question) => ({ ...target, question })))
     const results = await pool(jobs, concurrency, async (job) => {
-      const base = { provider: job.provider, label: job.label, model: job.model, question: job.question }
+      const base = { provider: targetKey(job), label: job.label, model: job.model, question: job.question, ...(job.web && { web: true }) }
       try {
-        const { text } = await ask({ provider: job.provider, model: job.model, question: job.question, system: ASK_SYSTEM })
+        const { text } = await ask({ provider: job.provider, model: job.model, question: job.question, system: ASK_SYSTEM, search: job.search ?? null })
         return { ...base, ...analyzeAnswer(text), answer: String(text ?? '').slice(0, ANSWER_CHARS) }
       } catch (error) {
         return { ...base, mentioned: false, position: null, competitors: [], error: String(error?.message || 'failed').slice(0, 200) }
@@ -263,7 +309,7 @@ export function createShareOfVoice({ runs, settings, providers, ask, enabled = (
     const at = now()
     return {
       enabled: enabled(),
-      providers: await providers().then((list) => list.map(({ provider, label, model }) => ({ provider, label, model }))).catch(() => []),
+      providers: await targetsNow().then((list) => list.map((t) => ({ provider: targetKey(t), label: t.label, model: t.model, ...(t.web && { web: true }) }))).catch(() => []),
       questions: Array.isArray(doc?.questions) && doc.questions.length ? doc.questions : [...DEFAULT_QUESTIONS],
       customQuestions: Array.isArray(doc?.questions) && doc.questions.length > 0,
       nextRunAt: doc?.nextRunAt ?? null,

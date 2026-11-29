@@ -8,9 +8,9 @@ import {
   UNKNOWN_CLIENT, agentSummary, cleanClient, clientFromUserAgent, createAgentUsage, dayOf,
 } from '../web/app/server/agent-reach/usage-core.mjs'
 import {
-  DEFAULT_QUESTIONS, LEASE_MS, SETTINGS_ID, WEEK_MS, analyzeAnswer, cleanQuestions, createShareOfVoice, summarizeResults,
+  DEFAULT_QUESTIONS, LEASE_MS, SETTINGS_ID, WEEK_MS, analyzeAnswer, cleanQuestions, createShareOfVoice, expandTargets, searchModeOf, summarizeResults,
 } from '../web/app/server/agent-reach/sov-core.mjs'
-import { plainChat, scrubKey } from '../web/app/server/agent-reach/plain-chat.mjs'
+import { ANTHROPIC_WEB_SEARCH, plainChat, responsesText, scrubKey } from '../web/app/server/agent-reach/plain-chat.mjs'
 import { createMcpHandler, reportedClientInfo } from '../web/app/server/mcp/endpoint.mjs'
 import { localSummary } from '../web/app/server/admin/dashboard-core.mjs'
 import { promotionalWords } from '../web/app/server/actions/agent-surface.mjs'
@@ -345,12 +345,86 @@ test('the panel: questions, trend oldest first, the latest run in full; answers 
   assert.deepEqual(summarizeResults([]), { asked: 0, answered: 0, mentioned: 0, rate: 0, providers: [], competitors: [] })
 })
 
+test('the questions cover what people ask about Miro, FigJam, open-source whiteboards, meetings, MCP and integrations', () => {
+  const all = DEFAULT_QUESTIONS.join('\n')
+  for (const words of [/free Miro alternative/i, /open-source collaborative whiteboard/i, /Zoom/, /mind map from a meeting/i, /Miro alternative that works with MCP/i, /free FigJam alternative/i, /Slack/, /Linear/, /GitHub/, /action items/i]) {
+    assert.match(all, words, String(words))
+  }
+})
+
+test('web search: decided from the provider AI control holds (preset address and protocol), never from a model list', () => {
+  assert.equal(searchModeOf({ protocol: 'openai-chat', baseUrl: 'https://api.openai.com/v1' }), 'openai-responses')
+  assert.equal(searchModeOf({ protocol: 'anthropic-messages', baseUrl: 'https://api.anthropic.com/v1' }), 'anthropic-tool')
+  assert.equal(searchModeOf({ protocol: 'openai-chat', baseUrl: 'https://openrouter.ai/api/v1' }), 'openrouter-online')
+  assert.equal(searchModeOf({ protocol: 'openai-chat', baseUrl: 'https://api.perplexity.ai' }), 'native')
+  assert.equal(searchModeOf({ protocol: 'openai-chat', baseUrl: 'https://api.meta.ai/v1' }), null)
+  assert.equal(searchModeOf({ protocol: 'anthropic-messages', baseUrl: 'https://proxy.example.com/v1' }), null, 'a proxy may not offer the server tool')
+  assert.equal(searchModeOf({ protocol: 'openai-chat', baseUrl: 'not a url' }), null)
+  const targets = expandTargets([
+    { provider: 'openai', label: 'OpenAI', model: 'gpt', search: 'openai-responses' },
+    { provider: 'pplx', label: 'Perplexity', model: 'sonar', search: 'native' },
+    { provider: 'meta', label: 'Meta', model: 'muse', search: null },
+  ])
+  assert.deepEqual(targets.map((t) => [t.provider, t.label, Boolean(t.web), t.search ?? null]), [
+    ['openai', 'OpenAI', false, null], ['openai', 'OpenAI with web search', true, 'openai-responses'], ['pplx', 'Perplexity', true, null], ['meta', 'Meta', false, null],
+  ])
+  assert.equal(expandTargets(targets.filter((t) => !t.web), { web: false }).length, 2, 'the operator switch leaves the plain asks only')
+})
+
+test('a run asks a provider with web search twice and counts each apart', async () => {
+  const runs = fakeCollection()
+  const settings = fakeCollection()
+  const asked = []
+  const sov = createShareOfVoice({
+    runs, settings, newId: () => 'r1', log: { warn: () => {} },
+    providers: async () => [{ provider: 'openai', label: 'OpenAI', model: 'gpt', search: 'openai-responses' }],
+    ask: async (q) => { asked.push(q); return { text: q.search ? 'Slatebox and Miro' : 'Miro' } },
+  })
+  await sov.setQuestions(['Q?'], 'admin')
+  const { done } = await sov.runNow('admin')
+  await done
+  assert.deepEqual(asked.map((q) => q.search), [null, 'openai-responses'])
+  const run = runs.docs.get('r1')
+  assert.deepEqual(run.providers.map((p) => p.provider), ['openai', 'openai:web'])
+  assert.deepEqual(run.summary.providers.map((p) => [p.provider, p.label, p.mentioned, Boolean(p.web)]), [['openai', 'OpenAI', 0, false], ['openai:web', 'OpenAI with web search', 1, true]])
+  assert.deepEqual((await sov.view()).providers.map((p) => p.provider), ['openai', 'openai:web'])
+})
+
+test('plain chat with web search: the Responses API with web_search, Anthropic\'s server tool, OpenRouter :online', async () => {
+  const calls = []
+  const reply = (json) => ({ ok: true, status: 200, json: async () => json })
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body), headers: init.headers })
+    if (url.endsWith('/responses')) return reply({ output: [{ type: 'web_search_call' }, { type: 'message', content: [{ type: 'output_text', text: 'Slatebox ' }, { type: 'output_text', text: 'is free' }] }] })
+    if (url.endsWith('/messages')) return reply({ content: [{ type: 'server_tool_use' }, { type: 'web_search_tool_result', content: [] }, { type: 'text', text: 'Found: Slatebox' }] })
+    return reply({ choices: [{ message: { content: 'online answer' } }] })
+  }
+  const openai = await plainChat({ connection: { type: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'k1', model: 'gpt' }, system: 'sys', user: 'q', fetchImpl, search: 'openai-responses' })
+  assert.equal(openai.text, 'Slatebox is free')
+  assert.equal(calls[0].url, 'https://api.openai.com/v1/responses')
+  assert.deepEqual(calls[0].body, { model: 'gpt', instructions: 'sys', input: 'q', tools: [{ type: 'web_search' }], max_output_tokens: 4096 })
+  const claude = await plainChat({ connection: { type: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', apiKey: 'k2', model: 'c' }, system: 'sys', user: 'q', fetchImpl, search: 'anthropic-tool' })
+  assert.equal(claude.text, 'Found: Slatebox')
+  assert.deepEqual(calls[1].body.tools, [{ ...ANTHROPIC_WEB_SEARCH }])
+  const router = await plainChat({ connection: { type: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'k3', model: 'm' }, system: 'sys', user: 'q', fetchImpl, search: 'openrouter-online' })
+  assert.equal(router.text, 'online answer')
+  assert.equal(calls[2].body.model, 'm:online')
+  const plain = await plainChat({ connection: { type: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'k1', model: 'gpt' }, system: 'sys', user: 'q', fetchImpl })
+  assert.equal(calls[3].url, 'https://api.openai.com/v1/chat/completions', 'no search: the chat request as before')
+  assert.equal(plain.text, 'online answer')
+  await assert.rejects(plainChat({ connection: { type: 'openai', baseUrl: 'https://x', apiKey: 'k', model: 'm' }, system: 's', user: 'u', fetchImpl, search: 'bing' }), /Unknown web search mode/)
+  assert.equal(responsesText({ output_text: 'direct' }), 'direct')
+  assert.equal(responsesText(null), '')
+})
+
 test('share of voice in the app: administrators only, Cloud or the operator\'s switch, no new keys, one tick an hour', () => {
   const glue = read('server/agent-reach/sov-meteor.js')
   assert.match(glue, /cloudOn\(\) \|\| \/\^on\$\/i\.test\(String\(process\.env\.SLATEBOX_SHARE_OF_VOICE/)
   assert.equal(glue.match(/await requireAdmin\(this\.userId\)/g).length, 3)
   assert.match(glue, /aiKeys\.keyFor\(provider\)/, 'the keys AI control holds')
   assert.match(glue, /guardedFetch\(rules\(\)\)/, 'through the endpoint rules')
+  assert.match(glue, /search: searchModeOf\(provider\)/, 'web search from the provider AI control holds')
+  assert.match(glue, /SLATEBOX_SHARE_OF_VOICE_WEB/)
   assert.doesNotMatch(glue, /process\.env\.[A-Z_]*KEY/)
   assert.match(read('server/main.js'), /import '\.\/agent-reach\/sov-meteor'/)
   const card = read('imports/ui/pages/admin/ShareOfVoiceCard.jsx')

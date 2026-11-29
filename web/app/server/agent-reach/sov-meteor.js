@@ -2,7 +2,8 @@
 // The Meteor side of share of voice (sov-core.mjs): the runs collection, the settings row in
 // systemSettings, the model providers AI control has keys for, the weekly tick on Slatebox Cloud,
 // and the admin methods (administrators of this server only). On another server the job is off
-// unless the operator sets SLATEBOX_SHARE_OF_VOICE=on.
+// unless the operator sets SLATEBOX_SHARE_OF_VOICE=on. Providers that can answer with a live web
+// search (sov-core searchModeOf) are asked that way too, unless SLATEBOX_SHARE_OF_VOICE_WEB=off.
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
@@ -16,7 +17,7 @@ import { guardedFetch, hosted } from '../methods/ai/ai-settings'
 import { operatorConfig } from '../methods/ai/connections.mjs'
 import { endpointRules } from '../methods/ai/endpoint-policy.mjs'
 import { plainChat } from './plain-chat.mjs'
-import { createShareOfVoice, ensureShareOfVoiceIndexes } from './sov-core.mjs'
+import { createShareOfVoice, ensureShareOfVoiceIndexes, searchModeOf } from './sov-core.mjs'
 
 const ShareOfVoiceRuns = new Mongo.Collection('shareOfVoiceRuns')
 const runs = ShareOfVoiceRuns.rawCollection()
@@ -24,6 +25,7 @@ const CHAT = new Set(['openai-chat', 'anthropic-messages'])
 const TICK_MS = 60 * 60 * 1000
 
 export const shareOfVoiceOn = () => cloudOn() || /^on$/i.test(String(process.env.SLATEBOX_SHARE_OF_VOICE || ''))
+const webSearchOn = () => !/^off$/i.test(String(process.env.SLATEBOX_SHARE_OF_VOICE_WEB || ''))
 
 // Every model provider with a key and a chat model: the default's model where the default is that
 // provider's, else its first enabled model.
@@ -37,19 +39,19 @@ async function providers() {
     const model = fallback?.provider === provider._id && !fallback.error
       ? fallback.model
       : Object.values(snap.models || {}).find((m) => m.provider === provider._id && m.status !== 'disabled')?.model
-    if (model) out.push({ provider: provider._id, label: provider.label || provider._id, model, baseUrl: provider.baseUrl })
+    if (model) out.push({ provider: provider._id, label: provider.label || provider._id, model, baseUrl: provider.baseUrl, search: searchModeOf(provider) })
   }
   return out
 }
 
 const rules = () => endpointRules({ hosted, level: 'server', privateEndpoints: operatorConfig(Meteor.settings).privateEndpoints })
 
-async function ask({ provider, model, question, system }) {
+async function ask({ provider, model, question, system, search = null }) {
   const target = (await providers()).find((p) => p.provider === provider)
   if (!target) throw new Error('This provider has no key or model now.')
   const key = await aiKeys.keyFor(provider)
   if (key.error) throw new Error(key.error)
-  return plainChat({ connection: { type: provider, baseUrl: target.baseUrl, apiKey: key.apiKey, model }, system, user: question, fetchImpl: guardedFetch(rules()), maxTokens: 1200 })
+  return plainChat({ connection: { type: provider, baseUrl: target.baseUrl, apiKey: key.apiKey, model }, system, user: question, fetchImpl: guardedFetch(rules()), maxTokens: 1200, search })
 }
 
 export const shareOfVoice = createShareOfVoice({
@@ -58,6 +60,7 @@ export const shareOfVoice = createShareOfVoice({
   providers,
   ask,
   enabled: shareOfVoiceOn,
+  webSearch: webSearchOn,
   newId: () => Random.id(),
 })
 

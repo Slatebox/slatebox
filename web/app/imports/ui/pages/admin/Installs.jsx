@@ -1,0 +1,232 @@
+// Admin › Installs (/admin/installs), Slatebox Cloud only: how self-hosted Slatebox is picked up,
+// from the counts npm and GitHub publish for anyone (server/installs/installs-core.mjs, read by
+// admin.installs for administrators only). Downloads, not people: a download can be a mirror, a
+// cache or a CI run, and nothing here names anyone.
+import React, { useEffect, useState } from 'react'
+import PropTypes from 'prop-types'
+import { Meteor } from 'meteor/meteor'
+import { Link as RouterLink } from 'react-router-dom'
+import Alert from '@mui/material/Alert'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Skeleton from '@mui/material/Skeleton'
+import Tooltip from '@mui/material/Tooltip'
+import Typography from '@mui/material/Typography'
+import Refresh from '@mui/icons-material/Refresh'
+import AppPage from '../../common/AppPage'
+import CONSTANTS from '../../../api/common/constants'
+import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION } from '../../../api/common/server-admin.mjs'
+import { growthOn } from '../../../api/common/growth.mjs'
+
+const cardSx = (theme) => ({
+  bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 2, sm: 2.5 }, minWidth: 0,
+  ...theme.applyStyles('dark', { bgcolor: '#23362d', borderColor: '#3a5244' }),
+})
+const tableSx = {
+  width: '100%', borderCollapse: 'collapse', minWidth: 420,
+  '& th, & td': { py: 0.75, px: 1, textAlign: 'right', fontSize: 14, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
+  '& tr > :first-of-type': { textAlign: 'left', pl: 0 },
+  '& thead th': { color: 'text.secondary', fontWeight: 600 },
+  '& tbody tr': { borderTop: '1px solid', borderColor: 'divider' },
+}
+const num = (n) => (n === null || n === undefined ? '–' : (Number(n) || 0).toLocaleString('en-US'))
+const dayLabel = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+const when = (d) => (d ? new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '–')
+
+/** The change against the period before, as words: "+1,204 on the week before" or "no earlier data". */
+function change(nowN, before) {
+  if (before === null || before === undefined) return 'no earlier period yet'
+  const d = (Number(nowN) || 0) - (Number(before) || 0)
+  return `${d >= 0 ? '+' : '−'}${num(Math.abs(d))} on the period before`
+}
+
+function Section({ title, detail, children, id }) {
+  return (
+    <Box component="section" sx={cardSx} data-installs-card={id}>
+      <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>{title}</Typography>
+      {detail && <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{detail}</Typography>}
+      <Box sx={{ overflowX: 'auto' }}>{children}</Box>
+    </Box>
+  )
+}
+Section.propTypes = { title: PropTypes.string.isRequired, detail: PropTypes.node, children: PropTypes.node.isRequired, id: PropTypes.string.isRequired }
+Section.defaultProps = { detail: null }
+
+function Stat({ value, label, note }) {
+  return (
+    <Box>
+      <Typography sx={{ fontSize: 26, fontWeight: 750, fontVariantNumeric: 'tabular-nums' }}>{num(value)}</Typography>
+      <Typography variant="body2">{label}</Typography>
+      {note && <Typography variant="caption" color="text.secondary">{note}</Typography>}
+    </Box>
+  )
+}
+Stat.propTypes = { value: PropTypes.number, label: PropTypes.string.isRequired, note: PropTypes.string }
+Stat.defaultProps = { value: null, note: null }
+
+// One package's downloads a day: thin bars on one axis, a tooltip on each day, the numbers also in words.
+function DailyBars({ daily, name }) {
+  const top = Math.max(1, ...daily.map((d) => d.downloads))
+  const H = 96
+  const step = 8
+  const width = Math.max(1, daily.length) * step
+  const total = daily.reduce((a, d) => a + d.downloads, 0)
+  return (
+    <Box>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
+        <Typography variant="caption" color="text.secondary">Downloads a day, last {daily.length} days (peak {num(top)})</Typography>
+        <Typography variant="caption" color="text.secondary">{num(total)} in all</Typography>
+      </Box>
+      <Box component="svg" viewBox={`0 0 ${width} ${H}`} preserveAspectRatio="none" sx={{ width: '100%', height: H, display: 'block', color: 'primary.main' }}
+        role="img" aria-label={`${name}: ${num(total)} downloads over ${daily.length} days, at most ${num(top)} in a day`} data-installs-chart={name}>
+        <line x1="0" x2={width} y1={H - 0.5} y2={H - 0.5} stroke="currentColor" strokeOpacity="0.25" strokeWidth="1" />
+        {daily.map((d, i) => {
+          const h = d.downloads ? Math.max(2, Math.round(((H - 2) * d.downloads) / top)) : 0
+          return (
+            <Tooltip key={d.day} title={`${dayLabel(d.day)}: ${num(d.downloads)}`} placement="top" disableInteractive>
+              <g>
+                {/* the hit area is the whole column, taller than the bar */}
+                <rect x={i * step} y="0" width={step} height={H} fill="transparent" />
+                {h > 0 && <rect x={i * step + 1} y={H - h} width={step - 2} height={h} rx="1.5" fill="currentColor" />}
+              </g>
+            </Tooltip>
+          )
+        })}
+      </Box>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+        <Typography variant="caption" color="text.secondary">{daily[0] ? dayLabel(daily[0].day) : ''}</Typography>
+        <Typography variant="caption" color="text.secondary">{daily.length ? dayLabel(daily[daily.length - 1].day) : ''}</Typography>
+      </Box>
+    </Box>
+  )
+}
+DailyBars.propTypes = { daily: PropTypes.arrayOf(PropTypes.object).isRequired, name: PropTypes.string.isRequired }
+
+const PACKAGE_WORDS = {
+  slatebox: 'The slatebox command: npx slatebox install, update and the rest',
+  'slatebox-mcp': 'The Slatebox MCP server agents connect through',
+}
+
+function NpmPackage({ p }) {
+  return (
+    <Section id={`npm-${p.package}`} title={`npm: ${p.package}`} detail={PACKAGE_WORDS[p.package] || null}>
+      {p.error && <Alert severity="warning" variant="outlined" sx={{ mb: 1.5 }}>npm did not answer this time ({p.error}).{p.stale ? ' These are the last counts it gave.' : ''}</Alert>}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)' }, gap: 2, mb: 2 }} data-installs-npm={p.package}>
+        <Stat value={p.lastDay} label={p.rangeEnd ? `On ${dayLabel(p.rangeEnd)}` : 'Last day'} />
+        <Stat value={p.lastWeek} label="Last 7 days" note={change(p.lastWeek, p.prevWeek)} />
+        <Stat value={p.lastMonth} label="Last 30 days" note={change(p.lastMonth, p.prevMonth)} />
+      </Box>
+      {p.daily.length > 0 && <DailyBars daily={p.daily} name={p.package} />}
+      {p.versions.length > 0 && (
+        <Box component="table" sx={{ ...tableSx, mt: 2 }}>
+          <thead><tr><th scope="col">Version</th><th scope="col">Downloads, last 7 days</th></tr></thead>
+          <tbody>{p.versions.map((v) => <tr key={v.version}><th scope="row" style={{ fontWeight: 600 }}>{v.version}</th><td>{num(v.downloads)}</td></tr>)}</tbody>
+        </Box>
+      )}
+    </Section>
+  )
+}
+NpmPackage.propTypes = { p: PropTypes.object.isRequired }
+
+function Releases({ github, weekAgoDay }) {
+  const since = weekAgoDay ? `since ${dayLabel(weekAgoDay)}` : null
+  return (
+    <Section id="github" title="Self-hosted servers (GitHub releases)"
+      detail="Every install and every update reads the release manifest of the version it moves to, and every update check reads the update feed. These are GitHub's download counts for those files: downloads, not distinct servers.">
+      {github.error && <Alert severity="warning" variant="outlined" sx={{ mb: 1.5 }}>GitHub did not answer this time ({github.error}).{github.stale ? ' These are the last counts it gave.' : ''}</Alert>}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)' }, gap: 2, mb: 2 }} data-installs-github="">
+        <Stat value={github.manifestTotal} label="Installs and updates (manifest reads)" note={since ? `${num(github.manifestWeek)} ${since}` : 'the change shows after a week of history'} />
+        <Stat value={github.feedChecks} label="Update checks (feed reads)" note={since ? `${num(github.feedChecksWeek)} ${since}` : 'the change shows after a week of history'} />
+        <Stat value={github.releases.length} label="Server releases" />
+      </Box>
+      <Box component="table" sx={tableSx} data-installs-releases="">
+        <thead><tr><th scope="col">Version</th><th scope="col">Released</th><th scope="col">Manifest reads</th>{since && <th scope="col">{`New ${since}`}</th>}<th scope="col">Other downloads</th></tr></thead>
+        <tbody>
+          {github.releases.length === 0 && <tr><td colSpan={5}>No releases counted yet.</td></tr>}
+          {github.releases.map((r) => (
+            <tr key={r.tag}>
+              <th scope="row" style={{ fontWeight: 600 }}>{r.tag}</th>
+              <td>{r.publishedAt ? dayLabel(r.publishedAt.slice(0, 10)) : '–'}</td>
+              <td>{num(r.manifest)}</td>
+              {since && <td>{num(r.manifestWeek)}</td>}
+              <td>{num(r.installers)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </Box>
+    </Section>
+  )
+}
+Releases.propTypes = { github: PropTypes.object.isRequired, weekAgoDay: PropTypes.string }
+Releases.defaultProps = { weekAgoDay: null }
+
+function History({ rows }) {
+  if (rows.length < 2) return null
+  return (
+    <Section id="history" title="By day" detail="What the counts were at each day's refresh. GitHub's are running totals; npm's is that day's last 7 days.">
+      <Box component="table" sx={tableSx}>
+        <thead><tr><th scope="col">Day</th><th scope="col">npm slatebox, 7 days</th><th scope="col">npm slatebox-mcp, 7 days</th><th scope="col">Manifest reads</th><th scope="col">Update checks</th></tr></thead>
+        <tbody>
+          {[...rows].reverse().map((r) => (
+            <tr key={r.day}><th scope="row" style={{ fontWeight: 600 }}>{dayLabel(r.day)}</th><td>{num(r.npmWeek?.slatebox)}</td><td>{num(r.npmWeek?.['slatebox-mcp'])}</td><td>{num(r.manifestTotal)}</td><td>{num(r.feedChecks)}</td></tr>
+          ))}
+        </tbody>
+      </Box>
+    </Section>
+  )
+}
+History.propTypes = { rows: PropTypes.arrayOf(PropTypes.object).isRequired }
+
+export default function Installs() {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  const load = async () => {
+    setBusy(true)
+    try {
+      setData(await Meteor.callAsync(CONSTANTS.methods.admin.installs))
+      setError(null)
+    } catch (e) {
+      setError(e.reason || e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  useEffect(() => { load() }, [])
+
+  const sections = [...ADMIN_SECTIONS, ...(growthOn(Meteor.settings) ? CLOUD_SECTIONS : []), INSTALLS_SECTION]
+  return (
+    <AppPage title="Installs" subtitle="How self-hosted Slatebox is picked up, from the download counts npm and GitHub publish for anyone. No install reports anything; nothing here names a person or a server.">
+      <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }} data-admin-sections="">
+        {sections.map((section) => (
+          <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
+            variant={section.id === 'installs' ? 'contained' : 'outlined'} aria-current={section.id === 'installs' ? 'page' : undefined}>
+            {section.id === 'overview' ? 'Overview' : section.title}
+          </Button>
+        ))}
+      </Box>
+      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 2, flexWrap: 'wrap' }}>
+        <Button size="small" startIcon={<Refresh />} onClick={load} disabled={busy}>Reload</Button>
+        {data?.fetchedAt && <Typography variant="body2" color="text.secondary">Counted {when(data.fetchedAt)}. Counts refresh at most every 6 hours.</Typography>}
+      </Box>
+      {error && <Alert severity="error">{error}</Alert>}
+      {!error && !data && <Skeleton variant="rounded" height={240} />}
+      {data && data.on === false && <Alert severity="info">Install counts are read on Slatebox Cloud only. Nothing is fetched on this server.</Alert>}
+      {data && data.on && !data.github && <Alert severity="info">No counts yet. npm or GitHub did not answer; the next try is within the hour.</Alert>}
+      {data && data.on && data.github && (
+        <Box sx={{ display: 'grid', gap: 2 }} data-testid="admin-installs">
+          <Releases github={data.github} weekAgoDay={data.weekAgoDay} />
+          {data.npm.map((p) => <NpmPackage key={p.package} p={p} />)}
+          <Section id="ghcr" title="Container image pulls (ghcr.io)">
+            <Typography variant="body2" color="text.secondary" data-installs-ghcr="">Not available. {data.ghcr.reason}</Typography>
+          </Section>
+          <History rows={data.history} />
+          <Typography variant="caption" color="text.secondary">
+            A download is not an install: package mirrors, caches and CI runs count too, and one server can read a manifest more than once. Read the trend, not the exact number.
+          </Typography>
+        </Box>
+      )}
+    </AppPage>
+  )
+}

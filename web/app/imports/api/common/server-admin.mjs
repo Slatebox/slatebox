@@ -75,6 +75,13 @@ export const CLOUD_SECTIONS = Object.freeze([
   Object.freeze({ id: 'growth', to: '/admin/growth', title: 'Growth', detail: 'Which links bring people, and how far they get' }),
 ])
 
+/**
+ * Installs: how self-hosted Slatebox is picked up, from npm's and GitHub's public counts. Slatebox
+ * Cloud only (server/installs/meteor.js sets public.installStats.on at start).
+ */
+export const INSTALLS_SECTION = Object.freeze({ id: 'installs', to: '/admin/installs', title: 'Installs', detail: 'Self-host adoption from public npm and GitHub download counts' })
+export const installStatsOn = (settings) => settings?.public?.installStats?.on === true
+
 /** Whether these settings are a self-hosted server's (the same rule as the setup link's). */
 export const selfHostedServer = (settings) => settings?.public?.env === 'selfhost' && settings?.public?.edition !== 'cloud'
 

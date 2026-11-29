@@ -16,7 +16,7 @@ import Typography from '@mui/material/Typography'
 import Refresh from '@mui/icons-material/Refresh'
 import AppPage from '../../common/AppPage'
 import CONSTANTS from '../../../api/common/constants'
-import { ADMIN_SECTIONS, CLOUD_SECTIONS } from '../../../api/common/server-admin.mjs'
+import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION, installStatsOn } from '../../../api/common/server-admin.mjs'
 import { PAID_KINDS, PAID_LABELS, STEPS, STEP_LABELS, funnelRows, rate } from '../../../api/common/growth.mjs'
 
 const cardSx = (theme) => ({
@@ -177,7 +177,7 @@ export default function Growth() {
   return (
     <AppPage title="Growth" subtitle="Which links bring people to Slatebox Cloud, and how far they get. First-party counts only; browsers that send Do Not Track or Global Privacy Control are never counted.">
       <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }} data-admin-sections="">
-        {[...ADMIN_SECTIONS, ...CLOUD_SECTIONS].map((section) => (
+        {[...ADMIN_SECTIONS, ...CLOUD_SECTIONS, ...(installStatsOn(Meteor.settings) ? [INSTALLS_SECTION] : [])].map((section) => (
           <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
             variant={section.id === 'growth' ? 'contained' : 'outlined'} aria-current={section.id === 'growth' ? 'page' : undefined}>
             {section.id === 'overview' ? 'Overview' : section.title}
