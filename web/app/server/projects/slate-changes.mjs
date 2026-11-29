@@ -1,0 +1,65 @@
+// A project page's slate list, kept live: when someone else adds a slate to the project, takes one
+// out, moves one between its folders or renames one, the open page lists it again. The publication
+// sends no slates: one document per subscription, { _id: projectId, n }, whose n goes up on each such
+// change, and the page asks slates.get again (DisplaySlates). Who may watch is who may list: the same
+// listableProjectIds the list itself asks (a drive link's key included), so a watcher learns nothing
+// the list would not tell them. Ordinary saves (content, lastSaved) are not watched: they would
+// re-list on every keystroke anyone makes in the project.
+//
+// Pure so it is tested in node (scripts/project-slate-changes.test.mjs); server/projects/meteor.js
+// binds it to Meteor.publish and the real Slates collection.
+
+import { SLATE_CHANGES_COLLECTION, SLATE_CHANGES_PUBLICATION } from '../../imports/api/common/projectSlateChanges.mjs'
+
+export { SLATE_CHANGES_COLLECTION, SLATE_CHANGES_PUBLICATION }
+// The fields whose change re-lists the page: which project (folder) holds the slate, and its name.
+export const WATCHED_SLATE_FIELDS = Object.freeze({ _id: 1, projectId: 1, 'options.name': 1 })
+// Many changes at once (a manager moving 20 slates) re-list once.
+export const SLATE_CHANGES_SETTLE_MS = 400
+
+const isKey = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
+
+/**
+ * deps:
+ *   userOf(userId)                          → the user row ({ _id, orgId }) or null
+ *   listableProjectIds(user, projectId, o)  → the projects the page's list covers ([] when no role)
+ *   observe(projectIds, callbacks)          → Promise<{ stop() }>: added/changed/removed on the slates
+ *                                             in those projects (WATCHED_SLATE_FIELDS only)
+ *   setTimer(fn, ms), clearTimer(handle)
+ * → publish(context, projectId, input): context is a publication's this (userId, added, changed,
+ *   ready, onStop).
+ */
+export function createSlateChangesPublisher({ userOf, listableProjectIds, observe, setTimer = setTimeout, clearTimer = clearTimeout, settleMs = SLATE_CHANGES_SETTLE_MS }) {
+  return async function publish(context, projectId, input = {}) {
+    if (!context.userId || !isKey(projectId)) return context.ready()
+    const linkKey = isKey(input?.linkKey) ? input.linkKey : null
+    const user = await userOf(context.userId)
+    if (!user) return context.ready()
+    const ids = await listableProjectIds(user, projectId, { linkKey })
+    if (!ids.length) return context.ready()
+    let n = 0
+    let initial = true
+    let timer = null
+    let stopped = false
+    const bump = () => {
+      if (initial || stopped) return
+      if (timer) return
+      timer = setTimer(() => {
+        timer = null
+        if (stopped) return
+        n += 1
+        context.changed(SLATE_CHANGES_COLLECTION, projectId, { n })
+      }, settleMs)
+    }
+    const handle = await observe(ids, { added: bump, changed: bump, removed: bump })
+    initial = false
+    context.added(SLATE_CHANGES_COLLECTION, projectId, { n })
+    context.ready()
+    context.onStop(() => {
+      stopped = true
+      if (timer) clearTimer(timer)
+      handle?.stop?.()
+    })
+    return undefined
+  }
+}

@@ -46,6 +46,7 @@ import { Slates } from '../../api/common/models'
 import { Box } from '@mui/material'
 import { slatePathInProject } from './projects/projectsModel.mjs'
 import { slateAuthorLabel } from './slateAuthorLabel.mjs'
+import { useProjectSlateChanges } from '../../api/client/projectSlateChanges'
 import AppPage, { PAGE_SPACE } from '../common/AppPage'
 
 export default function DisplaySlates({
@@ -159,6 +160,16 @@ export default function DisplaySlates({
       getSlates()
     }
   }, [invokeRerender])
+
+  // A project's list stays live: when anyone adds, takes out, moves or renames a slate in it, list
+  // it again (projects.slateChanges sends only a counter; the first answer is the list already shown).
+  const projectChanges = useProjectSlateChanges(type === 'project' ? projectId : null, linkKey)
+  const seenChanges = React.useRef(null)
+  useEffect(() => {
+    if (projectChanges == null) { seenChanges.current = null; return }
+    if (seenChanges.current != null && seenChanges.current !== projectChanges) setRerender(Random.id())
+    seenChanges.current = projectChanges
+  }, [projectChanges])
 
   let sf = null
   const filterSlates = (val) => {
