@@ -14,7 +14,11 @@ export const WORKSHOP_OPERATION_KINDS = Object.freeze([
   'disconnect_workshop_card',
 ])
 
-const workshopKinds = new Set(WORKSHOP_OPERATION_KINDS)
+// add_component adds a whole board (an agent's, exec's): it reaches open canvases through
+// slates.presentationState (Canvas.jsx draws an arrived board), and the canvas applier refuses it.
+export const BOARD_OPERATION_KINDS = Object.freeze(['add_component'])
+
+const workshopKinds = new Set([...WORKSHOP_OPERATION_KINDS, ...BOARD_OPERATION_KINDS])
 
 /**
  * How long a run receipt is kept (the plan, the words the person gave, the answer it replays, a

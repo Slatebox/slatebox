@@ -42,6 +42,8 @@ test("the listener sends only canvas plans to the canvas applier", () => {
   assert.equal(appliesToCanvas({ ...editsReceipt, _id: "other" }), false, "by its operations as well as its id");
   assert.equal(appliesToCanvas(canvasRun), true);
   assert.equal(appliesToCanvas({ _id: "x" }), false);
+  // a board added by add_component (Slatebox Live's decision log, exec) arrives through slates.presentationState
+  assert.equal(appliesToCanvas({ _id: "run-1", slateShareId: "board", plan: { message: "Add Decision log", operations: [{ kind: "add_component", component: "team-board", expectedRevision: 2 }] } }), false);
 });
 
 // An agent's saved edit reaches every open canvas that may read the slate, a visitor with no account

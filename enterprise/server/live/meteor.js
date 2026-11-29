@@ -538,7 +538,8 @@ function publishListening({ person, sessions }) {
     }
     const shown = new Map()
     const show = async (id, doc) => {
-      const row = listeningRow(doc, { viewerId: this.userId, starter: await nameOf(doc.userId), now: Date.now(), within: LISTENING_WITHIN_MS })
+      // a session that ended (removed: doc null) takes its row away
+      const row = doc ? listeningRow(doc, { viewerId: this.userId, starter: await nameOf(doc.userId), now: Date.now(), within: LISTENING_WITHIN_MS }) : null
       const was = shown.get(id)
       if (!row) {
         if (was) { shown.delete(id); try { this.removed(LISTENING_COLLECTION, id) } catch { /* stopped */ } }

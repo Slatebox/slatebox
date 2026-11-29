@@ -449,3 +449,11 @@ test('after the call, Undo everything stays on the bar and on the Zoom panel', (
   assert.deepEqual([zoomEnded.kind, zoomEnded.undoAll, zoomEnded.text], ['ended', true, ZOOM_WORDS.stopped])
   assert.equal(zoomBar({ state: 'ended', sessionId: 's1', undoable: 0 }).undoAll, false)
 })
+
+test('the Listening badge publication takes a row away when its session ends, without reading the gone session', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../enterprise/server/live/meteor.js', import.meta.url), 'utf8')
+  const show = source.slice(source.indexOf('const show = async (id, doc) =>'), source.indexOf('const fields = { userId: 1, slateId: 1'))
+  assert.match(show, /const row = doc \? listeningRow\(doc,/, 'removed (doc null) never reads doc.userId')
+  assert.match(source, /removed: \(id\) => \{ docs\.delete\(id\); show\(id, null\) \}/)
+})
