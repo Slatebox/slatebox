@@ -106,7 +106,9 @@ export function createRunner(deps) {
     if (reason === 'admin') return
     try {
       await onPaused(instance, reason, { integration: recipeOf(instance.recipeId)?.manifest?.integration ?? null })
-    } catch {}
+    } catch {
+      // a mail failure never breaks the pause
+    }
   }
 
   async function switchesSay(instance, run) {
