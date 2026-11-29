@@ -126,7 +126,8 @@ export default async function run(ctx) {
         held[p.id] = [card.lane, target]
         writes.push({
           kind: 'linear.update_project',
-          target: { projectId: p.id, teamId, name: plain(p.name, 80) },
+          // label: what its approval card says (permissions.mjs targetLine)
+          target: { projectId: p.id, teamId, name: plain(p.name, 80), label: plain(`${p.name}: ${day ? `target date ${dayWords(day, now)}` : 'no target date'}`, 120) },
           body: { targetDate: day },
           key: `date:${p.id}:${card.lane}`,
           summary: plain(day ? `Move ${p.name}'s target date to ${dayWords(day, now)} in Linear` : `Clear ${p.name}'s target date in Linear`, 120),

@@ -340,3 +340,20 @@ test('without date changes allowed when Linear was connected, a move stays on th
   s.w.slates.keepAll(roadmapId)
   assert.ok(s.w.slates.notesOf(roadmapId).some((n) => /Move a card to plan on the slate/.test(n.text)), 'the legend promises no change in Linear')
 })
+
+test('a waiting date change says which project and which date, on the status slate and in the Recipes tab', async () => {
+  const s = setup({ scopes: DATE_SCOPES })
+  await s.start()
+  await moveCard(s, 'Checkout v2', 'Next quarter')
+  await s.again()
+  const [waiting] = (await s.w.service.get(s.ana, s.instanceId)).waiting
+  assert.equal(waiting.kind, 'linear.update_project')
+  assert.equal(waiting.line, 'Checkout v2: target date Mar 31, 2027')
+  const statusId = await slateOf(s.w, s.instanceId, 'status')
+  assert.match(s.w.slates.notesOf(statusId).map((n) => n.text).join('\n'), /Waiting for your approval: Change Linear projects' target dates, Checkout v2: target date Mar 31, 2027\./)
+  // No target date says so
+  await moveCard(s, 'Checkout v2', 'No target date')
+  await s.again()
+  const lines = (await s.w.service.get(s.ana, s.instanceId)).waiting.map((c) => c.line)
+  assert.deepEqual(lines, ['Checkout v2: no target date'], 'the move to Next quarter was retired for the newer one')
+})
