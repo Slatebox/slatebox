@@ -25,7 +25,8 @@ test('the decision log through the runtime: its board, lanes and cards; a rerun 
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Checkout' })
   const ana = w.person('ana')
   const { recipe } = await w.service.create(ana, drive, { recipeId: 'slack-decision-log', config: { channels: [CHANNEL.id], teamId: TEAM } })
-  assert.deepEqual(recipe.triggers.map((t) => t.kind), ['vendor', 'schedule'])
+  // Message events when the Slack app sends them; else a look every 30 minutes on weekdays; and 18:00 daily.
+  assert.deepEqual(recipe.triggers.map((t) => [t.kind, t.event || t.cron]), [['vendor', 'slack.message'], ['schedule', '0,30 7-19 * * 1-5'], ['schedule', '0 18 * * *']])
   const made = await w.store.instances.findOne({ _id: recipe.instanceId })
   assert.deepEqual(made.match, { slack: { teamId: TEAM, channels: [CHANNEL.id] } }, 'Slack events find it by workspace and channel')
   await w.service.activate(ana, recipe.instanceId)

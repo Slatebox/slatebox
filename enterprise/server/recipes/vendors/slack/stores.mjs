@@ -7,8 +7,9 @@
 //   recipeLedger  a channel's rows (decisions, commitments, questions, concepts): extracts and
 //                 permalinks, never message bodies; per (workspace, channel), each listing the
 //                 instances that read it; kept 180 days by default (TTL on expiresAt)
-//   recipeFolds   per channel: the last folded ts, when, the busy threads still to read, and the
-//                 fold's lease (one fold per channel at a time across every server process)
+//   recipeFolds   per channel: the last folded ts, when, the busy threads still to read, when
+//                 Slack last sent a message event, the newest folded ts (the poll's overlap), and
+//                 the fold's lease (one fold per channel at a time across every server process)
 // Two shapes: memory (tests) and Mongo (raw collections, enterprise/server/recipes/meteor.js).
 
 export const INBOX_MS = 2 * 86400000
@@ -20,6 +21,10 @@ export const ledgerId = (teamId, channel, key) => `slack:${teamId}:${channel}:${
 export const foldId = (teamId, channel) => `slackfold:${teamId}:${channel}`
 
 const byTs = (a, b) => Number(a.ts) - Number(b.ts)
+// A channel's fold state as the fold reads it. liveAt: when Slack last sent a message event for the
+// channel (events are on); searchedAt: when a fold last searched it; recentTs: the newest messages
+// folded, so a poll's overlap reads none twice.
+const foldStateOf = (row) => ({ foldedTs: row.foldedTs, lastFoldAt: row.lastFoldAt, backfilled: row.backfilled === true, pendingThreads: row.pendingThreads || [], liveAt: row.liveAt || null, searchedAt: row.searchedAt || null, recentTs: Array.isArray(row.recentTs) ? row.recentTs : [] })
 const strip = ({ _id, teamId, channel, instanceIds, expiresAt, ...row }) => row
 
 /** In-memory stores (tests, a development server without Mongo). */
@@ -83,7 +88,7 @@ export function memorySlackStores() {
     folds: {
       get: async (teamId, channel) => {
         const row = folds.get(foldId(teamId, channel))
-        return row && row.foldedTs !== undefined ? { foldedTs: row.foldedTs, lastFoldAt: row.lastFoldAt, backfilled: row.backfilled === true, pendingThreads: row.pendingThreads || [] } : null
+        return row && row.foldedTs !== undefined ? foldStateOf(row) : null
       },
       async claim(teamId, channel, by, until, now) {
         const id = foldId(teamId, channel)
@@ -145,7 +150,7 @@ export function mongoSlackStores({ inbox, ledger, folds }) {
     folds: {
       async get(teamId, channel) {
         const row = await folds.findOne({ _id: foldId(teamId, channel) })
-        return row && row.foldedTs !== undefined ? { foldedTs: row.foldedTs, lastFoldAt: row.lastFoldAt, backfilled: row.backfilled === true, pendingThreads: row.pendingThreads || [] } : null
+        return row && row.foldedTs !== undefined ? foldStateOf(row) : null
       },
       async claim(teamId, channel, by, until, now) {
         const id = foldId(teamId, channel)

@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// One run of the weekly digest. It reads the channel ledgers (folding only what the Events API
-// delivered since the last fold, so no Slack history or search call), picks last week's rows, and lays out one frame per channel. One model call writes a
-// three-sentence summary per channel (≤ 8k in, 1.5k out); with the model off the sections stand
-// alone. A rerun in the same week updates the same slate (its key is the week's Monday). The post,
-// when the owner set one up, is proposed as a write: it goes out only under the owner's standing
-// permission for that one channel, or after they approve its card.
+// One run of the weekly digest. It reads the channel ledgers, folding what arrived since the last
+// fold (by search when Slack sends no message events, and only when no other recipe folded the
+// channel in the last 10 minutes; never a conversations.history or .replies call), picks last
+// week's rows, and lays out one frame per channel. One model call writes a three-sentence summary
+// per channel (≤ 8k in, 1.5k out); with the model off the sections stand alone. A rerun in the same
+// week updates the same slate (its key is the week's Monday). The post, when the owner set one up,
+// is proposed as a write: it goes out only under the owner's standing permission for that one
+// channel, or after they approve its card.
 import { channelLedgers } from '../_slack-ledger/channels.mjs'
 import { channelLabel } from '../_slack-ledger/config.mjs'
 import { daysBetween, isoDayIn, localDay } from '../_slack-ledger/dates.mjs'
@@ -37,7 +39,7 @@ export default async function run(ctx) {
   const config = ctx.instance.config
   const tz = config.tz || 'UTC'
   const sections = new Set(config.sections?.length ? config.sections : DIGEST_SECTIONS)
-  const read = await channelLedgers(ctx, { channels: config.channels, fold: 'inbox', config })
+  const read = await channelLedgers(ctx, { channels: config.channels, fold: 'search', config })
   const week = weekOf(ctx.now(), tz)
   const today = isoDayIn(ctx.now(), tz)
   const people = [...new Set(read.channels.flatMap((c) => c.rows.flatMap((r) => [...(r.data.decidedBy || []), r.data.owner, r.data.askedBy]).filter(Boolean)))]

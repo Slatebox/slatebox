@@ -5,7 +5,7 @@
 // on a launch plan (up to 12 tasks, owners, due dates, "after X"), and every commitment on a board of
 // Open, Done and Slipped. A later message that moves a date moves the task and shows the slip.
 import { defineRecipe } from '../../common/recipes/manifest.mjs'
-import { channelsSchema, teamIdSchema, FOLD_TRIGGER, SLACK_READ_NEEDS, tzSchema } from '../_slack-ledger/config.mjs'
+import { channelsSchema, teamIdSchema, FOLD_TRIGGER, POLL_TRIGGER, SLACK_READ_NEEDS, tzSchema } from '../_slack-ledger/config.mjs'
 
 export const COMMITMENT_LANES = Object.freeze([
   { key: 'open', label: 'Open' },
@@ -21,7 +21,7 @@ export const manifest = defineRecipe({
   agentName: 'Timeline keeper',
   integration: 'slack',
   needs: { slack: SLACK_READ_NEEDS },
-  triggers: [FOLD_TRIGGER, { kind: 'manual' }],
+  triggers: [FOLD_TRIGGER, POLL_TRIGGER, { kind: 'schedule', cron: '30 18 * * *', default: true }, { kind: 'manual' }],
   configSchema: {
     type: 'object',
     additionalProperties: false,
