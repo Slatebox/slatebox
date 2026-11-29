@@ -717,6 +717,7 @@ export function publicHook(hook, { full = true } = {}) {
     hookId: hook._id, direction: hook.direction, host: hook.url ? hostOf(hook.url) : null,
     url: hook.direction === 'inbound' ? `/hooks/recipes/${hook._id}` : full ? hook.url : (hook.url ? `https://${hostOf(hook.url)}/…` : null),
     events: hook.events, point: hook.point, failMode: hook.failMode, state: hook.state, failures: hook.failures || 0,
+    ...(hook.state === 'disabled' && { disabledReason: hook.disabledReason || 'failures' }),
     scope: hook.scope, secrets: (hook.secrets || []).map((s) => ({ id: s.id, created: new Date(s.created).toISOString(), retiresAt: s.retiresAt ? new Date(s.retiresAt).toISOString() : null })),
     lastDelivery: hook.lastDelivery ? { at: new Date(hook.lastDelivery.at).toISOString(), status: hook.lastDelivery.status, code: hook.lastDelivery.code ?? null } : null,
     created: new Date(hook.created).toISOString(),

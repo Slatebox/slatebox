@@ -50,7 +50,7 @@ export const runOutput = open({
 export const hookOutput = open({
   hookId: { type: 'string' }, direction: { type: 'string', enum: ['outbound', 'inbound', 'intercept'] }, host: { type: ['string', 'null'] }, url: { type: ['string', 'null'] },
   events: { type: ['array', 'null'], items: { type: 'string' } }, point: { type: ['string', 'null'] }, failMode: { type: 'string' }, state: { type: 'string', enum: ['active', 'disabled'] },
-  failures: { type: 'integer' }, scope: { type: 'object' }, secrets: { type: 'array', items: { type: 'object' }, description: 'When each secret was made and when an old one stops signing; never the secret.' },
+  failures: { type: 'integer' }, disabledReason: { type: 'string', enum: ['failures', 'gone'], description: 'Why a turned-off hook is off: it failed 8 times in a row, or its receiver answered 410 Gone (it no longer wants the events).' }, scope: { type: 'object' }, secrets: { type: 'array', items: { type: 'object' }, description: 'When each secret was made and when an old one stops signing; never the secret.' },
   lastDelivery: { type: ['object', 'null'] }, created: { type: 'string' },
 })
 

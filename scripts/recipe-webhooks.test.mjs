@@ -1,6 +1,6 @@
 // Webhook signatures and the parts of webhooks that need no run (enterprise/server/recipes/webhooks):
 // the header both ways, rotation's overlap, the 5-minute window, intercept answers made safe, and
-// the permissions' hard limits and scopes (permissions.mjs).
+// the permissions' hard limits and scopes (permissions.mjs), and a receiver's 410 Gone (outbound.mjs).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
@@ -8,6 +8,8 @@ import { signatureHeader, verifySignature, parseSignature, liveSecrets, newSecre
 import { quarantineAnswer, applyGraphPatch, applyOutputNotes } from '../enterprise/server/recipes/webhooks/intercept.mjs'
 import { hardLimit, scopeCovers, targetLine } from '../enterprise/server/recipes/permissions.mjs'
 import { pointerOf } from '../enterprise/server/recipes/webhooks/inbound.mjs'
+import { DELIVERY_LIMITS, createOutbound } from '../enterprise/server/recipes/webhooks/outbound.mjs'
+import { publicHook } from '../enterprise/server/recipes/service.mjs'
 
 const now = Date.UTC(2026, 10, 27, 12)
 const t = Math.floor(now / 1000)
@@ -78,4 +80,63 @@ test('a scope covers only targets inside it', () => {
 test('a validator path reads as a JSON pointer', () => {
   assert.equal(pointerOf('nodes[0].key'), '/nodes/0/key')
   assert.equal(pointerOf(''), '')
+})
+
+// A delivery worker over plain in-memory stores: one active hook, one pending delivery.
+function outboundWorld(answer) {
+  const match = (doc, q) => Object.entries(q).every(([k, v]) => doc[k] === v)
+  const set = (doc, update) => {
+    Object.assign(doc, update.$set || {})
+    for (const [k, v] of Object.entries(update.$inc || {})) doc[k] = (doc[k] || 0) + v
+  }
+  const table = (rows) => ({
+    rows,
+    async findOne(q) { return rows.find((d) => match(d, q)) || null },
+    async updateOne(q, update) { const d = rows.find((r) => match(r, q)); if (d) set(d, update); return { matchedCount: d ? 1 : 0 } },
+    async findOneAndUpdate(q, update) { const d = rows.find((r) => match(r, q)); if (d) set(d, update); return d || null },
+    async insertOne(doc) { rows.push(doc) },
+    find: (q) => ({ toArray: async () => rows.filter((d) => d.direction === q.direction && d.state === q.state) }),
+  })
+  const hook = { _id: 'hook1', ownerId: 'ana', direction: 'outbound', state: 'active', url: 'https://hooks.zapier.example/abc', events: ['run.finished'], scope: { instanceId: 'inst1' }, secrets: [{ id: 's1', sealed: 'x', created: new Date(now), retiresAt: null }], failures: 0, created: new Date(now) }
+  const hooks = table([hook])
+  const deliveries = table([{ _id: 'evt_1.hook1', eventId: 'evt_1', hookId: 'hook1', ownerId: 'ana', event: 'run.finished', body: '{}', attempt: 0, nextAt: new Date(now), state: 'pending' }])
+  const notices = []
+  let calls = 0
+  const outbound = createOutbound({
+    store: { hooks, deliveries }, clock: () => now, sealer: { open: () => 'whsec_test' },
+    fetch: async () => { calls += 1; return { status: answer() } },
+    notify: async (owner, message) => { notices.push({ owner, ...message }) },
+  })
+  return { outbound, hook, delivery: deliveries.rows[0], notices, calls: () => calls }
+}
+
+test('a receiver that answers 410 Gone turns its hook off at once: no retries, no notice', async () => {
+  const w = outboundWorld(() => 410)
+  const result = await w.outbound.deliver({ ...w.delivery })
+  assert.deepEqual(result, { ok: false, status: 410 })
+  assert.equal(w.hook.state, 'disabled')
+  assert.equal(w.hook.disabledReason, 'gone')
+  assert.equal(w.delivery.state, 'dead', 'never tried again')
+  assert.equal(w.delivery.responseCode, 410)
+  assert.equal(w.hook.failures, 0, 'not counted as a failure')
+  assert.deepEqual(w.notices, [], 'nobody is told: the receiver asked for it')
+  assert.equal(publicHook(w.hook).disabledReason, 'gone')
+  // a later delivery to the turned-off hook is not sent
+  await w.outbound.deliver({ ...w.delivery, _id: 'evt_2.hook1', attempt: 0 })
+  assert.equal(w.calls(), 1)
+})
+
+test('any other failure is still retried, and only 8 in a row turn a hook off', async () => {
+  const w = outboundWorld(() => 500)
+  await w.outbound.deliver({ ...w.delivery })
+  assert.equal(w.hook.state, 'active')
+  assert.equal(w.hook.failures, 1)
+  assert.equal(w.delivery.state, 'pending')
+  assert.equal(w.delivery.nextAt.getTime(), now + DELIVERY_LIMITS.backoffMs[0])
+  for (let k = 1; k < DELIVERY_LIMITS.failuresToDisable; k += 1) await w.outbound.deliver({ ...w.delivery, attempt: 0 })
+  assert.equal(w.hook.state, 'disabled')
+  assert.equal(w.hook.disabledReason, 'failures')
+  assert.equal(publicHook(w.hook).disabledReason, 'failures')
+  assert.equal(w.notices.length, 1)
+  assert.equal(publicHook({ ...w.hook, state: 'active' }).disabledReason, undefined)
 })

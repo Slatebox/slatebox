@@ -9,7 +9,9 @@
 //                   same guarded fetch outside agents use (https, public addresses only, 10 s, a
 //                   64 KB body), and marked delivered on a 2xx; otherwise tried again at 1 m, 5 m,
 //                   30 m, 2 h, 6 h and 24 h, then dead. A hook that fails 8 times in a row is turned
-//                   off and its owner told.
+//                   off and its owner told. A 410 Gone is the receiver saying the subscription is over
+//                   (REST hooks: Zapier answers it for a deleted Zap): the hook is turned off at once
+//                   (disabledReason 'gone'), its deliveries are not tried again, and nobody is told.
 // Receivers dedupe on Slatebox-Delivery. A delivery body never holds a secret, a token or note text.
 import { validate } from '/server/actions/schema.mjs'
 import { ENVELOPE_LIMITS, envelope, eventSchema } from '../../../common/recipes/events.mjs'
@@ -119,6 +121,11 @@ export function createOutbound({ store, clock = Date.now, fetch, sealer, randomI
     const durationMs = Math.max(0, clock() - started)
     const ok = Number.isInteger(status) && status >= 200 && status < 300
     const attempt = (delivery.attempt || 0) + 1
+    if (status === 410) {
+      await deliveries.updateOne({ _id: delivery._id }, { $set: { state: 'dead', attempt, responseCode: status, durationMs, leaseUntil: null } })
+      await hooks.updateOne({ _id: hook._id, state: 'active' }, { $set: { state: 'disabled', disabledAt: new Date(clock()), disabledReason: 'gone', lastDelivery: { at: new Date(clock()), status: 'gone', code: status } } })
+      return { ok, status }
+    }
     if (ok) {
       await deliveries.updateOne({ _id: delivery._id }, { $set: { state: 'delivered', attempt, responseCode: status, durationMs, leaseUntil: null, deliveredAt: new Date(clock()) } })
       await hooks.updateOne({ _id: hook._id }, { $set: { failures: 0, lastDelivery: { at: new Date(clock()), status: 'delivered', code: status } } })

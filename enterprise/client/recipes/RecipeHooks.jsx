@@ -90,7 +90,7 @@ function HookRow({ hook, onChanged }) {
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography fontWeight={650}>{DIRECTION_WORDS[hook.direction]}</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{what}</Typography>
-        {hook.state === 'disabled' && <Typography variant="body2" color="error">Turned off after failing 8 times</Typography>}
+        {hook.state === 'disabled' && <Typography variant="body2" color="error">{hook.disabledReason === 'gone' ? 'Turned off: its receiver no longer wants these events' : 'Turned off after failing 8 times'}</Typography>}
       </Box>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
         {hook.direction !== 'inbound' && <Button size="small" disabled={busy} onClick={() => act(() => recipesApi.hooks.test({ hookId: hook._id }), (a) => setNote(a?.status ? `Test sent: ${a.status}.` : 'Test sent.'))}>Send test</Button>}
