@@ -339,13 +339,15 @@ export const photoFileKey = (key) => (typeof key === 'string' && PHOTO_FILE.test
  * @param deps.listFolder (dayFolder) -> the keys of that day's uploads (<day>/u_...)
  * @param deps.isUsed     (Set of keys) -> Set of the keys a stored document names
  * @param deps.release    (keys) -> queued for removal (createUploadRemoval released)
+ * @param deps.queued     (keys) -> Set of those already waiting on the removal queue: a run after
+ *                        one that hit the limit queues the next ones, not the same ones again
  * @param deps.dateFolder the day folder of a time (upload-keys.mjs)
  */
-export function createOrphanSweep({ listFolder, isUsed, release, dateFolder, now = Date.now, log = () => {}, minAgeMs = ORPHAN_MIN_AGE_MS }) {
+export function createOrphanSweep({ listFolder, isUsed, release, queued = async () => new Set(), dateFolder, now = Date.now, log = () => {}, minAgeMs = ORPHAN_MIN_AGE_MS }) {
   async function run({ apply = false, since, limit = 5000 } = {}) {
     const until = now() - minAgeMs
     const start = Number.isFinite(new Date(since).getTime()) ? new Date(since).getTime() : until
-    const report = { mode: apply ? 'apply' : 'dry-run', folders: 0, photos: 0, referenced: 0, orphans: 0, queued: 0 }
+    const report = { mode: apply ? 'apply' : 'dry-run', folders: 0, photos: 0, referenced: 0, orphans: 0, waiting: 0, queued: 0 }
     // The day of `since` to the day before the day of `until` (dayFoldersBetween adds a day each
     // side): every photo in them is at least minAgeMs old.
     const folders = dayFoldersBetween(start + DAY_MS, until - 2 * DAY_MS, dateFolder)
@@ -359,8 +361,11 @@ export function createOrphanSweep({ listFolder, isUsed, release, dateFolder, now
     const used = keys.size ? await isUsed(keys) : new Set()
     const orphans = [...keys].filter((key) => !used.has(key))
     Object.assign(report, { folders: folders.length, photos: keys.size, referenced: keys.size - orphans.length, orphans: orphans.length })
-    if (apply && orphans.length) {
-      const batch = orphans.slice(0, Math.max(0, limit))
+    // Orphans already on the queue (an earlier run's) wait there: counted, never queued again.
+    const waiting = orphans.length ? await queued(orphans) : new Set()
+    report.waiting = orphans.filter((key) => waiting.has(key)).length
+    if (apply && orphans.length > report.waiting) {
+      const batch = orphans.filter((key) => !waiting.has(key)).slice(0, Math.max(0, limit))
       await release(batch)
       report.queued = batch.length
     }

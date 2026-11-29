@@ -137,12 +137,24 @@ export async function removeUploadsOfAccount(user) {
   }
 }
 
+// Which of these files wait on the queue now, read a thousand at a time.
+async function queuedFiles(keys) {
+  const found = new Set()
+  for (let i = 0; i < keys.length; i += 1000) {
+    const ids = keys.slice(i, i + 1000).map((key) => `file:${key}`)
+    // eslint-disable-next-line no-await-in-loop -- one page after another keeps each query small
+    await queueRows().find({ _id: { $in: ids } }, { projection: { key: 1 } }).forEach((row) => { found.add(row.key) })
+  }
+  return found
+}
+
 // The orphan sweep reads every day folder from the first upload day, unless asked to start later.
 const FIRST_UPLOAD_DAY = Date.UTC(2015, 0, 1)
 const orphanSweep = createOrphanSweep({
   listFolder: listUploadFolder,
   isUsed: (keys) => referencedKeys(everyDocument(), keys),
   release: (keys) => uploadRemoval.released(keys),
+  queued: queuedFiles,
   dateFolder,
   log,
 })

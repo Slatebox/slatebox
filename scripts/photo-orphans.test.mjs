@@ -293,6 +293,7 @@ function sweepWorld({ now, files, docs = [] }) {
     listFolder: async (folder) => { listed.push(folder); return [...stored].filter((k) => k.startsWith(`${folder}/u_`)); },
     isUsed: (keys) => referencedKeys(docs, keys),
     release: (keys) => removal.released(keys),
+    queued: async (keys) => new Set(keys.filter((k) => queue.rows.has(`file:${k}`))),
     dateFolder,
     now: () => now.t,
     log: (message, details) => logs.push({ message, details }),
@@ -307,7 +308,7 @@ test("the orphan sweep is a dry run by default: it counts, queues nothing and na
   const onSlate = uploadKey(ALICE, id(2), "png", old);
   const w = sweepWorld({ now, files: [orphan, onSlate], docs: [{ _id: "s", nodes: [{ options: { image: `${FILES}/${onSlate}` } }] }] });
   const report = await w.sweep.run({ since: new Date(2026, 8, 1).getTime() });
-  assert.deepEqual({ ...report, folders: report.folders > 0 }, { mode: "dry-run", folders: true, photos: 2, referenced: 1, orphans: 1, queued: 0 });
+  assert.deepEqual({ ...report, folders: report.folders > 0 }, { mode: "dry-run", folders: true, photos: 2, referenced: 1, orphans: 1, waiting: 0, queued: 0 });
   assert.equal(w.queue.rows.size, 0);
   assert.deepEqual(w.logs.map((l) => l.message), ["orphan photo sweep"]);
   assert.ok(!JSON.stringify(w.logs).includes(orphan) && !JSON.stringify(report).includes(orphan));
@@ -349,6 +350,29 @@ test("apply queues at most limit orphans a run; the report counts them all", asy
   const report = await w.sweep.run({ apply: true, since: new Date(2026, 8, 1).getTime(), limit: 2 });
   assert.deepEqual([report.orphans, report.queued], [3, 2]);
   assert.equal(w.queue.rows.size, 2);
+});
+
+test("a run after one that hit the limit queues the next orphans, not the same ones again", async () => {
+  const now = { t: new Date(2026, 10, 28, 12).getTime() };
+  const files = [1, 2, 3, 4, 5].map((n) => uploadKey(ALICE, id(n), "jpg", new Date(2026, 9, n, 12)));
+  const w = sweepWorld({ now, files });
+  const first = await w.sweep.run({ apply: true, since: new Date(2026, 8, 1).getTime(), limit: 2 });
+  assert.deepEqual([first.orphans, first.waiting, first.queued], [5, 0, 2]);
+  const second = await w.sweep.run({ apply: true, since: new Date(2026, 8, 1).getTime(), limit: 2 });
+  assert.deepEqual([second.orphans, second.waiting, second.queued], [5, 2, 2]);
+  assert.equal(w.queue.rows.size, 4, "two more are waiting, not the first two again");
+  const third = await w.sweep.run({ apply: true, since: new Date(2026, 8, 1).getTime(), limit: 2 });
+  assert.deepEqual([third.waiting, third.queued], [4, 1]);
+  assert.deepEqual([...w.queue.rows.values()].map((row) => row.key).sort(), [...files].sort());
+  // a dry run says how many already wait
+  const dry = await w.sweep.run({ since: new Date(2026, 8, 1).getTime() });
+  assert.deepEqual([dry.orphans, dry.waiting, dry.queued], [5, 5, 0]);
+});
+
+test("the app's sweep reads the removal queue for what already waits", () => {
+  const glue = app("server/upload-removal.js");
+  assert.match(glue, /queued: queuedFiles,/);
+  assert.match(glue, /queueRows\(\)\.find\(\{ _id: \{ \$in: ids \} \}/);
 });
 
 test("only a person's JPEG and PNG uploads are photos the sweep reads", () => {
