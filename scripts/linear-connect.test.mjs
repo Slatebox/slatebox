@@ -48,6 +48,21 @@ test('Connect opens Linear\'s own page as the person (actor=user) with read, iss
   assert.deepEqual([...LINEAR_SCOPES], ['read', 'issues:create', 'comments:create'])
 })
 
+test('Letting recipes change project target dates asks Linear for write on that connect only; a write grant it asked for is kept', async () => {
+  const { service, accounts } = rig({ token: { access_token: 'tok', token_type: 'Bearer', expires_in: 100, scope: 'read,issues:create,comments:create,write', refresh_token: 'r' } })
+  const started = await service.connect({ kind: 'person', userId: 'u1' }, { projectDates: true })
+  const asked = new URL(started.args.authorize('s', 'https://app.example/connectors/oauth/callback'))
+  assert.equal(asked.searchParams.get('scope'), 'read,issues:create,comments:create,write')
+  const plain = await service.connect({ kind: 'person', userId: 'u1' })
+  assert.equal(new URL(plain.args.authorize('s', 'x')).searchParams.get('scope'), 'read,issues:create,comments:create', 'a plain connect never asks for write')
+  await service.finishInstall({ userId: 'u1', redirectUri: 'x', authorizeUrl: asked.href }, 'c')
+  assert.ok(accounts.get('u1').scopes.includes('write'))
+  assert.equal((await service.status({ kind: 'person', userId: 'u1' })).projectDates, true)
+  // admin stays refused even when write was asked for
+  const admin = rig({ token: { access_token: 'tok', token_type: 'Bearer', expires_in: 100, scope: 'read,write,admin', refresh_token: 'r' } })
+  await assert.rejects(admin.service.finishInstall({ userId: 'u1', redirectUri: 'x', authorizeUrl: asked.href }, 'c'), { code: 'scope_wrong' })
+})
+
 test('Connect is refused for a guest and when the app is not entered yet', async () => {
   await assert.rejects(rig().service.connect({ kind: 'guest', userId: 'g' }), { code: 'sign_in' })
   await assert.rejects(rig({ app: { clientId: 'cid' } }).service.connect({ kind: 'person', userId: 'u1' }), { code: 'not_configured' })

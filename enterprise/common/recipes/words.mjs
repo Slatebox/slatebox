@@ -49,6 +49,7 @@ export const WRITE_WORDS = Object.freeze({
   'slack.post': 'Post in Slack channels',
   'google.write_sheet': 'Write to Google Sheets',
   'linear.update_item': 'Move Linear issues to another status',
+  'linear.update_project': 'Change Linear projects\' target dates',
   'linear.comment': 'Comment on Linear issues',
 })
 

@@ -17,7 +17,7 @@ export const TRIGGER_KINDS = Object.freeze(['vendor', 'schedule', 'manual', 'inb
 export const OUTPUT_KINDS = Object.freeze(['diagram', 'board', 'index', 'presentation'])
 // Changes outside Slatebox a recipe may propose. Each needs a standing permission per recipe
 // (enterprise/server/recipes/permissions.mjs) or a person's approval on an action card.
-export const WRITE_KINDS = Object.freeze(['github.check_run', 'github.pr_comment', 'github.pull_request', 'slack.post', 'google.write_sheet', 'linear.update_item', 'linear.comment'])
+export const WRITE_KINDS = Object.freeze(['github.check_run', 'github.pr_comment', 'github.pull_request', 'slack.post', 'google.write_sheet', 'linear.update_item', 'linear.update_project', 'linear.comment'])
 export const INTERCEPT_POINTS = Object.freeze(['graph.ready', 'output.ready', 'writeback.proposed'])
 export const COST_CLASSES = Object.freeze(['low', 'medium', 'high'])
 export const MIN_SCHEDULE_MINUTES = 15

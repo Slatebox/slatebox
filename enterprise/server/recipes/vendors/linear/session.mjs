@@ -10,7 +10,9 @@
 // hour, per person) shows up as a retryable 429.
 //
 // The session a recipe gets has no writes. perform() asks for a writable one (updateIssueState,
-// createComment) only after a standing permission or a person's approval.
+// updateProjectTargetDate, createComment) only after a standing permission or a person's approval.
+// can.projectDates says whether the person let Slatebox change project dates when they connected
+// (Linear has no narrower scope for a project than write, so it is asked for only then).
 import { spendVendorCall } from '../spend.mjs'
 
 export const LINEAR_GRAPHQL = 'https://api.linear.app/graphql'
@@ -101,6 +103,7 @@ export const QUERIES = Object.freeze({
   }
 }`,
   updateIssueState: 'mutation UpdateIssueState($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success issue { id identifier state { id type } } } }',
+  updateProjectTargetDate: 'mutation UpdateProjectTargetDate($id: String!, $targetDate: TimelessDate) { projectUpdate(id: $id, input: { targetDate: $targetDate }) { success project { id targetDate } } }',
   createComment: 'mutation CreateComment($issueId: String!, $body: String!) { commentCreate(input: { issueId: $issueId, body: $body }) { success comment { id url } } }',
 })
 
@@ -159,7 +162,7 @@ const linked = (x) => ({ id: x.id, identifier: clip(x.identifier, 20), title: cl
  * deps: { userId, tokenFor(userId, { force }) → token, fetch (Linear's hosts only), endpoint,
  *         budget { spend | take } | null, signal, writable }
  */
-export function createLinearRecipeSession({ userId, tokenFor, fetch, endpoint = LINEAR_GRAPHQL, budget = null, signal = null, writable = false }) {
+export function createLinearRecipeSession({ userId, tokenFor, fetch, endpoint = LINEAR_GRAPHQL, budget = null, signal = null, writable = false, scopes = [] }) {
   const calls = {}
 
   async function gql(what, query, variables = {}, retried = false) {
@@ -223,6 +226,8 @@ export function createLinearRecipeSession({ userId, tokenFor, fetch, endpoint = 
     // Each GraphQL call is counted against the run's budget here (not per method).
     countsOwnCalls: true,
     calls,
+    // what the person's Linear grant lets a write do (perform still checks the permission and limits)
+    can: Object.freeze({ projectDates: Array.isArray(scopes) && scopes.includes('write') }),
 
     /** The teams the person can see: [{ id, key, name }]. */
     async teams() {
@@ -313,6 +318,13 @@ export function createLinearRecipeSession({ userId, tokenFor, fetch, endpoint = 
         const { data } = await gql('issueUpdate', QUERIES.updateIssueState, { id: idOk(issueId), stateId: idOk(stateId) })
         if (!data.issueUpdate?.success) throw new LinearRecipeError('refused', 422)
         return { ref: data.issueUpdate.issue?.identifier || issueId }
+      },
+      /** Sets one project's target date, an ISO day or null for none (perform only). */
+      async updateProjectTargetDate(projectId, targetDate) {
+        if (targetDate !== null && !(typeof targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(targetDate))) throw new LinearRecipeError('bad_date', 400)
+        const { data } = await gql('projectUpdate', QUERIES.updateProjectTargetDate, { id: idOk(projectId), targetDate })
+        if (!data.projectUpdate?.success) throw new LinearRecipeError('refused', 422)
+        return { ref: data.projectUpdate.project?.id || projectId }
       },
       /** Adds one comment to one issue (perform only). */
       async createComment(issueId, body) {

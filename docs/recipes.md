@@ -189,6 +189,7 @@ and where:
 | `github.pull_request` | Open pull requests on `slatebox/…` branches changing only `docs/architecture/*.mmd` | Never the default or a protected branch; never merge, delete or force |
 | `slack.post` | Post the digest to #team-platform | Only the granted channels |
 | `linear.update_item` | Move an issue's status when its card moves on the cycle board, for the ENG team | Only an issue's status, never another field; only the granted and picked teams; never create, delete or archive |
+| `linear.update_project` | Change a project's target date when its card moves on the live roadmap, for the WEB team | Only a project's target date, never another field; only the granted and picked teams; never create, delete or archive. Needs date changes allowed when Linear was connected (Integrations › Linear) |
 
 Without a permission, the change becomes an approval card on the recipe's status slate; approving it
 runs it once. Every change made is recorded as `recipe.outside_write`. Taking a permission back stops

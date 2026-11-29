@@ -221,6 +221,35 @@ test('perform sends only issueUpdate(stateId) for a picked team, and nothing for
   assert.equal(r.fake.mutations.length, 1)
 })
 
+test('hard limits for a project: its target date only (an ISO day or none), inside the granted teams', () => {
+  const write = (body, teamId = TEAMS.WEB.id) => ({ kind: 'linear.update_project', target: { projectId: P.p1, teamId, name: 'Checkout v2' }, body })
+  assert.equal(checkLinearHardLimits(write({ targetDate: '2027-03-31' })), null)
+  assert.equal(checkLinearHardLimits(write({ targetDate: null })), null, 'no target date')
+  assert.equal(checkLinearHardLimits(write({ targetDate: 'next week' })), 'refused')
+  assert.equal(checkLinearHardLimits(write({ targetDate: '2027-03-31', name: 'Renamed' })), 'refused')
+  assert.equal(checkLinearHardLimits(write({ state: 'canceled' })), 'refused')
+  assert.equal(checkLinearHardLimits(write({ targetDate: '2027-03-31', archive: true })), 'refused')
+  assert.equal(checkLinearHardLimits({ kind: 'linear.update_project', target: { issueId: ISSUE_ID, teamId: TEAMS.WEB.id }, body: { targetDate: '2027-03-31' } }), 'refused', 'a project, by its id')
+  assert.equal(checkLinearHardLimits(write({ targetDate: '2027-03-31' }), { scope: { teams: [TEAMS.ENG.id] } }), 'refused')
+  assert.equal(checkLinearHardLimits(write({ targetDate: '2027-03-31' }), { scope: { teams: [TEAMS.WEB.id], fields: ['state'] } }), 'refused')
+})
+
+test('perform changes a project\'s target date only when the person allowed date changes when they connected', async () => {
+  const instance = { ownerId: 'u1', match: { linear: { organizationId: ORG, teams: [TEAMS.WEB.id] } } }
+  const write = { kind: 'linear.update_project', target: { projectId: P.p1, teamId: TEAMS.WEB.id }, body: { targetDate: '2027-03-31' } }
+  const narrow = rig({ account: { status: 'active', organizationId: ORG, scopes: ['read', 'issues:create', 'comments:create'] } })
+  assert.equal((await narrow.vendor.perform(write, { instance })).refused, 'needs_date_access')
+  assert.equal(narrow.fake.mutations.length, 0, 'nothing asked of Linear')
+  assert.equal((await narrow.vendor.session(instance)).can.projectDates, false)
+  const wide = rig({ account: { status: 'active', organizationId: ORG, scopes: ['read', 'issues:create', 'comments:create', 'write'] } })
+  assert.equal((await wide.vendor.session(instance)).can.projectDates, true)
+  const done = await wide.vendor.perform(write, { instance, grant: { scope: { teams: [TEAMS.WEB.id], fields: ['targetDate'] } } })
+  assert.equal(done.ref, P.p1)
+  assert.deepEqual(wide.fake.mutations, [{ op: 'UpdateProjectTargetDate', variables: { id: P.p1, targetDate: '2027-03-31' } }])
+  assert.equal((await wide.vendor.perform({ ...write, target: { ...write.target, teamId: TEAMS.PAY.id } }, { instance })).refused, 'team_not_picked')
+  assert.equal(wide.fake.mutations.length, 1)
+})
+
 test('a new instance takes the owner\'s workspace; the teams picker lists what they see', async () => {
   const r = rig()
   assert.deepEqual(await r.vendor.resolveMatch({ linear: { organizationId: null, teams: [] } }, 'u1'), { linear: { organizationId: ORG, teams: [] } })
