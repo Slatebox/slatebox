@@ -217,6 +217,36 @@ test("a queue that is down never fails the suggestion or the discard", async (t)
   assert.equal(w.released.length, 2, "both asked");
 });
 
+test("a direct edit that removes a photo note holds its file until the action (and its undo) is gone", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const start = w.clock.t;
+  const key = uploadKey("owner".padEnd(17, "0"), `R${"9".padStart(16, "0")}`, "jpg", new Date(start));
+  w.stored.add(key);
+  const photo = { options: { id: "p1", text: "", image: `${FILES}/${key}`, xPos: 0, yPos: 0, width: 200, height: 150 }, relationships: { associations: [] } };
+  const slate = w.slate("demo");
+  const before = { ...slate, nodes: [...(slate.nodes || []), photo] };
+  const after = { ...slate, nodes: [...(slate.nodes || [])] };
+  // the save goes first and releases the note's file, as the save path does (slate-save.js onReleased)
+  await w.removal.released([key]);
+  // the action is filed a moment later, and its undo names the photo till it expires
+  w.clock.t += 1000;
+  const identity = { agentId: "agent-1", label: "Agent", initial: "A", colorIndex: 0 };
+  const action = await w.deps.suggestions.applied({ kind: "agent", userId: "owner" }, slate, { before, after, message: "Tidied", revision: 2, identity });
+  assert.ok(action && action.items.some((item) => item.state === "applied" && item.kind === "remove"));
+  assert.ok(JSON.stringify(action.items).includes(key), "the undo names the photo");
+  assert.deepEqual(w.released.at(-1).keys, [key], "the action holds the removed photo");
+  assert.equal(w.released.at(-1).options.notBefore, start + 1000 + KEEP_MS + EXPIRY_SLACK_MS);
+  // the save's check would have come while the action still named the photo, and dropped it for good
+  await at(w, start + GRACE_MS);
+  assert.ok(w.stored.has(key));
+  assert.equal(w.suggestions.docs.size, 1, "the action is still there");
+  assert.equal(w.queue.rows.size, 1, "still queued");
+  await at(w, start + 1000 + KEEP_MS + EXPIRY_SLACK_MS);
+  assert.equal(w.suggestions.docs.size, 0);
+  assert.equal(w.stored.has(key), false, "removed once nothing names it");
+});
+
 test("a release with a later notBefore waits for it; the grace period is never shortened", async () => {
   const queue = memoryQueue();
   const now = 1_000_000;

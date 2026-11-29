@@ -19,7 +19,9 @@
 // suggestion is made, due a day after it expires, and again when a person discards it
 // (deps.release, upload-removal.mjs): kept, it is a note the slate names and stays; discarded,
 // withdrawn or left to expire, nothing names it by then and it goes. Nothing is removed sooner
-// than the grace period, and never while any document names it.
+// than the grace period, and never while any document names it. A direct edit's action (items
+// "applied") holds the pictures it added, removed or replaced the same way: its undo names them
+// until it expires, so the save's own release would otherwise be checked too soon and dropped.
 //
 // No Meteor here: the store takes a MongoDB driver collection (server/agents/suggestions-meteor.js).
 import { createHash } from 'node:crypto'
@@ -318,10 +320,12 @@ export function createSuggestionStore({
   }
   const expiry = () => new Date(at().getTime() + SUGGESTION_LIMITS.keepDays * 86400000)
 
-  // The files these items name are queued, due once the action has expired (it names them till
-  // then). A failure is the release's to log: the suggestion, the keep or the discard goes on.
+  // The files these items name anywhere (the note, the changes, what they replaced, their undo) are
+  // queued, due once the action has expired: it names them till then, so a check run sooner would
+  // find them in use and drop them from the queue for good. A failure is the release's to log: the
+  // suggestion, the direct edit, the keep or the discard goes on.
   async function holdFiles(action, items) {
-    const keys = new Set(items.flatMap((item) => [...uploadKeysIn([item.node, item.changes])]))
+    const keys = uploadKeysIn(items)
     if (!keys.size) return
     const expires = new Date(action.expiresAt ?? at()).getTime()
     try {
@@ -456,6 +460,8 @@ export function createSuggestionStore({
       createdAt: stamp(), updatedAt: at(), expiresAt: expiry(),
     }
     await collection.insertOne(doc)
+    // A picture this edit removed or replaced (its undo names it) or added is held past the action.
+    await holdFiles(doc, items)
     return doc
   }
 
