@@ -22,6 +22,7 @@
 //                recipe's own), the activity log, queue.finish; then the project's recipes that run
 //                after this one's events (recipe_event) on a slate it saved are queued
 // Preview (mode preview) does 1–6 and reconciles in memory: nothing is saved anywhere.
+import { optionalInUse } from '../../common/recipes/manifest.mjs'
 import { budgetLimits, createBudget, BudgetExceeded } from './budgets.mjs'
 import { createRecipeContext } from './context.mjs'
 import { createRecipeAI } from './metering.mjs'
@@ -124,7 +125,8 @@ export function createRunner(deps) {
 
   async function openVendors(instance, manifest, signal, budget) {
     const out = {}
-    const names = new Set([manifest.integration, ...Object.keys(manifest.needs || {})].filter(Boolean))
+    // what it needs, and an optional integration only when its settings ask for it
+    const names = new Set([manifest.integration, ...Object.keys(manifest.needs || {}), ...optionalInUse(manifest, instance.config)].filter(Boolean))
     for (const name of names) {
       const vendor = vendors.get(name)
       if (!vendor) throw new SignInNeeded(name)

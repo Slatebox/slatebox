@@ -29,7 +29,7 @@ install). Projects, which recipes run in, are MIT core: see [projects.md](projec
 | Decision log (`slack-decision-log`) | Decision keeper | new messages in your channels (folded every 30 minutes), 18:00 daily | A board of Decided, Revisited, Reversed and Maybe, each card linked to its thread. |
 | Project timeline (`slack-timeline`) | Timeline keeper | new messages | A launch plan with owners and dates, and a board of every commitment. A moved date shows the slip. |
 | Concept map (`slack-concepts`) | Glossary keeper | Mondays 08:00, new messages | The channels' vocabulary as a mind map, each term linked to where it was defined. |
-| Weekly channel digest (`slack-digest`) | Digest writer | Mondays 07:30 | Last week on one slate and a presentation. Can post it to a channel you allow. |
+| Weekly channel digest (`slack-digest`) | Digest writer | Mondays 07:30 | Last week on one slate and a presentation. Pick Linear teams to add a Linear frame: projects that slipped, got less healthy or are overdue, and the week's project updates (Linear is read only then). Can post it to a channel you allow. |
 | Sheet-backed live board (`google-sheet-board`) | Sheet sync | the sheet changes (Drive push, with a poll behind it) | An org chart, kanban, hiring plan, pipeline or timeline driven by a sheet. |
 | Design doc to diagram (`google-design-doc`) | Design doc reader | the doc changes | The doc's Mermaid diagrams, outline and components, each note linked to its section. |
 | Render from a webhook (`webhook-render`) | Webhook renderer | inbound data, Run now with data | A slate drawn from the graph, Mermaid, board or prose your systems post. |

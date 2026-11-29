@@ -12,6 +12,10 @@ import { weekOf } from '../enterprise/recipes/slack-digest/run.mjs'
 import { CHANNEL, foldModel, MESSAGES, OTHER_CHANNEL } from '../enterprise/recipes/_slack-ledger/fixtures/checkout.mjs'
 import { fakeAi } from './fakes/recipe-lite-context.mjs'
 import { slackWorld } from './fakes/slack-recipe-world.mjs'
+import { optionalInUse, validateManifest } from '../enterprise/common/recipes/manifest.mjs'
+import { createLinearRecipeSession } from '../enterprise/server/recipes/vendors/linear/session.mjs'
+import { P, PROJECTS, TEAMS } from '../enterprise/recipes/_linear/fixtures/acme.mjs'
+import { fakeLinear } from './fakes/linear-api.mjs'
 
 const MONDAY = Date.parse('2026-11-23T07:30:00Z')
 const summaryModel = (prompt, schema, purpose) => (purpose === 'summary' ? { channels: [{ id: CHANNEL.id, summary: 'The team chose Adyen and froze the payments API for Dec 5. Retrying soft declines was dropped. The PSP contract slipped to Dec 9.' }] } : foldModel(prompt))
@@ -101,4 +105,73 @@ test('a post set up: one slack.post proposed for the chosen channel, keyed per w
   assert.ok(!('presentation' in run.result.desired.slates[0]))
   assert.equal(run.events[0].data.postProposed, true)
   assert.equal(w.api.posted.length, 0, 'the recipe itself never posts')
+})
+
+// ---------- the Linear section (Linear teams picked) ----------
+
+const LINEAR_TEAMS = Object.values(TEAMS).map((t) => t.id)
+function linearOf() {
+  const projects = structuredClone(PROJECTS)
+  const fake = fakeLinear({ projects })
+  return { projects, fake, session: createLinearRecipeSession({ userId: 'u1', tokenFor: async () => 'tok', fetch: fake.fetch }) }
+}
+
+test('Linear is optional: read only when Linear teams are picked, so a digest without them never needs Linear connected', () => {
+  assert.equal(validateManifest(S4.manifest), null)
+  assert.deepEqual(S4.manifest.optional, { linear: { scopes: ['read'], when: 'linearTeams' } })
+  assert.equal(S4.manifest.needs.linear, undefined)
+  assert.deepEqual(optionalInUse(S4.manifest, { channels: [CHANNEL.id] }), [])
+  assert.deepEqual(optionalInUse(S4.manifest, { channels: [CHANNEL.id], linearTeams: [] }), [])
+  assert.deepEqual(optionalInUse(S4.manifest, { channels: [CHANNEL.id], linearTeams: [TEAMS.ENG.id] }), ['linear'])
+  assert.equal(S4.manifest.configSchema.properties.linearTeams['x-slatebox-picker'], 'linear-teams')
+  const base = { ...S4.manifest, optional: undefined }
+  assert.match(validateManifest({ ...base, optional: { linear: { scopes: ['read'], when: 'nope' } } }), /names one of the recipe's settings/)
+  assert.match(validateManifest({ ...base, optional: { slack: { scopes: ['read'], when: 'channels' } } }), /needed already/)
+  assert.match(validateManifest({ ...base, optional: { jira: { scopes: ['read'], when: 'channels' } } }), /unknown integration/)
+})
+
+test('the first digest with Linear: a Linear frame with overdue projects and the week\'s updates, one Linear call, 0 tokens for it', async () => {
+  const { w, s4 } = await digestWorld({ linearTeams: LINEAR_TEAMS })
+  const lin = linearOf()
+  const ai = fakeAi(summaryModel)
+  const run = await w.run(S4, s4, { ai, trigger: { kind: 'schedule' }, vendors: { linear: lin.session } })
+  const [slate] = run.result.desired.slates
+  const frame = slate.graph.frames.find((f) => f.key === 'frame:linear')
+  assert.equal(frame.text, 'Linear: ENG, PAY, WEB')
+  const texts = slate.graph.nodes.filter((n) => frame.members.includes(n.key)).map((n) => n.text)
+  assert.deepEqual(texts, [
+    'Overdue: Fraud rules, due Nov 15',
+    'Update on Fraud rules (at risk): Rules shipped behind a flag.',
+    'Update on Onboarding emails (on track): Copy in review.',
+    'Slips and health changes show from next week\'s digest on (this is the first one that saw these projects).',
+  ])
+  assert.ok(slate.graph.nodes.filter((n) => frame.members.includes(n.key) && n.link).every((n) => n.link.startsWith('https://linear.app/acme/')))
+  assert.equal(slate.presentation.title, 'Week of Nov 16: #proj-checkout, Linear')
+  assert.deepEqual(lin.fake.calls.map((c) => c.op), ['Projects'])
+  assert.equal(lin.fake.mutations.length, 0, 'the digest never writes to Linear')
+  assert.deepEqual(ai.calls.map((c) => c.purpose), ['summary'], 'no model call for Linear')
+  assert.match(run.result.summary, /; Linear: 0 slipped, 1 overdue$/)
+})
+
+test('the next week: a slipped target date and a health change against how the week began; a rerun that week compares with the same start', async () => {
+  const { w, s4 } = await digestWorld({ linearTeams: LINEAR_TEAMS, post: { channel: OTHER_CHANNEL.id } })
+  const lin = linearOf()
+  const ai = fakeAi(summaryModel)
+  await w.run(S4, s4, { ai, trigger: { kind: 'schedule' }, vendors: { linear: lin.session } })
+  lin.projects.find((p) => p.id === P.p1).targetDate = '2026-12-28'
+  lin.projects.find((p) => p.id === P.p3).health = 'atRisk'
+  w.clock.at = MONDAY + 7 * 86400000
+  const next = await w.run(S4, s4, { ai, trigger: { kind: 'schedule' }, vendors: { linear: lin.session } })
+  const linearTexts = (run) => run.result.desired.slates[0].graph.nodes.filter((n) => n.key.startsWith('linear/')).map((n) => n.text)
+  const texts = linearTexts(next)
+  assert.ok(texts.includes('Slipped: Checkout v2, Dec 19 → Dec 28'))
+  assert.ok(texts.includes('Now at risk: Tax engine (was on track)'))
+  assert.ok(!texts.some((t) => t.startsWith('Slips and health changes show')))
+  assert.match(next.result.writes[0].body.text, /; in Linear, 1 project slipped and 1 overdue\.$/)
+
+  // later that week: Linear changes again; the rerun still compares with Monday's start
+  lin.projects.find((p) => p.id === P.p1).targetDate = '2027-01-08'
+  w.clock.at += 3 * 3600000
+  const again = await w.run(S4, s4, { ai, trigger: { kind: 'manual' }, vendors: { linear: lin.session } })
+  assert.ok(linearTexts(again).includes('Slipped: Checkout v2, Dec 19 → Jan 8'))
 })
