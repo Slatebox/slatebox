@@ -167,3 +167,21 @@ test('live.status and live.usage are registry reads, DDP only, for people and gu
     assert.equal(action.audit, null, 'a read keeps no activity log entry (the registry refuses one)')
   }
 })
+
+test('live.status on Cloud tells the upgrade notice which one action to offer a free account; a self-hosted server never does', async () => {
+  const io = createLiveUsageIo(createMemoryCollection('liveUsage'))
+  const free = confirmed()
+  const asked = []
+  const make = (cloudServer) => createLiveStatus({
+    config: () => liveConfig({}), cloud: cloudServer, settings: cloudServer ? cloud : selfHost, io, now: () => NOW,
+    person: async () => ({ user: free, org: null, members: 1 }),
+    gateOf: async ({ user }) => { asked.push(user._id); return { manager: false, onTeam: false, proOnSale: true } },
+  })
+  const said = await make(true).status({ kind: 'person', userId: 'ana' })
+  assert.equal(said.code, 'needs-plan')
+  assert.deepEqual(said.gate, { manager: false, onTeam: false, proOnSale: true })
+  assert.deepEqual(asked, ['ana'])
+  const here = await make(false).status({ kind: 'person', userId: 'ana' })
+  assert.equal(here.gate, undefined)
+  assert.deepEqual(asked, ['ana'], 'never asked off Cloud')
+})

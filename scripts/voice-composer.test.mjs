@@ -157,8 +157,9 @@ test('no model, provider or voice is chosen in the browser, and no key or prompt
 
 test('a Keep that reloads the page lets voice say what was kept and carry on after it', () => {
   const reload = read('imports/ui/voice/voiceReload.js')
-  assert.match(reload, /session\.pauseForReload\(\)\)\.catch\(\(\) => \{\}\)\.finally\(\(\) => window\.location\.reload\(\)\)/)
-  assert.match(reload, /if \(!session\) \{\s*window\.location\.reload\(\)/)
+  // every live session on the page (voice, and a listening session) hands itself over, then the page reloads
+  assert.match(reload, /Promise\.allSettled\(sessions\.map\(\(session\) => Promise\.resolve\(\)\.then\(\(\) => session\.pauseForReload\(\)\)\)\)\.finally\(\(\) => window\.location\.reload\(\)\)/)
+  assert.match(reload, /if \(!sessions\.length\) \{\s*window\.location\.reload\(\)/)
   assert.match(read('imports/ui/pages/Canvas.jsx'), /reloadPage\(\) \}\} onPreview=\{setDrawingPreview\}/)
   assert.match(workshop, /setTimeout\(reloadPage, 50\)/)
   assert.doesNotMatch(workshop, /setTimeout\(\(\) => window\.location\.reload\(\), 50\)/)

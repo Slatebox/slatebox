@@ -1,0 +1,289 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// Listen to a call, Tell the room and the Listening bar, as pure rules (the components are the
+// wiring; scripts/live-ui-model.test.mjs runs these):
+//   listenButtonState   what the canvas shows an editor: nothing, the button, or the gate notice
+//   dialogState         the dialog's sources and whether Start may be pressed (never before Tell the room)
+//   liveReducer         a listening session as the page knows it, from the listen socket's messages
+//   barState            the Listening bar's line and which controls work now
+//   viewerBadge         what everyone else with the slate open sees (read-only)
+//   carry               the reload hand-off (sessionStorage, about a minute)
+// Words are enterprise/common/live/words.mjs; nothing here names a price, and minutes show only on
+// Slatebox Cloud (gate-model.mjs minutesLine).
+import { LIVE_PATH } from '../../common/live/protocol.mjs'
+import { CLOSING_WORDS, NOTICE_WORDS, UI_WORDS, liveWords, roomNotice } from '../../common/live/words.mjs'
+import { NOTICE_PATH } from '../../live/notice-page.mjs'
+import { liveGate, minutesLine } from './gate-model.mjs'
+
+export const DIALOG_SOURCES = Object.freeze(['tab', 'mic', 'zoom'])
+
+// ---------- the button ----------
+
+/**
+ * What an editor sees on the canvas. status: live.status's answer (null while it loads).
+ *   cloud        Slatebox Cloud; billingHere: Business is sold in the app (paymentsHere())
+ *   canEdit      the person may edit the slate (only editors start listening)
+ *   serverAdmin  a self-hosted server's administrator (told when no speech-to-text service is set)
+ * → { kind: 'hidden' } | { kind: 'button', minutes } | { kind: 'gate', gate: liveGate's notice }
+ * The administrator's switch off (turned-off) hides it: no control that does nothing.
+ */
+export function listenButtonState({ status, cloud = false, canEdit = false, serverAdmin = false, billingHere = false }) {
+  if (!canEdit || !status) return { kind: 'hidden' }
+  if (status.available) return { kind: 'button', minutes: minutesLine(status, { cloud }) }
+  const code = status.code || 'turned-off'
+  if (code === 'turned-off' || code === 'no-edit') return { kind: 'hidden' }
+  if (code === 'no-provider' && !cloud && !serverAdmin) return { kind: 'hidden' }
+  const gate = liveGate({ status, cloud, ...(status.gate || {}), billingHere })
+  return gate ? { kind: 'gate', gate } : { kind: 'hidden' }
+}
+
+// ---------- the dialog ----------
+
+/** Whether this browser runs on a Mac (the Zoom desktop app there shares no sound). */
+export const onMac = (userAgent = '', platform = '') => /Mac/i.test(platform) || /Macintosh|Mac OS X/i.test(userAgent)
+
+/**
+ * The dialog's state.
+ *   source       'tab' | 'mic' | 'zoom'
+ *   told         Tell the room was clicked (its time is kept for live.open)
+ *   starting     Start was pressed and listening is starting
+ *   zoom         live.status's zoom { panel } (the side panel inside Zoom, behind Zoom's review)
+ *   tabSupported the browser can share a tab's sound (getDisplayMedia)
+ *   mac          onMac()
+ *   meetingLink  what the person typed (optional)
+ * → { canStart, hint, sources: [{ id, label, hint }], withMic, zoomLine, macNote, linkProblem }
+ */
+export function dialogState({ source = 'tab', told = false, starting = false, zoom = {}, tabSupported = true, mac = false, meetingLink = '' } = {}) {
+  const linkProblem = meetingLinkProblem(meetingLink)
+  const sources = [
+    { id: 'tab', label: UI_WORDS.sourceTab, hint: tabSupported ? UI_WORDS.sourceTabHint : UI_WORDS.tabUnsupported },
+    { id: 'mic', label: UI_WORDS.sourceMic, hint: UI_WORDS.sourceMicHint },
+    { id: 'zoom', label: UI_WORDS.sourceZoom, hint: null },
+  ]
+  // Zoom: the side panel's link once Zoom turned it on; until then one sentence, never a disabled button
+  const zoomLine = zoom?.panel ? { kind: 'action', text: UI_WORDS.zoomPanel, hint: UI_WORDS.zoomPanelHint } : { kind: 'sentence', text: UI_WORDS.zoomWaiting }
+  const captures = source === 'mic' || (source === 'tab' && tabSupported)
+  const canStart = Boolean(told) && !starting && captures && !linkProblem
+  let hint = null
+  if (!told) hint = UI_WORDS.tellFirst
+  else if (linkProblem) hint = linkProblem
+  else if (starting) hint = UI_WORDS.starting
+  return {
+    canStart, hint, sources, zoomLine,
+    withMic: source === 'tab',
+    macNote: mac && source !== 'mic' ? UI_WORDS.macZoom : null,
+    linkProblem,
+  }
+}
+
+/** A meeting link's problem (the sentence), or null: empty is fine, else an http(s) address. */
+export function meetingLinkProblem(value) {
+  if (typeof value !== 'string' || !value.trim()) return null
+  try {
+    const url = new URL(value.trim())
+    return (url.protocol === 'https:' || url.protocol === 'http:') && value.trim().length <= 500 ? null : UI_WORDS.meetingLinkBad
+  } catch {
+    return UI_WORDS.meetingLinkBad
+  }
+}
+
+/** The person's first name for the notice, from Meteor.user(). */
+export function starterName(user) {
+  const p = user?.profile || {}
+  const name = (typeof p.firstName === 'string' && p.firstName.trim()) || (typeof p.name === 'string' && p.name.trim()) || ''
+  return name ? name.split(/\s+/)[0] : null
+}
+
+/** The links the notice carries: the notice page and the slate, on this server. */
+export function noticeLinks(location, shareId) {
+  const origin = location?.origin || `${location?.protocol || 'https:'}//${location?.host || ''}`
+  return { noticeLink: `${origin}${NOTICE_PATH}`, slateLink: shareId ? `${origin}/canvas/${encodeURIComponent(shareId)}` : null }
+}
+
+/** The notice Tell the room copies (optOutPath: ready.optout, once listening started). */
+export function tellTheRoomText({ user, location, shareId, optOutPath = null }) {
+  const links = noticeLinks(location, shareId)
+  const origin = location?.origin || ''
+  return roomNotice({ starter: starterName(user), ...links, optOutLink: optOutPath ? `${origin}${optOutPath}` : null })
+}
+
+// ---------- the session ----------
+
+export const initialLiveState = Object.freeze({
+  phase: 'idle', // idle | opening | connecting | live | reconnecting | ended | failed
+  listen: 'starting', // the server's status state: starting | listening | paused | reconnecting
+  sessionId: null,
+  startedAt: null,
+  minutesLeft: null,
+  speakers: Object.freeze([]),
+  optoutPath: null,
+  saves: 0,
+  undoable: 0,
+  message: null,
+  agentsPaused: false,
+  catchUp: false,
+  error: null,
+  closing: null,
+  source: null,
+})
+
+const stopping = (phase) => phase === 'ended' || phase === 'failed' || phase === 'idle'
+
+/**
+ * A listening session, as the page knows it. events:
+ *   { type: 'start', source }      Start pressed
+ *   { type: 'connecting' }         the ticket came: the socket opens
+ *   { type: 'server', msg }        a listen socket message (parseServerMessage's)
+ *   { type: 'failed', error: { code, message } }
+ *   { type: 'socket-closed', code } the socket closed with no closing message
+ *   { type: 'stop' }               Stop pressed (the server runs the recap)
+ *   { type: 'dismiss' }            the ended line closed
+ */
+export function liveReducer(state, event, now = Date.now()) {
+  switch (event?.type) {
+    case 'start':
+      return { ...initialLiveState, phase: 'opening', source: event.source || 'tab' }
+    case 'connecting':
+      return stopping(state.phase) && state.phase !== 'idle' ? state : { ...state, phase: state.phase === 'live' ? 'reconnecting' : 'connecting' }
+    case 'failed':
+      return { ...state, phase: 'failed', error: event.error || { code: 'failed', message: UI_WORDS.failed } }
+    case 'socket-closed':
+      if (stopping(state.phase)) return state
+      return { ...state, phase: 'ended', closing: { reason: 'error', message: CLOSING_WORDS.error } }
+    case 'stop':
+      if (stopping(state.phase)) return state
+      return { ...state, phase: 'ended', closing: { reason: 'ended', message: CLOSING_WORDS.ended } }
+    case 'dismiss':
+      return stopping(state.phase) ? { ...initialLiveState } : state
+    case 'server':
+      return onServer(state, event.msg || {}, now)
+    default:
+      return state
+  }
+}
+
+function onServer(state, msg, now) {
+  if (stopping(state.phase)) return state
+  switch (msg.type) {
+    case 'ready':
+      return {
+        ...state, phase: 'live', listen: 'listening', sessionId: msg.sessionId,
+        // a session carried over a move or a reload keeps its time
+        startedAt: state.startedAt && msg.resumed ? state.startedAt : now - (Number.isInteger(msg.elapsedMs) ? msg.elapsedMs : 0),
+        optoutPath: msg.optout || state.optoutPath,
+        message: msg.resumed ? state.message : null,
+      }
+    case 'status':
+      return { ...state, listen: msg.state, minutesLeft: msg.minutesLeft ?? null, speakers: msg.speakers || [] }
+    case 'saved':
+      return { ...state, saves: state.saves + 1, undoable: state.undoable + 1, message: UI_WORDS.saved(msg.summary), agentsPaused: false }
+    case 'undone':
+      return { ...state, undoable: msg.ok ? Math.max(0, state.undoable - 1) : state.undoable, message: msg.message }
+    case 'steered':
+      return { ...state, message: msg.message }
+    case 'notice':
+      if (msg.reason === 'catch-up') return { ...state, catchUp: true, agentsPaused: false, message: NOTICE_WORDS['catch-up'] }
+      if (msg.reason === 'agents-paused') return { ...state, agentsPaused: true, catchUp: false, message: NOTICE_WORDS['agents-paused'] }
+      return { ...state, message: NOTICE_WORDS[msg.reason] || state.message }
+    case 'closing':
+      if (msg.reason === 'moving' && msg.reconnect?.ticket) return { ...state, phase: 'reconnecting', listen: 'reconnecting', message: CLOSING_WORDS.moving }
+      return { ...state, phase: 'ended', closing: { reason: msg.reason, message: msg.message } }
+    default:
+      return state
+  }
+}
+
+/** After Undo everything: how many came back (the action's answer). */
+export const afterUndoAll = (state, out) => ({ ...state, undoable: out?.ok ? 0 : state.undoable, message: out?.message || state.message })
+/** After Catch up: the offer is taken (the update's own saved message follows). */
+export const afterCatchUp = (state, out) => ({ ...state, catchUp: out?.ok === false && out?.code === 'agents_paused' ? state.catchUp : false, message: out?.message || state.message })
+
+/** m:ss, or h:mm:ss from an hour. */
+export function formatElapsed(ms) {
+  const total = Math.max(0, Math.floor((Number(ms) || 0) / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = String(total % 60).padStart(2, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
+}
+
+/**
+ * The Listening bar (plan: live.status's, for the minutes line's words). → null (not shown) | { label, elapsed, minutes, controls, speakers, message,
+ * catchUp, ended } (minutes: Cloud only; ended: the closing sentence, with nothing to press but Close)
+ */
+export function barState(state, { cloud = false, plan = null, now = Date.now() } = {}) {
+  const words = liveWords({ cloud })
+  if (!state || state.phase === 'idle' || state.phase === 'opening' || state.phase === 'failed') return null
+  if (state.phase === 'ended') return { ended: state.closing?.message || UI_WORDS.stopped, controls: {}, speakers: [], label: UI_WORDS.stopped }
+  const live = state.phase === 'live'
+  const paused = live && state.listen === 'paused'
+  const label = state.phase === 'connecting' ? UI_WORDS.starting : state.phase === 'reconnecting' || state.listen === 'reconnecting' ? UI_WORDS.reconnecting : paused ? words.paused : words.listening
+  const minutes = cloud && Number.isInteger(state.minutesLeft) ? minutesLine({ available: true, plan, minutesLeft: state.minutesLeft }, { cloud }) : null
+  return {
+    label,
+    elapsed: state.startedAt ? formatElapsed(now - state.startedAt) : null,
+    minutes,
+    controls: {
+      pause: live && !paused,
+      resume: paused,
+      stop: true,
+      undo: live && state.undoable > 0,
+      undoAll: live && state.undoable > 0,
+      instruct: live,
+      optOut: live,
+    },
+    speakers: state.speakers || [],
+    message: state.message,
+    catchUp: live && state.catchUp,
+    optoutPath: state.optoutPath,
+    ended: null,
+  }
+}
+
+/**
+ * What someone else with the slate open sees: rows of the liveListening collection (listening.mjs).
+ * Their own session shows as their bar, not a badge. → null | { text, paused, count }
+ */
+export function viewerBadge(rows = []) {
+  const others = (rows || []).filter((row) => row && !row.mine)
+  if (!others.length) return null
+  const first = others.find((row) => !row.paused) || others[0]
+  return { text: first.paused ? UI_WORDS.viewerPaused(first.starterName) : UI_WORDS.viewer(first.starterName), paused: Boolean(first.paused), count: others.length }
+}
+
+// ---------- the socket and the reload hand-off ----------
+
+/** The listen socket's address on this server. */
+export function liveSocketUrl(location) {
+  const secure = location?.protocol === 'https:'
+  return `${secure ? 'wss' : 'ws'}://${location?.host || ''}${LIVE_PATH}`
+}
+
+export const CARRY_KEY = 'slatebox:live-carry'
+// a reconnect ticket lasts 60 s: the carry stops a little before
+export const CARRY_MS = 55_000
+
+/** Keep a reload's ticket for this tab: { shareId, ticket, source, withMic, startedAt }. */
+export function saveCarry(storage, { shareId, ticket, source, withMic = true, startedAt = null }, now = Date.now()) {
+  try {
+    storage?.setItem(CARRY_KEY, JSON.stringify({ shareId, ticket, source, withMic: Boolean(withMic), startedAt, at: now }))
+  } catch { /* storage full or off: the reload starts afresh */ }
+}
+
+/** The carry for this slate, still good, or null (peek leaves it; take removes it). */
+export function peekCarry(storage, { shareId }, now = Date.now()) {
+  let carry = null
+  try {
+    carry = JSON.parse(storage?.getItem(CARRY_KEY) || 'null')
+  } catch {
+    carry = null
+  }
+  if (!carry || carry.shareId !== shareId || typeof carry.ticket !== 'string' || !(now - carry.at < CARRY_MS)) return null
+  return carry
+}
+export function takeCarry(storage, { shareId }, now = Date.now()) {
+  const carry = peekCarry(storage, { shareId }, now)
+  try { storage?.removeItem(CARRY_KEY) } catch { /* off */ }
+  return carry
+}

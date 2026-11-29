@@ -24,8 +24,13 @@
 //     catchup   {}                              after people resumed agents on the slate: add what the
 //                                               agent heard while they were paused (one update)
 //     end       {}                              stop listening
+//     handoff   {}                              the page is about to reload: the server hands back a
+//                                               ticket to carry on (closing reason moving), so the
+//                                               same session goes on after the reload (no recap)
 //   server → browser
-//     ready     { sessionId, v, inRate, resumed, limits: { sessionMinutes, idleSeconds }, optout? }
+//     ready     { sessionId, v, inRate, resumed, limits: { sessionMinutes, idleSeconds }, optout?, elapsedMs? }
+//                                               elapsedMs: how long the session has listened (carried
+//                                               over a move or a reload)
 //                                               optout: the no-account opt-out page's path
 //                                               (/live/optout/<id>) to share with the room
 //     status    { state, minutesLeft, speakers: [{ label, out }] }      minutesLeft null where not counted
@@ -177,6 +182,10 @@ const CLIENT = {
     only(msg, [])
     return { type: 'end' }
   },
+  handoff(msg) {
+    only(msg, [])
+    return { type: 'handoff' }
+  },
 }
 export const CLIENT_TYPES = Object.freeze(Object.keys(CLIENT))
 
@@ -196,6 +205,7 @@ const SERVER = {
     if (!Number.isInteger(msg.inRate) || msg.inRate < 8000 || msg.inRate > 48000) throw new LiveProtocolError('ready gives the audio rate.')
     if (!isObject(msg.limits) || !Number.isInteger(msg.limits.sessionMinutes) || !Number.isInteger(msg.limits.idleSeconds)) throw new LiveProtocolError('ready gives the limits.')
     if (msg.optout !== undefined && (typeof msg.optout !== 'string' || !OPTOUT_PATH.test(msg.optout))) throw new LiveProtocolError('ready optout is the opt-out page\'s path.')
+    if (msg.elapsedMs !== undefined && (!Number.isInteger(msg.elapsedMs) || msg.elapsedMs < 0)) throw new LiveProtocolError('ready elapsedMs is a whole number of milliseconds.')
     return msg
   },
   status(msg) {

@@ -13,11 +13,14 @@
 //   6. a speech-to-text provider for Listening to calls (AI control's call.listen: Slatebox's own
 //      binding, or the Deepgram key under Services; never a person's own key);
 //   7. fewer sessions open than one person may have (another tab: perPerson, checked again at hello);
-// then a single-use ticket bound to the person, call.listen and the slate (tickets.mjs).
+//   8. the person told the room (Tell the room) shortly before: toldAt, within TOLD_WITHIN_MS, never
+//      ahead of the clock. Listening never starts unannounced; the session records when.
+// then a single-use ticket bound to the person, call.listen and the slate (tickets.mjs), carrying toldAt.
+// A meeting link, when given, goes to the switches (an administrator's blocked call domains).
 //
 // Pure apart from the injected lookups.
 import { BROWSER_SOURCES, LIVE_PATH, LIVE_PROTOCOL_VERSION } from '../../common/live/protocol.mjs'
-import { CLOSING_WORDS, liveMessage } from '../../common/live/words.mjs'
+import { CLOSING_WORDS, liveMessage, liveWords } from '../../common/live/words.mjs'
 import { listenPrice } from '/server/metering/prices.mjs'
 import { liveAccess } from './entitlement.mjs'
 import { admitSession, allowanceFor } from './allowance.mjs'
@@ -26,6 +29,30 @@ import { LISTEN_SURFACE } from './tickets.mjs'
 export const LISTEN_FEATURE = 'call-listen'
 // how often one person may ask for a ticket (voice.open's rule: a person turns it on, not a loop)
 export const OPEN_RATE = Object.freeze({ count: 10, perMs: 60_000 })
+// Tell the room counts for this long before Start (the dialog stays open while people read it)
+export const TOLD_WITHIN_MS = 2 * 60 * 60_000
+const TOLD_AHEAD_MS = 2 * 60_000
+const MEETING_LINK_MAX = 500
+
+/** toldAt as live.open takes it (an ISO time or epoch ms) → epoch ms, or null when absent or unreadable. */
+export function toldTime(value) {
+  if (value === undefined || value === null || value === '') return null
+  const at = typeof value === 'number' ? value : typeof value === 'string' ? Date.parse(value) : NaN
+  return Number.isFinite(at) ? at : NaN
+}
+
+/** A meeting link, as the switches read it: an http(s) address of at most 500 characters, or null. */
+export function meetingLinkOf(value) {
+  if (typeof value !== 'string' || !value.trim()) return null
+  const text = value.trim()
+  if (text.length > MEETING_LINK_MAX) return undefined
+  try {
+    const url = new URL(text)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : undefined
+  } catch {
+    return undefined
+  }
+}
 
 export class LiveError extends Error {
   constructor(code, message, status = 403) {
@@ -99,14 +126,14 @@ export function createLiveOpen(deps) {
   const refuse = (code, extra = {}) => new LiveError(code, say(code, extra) || CLOSING_WORDS.unavailable, STATUS_OF[code] || 403)
 
   // 1 to 6, for a person and a slate: → { user, org, access, allowance, slate } or { refused: { code, plan?, lapsed? } }
-  async function check(userId, slate, at) {
+  async function check(userId, slate, at, meetingLink = null) {
     const cfg = config()
     if (!cfg.enabled) return { refused: { code: 'turned-off' } }
     const { user = null, org = null, members = 1 } = (userId && (await person(userId))) || {}
     const access = liveAccess({ settings, user, org, members, now: at, cloud })
     if (!access.on) return { refused: { code: access.code, ...(access.lapsed && { lapsed: true }) } }
     if (!slate || !(await canEdit(user._id, slate))) return { refused: { code: 'no-edit', plan: access.plan } }
-    const off = await switches({ user, org, slate })
+    const off = await switches({ user, org, slate, ...(meetingLink && { meetingLink }) })
     if (off) return { refused: { code: off.code || 'turned-off', message: off.message, plan: access.plan } }
     const allowance = allowanceFor({ access, userId: user._id, config: cfg, now: at })
     const admitted = await admitSession(io, { allowance, config: cfg, cloud, now: at })
@@ -123,7 +150,7 @@ export function createLiveOpen(deps) {
   }
 
   /**
-   * input: { slateId? | shareId?, source } → { ticket, expiresAt, path, v, source, slateId } or throws LiveError
+   * input: { slateId? | shareId?, source, toldAt, meetingLink? } → { ticket, expiresAt, path, v, source, slateId, toldAt } or throws LiveError
    */
   async function open(principal, input = {}) {
     const userId = principal?.kind === 'person' ? principal.userId : null
@@ -134,16 +161,22 @@ export function createLiveOpen(deps) {
     if ((slateId === null) === (shareId === null)) throw new LiveError('invalid', 'Name the slate to listen on, by its id or its share id.', 400)
     if (![slateId, shareId].filter((x) => x !== null).every((x) => typeof x === 'string' && SLATE_ID.test(x))) throw new LiveError('invalid', 'Name the slate to listen on, by its id or its share id.', 400)
     if (!BROWSER_SOURCES.includes(source)) throw new LiveError('invalid', `The audio comes from ${BROWSER_SOURCES.join(' or ')}.`, 400)
+    const toldAt = toldTime(input?.toldAt)
+    if (Number.isNaN(toldAt)) throw new LiveError('invalid', 'toldAt is the time the room was told.', 400)
+    const meetingLink = meetingLinkOf(input?.meetingLink)
+    if (meetingLink === undefined) throw new LiveError('invalid', 'The meeting link is a web address (https://…).', 400)
     if (!limiter.take(userId)) throw new LiveError('rate', 'Too many tries to start listening. Wait a minute and try again.', 429)
     const at = now()
     const slate = await findSlate(slateId !== null ? { slateId } : { shareId })
-    const checked = await check(userId, slate, at)
+    const checked = await check(userId, slate, at, meetingLink)
     if (checked.refused) throw Object.assign(refuse(checked.refused.code, checked.refused), checked.refused.message ? { message: checked.refused.message } : {})
+    // 8: the room was told first (after the plan's checks, so a free account is told about the plan)
+    if (toldAt === null || toldAt < at - TOLD_WITHIN_MS || toldAt > at + TOLD_AHEAD_MS) throw new LiveError('not-told', liveWords({ cloud }).mustTell, 400)
     const route = await provider(userId, false)
     if (route.refused) throw Object.assign(refuse(route.refused.code), route.refused.message ? { message: route.refused.message } : {})
     if ((await openSessions(userId)) >= perPerson()) throw new LiveError('busy', CLOSING_WORDS.another, 429)
-    const { ticket, expiresAt } = await tickets.mint({ userId, surface: LISTEN_SURFACE, slateId: slate._id })
-    return { ticket, expiresAt, path: LIVE_PATH, v: LIVE_PROTOCOL_VERSION, source, slateId: slate._id }
+    const { ticket, expiresAt } = await tickets.mint({ userId, surface: LISTEN_SURFACE, slateId: slate._id, toldAt })
+    return { ticket, expiresAt, path: LIVE_PATH, v: LIVE_PROTOCOL_VERSION, source, slateId: slate._id, toldAt }
   }
 
   const sessionRefusal = (refused) => ({ error: REASON_OF[refused.code] || 'blocked', code: refused.code, ...(refused.message && { message: refused.message }), plan: refused.plan ?? null })

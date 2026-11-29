@@ -52,12 +52,17 @@ import { createListenMeter } from './listen-meter.mjs'
 import { openStream } from './stt/index.mjs'
 import { liveAudit } from './audit.mjs'
 import { createLiveOptOut } from './optout-route.mjs'
+import AuthManager from '/imports/api/common/AuthManager'
+import CONSTANTS from '/imports/api/common/constants'
+import { proOnSale } from '/server/pro-billing.mjs'
+import { mayManageBusiness } from '/server/business-billing.mjs'
+import { LISTENING_COLLECTION, listeningRow } from '../../live/listening.mjs'
 
 const collections = Object.fromEntries(Object.values(LIVE_COLLECTIONS).map((name) => [name, new Mongo.Collection(name)]))
 export const liveStore = createLiveStore((name) => collections[name].rawCollection())
 
 const REFRESH_MS = 60_000
-const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, pro: 1, profile: 1 }
+const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, isOrgOwner: 1, pro: 1, profile: 1 }
 
 // The registry the agent saves through: the app's own, with the starter's session rights on each
 // slate (as recipes/meteor.js), so the agent can do no more on a slate than they could.
@@ -150,6 +155,12 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
       const { authorized } = await authorize(tokenLike(principal), shareId, true)
       return Boolean(authorized)
     },
+    // the upgrade notice's one action (Cloud): a team's owner or admin, another member, or Pro for oneself
+    async gateOf({ user }) {
+      if (!user) return null
+      const admin = user.orgId ? await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.admin._id]).catch(() => false) : false
+      return { manager: mayManageBusiness({ user, admin }), onTeam: Boolean(user.orgId), proOnSale: proOnSale(settings) }
+    },
   })
   const tickets = createListenTickets({ store: liveStore.ticketStore })
   const open = createLiveOpen({
@@ -186,7 +197,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     }),
     openStream: (opts) => openStream({ ...opts, connect: connectProvider, fetchFor: (baseUrl, rules) => connectionFetch(baseUrl, rules), log }),
     pipelineFor: (args) => pipeline.open(args),
-    mintReconnect: async ({ binding, resume }) => (await tickets.mint({ userId: binding.userId, surface: binding.surface, slateId: binding.slateId, resume })).ticket,
+    mintReconnect: async ({ binding, resume }) => (await tickets.mint({ userId: binding.userId, surface: binding.surface, slateId: binding.slateId, resume, toldAt: binding.toldAt ?? null })).ticket,
     record: liveStore.sessionRecord,
     audit,
     roster: liveStore.roster,
@@ -195,7 +206,22 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     newId: () => Random.id(),
     log,
   }
+  // The Listening badge for everyone with the slate open: its open sessions, as listening.mjs shapes
+  // them (no transcript, no provider, no cost: started, paused, where from, the starter's first name).
+  publishListening({ person, sessions: collections[LIVE_COLLECTIONS.sessions] })
+
+  // What the notice page (/live/notice) names: the services bound to listening and building now.
+  function about() {
+    const snap = aiControl.snapshot()
+    const label = (surface) => {
+      const resolved = resolveModel(snap, { surface })
+      return resolved.enabled && resolved.route && !resolved.route.error ? (resolved.route.providerLabel || resolved.route.provider || null) : null
+    }
+    return { listen: label('call.listen'), build: label('call.build'), retentionDays: current.retentionDays }
+  }
+
   return {
+    about,
     config: () => current,
     refresh,
     status,
@@ -218,4 +244,53 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     sessionDeps,
     openElsewhere: (userId, { except = [] } = {}) => liveStore.sessionRecord.openSessions(userId, { except }),
   }
+}
+
+// a row still ticking within this long counts as listening (a server that died leaves its rows open)
+const LISTENING_WITHIN_MS = 3 * 60_000
+const LISTENING_SWEEP_MS = 30_000
+const SHARE_ID = /^[A-Za-z0-9_-]{1,128}$/
+
+/**
+ * live.listening(shareId): the slate's listening sessions, for the Listening badge. Anyone who may
+ * open the slate sees it (viewers included: they should know the agent is listening), never what
+ * was said. Rows go into the client-only collection liveListening, shaped by listeningRow.
+ */
+function publishListening({ person, sessions }) {
+  Meteor.publish('live.listening', async function listening(shareId) {
+    if (typeof shareId !== 'string' || !SHARE_ID.test(shareId)) return this.ready()
+    const opened = await resolvePresentationSlate(shareId, this.userId)
+    if (!opened?.slateBase || !opened.accessLevel) return this.ready()
+    const slateId = opened.slateBase._id
+    const names = new Map()
+    const nameOf = async (userId) => {
+      if (!names.has(userId)) names.set(userId, (await person(userId).catch(() => null))?.user ?? null)
+      return names.get(userId)
+    }
+    const shown = new Map()
+    const show = async (id, doc) => {
+      const row = listeningRow(doc, { viewerId: this.userId, starter: await nameOf(doc.userId), now: Date.now(), within: LISTENING_WITHIN_MS })
+      const was = shown.get(id)
+      if (!row) {
+        if (was) { shown.delete(id); try { this.removed(LISTENING_COLLECTION, id) } catch { /* stopped */ } }
+        return
+      }
+      shown.set(id, row)
+      try {
+        if (was) this.changed(LISTENING_COLLECTION, id, row)
+        else this.added(LISTENING_COLLECTION, id, row)
+      } catch { /* stopped */ }
+    }
+    const fields = { userId: 1, slateId: 1, state: 1, paused: 1, source: 1, startedAt: 1, lastTickAt: 1 }
+    const docs = new Map()
+    const handle = await sessions.find({ slateId, state: { $in: ['open', 'moving'] } }, { fields }).observeChangesAsync({
+      added: (id, doc) => { docs.set(id, { _id: id, ...doc }); show(id, docs.get(id)) },
+      changed: (id, change) => { docs.set(id, { ...docs.get(id), ...change }); show(id, docs.get(id)) },
+      removed: (id) => { docs.delete(id); show(id, null) },
+    })
+    // a session whose server stopped ticking drops off within a minute
+    const sweep = Meteor.setInterval(() => { for (const [id, doc] of docs) show(id, doc) }, LISTENING_SWEEP_MS)
+    this.onStop(() => { handle.stop(); Meteor.clearInterval(sweep) })
+    this.ready()
+  })
 }

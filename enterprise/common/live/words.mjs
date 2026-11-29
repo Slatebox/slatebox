@@ -35,17 +35,23 @@ const COMMON = Object.freeze({
   needsAccount: 'Sign up or sign in to let the agent listen to calls.',
   needsConfirmedEmail: 'Confirm your email address to let the agent listen to calls.',
   noEdit: 'You need to be able to edit this slate to let the agent build it from a call.',
+  mustTell: 'Tell the room first: everyone in the call must know the agent is listening.',
 })
 
+const firstWord = (name) => (typeof name === 'string' && name.trim() ? name.trim().split(/\s+/)[0].slice(0, 40) : null)
+
 /**
- * The notice Tell the room copies: who started the agent and where the slate is, in plain words.
- * starter: the person's name; link: the slate's address.
+ * The notice Tell the room copies, to paste in the call's chat: who started the agent, the notice
+ * page (what is captured, by whom, how long it is kept), the slate, and how to keep out.
+ *   starter      the person's name (its first word is used)
+ *   noticeLink   the /live/notice page's address; slateLink the slate's (link: the same, older name)
+ *   optOutLink   the session's opt-out page, once listening started (Tell the room again shares it)
  */
-export function roomNotice({ starter, link, optOutLink = null }) {
-  const who = typeof starter === 'string' && starter.trim() ? starter.trim().slice(0, 80) : 'someone in this call'
-  const where = typeof link === 'string' && link ? ` See the slate: ${link}` : ''
-  const page = typeof optOutLink === 'string' && optOutLink ? ` or open ${optOutLink}` : ''
-  return `The Slatebox agent is building a slate from this call, started by ${who}. It keeps no audio and never quotes anyone.${where} Say or type "${COMMON.optOutWords}"${page} to keep your words out, or "${COMMON.stopWords}" to stop it.`
+export function roomNotice({ starter, noticeLink = null, slateLink = null, link = null, optOutLink = null } = {}) {
+  const who = firstWord(starter) || 'someone in this call'
+  const links = [noticeLink, slateLink || link].filter((x) => typeof x === 'string' && x).join(' ')
+  const page = typeof optOutLink === 'string' && optOutLink ? ` or use ${optOutLink}` : ''
+  return `Slatebox agent is building a slate from this call, started by ${who}${links ? `: ${links}` : ''}. Say "${COMMON.optOutWords}"${page} to stop it hearing you. It keeps no audio and never quotes anyone.`
 }
 
 const CLOUD = Object.freeze({
@@ -192,3 +198,89 @@ export function closingMessage(reason, { cloud = false, code = null, plan = null
   if (reason === 'blocked') return liveMessage('turned-off', { cloud })
   return CLOSING_WORDS[reason] || CLOSING_WORDS.error
 }
+
+// Listen to a call, Tell the room and the Listening bar, as the browser says them (both editions:
+// nothing here names a plan or a price; minutes left are gate-model.mjs minutesLine, Cloud only).
+export const UI_WORDS = Object.freeze({
+  dialogTitle: 'Listen to a call',
+  sourceLabel: 'Where is the call?',
+  sourceTab: 'A call in another tab',
+  sourceTabHint: 'Pick the call\'s tab and turn on "Share tab audio". Works with Google Meet, Microsoft Teams and Zoom in the browser.',
+  sourceMic: 'My microphone',
+  sourceMicHint: 'The agent hears the room through your microphone. Use it for a call on another device or in a desktop app.',
+  sourceZoom: 'Zoom',
+  zoomPanel: 'Open Slatebox in Zoom\'s Apps panel',
+  zoomPanelHint: 'In the Zoom meeting, open Apps, find Slatebox and choose this slate.',
+  zoomWaiting: 'Listening inside Zoom is waiting on Zoom\'s review. Use a call tab or your microphone for now.',
+  withMic: 'Also hear my microphone',
+  withMicHint: 'A tab\'s sound leaves out your own voice. Keep this on unless you are only listening.',
+  macZoom: 'On a Mac, the Zoom desktop app does not share its sound. Join from the browser or use your microphone.',
+  meetingLink: 'Meeting link (optional)',
+  meetingLinkHint: 'Your team may not allow the agent on some kinds of call. The link lets Slatebox check.',
+  meetingLinkBad: 'That is not a meeting link. Paste the call\'s web address, or leave it empty.',
+  tellFirst: 'Tell the room before you start.',
+  told: 'Notice copied. Paste it in the call\'s chat, then start.',
+  copyFailed: 'Slatebox could not copy the notice. Select it below and copy it yourself, then start.',
+  noticeLabel: 'The notice for the call\'s chat',
+  tellAgain: 'Tell the room again',
+  toldAgain: 'Notice copied, with the opt-out link. Paste it in the call\'s chat.',
+  close: 'Close',
+  optOutReady: 'The opt-out page is ready. Tell the room again to share its link in the call\'s chat.',
+  cancel: 'Cancel',
+  starting: 'Starting…',
+  reconnecting: 'Reconnecting…',
+  noTabAudio: 'That share has no sound. Start again, pick the call\'s tab and turn on "Share tab audio".',
+  shareCanceled: 'Nothing was shared. Start again and pick the call\'s tab.',
+  shareBlocked: 'Slatebox cannot capture that tab: sharing is blocked. Allow screen sharing for this site in your browser, then try again.',
+  tabUnsupported: 'This browser cannot share a tab\'s sound. Use a current Chrome or Edge, or choose My microphone.',
+  insecure: 'Listening needs a secure address: open Slatebox over https.',
+  unsupported: 'This browser cannot listen to calls. Try a current Chrome, Edge, Firefox or Safari.',
+  micBlocked: 'Slatebox cannot hear your microphone: it is blocked. Allow it for this site in your browser, then try again.',
+  micMissing: 'No microphone was found. Connect one, or choose A call in another tab.',
+  micBusy: 'The microphone is in use by another app. Close it and try again.',
+  micSkipped: 'Your microphone is off, so the agent hears only the tab.',
+  tabEnded: 'Tab sharing stopped, so the agent stopped listening.',
+  failed: 'Listening could not start. Try again.',
+  connect: 'Listening could not connect. Check your connection and try again.',
+  barLabel: 'Slatebox agent listening',
+  elapsed: (time) => `for ${time}`,
+  undoAllTitle: 'Undo everything from this call?',
+  undoAllBody: 'The agent takes back each of its updates from this call, newest first. It stops at a note someone changed since, which stays as they left it.',
+  undoAllConfirm: 'Undo everything',
+  undoAllKeep: 'Keep them',
+  speakers: 'Speakers',
+  noSpeakers: 'No one heard yet.',
+  optOut: 'Opt out',
+  optOutOf: (label) => `Stop the agent hearing ${label}`,
+  optedOut: 'opted out',
+  instructLabel: 'Tell the agent',
+  send: 'Send',
+  saved: (summary) => `Saved: ${summary}`,
+  catchUpPrompt: 'Save what was said while paused',
+  catchUpHint: 'Agents are back on. The agent adds what it heard while they were paused, as one update you can undo.',
+  viewer: (name) => `Listening: the Slatebox agent is building this slate from a call${name ? ` started by ${name}` : ''}.`,
+  viewerPaused: (name) => `Paused: the Slatebox agent stopped listening to the call${name ? ` ${name} started` : ''} for now.`,
+  huddleListen: 'Listen to this huddle',
+  huddleHint: 'The Slatebox agent builds this slate from the huddle as people talk.',
+  carryOn: 'Carry on listening',
+  carryOnHint: 'The page reloaded while the agent was listening. Carry on within a minute to keep the same session.',
+  stopped: 'The agent stopped listening.',
+})
+
+// The notice page (/live/notice): what Tell the room links to. Both editions; no prices.
+export const NOTICE_PAGE_WORDS = Object.freeze({
+  title: 'The Slatebox agent in your call',
+  intro: 'Someone in your call asked the Slatebox agent to listen and build a shared slate from it: a mind map, decisions, actions and open questions, as notes people can edit.',
+  capturedTitle: 'What it captures',
+  captured: 'The call\'s sound goes to a speech-to-text service while the agent listens. The agent writes short paraphrases on the slate. It never quotes anyone, never guesses at feelings and never learns voices.',
+  providersTitle: 'Who processes it',
+  providers: (listen, build) => `Speech to text: ${listen || 'the service this server\'s administrator chose'}. Building the slate: ${build || 'the model this server\'s administrator chose'}.`,
+  keptTitle: 'What is kept',
+  kept: (days) => (days > 0
+    ? `Audio is never stored. The agent's working notes from the call are kept ${days} ${days === 1 ? 'day' : 'days'}, then deleted. The slate stays until its owners delete it.`
+    : 'Audio is never stored, and neither are the agent\'s working notes from the call. The slate stays until its owners delete it.'),
+  trainingTitle: 'Training',
+  training: 'Slatebox never uses a call to train models.',
+  optOutTitle: 'Keep your words out',
+  optOut: `Say "${COMMON.optOutWords}" in the call, or use the opt-out link in the call's chat, and the agent stops hearing you from then on. "${COMMON.stopWords}" stops it for everyone.`,
+})

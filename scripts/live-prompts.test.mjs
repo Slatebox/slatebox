@@ -112,14 +112,12 @@ test('the words: "agent", never "AI", US spelling, and a self-hosted install\'s 
   assert.doesNotMatch(selfHost, /\b(prices?|pay|paid|payments?|upgrade|plans?|allowance)\b|\$\d/i, 'self-host copy never mentions a price or a payment')
   assert.match(liveWords({ cloud: true }).upgrade, /Slatebox Pro and Business/)
   assert.equal(liveWords({ cloud: true }).allowanceLeft(1), '1 listening minute left this month.')
-  // Tell the room: who started it, where the slate is, and how to keep out or stop it
-  const notice = roomNotice({ starter: 'Priya', link: 'https://slatebox.com/canvas/abc' })
-  assert.match(notice, /^The Slatebox agent is building a slate from this call, started by Priya\./)
-  assert.match(notice, /keeps no audio and never quotes anyone/)
-  assert.match(notice, /See the slate: https:\/\/slatebox\.com\/canvas\/abc/)
-  assert.match(notice, /"Slatebox opt out"/)
-  assert.match(notice, /"Slatebox stop"/)
-  assert.match(roomNotice({}), /started by someone in this call\. It keeps/)
+  // Tell the room: who started it (first name), the notice page and the slate, and how to keep out
+  const notice = roomNotice({ starter: 'Priya Shah', noticeLink: 'https://slatebox.com/live/notice', slateLink: 'https://slatebox.com/canvas/abc' })
+  assert.equal(notice, 'Slatebox agent is building a slate from this call, started by Priya: https://slatebox.com/live/notice https://slatebox.com/canvas/abc. Say "Slatebox opt out" to stop it hearing you. It keeps no audio and never quotes anyone.')
+  assert.match(roomNotice({ starter: 'Priya', link: 'https://slatebox.com/canvas/abc', optOutLink: 'https://slatebox.com/live/optout/abcdefghjk' }),
+    /: https:\/\/slatebox\.com\/canvas\/abc\. Say "Slatebox opt out" or use https:\/\/slatebox\.com\/live\/optout\/abcdefghjk to stop it hearing you\./)
+  assert.match(roomNotice({}), /started by someone in this call\. Say/)
 })
 
 test('settings.live: every default filled in, and a wrong value is the default, said once', () => {

@@ -11,13 +11,22 @@
 //   page.zoomPanel   the side panel inside a Zoom meeting (/zoom/panel)
 // context: { edition, via, features, agentInvite } (enterprise/client/index.jsx).
 
+import ListenButton from './ListenButton'
+import HuddleListen from './HuddleListen'
+import { setLiveContext } from './live-context.js'
+
 export const LIVE_SLOTS = Object.freeze(['canvas.live', 'huddle.live', 'team.live', 'admin.live', 'page.zoomPanel'])
 
 // slot → component, as each piece lands (Live's later packages add their line here)
-export const LIVE_COMPONENTS = Object.freeze({})
+export const LIVE_COMPONENTS = Object.freeze({
+  'canvas.live': ListenButton,
+  'huddle.live': HuddleListen,
+})
 
 /** Fills each of Live's slots that has its piece in this build. → { filled: [slot] } */
-export function registerLive(api, _context, components = LIVE_COMPONENTS) {
+export function registerLive(api, context, components = LIVE_COMPONENTS) {
+  // Slatebox Cloud or a self-hosted install: minutes and plan words show on Cloud only
+  setLiveContext(context)
   const filled = []
   for (const [slot, component] of Object.entries(components)) {
     if (!LIVE_SLOTS.includes(slot)) throw new Error(`enterprise: Slatebox Live has no slot ${slot}`)

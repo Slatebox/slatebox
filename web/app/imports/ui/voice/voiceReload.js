@@ -3,20 +3,24 @@
 // ticket to carry on after it (useVoiceSession: pause, then sessionStorage for this tab, about a
 // minute). After the reload the mic carries on the same conversation: the agent does not greet
 // again. With no voice on, the page reloads at once, as it always did.
-let live = null
+//
+// Any other live audio session on the page (one per registration, such as a listening session)
+// hands itself over the same way: the reload waits for every one of them, each at most as long as
+// its own pauseForReload takes.
+const live = new Set()
 
-/** useVoiceSession registers its live session: { pauseForReload() → Promise }. → unregister */
+/** A live session registers itself: { pauseForReload() → Promise }. → unregister */
 export function registerVoice(session) {
-  live = session
-  return () => { if (live === session) live = null }
+  live.add(session)
+  return () => { live.delete(session) }
 }
 
-/** Reload the page, letting a live voice session finish its sentence and hand itself over first. */
+/** Reload the page, letting each live session finish and hand itself over first. */
 export function reloadPage() {
-  const session = live
-  if (!session) {
+  const sessions = [...live]
+  if (!sessions.length) {
     window.location.reload()
     return
   }
-  Promise.resolve(session.pauseForReload()).catch(() => {}).finally(() => window.location.reload())
+  Promise.allSettled(sessions.map((session) => Promise.resolve().then(() => session.pauseForReload()))).finally(() => window.location.reload())
 }

@@ -9,22 +9,25 @@
 //   io                   the usage counters (store.mjs createLiveUsageIo)
 //   listenReady()        → whether AI control resolves a speech-to-text provider for call.listen
 //   canEdit(principal, shareId, ctx) → whether the person may edit that slate
+//   gateOf?({ user, org }) → { manager, onTeam, proOnSale }: on Slatebox Cloud, which one action the
+//                        upgrade notice offers a free account (enterprise/client/live/gate-model.mjs)
 //   now()
 import { liveAccess } from './entitlement.mjs'
 import { admitSession, allowanceFor, monthUsage } from './allowance.mjs'
 import { liveMessage } from '../../common/live/words.mjs'
 import { monthKey } from '/server/metering/policy.mjs'
 
-export function createLiveStatus({ config, cloud, settings = {}, person, io, listenReady = async () => true, canEdit = async () => true, now = () => Date.now() }) {
+export function createLiveStatus({ config, cloud, settings = {}, person, io, listenReady = async () => true, canEdit = async () => true, gateOf = null, now = () => Date.now() }) {
   async function accessOf(principal, at) {
     const { user = null, org = null, members = 1 } = (principal?.userId && (await person(principal.userId))) || {}
     const access = liveAccess({ settings, user, org, members, now: at, cloud })
-    return { access, user }
+    return { access, user, org }
   }
 
   return {
     /**
-     * → { available, plan, minutesLeft, minutesPerMonth, pool?, code?, message?, lapsed?, zoom: { rtms, panel, import } }
+     * → { available, plan, minutesLeft, minutesPerMonth, pool?, code?, message?, lapsed?, gate?, zoom: { rtms, panel, import } }
+     * gate (Cloud, needs-plan): { manager, onTeam, proOnSale }, for the upgrade notice's action.
      * minutesLeft and minutesPerMonth are null where minutes are not counted (a self-hosted server).
      */
     async status(principal, { shareId = null } = {}, ctx = {}) {
@@ -33,8 +36,12 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
       const zoom = { rtms: cfg.zoom.rtms, panel: cfg.zoom.panel, import: cfg.zoom.import }
       const say = (code, extra = {}) => ({ available: false, code, message: liveMessage(code, { cloud, plan: extra.plan ?? null, lapsed: Boolean(extra.lapsed) }), zoom, minutesLeft: null, minutesPerMonth: null, plan: null, ...extra })
       if (!cfg.enabled) return say('turned-off')
-      const { access, user } = await accessOf(principal, at)
-      if (!access.on) return say(access.code, access.lapsed ? { lapsed: true } : {})
+      const { access, user, org } = await accessOf(principal, at)
+      if (!access.on) {
+        // the upgrade notice's one action (Cloud only: a self-hosted server never names a plan)
+        const gate = cloud && access.code === 'needs-plan' && gateOf ? await Promise.resolve(gateOf({ user, org })).catch(() => null) : null
+        return say(access.code, { ...(access.lapsed && { lapsed: true }), ...(gate && { gate: { manager: Boolean(gate.manager), onTeam: Boolean(gate.onTeam), proOnSale: Boolean(gate.proOnSale) } }) })
+      }
       const allowance = allowanceFor({ access, userId: user._id, config: cfg, now: at })
       const usage = await monthUsage(io, allowance)
       const minutes = usage.metered

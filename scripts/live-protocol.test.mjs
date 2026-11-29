@@ -19,7 +19,7 @@ test('the socket, its version and what each side may say', () => {
   assert.equal(LIVE_PATH, '/live/ws')
   assert.equal(LIVE_PROTOCOL_VERSION, 1)
   assert.deepEqual([...BROWSER_SOURCES], ['device', 'daily'])
-  assert.deepEqual([...CLIENT_TYPES].sort(), ['catchup', 'end', 'hello', 'instruct', 'optout', 'pause', 'resume', 'undo', 'undoall'])
+  assert.deepEqual([...CLIENT_TYPES].sort(), ['catchup', 'end', 'handoff', 'hello', 'instruct', 'optout', 'pause', 'resume', 'undo', 'undoall'])
   assert.deepEqual([...SERVER_TYPES].sort(), ['caption', 'closing', 'notice', 'ready', 'saved', 'status', 'steered', 'undone'])
   // listen-only: nothing that plays audio or runs a tool goes to the browser
   for (const type of ['tool', 'tool_cancel', 'transcript', 'interrupt', 'activity']) assert.ok(!SERVER_TYPES.includes(type), type)

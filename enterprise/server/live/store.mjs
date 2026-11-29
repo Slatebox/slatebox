@@ -15,7 +15,8 @@
 //                        and the slate, gone 60 seconds after it was minted (or once taken)
 //   sessions LiveSessions one row per listening session (session.mjs): who, which slate and team,
 //                        where the audio came from, the provider and model, when, why it ended,
-//                        minutes, cost, updates and moves. Never audio, a transcript, a caption or an
+//                        minutes, cost, updates and moves, when the room was told (toldAt) and
+//                        whether listening is paused (the Listening badge). Never audio, a transcript, a caption or an
 //                        instruction: only SESSION_FIELDS are ever written. Kept 400 days. The
 //                        pipeline keeps its own place there too: windowSeq (windows numbered across
 //                        servers), lastRevision (the slate revision it last saved or read), agents
@@ -91,7 +92,7 @@ export function createTicketStore(collection) {
 export const SESSION_FIELDS = Object.freeze([
   '_id', 'run', 'userId', 'slateId', 'shareId', 'orgId', 'source', 'plan', 'provider', 'model', 'state', 'reason',
   'startedAt', 'endedAt', 'lastTickAt', 'minutes', 'costMicros', 'windows', 'moves', 'expiresAt',
-  'windowSeq', 'lastRevision', 'agents', 'latency',
+  'windowSeq', 'lastRevision', 'agents', 'latency', 'toldAt', 'paused',
 ])
 export const AGENT_STATES = Object.freeze(['live', 'paused', 'resumable'])
 export const LATENCY_KEEP = 200
@@ -112,12 +113,12 @@ export function createSessionRecord(collection, { now = Date.now } = {}) {
     async start(doc) {
       const row = pick(doc)
       const { _id, run, provider = null, model = null, lastTickAt } = row
-      const insertOnly = Object.fromEntries(Object.entries(row).filter(([key]) => ['userId', 'slateId', 'shareId', 'orgId', 'source', 'plan', 'startedAt'].includes(key)))
+      const insertOnly = Object.fromEntries(Object.entries(row).filter(([key]) => ['userId', 'slateId', 'shareId', 'orgId', 'source', 'plan', 'startedAt', 'toldAt'].includes(key)))
       await collection.updateOne(
         { _id },
         {
           $setOnInsert: { ...insertOnly, expiresAt: new Date(now() + USAGE_KEEP_DAYS * 86400_000) },
-          $set: { run, provider, model, state: 'open', lastTickAt },
+          $set: { run, provider, model, state: 'open', lastTickAt, paused: row.paused === true },
           $inc: { moves: doc.resumed ? 1 : 0, minutes: 0, costMicros: 0 },
         },
         { upsert: true },

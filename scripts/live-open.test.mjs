@@ -15,6 +15,8 @@ import { createRegistry } from '../web/app/server/actions/registry.mjs'
 import { createMemoryCollection } from './fakes/mongo-memory.mjs'
 
 const NOW = Date.parse('2026-11-29T12:00:00Z')
+// Tell the room was clicked a minute before Start
+const TOLD = new Date(NOW - 60_000).toISOString()
 const DAY = 86400_000
 const cloudSettings = { public: { edition: 'cloud' } }
 const confirmed = (id, extra = {}) => ({ _id: id, emails: [{ address: `${id}@example.com`, verified: true }], profile: { name: 'Ana Lopez' }, ...extra })
@@ -76,33 +78,34 @@ const refusal = async (promise) => {
 
 test('a person who may edit the slate gets a single-use ticket for /live/ws, bound to them, call.listen and the slate', async () => {
   const { live, tickets, resolved } = setup()
-  const out = await live.open(person('ana'), { shareId: 'share-1', source: 'device' })
+  const out = await live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD })
   assert.equal(out.path, '/live/ws')
   assert.equal(out.v, 1)
   assert.equal(out.source, 'device')
   assert.equal(out.slateId, 'slate-1')
   assert.match(out.ticket, /^[A-Za-z0-9_-]{43}$/)
   assert.deepEqual(resolved, [{ userId: 'ana', forRequest: false }], 'no key is opened for a ticket')
-  assert.deepEqual(await tickets.redeem(out.ticket), { userId: 'ana', surface: 'call.listen', slateId: 'slate-1', resume: null })
+  assert.deepEqual(await tickets.redeem(out.ticket), { userId: 'ana', surface: 'call.listen', slateId: 'slate-1', resume: null, toldAt: NOW - 60_000 }, 'the ticket carries when the room was told')
+  assert.equal(out.toldAt, NOW - 60_000)
   assert.equal(await tickets.redeem(out.ticket), null, 'good once')
-  assert.equal((await live.open(person('ana'), { slateId: 'slate-1', source: 'daily' })).source, 'daily')
+  assert.equal((await live.open(person('ana'), { slateId: 'slate-1', source: 'daily', toldAt: TOLD })).source, 'daily')
 })
 
 test('guests and tokens are refused: by the registry, and by the service itself', async () => {
   const { live } = setup()
   const registry = createRegistry({ actions: liveActions(() => ({ open: live.open })), scopes: ['slates:read', 'slates:write'], logFailure: () => {} })
-  await assert.rejects(registry.run(person('guest', 'guest'), 'live.open', { shareId: 'share-1', source: 'device' }), { status: 403, code: 'registration_required' })
-  await assert.rejects(registry.run({ kind: 'agent', userId: 'ana', tokenId: 't1', tokenName: 'A token', scopes: ['slates:read', 'slates:write'] }, 'live.open', { shareId: 'share-1', source: 'device' }), { status: 403, code: 'session_required' })
-  const ok = await registry.run(person('ana'), 'live.open', { shareId: 'share-1', source: 'device' })
+  await assert.rejects(registry.run(person('guest', 'guest'), 'live.open', { shareId: 'share-1', source: 'device', toldAt: TOLD }), { status: 403, code: 'registration_required' })
+  await assert.rejects(registry.run({ kind: 'agent', userId: 'ana', tokenId: 't1', tokenName: 'A token', scopes: ['slates:read', 'slates:write'] }, 'live.open', { shareId: 'share-1', source: 'device', toldAt: TOLD }), { status: 403, code: 'session_required' })
+  const ok = await registry.run(person('ana'), 'live.open', { shareId: 'share-1', source: 'device', toldAt: TOLD })
   assert.equal(ok.body.path, '/live/ws')
   assert.equal(typeof ok.body.expiresAt, 'string')
   // the guest's anonymous account, reaching the service another way: needs an account
-  const guest = await refusal(live.open(person('guest'), { shareId: 'share-1', source: 'device' }))
+  const guest = await refusal(live.open(person('guest'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))
   assert.equal(guest.code, 'needs-account')
   assert.match(guest.message, /Sign up or sign in/)
-  assert.equal((await refusal(live.open(person('guest', 'guest'), { shareId: 'share-1', source: 'device' }))).code, 'needs-account')
+  assert.equal((await refusal(live.open(person('guest', 'guest'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))).code, 'needs-account')
   // a refusal through the registry keeps its code and words
-  const viaRegistry = await registry.run(person('free'), 'live.open', { shareId: 'share-1', source: 'device' }).catch((error) => error)
+  const viaRegistry = await registry.run(person('free'), 'live.open', { shareId: 'share-1', source: 'device', toldAt: TOLD }).catch((error) => error)
   assert.equal(viaRegistry.status, 403)
   assert.equal(viaRegistry.code, 'needs-plan')
   assert.match(viaRegistry.message, /Pro and Business/)
@@ -110,12 +113,12 @@ test('guests and tokens are refused: by the registry, and by the service itself'
 
 test('read-only on the slate, or no rights on it at all, is refused: the agent saves as the person', async () => {
   const { live, tickets } = setup()
-  const readOnly = await refusal(live.open(person('ana'), { slateId: 'slate-2', source: 'device' }))
+  const readOnly = await refusal(live.open(person('ana'), { slateId: 'slate-2', source: 'device', toldAt: TOLD }))
   assert.equal(readOnly.code, 'no-edit')
   assert.match(readOnly.message, /need to be able to edit this slate/)
-  const none = await refusal(live.open(person('ana'), { slateId: 'slate-3', source: 'device' }))
+  const none = await refusal(live.open(person('ana'), { slateId: 'slate-3', source: 'device', toldAt: TOLD }))
   assert.equal(none.code, 'no-edit')
-  const missing = await refusal(live.open(person('ana'), { shareId: 'nope', source: 'device' }))
+  const missing = await refusal(live.open(person('ana'), { shareId: 'nope', source: 'device', toldAt: TOLD }))
   assert.equal(missing.code, 'no-edit')
   assert.equal(await tickets.redeem('x'.repeat(43)), null)
 })
@@ -123,49 +126,49 @@ test('read-only on the slate, or no rights on it at all, is refused: the agent s
 test('the month\'s minutes used up: refused in Cloud\'s words, Pro\'s own and a Business team\'s pooled', async () => {
   const { live, io } = setup()
   await takeMinute(io, { key: usageKeys.user('ana', NOW), cap: 600, minutes: 600, now: NOW })
-  const used = await refusal(live.open(person('ana'), { shareId: 'share-1', source: 'device' }))
+  const used = await refusal(live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))
   assert.equal(used.code, 'allowance-used')
   assert.equal(used.message, 'This month\'s listening minutes are used up. They come back on the 1st.')
   // a Business team: 1,200 minutes a seat, 2 seats
   await takeMinute(io, { key: usageKeys.org('team1', NOW), cap: 2400, minutes: 2400, now: NOW })
-  const pooled = await refusal(live.open(person('biz'), { shareId: 'share-1', source: 'device' }))
+  const pooled = await refusal(live.open(person('biz'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))
   assert.equal(pooled.code, 'allowance-used')
   assert.match(pooled.message, /team's listening minutes/)
   // an allowance turned off (0 minutes for Pro)
   const off = setup({ config: liveConfig({ live: { allowances: { proMinutesPerMonth: 0 } } }) })
-  assert.equal((await refusal(off.live.open(person('ana'), { shareId: 'share-1', source: 'device' }))).code, 'allowance-off')
+  assert.equal((await refusal(off.live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))).code, 'allowance-off')
   // a free account: the upgrade words
-  const free = await refusal(live.open(person('free'), { shareId: 'share-1', source: 'device' }))
+  const free = await refusal(live.open(person('free'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))
   assert.equal(free.code, 'needs-plan')
   assert.match(free.message, /Upgrade/)
 })
 
 test('the hold, the day\'s budget, the off switch and a missing provider each say why', async () => {
   const held = setup({ config: liveConfig({ live: { hold: 'new-sessions' } }) })
-  assert.equal((await refusal(held.live.open(person('ana'), { shareId: 'share-1', source: 'device' }))).code, 'held')
+  assert.equal((await refusal(held.live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))).code, 'held')
   const budget = setup({ config: liveConfig({ live: { dailyBudgetMicros: 0 } }) })
-  assert.equal((await refusal(budget.live.open(person('ana'), { shareId: 'share-1', source: 'device' }))).code, 'budget')
+  assert.equal((await refusal(budget.live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))).code, 'budget')
   const off = setup({ config: liveConfig({ live: { enabled: false } }) })
-  assert.equal((await refusal(off.live.open(person('ana'), { shareId: 'share-1', source: 'device' }))).code, 'turned-off')
+  assert.equal((await refusal(off.live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))).code, 'turned-off')
   const none = setup({ resolve: () => ({ ref: 'builtin', connection: null, error: 'No listening model' }) })
-  const err = await refusal(none.live.open(person('ana'), { shareId: 'share-1', source: 'device' }))
+  const err = await refusal(none.live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))
   assert.equal(err.code, 'no-provider')
   assert.equal(err.status, 503)
   const disabled = setup({ resolve: () => ({ disabled: true, message: 'Turned off by your administrator.' }) })
-  const said = await refusal(disabled.live.open(person('ana'), { shareId: 'share-1', source: 'device' }))
+  const said = await refusal(disabled.live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))
   assert.equal(said.code, 'turned-off')
   assert.equal(said.message, 'Turned off by your administrator.')
 })
 
 test('one session per person (another tab), a limit on asking, and only well-formed input', async () => {
   const busy = setup({ openSessions: async () => 1 })
-  const another = await refusal(busy.live.open(person('ana'), { shareId: 'share-1', source: 'device' }))
+  const another = await refusal(busy.live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))
   assert.equal(another.code, 'busy')
   assert.match(another.message, /another tab or window/)
   const limited = setup({ limiter: createOpenLimiter({ count: 2, perMs: 60_000, now: () => NOW }) })
-  await limited.live.open(person('ana'), { shareId: 'share-1', source: 'device' })
-  await limited.live.open(person('ana'), { shareId: 'share-1', source: 'device' })
-  assert.equal((await refusal(limited.live.open(person('ana'), { shareId: 'share-1', source: 'device' }))).status, 429)
+  await limited.live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD })
+  await limited.live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD })
+  assert.equal((await refusal(limited.live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))).status, 429)
   const { live } = setup()
   for (const input of [{ source: 'device' }, { slateId: 'slate-1', shareId: 'share-1', source: 'device' }, { slateId: 'slate 1', source: 'device' }, { slateId: 'slate-1', source: 'zoom.rtms' }]) {
     assert.equal((await refusal(live.open(person('ana'), input))).code, 'invalid', JSON.stringify(input))
@@ -174,11 +177,11 @@ test('one session per person (another tab), a limit on asking, and only well-for
 
 test('a self-hosted server: every signed-in account with edit rights, no plan named anywhere', async () => {
   const { live } = setup({ cloud: false })
-  assert.equal((await live.open(person('free'), { shareId: 'share-1', source: 'device' })).path, '/live/ws')
-  const readOnly = await refusal(live.open(person('ana'), { slateId: 'slate-2', source: 'device' }))
+  assert.equal((await live.open(person('free'), { shareId: 'share-1', source: 'device', toldAt: TOLD })).path, '/live/ws')
+  const readOnly = await refusal(live.open(person('ana'), { slateId: 'slate-2', source: 'device', toldAt: TOLD }))
   assert.equal(readOnly.code, 'no-edit')
   const none = setup({ cloud: false, resolve: () => ({ connection: null, error: 'x' }) })
-  const err = await refusal(none.live.open(person('free'), { shareId: 'share-1', source: 'device' }))
+  const err = await refusal(none.live.open(person('free'), { shareId: 'share-1', source: 'device', toldAt: TOLD }))
   assert.match(err.message, /A server administrator chooses one/)
   assert.doesNotMatch(err.message, /Pro|Business|price|\$/)
 })
@@ -218,4 +221,20 @@ test('live.open is a person\'s write on DDP only, whose activity log entry is th
   assert.ok(!action.mounts.http)
   assert.equal(action.changesNoSlate, true)
   assert.match(action.audit.inside, /live\.session\.started at hello/)
+})
+
+test('Tell the room comes first: no ticket without toldAt, and only a recent one (after the plan is checked)', async () => {
+  const { live } = setup()
+  const untold = await refusal(live.open(person('ana'), { shareId: 'share-1', source: 'device' }))
+  assert.equal(untold.code, 'not-told')
+  assert.equal(untold.status, 400)
+  assert.match(untold.message, /Tell the room first/)
+  assert.equal((await refusal(live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: new Date(NOW - 3 * 3600_000).toISOString() }))).code, 'not-told', 'hours ago')
+  assert.equal((await refusal(live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: new Date(NOW + 3600_000).toISOString() }))).code, 'not-told', 'ahead of the clock')
+  assert.equal((await refusal(live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: 'yesterday-ish' }))).code, 'invalid')
+  // a free Cloud account hears about the plan, not about telling the room
+  assert.equal((await refusal(live.open(person('free'), { shareId: 'share-1', source: 'device' }))).code, 'needs-plan')
+  // a meeting link is an http(s) address
+  assert.equal((await refusal(live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD, meetingLink: 'javascript:alert(1)' }))).code, 'invalid')
+  assert.equal((await live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD, meetingLink: 'https://meet.google.com/abc-defg-hij' })).path, '/live/ws')
 })

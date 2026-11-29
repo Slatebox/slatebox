@@ -59,6 +59,7 @@ export function liveActions(service) {
         available: { type: 'boolean' }, plan, minutesLeft: minutes, minutesPerMonth: minutes,
         pool: open({ members: { type: 'integer' }, minutesUsed: { type: 'integer' }, yourMinutes: { type: 'integer' } }),
         code: { type: 'string', enum: MESSAGE_CODES }, message: { type: 'string' }, lapsed: { type: 'boolean' },
+        gate: obj({ manager: { type: 'boolean' }, onTeam: { type: 'boolean' }, proOnSale: { type: 'boolean' } }, ['manager', 'onTeam', 'proOnSale']),
         zoom: obj({ rtms: { type: 'boolean' }, panel: { type: 'boolean' }, import: { type: 'boolean' } }, ['rtms', 'panel', 'import']),
       }),
       handler: call((s, p, i, ctx) => s.status(p, { shareId: i.shareId ?? null }, ctx)),
@@ -78,19 +79,23 @@ export function liveActions(service) {
     defineAction({
       id: 'live.open',
       title: 'Listening to calls: start',
-      description: `A single-use ticket (60 seconds) for the listen socket at ${LIVE_PATH}, to let the Slatebox agent listen to a call and build this slate from it as you. Name the slate by slateId or shareId; source is where the audio comes from (${BROWSER_SOURCES.join(' or ')}). You need to be able to edit the slate; the same checks as live.status run first.`,
+      description: `A single-use ticket (60 seconds) for the listen socket at ${LIVE_PATH}, to let the Slatebox agent listen to a call and build this slate from it as you. Name the slate by slateId or shareId; source is where the audio comes from (${BROWSER_SOURCES.join(' or ')}). You need to be able to edit the slate, and to have told the room first (toldAt); the same checks as live.status run first.`,
       toolset: 'live',
       kind: 'write',
       changesNoSlate: true,
       principals: ['person'],
       mounts: { ddp: true },
-      input: obj({ slateId: ID, shareId: ID, source: { type: 'string', enum: [...BROWSER_SOURCES] } }, ['source']),
-      output: open({ ticket: { type: 'string' }, expiresAt: { type: 'string' }, path: { type: 'string' }, v: { type: 'integer' }, source: { type: 'string' }, slateId: { type: 'string' } }),
+      input: obj({
+        slateId: ID, shareId: ID, source: { type: 'string', enum: [...BROWSER_SOURCES] },
+        toldAt: { type: 'string', minLength: 10, maxLength: 40, description: 'When you told the room the agent is listening (Tell the room), as an ISO time: within the last two hours.' },
+        meetingLink: { type: 'string', maxLength: 500, description: 'The call\'s address, when you have it (a team may not allow listening to some kinds of call).' },
+      }, ['source', 'toldAt']),
+      output: open({ ticket: { type: 'string' }, expiresAt: { type: 'string' }, path: { type: 'string' }, v: { type: 'integer' }, source: { type: 'string' }, slateId: { type: 'string' }, toldAt: { type: 'string' } }),
       audit: { inside: 'the session records live.session.started at hello (enterprise/server/live/session.mjs), not when a ticket is handed out' },
       handler: async (principal, input) => {
         try {
           const out = await service().open(principal, input)
-          return { status: 200, body: { ...out, expiresAt: new Date(out.expiresAt).toISOString() } }
+          return { status: 200, body: { ...out, expiresAt: new Date(out.expiresAt).toISOString(), toldAt: new Date(out.toldAt).toISOString() } }
         } catch (error) {
           if (error instanceof LiveError) throw problem(error.status, error.code, error.message)
           throw error

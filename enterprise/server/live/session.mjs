@@ -349,6 +349,8 @@ export function createCallSession(deps) {
       case 'undo': return undo()
       case 'undoall': return undoAll()
       case 'catchup': return catchUp()
+      // the page reloads: a ticket to carry on after it, as when the server moves
+      case 'handoff': return moving()
       default: return undefined
     }
   }
@@ -413,13 +415,16 @@ export function createCallSession(deps) {
       sessionId: id, v: LIVE_PROTOCOL_VERSION, inRate: stream.inRate, resumed,
       limits: { sessionMinutes: limits().sessionMinutes, idleSeconds: limits().idleMinutes * 60 },
       ...(rosterId && { optout: `/live/optout/${rosterId}` }),
+      elapsedMs: Math.round(carried),
     })
     status()
     if (rosterId) rosterTimer = setTick(() => { readRoster().catch((error) => log.warn?.(`[live] ${id}: the opt-out page could not be read: ${error?.message}`)) }, timing.rosterMs)
     record?.start({
       _id: id, run, userId: binding.userId, slateId: binding.slateId, shareId: prepared.slate?.shareId ?? null, orgId: prepared.orgId ?? null,
       source, plan: prepared.plan ?? null, provider: prepared.provider ?? null, model: prepared.model ?? null,
-      startedAt: new Date(startedAt), lastTickAt: new Date(at), resumed,
+      startedAt: new Date(startedAt), lastTickAt: new Date(at), resumed, paused: false,
+      // when the person told the room (Tell the room, before Start): kept with the session
+      ...(Number.isFinite(binding.toldAt) && { toldAt: new Date(binding.toldAt) }),
     }).catch((error) => log.warn?.(`[live] ${id}: session not recorded: ${error?.message}`))
     if (resumed) {
       // the moment between the old server and this one was not heard
@@ -490,6 +495,8 @@ export function createCallSession(deps) {
     if (phase !== 'live' || paused) return
     paused = true
     status()
+    // the Listening badge others see says paused too (liveSessions: no transcript, only the state)
+    if (record) Promise.resolve().then(() => record.tick(id, run, { paused: true })).catch(() => {})
   }
   async function resume() {
     if (phase !== 'live' || !paused) return undefined
@@ -499,6 +506,7 @@ export function createCallSession(deps) {
     const next = await meter.resume()
     if (!next.ok) return close(next.close, closingMessage(next.close, { cloud, code: next.close === 'plan' ? 'allowance-used' : null, plan: prepared.plan ?? null }))
     status()
+    if (record) Promise.resolve().then(() => record.tick(id, run, { paused: false })).catch(() => {})
     return undefined
   }
   async function instruct(text) {

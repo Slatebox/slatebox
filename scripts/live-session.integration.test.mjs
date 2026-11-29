@@ -109,7 +109,7 @@ function world({ config = liveConfig({}), cloud = true, refuse = null, meterOpts
     redeem: (ticket) => tickets.redeem(ticket),
     prepare,
     meterFor: ({ binding, prepared, sessionId }) => createListenMeter({ meter, cloud, io, allowance: prepared.allowance, config: () => config, userId: binding.userId, sessionId, model: prepared.model, price: prepared.price }),
-    mintReconnect: async ({ binding, resume }) => (await tickets.mint({ userId: binding.userId, surface: binding.surface, slateId: binding.slateId, resume })).ticket,
+    mintReconnect: async ({ binding, resume }) => (await tickets.mint({ userId: binding.userId, surface: binding.surface, slateId: binding.slateId, resume, toldAt: binding.toldAt ?? null })).ticket,
     record,
     audit: { sessionStarted: async (e) => audits.push(['started', e]), sessionEnded: async (e) => audits.push(['ended', e]) },
     config: () => config,
@@ -323,6 +323,48 @@ test('a rollout\'s drain hands the browser a ticket; the same session carries on
   assert.equal(row.source, 'daily')
   // started is recorded once, not again on the move
   assert.deepEqual(w.audits.map(([kind]) => kind), ['started'])
+  c.send({ type: 'end' })
+  await c.next((m) => m.type === 'closing')
+})
+
+test('a page that reloads hands the session over (handoff): no recap, the same session after, toldAt and paused kept on its row', async (t) => {
+  const w = world()
+  const provider = await fakeDeepgram(t)
+  const sink = recordingSink()
+  const a = await app(t, w, { provider, sink })
+  const toldAt = Date.now() - 30_000
+  const { ticket } = await w.tickets.mint({ userId: 'ana', surface: 'call.listen', slateId: 'slate-1', toldAt })
+  const b = browser(t, a)
+  await b.opened
+  b.send({ type: 'hello', ticket, v: 1, source: 'device' })
+  const ready = await b.next((m) => m.type === 'ready')
+  assert.equal(ready.elapsedMs, 0)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  let row = await w.sessions.findOne({ _id: ready.sessionId })
+  assert.equal(row.toldAt.getTime(), toldAt, 'when the room was told is kept with the session')
+  assert.equal(row.paused, false)
+  b.send({ type: 'pause' })
+  await b.next((m) => m.type === 'status' && m.state === 'paused')
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal((await w.sessions.findOne({ _id: ready.sessionId })).paused, true, 'the Listening badge says paused')
+  b.send({ type: 'resume' })
+  await b.next((m) => m.type === 'status' && m.state === 'listening')
+  b.send({ type: 'handoff' })
+  const moving = await b.next((m) => m.type === 'closing')
+  assert.equal(moving.reason, 'moving')
+  assert.ok(moving.reconnect?.ticket)
+  // the provider's last finals are waited for (at most drainMs), then the pipeline ends without a recap
+  for (let i = 0; i < 80 && !sink.got.ended.length; i++) await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.deepEqual(sink.got.ended, ['moving'], 'no recap: the call goes on after the reload')
+  const c = browser(t, a)
+  await c.opened
+  c.send({ type: 'hello', ticket: moving.reconnect.ticket, v: 1, source: 'device' })
+  const again = await c.next((m) => m.type === 'ready')
+  assert.equal(again.sessionId, ready.sessionId)
+  assert.equal(again.resumed, true)
+  row = await w.sessions.findOne({ _id: ready.sessionId })
+  assert.equal(row.toldAt.getTime(), toldAt, 'the reconnect ticket carried toldAt')
+  assert.deepEqual(Object.keys(row).filter((key) => !SESSION_FIELDS.includes(key)), [])
   c.send({ type: 'end' })
   await c.next((m) => m.type === 'closing')
 })

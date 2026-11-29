@@ -1,0 +1,154 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// Slot canvas.live: Listen to a call on the slate. For an editor it is the button (with the
+// minutes left on Slatebox Cloud), the gate notice with its one working action where listening is
+// not included, or nothing where an administrator turned it off. While the agent listens it is the
+// Listening bar for the person who started it, and a read-only Listening badge for everyone else
+// with the slate open (live.listening: no transcript). It also owns the listening session a huddle
+// asks for (HuddleListen), so a page holds one session at a time, and offers Carry on listening
+// after a reload that handed the session over.
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import PropTypes from 'prop-types'
+import { Meteor } from 'meteor/meteor'
+import { useTracker } from 'meteor/react-meteor-data'
+import { Link } from 'react-router-dom'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import ClickAwayListener from '@mui/material/ClickAwayListener'
+import Paper from '@mui/material/Paper'
+import Popper from '@mui/material/Popper'
+import Typography from '@mui/material/Typography'
+import AuthManager from '/imports/api/common/AuthManager'
+import CONSTANTS from '/imports/api/common/constants'
+import { paymentsHere } from '/imports/ui/components/billing/pay/pay-env.js'
+import { UI_WORDS, liveWords } from '../../common/live/words.mjs'
+import { LiveListening } from '../collections'
+import { barState, listenButtonState, tellTheRoomText, viewerBadge } from './live-ui-model.mjs'
+import { minutesLine } from './gate-model.mjs'
+import { followHuddle } from './daily-source.js'
+import { liveContext, onHuddleAsk } from './live-context.js'
+import useCallListening from './useCallListening'
+import ListenDialog from './ListenDialog'
+import ListeningBar, { ListeningBadge, useTick } from './ListeningBar'
+
+const PLACE = { position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 136px)', zIndex: 1210 }
+
+/** live.status for this slate, asked again when asked (after a session ends). */
+export function useLiveStatus(shareId, on = true) {
+  const [status, setStatus] = useState(null)
+  const load = useCallback(() => {
+    if (!shareId || !on) return
+    Meteor.callAsync('live.status', { shareId }).then(setStatus).catch(() => setStatus(null))
+  }, [shareId, on])
+  useEffect(() => { load() }, [load])
+  return [status, load]
+}
+
+function GateAction({ action }) {
+  if (!action) return null
+  if (action.kind === 'link') return <Button component={Link} to={action.to} size="small" variant="contained">{action.label}</Button>
+  if (action.kind === 'href') return <Button component="a" href={action.href} target="_blank" rel="noopener noreferrer" size="small" variant="contained">{action.label}</Button>
+  return <Typography variant="body2">{action.label}</Typography>
+}
+GateAction.propTypes = { action: PropTypes.object }
+
+export default function ListenButton({ slate, canEdit }) {
+  const { cloud } = liveContext()
+  const words = liveWords({ cloud })
+  const shareId = slate?.shareId || null
+  const user = useTracker(() => Meteor.user(), [])
+  const rows = useTracker(() => {
+    if (!shareId) return []
+    Meteor.subscribe('live.listening', shareId)
+    return LiveListening.find({}).fetch()
+  }, [shareId])
+  const [status, reload] = useLiveStatus(shareId, Boolean(canEdit && user && !user.isAnonymous))
+  const [serverAdmin, setServerAdmin] = useState(false)
+  const session = useCallListening({ shareId })
+  const [dialog, setDialog] = useState(null) // null | { huddle: callObject | null }
+  const [gateOpen, setGateOpen] = useState(false)
+  const anchor = useRef(null)
+  const huddleFollow = useRef(null)
+  const { state } = session
+  useTick(state.phase === 'live')
+
+  useEffect(() => {
+    if (cloud || !user?._id || status?.code !== 'no-provider') return
+    AuthManager.userHasClaim(user._id, [CONSTANTS.claims.admin._id]).then((yes) => setServerAdmin(Boolean(yes))).catch(() => {})
+  }, [cloud, user?._id, status?.code])
+
+  // the huddle asks the canvas to listen (inside its click): the dialog opens in huddle mode
+  useEffect(() => onHuddleAsk(({ callObject }) => setDialog({ huddle: callObject })), [])
+  // a session that ends: the huddle's tracks are no longer followed, and the minutes are asked again
+  useEffect(() => {
+    if (state.phase !== 'ended' && state.phase !== 'failed' && state.phase !== 'idle') return
+    huddleFollow.current?.()
+    huddleFollow.current = null
+    if (state.phase !== 'idle') reload()
+  }, [state.phase, reload])
+
+  function start(options) {
+    const huddle = dialog?.huddle || null
+    setDialog(null)
+    session.start(options)
+    if (huddle) huddleFollow.current = followHuddle(huddle, { add: session.addTrack, remove: session.removeTrack })
+  }
+
+  const bar = barState(state, { cloud, plan: status?.plan ?? null, now: Date.now() })
+  if (bar) {
+    return (
+      <Box data-live="">
+        <ListeningBar bar={bar} cloud={cloud} notice={tellTheRoomText({ user, location: window.location, shareId, optOutPath: state.optoutPath })}
+          onPause={session.pause} onResume={session.resume} onStop={session.stop} onUndo={session.undo} onUndoAll={session.undoAll}
+          onOptOut={session.optOut} onInstruct={session.instruct} onCatchUp={session.catchUp} onClose={session.dismiss} />
+      </Box>
+    )
+  }
+  const badge = viewerBadge(rows)
+  // someone else's agent is listening here: everyone sees the badge, and no second session starts
+  if (badge) return <ListeningBadge badge={badge} />
+  if (!canEdit) return null
+
+  const failed = state.phase === 'failed' ? state.error?.message : null
+  const view = listenButtonState({ status, cloud, canEdit, serverAdmin, billingHere: paymentsHere() })
+  if (session.carry && view.kind === 'button') {
+    return (
+      <Paper elevation={3} sx={{ ...PLACE, p: 1.25, maxWidth: 360, display: { xs: 'none', md: 'grid' }, gap: 0.5 }}>
+        <Button variant="contained" size="small" onClick={session.carryOn} sx={{ justifySelf: 'start' }}>{UI_WORDS.carryOn}</Button>
+        <Typography variant="caption" color="text.secondary">{UI_WORDS.carryOnHint}</Typography>
+      </Paper>
+    )
+  }
+  if (view.kind === 'hidden') return null
+  const huddleOpen = Boolean(dialog?.huddle)
+  return (
+    <Box sx={{ ...PLACE, display: { xs: 'none', md: 'grid' }, gap: 0.5, justifyItems: 'start' }} data-live="">
+      <Button ref={anchor} size="small" variant="outlined" sx={{ bgcolor: 'background.paper' }} data-live-listen=""
+        aria-haspopup="dialog" aria-expanded={view.kind === 'gate' ? gateOpen : Boolean(dialog)}
+        onClick={() => (view.kind === 'gate' ? setGateOpen(!gateOpen) : setDialog({ huddle: null }))}>
+        {words.listen}
+      </Button>
+      {failed && <Paper elevation={2} sx={{ p: 1, maxWidth: 360 }}><Typography variant="body2" role="alert">{failed}</Typography></Paper>}
+      {view.kind === 'gate' && (
+        <Popper open={gateOpen} anchorEl={anchor.current} placement="top-start" sx={{ zIndex: 1300 }}>
+          <ClickAwayListener onClickAway={() => setGateOpen(false)}>
+            <Paper elevation={4} sx={{ p: 1.5, maxWidth: 340, display: 'grid', gap: 1 }} role="dialog" aria-label={words.feature} data-live-gate="">
+              <Typography variant="body2">{view.gate.text}</Typography>
+              <GateAction action={view.gate.action} />
+            </Paper>
+          </ClickAwayListener>
+        </Popper>
+      )}
+      {view.kind === 'button' && dialog && (
+        <ListenDialog open onClose={() => setDialog(null)} onStart={start} shareId={shareId} status={status} cloud={cloud}
+          huddle={huddleOpen} minutes={minutesLine(status, { cloud })} starting={state.phase === 'opening'} />
+      )}
+    </Box>
+  )
+}
+
+ListenButton.propTypes = {
+  slate: PropTypes.object,
+  canEdit: PropTypes.bool,
+}
