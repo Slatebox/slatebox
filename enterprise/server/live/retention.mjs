@@ -23,6 +23,9 @@ const DAY = 86400_000
 export const STALE_AFTER_MS = DAY
 
 /** Every record of these calls, apart from their session rows. → how many rows went, by collection */
+export async function purgeCalls(store, ids) {
+  return purge(store, ids)
+}
 async function purge(store, ids) {
   if (!ids.length) return {}
   const gone = {}
@@ -60,6 +63,42 @@ export async function sweepRetention({ store, retentionOf, now = Date.now(), bat
   const gone = await purge(store, due)
   if (due.length) await store.sessions.updateMany({ _id: { $in: due } }, { $set: { sweptAt: new Date(now) } })
   return { swept: due.length, gone }
+}
+
+// A session whose server stopped (a move, a reload, a Zoom pause or drop) and that no server took over
+// within these: a browser's reconnect ticket lives 60 s, a paused or dropped Zoom stream 30 minutes.
+export const STRANDED_AFTER_MS = Object.freeze({ browser: 5 * 60_000, zoom: 35 * 60_000 })
+export const STRANDED_EVERY_MS = 2 * 60_000
+
+/**
+ * Sessions no server carries on: each is ended (claimed once, across servers), gets its recap as a
+ * call that ended (finalize: pipeline.mjs finalize), and a call kept with no transcript has its ledger
+ * forgotten, as it would have at its own end. Its opt-out page closes.
+ * store: store.mjs createLiveStore's; finalize(sessionId); retentionOf(row) → days. → how many
+ */
+export async function finalizeStranded({ store, finalize, retentionOf, now = Date.now(), limits = STRANDED_AFTER_MS, batch = 200, log = console }) {
+  const rows = await store.sessions.find({
+    state: { $in: ['open', 'moving'] }, lastTickAt: { $lt: new Date(now - limits.browser) },
+  }, { sort: { lastTickAt: 1 }, limit: batch, projection: { _id: 1, state: 1, source: 1, lastTickAt: 1, userId: 1, slateId: 1, orgId: 1 } }).toArray()
+  let done = 0
+  for (const row of rows) {
+    const after = row.source === 'zoom.rtms' ? limits.zoom : limits.browser
+    const at = row.lastTickAt instanceof Date ? row.lastTickAt.getTime() : Number(row.lastTickAt)
+    if (!Number.isFinite(at) || at > now - after) continue
+    // one server ends it: the row as it was read
+    const claimed = await store.sessions.updateOne({ _id: row._id, state: row.state, lastTickAt: row.lastTickAt }, { $set: { state: 'ended', reason: 'lost', endedAt: new Date(now) } })
+    if ((claimed?.modifiedCount ?? 0) !== 1) continue
+    done += 1
+    try {
+      await finalize(row._id)
+    } catch (error) {
+      log.warn?.(`[live] ${row._id}: the recap of a call no server carried on failed: ${error?.message}`)
+    }
+    const days = Number(await Promise.resolve(retentionOf(row)).catch(() => 0))
+    if (!(days > 0)) await forgetCall(store, row._id).catch(() => {})
+    if (store.rosterRows) await store.rosterRows.updateMany({ sessionId: row._id }, { $set: { open: false, expiresAt: new Date(now + 10 * 60_000) } }).catch(() => {})
+  }
+  return done
 }
 
 /** A call kept with no transcript ended: its ledger, and the paraphrases in its receipts, go now. */

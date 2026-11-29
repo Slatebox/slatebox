@@ -305,6 +305,7 @@ export function createConnectorService({
   nativeOn = async () => true, // async (address) -> whether a native integration (Google) works on this server now
   forget = async () => {}, // async (integration): what a native integration kept per slate, forgotten when it is disconnected
   outside = memoryStore(), // { insert, findOne, find, update, claim?(id, fromStates, set) -> bool }: action cards (kind 'card') and act-without-asking changes (kind 'setting')
+  onAccount = () => {}, // ({ ref, userId, address, account: { uid, aid } }): whose vendor account a sign-in is, as discovery learns it (vendor-accounts.mjs)
 }) {
   // How many outside reaches each person has running now: a few at once, never a flood.
   const running = new Map()
@@ -403,9 +404,23 @@ export function createConnectorService({
     return vault.tokenFor(userId, address, options)
   }
 
+  // Whose vendor account the sign-in is (a JWT that says so, as Zoom's do): told to onAccount.
+  async function accountSeen(userId, address, token) {
+    const account = token ? accountOfToken(token) : null
+    if (!account) return
+    try {
+      onAccount({ ref: cardFor(address, await gallery())?.id || null, userId, address, account })
+    } catch { /* the listener's own */ }
+  }
+
   // Discovery with the person's own sign-in when they have one. A refused token is renewed once
   // (refresh under the lease); still refused means "sign in again".
   async function discoverAs(userId, address) {
+    const reached = await discoverWith(userId, address)
+    if (reached.token) await accountSeen(userId, address, reached.token)
+    return reached
+  }
+  async function discoverWith(userId, address) {
     let token = null
     try {
       token = await tokenOf(userId, address)

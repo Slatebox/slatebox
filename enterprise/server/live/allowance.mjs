@@ -112,12 +112,14 @@ export async function spendBudget(io, { micros, now = Date.now() }) {
 
 /**
  * Whether a new session may start: the administrator's hold, Cloud's daily budget, and at least one
- * minute left on the allowance (taken by the session's first nextMinute, not here).
+ * minute left on the allowance (taken by the session's first nextMinute, not here). running: a
+ * session that is already running carries on at another server (a move, a reload, a Zoom pause):
+ * only the 'all' hold and the allowance stop it, as at its minute boundaries.
  * → { ok: true } | { ok: false, code: 'held' | 'budget' | 'allowance-off' | 'allowance-used' }
  */
-export async function admitSession(io, { allowance, config, cloud, now = Date.now() }) {
-  if (config.hold !== 'none') return { ok: false, code: 'held' }
-  if (cloud && (await budgetState(io, { config, now })).reached) return { ok: false, code: 'budget' }
+export async function admitSession(io, { allowance, config, cloud, now = Date.now(), running = false }) {
+  if (config.hold === 'all' || (config.hold !== 'none' && !running)) return { ok: false, code: 'held' }
+  if (cloud && !running && (await budgetState(io, { config, now })).reached) return { ok: false, code: 'budget' }
   if (allowance?.metered) {
     if (toMilli(allowance.cap) <= 0) return { ok: false, code: 'allowance-off' }
     const used = (await io.get(allowance.key))?.milli || 0

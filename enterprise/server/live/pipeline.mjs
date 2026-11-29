@@ -67,6 +67,16 @@ import { livePrincipal, liveTokenId } from './principal.mjs'
 
 export const LIVE_PREFIX = 'lv'
 export const PIPELINE_TIMING = Object.freeze({ tickMs: 500, attempts: 2 })
+// One change to what the agent saved for a session at a time, across servers (store.sessions.lease):
+// held at most ms (a server that stopped mid-save frees it then), waited for at most waitMs.
+export const LEASE_TIMING = Object.freeze({ ms: 90_000, waitMs: 60_000, stepMs: 200 })
+class LeaseBusy extends Error {
+  constructor() {
+    super('another update of this call is being saved')
+    this.code = 'busy'
+  }
+}
+const busyAnswer = (extra = {}) => ({ ok: false, receiptId: null, code: 'busy', message: UPDATE_WORDS.busy, ...extra })
 // a past call's windows: lines a window, the new notes one may add (a model answer's most rows: no
 // pacing to keep, so a window may add all it found), and windows at most (the import's 6000 lines)
 export const IMPORT_LIMITS = Object.freeze({ lines: 20, maxNew: LIVE_LIMITS.rowsPerAnswer, windows: 300 })
@@ -158,10 +168,33 @@ const cardsOf = (edits, made = []) => [...new Set([...edits.map(cardRef).filter(
  * }
  * → { open({ session, emit }) → sink, undo, undoAll, catchUp, instruct, finish, saveWindow (tests) }
  */
-export function createLivePipeline({ slates, presence = null, ai, store, config, audit = null, clock = {}, log = console }) {
+export function createLivePipeline({ slates, presence = null, ai, store, config, audit = null, clock = {}, log = console, lease = LEASE_TIMING }) {
   const now = clock.now || Date.now
   const setTick = clock.setInterval || setInterval
   const clearTick = clock.clearInterval || clearInterval
+  const sleep = clock.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
+  // the sessions this server runs: their sinks, so an action from any page joins the session's own queue
+  const sinks = new Map()
+
+  /**
+   * fn with the session's lease held (store.sessions.lease): a window's save, an undo, an
+   * instruction, a catch-up or the recap never runs beside another for the same session, on any
+   * server. Throws LeaseBusy when it cannot be had within lease.waitMs.
+   */
+  async function exclusive(sessionId, fn) {
+    if (!store.sessions.lease) return fn()
+    const holder = `${sessionId}:${now()}:${Math.random().toString(36).slice(2, 10)}`
+    const until = now() + lease.waitMs
+    while (!(await store.sessions.lease(sessionId, holder, lease.ms))) {
+      if (now() >= until) throw new LeaseBusy()
+      await sleep(lease.stepMs)
+    }
+    try {
+      return await fn()
+    } finally {
+      await Promise.resolve(store.sessions.release(sessionId, holder)).catch(() => {})
+    }
+  }
 
   /**
    * The boards this save keeps in step (components.mjs), after its notes. → { boardSaves, boardsAdded,
@@ -446,7 +479,11 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
     for (const runId of [...(receipt.operationRunIds || [])].reverse()) {
       try {
         const body = await slates.undo(principal, shareId)
-        if (body?.undone && body.undone !== runId) log.warn?.(`[live] ${session.id}: undo took back ${body.undone}, not ${runId}`)
+        // the save core takes back the agent's newest run: one that is not this receipt's is never marked as it
+        if (body?.undone && body.undone !== runId) {
+          log.error?.(`[live] ${session.id}: undo took back ${body.undone}, not ${runId}`)
+          return { ok: false, code: 'mismatch', message: UPDATE_WORDS.undoMismatch }
+        }
       } catch (error) {
         const code = codeOf(error)
         if (code === 'agents_paused') return { ok: false, code: 'agents_paused', message: UPDATE_WORDS.undoPaused }
@@ -474,7 +511,7 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
    * Takes back the session's newest update not undone yet: each save of that window, as its own
    * principal. → { ok, receiptId, summary?, code?, message }
    */
-  async function undo({ sessionId, userId }) {
+  async function undoNow({ sessionId, userId }) {
     const session = await sessionOf(sessionId, userId)
     if (!session) return { ok: false, receiptId: null, code: 'not_found', message: UPDATE_WORDS.notYours }
     const receipt = await store.receipts.newest(sessionId)
@@ -489,7 +526,7 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
    * Takes back every update of the session, newest first, each as its own window's principal,
    * stopping at one a person changed something of since. → { ok, count, stoppedAt, code?, message }
    */
-  async function undoAll({ sessionId, userId }) {
+  async function undoAllNow({ sessionId, userId }) {
     const session = await sessionOf(sessionId, userId)
     if (!session) return { ok: false, count: 0, stoppedAt: null, code: 'not_found', message: UPDATE_WORDS.notYours }
     let count = 0
@@ -510,6 +547,7 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
     }
     if (count && audit?.undone) await Promise.resolve(audit.undone({ slate: { _id: session.shareId || session.slateId }, orgId: session.orgId, count, actor: { kind: 'person', userId } })).catch(() => {})
     if (code === 'agents_paused') return { ok: count > 0, count, stoppedAt: null, code, message: count ? `${UPDATE_WORDS.undoneSome(count)} ${UPDATE_WORDS.undoPaused}` : UPDATE_WORDS.undoPaused }
+    if (code === 'mismatch') return { ok: count > 0, count, stoppedAt: null, code, message: UPDATE_WORDS.undoMismatch }
     if (!count && !code) return { ok: false, count: 0, stoppedAt: null, code: 'nothing_to_undo', message: UPDATE_WORDS.nothingToUndo }
     const words = code === 'changed' ? UPDATE_WORDS.undoneSome(count) : UPDATE_WORDS.undoneAll(count)
     return { ok: count > 0, count, stoppedAt, ...(code && { code }), message: boards ? `${words} ${UPDATE_WORDS.boardsStay}` : words }
@@ -519,7 +557,7 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
    * After people resumed agents on the slate: one save of everything heard meanwhile.
    * → { ok, receiptId, code?, message }
    */
-  async function catchUp({ sessionId, userId }) {
+  async function catchUpNow({ sessionId, userId }) {
     const session = await sessionOf(sessionId, userId)
     if (!session) return { ok: false, receiptId: null, code: 'not_found', message: UPDATE_WORDS.notYours }
     if (await slates.paused(session.slateId)) return { ok: false, receiptId: null, code: 'agents_paused', message: UPDATE_WORDS.catchUpPaused }
@@ -537,7 +575,7 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
    * A typed instruction (steering.mjs): read into a ledger edit, saved as one update of its own.
    * at: when in the call (ms). → { ok, intent, message, receiptId, code? }
    */
-  async function instruct({ sessionId, userId, text, at = 0 }) {
+  async function instructNow({ sessionId, userId, text, at = 0 }) {
     const session = await sessionOf(sessionId, userId)
     if (!session) return { ok: false, intent: 'none', receiptId: null, code: 'not_found', message: UPDATE_WORDS.notYours }
     const rows = await store.ledger.rows(sessionId)
@@ -577,7 +615,7 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
   }
 
   /** The sink one CallSession feeds (session.mjs pipelineFor). session: its sessionView. */
-  function open({ session, emit = () => {} }) {
+  function open({ session, emit = () => {}, isOut = null, refreshOuts = null }) {
     const window = createWindow(windowTiming(config().window))
     const agent = ai(session)
     const me = { id: session.id, starterId: session.starterId, slateId: session.slateId, shareId: session.shareId ?? null, orgId: session.orgId ?? null }
@@ -594,17 +632,34 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
         log.warn?.(`[live] ${me.id}: ${type} not sent: ${error?.message}`)
       }
     }
-    // work that changes the slate runs one at a time, in order (windows, instructions, undo, the recap)
+    // work that changes the slate runs one at a time, in order (windows, instructions, undo, the recap),
+    // and with the session's lease, so an action through another server waits its turn too
     const queue = (fn) => {
-      const run = chain.then(fn)
+      const run = chain.then(() => exclusive(me.id, fn))
       chain = run.catch((error) => log.error?.(`[live] ${me.id}: ${error?.message}`))
       return run
     }
+    // an action's answer, or the busy answer when the lease could not be had
+    const queued = (fn, busy = {}) => queue(fn).catch((error) => {
+      if (error instanceof LeaseBusy) return busyAnswer(busy)
+      throw error
+    })
 
-    async function processWindow(win) {
+    // a speaker who opted out after a window closed (the page's choice is read every few seconds):
+    // their lines from that moment leave the window before anything reads it
+    async function heardOf(win) {
+      if (!isOut) return win
+      if (refreshOuts) await Promise.resolve(refreshOuts()).catch((error) => log.warn?.(`[live] ${me.id}: opt-outs not read: ${error?.message}`))
+      const lines = win.lines.filter((line) => !(line.speaker && isOut(line.speaker, line.t0)))
+      if (lines.length === win.lines.length) return win
+      return Object.freeze({ ...win, lines: Object.freeze(lines), speakers: Object.freeze([...new Set(lines.map((l) => l.speaker).filter(Boolean))]) })
+    }
+
+    async function processWindow(closed) {
       const t0 = now()
+      const win = await heardOf(closed)
       const rows = await store.ledger.rows(me.id)
-      const folded = await foldWindow({ window: win, rows, ai: agent })
+      const folded = win.lines.length ? await foldWindow({ window: win, rows, ai: agent }) : { upserts: [] }
       if (folded.upserts.length) await store.ledger.save(me.id, folded.upserts)
       const foldMs = now() - t0
       windows += 1
@@ -641,7 +696,8 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
     }
     const ticker = setTick(() => { if (!ended && window.due(now())) closeWindow() }, PIPELINE_TIMING.tickMs)
 
-    return {
+    const sink = {
+      starterId: me.starterId,
       segment(seg) {
         if (ended) return
         window.add(seg, now())
@@ -669,23 +725,23 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
       async instruct(text, { at = 0 } = {}) {
         if (ended) return { ok: false, intent: 'none', receiptId: null, message: STEER_WORDS.notListening }
         closeWindow()
-        const out = await queue(() => instruct({ sessionId: me.id, userId: me.starterId, text, at }))
+        const out = await queued(() => instructNow({ sessionId: me.id, userId: me.starterId, text, at }), { intent: 'none' })
         say('steered', { ok: Boolean(out?.ok), intent: out?.intent || 'none', message: String(out?.message || STEER_WORDS.none).slice(0, LIMITS.message) })
         if (out?.receiptId) say('saved', { receiptId: out.receiptId, summary: out.summary, counts: out.counts })
         return out
       },
       async undo() {
-        const out = await queue(() => undo({ sessionId: me.id, userId: me.starterId }))
+        const out = await queued(() => undoNow({ sessionId: me.id, userId: me.starterId }))
         say('undone', { ok: out.ok, receiptId: out.receiptId ?? null, message: out.message })
         return out
       },
       async undoAll() {
-        const out = await queue(() => undoAll({ sessionId: me.id, userId: me.starterId }))
+        const out = await queued(() => undoAllNow({ sessionId: me.id, userId: me.starterId }), { count: 0, stoppedAt: null })
         say('undone', { ok: out.ok, receiptId: null, message: String(out.message).slice(0, LIMITS.message) })
         return out
       },
       async catchUp() {
-        const out = await queue(() => catchUp({ sessionId: me.id, userId: me.starterId }))
+        const out = await queued(() => catchUpNow({ sessionId: me.id, userId: me.starterId }))
         if (out.receiptId) say('saved', { receiptId: out.receiptId, summary: out.summary, counts: out.counts })
         else say('undone', { ok: out.ok, receiptId: null, message: out.message })
         return out
@@ -697,13 +753,15 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
         ended = true
         clearTick(ticker)
         closeWindow()
-        if (!RECAP_REASONS.includes(reason)) return chain
+        // once the last of its work is done, an action goes through the lease alone
+        const gone = () => { if (sinks.get(me.id) === sink) sinks.delete(me.id) }
+        if (!RECAP_REASONS.includes(reason)) return chain.finally(gone)
         const out = await queue(() => finish(me, { reason })).catch((error) => {
           log.error?.(`[live] ${me.id}: the recap failed: ${error?.message}`)
           return null
         })
         if (out?.receiptId) say('saved', { receiptId: out.receiptId, summary: out.summary, counts: out.counts })
-        return chain
+        return chain.finally(gone)
       },
       windows: () => windows,
       // the test's clock: closes a window that is due now, and waits for the work
@@ -712,6 +770,43 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
         return chain
       },
       flush: () => closeWindow(),
+    }
+    sinks.set(me.id, sink)
+    return sink
+  }
+
+  // An action on a session (live.undo, live.undoAll, live.catchUp, live.instruct, from any page or
+  // server): the session's own queue when this server runs it, else the session's lease.
+  const routed = (method, now_, busy = {}) => async (args) => {
+    const sink = sinks.get(args?.sessionId)
+    if (sink && sink.starterId === args.userId) {
+      return method === 'instruct' ? sink.instruct(args.text, { at: args.at ?? 0 }) : sink[method]()
+    }
+    try {
+      return await exclusive(args?.sessionId, () => now_(args))
+    } catch (error) {
+      if (error instanceof LeaseBusy) return busyAnswer(busy)
+      throw error
+    }
+  }
+  const undo = routed('undo', (args) => undoNow(args))
+  const undoAll = routed('undoAll', (args) => undoAllNow(args), { count: 0, stoppedAt: null })
+  const catchUp = routed('catchUp', (args) => catchUpNow(args))
+  const instruct = routed('instruct', (args) => instructNow(args), { intent: 'none' })
+
+  /**
+   * A session whose server stopped and that no server took over (a move never resumed, a Zoom call
+   * paused and never started again): its recap, as the call ended. → finish's answer, or busy
+   */
+  async function finalize(sessionId) {
+    const row = await store.sessions.get(sessionId)
+    if (!row?.userId || sinks.has(sessionId)) return { ok: false, receiptId: null, code: 'not_found' }
+    const session = { id: sessionId, starterId: row.userId, slateId: row.slateId, shareId: row.shareId ?? null, orgId: row.orgId ?? null }
+    try {
+      return await exclusive(sessionId, () => finish(session, { reason: 'ended' }))
+    } catch (error) {
+      if (error instanceof LeaseBusy) return busyAnswer()
+      throw error
     }
   }
 
@@ -754,5 +849,5 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
     return { ok: updates > 0, windows, updates, recap: Boolean(recap?.receiptId), ...(!updates && { code: lines.length ? 'nothing_found' : 'empty' }) }
   }
 
-  return { open, undo, undoAll, catchUp, instruct, finish, saveWindow, importCall }
+  return { open, undo, undoAll, catchUp, instruct, finish, finalize, saveWindow, importCall, running: (sessionId) => sinks.has(sessionId) }
 }

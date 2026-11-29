@@ -9,7 +9,6 @@
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { Link } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
@@ -22,6 +21,7 @@ import { paymentsHere } from '/imports/ui/components/billing/pay/pay-env.js'
 import { LIVE_WORDS, SETTINGS_WORDS } from '../../common/live/words.mjs'
 import { liveContext } from './live-context.js'
 import { liveGate } from './gate-model.mjs'
+import { GateAction } from './GateAction'
 import { parseDomains, providerTicks, retentionChoices } from './controls-model.mjs'
 import LiveCalls from './LiveCalls'
 
@@ -36,9 +36,8 @@ function PlanNote() {
   return (
     <Box sx={{ display: 'grid', gap: 0.75, justifyItems: 'start' }} data-live-plan-note="">
       <Typography variant="body2" color="text.secondary">{gate?.code === 'needs-plan' ? gate.text : LIVE_WORDS.cloud.teamPlanNote}</Typography>
-      {gate?.code === 'needs-plan' && gate.action?.kind === 'link' && <Button component={Link} to={gate.action.to} size="small" variant="outlined">{gate.action.label}</Button>}
-      {gate?.code === 'needs-plan' && gate.action?.kind === 'href' && <Button component="a" href={gate.action.href} target="_blank" rel="noopener noreferrer" size="small" variant="outlined">{gate.action.label}</Button>}
-      {gate?.code === 'needs-plan' && gate.action?.kind === 'ask' && <Typography variant="body2">{gate.action.label}</Typography>}
+      {gate?.code === 'needs-plan' && <GateAction action={gate.action} variant="outlined" />}
+      {gate?.code === 'needs-plan' && <GateAction action={gate.more} variant="outlined" />}
     </Box>
   )
 }

@@ -39,7 +39,7 @@ export function liveModel({ recap = null, steer = null } = {}) {
   }
 }
 
-export async function liveRig({ app = fakeLiveApp({ name: STANDUP_TOPIC }), model = liveModel(), sessionId = 'standup1', audit = null } = {}) {
+export async function liveRig({ app = fakeLiveApp({ name: STANDUP_TOPIC }), model = liveModel(), sessionId = 'standup1', audit = null, sinkOptions = {}, log = null } = {}) {
   const clock = { at: 0, now: () => clock.at, setInterval: () => 1, clearInterval: () => {} }
   const sessions = createSessionRecord(createMemoryCollection('liveSessions'), { now: clock.now })
   await sessions.start({ _id: sessionId, run: 'r1', userId: 'ana', slateId: SLATE, shareId: SHARE, source: 'device', startedAt: new Date(0), lastTickAt: new Date(0) })
@@ -50,12 +50,12 @@ export async function liveRig({ app = fakeLiveApp({ name: STANDUP_TOPIC }), mode
   const warnings = []
   const pipeline = createLivePipeline({
     slates: app.slates, store, config: () => liveConfig({}), clock, audit,
-    log: { warn(message) { warnings.push(message) }, error(message) { throw new Error(message) } },
+    log: log || { warn(message) { warnings.push(message) }, error(message) { throw new Error(message) } },
     ai: (session) => ({ userId: session.starterId, text: (id) => `<${id}>`, complete: model.complete }),
   })
   const emitted = []
   const session = { id: sessionId, starterId: 'ana', slateId: SLATE, shareId: SHARE }
-  const sink = pipeline.open({ session, emit: (type, fields) => { serverMessage(type, fields); emitted.push({ type, ...fields }) } })
+  const sink = pipeline.open({ session, emit: (type, fields) => { serverMessage(type, fields); emitted.push({ type, ...fields }) }, ...sinkOptions })
   const arrivals = standupSegments(sessionId)
   let next = 0
   const playTo = async (until) => {

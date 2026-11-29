@@ -4,9 +4,12 @@
 // "Turn a past Zoom meeting into a slate" (live.zoom.import): a meeting id or words from its title
 // (empty: the most recent meeting with a transcript), then the agent builds this slate from the
 // meeting's transcript, read through the person's own Zoom connection. In Listen to a call (Zoom),
-// and in the + menu (addmenu.import: ZoomImportEntry). Offered only where the import is on and the
+// and in the + menu (addmenu.import: ZoomImportEntry). Offered where the import is on and the
 // person's Zoom card is connected (live.zoom.importReady); where it is on and Zoom is not connected,
-// Listen to a call says so with the way to connect it, and the + menu shows nothing.
+// Listen to a call says so with the way to connect it, and the + menu shows nothing. Where their plan
+// does not include it (a free Slatebox Cloud account), both show the upgrade notice with its action
+// up front, never a form that is refused. After an import, Undo everything from this call takes the
+// agent's updates back (live.undoAll on the import's session).
 import React, { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
@@ -21,10 +24,15 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import DialogContentText from '@mui/material/DialogContentText'
 import { currentSlate } from '/imports/ui/jotai/atoms'
-import { UI_WORDS, ZOOM_WORDS } from '../../common/live/words.mjs'
+import { paymentsHere } from '/imports/ui/components/billing/pay/pay-env.js'
+import { UI_WORDS, ZOOM_WORDS, liveWords } from '../../common/live/words.mjs'
+import { liveContext } from './live-context.js'
+import { liveGate } from './gate-model.mjs'
+import GateNotice from './GateAction'
 
-/** live.zoom.importReady: { on, connected } | null (unknown, or not a person). */
+/** live.zoom.importReady: { on, connected, available, code?, message?, gate? } | null (unknown, or not a person). */
 export function useZoomImportReady(on = true) {
   const [ready, setReady] = useState(null)
   useEffect(() => {
@@ -35,6 +43,45 @@ export function useZoomImportReady(on = true) {
   }, [on])
   return ready
 }
+
+/** The upgrade notice where the person's plan does not include the import, else null. */
+function importGate(ready, cloud) {
+  if (!ready?.on || ready.available !== false) return null
+  return liveGate({ status: ready, cloud, ...(ready.gate || {}), billingHere: paymentsHere() })
+}
+
+/** Undo everything from this call, for an import's session (after a confirm). */
+function UndoImport({ sessionId }) {
+  const { cloud } = liveContext()
+  const [confirm, setConfirm] = useState(false)
+  const [said, setSaid] = useState(null)
+  const [done, setDone] = useState(false)
+  async function undoAll() {
+    setConfirm(false)
+    try {
+      const out = await Meteor.callAsync('live.undoAll', { sessionId })
+      setSaid(out?.message || null)
+      if (out?.ok || out?.code === 'nothing_to_undo') setDone(true)
+    } catch (error) {
+      setSaid(String(error?.reason || error?.message || UI_WORDS.failed))
+    }
+  }
+  return (
+    <Box sx={{ display: 'grid', gap: 0.5, justifyItems: 'start' }}>
+      {!done && <Button size="small" onClick={() => setConfirm(true)} data-live-zoom-import-undo="">{liveWords({ cloud }).undoAll}</Button>}
+      {said && <Typography variant="body2" role="status" aria-live="polite">{said}</Typography>}
+      <Dialog open={confirm} onClose={() => setConfirm(false)} aria-labelledby="live-import-undo-title">
+        <DialogTitle id="live-import-undo-title">{UI_WORDS.undoAllTitle}</DialogTitle>
+        <DialogContent><DialogContentText>{UI_WORDS.undoAllBody}</DialogContentText></DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirm(false)} autoFocus>{UI_WORDS.undoAllKeep}</Button>
+          <Button color="error" onClick={undoAll}>{UI_WORDS.undoAllConfirm}</Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  )
+}
+UndoImport.propTypes = { sessionId: PropTypes.string.isRequired }
 
 /** The form: a meeting, then Build the slate. */
 export default function PastMeetingImport({ shareId, onDone = null }) {
@@ -48,7 +95,7 @@ export default function PastMeetingImport({ shareId, onDone = null }) {
     setSaid(null)
     try {
       const out = await Meteor.callAsync('live.zoom.import', { shareId, ...(query.trim() && { query: query.trim() }) })
-      setSaid({ ok: Boolean(out?.ok), text: out?.message || ZOOM_WORDS.importNothing, connect: false })
+      setSaid({ ok: Boolean(out?.ok), text: out?.message || ZOOM_WORDS.importNothing, connect: false, sessionId: out?.ok && out?.updates ? out.sessionId : null })
       if (out?.ok) onDone?.(out)
     } catch (error) {
       const code = error?.error || error?.code
@@ -68,6 +115,7 @@ export default function PastMeetingImport({ shareId, onDone = null }) {
       </Button>
       {said && <Typography variant="body2" role="status" aria-live="polite" color={said.ok ? 'text.primary' : 'error'}>{said.text}</Typography>}
       {said?.connect && <Button component={Link} to="/integrations" size="small" sx={{ justifySelf: 'start' }}>{ZOOM_WORDS.connectAction}</Button>}
+      {said?.sessionId && <UndoImport key={said.sessionId} sessionId={said.sessionId} />}
     </Box>
   )
 }
@@ -75,8 +123,18 @@ PastMeetingImport.propTypes = { shareId: PropTypes.string, onDone: PropTypes.fun
 
 /** In Listen to a call, under Zoom: the form, or how to connect Zoom first, or nothing where the import is off. */
 export function PastMeetingSection({ shareId }) {
+  const { cloud } = liveContext()
   const ready = useZoomImportReady(Boolean(shareId))
   if (!ready?.on) return null
+  const gate = importGate(ready, cloud)
+  if (gate) {
+    return (
+      <Box sx={{ display: 'grid', gap: 0.5 }} data-live-zoom-import-gate="">
+        <Typography variant="subtitle2">{ZOOM_WORDS.importTitle}</Typography>
+        <GateNotice gate={gate} />
+      </Box>
+    )
+  }
   if (!ready.connected) {
     return (
       <Box sx={{ display: 'grid', gap: 0.5 }} data-live-zoom-connect="">
@@ -92,10 +150,13 @@ PastMeetingSection.propTypes = { shareId: PropTypes.string }
 
 /** addmenu.import: "Turn a past Zoom meeting into a slate" in the + menu, where it can run. */
 export function ZoomImportEntry({ onDone, variant = 'row' }) {
+  const { cloud } = liveContext()
   const slate = useAtomValue(currentSlate)
   const ready = useZoomImportReady(Boolean(slate?.shareId))
   const [open, setOpen] = useState(false)
-  if (!ready?.on || !ready.connected || !slate?.shareId) return null
+  const gate = importGate(ready, cloud)
+  // a plan without it: the entry opens the upgrade notice; else only once Zoom is connected
+  if (!ready?.on || (!gate && !ready.connected) || !slate?.shareId) return null
   const openIt = () => { onDone?.(); setOpen(true) }
   const button = variant === 'dock'
     ? <ButtonBase onClick={openIt} data-import-zoom-open="" sx={{ whiteSpace: 'nowrap', fontSize: 13, px: 1, py: 0.5, fontWeight: 'fontWeightBold', color: 'primary.main', borderRadius: 1 }}>{ZOOM_WORDS.importTitle}</ButtonBase>
@@ -105,7 +166,7 @@ export function ZoomImportEntry({ onDone, variant = 'row' }) {
       {button}
       <Dialog open={open} onClose={() => setOpen(false)} aria-labelledby="live-zoom-import-title" maxWidth="sm" fullWidth>
         <DialogTitle id="live-zoom-import-title">{ZOOM_WORDS.importTitle}</DialogTitle>
-        <DialogContent><PastMeetingImport shareId={slate.shareId} /></DialogContent>
+        <DialogContent>{gate ? <GateNotice gate={gate} /> : <PastMeetingImport shareId={slate.shareId} />}</DialogContent>
         <DialogActions><Button onClick={() => setOpen(false)}>{UI_WORDS.close}</Button></DialogActions>
       </Dialog>
     </>

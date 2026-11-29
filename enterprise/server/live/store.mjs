@@ -134,12 +134,15 @@ export function createSessionRecord(collection, { now = Date.now } = {}) {
         { upsert: true },
       )
     },
+    // the state is this server's run's to set; the minutes and cost it counted always add up (an old
+    // server's last minutes land after the next server took the row over)
     async tick(id, run, set, inc) {
       const fields = pick(set)
       delete fields._id
       delete fields.run
       const add = counts(inc)
-      await collection.updateOne({ _id: id, run }, { $set: fields, ...(Object.keys(add).length && { $inc: add }) })
+      if (Object.keys(fields).length) await collection.updateOne({ _id: id, run }, { $set: fields })
+      if (Object.keys(add).length) await collection.updateOne({ _id: id }, { $inc: add })
     },
     async end(id, run, set, inc) {
       const fields = pick(set)
@@ -147,7 +150,31 @@ export function createSessionRecord(collection, { now = Date.now } = {}) {
       delete fields.run
       if (!SESSION_STATES.includes(fields.state)) fields.state = 'ended'
       const add = counts(inc)
-      await collection.updateOne({ _id: id, run }, { $set: fields, ...(Object.keys(add).length && { $inc: add }) })
+      await collection.updateOne({ _id: id, run }, { $set: fields })
+      if (Object.keys(add).length) await collection.updateOne({ _id: id }, { $inc: add })
+    },
+    /**
+     * One holder at a time changes what the agent saved for a session (a window's save, an undo, an
+     * instruction, a catch-up, the recap), across servers: a short lease on the row, free again after
+     * ms (a server that stopped mid-save). → whether this holder has it (true when there is no row:
+     * nothing to share)
+     */
+    async lease(id, holder, ms) {
+      const at = now()
+      const doc = await collection.findOneAndUpdate(
+        { _id: id, $or: [{ busyUntil: null }, { busyUntil: { $lte: new Date(at) } }, { busyBy: holder }] },
+        { $set: { busyUntil: new Date(at + ms), busyBy: holder } },
+        { returnDocument: 'after' },
+      )
+      if (doc) return true
+      return !(await collection.findOne({ _id: id }, { projection: { _id: 1 } }))
+    },
+    async release(id, holder) {
+      await collection.updateOne({ _id: id, busyBy: holder }, { $set: { busyUntil: null, busyBy: null } })
+    },
+    /** Someone asked a session to stop from another server ("Slatebox stop" typed in Zoom's panel). */
+    async askStop(id) {
+      await collection.updateOne({ _id: id, state: { $in: ['open', 'moving'] } }, { $set: { stopAsked: new Date(now()) } })
     },
     /** A session's row (who started it, which slate), or null. */
     get: (id) => collection.findOne({ _id: id }),

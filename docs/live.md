@@ -96,19 +96,24 @@ is theirs from then on.
 
 ## Steering, undo and opt-out
 
-- **Steering.** Type an instruction in the Listening bar (or Zoom's panel, or Ask Slatebox on a slate
-  the agent is listening on), such as "make pricing a pro/con" or "group the venue notes". One
+- **Steering.** Type an instruction in the Listening bar (or Zoom's panel), such as "make pricing a
+  pro/con" or "group the venue notes". One
   `call.steer` request reads it into one intent: make a pro/con, group, rename, drop, focus on a
   topic, or stop a topic. Each is one update that Undo last takes back. The instruction is the only
   thing read as an instruction; what was said is always read as data.
 - **Undo last** takes back the agent's newest update from this call. **Undo everything from this
   call** takes back each update, newest first, and stops at a note someone changed since, which
-  stays as they left it. Boards the agent added stay, emptied of its cards.
+  stays as they left it. Boards the agent added stay, emptied of its cards. Undo everything stays on
+  the bar after the call ends (and on Zoom's panel, and after a past meeting's import), so the recap
+  and everything before it can still be taken back.
 - **Opt-out.** Anyone in the call can keep their words out from that moment on: say
   "Slatebox opt out", use the opt-out page linked from the notice (`/live/optout/<id>`: no account, shows only the
   speaker labels), or the starter presses **Opt out** beside a speaker. Their later words are dropped
   before anything reads them, never folded and never in a transcript. "Slatebox stop" ends the
-  session for everyone.
+  session for everyone. Opting out needs the agent to tell speakers apart: with a speech-to-text
+  service that gives no speaker labels (OpenAI transcription, a Whisper server), or before it has
+  heard someone under their name, the agent says it cannot stop hearing just that person and offers
+  Pause and Stop instead. It never reports an opt-out it could not carry out.
 
 ## Privacy
 

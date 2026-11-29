@@ -41,6 +41,8 @@ export function createListenMeter({ meter = null, cloud = false, io, allowance, 
   let left = null
   // a minute boundary passed while paused: the next minute is taken on resume
   let owed = false
+  // when the minute being listened in now was taken (a move gives back what is left of it)
+  let minuteAt = null
   let chain = Promise.resolve()
   const serial = (fn) => {
     const next = chain.then(fn, fn)
@@ -80,6 +82,7 @@ export function createListenMeter({ meter = null, cloud = false, io, allowance, 
     const taken = await nextMinute(io, { allowance, config: config(), now: now() })
     if (!taken.ok) return { ok: false, close: taken.close === 'allowance' ? 'plan' : taken.close }
     minutes += 1
+    minuteAt = now()
     left = taken.leftMinutes
     const held = await hold()
     if (!held.ok) return held
@@ -97,6 +100,7 @@ export function createListenMeter({ meter = null, cloud = false, io, allowance, 
     rest: () => serial(async () => {
       await settle()
       owed = true
+      minuteAt = null
       return { ok: true, leftMinutes: left }
     }),
     resume: () => serial(async () => {
@@ -105,14 +109,22 @@ export function createListenMeter({ meter = null, cloud = false, io, allowance, 
       return minute()
     }),
     // heard: false when the provider never came up, so nothing was listened to: the minutes taken
-    // are given back
-    end: ({ heard = true } = {}) => serial(async () => {
+    // are given back. reason 'moving': the session carries on at the next server, which takes a
+    // minute of its own as it starts, so what is left of this server's last minute is given back
+    end: ({ heard = true, reason = null } = {}) => serial(async () => {
       await settle()
-      if (!heard && minutes > 0 && allowance?.metered) {
-        const milli = -minutes * 1000
-        await io.add(allowance.key, { milli }, now())
-        if (allowance.personKey) await io.add(allowance.personKey, { pooledMilli: milli }, now())
+      const giveBack = async (milli) => {
+        if (!(milli > 0)) return
+        await io.add(allowance.key, { milli: -milli }, now())
+        if (allowance.personKey) await io.add(allowance.personKey, { pooledMilli: -milli }, now())
+      }
+      if (!allowance?.metered) return { ok: true }
+      if (!heard && minutes > 0) {
+        await giveBack(minutes * 1000)
         minutes = 0
+      } else if (reason === 'moving' && minuteAt !== null) {
+        const used = Math.min(60_000, Math.max(0, now() - minuteAt))
+        await giveBack(Math.floor(((60_000 - used) / 60_000) * 1000))
       }
       return { ok: true }
     }),

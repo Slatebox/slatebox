@@ -17,6 +17,8 @@ import { NOTICE_PATH } from '../../live/notice-page.mjs'
 import { liveGate, minutesLine } from './gate-model.mjs'
 
 export const DIALOG_SOURCES = Object.freeze(['tab', 'mic', 'zoom'])
+// the closing reasons the agent adds its recap for (enterprise/live/recap.mjs RECAP_REASONS)
+export const RECAPPED_REASONS = Object.freeze(['ended', 'idle', 'limit', 'plan', 'budget'])
 
 // ---------- the button ----------
 
@@ -34,7 +36,7 @@ export function listenButtonState({ status, cloud = false, canEdit = false, serv
   const code = status.code || 'turned-off'
   if (code === 'turned-off' || code === 'no-edit') return { kind: 'hidden' }
   if (code === 'no-provider' && !cloud && !serverAdmin) return { kind: 'hidden' }
-  const gate = liveGate({ status, cloud, ...(status.gate || {}), billingHere })
+  const gate = liveGate({ status, cloud, ...(status.gate || {}), billingHere, serverAdmin })
   return gate ? { kind: 'gate', gate } : { kind: 'hidden' }
 }
 
@@ -52,17 +54,19 @@ export const onMac = (userAgent = '', platform = '') => /Mac/i.test(platform) ||
  *   tabSupported the browser can share a tab's sound (getDisplayMedia)
  *   mac          onMac()
  *   meetingLink  what the person typed (optional)
+ *   cloud        Slatebox Cloud: Zoom's side panel waits on Zoom's review of the Slatebox app; a
+ *                self-hosted server's is off in its settings file until its administrator sets it up
  * → { canStart, hint, sources: [{ id, label, hint }], withMic, zoomLine, macNote, linkProblem }
  */
-export function dialogState({ source = 'tab', told = false, starting = false, zoom = {}, tabSupported = true, mac = false, meetingLink = '' } = {}) {
+export function dialogState({ source = 'tab', told = false, starting = false, zoom = {}, tabSupported = true, mac = false, meetingLink = '', cloud = false } = {}) {
   const linkProblem = meetingLinkProblem(meetingLink)
   const sources = [
     { id: 'tab', label: UI_WORDS.sourceTab, hint: tabSupported ? UI_WORDS.sourceTabHint : UI_WORDS.tabUnsupported },
     { id: 'mic', label: UI_WORDS.sourceMic, hint: UI_WORDS.sourceMicHint },
     { id: 'zoom', label: UI_WORDS.sourceZoom, hint: null },
   ]
-  // Zoom: the side panel's link once Zoom turned it on; until then one sentence, never a disabled button
-  const zoomLine = zoom?.panel ? { kind: 'action', text: UI_WORDS.zoomPanel, hint: UI_WORDS.zoomPanelHint } : { kind: 'sentence', text: UI_WORDS.zoomWaiting }
+  // Zoom: the side panel's link once it is on; until then one sentence, never a disabled button
+  const zoomLine = zoom?.panel ? { kind: 'action', text: UI_WORDS.zoomPanel, hint: UI_WORDS.zoomPanelHint } : { kind: 'sentence', text: cloud ? UI_WORDS.zoomWaiting : UI_WORDS.zoomOffHere }
   const captures = source === 'mic' || (source === 'tab' && tabSupported)
   const canStart = Boolean(told) && !starting && captures && !linkProblem
   let hint = null
@@ -126,6 +130,9 @@ export const initialLiveState = Object.freeze({
   error: null,
   closing: null,
   source: null,
+  // after the call: Undo everything's answer, and whether it took everything back
+  endedNote: null,
+  undoneAll: false,
 })
 
 const stopping = (phase) => phase === 'ended' || phase === 'failed' || phase === 'idle'
@@ -194,8 +201,13 @@ function onServer(state, msg, now) {
   }
 }
 
-/** After Undo everything: how many came back (the action's answer). */
-export const afterUndoAll = (state, out) => ({ ...state, undoable: out?.ok ? 0 : state.undoable, message: out?.message || state.message })
+/**
+ * After Undo everything: how many came back (the action's answer). On a call that ended, the answer
+ * is the ended bar's note, and the button goes once it took everything back.
+ */
+export const afterUndoAll = (state, out) => (state.phase === 'ended'
+  ? { ...state, endedNote: out?.message || null, undoneAll: Boolean(out?.ok) || out?.code === 'nothing_to_undo' }
+  : { ...state, undoable: out?.ok ? 0 : state.undoable, message: out?.message || state.message })
 /** After Catch up: the offer is taken (the update's own saved message follows). */
 export const afterCatchUp = (state, out) => ({ ...state, catchUp: out?.ok === false && out?.code === 'agents_paused' ? state.catchUp : false, message: out?.message || state.message })
 
@@ -210,12 +222,20 @@ export function formatElapsed(ms) {
 
 /**
  * The Listening bar (plan: live.status's, for the minutes line's words). → null (not shown) | { label, elapsed, minutes, controls, speakers, message,
- * catchUp, ended } (minutes: Cloud only; ended: the closing sentence, with nothing to press but Close)
+ * catchUp, ended } (minutes: Cloud only; ended: the closing sentence, with Undo everything while the
+ * call's updates can still be taken back, and Close)
  */
 export function barState(state, { cloud = false, plan = null, now = Date.now() } = {}) {
   const words = liveWords({ cloud })
   if (!state || state.phase === 'idle' || state.phase === 'opening' || state.phase === 'failed') return null
-  if (state.phase === 'ended') return { ended: state.closing?.message || UI_WORDS.stopped, controls: {}, speakers: [], label: UI_WORDS.stopped }
+  if (state.phase === 'ended') {
+    // the agent's work stays undoable after the call: Undo everything stays on the ended bar
+    const saved = state.saves > 0 || RECAPPED_REASONS.includes(state.closing?.reason)
+    return {
+      ended: state.closing?.message || UI_WORDS.stopped, note: state.endedNote || null, speakers: [], label: UI_WORDS.stopped,
+      controls: { undoAll: Boolean(state.sessionId) && saved && !state.undoneAll },
+    }
+  }
   const live = state.phase === 'live'
   const paused = live && state.listen === 'paused'
   const label = state.phase === 'connecting' ? UI_WORDS.starting : state.phase === 'reconnecting' || state.listen === 'reconnecting' ? UI_WORDS.reconnecting : paused ? words.paused : words.listening

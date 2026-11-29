@@ -8,15 +8,19 @@
 // one action that works here:
 //   a team owner or admin    "Get Slatebox Business" (Team settings › Plan & billing), or "Talk to us
 //                            about Business" on a Cloud server that does not sell it in the app
-//   another team member      "Ask a team admin" (words, not a button)
+//   another team member      "Ask a team admin" (words, not a button), and "Get Slatebox Pro" for
+//                            themselves where Pro is sold (personal Pro includes listening too)
 //   anyone else              "Get Slatebox Pro" (the pay sheet), or "Talk to us about Slatebox Pro"
 //                            while Pro is not on sale (no button that leads nowhere)
-// A self-hosted server never names a plan, a price or a payment: only what its administrator set.
+// A self-hosted server never names a plan, a price or a payment: only what its administrator set; its
+// administrator is offered AI control when no speech-to-text service is chosen.
 import { BUSINESS } from '/imports/api/business/catalog.mjs'
 import { BILLING_CONTACT_URL } from '/imports/api/common/contact.mjs'
 import { BUSINESS_SECTION_PATH } from '/imports/ui/components/teams/security/business-gate-model.mjs'
 import { proSheetPath } from '/imports/ui/components/billing/pay/pay-url.mjs'
-import { liveMessage, liveWords } from '../../common/live/words.mjs'
+import { SETTINGS_WORDS, liveMessage, liveWords } from '../../common/live/words.mjs'
+
+export const AI_CONTROL_PATH = '/admin/ai'
 
 export const SIGN_UP_PATH = '/signup'
 export const PRO_SHEET_PATH = proSheetPath(new URLSearchParams())
@@ -38,16 +42,22 @@ function upgradeAction({ manager, onTeam, proOnSale, billingHere }) {
  *   onTeam       the person belongs to a team
  *   proOnSale    Slatebox Pro is sold on this server (pro-billing.mjs proOnSale, as the app knows it)
  *   billingHere  Team settings shows Plan & billing with Business for sale (paymentsHere())
- *   → { code, text, action: { kind: 'link', to, label } | { kind: 'href', href, label } | { kind: 'ask', label } | null }
+ *   serverAdmin  a self-hosted server's administrator (AI control is theirs)
+ *   → { code, text, action: { kind: 'link', to, label } | { kind: 'href', href, label } | { kind: 'ask', label } | null,
+ *       more?: a second action (a team member's own Pro) }
  */
-export function liveGate({ status, cloud, manager = false, onTeam = false, proOnSale = false, billingHere = false }) {
+export function liveGate({ status, cloud, manager = false, onTeam = false, proOnSale = false, billingHere = false, serverAdmin = false }) {
   if (!status || status.available) return null
   const code = status.code || 'turned-off'
   const text = liveMessage(code, { cloud, plan: status.plan ?? null, lapsed: Boolean(status.lapsed) }) || liveWords({ cloud }).noProvider
   let action = null
+  let more = null
   if (code === 'needs-account') action = { kind: 'link', to: SIGN_UP_PATH, label: 'Sign up' }
-  else if (cloud && code === 'needs-plan') action = upgradeAction({ manager: Boolean(manager), onTeam: Boolean(onTeam), proOnSale: Boolean(proOnSale), billingHere: Boolean(billingHere) })
-  return { code, text, action }
+  else if (cloud && code === 'needs-plan') {
+    action = upgradeAction({ manager: Boolean(manager), onTeam: Boolean(onTeam), proOnSale: Boolean(proOnSale), billingHere: Boolean(billingHere) })
+    if (onTeam && !manager && proOnSale) more = { kind: 'link', to: PRO_SHEET_PATH, label: liveWords({ cloud: true }).proAction }
+  } else if (!cloud && code === 'no-provider' && serverAdmin) action = { kind: 'link', to: AI_CONTROL_PATH, label: SETTINGS_WORDS.providerLink }
+  return { code, text, action, ...(more && { more }) }
 }
 
 /** The line under Listen to a call while listening is available: minutes left this month, or null (self-host). */

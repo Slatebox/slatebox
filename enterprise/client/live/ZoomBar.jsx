@@ -15,8 +15,16 @@ import Button from '@mui/material/Button'
 import Paper from '@mui/material/Paper'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { ZOOM_WORDS, liveWords } from '../../common/live/words.mjs'
+import Dialog from '@mui/material/Dialog'
+import DialogActions from '@mui/material/DialogActions'
+import DialogContent from '@mui/material/DialogContent'
+import DialogContentText from '@mui/material/DialogContentText'
+import DialogTitle from '@mui/material/DialogTitle'
+import { paymentsHere } from '/imports/ui/components/billing/pay/pay-env.js'
+import { UI_WORDS, ZOOM_WORDS, liveWords } from '../../common/live/words.mjs'
 import { liveContext } from './live-context.js'
+import { liveGate } from './gate-model.mjs'
+import GateNotice from './GateAction'
 import { startListening, stopListening, zoomBar } from './zoom-panel-model.mjs'
 import { zoomClient } from './zoom-sdk.js'
 import ListeningBar, { useTick } from './ListeningBar'
@@ -43,6 +51,7 @@ export default function ZoomBar({ slate, canEdit, meetingUuid }) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState(null)
   const [notice, setNotice] = useState(null)
+  const [confirm, setConfirm] = useState(false)
   const view = zoomBar(state, { cloud })
   useTick(view.kind === 'bar')
 
@@ -98,10 +107,16 @@ export default function ZoomBar({ slate, canEdit, meetingUuid }) {
     )
   }
   const unavailable = status && !status.available ? status.message : null
+  // the upgrade notice with its action (a link opens in the person's browser, not inside Zoom)
+  const gate = unavailable ? liveGate({ status, cloud, ...(status.gate || {}), billingHere: paymentsHere() }) : null
+  const openUrl = (url) => { zoomClient().then(({ sdk }) => sdk.openUrl({ url })).catch(() => window.open(url, '_blank', 'noopener')) }
   return (
     <Paper elevation={3} sx={{ ...PLACE, p: 1.25, display: 'grid', gap: 0.75 }} data-live="" data-live-zoom="">
       {view.text && <Typography variant="body2" role="status" aria-live="polite">{view.text}</Typography>}
-      {unavailable && <Typography variant="body2" role="alert">{unavailable}</Typography>}
+      {view.kind === 'ended' && view.undoAll && (
+        <Button size="small" onClick={() => setConfirm(true)} sx={{ justifySelf: 'start' }} data-live-zoom-undo-all="">{words.undoAll}</Button>
+      )}
+      {unavailable && (gate ? <GateNotice gate={gate} openUrl={openUrl} /> : <Typography variant="body2" role="alert">{unavailable}</Typography>)}
       {!unavailable && view.kind !== 'waiting' && (
         <Button variant="contained" size="small" onClick={start} disabled={busy || !status} sx={{ justifySelf: 'start' }} data-live-zoom-start="">
           {busy ? ZOOM_WORDS.starting : words.start}
@@ -115,6 +130,14 @@ export default function ZoomBar({ slate, canEdit, meetingUuid }) {
         </>
       )}
       <Typography variant="caption" color="text.secondary">{words.privacy}</Typography>
+      <Dialog open={confirm} onClose={() => setConfirm(false)} aria-labelledby="live-zoom-undo-all-title">
+        <DialogTitle id="live-zoom-undo-all-title">{UI_WORDS.undoAllTitle}</DialogTitle>
+        <DialogContent><DialogContentText>{UI_WORDS.undoAllBody}</DialogContentText></DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirm(false)} autoFocus>{UI_WORDS.undoAllKeep}</Button>
+          <Button color="error" onClick={() => { setConfirm(false); run('live.undoAll')() }}>{UI_WORDS.undoAllConfirm}</Button>
+        </DialogActions>
+      </Dialog>
     </Paper>
   )
 }

@@ -37,7 +37,7 @@ export default function ListenDialog({ open, onClose, onStart, shareId, status, 
   const [toldAt, setToldAt] = useState(null)
   const [meetingLink, setMeetingLink] = useState('')
   const mac = onMac(globalThis.navigator?.userAgent, globalThis.navigator?.platform)
-  const view = dialogState({ source: huddle ? 'mic' : source, told: Boolean(toldAt), starting, zoom: status?.zoom, tabSupported: tabCaptureSupported(), mac: mac && !huddle, meetingLink })
+  const view = dialogState({ source: huddle ? 'mic' : source, told: Boolean(toldAt), starting, zoom: status?.zoom, tabSupported: tabCaptureSupported(), mac: mac && !huddle, meetingLink, cloud })
   const notice = useMemo(() => tellTheRoomText({ user, location: window.location, shareId }), [user, shareId])
 
   function start() {

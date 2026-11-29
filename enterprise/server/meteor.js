@@ -41,6 +41,7 @@ import { cardFor, retiredFor } from '../common/gallery.mjs'
 import { communityCard, liveGallery } from './gallery-admin.mjs'
 import { CLOUD_LIBRARY_LIMITS, CLOUD_ORIGIN, cloudLibraryOn, createCloudCatalog } from './cloud-library.mjs'
 import { createVault } from './credentials.mjs'
+import { vendorAccountSeen } from './vendor-accounts.mjs'
 import { credentialInUse } from './credential-users.mjs'
 import { createSignIn, probe } from './signin.mjs'
 import { migrateIntegrations, resumeLapsedIntegrations, retireSlackMcp } from './integrations-migrate.mjs'
@@ -469,6 +470,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     sanitizeName: sanitizeClientName,
     presence,
     vault,
+    onAccount: vendorAccountSeen,
     signIn,
     probe,
     devOrigins: settings.devOrigins,

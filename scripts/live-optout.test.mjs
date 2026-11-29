@@ -149,12 +149,35 @@ test('a typed opt-out drops later segments only; what was already said, even arr
   await x.say('Speaker 1', 'Noted.', 11_000)
   assert.deepEqual(heard(x.got), ['Speaker 2: Ship the beta Friday.', 'Speaker 2: And the icons too.', 'Speaker 1: Noted.'])
   assert.deepEqual(x.got.optouts, [['Speaker 2', 10_000]])
-  // the phrase typed as an instruction opts out the person who typed it (the one who started the agent)
+  // the phrase typed as an instruction opts out the person who typed it (the one who started the
+  // agent), by the name the call labels them with: this provider labels "Speaker N", so the agent
+  // cannot tell which one is Ana and says so, marking no one out
+  x.client.say({ type: 'instruct', text: 'Slatebox opt out' })
+  await flush()
+  assert.deepEqual(x.got.optouts, [['Speaker 2', 10_000]], 'no label this call never gave is marked out')
+  assert.equal(x.client.got.filter((m) => m.type === 'notice').at(-1)?.reason, 'optout-unheard')
+  assert.equal(x.audits.length, 1, 'no opt-out is logged that did not happen')
+  assert.ok(!statusSpeakers(x.client).some((sp) => sp.label === 'Ana Lopez'))
+  // once the call has labeled her by name (a huddle or Zoom names people), the same words work
+  await x.say('Ana Lopez', 'I will take the notes.', 12_000)
+  x.c.advance(3_000)
   x.client.say({ type: 'instruct', text: 'Slatebox opt out' })
   await flush()
   assert.deepEqual(x.got.optouts.at(-1)[0], 'Ana Lopez')
   assert.deepEqual(x.got.instructions, [], 'the phrase is never sent to the model')
   assert.equal(x.audits.at(-1).details.count, 2)
+  x.s.end()
+})
+
+test('a spoken opt-out on a provider that gives no speaker labels is said to be impossible, never done', async () => {
+  const x = await session()
+  await x.say(null, 'Ship it Friday.', 1_000)
+  await x.say(null, 'Slatebox opt out.', 2_000)
+  await x.say(null, 'Still heard.', 3_000)
+  assert.deepEqual(x.got.optouts, [])
+  assert.equal(x.client.got.filter((m) => m.type === 'notice').at(-1)?.reason, 'optout-unknown')
+  assert.deepEqual(x.got.segments.map((seg) => seg.text), ['Ship it Friday.', 'Still heard.'], 'the phrase itself is never folded')
+  assert.equal(x.audits.length, 0)
   x.s.end()
 })
 
@@ -176,7 +199,7 @@ test('"Slatebox stop", spoken or typed, ends the session', async () => {
 function fakeReq({ id, ip = '203.0.113.9', body = null, type = 'application/x-www-form-urlencoded' }) {
   const req = new EventEmitter()
   req.params = { id }
-  req.ip = ip
+  req.socket = { remoteAddress: ip }
   req.headers = { 'content-type': type }
   if (body !== null) setImmediate(() => { req.emit('data', Buffer.from(body)); req.emit('end') })
   return req

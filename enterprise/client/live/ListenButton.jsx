@@ -12,7 +12,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { Link } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ClickAwayListener from '@mui/material/ClickAwayListener'
@@ -33,6 +32,7 @@ import ListenDialog from './ListenDialog'
 import ListeningBar, { ListeningBadge, useTick } from './ListeningBar'
 import ZoomBar from './ZoomBar'
 import { readPanel } from './zoom-panel-model.mjs'
+import { GateAction } from './GateAction'
 
 const PLACE = { position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 136px)', zIndex: 1210 }
 
@@ -47,13 +47,6 @@ export function useLiveStatus(shareId, on = true) {
   return [status, load]
 }
 
-function GateAction({ action }) {
-  if (!action) return null
-  if (action.kind === 'link') return <Button component={Link} to={action.to} size="small" variant="contained">{action.label}</Button>
-  if (action.kind === 'href') return <Button component="a" href={action.href} target="_blank" rel="noopener noreferrer" size="small" variant="contained">{action.label}</Button>
-  return <Typography variant="body2">{action.label}</Typography>
-}
-GateAction.propTypes = { action: PropTypes.object }
 
 /**
  * canvas.live: inside Zoom's side panel (it opened this slate: readPanel), the Zoom bar; everywhere
@@ -155,6 +148,7 @@ function BrowserListen({ slate, canEdit }) {
             <Paper elevation={4} sx={{ p: 1.5, maxWidth: 340, display: 'grid', gap: 1 }} role="dialog" aria-label={words.feature} data-live-gate="">
               <Typography variant="body2">{view.gate.text}</Typography>
               <GateAction action={view.gate.action} />
+              <GateAction action={view.gate.more} variant="outlined" />
             </Paper>
           </ClickAwayListener>
         </Popper>

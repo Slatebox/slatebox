@@ -321,12 +321,15 @@ const refusal = (code) => {
  *   sessions       store.mjs sessionRecord; io the usage counters; links streams.mjs createZoomLinks
  *   retentionFor?({ user, org, slate }) → days; transcriptFor?(args) → transcripts.mjs writer | null
  *   hasRef?(userId, ref) → whether their Zoom card is connected (service.mjs hasRef)
+ *   forget?(sessionId)  a call kept with no transcript (retention 0): its ledger goes as the import ends
+ *                       (retention.mjs forgetCall), as a live call's does
+ *   statusOf?(principal) → live.status's answer (the plan, its upgrade gate), for importReady
  *   audit?, newId(), now()
  * }
  * → { importMeeting(principal, { meetingId?, query?, slateId? | shareId? }), importReady(principal) }
  */
 export function createZoomImport(deps) {
-  const { config, cloud = false, vet, readOwnTools, pipeline, sessions, io, links, retentionFor = null, transcriptFor = null, hasRef = null, audit = null, newId, now = Date.now } = deps
+  const { config, cloud = false, vet, readOwnTools, pipeline, sessions, io, links, retentionFor = null, transcriptFor = null, hasRef = null, forget = null, statusOf = null, audit = null, newId, now = Date.now } = deps
 
   async function importMeeting(principal, { meetingId = null, query = null, slateId = null, shareId = null } = {}) {
     const cfg = config()
@@ -344,32 +347,48 @@ export function createZoomImport(deps) {
     const got = read?.result
     if (!got || got.problem) throw refusal(got?.problem)
     const minutes = meetingMinutes(got.meeting, got.lines)
-    // the meeting's minutes, weighted, from the person's listening minutes (Slatebox Cloud)
+    // the meeting's minutes, weighted, from the person's listening minutes (Slatebox Cloud), given
+    // back when nothing came of them
+    const weighted = afterCallMinutes(minutes, cfg)
+    let charged = 0
     if (vetted.allowance?.metered) {
-      const taken = await takeMinute(io, { key: vetted.allowance.key, cap: vetted.allowance.cap, personKey: vetted.allowance.personKey, minutes: afterCallMinutes(minutes, cfg), now: now() })
+      const taken = await takeMinute(io, { key: vetted.allowance.key, cap: vetted.allowance.cap, personKey: vetted.allowance.personKey, minutes: weighted, now: now() })
       if (!taken.ok) throw new LiveError(taken.code, liveMessage(taken.code, { cloud, plan: vetted.plan }) || ZOOM_WORDS.importFailed, 403)
+      charged = Math.max(0, Math.round(Number(weighted) * 1000))
+    }
+    const refund = async () => {
+      if (!charged) return
+      const milli = charged
+      charged = 0
+      await io.add(vetted.allowance.key, { milli: -milli }, now())
+      if (vetted.allowance.personKey) await io.add(vetted.allowance.personKey, { pooledMilli: -milli }, now())
     }
     const id = newId()
     const run = newId()
     const slate = vetted.slate
     const orgId = slate.orgId ?? vetted.user?.orgId ?? null
     const startedAt = new Date(now())
-    await sessions.start({
-      _id: id, run, userId: principal.userId, slateId: slate._id, shareId: slate.shareId ?? null, orgId, source: IMPORT_SOURCE,
-      plan: vetted.plan ?? null, provider: 'zoom', model: null, startedAt, lastTickAt: startedAt, resumed: false, paused: false,
-    })
-    const segments = segmentsOf(got.lines, id)
     // the transcript, only where the team keeps transcripts
-    const days = retentionFor ? Number(await retentionFor({ user: vetted.user, org: vetted.org, slate })) : 0
-    const writer = transcriptFor && Number.isInteger(days) && days > 0 ? transcriptFor({ sessionId: id, slateId: slate._id, orgId, retentionDays: days, runId: run }) : null
-    if (writer) for (const seg of segments) await writer.add(seg).catch(() => false)
-    await Promise.resolve(audit?.sessionStarted?.({ slate: { _id: slate.shareId ?? slate._id, name: slate.name }, orgId, source: IMPORT_SOURCE, provider: 'zoom', actor: { kind: 'person', userId: principal.userId } })).catch(() => {})
+    let days = 0
     let out
     try {
+      await sessions.start({
+        _id: id, run, userId: principal.userId, slateId: slate._id, shareId: slate.shareId ?? null, orgId, source: IMPORT_SOURCE,
+        plan: vetted.plan ?? null, provider: 'zoom', model: null, startedAt, lastTickAt: startedAt, resumed: false, paused: false,
+      })
+      const segments = segmentsOf(got.lines, id)
+      days = retentionFor ? Number(await retentionFor({ user: vetted.user, org: vetted.org, slate })) : 0
+      const writer = transcriptFor && Number.isInteger(days) && days > 0 ? transcriptFor({ sessionId: id, slateId: slate._id, orgId, retentionDays: days, runId: run }) : null
+      if (writer) for (const seg of segments) await writer.add(seg).catch(() => false)
+      await Promise.resolve(audit?.sessionStarted?.({ slate: { _id: slate.shareId ?? slate._id, name: slate.name }, orgId, source: IMPORT_SOURCE, provider: 'zoom', actor: { kind: 'person', userId: principal.userId } })).catch(() => {})
       out = await pipeline.importCall({ session: { id, starterId: principal.userId, slateId: slate._id, shareId: slate.shareId ?? null, orgId }, segments })
     } finally {
+      // nothing saved (it failed, found nothing, agents are paused, the slate went): the minutes come back
+      if (!out?.ok) await refund().catch(() => {})
       await sessions.end(id, run, { state: 'ended', endedAt: new Date(now()), reason: 'ended', windows: out?.windows ?? 0 }, { minutes }).catch(() => {})
       await Promise.resolve(audit?.sessionEnded?.({ slate: { _id: slate.shareId ?? slate._id, name: slate.name }, orgId, source: IMPORT_SOURCE, provider: 'zoom', minutes, windows: out?.windows ?? 0, actor: { kind: 'person', userId: principal.userId } })).catch(() => {})
+      // kept with no transcript: nothing of what was said outlives the import (the receipts' undo stays)
+      if (!(Number.isInteger(days) && days > 0) && forget) await Promise.resolve(forget(id)).catch(() => {})
     }
     const topic = got.meeting?.topic || null
     return {
@@ -379,11 +398,22 @@ export function createZoomImport(deps) {
     }
   }
 
-  /** Whether the import is on here and the person's Zoom card is connected. */
+  /**
+   * Whether the import is on here, the person's Zoom card is connected, and their plan and switches
+   * let them use it (available; else live.status's code, message and upgrade gate, so the page shows
+   * the upgrade notice up front instead of a form that is refused). The import needs no speech-to-text
+   * provider, so that one refusal does not count here.
+   */
   async function importReady(principal) {
     const on = Boolean(config().zoom.import)
     const connected = on && typeof hasRef === 'function' ? Boolean(await Promise.resolve(hasRef(principal.userId, 'zoom')).catch(() => false)) : false
-    return { on, connected }
+    if (!on || typeof statusOf !== 'function') return { on, connected, available: on }
+    const status = await Promise.resolve(statusOf(principal)).catch(() => null)
+    if (!status || status.available || status.code === 'no-provider') return { on, connected, available: true }
+    return {
+      on, connected, available: false, code: status.code, message: status.message ?? null, plan: status.plan ?? null,
+      ...(status.lapsed && { lapsed: true }), ...(status.gate && { gate: status.gate }),
+    }
   }
 
   return { importMeeting, importReady }

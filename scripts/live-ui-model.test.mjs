@@ -87,8 +87,11 @@ test('Start stays disabled until Tell the room', () => {
 })
 
 test('the Zoom line appears only as a sentence while the flag is off', () => {
-  const off = dialogState({ source: 'zoom', told: false, zoom: { panel: false } })
+  const off = dialogState({ source: 'zoom', told: false, zoom: { panel: false }, cloud: true })
   assert.deepEqual(off.zoomLine, { kind: 'sentence', text: 'Listening inside Zoom is waiting on Zoom\'s review. Use a call tab or your microphone for now.' })
+  // a self-hosted server registers its own Zoom app: no word of Zoom's review there
+  const selfHost = dialogState({ source: 'zoom', told: false, zoom: { panel: false } })
+  assert.deepEqual(selfHost.zoomLine, { kind: 'sentence', text: 'Listening inside Zoom is turned off on this server. Use a call tab or your microphone.' })
   const on = dialogState({ source: 'zoom', told: false, zoom: { panel: true } })
   assert.equal(on.zoomLine.kind, 'action')
   assert.equal(on.zoomLine.text, 'Open Slatebox in Zoom\'s Apps panel')

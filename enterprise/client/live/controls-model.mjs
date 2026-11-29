@@ -38,13 +38,18 @@ export function providerTicks(offered = [], allowed = []) {
   return offered.map((protocol) => ({ protocol, label: SETTINGS_WORDS.providerNames[protocol] || protocol, on: !allowed.length || allowed.includes(protocol) }))
 }
 
-/** A Zoom piece's line on the admin page. */
-export function zoomLine(name, piece) {
+/**
+ * A Zoom piece's line on the admin page. cloud: Slatebox Cloud's own Zoom app waits on Zoom's review;
+ * a self-hosted server's administrator registers their own (Set up Zoom), and the after-call import
+ * needs no review anywhere.
+ */
+export function zoomLine(name, piece, { cloud = false } = {}) {
   const label = { rtms: SETTINGS_WORDS.zoomRtms, panel: SETTINGS_WORDS.zoomPanel, import: SETTINGS_WORDS.zoomImport }[name] || name
   if (piece?.status === 'on') return { label, text: SETTINGS_WORDS.zoomOn, switchable: true, on: true }
   if (piece?.status === 'off-here') return { label, text: SETTINGS_WORDS.zoomOffHere, switchable: true, on: false }
-  // the settings file has it off until Zoom turns it on: no switch that does nothing, only the reason
-  return { label, text: SETTINGS_WORDS.zoomWaiting, switchable: false, on: false }
+  // the settings file has it off: no switch that does nothing, only the reason
+  const text = name === 'import' ? SETTINGS_WORDS.zoomFileOff : cloud ? SETTINGS_WORDS.zoomWaiting : SETTINGS_WORDS.zoomFileOffSetup
+  return { label, text, switchable: false, on: false }
 }
 
 /** Micro-dollars as dollars with cents ('12.50'). */

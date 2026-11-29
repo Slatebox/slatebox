@@ -44,7 +44,10 @@
 //                                               allowance), a moment of not hearing (gap), people
 //                                               paused agents on the slate (agents-paused: the agent
 //                                               keeps listening, saves nothing) or resumed them
-//                                               (catch-up: the browser offers Catch up)
+//                                               (catch-up: the browser offers Catch up); an opt-out
+//                                               it cannot carry out (optout-unknown: no speaker labels;
+//                                               optout-unheard: the starter's name not heard) and
+//                                               speaker numbers that started over (renumbered)
 //     closing   { reason, message, reconnect? } the session ends; reconnect { ticket } to carry on
 //                                               (reason moving), within its 60 s
 // Keepalive is WebSocket ping and pong (the server pings every 20 s).
@@ -66,7 +69,7 @@ export const CLOSE_CODES = Object.freeze({
   ended: 1000, idle: 4003, moving: 4004, limit: 4005, busy: 4006, denied: 4401, unavailable: 4503, error: 1011,
   budget: 4007, plan: 4402, blocked: 4403,
 })
-export const NOTICE_REASONS = Object.freeze(['limit', 'idle', 'allowance', 'gap', 'agents-paused', 'catch-up'])
+export const NOTICE_REASONS = Object.freeze(['limit', 'idle', 'allowance', 'gap', 'agents-paused', 'catch-up', 'optout-unknown', 'optout-unheard', 'renumbered'])
 
 export const LIMITS = Object.freeze({
   messageBytes: 8 * 1024,

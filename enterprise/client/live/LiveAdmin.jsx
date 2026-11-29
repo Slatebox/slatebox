@@ -105,7 +105,7 @@ export default function LiveAdmin() {
         <Box sx={{ display: 'grid', gap: 0.5 }}>
           <Typography variant="body2" fontWeight={650}>{W.zoom}</Typography>
           {ZOOM.map((name) => {
-            const line = zoomLine(name, view.zoom[name])
+            const line = zoomLine(name, view.zoom[name], { cloud: Boolean(view.cloud) })
             return line.switchable
               ? <FormControlLabel key={name} control={<Switch checked={line.on} disabled={busy} onChange={(e) => change({ zoom: { [name]: e.target.checked } })} />} label={`${line.label}: ${line.text}`} />
               : <Typography key={name} variant="body2" color="text.secondary">{line.label}: {line.text}</Typography>

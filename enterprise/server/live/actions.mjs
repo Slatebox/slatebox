@@ -9,7 +9,7 @@
 // live.session.started at hello (session.mjs), not here, since a ticket that is never used starts nothing.
 // live.undo, live.undoAll and live.catchUp change the agent's updates to the slate (pipeline.mjs),
 // live.instruct steers it with a typed instruction (steering.mjs; by session, or by the slate the
-// person is listening on, for Ask Slatebox), and live.optOut stops it hearing a speaker
+// person is listening on), and live.optOut stops it hearing a speaker
 // (optout-route.mjs): only the person who started the session, from any server (the receipts, the
 // ledger and the opt-out roster are in the database).
 // Privacy and switches: live.me.* (the person's own 'Let the agent listen in my calls'), live.team.*
@@ -164,7 +164,7 @@ export function liveActions(service) {
     defineAction({
       id: 'live.instruct',
       title: 'Listening to calls: tell the agent what to change',
-      description: `Steers the Slatebox agent while it listens, in plain words (at most ${LIMITS.instruction} characters), such as "make pricing a pro/con", "group the venue notes", "rename the launch topic to Spring launch", "drop that note", "focus on hiring" or "stop on the budget". The agent reads it into one change (intent: ${STEER_INTENT_NAMES.join(', ')}) and saves it as one update that undo takes back. Name the session (sessionId), or the slate you are listening on (shareId, as Ask Slatebox does). Only the person who started the session may. ok false with the sentence to show when nothing changed.`,
+      description: `Steers the Slatebox agent while it listens, in plain words (at most ${LIMITS.instruction} characters), such as "make pricing a pro/con", "group the venue notes", "rename the launch topic to Spring launch", "drop that note", "focus on hiring" or "stop on the budget". The agent reads it into one change (intent: ${STEER_INTENT_NAMES.join(', ')}) and saves it as one update that undo takes back. Name the session (sessionId), or the slate you are listening on (shareId). "Slatebox stop" and "Slatebox opt out" typed here are obeyed (the agent stops listening, or stops hearing you once it has heard you under your name) and never read as an instruction. Only the person who started the session may. ok false with the sentence to show when nothing changed.`,
       toolset: 'live',
       kind: 'write',
       principals: ['person'],

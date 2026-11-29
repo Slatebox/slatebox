@@ -30,7 +30,6 @@ const COMMON = Object.freeze({
   stopWords: 'Slatebox stop',
   optedOut: 'The agent no longer hears this person.',
   privacy: 'Audio is never stored. The agent never quotes anyone, never guesses at feelings and never learns voices. Slatebox never uses a call to train models.',
-  zoomWaiting: 'Starting the agent from inside Zoom arrives once Zoom turns it on for the Slatebox app. Until then, use Listen to a call on the slate, which works with Zoom, Meet and Teams.',
   zoomImport: 'Turn a past Zoom meeting into a slate',
   needsAccount: 'Sign up or sign in to let the agent listen to calls.',
   needsConfirmedEmail: 'Confirm your email address to let the agent listen to calls.',
@@ -61,6 +60,7 @@ export function roomNotice({ starter, noticeLink = null, slateLink = null, link 
 
 const CLOUD = Object.freeze({
   ...COMMON,
+  zoomWaiting: 'Starting the agent from inside Zoom arrives once Zoom turns it on for the Slatebox app. Until then, use Listen to a call on the slate, which works with Zoom, Meet and Teams.',
   upgrade: 'Listening to calls is part of Slatebox Pro and Business. Upgrade to let the agent build slates from your calls.',
   upgradeAction: 'See Pro and Business',
   allowanceLeft: (minutes) => `${minutes} listening ${minutes === 1 ? 'minute' : 'minutes'} left this month.`,
@@ -160,6 +160,10 @@ export const NOTICE_WORDS = Object.freeze({
   gap: 'The agent missed a few seconds while it reconnected.',
   'agents-paused': COMMON.agentsPaused,
   'catch-up': 'Agents are back on. Catch up adds what the agent heard while they were paused, as one update you can undo.',
+  // an opt-out the agent cannot carry out: it never says it stopped hearing someone it cannot tell apart
+  'optout-unknown': 'The agent cannot tell speakers apart in this call, so it cannot stop hearing just one person. Pause or Stop to keep someone\'s words out.',
+  'optout-unheard': 'The agent has not heard you under your name in this call, so it cannot stop hearing just you. Pick yourself under Speakers once you appear there, or Pause or Stop.',
+  renumbered: 'The agent reconnected and its speaker numbers started over. Anyone who opted out should opt out again; until then the agent keeps the old numbers out.',
 })
 
 // What the agent says about its own updates to the slate (undo and catch up).
@@ -176,6 +180,8 @@ export const UPDATE_WORDS = Object.freeze({
   undoneSome: (n) => `The agent took back ${n} ${n === 1 ? 'update' : 'updates'}, newest first, and stopped at one someone changed since: it stays as they left it.`,
   boardsStay: 'Boards the agent added stay on the slate, emptied of its cards.',
   recapSaved: 'The agent added the recap: a summary and a Recap board.',
+  busy: 'The agent is saving another update from this call. Try again in a moment.',
+  undoMismatch: 'The slate changed while the agent took back its update, so it stopped there. Look at the slate, then try again.',
 })
 
 // What the agent says back to a typed instruction (steering.mjs).
@@ -236,6 +242,7 @@ export const UI_WORDS = Object.freeze({
   zoomPanel: 'Open Slatebox in Zoom\'s Apps panel',
   zoomPanelHint: 'In the Zoom meeting, open Apps, find Slatebox and choose this slate.',
   zoomWaiting: 'Listening inside Zoom is waiting on Zoom\'s review. Use a call tab or your microphone for now.',
+  zoomOffHere: 'Listening inside Zoom is turned off on this server. Use a call tab or your microphone.',
   withMic: 'Also hear my microphone',
   withMicHint: 'A tab\'s sound leaves out your own voice. Keep this on unless you are only listening.',
   macZoom: 'On a Mac, the Zoom desktop app does not share its sound. Join from the browser or use your microphone.',
@@ -370,6 +377,9 @@ export const SETTINGS_WORDS = Object.freeze({
   zoomOn: 'On',
   zoomOffHere: 'Turned off here',
   zoomWaiting: 'Waiting on Zoom: it is turned on in the server\'s settings file once Zoom turns it on for the Slatebox app.',
+  // a self-hosted server registers its own Zoom app, and the import needs no Zoom review at all
+  zoomFileOff: 'Turned off in this server\'s settings file.',
+  zoomFileOffSetup: 'Turned off in this server\'s settings file. Set up Zoom below, then turn it on there.',
   failed: 'That could not be saved. Try again.',
   numbersBad: 'Use whole numbers.',
 })
@@ -433,7 +443,7 @@ export const ZOOM_WORDS = Object.freeze({
   importFieldHint: 'Leave it empty for your most recent meeting with a transcript.',
   importAction: 'Build the slate',
   importing: 'Reading the meeting…',
-  importDone: (updates, topic) => `Done: ${updates} ${updates === 1 ? 'update' : 'updates'} from ${topic || 'the meeting'}. Undo takes them back one at a time.`,
+  importDone: (updates, topic) => `Done: ${updates} ${updates === 1 ? 'update' : 'updates'} from ${topic || 'the meeting'}. Undo everything from this call takes them all back.`,
   importNothing: 'The agent read the meeting but found nothing to put on the slate.',
   importNotConnected: 'Connect Zoom on the Integrations page first, then come back.',
   connectAction: 'Open Integrations',

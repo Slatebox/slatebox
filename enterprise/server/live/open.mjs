@@ -136,7 +136,7 @@ export function createLiveOpen(deps) {
   const refuse = (code, extra = {}) => new LiveError(code, say(code, extra) || CLOSING_WORDS.unavailable, STATUS_OF[code] || 403)
 
   // 1 to 6, for a person and a slate: → { user, org, access, allowance, slate } or { refused: { code, plan?, lapsed? } }
-  async function check(userId, slate, at, meetingLink = null) {
+  async function check(userId, slate, at, meetingLink = null, { running = false } = {}) {
     const cfg = config()
     if (!cfg.enabled || cfg.on === false) return { refused: { code: 'turned-off' } }
     const { user = null, org = null, members = 1 } = (userId && (await person(userId))) || {}
@@ -146,7 +146,7 @@ export function createLiveOpen(deps) {
     const off = await switches({ user, org, slate, ...(meetingLink && { meetingLink }) })
     if (off) return { refused: { code: off.code || 'turned-off', message: off.message, plan: access.plan } }
     const allowance = allowanceFor({ access, userId: user._id, config: cfg, now: at })
-    const admitted = await admitSession(io, { allowance, config: cfg, cloud, now: at })
+    const admitted = await admitSession(io, { allowance, config: cfg, cloud, now: at, running })
     if (!admitted.ok) return { refused: { code: admitted.code, plan: access.plan } }
     return { user, org, access, allowance, slate }
   }
@@ -222,7 +222,8 @@ export function createLiveOpen(deps) {
     const at = now()
     if (binding?.surface !== LISTEN_SURFACE || !binding.userId || !binding.slateId) return { error: 'denied', message: CLOSING_WORDS.denied }
     const slate = await findSlate({ slateId: binding.slateId })
-    const checked = await check(binding.userId, slate, at)
+    // a session carried on from another server (resume) is a running one: no new-session gate stops it
+    const checked = await check(binding.userId, slate, at, null, { running: Boolean(binding.resume?.sessionId) })
     if (checked.refused) return sessionRefusal(checked.refused)
     const route = await provider(checked, true)
     if (route.refused) return sessionRefusal({ ...route.refused, plan: checked.access.plan })

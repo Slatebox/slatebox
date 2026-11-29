@@ -53,7 +53,10 @@ import { SlateEvents } from '/server/slate-save.js'
 import req from '/server/methods/ai/req'
 import { promptText } from '/server/ai-control/prompts/index.mjs'
 import { LIVE_FEATURES } from '../../live/requests.mjs'
-import { STEER_WORDS } from '../../common/live/words.mjs'
+import { CLOSING_WORDS, NOTICE_WORDS, OPTOUT_WORDS, STEER_WORDS, UPDATE_WORDS } from '../../common/live/words.mjs'
+import { speakerLabel } from '../../common/live/protocol.mjs'
+import { phraseIn } from '../../live/optout.mjs'
+import { onVendorAccount } from '../vendor-accounts.mjs'
 import { createLiveSlates } from './slates.mjs'
 import { createLivePipeline } from './pipeline.mjs'
 import { spendBudget } from './allowance.mjs'
@@ -73,7 +76,7 @@ import { mayManageBusiness } from '/server/business-billing.mjs'
 import { LISTENING_COLLECTION, listeningRow } from '../../live/listening.mjs'
 import { createLivePersonSwitch, createLiveSwitches, createLiveTeamSettings, retentionOf } from './team-settings.mjs'
 import { createTranscriptService, createTranscriptWriter } from './transcripts.mjs'
-import { SWEEP_EVERY_MS, accountRemoved, forgetCall, slatesRemoved, sweepRetention } from './retention.mjs'
+import { STRANDED_EVERY_MS, SWEEP_EVERY_MS, accountRemoved, finalizeStranded, forgetCall, purgeCalls, slatesRemoved, sweepRetention } from './retention.mjs'
 import { createLiveAdmin } from './admin.mjs'
 import { budgetState } from './allowance.mjs'
 import { onTerminate } from '/server/shutdown.mjs'
@@ -240,7 +243,13 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     clock: { now: Date.now, setInterval: Meteor.setInterval, clearInterval: Meteor.clearInterval },
     log,
   })
+  // the sessions this server runs, by id: an action reaches the session itself (a typed "Slatebox stop")
+  const localSessions = new Map()
   const sessionDeps = {
+    local: {
+      add: (id, session) => localSessions.set(id, session),
+      remove: (id, session) => { if (localSessions.get(id) === session) localSessions.delete(id) },
+    },
     redeem: (ticket) => tickets.redeem(ticket),
     prepare: (binding) => open.prepare(binding),
     allowed: (binding) => open.allowed(binding),
@@ -325,8 +334,8 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     },
   })
 
-  // the sweep: each call's records once its teams' retention, as it is now, has passed
-  async function sweep() {
+  // a call's retention in days as it is now: its teams' strictest, held to the server's most
+  function retentionLookup() {
     const teams = new Map()
     const live = async (orgId) => {
       if (!orgId) return null
@@ -334,19 +343,28 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
       return teams.get(orgId)
     }
     const starters = new Map()
-    const out = await sweepRetention({
-      store: liveStore,
-      async retentionOf(row) {
-        if (!starters.has(row.userId)) starters.set(row.userId, (await Meteor.users.findOneAsync({ _id: row.userId }, { fields: { orgId: 1 } }))?.orgId ?? null)
-        const orgIds = [...new Set([row.orgId, starters.get(row.userId)].filter(Boolean))]
-        return retentionOf(await Promise.all(orgIds.map(async (id) => (await live(id)) ?? {})), current)
-      },
-    })
+    return async (row) => {
+      if (!starters.has(row.userId)) starters.set(row.userId, (await Meteor.users.findOneAsync({ _id: row.userId }, { fields: { orgId: 1 } }))?.orgId ?? null)
+      const orgIds = [...new Set([row.orgId, starters.get(row.userId)].filter(Boolean))]
+      return retentionOf(await Promise.all(orgIds.map(async (id) => (await live(id)) ?? {})), current)
+    }
+  }
+  // the sweep: each call's records once its teams' retention, as it is now, has passed
+  async function sweep() {
+    const out = await sweepRetention({ store: liveStore, retentionOf: retentionLookup() })
     if (out.swept) log.info?.(`[live] retention: swept ${out.swept} call(s)`)
     return out
   }
   Meteor.setTimeout(() => sweep().catch((error) => log.warn?.('[live] the retention sweep failed', error?.message)), 60_000)
   Meteor.setInterval(() => sweep().catch((error) => log.warn?.('[live] the retention sweep failed', error?.message)), SWEEP_EVERY_MS)
+  // calls no server carried on (a move or a Zoom pause never resumed): their recap, and a call kept
+  // with no transcript forgotten, as at their own end
+  async function stranded() {
+    const done = await finalizeStranded({ store: liveStore, finalize: (sessionId) => pipeline.finalize(sessionId), retentionOf: retentionLookup(), log })
+    if (done) log.info?.(`[live] ended ${done} call(s) no server carried on`)
+    return done
+  }
+  Meteor.setInterval(() => stranded().catch((error) => log.warn?.('[live] ending stranded calls failed', error?.message)), STRANDED_EVERY_MS)
   // ---------- Zoom ----------
   const zoomStreams = createZoomStreams(collections[ZOOM_COLLECTIONS.streams].rawCollection())
   const zoomLinks = createZoomLinks(collections[ZOOM_COLLECTIONS.links].rawCollection())
@@ -356,11 +374,13 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     const apps = await connectors()?.integrationApps?.apps?.()
     return apps?.zoom?.clientId ? apps.zoom : null
   }
-  // the transcripts of a person's Zoom calls (Zoom's app removed)
+  // everything kept of a person's Zoom calls (Zoom's app removed): transcripts, ledgers, the agent's
+  // notes, receipts and opt-out pages (the slates themselves stay: they are the record)
   async function forgetZoomCalls(userIds) {
     const ids = (await liveStore.sessions.find({ userId: { $in: userIds }, source: { $in: ['zoom.rtms', IMPORT_SOURCE] } }, { projection: { _id: 1 } }).toArray()).map((row) => row._id)
     if (!ids.length) return 0
-    return (await liveStore.transcripts.deleteMany({ sessionId: { $in: ids } }))?.deletedCount ?? 0
+    await purgeCalls(liveStore, ids)
+    return ids.length
   }
   const zoomReceiver = createZoomReceiver({
     streams: zoomStreams,
@@ -403,8 +423,15 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     retentionFor: teamSwitches.retentionFor,
     transcriptFor: (args) => createTranscriptWriter({ collection: liveStore.transcripts, ...args }),
     hasRef: (userId, ref) => connectors()?.service?.hasRef?.(userId, ref) ?? false,
+    forget: (sessionId) => forgetCall(liveStore, sessionId),
+    statusOf: (principal) => status.status(principal, {}),
     audit,
     newId: () => Random.id(),
+  })
+  // a Zoom sign-in, as the connectors learn whose it is (at connect, and at each use): the link
+  // Zoom's app_deauthorized finds the person by, whether or not they ever used the panel or import
+  onVendorAccount(({ ref, userId, account }) => {
+    if (ref === 'zoom' && account?.uid) Promise.resolve(zoomLinks.link(account.uid, userId, account.aid ?? null)).catch(() => {})
   })
 
   addRemovalHooks({
@@ -437,7 +464,9 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     store: liveStore,
     services: {
       status: status.status, usage: status.usage, open: open.open, undo: pipeline.undo, undoAll: pipeline.undoAll, catchUp: pipeline.catchUp,
-      // by session, or by the slate the person listens on (Ask Slatebox on that slate)
+      // by session, or by the slate the person listens on (shareId). "Slatebox stop" and "Slatebox opt out" are
+      // obeyed, never sent to the model: by the session itself when it runs here, else through its row
+      // (the session reads a stop asked within seconds) and its opt-out page's roster
       async instruct(principal, input) {
         let sessionId = input.sessionId ?? null
         if (!sessionId) {
@@ -445,7 +474,23 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
           sessionId = slate ? await liveStore.sessionRecord.openOn(principal.userId, slate._id) : null
           if (!sessionId) return { ok: false, intent: 'none', receiptId: null, code: 'not_listening', message: STEER_WORDS.notListening }
         }
-        return pipeline.instruct({ sessionId, userId: principal.userId, text: input.text })
+        const here = localSessions.get(sessionId)
+        if (here && here.userId() === principal.userId) return (await here.instruct(input.text)) || { ok: false, intent: 'none', receiptId: null, code: 'unavailable', message: STEER_WORDS.unavailable }
+        const phrase = phraseIn(input.text)
+        if (!phrase) return pipeline.instruct({ sessionId, userId: principal.userId, text: input.text })
+        const row = await liveStore.sessionRecord.get(sessionId)
+        if (!row || row.userId !== principal.userId) return { ok: false, intent: 'none', receiptId: null, code: 'not_found', message: UPDATE_WORDS.notYours }
+        if (row.state === 'ended') return { ok: false, intent: 'none', receiptId: null, code: 'not_listening', message: STEER_WORDS.notListening }
+        if (phrase === 'stop') {
+          await liveStore.sessionRecord.askStop(sessionId)
+          return { ok: true, intent: 'none', receiptId: null, code: 'stopped', message: CLOSING_WORDS.ended }
+        }
+        // the person who typed it: by the name the call labels them with, only once the agent heard it
+        const label = speakerLabel(nameOf((await person(principal.userId))?.user) ?? '')
+        const rosterId = label ? await liveStore.roster.forSession(sessionId) : null
+        const done = rosterId ? await liveStore.roster.optOut(rosterId, label) : 'unknown'
+        if (done === 'done') return { ok: true, intent: 'none', receiptId: null, code: 'opted_out', message: OPTOUT_WORDS.done(label) }
+        return { ok: false, intent: 'none', receiptId: null, code: 'unknown_speaker', message: NOTICE_WORDS['optout-unheard'] }
       },
       optOut: createLiveOptOut({ sessions: liveStore.sessionRecord, roster: liveStore.roster }),
       me,

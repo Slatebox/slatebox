@@ -15,7 +15,8 @@
 //                         the stream ends the call and the agent adds its recap.
 //   app_deauthorized      everything Slatebox keeps for that Zoom user: their Zoom connection (revoked
 //                         at Zoom and forgotten, as Disconnect does), their pending and paused streams,
-//                         the transcripts of their Zoom calls, and the link itself; recorded as
+//                         everything kept of their Zoom calls (transcripts, ledgers, receipts, the
+//                         agent's notes; their streams end first, with no recap), and the link; recorded as
 //                         live.zoom.deauthorized for each Slatebox account.
 // The server holding a stream reads its row every few seconds: the panel's Pause (the call is
 // handed on: pending again with resume, for 30 minutes) or Stop (ended, with the recap), and a row
@@ -26,7 +27,8 @@
 // Pure apart from the injected stores, sockets and sessions.
 import { createRtmsSource } from './rtms.mjs'
 
-export const RECEIVER_TIMING = Object.freeze({ pollMs: 3_000, settleMs: 4_000 })
+// forgetAgainMs: Zoom's app removed, what another server's stream wrote while it ended is deleted again then
+export const RECEIVER_TIMING = Object.freeze({ pollMs: 3_000, settleMs: 4_000, forgetAgainMs: 30_000 })
 const DROP = new Set(['dropped', 'failed'])
 
 /**
@@ -37,7 +39,7 @@ const DROP = new Set(['dropped', 'failed'])
  *   connect(url)         → a ws-like socket (the stream's)
  *   startSession({ binding, source, handOff, onReport, onEvent }) → a CallSession (session.mjs, server feed)
  *   disconnect(userIds)  → Zoom connections of these people disconnected (service.mjs disconnectRef)
- *   forgetZoomCalls(userIds) → their Zoom calls' transcripts deleted
+ *   forgetZoomCalls(userIds) → everything kept of their Zoom calls deleted (retention.mjs purgeCalls)
  *   audit?               audit.mjs liveAudit's (zoomDeauthorized)
  *   clock?               { now, setInterval, clearInterval, setTimeout }
  *   log?
@@ -67,9 +69,11 @@ export function createZoomReceiver(deps) {
       return { outcome: 'ignored', reason: 'off' }
     }
     if (running.has(meetingUuid)) return { outcome: 'ignored', reason: 'running' }
-    const row = await streams.claim(meetingUuid, streamId)
+    // only the stream the person who opened the panel started (Zoom's operator_id) takes their row
+    const operatorId = typeof payload.operator_id === 'string' ? payload.operator_id : null
+    const row = await streams.claim(meetingUuid, streamId, operatorId)
     if (!row) {
-      log.info?.('[live] zoom: rtms_started ignored: no one asked the agent to listen to this meeting')
+      log.info?.('[live] zoom: rtms_started ignored: no one in this meeting asked the agent to listen to it')
       return { outcome: 'ignored', reason: 'no-row' }
     }
     const zoom = await Promise.resolve(app()).catch(() => null)
@@ -142,8 +146,14 @@ export function createZoomReceiver(deps) {
   async function pollRow(meetingUuid, entry) {
     if (entry.ending) return
     const row = await streams.get(meetingUuid)
-    // gone (Zoom's app removed) or taken by another stream: this one ends
-    if (!row || row.streamId !== entry.streamId || row.state !== 'running') {
+    // gone (Zoom's app removed, or the account deleted): it ends with no recap, nothing more is written
+    if (!row) {
+      entry.ending = 'stop'
+      await entry.session.close('blocked')
+      return
+    }
+    // taken by another stream, or ended: this one ends
+    if (row.streamId !== entry.streamId || row.state !== 'running') {
       entry.ending = 'stop'
       await entry.session.end()
       return
@@ -185,12 +195,22 @@ export function createZoomReceiver(deps) {
     const zoomUserId = typeof payload.user_id === 'string' ? payload.user_id : null
     if (!zoomUserId) return { users: 0, disconnected: 0 }
     const userIds = await links.usersOf(zoomUserId)
+    if (userIds.length) {
+      // their streams end first (no recap): others see their row gone within seconds, this server's now
+      await streams.removeForUsers(userIds)
+      const ending = []
+      for (const [meetingUuid, entry] of [...running]) {
+        if (!userIds.includes(entry.row.userId)) continue
+        await pollRow(meetingUuid, entry).catch(() => {})
+        ending.push(Promise.resolve(entry.session.done).catch(() => {}))
+      }
+      await Promise.all(ending)
+    }
     const out = userIds.length ? await Promise.resolve(disconnect(userIds)).catch(() => ({ disconnected: 0 })) : { disconnected: 0 }
     if (userIds.length) {
-      await streams.removeForUsers(userIds)
+      // then everything of their Zoom calls goes, and once more after another server's stream ended
       await forgetZoomCalls(userIds)
-      // their running streams on this server end now (others see their row gone within seconds)
-      for (const [meetingUuid, entry] of [...running]) if (userIds.includes(entry.row.userId)) await pollRow(meetingUuid, entry).catch(() => {})
+      later(() => { Promise.resolve(forgetZoomCalls(userIds)).catch(() => {}) }, timing.forgetAgainMs)
     }
     await links.removeZoomUser(zoomUserId)
     for (const userId of userIds) {

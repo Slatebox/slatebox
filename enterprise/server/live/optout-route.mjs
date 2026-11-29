@@ -28,7 +28,17 @@ export const PAGE_HEADERS = Object.freeze({
   'X-Robots-Tag': 'noindex, nofollow',
 })
 
-const addressOf = (req) => String(req.ip || req.headers?.['x-forwarded-for']?.split(',')[0] || req.socket?.remoteAddress || 'unknown').trim().slice(0, 64)
+// Who is asking, for the rate limit: the socket's peer, or behind the operator's proxies
+// (HTTP_FORWARDED_COUNT, as the app's other routes count visitors: actions/http.mjs clientAddress) the
+// X-Forwarded-For entry that many hops from the right. Entries further left were written by the
+// caller and are never trusted.
+export function addressOf(req, forwardedCount = 0) {
+  const peer = req.socket?.remoteAddress
+  const header = req.headers?.['x-forwarded-for']
+  const hops = forwardedCount > 0 && typeof header === 'string' ? header.split(',').map((hop) => hop.trim()).filter(Boolean) : []
+  const address = forwardedCount > 0 && hops.length >= forwardedCount ? hops[hops.length - forwardedCount] : peer
+  return String(address || 'unknown').slice(0, 64)
+}
 
 function readBody(req, limit = OPTOUT_BODY_BYTES) {
   // a body a parser already read (express.urlencoded or json mounted before)
@@ -56,9 +66,9 @@ function readBody(req, limit = OPTOUT_BODY_BYTES) {
 
 /**
  * The page's two handlers. deps: { roster() → store.mjs createRoster (null before Live started),
- * now?, limits? } → [{ method, path, handler }] for api.addRoute.
+ * now?, limits?, forwardedCount? (the proxies in front of the app) } → [{ method, path, handler }] for api.addRoute.
  */
-export function optOutRoutes({ roster, now = Date.now, limits = OPTOUT_LIMITS } = {}) {
+export function optOutRoutes({ roster, now = Date.now, limits = OPTOUT_LIMITS, forwardedCount = 0 } = {}) {
   const byAddress = createRateLimit({ limit: limits.perAddress, windowMs: limits.windowMs, now })
   const byPage = createRateLimit({ limit: limits.perSession, windowMs: limits.windowMs, now })
   const send = (res, status, html) => {
@@ -71,7 +81,7 @@ export function optOutRoutes({ roster, now = Date.now, limits = OPTOUT_LIMITS } 
   const gone = (res) => send(res, 404, page({ state: 'gone' }))
   async function handle(req, res, method) {
     const id = String(req.params?.id || '')
-    if (!byAddress.take(addressOf(req)) || (isPublicSessionId(id) && !byPage.take(id))) {
+    if (!byAddress.take(addressOf(req, forwardedCount)) || (isPublicSessionId(id) && !byPage.take(id))) {
       res.setHeader('Retry-After', String(Math.ceil(limits.windowMs / 1000)))
       return send(res, 429, page({ state: 'limited' }))
     }

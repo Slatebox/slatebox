@@ -12,6 +12,7 @@
 //   zoomBar       live.zoom.state as the Listening bar's shape (ListeningBar.jsx)
 // Pure.
 import { ZOOM_WORDS, liveWords } from '../../common/live/words.mjs'
+import { minutesLine } from './gate-model.mjs'
 
 export const ZOOM_SDK_CAPABILITIES = Object.freeze(['startRTMS', 'stopRTMS', 'getMeetingContext', 'getMeetingUUID', 'getAppContext', 'sendMessageToChat', 'openUrl'])
 export const ZOOM_MIN_CLIENT = Object.freeze([6, 5, 5])
@@ -109,14 +110,15 @@ export async function stopListening({ sdk, call, meetingUuid, pause = false }) {
 
 /**
  * live.zoom.state as the Listening bar's bar (ListeningBar.jsx), or a line for the states the bar
- * does not show. → { kind: 'start' | 'waiting' | 'bar' | 'ended', bar?, text? }
+ * does not show. → { kind: 'start' | 'waiting' | 'bar' | 'ended', bar?, text?, undoAll? } (undoAll: the
+ * ended call still has updates Undo everything can take back)
  */
 export function zoomBar(state, { cloud = false, now = Date.now() } = {}) {
   const words = liveWords({ cloud })
   const s = state?.state || 'none'
   if (s === 'none') return { kind: 'start' }
   if (s === 'waiting') return { kind: 'waiting', text: ZOOM_WORDS.waiting }
-  if (s === 'ended') return { kind: 'ended', text: state.message || ZOOM_WORDS.stopped }
+  if (s === 'ended') return { kind: 'ended', text: state.message || ZOOM_WORDS.stopped, undoAll: Boolean(state.sessionId) && state.undoable > 0 }
   if (s === 'dropped') return { kind: 'start', text: ZOOM_WORDS.dropped, resume: true }
   const paused = s === 'paused'
   const started = state.startedAt ? Date.parse(state.startedAt) : null
@@ -126,7 +128,8 @@ export function zoomBar(state, { cloud = false, now = Date.now() } = {}) {
     bar: {
       label: paused ? words.paused : words.listening,
       elapsed: seconds === null ? null : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
-      minutes: cloud && Number.isInteger(state.minutesLeft) ? `${state.minutesLeft} listening ${state.minutesLeft === 1 ? 'minute' : 'minutes'} left this month.` : null,
+      // a Business team's minutes are pooled: said as the team's
+      minutes: cloud && Number.isInteger(state.minutesLeft) ? minutesLine({ available: true, plan: state.plan ?? null, minutesLeft: state.minutesLeft }, { cloud }) : null,
       controls: { pause: !paused, resume: paused, stop: true, undo: state.undoable > 0, undoAll: state.undoable > 0, instruct: !paused, optOut: !paused },
       speakers: Array.isArray(state.speakers) ? state.speakers : [],
       message: state.summary || state.message || (paused ? ZOOM_WORDS.paused : null),

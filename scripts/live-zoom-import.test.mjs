@@ -164,8 +164,8 @@ test('import off, or Zoom not connected, is said as such', async () => {
   const r = await importRig()
   const off = createZoomImport({ config: () => liveConfig({ live: { zoom: { import: false } } }), vet: async () => ({}) })
   await assert.rejects(off.importMeeting({ kind: 'person', userId: 'ana' }, {}), (e) => e.code === 'import-off')
-  assert.deepEqual(await off.importReady({ userId: 'ana' }), { on: false, connected: false })
-  assert.deepEqual(await r.importer.importReady({ userId: 'ana' }), { on: true, connected: true })
+  assert.deepEqual(await off.importReady({ userId: 'ana' }), { on: false, connected: false, available: false })
+  assert.deepEqual(await r.importer.importReady({ userId: 'ana' }), { on: true, connected: true, available: true })
   const unconnected = createZoomImport({
     config: () => liveConfig({}), vet: async () => ({ slate: { _id: 's' }, allowance: null }),
     readOwnTools: async () => { throw Object.assign(new Error('x'), { code: 'not_connected' }) }, links: { link() {} },

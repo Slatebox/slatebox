@@ -1,9 +1,8 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// Steering: a person types an instruction for the agent (the Listening bar's box, Zoom's panel, or
-// Ask Slatebox on a slate the agent is listening on), such as "make pricing a pro/con" or "group the
-// venue notes". One call.steer request reads it into one intent (requests.mjs STEER_SCHEMA); the
+// Steering: a person types an instruction for the agent (the Listening bar's box, or Zoom's panel),
+// such as "make pricing a pro/con" or "group the venue notes". One call.steer request reads it into one intent (requests.mjs STEER_SCHEMA); the
 // intent becomes a ledger edit here, and the normal reconcile saves it as one update (Undo last
 // takes it back, ledger edit and all).
 //   make-procon  the topic gets its own pros and cons board (components.mjs); a topic the ledger has

@@ -38,11 +38,26 @@ export default function ListeningBar({ bar, cloud, notice, onPause, onResume, on
   const [confirm, setConfirm] = useState(false)
   const [text, setText] = useState('')
   const [shared, setShared] = useState(null)
+  const undoAllDialog = (
+    <Dialog open={confirm} onClose={() => setConfirm(false)} aria-labelledby="live-undo-all-title">
+      <DialogTitle id="live-undo-all-title">{UI_WORDS.undoAllTitle}</DialogTitle>
+      <DialogContent><DialogContentText>{UI_WORDS.undoAllBody}</DialogContentText></DialogContent>
+      <DialogActions>
+        <Button onClick={() => setConfirm(false)} autoFocus>{UI_WORDS.undoAllKeep}</Button>
+        <Button color="error" onClick={() => { setConfirm(false); onUndoAll() }}>{UI_WORDS.undoAllConfirm}</Button>
+      </DialogActions>
+    </Dialog>
+  )
   if (bar.ended) {
     return (
       <Paper elevation={4} sx={{ ...PLACE, p: 1.5, maxWidth: 380, display: 'grid', gap: 1 }} role="region" aria-label={UI_WORDS.barLabel}>
         <Typography role="status" aria-live="polite" variant="body2">{bar.ended}</Typography>
-        <Button size="small" onClick={onClose} sx={{ justifySelf: 'start' }}>{UI_WORDS.close}</Button>
+        {bar.note && <Typography role="status" aria-live="polite" variant="body2">{bar.note}</Typography>}
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+          {bar.controls?.undoAll && <Button size="small" onClick={() => setConfirm(true)} data-live-undo-all="">{words.undoAll}</Button>}
+          <Button size="small" onClick={onClose}>{UI_WORDS.close}</Button>
+        </Box>
+        {undoAllDialog}
       </Paper>
     )
   }
@@ -109,14 +124,7 @@ export default function ListeningBar({ bar, cloud, notice, onPause, onResume, on
           {shared === false && <TextField size="small" value={notice} multiline slotProps={{ input: { readOnly: true } }} onFocus={(e) => e.target.select()} label={UI_WORDS.noticeLabel} />}
         </Box>
       )}
-      <Dialog open={confirm} onClose={() => setConfirm(false)} aria-labelledby="live-undo-all-title">
-        <DialogTitle id="live-undo-all-title">{UI_WORDS.undoAllTitle}</DialogTitle>
-        <DialogContent><DialogContentText>{UI_WORDS.undoAllBody}</DialogContentText></DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirm(false)} autoFocus>{UI_WORDS.undoAllKeep}</Button>
-          <Button color="error" onClick={() => { setConfirm(false); onUndoAll() }}>{UI_WORDS.undoAllConfirm}</Button>
-        </DialogActions>
-      </Dialog>
+      {undoAllDialog}
     </Paper>
   )
 }

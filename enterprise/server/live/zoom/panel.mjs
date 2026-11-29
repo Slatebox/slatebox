@@ -42,11 +42,15 @@ export function createZoomPanel({ config, app, vet, streams, links, undoable = a
     const zoom = await Promise.resolve(app()).catch(() => null)
     if (!zoom?.clientId || !zoom?.clientSecret) throw new LiveError('not-set-up', ZOOM_WORDS.notSetUp, 503)
     const context = openAppContext(appContext, zoom.clientSecret, { now: now() })
-    if (!context || (context.mid && context.mid !== meetingUuid)) throw new LiveError('not-this-meeting', ZOOM_WORDS.notThisMeeting, 403)
+    // Zoom's sealed context must say it is this meeting: a context opened outside a meeting (no mid)
+    // binds no meeting, so no one arms a meeting they are not in
+    if (!context || context.typ !== 'meeting' || !context.mid || context.mid !== meetingUuid) throw new LiveError('not-this-meeting', ZOOM_WORDS.notThisMeeting, 403)
     const vetted = await vet(principal, { slateId, shareId, meetingLink: ZOOM_MEETING_LINK })
     const armed = await streams.arm({
       meetingUuid, userId: principal.userId, slateId: vetted.slate._id, shareId: vetted.slate.shareId ?? null, toldAt: now(),
       timeZone: typeof timeZone === 'string' && TIME_ZONE.test(timeZone) ? timeZone : null, starterName: vetted.starterName,
+      // the Zoom user who opened the panel: only their own start of the stream (rtms_started's operator) takes the row
+      zoomUserId: context.uid, plan: vetted.plan ?? null,
     })
     if (!armed.ok) throw new LiveError('busy', ZOOM_WORDS.busy, 409)
     await links.link(context.uid, principal.userId, context.aid ?? null)
@@ -77,6 +81,7 @@ export function createZoomPanel({ config, app, vet, streams, links, undoable = a
       startedAt: view.startedAt instanceof Date ? view.startedAt.toISOString() : null,
       undoable: row.sessionId ? await undoable(row.sessionId) : 0,
       endedReason: view.endedReason ?? null,
+      plan: row.plan ?? null,
     }
   }
 

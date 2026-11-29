@@ -124,9 +124,16 @@ test('a Zoom piece can only be turned off here; one the settings file has off sa
   const waiting = await setup().admin.get(person('root'))
   assert.deepEqual(waiting.zoom.rtms, { on: false, status: 'waiting' })
   assert.deepEqual(waiting.zoom.import, { on: true, status: 'on' })
-  const line = zoomLine('rtms', waiting.zoom.rtms)
+  const line = zoomLine('rtms', waiting.zoom.rtms, { cloud: true })
   assert.equal(line.switchable, false, 'no switch that does nothing')
   assert.match(line.text, /Waiting on Zoom/)
+  // a self-hosted server registers its own Zoom app: never told it waits on Zoom's review
+  const selfHost = zoomLine('rtms', waiting.zoom.rtms)
+  assert.equal(selfHost.switchable, false)
+  assert.doesNotMatch(selfHost.text, /review|Waiting on Zoom/)
+  assert.match(selfHost.text, /settings file/)
+  // the import needs no review: off in the settings file, in either edition
+  for (const cloud of [true, false]) assert.match(zoomLine('import', { on: false, status: 'waiting' }, { cloud }).text, /^Turned off in this server's settings file\.$/)
   const s = setup({ settings: { live: { zoom: { rtms: true } } } })
   const off = await s.admin.set(person('root'), { zoom: { rtms: false } })
   assert.deepEqual(off.zoom.rtms, { on: false, status: 'off-here' })

@@ -58,7 +58,8 @@ export function registerLive(api, context, { log = console, start = null, connec
   }
   api.addActions(liveActions(running))
   // the no-account opt-out page (/live/optout/<id>): routes are mounted at start, the roster once Live runs
-  for (const route of optOutRoutes({ roster: () => started?.store?.roster ?? null })) api.addRoute(route)
+  const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
+  for (const route of optOutRoutes({ roster: () => started?.store?.roster ?? null, forwardedCount })) api.addRoute(route)
   // the notice page Tell the room links to (/live/notice): what is captured, by whom, how long it is kept
   api.addRoute(noticeRoute({ about: () => (started?.about ? started.about() : null) }))
   // Zoom's webhooks and the side panel's page (each Zoom piece is behind settings.live.zoom.*)

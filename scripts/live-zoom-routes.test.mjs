@@ -69,6 +69,7 @@ function rig({ rtms = true } = {}) {
         id: binding.resume?.sessionId || `sess${sessions.length + 1}`, binding, source, ended: null, gaps: [],
         done: new Promise((r) => { resolveDone = r }),
         end: async () => { s.ended = 'ended'; resolveDone({ reason: 'ended' }) },
+        close: async (reason) => { s.ended = reason; resolveDone({ reason }) },
         moving: async () => { await handOff({ binding, resume: { sessionId: s.id, elapsedMs: 42_000 } }); s.ended = 'moving'; resolveDone({ reason: 'moving' }) },
         markGap: async (g) => { s.gaps.push(g) },
       }
@@ -79,7 +80,7 @@ function rig({ rtms = true } = {}) {
     disconnect: async (userIds) => { disconnected.push(...userIds); return { disconnected: userIds.length } },
     forgetZoomCalls: async (userIds) => { forgotten.push(...userIds); return 1 },
     audit: { zoomDeauthorized: (entry) => audited.push(entry) },
-    timing: { pollMs: 20, settleMs: 100 },
+    timing: { pollMs: 20, settleMs: 100, forgetAgainMs: 30 },
     // the receiver's polls never hold the test process open
     clock: { now: Date.now, setTimeout, clearInterval, setInterval: (fn, ms) => { const timer = setInterval(fn, ms); timer.unref?.(); return timer } },
     log: { info() {}, warn() {}, error() {} },
@@ -111,8 +112,9 @@ const send = async (r, body, options) => {
 const runLater = async (r) => {
   while (r.later.length) await r.later.shift()()
 }
-const started = (extra = {}) => ({ event: 'meeting.rtms_started', event_ts: Date.now(), payload: { meeting_uuid: MEETING, rtms_stream_id: 'st1', server_urls: 'wss://sig.zoom.us/s', ...extra } })
-const arm = (r, userId = 'ana') => r.streams.arm({ meetingUuid: MEETING, userId, slateId: 'slate1', shareId: 'share1', toldAt: Date.now(), timeZone: 'Europe/Berlin', starterName: 'Ana' })
+// Zoom names who started the stream (operator_id): the Zoom user who opened the panel (the row's zoomUserId)
+const started = (extra = {}) => ({ event: 'meeting.rtms_started', event_ts: Date.now(), payload: { meeting_uuid: MEETING, operator_id: 'zoomAna', rtms_stream_id: 'st1', server_urls: 'wss://sig.zoom.us/s', ...extra } })
+const arm = (r, userId = 'ana') => r.streams.arm({ meetingUuid: MEETING, userId, slateId: 'slate1', shareId: 'share1', toldAt: Date.now(), timeZone: 'Europe/Berlin', starterName: 'Ana', zoomUserId: 'zoomAna', plan: 'pro' })
 
 test('unsigned requests get 401; url_validation is answered; events get 200 before any work', async () => {
   const r = rig()
@@ -160,6 +162,17 @@ test('rtms_started with no waiting meeting, or with listening inside Zoom off, i
   assert.equal(off.sessions.length, 0)
   assert.equal(off.zoom.sockets.length, 0)
   assert.equal((await off.streams.get(MEETING)).state, 'pending')
+})
+
+test('a stream someone else started in the meeting (another operator, or none named) never takes the waiting row', async () => {
+  const r = rig()
+  await arm(r)
+  await send(r, started({ operator_id: 'zoomMallory' }))
+  await send(r, started({ operator_id: undefined, rtms_stream_id: 'st9' }))
+  await runLater(r)
+  assert.equal(r.sessions.length, 0)
+  assert.equal(r.zoom.sockets.length, 0)
+  assert.equal((await r.streams.get(MEETING)).state, 'pending', 'the row still waits for its own Zoom user')
 })
 
 test('with a waiting meeting it starts a session as that person, on that slate, from Zoom', async () => {
@@ -249,6 +262,26 @@ test('app_deauthorized deletes that Zoom user\'s connection, streams and Zoom tr
   assert.deepEqual(await r.links.usersOf('zoomUser2'), ['ben'])
   assert.equal(r.audited.length, 2)
   assert.deepEqual(r.audited.map((e) => e.actor.userId).sort(), ['ana', 'ana2'])
+})
+
+test('app_deauthorized ends a running stream first, with no recap, then deletes, and deletes again later', async () => {
+  const r = rig()
+  await r.links.link('zoomAna', 'ana')
+  await arm(r)
+  await send(r, started())
+  await runLater(r)
+  const s = await until(() => r.sessions[0])
+  const order = []
+  const forget = r.forgotten
+  const push = forget.push.bind(forget)
+  forget.push = (...ids) => { order.push(`forget:${s.ended}`); return push(...ids) }
+  await send(r, { event: 'app_deauthorized', event_ts: Date.now(), payload: { user_id: 'zoomAna' } })
+  await runLater(r)
+  assert.equal(s.ended, 'blocked', 'closed with a reason that adds no recap')
+  assert.equal(order[0], 'forget:blocked', 'the stream had ended before anything was deleted')
+  // once more, for what another server's stream wrote while it ended
+  await until(() => r.forgotten.length === 2, 1000)
+  assert.equal(r.receiver.running(), 0)
 })
 
 test('the panel page gets the headers Zoom requires, then the app\'s own page', () => {

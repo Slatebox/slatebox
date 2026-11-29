@@ -52,7 +52,7 @@ export function createZoomStreams(collection, { now = Date.now } = {}) {
      * refused (busy); one's own pending or paused stream on the same slate keeps its resume.
      * → { ok: true, row } | { ok: false, code: 'busy' }
      */
-    async arm({ meetingUuid, userId, slateId, shareId = null, toldAt, timeZone = null, starterName = null }) {
+    async arm({ meetingUuid, userId, slateId, shareId = null, toldAt, timeZone = null, starterName = null, zoomUserId = null, plan = null }) {
       const _id = meetingKey(meetingUuid)
       const had = await collection.findOne({ _id })
       const live = had && had.state !== 'ended' && had.expiresAt > new Date(now())
@@ -61,7 +61,8 @@ export function createZoomStreams(collection, { now = Date.now } = {}) {
       const resume = live && had.slateId === slateId && had.resume ? had.resume : null
       const row = {
         _id, meetingUuid: String(meetingUuid), userId, slateId, shareId, state: 'pending', intent: null, toldAt: new Date(toldAt),
-        timeZone, starterName, resume, sessionId: resume?.sessionId ?? null, streamId: null, view: viewOf({ state: 'waiting' }),
+        timeZone, starterName, zoomUserId: typeof zoomUserId === 'string' ? zoomUserId : null, plan: typeof plan === 'string' ? plan : null,
+        resume, sessionId: resume?.sessionId ?? null, streamId: null, view: viewOf({ state: 'waiting' }),
         createdAt: had?.createdAt ?? new Date(now()), updatedAt: new Date(now()), expiresAt: at(resume ? STREAM_TTL.resumeMs : STREAM_TTL.pendingMs),
       }
       const { _id: _key, ...fields } = row
@@ -69,10 +70,14 @@ export function createZoomStreams(collection, { now = Date.now } = {}) {
       return { ok: true, row }
     },
     get: (meetingUuid) => collection.findOne({ _id: meetingKey(meetingUuid) }),
-    /** Zoom's rtms_started: the pending row taken by this stream, once (any server). → row | null */
-    async claim(meetingUuid, streamId) {
+    /**
+     * Zoom's rtms_started: the pending row taken by this stream, once (any server), and only when the
+     * Zoom user who started the stream (operatorId) is the one who opened the panel. → row | null
+     */
+    async claim(meetingUuid, streamId, operatorId) {
+      if (typeof operatorId !== 'string' || !operatorId) return null
       return collection.findOneAndUpdate(
-        { _id: meetingKey(meetingUuid), state: 'pending', expiresAt: { $gt: new Date(now()) } },
+        { _id: meetingKey(meetingUuid), state: 'pending', zoomUserId: operatorId, expiresAt: { $gt: new Date(now()) } },
         { $set: { state: 'running', streamId: String(streamId), intent: null, updatedAt: new Date(now()), expiresAt: at(STREAM_TTL.runningMs) } },
         { returnDocument: 'after' },
       )
@@ -107,6 +112,11 @@ export function createZoomStreams(collection, { now = Date.now } = {}) {
       await collection.updateOne({ _id: meetingKey(meetingUuid), ...(streamId && { streamId: String(streamId) }) }, {
         $set: { state: 'ended', intent: null, resume: null, view: viewOf({ ...view, state: 'ended' }), updatedAt: new Date(now()), expiresAt: at(STREAM_TTL.endedMs) },
       })
+    },
+    /** The sessions of these people's Zoom streams (Zoom's app removed): their ids. */
+    async sessionsOf(userIds = []) {
+      if (!userIds.length) return []
+      return (await collection.find({ userId: { $in: userIds } }, { projection: { sessionId: 1 } }).toArray()).map((row) => row.sessionId).filter(Boolean)
     },
     /** Zoom's app removed for these people, or their accounts deleted: their rows go. → how many */
     async removeForUsers(userIds = []) {
