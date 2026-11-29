@@ -19,6 +19,10 @@
 //     is a note on the slate, which keeps it; discarded, withdrawn or left to expire, nothing names it
 //     by then and it is removed.
 //
+// The orphan sweep (createOrphanSweep) finds photos stored before the suggestion path queued them:
+// it lists the stored photos, keeps every one a document names, and only reports the rest unless
+// asked to apply, when it queues them (the grace period and the reference check still run first).
+//
 // A file removed from a bucket behind a CDN is dropped from the CDN too (deps.cdn,
 // cdn-invalidation.mjs), so it stops being served at once rather than when its cached copy expires.
 //
@@ -315,3 +319,53 @@ export function createUploadRemoval({ queue, files, isUsed, cdn = null, now = Da
   return { released, accountRemoved, sweep }
 }
 
+// ---- the orphan sweep ------------------------------------------------------------------------
+
+/** How old a stored photo must be before the orphan sweep reads it: past the grace period, and past a new upload's first save. */
+export const ORPHAN_MIN_AGE_MS = GRACE_MS + DAY_MS
+// A person's photo (the phone app's, as slates.addPhoto stores it, and the editor's JPEG and PNG
+// uploads, which share its name): <day>/u_<userId>_<id>.jpg or .png.
+const PHOTO_FILE = new RegExp(`^\\d{4}/\\d{2}/\\d{2}/u_${ID}_${ID}\\.(?:jpg|png)$`)
+
+/** The key when it names a stored photo the orphan sweep may read, else null. */
+export const photoFileKey = (key) => (typeof key === 'string' && PHOTO_FILE.test(key) ? key : null)
+
+/**
+ * Photos in the file store that nothing names: left by photo suggestions that were discarded or
+ * expired before their files were queued. Reports counts only (never a key). Dry run unless
+ * apply: then the orphans are queued (released), so the grace period and the reference check run
+ * again before anything is removed. A photo any document names (a slate, a snapshot, a suggestion,
+ * a library item...) is never queued.
+ * @param deps.listFolder (dayFolder) -> the keys of that day's uploads (<day>/u_...)
+ * @param deps.isUsed     (Set of keys) -> Set of the keys a stored document names
+ * @param deps.release    (keys) -> queued for removal (createUploadRemoval released)
+ * @param deps.dateFolder the day folder of a time (upload-keys.mjs)
+ */
+export function createOrphanSweep({ listFolder, isUsed, release, dateFolder, now = Date.now, log = () => {}, minAgeMs = ORPHAN_MIN_AGE_MS }) {
+  async function run({ apply = false, since, limit = 5000 } = {}) {
+    const until = now() - minAgeMs
+    const start = Number.isFinite(new Date(since).getTime()) ? new Date(since).getTime() : until
+    const report = { mode: apply ? 'apply' : 'dry-run', folders: 0, photos: 0, referenced: 0, orphans: 0, queued: 0 }
+    // The day of `since` to the day before the day of `until` (dayFoldersBetween adds a day each
+    // side): every photo in them is at least minAgeMs old.
+    const folders = dayFoldersBetween(start + DAY_MS, until - 2 * DAY_MS, dateFolder)
+    // One folder after another: a bucket listed thousands of folders at once would throttle.
+    const keys = new Set()
+    await folders.reduce(async (previous, folder) => {
+      await previous
+      const listed = await listFolder(folder)
+      listed.filter(photoFileKey).forEach((key) => keys.add(key))
+    }, Promise.resolve())
+    const used = keys.size ? await isUsed(keys) : new Set()
+    const orphans = [...keys].filter((key) => !used.has(key))
+    Object.assign(report, { folders: folders.length, photos: keys.size, referenced: keys.size - orphans.length, orphans: orphans.length })
+    if (apply && orphans.length) {
+      const batch = orphans.slice(0, Math.max(0, limit))
+      await release(batch)
+      report.queued = batch.length
+    }
+    log('orphan photo sweep', report)
+    return report
+  }
+  return { run }
+}

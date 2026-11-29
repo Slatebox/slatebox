@@ -108,6 +108,14 @@ export async function listUploadsOf(userId, since) {
   return bucketUploadsOf({ userId, since: since ?? FIRST_UPLOAD_DAY, until: Date.now(), listPrefix: listS3Keys, dateFolder })
 }
 
+// The keys of one day's uploads (<day>/u_...), for the orphan photo sweep (upload-removal.mjs).
+export async function listUploadFolder(folder) {
+  if (typeof folder !== 'string' || !/^\d{4}\/\d{2}\/\d{2}$/.test(folder)) return []
+  if (inBucket()) return listS3Keys(`${folder}/u_`)
+  const rows = await databaseFiles().find({ filename: new RegExp(`^${folder}/u_`) }, { projection: { filename: 1 } }).toArray()
+  return [...new Set(rows.map((row) => row.filename))]
+}
+
 // A file kept in the database, by key: { bytes, contentType, contentDisposition }, or null.
 export async function readDatabaseFile(key) {
   if (inBucket() || !isStoredFileKey(key)) return null

@@ -1,12 +1,16 @@
 // The Meteor side of common/upload-removal.mjs: the queue (uploadRemovals), the file store, the
 // reference check over the database, and the sweep that runs the queue every hour on each server
-// (each item is claimed, so two servers never run the same one).
+// (each item is claimed, so two servers never run the same one). admin.orphanPhotos runs the orphan
+// sweep: a dry run by default (counts only), apply: true queues what nothing names.
 import { Meteor } from 'meteor/meteor'
 import { Mongo, MongoInternals } from 'meteor/mongo'
+import CONSTANTS from '../imports/api/common/constants'
 import { AgentSuggestions, Slates } from '../imports/api/common/models'
-import { createUploadRemoval, referencedKeys, uploadKeysIn } from './common/upload-removal.mjs'
-import { deleteStoredFile, listUploadsOf, storedFileCdn } from './common/fileStore'
+import { createOrphanSweep, createUploadRemoval, referencedKeys, uploadKeysIn } from './common/upload-removal.mjs'
+import { dateFolder } from './common/upload-keys.mjs'
+import { deleteStoredFile, listUploadFolder, listUploadsOf, storedFileCdn } from './common/fileStore'
 import { createCdnInvalidator } from './common/cdn-invalidation.mjs'
+import { isInstanceAdmin } from './permissions'
 
 export const UploadRemovals = new Mongo.Collection('uploadRemovals')
 const queueRows = () => UploadRemovals.rawCollection()
@@ -132,6 +136,37 @@ export async function removeUploadsOfAccount(user) {
     log('could not queue the account\'s uploads', { name: error?.name })
   }
 }
+
+// The orphan sweep reads every day folder from the first upload day, unless asked to start later.
+const FIRST_UPLOAD_DAY = Date.UTC(2015, 0, 1)
+const orphanSweep = createOrphanSweep({
+  listFolder: listUploadFolder,
+  isUsed: (keys) => referencedKeys(everyDocument(), keys),
+  release: (keys) => uploadRemoval.released(keys),
+  dateFolder,
+  log,
+})
+let sweepingOrphans = null
+
+Meteor.methods({
+  /**
+   * The orphan photo sweep, for a server administrator: { apply, since } (since: a date, the first
+   * upload day by default). Answers counts only. One run at a time on this server.
+   */
+  async [CONSTANTS.methods.admin.orphanPhotos]({ apply = false, since = FIRST_UPLOAD_DAY } = {}) {
+    if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw new Meteor.Error('denied', 'Only an administrator of this server can sweep stored photos.')
+    if (typeof apply !== 'boolean' || !Number.isFinite(new Date(since).getTime())) throw new Meteor.Error('invalid', 'apply is true or false; since is a date.')
+    if (sweepingOrphans) throw new Meteor.Error('busy', 'A sweep is already running on this server. Try again when it ends.')
+    // It reads the whole file store and database: the caller's other methods do not wait for it.
+    this.unblock()
+    sweepingOrphans = orphanSweep.run({ apply, since: new Date(since).getTime() })
+    try {
+      return await sweepingOrphans
+    } finally {
+      sweepingOrphans = null
+    }
+  },
+})
 
 Meteor.startup(async () => {
   await queueRows().createIndex({ dueAt: 1 })

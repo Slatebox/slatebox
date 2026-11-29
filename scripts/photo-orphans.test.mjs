@@ -6,17 +6,22 @@
 //     it is removed only once nothing names it, never sooner than the grace period.
 //   - Kept, it is a note's picture: the slate names it, so it stays, as any note image does.
 //   - Deleting a slate releases the photos suggested on it with the slate's own files.
+//   - The orphan sweep finds what was left before the fix: a dry run by default (counts only, never
+//     a key), and apply only queues what no document names, so the queue checks it again first.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { cleanPhoto } from "../web/app/server/common/photo-clean.mjs";
-import { uploadKey } from "../web/app/server/common/upload-keys.mjs";
+import { dateFolder, uploadKey } from "../web/app/server/common/upload-keys.mjs";
 import { createHourlyLimit } from "../web/app/server/media/media-lookup.mjs";
 import { createSuggestionStore, SUGGESTION_LIMITS } from "../web/app/server/agents/suggestions.mjs";
 import {
+  createOrphanSweep,
   createUploadRemoval,
   EXPIRY_SLACK_MS,
   GRACE_MS,
+  ORPHAN_MIN_AGE_MS,
+  photoFileKey,
   referencedKeys,
 } from "../web/app/server/common/upload-removal.mjs";
 import { makeExecWorld, memoryCollection } from "./exec-test-world.mjs";
@@ -242,3 +247,93 @@ test("deleting a slate releases the photos suggested on it, before the suggestio
   }
 });
 
+// ---- the orphan sweep ------------------------------------------------------------------------
+
+const ALICE = "A1111111111111111";
+const BOB = "B2222222222222222";
+const id = (n) => `R${String(n).padStart(16, "0")}`;
+
+function sweepWorld({ now, files, docs = [] }) {
+  const queue = memoryQueue();
+  const stored = new Set(files);
+  const logs = [];
+  const listed = [];
+  const removal = createUploadRemoval({ queue, files: { listUploadsOf: async () => [], remove: async (k) => { stored.delete(k); } }, isUsed: (keys) => referencedKeys(docs, keys), now: () => now.t });
+  const sweep = createOrphanSweep({
+    listFolder: async (folder) => { listed.push(folder); return [...stored].filter((k) => k.startsWith(`${folder}/u_`)); },
+    isUsed: (keys) => referencedKeys(docs, keys),
+    release: (keys) => removal.released(keys),
+    dateFolder,
+    now: () => now.t,
+    log: (message, details) => logs.push({ message, details }),
+  });
+  return { queue, stored, logs, listed, removal, sweep };
+}
+
+test("the orphan sweep is a dry run by default: it counts, queues nothing and names no file", async () => {
+  const now = { t: new Date(2026, 10, 28, 12).getTime() };
+  const old = new Date(2026, 9, 1, 12);
+  const orphan = uploadKey(ALICE, id(1), "jpg", old);
+  const onSlate = uploadKey(ALICE, id(2), "png", old);
+  const w = sweepWorld({ now, files: [orphan, onSlate], docs: [{ _id: "s", nodes: [{ options: { image: `${FILES}/${onSlate}` } }] }] });
+  const report = await w.sweep.run({ since: new Date(2026, 8, 1).getTime() });
+  assert.deepEqual({ ...report, folders: report.folders > 0 }, { mode: "dry-run", folders: true, photos: 2, referenced: 1, orphans: 1, queued: 0 });
+  assert.equal(w.queue.rows.size, 0);
+  assert.deepEqual(w.logs.map((l) => l.message), ["orphan photo sweep"]);
+  assert.ok(!JSON.stringify(w.logs).includes(orphan) && !JSON.stringify(report).includes(orphan));
+});
+
+test("apply queues only old photos nothing names; the queue checks them again before removing", async () => {
+  const now = { t: new Date(2026, 10, 28, 12).getTime() };
+  const old = new Date(2026, 9, 1, 12);
+  const orphan = uploadKey(ALICE, id(1), "jpg", old);
+  const orphanPng = uploadKey(BOB, id(2), "png", old);
+  const onSlate = uploadKey(ALICE, id(3), "jpg", old);
+  const inSuggestion = uploadKey(ALICE, id(4), "jpg", old);
+  const young = uploadKey(ALICE, id(5), "jpg", new Date(now.t - ORPHAN_MIN_AGE_MS + DAY));
+  const notAPhoto = uploadKey(ALICE, id(6), "pdf", old);
+  const docs = [
+    { _id: "s", nodes: [{ options: { image: `/files/${onSlate}` } }] },
+    { _id: "a", items: [{ kind: "add", state: "pending", node: { options: { photo: { url: `${FILES}/${inSuggestion}` } } } }] },
+  ];
+  const w = sweepWorld({ now, files: [orphan, orphanPng, onSlate, inSuggestion, young, notAPhoto], docs });
+  const report = await w.sweep.run({ apply: true, since: new Date(2026, 8, 1).getTime() });
+  assert.equal(report.mode, "apply");
+  assert.deepEqual([report.photos, report.referenced, report.orphans, report.queued], [4, 2, 2, 2]);
+  assert.deepEqual([...w.queue.rows.values()].map((row) => row.key).sort(), [orphan, orphanPng].sort());
+  assert.ok(!w.listed.includes(dateFolder(new Date(now.t))), "today's folder is never read");
+  // nothing is removed at once
+  await w.removal.sweep();
+  assert.equal(w.stored.size, 6);
+  // one is used again meanwhile: the queue keeps it
+  docs.push({ _id: "copy", nodes: [{ options: { image: `${FILES}/${orphanPng}` } }] });
+  now.t += GRACE_MS;
+  await w.removal.sweep();
+  assert.deepEqual([...w.stored].sort(), [orphanPng, onSlate, inSuggestion, young, notAPhoto].sort());
+});
+
+test("apply queues at most limit orphans a run; the report counts them all", async () => {
+  const now = { t: new Date(2026, 10, 28, 12).getTime() };
+  const files = [1, 2, 3].map((n) => uploadKey(ALICE, id(n), "jpg", new Date(2026, 9, n, 12)));
+  const w = sweepWorld({ now, files });
+  const report = await w.sweep.run({ apply: true, since: new Date(2026, 8, 1).getTime(), limit: 2 });
+  assert.deepEqual([report.orphans, report.queued], [3, 2]);
+  assert.equal(w.queue.rows.size, 2);
+});
+
+test("only a person's JPEG and PNG uploads are photos the sweep reads", () => {
+  assert.ok(photoFileKey(uploadKey(ALICE, id(1), "jpg")));
+  assert.ok(photoFileKey(uploadKey(ALICE, id(1), "png")));
+  for (const k of [uploadKey(ALICE, id(1), "pdf"), uploadKey(ALICE, id(1), "gif"), `2026/11/01/ai_${ALICE}_${id(1)}.png`, `2026/11/presentation_${ALICE}_${id(1)}.png`, "2026/11/01/share_x.png", null])
+    assert.equal(photoFileKey(k), null, String(k));
+});
+
+test("the sweep is an administrator's, a dry run unless apply is true, one run at a time", () => {
+  const glue = app("server/upload-removal.js");
+  assert.match(glue, /\[CONSTANTS\.methods\.admin\.orphanPhotos\]\(\{ apply = false, since = FIRST_UPLOAD_DAY \} = \{\}\)/);
+  assert.match(glue, /isInstanceAdmin\(this\.userId\)\) !== true\) throw new Meteor\.Error\('denied'/);
+  assert.match(glue, /typeof apply !== 'boolean'/);
+  assert.match(glue, /if \(sweepingOrphans\) throw new Meteor\.Error\('busy'/);
+  assert.match(app("imports/api/common/constants.js"), /orphanPhotos: 'admin\.orphanPhotos'/);
+  assert.match(app("server/common/fileStore.js"), /export async function listUploadFolder\(folder\)/);
+});
