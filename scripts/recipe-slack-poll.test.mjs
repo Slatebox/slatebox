@@ -18,6 +18,7 @@ import { defaultTriggers } from '../enterprise/common/recipes/manifest.mjs'
 import { nextAfter } from '../enterprise/common/recipes/cron.mjs'
 import { fakeAi } from './fakes/recipe-lite-context.mjs'
 import { slackWorld } from './fakes/slack-recipe-world.mjs'
+import { createRecipeWorld } from './fakes/recipe-world.mjs'
 
 const MIN = 60000
 const NOW = Date.parse('2026-11-27T18:00:00Z') // the fake world's clock (a Friday)
@@ -216,4 +217,21 @@ test('the digest set the channel up first: the busy threads its search found are
   w.clock.at += 2 * MIN
   await w.run(S1, s1, { ai: fakeAi(foldModel), trigger: poll })
   assert.ok((w.fake.counts['conversations.replies'] || 0) >= 1, 'the decision log reads it')
+})
+
+test('the time zone picked in the recipe\'s settings sets its schedules, whatever zone the browser sent, and moving it moves them', async () => {
+  const sw = slackWorld({ owner: 'ana' })
+  const w = createRecipeWorld({ recipes: [S1], realVendors: { slack: sw.vendor }, now: NOW })
+  const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Checkout' })
+  const ana = w.person('ana')
+  const zones = async (instanceId) => (await w.store.instances.findOne({ _id: instanceId })).triggers.filter((t) => t.kind === 'schedule').map((t) => t.tz)
+  const fromApi = (await w.service.create(ana, drive, { recipeId: 'slack-decision-log', config: { channels: [CHANNEL.id], tz: 'America/Chicago' } })).recipe
+  assert.deepEqual(await zones(fromApi.instanceId), ['America/Chicago', 'America/Chicago'], 'no triggers given: the settings\' zone, not UTC')
+  const browser = defaultTriggers(S1.manifest, 'Europe/Berlin')
+  const fromUi = (await w.service.create(ana, drive, { recipeId: 'slack-decision-log', config: { channels: [CHANNEL.id], tz: 'America/Chicago' }, triggers: browser })).recipe
+  assert.deepEqual(await zones(fromUi.instanceId), ['America/Chicago', 'America/Chicago'])
+  await w.service.update(ana, fromUi.instanceId, { config: { channels: [CHANNEL.id], tz: 'Asia/Tokyo' } })
+  assert.deepEqual(await zones(fromUi.instanceId), ['Asia/Tokyo', 'Asia/Tokyo'], 'a new zone in the settings moves the schedules')
+  const plain = (await w.service.create(ana, drive, { recipeId: 'slack-decision-log', config: { channels: [CHANNEL.id] }, triggers: browser })).recipe
+  assert.deepEqual(await zones(plain.instanceId), ['Europe/Berlin', 'Europe/Berlin'], 'no zone in the settings: the triggers\' own')
 })
