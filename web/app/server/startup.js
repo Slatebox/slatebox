@@ -13,8 +13,9 @@ import setup from './email/setup'
 import { storedFileBase } from './common/fileStore'
 import { onCreateUser } from './common/accounts'
 import { ensureLibraryIndexes, migrateCommunitySlates, seedLibraryBuiltins, seedLibraryShowcase } from './library/meteor'
-import { slateSaveCore } from './slate-save'
+import { SlateEvents, slateSaveCore } from './slate-save'
 import { wearStyledDecks } from './migrations/slate-style-001.mjs'
+import { normalizeSlateCreated } from './migrations/slate-created-001.mjs'
 import './bootstrap/all'
 import {
   IconPacks,
@@ -438,11 +439,18 @@ Meteor.startup(async () => {
   // it now (the slate IS the presentation). Beside the start, never in its way; idempotent.
   wearStyledDecks({ presentations: SlatePresentations.rawCollection(), slates: Slates.rawCollection(), saveCore: slateSaveCore })
     .catch((error) => console.error('[slate-style-001]', error?.message))
+  // slate-created-001: every slate's creation time as a number, so slates.list sorts the newest
+  // slate first (sort "created"). Beside the start, never in its way; idempotent.
+  normalizeSlateCreated({ slates: Slates.rawCollection(), events: SlateEvents.rawCollection() })
+    .catch((error) => console.error('[slate-created-001]', error?.message))
 
   // Projects (server/projects): a drive's slates newest first, a drive's folders, who owns which,
   // a team's drives, a drive's grants and a person's or team's, and one drive per link key.
   await Promise.all([
     Slates.rawCollection().createIndex({ projectId: 1, lastSaved: -1 }),
+    // slates.list with sort "created": a person's, and a drive's, newest slates first.
+    Slates.rawCollection().createIndex({ userId: 1, created: -1 }),
+    Slates.rawCollection().createIndex({ projectId: 1, created: -1 }),
     Projects.rawCollection().createIndex({ rootId: 1 }),
     Projects.rawCollection().createIndex({ ownerId: 1 }),
     Projects.rawCollection().createIndex({ orgId: 1 }),

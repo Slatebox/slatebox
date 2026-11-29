@@ -25,7 +25,7 @@ import { resolvePresentationSlate } from '../methods/creative-slates'
 import { slateSaveCore } from '../slate-save'
 import CONSTANTS from '../../imports/api/common/constants'
 import AuthManager from '../../imports/api/common/AuthManager'
-import { slateListSelector } from './slate-list.mjs'
+import { slateListSelector, slateListSort } from './slate-list.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
 import apiTokenService from '../api-token-auth.mjs'
 import { createAppRegistry } from './index.mjs'
@@ -171,7 +171,7 @@ export const deps = {
     // shapes.generate, shapes.list, shapes.searchIcons, shapes.apply (server/shapes)
     shapes: shapeService,
     // slates.list: the Slates page's lists (imports/api/common/slateFilter.js), for a token's account.
-    async listSlates({ userId, orgId, scope, projectId, q, limit }) {
+    async listSlates({ userId, orgId, scope, projectId, q, limit, sort }) {
       let isAdmin = false
       let grantedIds = []
       let projectIds = null
@@ -193,8 +193,8 @@ export const deps = {
       const selector = slateListSelector({ userId, orgId, scope, isAdmin, grantedIds, projectIds, q })
       if (!selector) return []
       return Slates.rawCollection().find(selector, {
-        projection: { shareId: 1, userId: 1, lastSaved: 1, projectId: 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1 },
-        sort: { lastSaved: -1 },
+        projection: { shareId: 1, userId: 1, created: 1, lastSaved: 1, projectId: 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1 },
+        sort: slateListSort(sort),
         limit,
       }).toArray()
     },

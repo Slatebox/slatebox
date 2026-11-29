@@ -375,6 +375,8 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
     const at = row.lastSaved ?? now()
     const doc = {
       ...row,
+      // When it was made, as a number like lastSaved (slates.list sorts on it).
+      created: typeof row.created === 'number' ? row.created : row.created ? new Date(row.created).getTime() : at,
       revision: 1,
       recentTouches: [],
       options: { ...row.options, ...searchFieldsOf(row) },

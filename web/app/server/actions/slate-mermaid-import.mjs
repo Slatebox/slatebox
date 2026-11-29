@@ -8,6 +8,7 @@ import { privateSlateDocument } from '../private-slate-document.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { canonicalFromModel, diagramPlans, importOrigin, lastNoteLook, parseMermaid, MERMAID_MAX_LENGTH } from '../../imports/api/common/mermaid/index.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { parseOutline } from '../../imports/api/common/mermaid/outline.mjs'
 
 const USER_MESSAGE = 'Import Mermaid'
 
@@ -43,7 +44,7 @@ function applyAll(deps, target, plans) {
   return { slate, applied }
 }
 
-const summary = (drawn) => ({
+const summary = (drawn, { outline = false } = {}) => ({
   ok: true,
   kind: drawn.kind,
   notes: drawn.notes,
@@ -51,7 +52,7 @@ const summary = (drawn) => ({
   lines: drawn.lines,
   created: drawn.created,
   warnings: drawn.warnings,
-  message: `Imported a Mermaid ${{ flowchart: 'flowchart', mindmap: 'mind map', gantt: 'Gantt chart' }[drawn.kind]}: ${drawn.notes} note${drawn.notes === 1 ? '' : 's'}, ${drawn.lines} line${drawn.lines === 1 ? '' : 's'}${drawn.frames ? `, ${drawn.frames} frame${drawn.frames === 1 ? '' : 's'}` : ''}.`,
+  message: `${outline ? 'Drew the outline as a mind map' : `Imported a Mermaid ${{ flowchart: 'flowchart', mindmap: 'mind map', gantt: 'Gantt chart' }[drawn.kind]}`}: ${drawn.notes} note${drawn.notes === 1 ? '' : 's'}, ${drawn.lines} line${drawn.lines === 1 ? '' : 's'}${drawn.frames ? `, ${drawn.frames} frame${drawn.frames === 1 ? '' : 's'}` : ''}.`,
 })
 
 const syncSummary = (drawn) => ({
@@ -102,7 +103,7 @@ async function importInto(principal, input, model, { deps, mode, now, idempotenc
     noteStyle: lastNoteLook(slate.nodes),
   })
   const url = new URL('/canvas/' + slate.shareId, deps.appOrigin()).href
-  const told = input.sync ? syncSummary : summary
+  const told = input.sync ? syncSummary : (made) => summary(made, { outline: input.outline !== undefined })
   if (mode === 'preview' || (input.sync && !drawn.plans.length)) {
     applyAll(deps, slate, drawn.plans)
     return { status: 200, body: { ...told(drawn), shareId: slate.shareId, url, revision: slate.revision ?? 0 } }
@@ -154,7 +155,8 @@ async function importNew(principal, input, model, { deps, mode, now }) {
   const name = (input.name ?? drawn.title ?? 'Imported diagram').toString().trim().slice(0, 200) || 'Imported diagram'
   const start = { options: { name, description: '', ...(drawn.mindMap && { mindMapMode: true }) }, nodes: [] }
   const { slate: content } = applyAll(deps, start, drawn.plans)
-  if (mode === 'preview') return { status: 200, body: { ...summary(drawn), shareId: null, url: null, revision: 0 } }
+  const outline = { outline: input.outline !== undefined }
+  if (mode === 'preview') return { status: 200, body: { ...summary(drawn, outline), shareId: null, url: null, revision: 0 } }
   // A new slate in a project: the person must be an editor of it (server/projects/place.mjs).
   const placement = input.projectId !== undefined ? await deps.placeSlate(user, input.projectId, { token: principal.kind === 'agent' }) : null
   const shareId = await deps.generateShareId()
@@ -163,7 +165,7 @@ async function importNew(principal, input, model, { deps, mode, now }) {
   const made = await deps.saveCore.create({ row, actor: principal, source: 'mermaid' })
   return {
     status: 201,
-    body: { ...summary(drawn), shareId, url: new URL('/canvas/' + shareId, deps.appOrigin()).href, revision: made.revision },
+    body: { ...summary(drawn, outline), shareId, url: new URL('/canvas/' + shareId, deps.appOrigin()).href, revision: made.revision },
   }
 }
 
@@ -171,7 +173,7 @@ export default defineAction({
   id: 'slates.importMermaid',
   title: 'Draw Mermaid',
   description:
-    'Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram\'s direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram\'s title). Mermaid in a Markdown ```mermaid block is read too. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate\'s limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode "preview" shows what would be drawn without saving.',
+    'Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram\'s direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram\'s title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item\'s words exactly as written. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate\'s limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode "preview" shows what would be drawn without saving.',
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',
@@ -189,7 +191,14 @@ export default defineAction({
         type: 'string',
         minLength: 1,
         maxLength: MERMAID_MAX_LENGTH,
-        description: 'Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block.',
+        description: 'Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block. Give this or outline.',
+      },
+      outline: {
+        type: 'string',
+        minLength: 1,
+        // Longer than OUTLINE_MAX_LENGTH is refused by the reader with 422 mermaid_too_large, as a diagram past a slate's limits is.
+        maxLength: MERMAID_MAX_LENGTH,
+        description: 'Instead of mermaid: an outline, one item per line, indented (spaces or tabs) for children; leading bullets and numbers are dropped and # headings nest by level. Drawn as a mind map (up to 20,000 characters and 1,000 items), each item\'s words kept exactly as written. Several items at the top go around a central idea named by name (or "Outline").',
       },
       shareId: { ...shareIdInput, description: 'Add to this slate. Leave out to make a new private slate.' },
       name: { type: 'string', minLength: 1, maxLength: 200, description: 'The new slate\'s name (without shareId).' },
@@ -201,7 +210,6 @@ export default defineAction({
       },
       base: { type: 'string', minLength: 1, maxLength: MERMAID_MAX_LENGTH, description: 'With sync: the diagram as last synced (what the slate and the file last agreed on). Only what it names may be deleted.' },
     },
-    required: ['mermaid'],
     additionalProperties: false,
   },
   output: {
@@ -231,9 +239,13 @@ export default defineAction({
   handler(principal, input, ctx) {
     if (input.shareId !== undefined && input.projectId !== undefined)
       throw problem(400, 'invalid_request', 'projectId is for a new slate: leave out shareId, or move the slate with projects.moveSlate.')
+    if ((input.mermaid === undefined) === (input.outline === undefined))
+      throw problem(400, 'invalid_request', 'Give either mermaid or outline, not both.')
+    if (input.outline !== undefined && (input.sync || input.base !== undefined))
+      throw problem(400, 'invalid_request', 'sync reads a Mermaid diagram back onto its slate: give mermaid, not outline.')
     let model
     try {
-      model = parseMermaid(input.mermaid)
+      model = input.outline !== undefined ? parseOutline(input.outline, { title: input.name }) : parseMermaid(input.mermaid)
     } catch (error) {
       throw mermaidProblem(error)
     }

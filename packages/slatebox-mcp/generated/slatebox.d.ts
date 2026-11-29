@@ -2565,10 +2565,12 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.slates {
-  /** Draw Mermaid. Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode "preview" shows what would be drawn without saving. @scope slates:write @modes save|preview */
+  /** Draw Mermaid. Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item's words exactly as written. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode "preview" shows what would be drawn without saving. @scope slates:write @modes save|preview */
   function importMermaid(input: {
-    /** Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block. (1–100000 characters) */
-    mermaid: string;
+    /** Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block. Give this or outline. (1–100000 characters) */
+    mermaid?: string;
+    /** Instead of mermaid: an outline, one item per line, indented (spaces or tabs) for children; leading bullets and numbers are dropped and # headings nest by level. Drawn as a mind map (up to 20,000 characters and 1,000 items), each item's words kept exactly as written. Several items at the top go around a central idea named by name (or "Outline"). (1–100000 characters) */
+    outline?: string;
     /** Add to this slate. Leave out to make a new private slate. (1–80 characters) */
     shareId?: string;
     /** The new slate's name (without shareId). (1–200 characters) */
@@ -2618,7 +2620,7 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.slates {
-  /** List slates. List your slates, newest first, as your Slates page shows them: your own (scope "mine", wherever they are), your team's that you may open (scope "team": its public slates, and its private slates shared with you, or all of them for a team admin), or a project's (scope "project" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q. @scope slates:read */
+  /** List slates. List your slates, the latest edited first (sort "updated"), or the newest made first (sort "created"), as your Slates page shows them: your own (scope "mine", wherever they are), your team's that you may open (scope "team": its public slates, and its private slates shared with you, or all of them for a team admin), or a project's (scope "project" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q. @scope slates:read */
   function list(input: {
     /** (default "mine") */
     scope?: "mine" | "team" | "project";
@@ -2628,6 +2630,8 @@ declare namespace slatebox.slates {
     q?: string;
     /** (1 to 100, default 25) */
     limit?: number;
+    /** updated: the latest edited first; created: the newest slate first (slates whose creation time is not known come last). (default "updated") */
+    sort?: "updated" | "created";
   }): Promise<{
     slates: Array<{
       shareId: string;
@@ -2637,6 +2641,8 @@ declare namespace slatebox.slates {
       owner: "you" | "team" | "someone";
       /** The project or folder the slate is in. */
       projectId?: string;
+      /** When the slate was made (null when Slatebox does not know). */
+      created?: string | null;
       updated?: string | null;
       url: string;
       [key: string]: unknown;

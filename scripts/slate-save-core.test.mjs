@@ -49,6 +49,16 @@ test("a new slate starts at revision 1 with its search fields and a create event
   );
 });
 
+test("a new slate keeps when it was made, as a number like lastSaved (slates.list sorts on it)", async () => {
+  const { slates, core } = setup();
+  await core.create({ row: { _id: "n1", shareId: "n1", userId: "owner", nodes: [], options: {}, lastSaved: 5000 }, actor: person, source: "create" });
+  assert.equal((await slates.findOne({ _id: "n1" })).created, 5000, "no created given: when it was made");
+  await core.create({ row: { _id: "n2", shareId: "n2", userId: "owner", nodes: [], options: {}, created: 4000, lastSaved: 5000 }, actor: person, source: "create" });
+  assert.equal((await slates.findOne({ _id: "n2" })).created, 4000, "the row's own time is kept");
+  await core.create({ row: { _id: "n3", shareId: "n3", userId: "owner", nodes: [], options: {}, created: new Date(3000) }, actor: person, source: "create" });
+  assert.equal((await slates.findOne({ _id: "n3" })).created, 3000, "a Date becomes its milliseconds");
+});
+
 test("a retried create of the same id stores one slate and one event", async () => {
   const { slates, events, core } = setup();
   await seed(core);

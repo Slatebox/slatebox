@@ -8412,7 +8412,7 @@
       "name": "slates.importMermaid",
       "id": "slates.importMermaid",
       "title": "Draw Mermaid",
-      "summary": "Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode \"preview\" shows what would be drawn without saving.",
+      "summary": "Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item's words exactly as written. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode \"preview\" shows what would be drawn without saving.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -8431,6 +8431,7 @@
         "queryParams": [],
         "bodyParams": [
           "mermaid",
+          "outline",
           "shareId",
           "name",
           "projectId",
@@ -8438,13 +8439,13 @@
           "base"
         ]
       },
-      "index": "slates.importMermaid({mermaid,shareId?,name?,projectId?,…}): Draw Mermaid",
+      "index": "slates.importMermaid({mermaid?,outline?,shareId?,…}): Draw Mermaid",
       "types": [],
-      "dts": "declare namespace slatebox.slates {\n  /** Draw Mermaid. Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode \"preview\" shows what would be drawn without saving. @scope slates:write @modes save|preview */\n  function importMermaid(input: {\n    /** Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block. (1–100000 characters) */\n    mermaid: string;\n    /** Add to this slate. Leave out to make a new private slate. (1–80 characters) */\n    shareId?: string;\n    /** The new slate's name (without shareId). (1–200 characters) */\n    name?: string;\n    /** Make the new slate in this project or folder (without shareId; you need to be an editor of it). (1–64 characters) */\n    projectId?: string;\n    /** With shareId: read a flowchart back onto the slate it came from (canonical export, format names = note ids) instead of drawing it beside: new names are drawn, changed text and shapes updated, lines connected, disconnected or relabeled; nothing is moved. Notes and lines named in base that the diagram drops are deleted; notes added on the slate since are never touched. */\n    sync?: boolean;\n    /** With sync: the diagram as last synced (what the slate and the file last agreed on). Only what it names may be deleted. (1–100000 characters) */\n    base?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    ok: boolean;\n    mode: \"save\" | \"preview\";\n    shareId: string | null;\n    url?: string | null;\n    /** (at least 0) */\n    revision?: number;\n    kind: \"flowchart\" | \"mindmap\" | \"gantt\";\n    notes: number;\n    frames?: number;\n    lines: number;\n    /** The ids of the notes drawn (frames first). */\n    created?: string[];\n    /** With sync: the notes and lines changed. */\n    updated?: string[];\n    /** With sync: the notes removed. */\n    deleted?: string[];\n    /** With sync: the lines removed. */\n    disconnected?: string[];\n    /** With sync: notes a person changed that the diagram would have changed, left as they are. */\n    kept?: string[];\n    warnings?: string[];\n    message: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "dts": "declare namespace slatebox.slates {\n  /** Draw Mermaid. Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item's words exactly as written. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode \"preview\" shows what would be drawn without saving. @scope slates:write @modes save|preview */\n  function importMermaid(input: {\n    /** Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block. Give this or outline. (1–100000 characters) */\n    mermaid?: string;\n    /** Instead of mermaid: an outline, one item per line, indented (spaces or tabs) for children; leading bullets and numbers are dropped and # headings nest by level. Drawn as a mind map (up to 20,000 characters and 1,000 items), each item's words kept exactly as written. Several items at the top go around a central idea named by name (or \"Outline\"). (1–100000 characters) */\n    outline?: string;\n    /** Add to this slate. Leave out to make a new private slate. (1–80 characters) */\n    shareId?: string;\n    /** The new slate's name (without shareId). (1–200 characters) */\n    name?: string;\n    /** Make the new slate in this project or folder (without shareId; you need to be an editor of it). (1–64 characters) */\n    projectId?: string;\n    /** With shareId: read a flowchart back onto the slate it came from (canonical export, format names = note ids) instead of drawing it beside: new names are drawn, changed text and shapes updated, lines connected, disconnected or relabeled; nothing is moved. Notes and lines named in base that the diagram drops are deleted; notes added on the slate since are never touched. */\n    sync?: boolean;\n    /** With sync: the diagram as last synced (what the slate and the file last agreed on). Only what it names may be deleted. (1–100000 characters) */\n    base?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    ok: boolean;\n    mode: \"save\" | \"preview\";\n    shareId: string | null;\n    url?: string | null;\n    /** (at least 0) */\n    revision?: number;\n    kind: \"flowchart\" | \"mindmap\" | \"gantt\";\n    notes: number;\n    frames?: number;\n    lines: number;\n    /** The ids of the notes drawn (frames first). */\n    created?: string[];\n    /** With sync: the notes and lines changed. */\n    updated?: string[];\n    /** With sync: the notes removed. */\n    deleted?: string[];\n    /** With sync: the lines removed. */\n    disconnected?: string[];\n    /** With sync: notes a person changed that the diagram would have changed, left as they are. */\n    kept?: string[];\n    warnings?: string[];\n    message: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
       "tool": {
         "name": "import_mermaid",
         "title": "Draw a mind map, flowchart or Gantt plan",
-        "description": "Draw an editable mind map, brainstorm, flowchart or project plan (Gantt chart) on a shared slate, from an outline written in Mermaid (flowchart/graph, mindmap or gantt), on a new slate or beside what an existing slate holds. Returns the slate link, where the team edits it live and can present it.\n\nDraw Mermaid. Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode \"preview\" shows what would be drawn without saving.",
+        "description": "Draw an editable mind map, brainstorm, flowchart or project plan (Gantt chart) on a shared slate, from an outline written in Mermaid (flowchart/graph, mindmap or gantt), on a new slate or beside what an existing slate holds. Returns the slate link, where the team edits it live and can present it.\n\nDraw Mermaid. Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item's words exactly as written. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode \"preview\" shows what would be drawn without saving.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -8452,7 +8453,13 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 100000,
-              "description": "Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block."
+              "description": "Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block. Give this or outline."
+            },
+            "outline": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100000,
+              "description": "Instead of mermaid: an outline, one item per line, indented (spaces or tabs) for children; leading bullets and numbers are dropped and # headings nest by level. Drawn as a mind map (up to 20,000 characters and 1,000 items), each item's words kept exactly as written. Several items at the top go around a central idea named by name (or \"Outline\")."
             },
             "shareId": {
               "type": "string",
@@ -8504,9 +8511,6 @@
               "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
             }
           },
-          "required": [
-            "mermaid"
-          ],
           "additionalProperties": false
         },
         "annotations": {
@@ -8601,7 +8605,7 @@
       "name": "slates.list",
       "id": "slates.list",
       "title": "List slates",
-      "summary": "List your slates, newest first, as your Slates page shows them: your own (scope \"mine\", wherever they are), your team's that you may open (scope \"team\": its public slates, and its private slates shared with you, or all of them for a team admin), or a project's (scope \"project\" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q.",
+      "summary": "List your slates, the latest edited first (sort \"updated\"), or the newest made first (sort \"created\"), as your Slates page shows them: your own (scope \"mine\", wherever they are), your team's that you may open (scope \"team\": its public slates, and its private slates shared with you, or all of them for a team admin), or a project's (scope \"project\" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q.",
       "kind": "read",
       "readOnly": true,
       "destructive": false,
@@ -8618,17 +8622,18 @@
           "scope",
           "projectId",
           "q",
-          "limit"
+          "limit",
+          "sort"
         ],
         "bodyParams": []
       },
-      "index": "slates.list({scope?,projectId?,q?,limit?}): List slates",
+      "index": "slates.list({scope?,projectId?,q?,…}): List slates",
       "types": [],
-      "dts": "declare namespace slatebox.slates {\n  /** List slates. List your slates, newest first, as your Slates page shows them: your own (scope \"mine\", wherever they are), your team's that you may open (scope \"team\": its public slates, and its private slates shared with you, or all of them for a team admin), or a project's (scope \"project\" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q. @scope slates:read */\n  function list(input: {\n    /** (default \"mine\") */\n    scope?: \"mine\" | \"team\" | \"project\";\n    /** With scope \"project\": the project or folder. (1–64 characters) */\n    projectId?: string;\n    /** Part of the slate name. (1–200 characters) */\n    q?: string;\n    /** (1 to 100, default 25) */\n    limit?: number;\n  }): Promise<{\n    slates: Array<{\n      shareId: string;\n      name: string;\n      description?: string;\n      visibility: \"private\" | \"unlisted\" | \"public\";\n      owner: \"you\" | \"team\" | \"someone\";\n      /** The project or folder the slate is in. */\n      projectId?: string;\n      updated?: string | null;\n      url: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.slates {\n  /** List slates. List your slates, the latest edited first (sort \"updated\"), or the newest made first (sort \"created\"), as your Slates page shows them: your own (scope \"mine\", wherever they are), your team's that you may open (scope \"team\": its public slates, and its private slates shared with you, or all of them for a team admin), or a project's (scope \"project\" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q. @scope slates:read */\n  function list(input: {\n    /** (default \"mine\") */\n    scope?: \"mine\" | \"team\" | \"project\";\n    /** With scope \"project\": the project or folder. (1–64 characters) */\n    projectId?: string;\n    /** Part of the slate name. (1–200 characters) */\n    q?: string;\n    /** (1 to 100, default 25) */\n    limit?: number;\n    /** updated: the latest edited first; created: the newest slate first (slates whose creation time is not known come last). (default \"updated\") */\n    sort?: \"updated\" | \"created\";\n  }): Promise<{\n    slates: Array<{\n      shareId: string;\n      name: string;\n      description?: string;\n      visibility: \"private\" | \"unlisted\" | \"public\";\n      owner: \"you\" | \"team\" | \"someone\";\n      /** The project or folder the slate is in. */\n      projectId?: string;\n      /** When the slate was made (null when Slatebox does not know). */\n      created?: string | null;\n      updated?: string | null;\n      url: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "list_slates",
         "title": "List your slates",
-        "description": "List the person's slates (diagrams, mind maps, plans, boards), or their team's, newest first, with each one's link. Filter by name.\n\nList slates. List your slates, newest first, as your Slates page shows them: your own (scope \"mine\", wherever they are), your team's that you may open (scope \"team\": its public slates, and its private slates shared with you, or all of them for a team admin), or a project's (scope \"project\" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q.",
+        "description": "List the person's slates (diagrams, mind maps, plans, boards), or their team's, newest first, with each one's link. Filter by name.\n\nList slates. List your slates, the latest edited first (sort \"updated\"), or the newest made first (sort \"created\"), as your Slates page shows them: your own (scope \"mine\", wherever they are), your team's that you may open (scope \"team\": its public slates, and its private slates shared with you, or all of them for a team admin), or a project's (scope \"project\" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -8659,6 +8664,15 @@
               "minimum": 1,
               "maximum": 100,
               "default": 25
+            },
+            "sort": {
+              "type": "string",
+              "enum": [
+                "updated",
+                "created"
+              ],
+              "default": "updated",
+              "description": "updated: the latest edited first; created: the newest slate first (slates whose creation time is not known come last)."
             }
           },
           "additionalProperties": false

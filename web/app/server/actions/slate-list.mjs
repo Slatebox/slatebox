@@ -40,6 +40,16 @@ export function visibilityOf(options = {}) {
   return options.isUnlisted ? 'unlisted' : 'private'
 }
 
+// A stored time (a number of milliseconds, or a Date on older slates) as ISO text, or null.
+const timeOf = (value) => {
+  if (value === null || value === undefined || value === '') return null
+  const at = new Date(value)
+  return Number.isNaN(at.getTime()) ? null : at.toISOString()
+}
+
+/** The store's sort for a list: the latest edit first (updated), or the newest slate first (created). */
+export const slateListSort = (sort = 'updated') => (sort === 'created' ? { created: -1, _id: -1 } : { lastSaved: -1 })
+
 export function slateListEntry(row, userId, appOrigin) {
   const options = row.options || {}
   return {
@@ -49,7 +59,8 @@ export function slateListEntry(row, userId, appOrigin) {
     visibility: visibilityOf(options),
     owner: row.userId === userId ? 'you' : row.projectId ? 'someone' : 'team',
     ...(row.projectId && { projectId: row.projectId }),
-    updated: row.lastSaved ? new Date(row.lastSaved).toISOString() : null,
+    created: timeOf(row.created),
+    updated: timeOf(row.lastSaved),
     url: new URL(`/canvas/${row.shareId}`, appOrigin).href,
   }
 }
@@ -58,7 +69,7 @@ export default defineAction({
   id: 'slates.list',
   title: 'List slates',
   description:
-    'List your slates, newest first, as your Slates page shows them: your own (scope "mine", wherever they are), your team\'s that you may open (scope "team": its public slates, and its private slates shared with you, or all of them for a team admin), or a project\'s (scope "project" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q.',
+    'List your slates, the latest edited first (sort "updated"), or the newest made first (sort "created"), as your Slates page shows them: your own (scope "mine", wherever they are), your team\'s that you may open (scope "team": its public slates, and its private slates shared with you, or all of them for a team admin), or a project\'s (scope "project" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q.',
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',
@@ -71,6 +82,7 @@ export default defineAction({
       projectId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'With scope "project": the project or folder.' },
       q: { type: 'string', minLength: 1, maxLength: 200, description: 'Part of the slate name.' },
       limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+      sort: { type: 'string', enum: ['updated', 'created'], default: 'updated', description: 'updated: the latest edited first; created: the newest slate first (slates whose creation time is not known come last).' },
     },
     additionalProperties: false,
   },
@@ -88,6 +100,7 @@ export default defineAction({
             visibility: { type: 'string', enum: ['private', 'unlisted', 'public'] },
             owner: { type: 'string', enum: ['you', 'team', 'someone'] },
             projectId: { type: 'string', description: 'The project or folder the slate is in.' },
+            created: { type: ['string', 'null'], description: 'When the slate was made (null when Slatebox does not know).' },
             updated: { type: ['string', 'null'] },
             url: { type: 'string' },
           },
@@ -103,7 +116,7 @@ export default defineAction({
     if (!user) throw problem(404, 'not_found', 'This account no longer exists.')
     if ((input.scope === 'project') !== (input.projectId !== undefined))
       throw problem(400, 'invalid_request', 'scope "project" takes a projectId, and only it does.')
-    const rows = await deps.listSlates({ userId: principal.userId, orgId: user.orgId || null, scope: input.scope, projectId: input.projectId, q: input.q, limit: input.limit })
+    const rows = await deps.listSlates({ userId: principal.userId, orgId: user.orgId || null, scope: input.scope, projectId: input.projectId, q: input.q, limit: input.limit, sort: input.sort })
     const origin = deps.appOrigin()
     return { slates: rows.map((row) => slateListEntry(row, principal.userId, origin)) }
   },

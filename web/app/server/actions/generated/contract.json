@@ -9196,7 +9196,7 @@
     {
       "id": "slates.importMermaid",
       "title": "Draw Mermaid",
-      "description": "Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode \"preview\" shows what would be drawn without saving.",
+      "description": "Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item's words exactly as written. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode \"preview\" shows what would be drawn without saving.",
       "action": "slates.importMermaid",
       "toolset": "slates",
       "readOnly": false,
@@ -9221,6 +9221,7 @@
         "queryParams": [],
         "bodyParams": [
           "mermaid",
+          "outline",
           "shareId",
           "name",
           "projectId",
@@ -9236,7 +9237,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100000,
-            "description": "Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block."
+            "description": "Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block. Give this or outline."
+          },
+          "outline": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000,
+            "description": "Instead of mermaid: an outline, one item per line, indented (spaces or tabs) for children; leading bullets and numbers are dropped and # headings nest by level. Drawn as a mind map (up to 20,000 characters and 1,000 items), each item's words kept exactly as written. Several items at the top go around a central idea named by name (or \"Outline\")."
           },
           "shareId": {
             "type": "string",
@@ -9278,9 +9285,6 @@
             "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
           }
         },
-        "required": [
-          "mermaid"
-        ],
         "additionalProperties": false
       },
       "output": {
@@ -17433,7 +17437,7 @@
     {
       "id": "slates.list",
       "title": "List slates",
-      "description": "List your slates, newest first, as your Slates page shows them: your own (scope \"mine\", wherever they are), your team's that you may open (scope \"team\": its public slates, and its private slates shared with you, or all of them for a team admin), or a project's (scope \"project\" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q.",
+      "description": "List your slates, the latest edited first (sort \"updated\"), or the newest made first (sort \"created\"), as your Slates page shows them: your own (scope \"mine\", wherever they are), your team's that you may open (scope \"team\": its public slates, and its private slates shared with you, or all of them for a team admin), or a project's (scope \"project\" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q.",
       "action": "slates.list",
       "toolset": "slates",
       "readOnly": true,
@@ -17453,7 +17457,8 @@
           "scope",
           "projectId",
           "q",
-          "limit"
+          "limit",
+          "sort"
         ],
         "bodyParams": [],
         "idempotencyKey": "none"
@@ -17488,6 +17493,15 @@
             "minimum": 1,
             "maximum": 100,
             "default": 25
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "updated",
+              "created"
+            ],
+            "default": "updated",
+            "description": "updated: the latest edited first; created: the newest slate first (slates whose creation time is not known come last)."
           }
         },
         "additionalProperties": false
@@ -17528,6 +17542,13 @@
                 "projectId": {
                   "type": "string",
                   "description": "The project or folder the slate is in."
+                },
+                "created": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "When the slate was made (null when Slatebox does not know)."
                 },
                 "updated": {
                   "type": [
