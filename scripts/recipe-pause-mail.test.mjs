@@ -10,6 +10,7 @@ import * as testGraph from './fixtures/recipes/test-graph.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
 import { PAUSE_MAIL_WORDS, createPauseMailer, pauseMail } from '../enterprise/server/recipes/pause-mail.mjs'
 import { RECIPE_LIMITS, createRecipeQueue } from '../enterprise/server/recipes/queue.mjs'
+import { usableIntegrationQuery } from '../enterprise/server/recipes/connected.mjs'
 
 const instance = { _id: 'i1', name: 'Living architecture', projectId: 'p1', ownerId: 'ana', recipeId: 'github-architecture' }
 const ana = { email: 'ana@example.test', firstName: 'Ana' }
@@ -165,4 +166,23 @@ test('a stop it is already in sends no second email (two runs that both find the
   // a different reason is news
   await w.runner.stopInstance(row, 'blocked_access', 'access')
   assert.deepEqual(w.pauseMails.map(([, reason]) => reason), ['sign_in', 'access'])
+})
+
+test('an integration that needs signing in again is not connected: Resume waits for the new sign-in', () => {
+  const rows = [
+    { ownerId: 'ana', address: 'slack:T1', status: 'needs_sign_in' },
+    { ownerId: 'ana', address: 'google:drive', status: 'paused' },
+    { ownerId: 'ben', address: 'slack:T1', status: 'active' },
+    { ownerId: 'ben', address: 'google:drive' },
+  ]
+  const connected = (userId, integration) => {
+    const q = usableIntegrationQuery(userId, integration)
+    return rows.some((r) => r.ownerId === q.ownerId && new RegExp(q.address.$regex).test(r.address) && !q.status.$nin.includes(r.status))
+  }
+  assert.equal(connected('ana', 'slack'), false, 'needs sign-in')
+  assert.equal(connected('ana', 'google'), false, 'paused')
+  assert.equal(connected('ben', 'slack'), true)
+  assert.equal(connected('ben', 'google'), true, 'a row with no status yet is connected')
+  const meteor = readFileSync(new URL('../enterprise/server/recipes/meteor.js', import.meta.url), 'utf8')
+  assert.match(meteor, /db\.collection\('integrations'\)\.findOne\(usableIntegrationQuery\(userId, integration\)/)
 })

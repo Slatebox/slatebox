@@ -53,6 +53,7 @@ import { recipeRequest, withRecipeAI } from './metering.mjs'
 import { contentHash } from './reconcile.mjs'
 import { STATUS_ROLE } from './status-slate.mjs'
 import { createPauseMailer } from './pause-mail.mjs'
+import { usableIntegrationQuery } from './connected.mjs'
 
 const collections = Object.fromEntries(Object.values(COLLECTIONS).map((name) => [name, new Mongo.Collection(name)]))
 const store = createRecipeStore((name) => collections[name].rawCollection())
@@ -281,7 +282,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       if (integration === 'github' && vendors.get('github')) return (await vendors.get('github').stores.installations.forUser(userId)).length > 0
       const db = MongoInternals.defaultRemoteCollectionDriver().mongo.db
       if (integration === 'linear') return Boolean(await db.collection('linearAccounts').findOne({ _id: userId, status: 'active' }, { projection: { _id: 1 } }))
-      return Boolean(await db.collection('integrations').findOne({ ownerId: userId, address: { $regex: integration === 'google' ? 'google' : integration } }, { projection: { _id: 1 } }))
+      // a row that needs signing in again (or paused) is not connected: Resume waits for the new sign-in
+      return Boolean(await db.collection('integrations').findOne(usableIntegrationQuery(userId, integration), { projection: { _id: 1 } }))
     },
     // where Connect goes: GitHub's install screen for the Slatebox GitHub App (null until an admin makes the App)
     connectUrl: async (userId, integration) => (integration === 'github' && vendors.get('github') ? vendors.get('github').installUrl(userId).catch(() => null) : null),
