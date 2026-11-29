@@ -15,6 +15,7 @@ import { createVault } from '../enterprise/server/credentials.mjs'
 import { createConnectorService } from '../enterprise/server/service.mjs'
 import { COLLECTIONS, createControlStore } from '../web/app/server/ai-control/store.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
+import { CLIENT_ID_SHAPES, SECRET_IN_ID, clientIdProblem, normalizeClientId, sameClientId } from '../web/app/imports/api/common/integration-client-ids.mjs'
 
 const newMaster = () => loadMasterKey({ SLATEBOX_KEY_ENCRYPTION_KEY: randomBytes(32).toString('base64') })
 const ADMIN = { userId: 'root', principal: 'person', via: 'ddp' }
@@ -82,29 +83,29 @@ test('a secret sealed under another key-encryption key is not used and is flagge
 })
 
 test('what admin holds wins over the settings file; settings stay the fallback and keep scopes', async () => {
-  const { store } = setup({ settings: { slack: { clientId: 'settings-id', clientSecret: 'settings-secret', scopes: ['chat:write'] }, github: { clientId: 'gh-id', clientSecret: 'gh-secret' } } })
+  const { store } = setup({ settings: { slack: { clientId: '3333.4444', clientSecret: 'settings-secret', scopes: ['chat:write'] }, github: { clientId: 'gh-id', clientSecret: 'gh-secret' } } })
   let listed = await store.list()
-  assert.deepEqual(['source', 'clientId', 'secretSource'].map((k) => listed.apps.find((a) => a.provider === 'slack')[k]), ['settings', 'settings-id', 'settings'])
+  assert.deepEqual(['source', 'clientId', 'secretSource'].map((k) => listed.apps.find((a) => a.provider === 'slack')[k]), ['settings', '3333.4444', 'settings'])
   assert.equal(listed.apps.find((a) => a.provider === 'hubspot').source, 'none')
   // the same client id with no secret entered: the settings secret still serves
-  await store.set({ actor: ADMIN, provider: 'slack', clientId: 'settings-id' })
+  await store.set({ actor: ADMIN, provider: 'slack', clientId: '3333.4444' })
   assert.equal((await store.apps()).slack.clientSecret, 'settings-secret')
   // a new secret for the same app wins
   await store.set({ actor: ADMIN, provider: 'slack', clientSecret: SECRET })
   let apps = await store.apps()
-  assert.deepEqual(apps.slack, { clientId: 'settings-id', clientSecret: SECRET, scopes: ['chat:write'] })
+  assert.deepEqual(apps.slack, { clientId: '3333.4444', clientSecret: SECRET, scopes: ['chat:write'] })
   // another client id: the saved secret belonged to the old one and is dropped; the settings secret is another app's
-  await store.set({ actor: ADMIN, provider: 'slack', clientId: 'admin-id' })
+  await store.set({ actor: ADMIN, provider: 'slack', clientId: '5555.6666' })
   apps = await store.apps()
-  assert.deepEqual(apps.slack, { clientId: 'admin-id', scopes: ['chat:write'] })
+  assert.deepEqual(apps.slack, { clientId: '5555.6666', scopes: ['chat:write'] })
   listed = await store.list()
   const slack = listed.apps.find((a) => a.provider === 'slack')
-  assert.deepEqual([slack.source, slack.clientId, slack.settingsClientId, slack.hasSecret], ['admin', 'admin-id', 'settings-id', false])
+  assert.deepEqual([slack.source, slack.clientId, slack.settingsClientId, slack.hasSecret], ['admin', '5555.6666', '3333.4444', false])
   assert.deepEqual(apps.github, { clientId: 'gh-id', clientSecret: 'gh-secret' }, 'other providers come from settings untouched')
   // clearing goes back to the settings file
   const cleared = await store.clear({ actor: ADMIN, provider: 'slack' })
   assert.equal(cleared.source, 'settings')
-  assert.deepEqual((await store.apps()).slack, { clientId: 'settings-id', clientSecret: 'settings-secret', scopes: ['chat:write'] })
+  assert.deepEqual((await store.apps()).slack, { clientId: '3333.4444', clientSecret: 'settings-secret', scopes: ['chat:write'] })
 })
 
 test('the same checks as settings: one line of visible characters, known providers, Google stays in settings', async () => {
@@ -115,7 +116,7 @@ test('the same checks as settings: one line of visible characters, known provide
     return true
   })
   await refused(store.set({ actor: ADMIN, provider: 'slack', clientId: 'has space' }), /one line, with no spaces/, 400)
-  await refused(store.set({ actor: ADMIN, provider: 'slack', clientId: 'ok', clientSecret: 'line\nbreak' }), /client secret on one line/, 400)
+  await refused(store.set({ actor: ADMIN, provider: 'slack', clientId: '1.2', clientSecret: 'line\nbreak' }), /client secret on one line/, 400)
   await refused(store.set({ actor: ADMIN, provider: 'slack', clientId: 'x'.repeat(501) }), /at most 500/, 400)
   await refused(store.set({ actor: ADMIN, provider: 'slack', clientSecret: SECRET }), /client id too/, 400)
   await refused(store.set({ actor: ADMIN, provider: 'slack' }), /Enter a client id/, 400)
@@ -155,16 +156,16 @@ test('the actions: administrators only read; only a person writes; refusals are 
   await assert.rejects(actions['connectors.apps.list'].handler({ kind: 'person', userId: 'ana' }, {}, { deps }), /Only an administrator of this server can read integration apps/)
   await assert.rejects(actions['connectors.apps.slackManifest'].handler({ kind: 'person', userId: 'ana' }, {}, { deps }), /Only an administrator of this server can read the Slack app manifest/)
   assert.equal((await actions['connectors.apps.slackManifest'].handler({ kind: 'person', userId: 'root' }, {}, { deps })).body.manifest.display_information.name, 'Slatebox')
-  await assert.rejects(actions['connectors.apps.set'].handler({ kind: 'person', userId: 'ana' }, { provider: 'slack', clientId: 'x' }, { deps }), /Only an administrator/)
-  await assert.rejects(actions['connectors.apps.set'].handler({ kind: 'agent', userId: 'root', tokenId: 't' }, { provider: 'slack', clientId: 'x' }, { deps }), /Only a person enters or clears an integration app/)
+  await assert.rejects(actions['connectors.apps.set'].handler({ kind: 'person', userId: 'ana' }, { provider: 'slack', clientId: '1.2' }, { deps }), /Only an administrator/)
+  await assert.rejects(actions['connectors.apps.set'].handler({ kind: 'agent', userId: 'root', tokenId: 't' }, { provider: 'slack', clientId: '1.2' }, { deps }), /Only a person enters or clears an integration app/)
   await assert.rejects(actions['connectors.apps.clear'].handler({ kind: 'agent', userId: 'root', tokenId: 't' }, { provider: 'slack' }, { deps }), /Only a person/)
   const refusals = [...collections.audit.docs.values()].filter((r) => r.outcome === 'refused').map((r) => r.action)
   assert.ok(refusals.includes('connectors.apps.set') && refusals.includes('connectors.apps.clear'), 'refused writes are in the audit trail')
-  const saved = await actions['connectors.apps.set'].handler({ kind: 'person', userId: 'root' }, { provider: 'slack', clientId: 'slack-id', clientSecret: SECRET }, { deps })
+  const saved = await actions['connectors.apps.set'].handler({ kind: 'person', userId: 'root' }, { provider: 'slack', clientId: '1111.2222', clientSecret: SECRET }, { deps })
   assert.equal(saved.body.hasSecret, true)
   assert.ok(!JSON.stringify(saved).includes(SECRET))
   const listed = await actions['connectors.apps.list'].handler({ kind: 'agent', userId: 'root', tokenId: 't' }, {}, { deps })
-  assert.equal(listed.body.apps.find((a) => a.provider === 'slack').clientId, 'slack-id', 'an administrator\'s token may read (fingerprints only)')
+  assert.equal(listed.body.apps.find((a) => a.provider === 'slack').clientId, '1111.2222', 'an administrator\'s token may read (fingerprints only)')
   const cleared = await actions['connectors.apps.clear'].handler({ kind: 'person', userId: 'root' }, { provider: 'slack' }, { deps })
   assert.equal(cleared.body.source, 'none')
 })
@@ -189,7 +190,7 @@ test('dynamic: the connectors ask for the apps on each use, so a pasted secret w
   await store.set({ actor: ADMIN, provider: 'asana', clientId: 'asana-id', clientSecret: SECRET })
   const registration = chooseRegistration({ server: asanaServer, apps: await store.apps(), origin: 'https://slate.example.com', resource })
   assert.deepEqual([registration.kind, registration.clientId, registration.clientSecret], ['preregistered', 'asana-id', SECRET], 'this process sees its own write at once')
-  await store.set({ actor: ADMIN, provider: 'slack', clientId: 'slack-id', clientSecret: SECRET })
+  await store.set({ actor: ADMIN, provider: 'slack', clientId: '1111.2222', clientSecret: SECRET })
 
   // the gallery (service.mjs takes a getter): Slack shows once its app is set up, no new service
   const service = createConnectorService({ oauthApps: () => store.apps() })
@@ -262,12 +263,12 @@ function memoryCollection() {
 
 test('Slack\'s signing secret: sealed under its own field, shown only as a fingerprint, given to the Slack routes; dropped with its client id', async () => {
   const SIGNING = 'signing-secret-0123456789abcdef'
-  const { rows, store, audited } = setup({ settings: { slack: { clientId: 'settings-id', clientSecret: 'settings-secret', signingSecret: 'settings-signing-9999' } } })
+  const { rows, store, audited } = setup({ settings: { slack: { clientId: '3333.4444', clientSecret: 'settings-secret', signingSecret: 'settings-signing-9999' } } })
   // from the settings file first (a fingerprint only)
   let slack = (await store.list()).apps.find((a) => a.provider === 'slack')
   assert.deepEqual([slack.editable, slack.signing.hasSecret, slack.signing.secretSource], [true, true, 'settings'])
   assert.equal((await store.apps()).slack.signingSecret, 'settings-signing-9999')
-  const row = await store.set({ actor: ADMIN, provider: 'slack', clientId: 'slack-id', clientSecret: SECRET, signingSecret: SIGNING })
+  const row = await store.set({ actor: ADMIN, provider: 'slack', clientId: '1111.2222', clientSecret: SECRET, signingSecret: SIGNING })
   assert.deepEqual([row.signing.hasSecret, row.signing.secretSource], [true, 'admin'])
   assert.match(row.signing.secretFingerprint, /^sha256:[0-9a-f]{8}…cdef$/)
   const doc = rows.docs.get('slack')
@@ -278,7 +279,7 @@ test('Slack\'s signing secret: sealed under its own field, shown only as a finge
   assert.equal(audited.at(-1).after.hasSigningSecret, true)
   assert.equal((await store.apps()).slack.signingSecret, SIGNING)
   // a new client id without new secrets drops both (they belonged to the old app)
-  await store.set({ actor: ADMIN, provider: 'slack', clientId: 'another-app' })
+  await store.set({ actor: ADMIN, provider: 'slack', clientId: '7777.8888' })
   slack = (await store.list()).apps.find((a) => a.provider === 'slack')
   assert.equal(slack.signing.hasSecret, false)
   assert.equal((await store.apps()).slack.signingSecret, undefined)
@@ -319,4 +320,85 @@ test('the admin card says at a glance which secrets are saved and which are miss
   // the signing helper names what stays off for each provider, not Slack's features on Linear's card
   assert.match(card, /linear: 'No signing secret set: Linear\\'s webhooks are refused until it is/)
   assert.match(card, /signingTextOf\(app\.signing, app\.provider\)/)
+})
+
+// 2026-11-29: an owner pasted a Microsoft client secret into Client id, then the id with a trailing
+// period copied from a sentence, and fixing the period silently dropped the saved secret.
+const MS_ID = 'e56e3b6f-5f1d-446e-bb5d-a4536328fce2'
+const MS_SECRET = 'abc8Q~notARealSecret.0123456789abcdefghij'
+const refused = (promise, pattern, status) => assert.rejects(promise, (error) => {
+  assert.match(error.message, pattern)
+  assert.equal(error.status, status)
+  return true
+})
+
+test('a client id is tidied and must have its vendor\'s shape; a secret pasted as the client id is refused', async () => {
+  assert.equal(normalizeClientId(`  ${MS_ID}. `), MS_ID)
+  assert.equal(normalizeClientId(`${MS_ID},`), MS_ID)
+  assert.equal(clientIdProblem('microsoft', MS_ID), null)
+  assert.equal(clientIdProblem('linear', '0123456789abcdef'.repeat(2)), null)
+  assert.equal(clientIdProblem('slack', '103950527220.12762054792000'), null)
+  assert.equal(clientIdProblem('asana', 'any-shape-1'), null, 'a vendor with no known shape keeps the generic check only')
+  assert.equal(clientIdProblem('microsoft', MS_SECRET), SECRET_IN_ID)
+  assert.match(clientIdProblem('microsoft', 'not-a-guid'), /looks like 00000000-0000-0000-0000-000000000000/)
+  assert.match(clientIdProblem('linear', 'abc'), /32 letters and digits/)
+  assert.match(clientIdProblem('slack', 'slack-app'), /two numbers joined by a dot/)
+  assert.deepEqual(Object.keys(CLIENT_ID_SHAPES).sort(), ['linear', 'microsoft', 'slack'])
+
+  const { rows, store } = setup()
+  await refused(store.set({ actor: ADMIN, provider: 'microsoft', clientId: MS_SECRET }), /looks like a client secret\. Paste it in Client secret instead/, 400)
+  assert.equal(rows.docs.has('microsoft'), false, 'nothing stored: a secret never lands in the public client id field')
+  await refused(store.set({ actor: ADMIN, provider: 'microsoft', clientId: 'e56e3b6f' }), /looks like 00000000/, 400)
+  await refused(store.set({ actor: ADMIN, provider: 'linear', clientId: 'linear-app' }), /32 letters and digits/, 400)
+  await refused(store.set({ actor: ADMIN, provider: 'slack', clientId: 'slack-app' }), /two numbers joined by a dot/, 400)
+  // the trailing period is dropped, so the id saved is the real one
+  const row = await store.set({ actor: ADMIN, provider: 'microsoft', clientId: `${MS_ID}.`, clientSecret: 'ms-secret-0123456789' })
+  assert.equal(row.clientId, MS_ID)
+  assert.equal(rows.docs.get('microsoft').clientId, MS_ID)
+  // the same value in both fields, or the saved secret pasted back as the client id, is refused
+  await refused(store.set({ actor: ADMIN, provider: 'asana', clientId: 'same-value-1', clientSecret: 'same-value-1' }), /looks like a client secret/, 400)
+  await refused(store.set({ actor: ADMIN, provider: 'microsoft', clientId: 'ms-secret-0123456789' }), /looks like a client secret|looks like 00000000/, 400)
+  await refused(store.set({ actor: ADMIN, provider: 'asana', clientId: 'asana-id', clientSecret: 'asana-secret-1' }).then(() => store.set({ actor: ADMIN, provider: 'asana', clientId: 'asana-secret-1' })), /looks like a client secret/, 400)
+  assert.equal(rows.docs.get('asana').clientId, 'asana-id', 'the refused save changed nothing')
+})
+
+test('fixing a typo in the client id keeps the saved secrets; a truly new app drops them', async () => {
+  assert.equal(sameClientId(`${MS_ID}.`, MS_ID), true)
+  assert.equal(sameClientId(` ${MS_ID}`, MS_ID), true)
+  assert.equal(sameClientId('1111.2222', '1111.2223'), false)
+  const SIGNING = 'slack-signing-0123456789abcdef'
+  const { rows, store } = setup()
+  // an id saved before this check, with the stray period (what prod held), then fixed
+  rows.docs.set('microsoft', { _id: 'microsoft', clientId: `${MS_ID}.` })
+  await store.set({ actor: ADMIN, provider: 'microsoft', clientSecret: 'ms-secret-0123456789' })
+  const fixed = await store.set({ actor: ADMIN, provider: 'microsoft', clientId: MS_ID })
+  assert.equal(fixed.clientId, MS_ID)
+  assert.equal(fixed.hasSecret, true, 'the secret stays: same app, typo fixed')
+  assert.equal((await store.apps()).microsoft.clientSecret, 'ms-secret-0123456789')
+  // Slack: both secrets stay through a tidy-only change, and both go with a new app
+  await store.set({ actor: ADMIN, provider: 'slack', clientId: '1111.2222', clientSecret: SECRET, signingSecret: SIGNING })
+  const tidied = await store.set({ actor: ADMIN, provider: 'slack', clientId: ' 1111.2222. ' })
+  assert.equal(tidied.hasSecret, true)
+  assert.equal(tidied.signing.hasSecret, true)
+  const moved = await store.set({ actor: ADMIN, provider: 'slack', clientId: '9999.8888' })
+  assert.equal(moved.hasSecret, false, 'a new app\'s client id drops the old secret')
+  assert.equal(moved.signing.hasSecret, false)
+  // a new app with its new secret in the same save keeps that one
+  const swapped = await store.set({ actor: ADMIN, provider: 'microsoft', clientId: '00000000-1111-2222-3333-444444444444', clientSecret: 'new-ms-secret-0123' })
+  assert.equal(swapped.hasSecret, true)
+  assert.equal((await store.apps()).microsoft.clientSecret, 'new-ms-secret-0123')
+})
+
+test('the admin card checks the client id before sending it and warns before a new app drops the saved secret', async () => {
+  const { readFileSync } = await import('node:fs')
+  const card = readFileSync(new URL('../web/app/imports/ui/pages/admin/ai/IntegrationApps.jsx', import.meta.url), 'utf8')
+  assert.match(card, /from '\/imports\/api\/common\/integration-client-ids\.mjs'/)
+  assert.match(card, /const id = normalizeClientId\(clientId\)/)
+  assert.match(card, /const idProblem = input\.clientId \? clientIdProblem\(app\.provider, input\.clientId\) : null/)
+  assert.match(card, /export const NEW_APP_CLEARS = 'A new client id clears the saved client secret: paste the new app\\'s secret too\.'/)
+  // the warning shows only for a truly new id with saved secrets and no new secret in the same save
+  assert.match(card, /if \(input\.clientId && savedSecrets && !sameClientId\(app\.clientId \|\| '', input\.clientId\) && !input\.clientSecret\) return setReplacing\(true\)/)
+  assert.match(card, /data-integration-app-new-id=\{app\.provider\}/)
+  assert.match(card, />Save without a secret</)
+  assert.match(card, /setSecret\(e\.target\.value\); setReplacing\(false\)/, 'pasting a new secret dismisses the warning')
 })

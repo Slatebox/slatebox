@@ -11,6 +11,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { ReasonDialog } from './ReasonDialog'
 import GithubAppCard from './GithubAppCard'
+import { clientIdProblem, normalizeClientId, sameClientId } from '/imports/api/common/integration-client-ids.mjs'
 
 // Admin › AI control › Integration apps: the OAuth app this server signs people in to outside tools
 // with, for each vendor that offers no automatic registration (Slack, Asana, HubSpot, ...). An
@@ -80,6 +81,17 @@ function SlackManifest() {
           <Box component="pre" sx={{ ...mono, maxHeight: 280, overflow: 'auto', p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>{text}</Box>
         </Box>
       )}
+      {replacing && (
+        <Alert severity="warning" sx={{ mt: 1 }} data-integration-app-new-id={app.provider}
+          action={(
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <Button size="small" color="inherit" onClick={() => setReplacing(false)}>Cancel</Button>
+              <Button size="small" color="inherit" disabled={busy} onClick={() => { setReplacing(false); send(inputOf()) }}>Save without a secret</Button>
+            </Box>
+          )}>
+          {NEW_APP_CLEARS}
+        </Alert>
+      )}
       {problem && <Alert severity="warning" sx={{ mt: 1 }}>{problem}</Alert>}
     </Box>
   )
@@ -97,6 +109,7 @@ function SecretStatus({ name, saved, unreadable, kind }) {
 }
 
 const SAVED_PLACEHOLDER = 'Saved. Paste a new one to replace it'
+export const NEW_APP_CLEARS = 'A new client id clears the saved client secret: paste the new app\'s secret too.'
 
 function clientIdHint(app) {
   if (app.source === 'settings') return 'From the settings file. Save to use it from here.'
@@ -112,6 +125,7 @@ function AppRow({ app, secretsAvailable, onChanged }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [clearing, setClearing] = useState(false)
+  const [replacing, setReplacing] = useState(false)
   useEffect(() => { setClientId(app.clientId || '') }, [app.clientId])
   const run = async (fn, done) => {
     setBusy(true)
@@ -129,13 +143,27 @@ function AppRow({ app, secretsAvailable, onChanged }) {
       setBusy(false)
     }
   }
-  const save = () => {
+  // The client id tidied (spaces, a trailing period dropped) and checked against its vendor's shape
+  // before it is sent; the server checks the same (integration-client-ids.mjs).
+  const inputOf = () => {
     const input = { provider: app.provider }
-    if (clientId.trim() && (clientId.trim() !== app.clientId || app.source !== 'admin')) input.clientId = clientId.trim()
+    const id = normalizeClientId(clientId)
+    if (id && (id !== app.clientId || app.source !== 'admin')) input.clientId = id
     if (secret.trim()) input.clientSecret = secret.trim()
     if (app.signing && signing.trim()) input.signingSecret = signing.trim()
+    return input
+  }
+  const send = (input) => run(() => Meteor.callAsync('connectors.apps.set', input), `Saved. ${app.name} sign-ins use it now.`)
+  const save = () => {
+    const input = inputOf()
     if (!input.clientId && !input.clientSecret && !input.signingSecret) return setProblem('Nothing changed.')
-    return run(() => Meteor.callAsync('connectors.apps.set', input), `Saved. ${app.name} sign-ins use it now.`)
+    const idProblem = input.clientId ? clientIdProblem(app.provider, input.clientId) : null
+    if (idProblem) return setProblem(idProblem)
+    if (input.clientId && input.clientSecret && input.clientId === input.clientSecret) return setProblem('The client id and the client secret are the same: paste each in its own field.')
+    // A truly new app drops the saved secrets: said first, unless its new secret comes with it.
+    const savedSecrets = app.adminSaved && (app.hasSecret || app.signing?.hasSecret)
+    if (input.clientId && savedSecrets && !sameClientId(app.clientId || '', input.clientId) && !input.clientSecret) return setReplacing(true)
+    return send(input)
   }
   const clear = async (reason) => {
     await Meteor.callAsync('connectors.apps.clear', { provider: app.provider, ...(reason && { reason }) })
@@ -166,7 +194,7 @@ function AppRow({ app, secretsAvailable, onChanged }) {
           <TextField size="small" label="Client id" value={clientId} onChange={(e) => setClientId(e.target.value)}
             inputProps={{ spellCheck: false, autoComplete: 'off', 'data-integration-app-client-id': app.provider }}
             helperText={clientIdHint(app)} />
-          <TextField size="small" type="password" label="Client secret" placeholder={app.hasSecret && !app.secretUnreadable ? SAVED_PLACEHOLDER : ''} InputLabelProps={{ shrink: true }} value={secret} onChange={(e) => setSecret(e.target.value)}
+          <TextField size="small" type="password" label="Client secret" placeholder={app.hasSecret && !app.secretUnreadable ? SAVED_PLACEHOLDER : ''} InputLabelProps={{ shrink: true }} value={secret} onChange={(e) => { setSecret(e.target.value); setReplacing(false) }}
             disabled={!secretsAvailable}
             inputProps={{ spellCheck: false, autoComplete: 'new-password', 'data-integration-app-secret': app.provider }}
             helperText={secretsAvailable ? secretText : 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store client secrets.'} />

@@ -182,7 +182,10 @@ administrator does, for their own install. Each one needs:
     The secret is stored encrypted with `SLATEBOX_KEY_ENCRYPTION_KEY` and is never shown again (the
     page shows only a fingerprint of it, and who changed it when). It is used at once, with no
     restart. Every save and clear is in /admin/ai › Changes; only a person can make them, never a
-    token or an agent. A new client id without a new secret drops the saved secret.
+    token or an agent. A new client id without a new secret drops the saved secret (the card says so first); the same id
+    tidied, with spaces or a trailing period removed, keeps it. A client id must have its vendor's shape
+    (Microsoft a GUID, Linear 32 hex characters, Slack two numbers joined by a dot), and a client secret
+    pasted as the client id is refused.
   - **In settings**: `settings.connectors.oauthApps.<provider>` with `clientId` and `clientSecret`.
     What admin holds wins over this; clearing a provider in admin goes back to the settings file.
     `scopes` replaces the scopes Slatebox asks for, on purpose (for example to allow Gmail drafts),

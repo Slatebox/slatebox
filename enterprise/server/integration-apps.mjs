@@ -14,7 +14,9 @@
 //   createdAt/By, updatedAt/By
 // The values a document holds win over the settings file's; settings stay the fallback (and keep
 // what admin does not edit: scopes, resources). A secret belongs to its client id: changing the
-// client id without a new secret drops the saved one. The settings secret is used with an admin
+// client id without a new secret drops the saved one, unless it is the same id tidied (a trailing
+// period or spaces fixed: integration-client-ids.mjs). A client id must have its vendor's shape, and a
+// pasted secret in the client id field is refused. The settings secret is used with an admin
 // client id only when both client ids are the same app.
 //
 // The connectors read the apps through apps() on every sign-in, token refresh and gallery listing,
@@ -37,6 +39,7 @@ import { CLIENT_TEXT } from './connector-settings.mjs'
 import { KNOWN_PROVIDERS, redirectUriFor } from './oauth.mjs'
 import { NATIVE_APPS } from './native-apps.mjs'
 import { slackManifest } from './slack/manifest.mjs'
+import { SECRET_IN_ID as SECRET_IN_ID_TEXT, clientIdProblem, normalizeClientId, sameClientId } from '/imports/api/common/integration-client-ids.mjs'
 
 export const CACHE_MS = 5000
 export const NO_MASTER = 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store client secrets.'
@@ -240,7 +243,9 @@ export function createIntegrationApps({ rows, master, settingsApps = () => ({}),
    */
   async function set({ actor, provider, clientId, clientSecret, signingSecret }) {
     checkProvider(provider)
-    const id = checkText(clientId, 'client id')
+    const id = checkText(normalizeClientId(clientId), 'client id')
+    const idProblem = clientIdProblem(provider, id)
+    if (idProblem) throw refuse(400, 'invalid_request', idProblem)
     const secret = checkText(clientSecret, 'client secret')
     const signing = checkText(signingSecret, 'signing secret')
     if (signing !== undefined && !hasSigning(provider)) throw refuse(400, 'invalid_request', `${nameOf(provider)} has no signing secret.`)
@@ -249,6 +254,10 @@ export function createIntegrationApps({ rows, master, settingsApps = () => ({}),
     const before = await rows.get(provider)
     const nextId = id ?? before?.clientId ?? null
     if (!nextId) throw refuse(400, 'invalid_request', 'Enter the client id too.')
+    // The saved secret pasted again as the client id (the fields swapped): refused, never stored as public text.
+    if (id !== undefined && ((secret !== undefined && secret === id) || (before?.secret && secretOf(before) === id))) throw refuse(400, 'invalid_request', SECRET_IN_ID_TEXT)
+    // A new app (not the same id tidied): its old secrets do not belong to it.
+    const newApp = Boolean(before) && !sameClientId(before.clientId, nextId)
     const at = new Date(now())
     const doc = {
       _id: provider,
@@ -262,9 +271,9 @@ export function createIntegrationApps({ rows, master, settingsApps = () => ({}),
       updatedBy: actor?.userId ?? null,
     }
     if (secret !== undefined) Object.assign(doc, { secret: seal({ master, owner: ownerOf(provider), plaintext: secret }), secretFingerprint: keyFingerprint(secret) })
-    else if (before && before.clientId !== nextId) Object.assign(doc, { secret: null, secretFingerprint: null })
+    else if (newApp) Object.assign(doc, { secret: null, secretFingerprint: null })
     if (signing !== undefined) Object.assign(doc, { signingSecret: seal({ master, owner: signingOwnerOf(provider), plaintext: signing }), signingFingerprint: keyFingerprint(signing) })
-    else if (hasSigning(provider) && before && before.clientId !== nextId) Object.assign(doc, { signingSecret: null, signingFingerprint: null })
+    else if (hasSigning(provider) && newApp) Object.assign(doc, { signingSecret: null, signingFingerprint: null })
     await rows.put(provider, doc)
     forget()
     await record({ action: 'connectors.apps.set', actor, target: { kind: 'integration-app', id: provider }, before: publicApp(before), after: publicApp(doc) })
@@ -320,7 +329,7 @@ export function integrationAppActions(store) {
     defineAction({
       id: 'connectors.apps.set',
       title: 'Save integration app',
-      description: 'Saves a provider\'s OAuth client id and/or client secret. The secret is stored encrypted and never returned. These win over the settings file at once, without a restart. A new client id without a new secret drops the saved secret. Audited. A person only. Administrators only.',
+      description: 'Saves a provider\'s OAuth client id and/or client secret. The secret is stored encrypted and never returned. These win over the settings file at once, without a restart. A new client id without a new secret drops the saved secret; the same id tidied (spaces, a trailing period) keeps it. A client id must have its vendor\'s shape (Microsoft a GUID, Linear 32 hex characters, Slack two numbers joined by a dot), and a client secret pasted as the client id is refused. Audited. A person only. Administrators only.',
       toolset: 'admin',
       kind: 'write',
       scope: 'ai:admin',
