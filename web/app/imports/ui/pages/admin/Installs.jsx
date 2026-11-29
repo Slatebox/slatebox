@@ -25,7 +25,7 @@ const cardSx = (theme) => ({
 const tableSx = {
   width: '100%', borderCollapse: 'collapse', minWidth: 420,
   '& th, & td': { py: 0.75, px: 1, textAlign: 'right', fontSize: 14, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
-  '& tr > :first-of-type': { textAlign: 'left', pl: 0 },
+  '& tr > :first-child': { textAlign: 'left', pl: 0 },
   '& thead th': { color: 'text.secondary', fontWeight: 600 },
   '& tbody tr': { borderTop: '1px solid', borderColor: 'divider' },
 }
@@ -33,11 +33,11 @@ const num = (n) => (n === null || n === undefined ? '–' : (Number(n) || 0).toL
 const dayLabel = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const when = (d) => (d ? new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '–')
 
-/** The change against the period before, as words: "+1,204 on the week before" or "no earlier data". */
-function change(nowN, before) {
-  if (before === null || before === undefined) return 'no earlier period yet'
+/** The change against the same span just before, in words: "+1,204 on the 7 days before". */
+function change(nowN, before, span) {
+  if (before === null || before === undefined) return `no ${span} before to compare`
   const d = (Number(nowN) || 0) - (Number(before) || 0)
-  return `${d >= 0 ? '+' : '−'}${num(Math.abs(d))} on the period before`
+  return `${d >= 0 ? '+' : '−'}${num(Math.abs(d))} on the ${span} before`
 }
 
 function Section({ title, detail, children, id }) {
@@ -113,8 +113,8 @@ function NpmPackage({ p }) {
       {p.error && <Alert severity="warning" variant="outlined" sx={{ mb: 1.5 }}>npm did not answer this time ({p.error}).{p.stale ? ' These are the last counts it gave.' : ''}</Alert>}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)' }, gap: 2, mb: 2 }} data-installs-npm={p.package}>
         <Stat value={p.lastDay} label={p.rangeEnd ? `On ${dayLabel(p.rangeEnd)}` : 'Last day'} />
-        <Stat value={p.lastWeek} label="Last 7 days" note={change(p.lastWeek, p.prevWeek)} />
-        <Stat value={p.lastMonth} label="Last 30 days" note={change(p.lastMonth, p.prevMonth)} />
+        <Stat value={p.lastWeek} label="Last 7 days" note={change(p.lastWeek, p.prevWeek, '7 days')} />
+        <Stat value={p.lastMonth} label="Last 30 days" note={change(p.lastMonth, p.prevMonth, '30 days')} />
       </Box>
       {p.daily.length > 0 && <DailyBars daily={p.daily} name={p.package} />}
       {p.versions.length > 0 && (
