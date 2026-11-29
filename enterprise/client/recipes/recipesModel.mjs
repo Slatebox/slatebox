@@ -229,6 +229,30 @@ export function needsConnection(manifest) {
   return Boolean(manifest?.integration) && manifest.connected !== true
 }
 
+/**
+ * How Connect works for a recipe's integration, so every recipe that needs one gets a one-click
+ * Connect: 'sign-in' (Linear, Slack: Slatebox's sign-in window), 'google' (Google's own window,
+ * once google.status gives its client), 'install' (GitHub: the Slatebox GitHub App's install
+ * screen, connectUrl), 'url' (any other integration the catalog gives a connectUrl for), or null.
+ */
+export const SIGN_IN_INTEGRATIONS = Object.freeze(['linear', 'slack'])
+export function connectKind(manifest) {
+  const integration = manifest?.integration
+  if (!integration) return null
+  if (SIGN_IN_INTEGRATIONS.includes(integration)) return 'sign-in'
+  if (integration === 'google') return 'google'
+  if (integration === 'github') return 'install'
+  return manifest.connectUrl ? 'url' : null
+}
+
+/** What the Connect step says above its button, in plain words. */
+export function connectWords(manifest) {
+  const name = INTEGRATION_WORDS[manifest?.integration] || 'the integration'
+  if (manifest?.integration === 'github') return 'Pick the repos Slatebox may read. It writes only what you allow for each recipe, such as pull requests on slatebox/… branches.'
+  if (manifest?.integration === 'google') return `${manifest.label} reads ${name} as you: only the files Slatebox makes and the files you pick. It changes something there only when you allow it for this recipe.`
+  return `${manifest?.label} reads ${name} as you, with your access there. It changes something in ${name} only when you allow it for this recipe. Connect it once and every recipe can use it.`
+}
+
 const humanize = (key) => {
   const words = String(key).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()
   return words.charAt(0).toUpperCase() + words.slice(1)

@@ -4,9 +4,9 @@
 // and rules are pure (enterprise/client/recipes/recipesModel.mjs); the wiring is checked in source.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import {
-  COMMON_EVENTS, CRON_PRESETS, RECIPES_OFF_COPY, addRecipeSteps, ago, canPause, canResume, configFields, cronWords, defaultConfig,
+  COMMON_EVENTS, CRON_PRESETS, RECIPES_OFF_COPY, addRecipeSteps, ago, canPause, canResume, configFields, connectKind, connectWords, cronWords, defaultConfig,
   defaultTriggers, deliveryRow, formatDuration, formatTokens, groupCatalog, hookEvents, hookUrlProblem, inboundCurlSample,
   instanceName, interceptPoints, lastRunLine, maintainedSummary, needsConnection, nextRunLine, optionalTriggers, outputsLine,
   permissionRows, previewSummary, recipeErrorWords, recipesAvailability, runRow, runsFor, selectedMaintained, stateChip, triggerWords,
@@ -147,6 +147,31 @@ test('the add dialog skips Connect when the integration is connected', () => {
   assert.deepEqual(addRecipeSteps({ integration: null }).map((s) => s.id), ['pick', 'configure', 'preview'])
   assert.equal(needsConnection({ integration: 'slack' }), true)
   assert.equal(needsConnection({ integration: null }), false)
+})
+
+test('every recipe that needs an integration gets a one-click Connect (Slack and Google too)', () => {
+  assert.equal(connectKind({ integration: 'linear' }), 'sign-in')
+  assert.equal(connectKind({ integration: 'slack' }), 'sign-in')
+  assert.equal(connectKind({ integration: 'google' }), 'google')
+  assert.equal(connectKind({ integration: 'github' }), 'install')
+  assert.equal(connectKind({ integration: null }), null)
+  assert.equal(connectKind({ integration: 'other', connectUrl: 'https://example.com/connect' }), 'url')
+  for (const integration of ['github', 'linear', 'slack', 'google']) {
+    const words = connectWords({ integration, label: 'A recipe' })
+    assert.ok(words.length > 20 && !/\bAI\b/.test(words), integration)
+  }
+  // Every integration a recipe on this server reads has a Connect path (none falls through to "not set up").
+  const manifests = readdirSync(new URL('../enterprise/recipes/', import.meta.url)).filter((d) => !d.startsWith('_'))
+    .map((d) => read(`enterprise/recipes/${d}/manifest.mjs`).match(/integration: '([a-z]+)'/)?.[1]).filter(Boolean)
+  assert.ok(manifests.includes('slack') && manifests.includes('google'))
+  for (const integration of manifests) assert.notEqual(connectKind({ integration }), null, integration)
+  // The dialog wires each kind: Slatebox's sign-in for Linear and Slack, Google's own window for Google.
+  const dialog = ent('recipes/AddRecipeDialog.jsx')
+  assert.match(dialog, /const SIGN_INS = \{ linear: connectLinear, slack: connectSlack \}/)
+  assert.match(dialog, /import \{ connectSlack \} from '\.\.\/slack'/)
+  assert.match(dialog, /connectGoogle\(google\.clientId\)/)
+  assert.match(dialog, /Meteor\.callAsync\('google\.status'/)
+  assert.match(dialog, /preloadGoogle\(\)/, 'Google\'s script is loaded before the click, so its window opens inside it')
 })
 
 test('the settings form comes from configSchema, with pickers', () => {
