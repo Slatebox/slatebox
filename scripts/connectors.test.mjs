@@ -278,21 +278,22 @@ test('gallery: curated by what an agent adds that Slatebox cannot do; drawing an
   // Slatebox draws diagrams itself; a person's own Excalidraw drawings come in by Import from Excalidraw.
   assert.equal(cardFor('https://mcp.excalidraw.com/mcp'), null)
   assert.equal(cardFor('https://mcp.apexcharts.com/mcp'), null)
-  assert.deepEqual(RETIRED.map((c) => c.id), ['excalidraw', 'apexcharts'])
+  assert.deepEqual(RETIRED.map((c) => c.id), ['excalidraw', 'apexcharts', 'figma', 'adobeaem', 'gamma', 'intercom', 'square'])
   // The invite gallery's order; Slack's card is native (its Web API), every other one an MCP server.
   assert.deepEqual(GALLERY.map((c) => c.id), INVITE_CARDS.map((c) => c.id).filter((id) => id !== 'slack'))
   assert.deepEqual(INVITE_CARDS.map((c) => c.id), [
     'huggingface', 'github', 'linear', 'deepwiki', 'context7', 'wolfram', 'firecrawl', 'exa',
     // the agents the owner named (2026-11-26: "GitHub, Linear, Notion, Jira, Slack, Sentry, Microsoft, google,
-    // also Miro, Figma, Canva, Adobe, Replit, Lovable") come next
+    // also Miro, Figma, Canva, Adobe, Replit, Lovable") come next; Figma and Adobe Experience Manager wait on their
+    // vendors' approval (RETIRED, 2026-11-29), Adobe is here as Firefly workflows
     'notion', 'atlassian', 'slack', 'sentry', 'microsoft365', 'gmail', 'googlecalendar', 'googledocs', 'googlesheets', 'googlechat',
-    'miroboard', 'figma', 'canva', 'adobeaem', 'adobefirefly', 'replit', 'lovable',
+    'miroboard', 'canva', 'adobefirefly', 'replit', 'lovable',
     'granola', 'asana', 'monday', 'clickup', 'trello', 'airtable', 'zapier', 'hubspot', 'stripe', 'posthog', 'jina', 'parallel',
     // the rest of the wide net (owner, 2026-11-26): each vendor's own remote server, probed that day
     'gitlab', 'vercel', 'netlify', 'supabase', 'neon', 'cloudflare', 'datadog', 'pagerduty', 'postman', 'v0',
-    'lucid', 'whimsical', 'webflow', 'framer', 'gamma', 'pitch', 'wix',
+    'lucid', 'whimsical', 'webflow', 'framer', 'pitch', 'wix',
     'microsoftdirectory', 'dropbox', 'dropboxdash', 'box', 'zoom', 'calendly',
-    'todoist', 'coda', 'make', 'salesforce', 'intercom', 'typeform', 'attio', 'pipedrive', 'apollo', 'square', 'paypal', 'microsoftlearn', 'cloudflaredocs',
+    'todoist', 'coda', 'make', 'salesforce', 'typeform', 'attio', 'pipedrive', 'apollo', 'paypal', 'microsoftlearn', 'cloudflaredocs',
   ])
   // US spelling, and every card has a recipe the server can read
   assert.ok(GALLERY.every((c) => !/summarise|colour|organis/i.test(JSON.stringify(c))), 'US spelling')
@@ -335,9 +336,9 @@ test('gallery: every card is a well-formed listing (https address, unique id and
   }
   // Agents that only draw what Slatebox draws are not listed (owner, 2026-11-24): Excalidraw, Mermaid, tldraw, whiteboards.
   assert.ok(!GALLERY.some((c) => /excalidraw|mermaid|whiteboard|tldraw/i.test(c.name + c.url)))
-  // Miro, Figma and Canva are listed (owner, 2026-11-26: "also Miro, Figma, Canva"): they bring in a person's own boards
-  // and designs, which Slatebox cannot read otherwise; their words say so, never that they draw for Slatebox.
-  for (const id of ['miroboard', 'figma', 'canva']) assert.match(GALLERY.find((c) => c.id === id).lands, /\byour\b|\byou link\b/, id)
+  // Miro and Canva are listed (owner, 2026-11-26: "also Miro, Figma, Canva"; Figma waits on Figma's approval): they bring in a
+  // person's own boards and designs, which Slatebox cannot read otherwise; their words say so, never that they draw for Slatebox.
+  for (const id of ['miroboard', 'canva']) assert.match(GALLERY.find((c) => c.id === id).lands, /\byour\b|\byou link\b/, id)
   // The eight listed before come first, in their order.
   assert.deepEqual(GALLERY.slice(0, 8).map((c) => c.id), ['huggingface', 'github', 'linear', 'deepwiki', 'context7', 'wolfram', 'firecrawl', 'exa'])
   assert.ok(GALLERY.slice(8).every((c) => !c.featured))
@@ -363,8 +364,8 @@ test('gallery filter: a chip narrows to its group, search words narrow by name, 
   assert.deepEqual(groupsIn([{ id: 'x', group: 'web' }]).map((g) => g.id), ['web'])
   assert.equal(filterCards(GALLERY).length, GALLERY.length)
   assert.deepEqual(filterCards(GALLERY, { group: 'all' }).map((c) => c.id), GALLERY.map((c) => c.id))
-  assert.deepEqual(filterCards(GALLERY, { group: 'business' }).map((c) => c.id), ['hubspot', 'stripe', 'posthog', 'salesforce', 'intercom', 'typeform', 'attio', 'pipedrive', 'apollo', 'square', 'paypal'])
-  assert.deepEqual(filterCards(GALLERY, { group: 'design' }).slice(0, 3).map((c) => c.id), ['miroboard', 'figma', 'canva'])
+  assert.deepEqual(filterCards(GALLERY, { group: 'business' }).map((c) => c.id), ['hubspot', 'stripe', 'posthog', 'salesforce', 'typeform', 'attio', 'pipedrive', 'apollo', 'paypal'])
+  assert.deepEqual(filterCards(GALLERY, { group: 'design' }).slice(0, 3).map((c) => c.id), ['miroboard', 'canva', 'adobefirefly'])
   assert.ok(filterCards(GALLERY, { group: 'dev' }).some((c) => c.id === 'sentry'))
   assert.deepEqual(filterCards(GALLERY, { group: 'web' }).map((c) => c.id), ['wolfram', 'firecrawl', 'exa', 'parallel'])
   assert.deepEqual(filterCards(GALLERY, { query: 'JIRA' }).map((c) => c.id), ['atlassian'])
@@ -911,8 +912,9 @@ test('the gallery: Slack, Asana and HubSpot appear once their vendor app is set 
   const world = makeWorld()
   // and, since 2026-11-26, the other vendors with no automatic registration (docs/integrations.md says what each operator registers)
   // (Slack's card is native now: its Slack app, entered in Admin › AI control › Integration apps, the same way)
-  assert.deepEqual(INVITE_CARDS.filter((c) => c.needsApp).map((c) => c.id).sort(), ['asana', 'box', 'gmail', 'googlecalendar', 'googlechat', 'googledocs', 'googlesheets', 'hubspot',
-    'microsoft365', 'microsoftdirectory', 'pitch', 'salesforce', 'slack', 'zoom'])
+  // (Dropbox and Lovable since 2026-11-29: both refuse open registration to Slatebox)
+  assert.deepEqual(INVITE_CARDS.filter((c) => c.needsApp).map((c) => c.id).sort(), ['asana', 'box', 'dropbox', 'dropboxdash', 'gmail', 'googlecalendar', 'googlechat', 'googledocs', 'googlesheets', 'hubspot',
+    'lovable', 'microsoft365', 'microsoftdirectory', 'pitch', 'salesforce', 'slack', 'zoom'])
   const before = await world.service.gallery(world.ada)
   assert.ok(!before.cards.some((c) => ['slack', 'asana', 'hubspot'].includes(c.id)))
   // still named, so a search for one says it is not set up here: words only, no address to invite

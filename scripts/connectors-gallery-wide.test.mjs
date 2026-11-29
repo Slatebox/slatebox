@@ -8,7 +8,7 @@
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/connectors-gallery-wide.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { GALLERY, INVITE_CARDS, NATIVE_CARDS, canonicalAddress, cardFor, writesAddress } from '../enterprise/common/gallery.mjs'
+import { GALLERY, INVITE_CARDS, NATIVE_CARDS, RETIRED, canonicalAddress, cardFor, retiredFor, writesAddress } from '../enterprise/common/gallery.mjs'
 import { KNOWN_PROVIDERS } from '../enterprise/server/oauth.mjs'
 import { checkLookAround, checkRecipe, LOOK_LIMITS, matchIntent, requestValues } from '../enterprise/server/recipes.mjs'
 import { classifyTool } from '../enterprise/server/tools.mjs'
@@ -22,13 +22,13 @@ const VENDOR = {
   monday: 'monday.com', clickup: 'clickup.com', trello: 'trello.com', airtable: 'airtable.com', zapier: 'zapier.com', hubspot: 'hubspot.com', stripe: 'stripe.com',
   posthog: 'posthog.com', sentry: 'sentry.dev', jina: 'jina.ai', parallel: 'parallel.ai',
   gitlab: 'gitlab.com', vercel: 'vercel.com', netlify: 'netlify.app', supabase: 'supabase.com', neon: 'neon.tech', cloudflare: 'cloudflare.com',
-  datadog: ['datadoghq.com', 'datadoghq.eu'], pagerduty: 'pagerduty.com', postman: 'postman.com', replit: 'replit-mcp.com', lovable: 'lovable.dev', v0: 'v0.app',
-  figma: 'figma.com', miroboard: 'miro.com', canva: 'canva.com', lucid: 'lucid.app', whimsical: 'whimsical.com', webflow: 'webflow.com', framer: 'framer.com',
-  gamma: 'gamma.app', pitch: 'pitch.com', wix: 'wix.com', adobeaem: 'adobeaemcloud.com', adobefirefly: 'adobe.io',
+  datadog: ['datadoghq.com', 'datadoghq.eu'], pagerduty: 'pagerduty.com', postman: 'postman.com', replit: ['replit.com', 'replit-mcp.com'], lovable: 'lovable.dev', v0: 'v0.app',
+  miroboard: 'miro.com', canva: 'canva.com', lucid: 'lucid.app', whimsical: 'whimsical.com', webflow: 'webflow.com', framer: 'framer.com',
+  pitch: 'pitch.com', wix: 'wix.com', adobefirefly: 'adobe.io',
   microsoft365: 'cloud.microsoft', microsoftdirectory: 'cloud.microsoft', gmail: 'googleapis.com', googlecalendar: 'googleapis.com', googledocs: 'googleapis.com',
   googlesheets: 'googleapis.com', googlechat: 'googleapis.com', dropbox: 'dropbox.com', dropboxdash: 'dropbox.com', box: 'box.com', zoom: 'zoom.us', calendly: 'calendly.com',
-  todoist: 'todoist.net', coda: 'coda.io', make: 'make.com', salesforce: 'salesforce.com', intercom: 'intercom.com', typeform: 'typeform.com', attio: 'attio.com',
-  pipedrive: 'pipedrive.ai', apollo: 'apollo.io', square: 'squareup.com', paypal: 'paypal.com', microsoftlearn: 'microsoft.com', cloudflaredocs: 'cloudflare.com',
+  todoist: 'todoist.net', coda: ['superhuman.com', 'coda.io'], make: 'make.com', salesforce: 'salesforce.com', typeform: ['typeform.com', 'typeform.eu'], attio: 'attio.com',
+  pipedrive: 'pipedrive.ai', apollo: 'apollo.io', paypal: 'paypal.com', microsoftlearn: 'microsoft.com', cloudflaredocs: 'cloudflare.com',
 }
 // The cards whose servers answer with no sign-in.
 const OPEN = ['huggingface', 'deepwiki', 'context7', 'wolfram', 'firecrawl', 'exa', 'jina', 'parallel', 'microsoftlearn', 'cloudflaredocs']
@@ -61,8 +61,10 @@ test('every card is its vendor\'s own server, at the vendor\'s own host (aliases
   }
   // The owner's list, each with a card (Microsoft and Google through their own remote servers; Slack
   // native on its Web API, offered in the same gallery).
-  for (const id of ['github', 'linear', 'notion', 'atlassian', 'slack', 'sentry', 'microsoft365', 'gmail', 'googlecalendar', 'miroboard', 'figma', 'canva', 'adobeaem', 'replit', 'lovable'])
+  for (const id of ['github', 'linear', 'notion', 'atlassian', 'slack', 'sentry', 'microsoft365', 'gmail', 'googlecalendar', 'miroboard', 'canva', 'adobefirefly', 'replit', 'lovable'])
     assert.ok(INVITE_CARDS.some((c) => c.id === id), id)
+  // Figma and Adobe Experience Manager let only clients they approved register (probed 2026-11-29): not offered until they approve Slatebox.
+  for (const id of ['figma', 'adobeaem']) assert.ok(!INVITE_CARDS.some((c) => c.id === id) && RETIRED.some((c) => c.id === id), id)
   // Slack is no MCP server any more (2026-11-27): its card is native, nothing points at mcp.slack.com.
   assert.equal(GALLERY.some((c) => c.id === 'slack'), false)
   assert.equal(cardFor('https://mcp.slack.com/mcp', INVITE_CARDS), null)
@@ -116,7 +118,7 @@ test('recipes: asks only look up, known changes are changes, look-arounds only l
     }
   }
   const destructive = (id, name) => assert.equal(checkRecipe(cardFor(GALLERY.find((c) => c.id === id).url).recipe).tools[name], 'destructive', `${id}: ${name}`)
-  for (const [id, name] of [['supabase', 'execute_sql'], ['supabase', 'apply_migration'], ['neon', 'run_sql'], ['cloudflare', 'execute'], ['square', 'make_api_request'],
+  for (const [id, name] of [['supabase', 'execute_sql'], ['supabase', 'apply_migration'], ['neon', 'run_sql'], ['cloudflare', 'execute'],
     ['paypal', 'create_refund'], ['stripe', 'create_refund'], ['lovable', 'deploy_project'], ['vercel', 'buy_domain'], ['microsoft365', 'delete_entity']]) destructive(id, name)
 })
 
@@ -134,10 +136,26 @@ test('addresses that moved or have regional twins are the same card; the old Atl
   assert.equal(writesAddress('https://mcp.atlassian.com/v1/mcp'), 'https://mcp.atlassian.com/v2/mcp')
   assert.equal(writesAddress('https://mcp.atlassian.com/v2/mcp'), null)
   // Datadog's other sites are the same card, and it has no write that could be sent to the wrong site.
+  // Datadog's sites moved to /v1/mcp (2026-11-29), AP2 and UK1 included; the earlier addresses are the same card.
+  assert.equal(GALLERY.find((c) => c.id === 'datadog').url, 'https://mcp.datadoghq.com/v1/mcp')
+  for (const site of ['datadoghq.com', 'us3.datadoghq.com', 'us5.datadoghq.com', 'datadoghq.eu', 'ap1.datadoghq.com', 'ap2.datadoghq.com', 'uk1.datadoghq.com'])
+    assert.equal(cardFor(`https://mcp.${site}/v1/mcp`).id, 'datadog', site)
+  assert.equal(cardFor('https://mcp.datadoghq.com/api/unstable/mcp-server/mcp').id, 'datadog')
   assert.equal(cardFor('https://mcp.datadoghq.eu/api/unstable/mcp-server/mcp').id, 'datadog')
   assert.equal(writesAddress('https://mcp.datadoghq.eu/api/unstable/mcp-server/mcp'), null)
-  assert.equal(cardFor('https://mcp.eu.intercom.com/mcp').id, 'intercom')
-  assert.equal(writesAddress('https://mcp.eu.intercom.com/mcp'), null)
+  // Replit's documented address is mcp.replit.com; Coda is Superhuman Docs; PagerDuty and Typeform have EU twins.
+  assert.equal(cardFor('https://mcp.replit.com/server/mcp').id, 'replit')
+  assert.equal(cardFor('https://replit-mcp.com/server/mcp').id, 'replit')
+  assert.equal(cardFor('https://docs.superhuman.com/apis/mcp').id, 'coda')
+  assert.equal(cardFor('https://coda.io/apis/mcp').id, 'coda')
+  assert.equal(GALLERY.find((c) => c.id === 'coda').name, 'Superhuman Docs')
+  assert.equal(cardFor('https://mcp.eu.pagerduty.com/mcp').id, 'pagerduty')
+  assert.equal(cardFor('https://api.typeform.eu/mcp').id, 'typeform')
+  // Servers whose vendor approves each client first are not offered, and say why, at every address (Intercom's EU one too).
+  for (const url of ['https://mcp.figma.com/mcp', 'https://mcp.adobeaemcloud.com/adobe/mcp/aem', 'https://mcp.gamma.app/mcp', 'https://mcp.intercom.com/mcp', 'https://mcp.eu.intercom.com/mcp', 'https://mcp.squareup.com/mcp']) {
+    assert.equal(cardFor(url), null, url)
+    assert.match(retiredFor(url).why, /approved|catalog/, url)
+  }
   // Miro's resource keeps its trailing slash; the stored address is the canonical one.
   assert.equal(canonicalAddress(GALLERY.find((c) => c.id === 'miroboard').url), 'https://mcp.miro.com')
   assert.equal(cardFor('https://mcp.miro.com').id, 'miroboard')

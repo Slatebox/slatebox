@@ -46,7 +46,7 @@ designs and boards, your customers and numbers, knowledge, the web and facts. Ev
 vendor's own remote MCP server at the vendor's own address. Unofficial third-party servers and gateways
 are not built in (paste any of them under **Custom**); **Community** cards are servers people suggested
 and Slatebox reviewed. Agents that only draw what Slatebox draws (Excalidraw,
-tldraw) are not listed; Miro, Figma and Canva are, because they bring in a person's own boards and
+tldraw) are not listed; Miro and Canva are, because they bring in a person's own boards and
 designs. A card whose vendor needs an app the server's administrator registers
 (see [Apps an operator registers](#apps-an-operator-registers)) shows greyed out, *Not set up on this
 server yet*, until that app is set up. Use the chips (**All**, **Work**, **Docs, chat and meetings**, **Developer tools**, **Design**,
@@ -78,12 +78,12 @@ The last column says whether About you can use the tool to personalize Slatebox 
 | Docs, chat and meetings | Google Docs | `https://docsmcp.googleapis.com/mcp/v1` | Google (needs the operator's google app, see below) |  |
 | Docs, chat and meetings | Google Sheets | `https://sheetsmcp.googleapis.com/mcp/v1` | Google (needs the operator's google app, see below) |  |
 | Docs, chat and meetings | Google Chat | `https://chatmcp.googleapis.com/mcp/v1` | Google (needs the operator's google app, see below) |  |
-| Docs, chat and meetings | Dropbox | `https://mcp.dropbox.com/mcp` | Dropbox |  |
-| Docs, chat and meetings | Dropbox Dash | `https://mcp.dropbox.com/dash` | Dropbox |  |
+| Docs, chat and meetings | Dropbox | `https://mcp.dropbox.com/mcp` | Dropbox (needs the operator's dropbox app, see below) |  |
+| Docs, chat and meetings | Dropbox Dash | `https://mcp.dropbox.com/dash` | Dropbox (needs the operator's dropbox app, see below) |  |
 | Docs, chat and meetings | Box | `https://mcp.box.com` | Box (needs the operator's box app, see below) |  |
 | Docs, chat and meetings | Zoom | `https://mcp.zoom.us/mcp/zoom/streamable` | Zoom (needs the operator's zoom app, see below) |  |
 | Docs, chat and meetings | Calendly | `https://mcp.calendly.com` | Calendly |  |
-| Docs, chat and meetings | Coda | `https://coda.io/apis/mcp` | Coda |  |
+| Docs, chat and meetings | Superhuman Docs (formerly Coda) | `https://docs.superhuman.com/apis/mcp` | Superhuman |  |
 | Developer tools | GitHub | `https://api.githubcopilot.com/mcp/` | GitHub (or a personal access token) | Yes |
 | Developer tools | Sentry | `https://mcp.sentry.dev/mcp` | Sentry | Yes |
 | Developer tools | GitLab | `https://gitlab.com/api/v4/mcp` | GitLab |  |
@@ -92,34 +92,29 @@ The last column says whether About you can use the tool to personalize Slatebox 
 | Developer tools | Supabase | `https://mcp.supabase.com/mcp` | Supabase | Yes |
 | Developer tools | Neon | `https://mcp.neon.tech/mcp` | Neon | Yes |
 | Developer tools | Cloudflare | `https://mcp.cloudflare.com/mcp` | Cloudflare |  |
-| Developer tools | Datadog | `https://mcp.datadoghq.com/api/unstable/mcp-server/mcp` | Datadog |  |
+| Developer tools | Datadog | `https://mcp.datadoghq.com/v1/mcp` | Datadog |  |
 | Developer tools | PagerDuty | `https://mcp.pagerduty.com/mcp` | PagerDuty | Yes |
 | Developer tools | Postman | `https://mcp.postman.com/mcp` | Postman (or an API key) | Yes |
-| Developer tools | Replit | `https://replit-mcp.com/server/mcp` | Replit | Yes |
-| Developer tools | Lovable | `https://mcp.lovable.dev` | Lovable | Yes |
+| Developer tools | Replit | `https://mcp.replit.com/server/mcp` | Replit | Yes |
+| Developer tools | Lovable | `https://mcp.lovable.dev` | Lovable (needs the operator's lovable app, see below) | Yes |
 | Developer tools | v0 | `https://v0.app/api/mcp` | Vercel |  |
-| Design | Figma | `https://mcp.figma.com/mcp` | Figma |  |
 | Design | Miro | `https://mcp.miro.com/` | Miro |  |
 | Design | Canva | `https://mcp.canva.com/mcp` | Canva | Yes |
 | Design | Lucid | `https://mcp.lucid.app/mcp` | Lucid (or an API key) |  |
 | Design | Whimsical | `https://mcp.whimsical.com/mcp` | Whimsical |  |
 | Design | Webflow | `https://mcp.webflow.com/mcp` | Webflow |  |
 | Design | Framer | `https://mcp.framer.com/mcp` | Framer |  |
-| Design | Gamma | `https://mcp.gamma.app/mcp` | Gamma |  |
 | Design | Pitch | `https://mcp.pitch.com/mcp` | Pitch (needs the operator's pitch app, see below) |  |
 | Design | Wix | `https://mcp.wix.com/mcp` | Wix |  |
-| Design | Adobe Experience Manager | `https://mcp.adobeaemcloud.com/adobe/mcp/aem` | Adobe |  |
 | Design | Adobe Firefly workflows | `https://run-workflow.adobe.io/mcp` | Adobe |  |
 | Business | HubSpot | `https://mcp.hubspot.com` | HubSpot (needs the operator's hubspot app, see below) | Yes |
 | Business | Stripe | `https://mcp.stripe.com` | Stripe (or a restricted key) |  |
 | Business | PostHog | `https://mcp.posthog.com/mcp` | PostHog (or a personal API key) |  |
 | Business | Salesforce | `https://api.salesforce.com/platform/mcp/v1/platform/sobject-reads` | Salesforce (needs the operator's salesforce app, see below) |  |
-| Business | Intercom | `https://mcp.intercom.com/mcp` | Intercom |  |
 | Business | Typeform | `https://api.typeform.com/mcp` | Typeform |  |
 | Business | Attio | `https://mcp.attio.com/mcp` | Attio |  |
 | Business | Pipedrive | `https://mcp.pipedrive.ai/mcp` | Pipedrive |  |
 | Business | Apollo.io | `https://mcp.apollo.io/mcp` | Apollo.io |  |
-| Business | Square | `https://mcp.squareup.com/mcp` | Square |  |
 | Business | PayPal | `https://mcp.paypal.com/mcp` | PayPal |  |
 | Research | Hugging Face | `https://huggingface.co/mcp` | None |  |
 | Research | DeepWiki | `https://mcp.deepwiki.com/mcp` | None |  |
@@ -138,19 +133,31 @@ Notes on some of them:
   (`https://mcp.atlassian.com/v1/mcp`, `/v1/sse`) are the same card; an agent invited there makes its
   changes at `/v2/mcp`.
 - **Datadog** has one address per Datadog site (`mcp.us3.datadoghq.com`, `mcp.us5.datadoghq.com`,
-  `mcp.datadoghq.eu`, `mcp.ap1.datadoghq.com`, each at `/api/unstable/mcp-server/mcp`); paste yours if
-  it is not US1. **Intercom** (`mcp.eu.intercom.com/mcp`) and **Typeform** (`api.eu.typeform.com/mcp`)
-  have EU addresses too. Each is the same card.
+  `mcp.datadoghq.eu`, `mcp.ap1.datadoghq.com`, `mcp.ap2.datadoghq.com`, `mcp.uk1.datadoghq.com`, each at
+  `/v1/mcp`); paste yours if it is not US1. The earlier `/api/unstable/mcp-server/mcp` addresses still
+  answer and are the same card. **PagerDuty** (`mcp.eu.pagerduty.com/mcp`) and **Typeform**
+  (`api.eu.typeform.com/mcp`, `api.typeform.eu/mcp`) have EU addresses too. Each is the same card.
+- **Replit**'s address is `mcp.replit.com/server/mcp`; agents invited at the older
+  `replit-mcp.com/server/mcp` are the same card. **Coda** is **Superhuman Docs** now: its server is
+  `docs.superhuman.com/apis/mcp`, and agents invited at `coda.io/apis/mcp` are the same card (Superhuman
+  says the Coda server keeps working for the time being; after that, people sign in again).
+- **PagerDuty** has no automatic registration: a PagerDuty account admin approves Slatebox once,
+  then everyone on the account can connect.
 - **Supabase** and **Neon** start with SQL, migrations and new projects **off**; **Cloudflare**'s code
-  tool, **Square**'s API tool, **PayPal** and **Stripe** refunds, **Lovable** publishing, **Vercel**
+  tool, **PayPal** and **Stripe** refunds, **Lovable** publishing, **Vercel**
   deploys and domain purchases, and **Microsoft 365**'s changes (sending mail included) start off too.
   **PagerDuty** asks for its `read` scope only, not the about 90 scopes its server lists.
-- **Replit**, **Dropbox**, **Coda** and **Pipedrive** are in beta at their vendors. **Vercel**, **Figma**
-  and **Lovable** may ask Slatebox's operator to register or approve Slatebox as a client before
-  automatic registration works for a hosted install; **Adobe Experience Manager** and **Adobe Firefly
-  workflows** are for those Adobe enterprise customers. **Microsoft 365** needs your Microsoft 365
+- **Replit**, **Dropbox**, **Superhuman Docs** and **Pipedrive** are in beta at their vendors. **Vercel**
+  may ask Slatebox's operator to register Slatebox as a client before automatic registration works for
+  a hosted install; **Adobe Firefly workflows** is for Adobe's Firefly enterprise customers. **Microsoft 365** needs your Microsoft 365
   administrator to turn it on.
-- **Not listed yet, and why**: Adobe's creative connector (`adobe-creativity.adobe.io`) answers only
+- **Not listed yet, and why**: **Figma**, **Adobe Experience Manager**, **Gamma**, **Intercom** and
+  **Square** each run a remote MCP server, but (checked 2026-11-29) each lets only the clients it has
+  approved register, and none has approved Slatebox yet, so every sign-in failed: Figma admits only the
+  apps in its MCP catalog; Adobe, Gamma, Intercom and Square allowlist each client's redirect address.
+  They come back once each vendor approves Slatebox. An address pasted under Custom says it is not
+  listed and why. A self-hosted install on its own domain would need its own approval from each of them.
+  Adobe's creative connector (`adobe-creativity.adobe.io`) answers only
   allowlisted clients; Mural has no public address; Cursor has no remote server; Smartsheet's sign-in
   does not offer PKCE, which Slatebox requires (paste a Smartsheet API token under Custom); Gong and
   QuickBooks are partner-only; Bolt, Zendesk, Squarespace, Mailchimp, Adobe Acrobat and tldraw's
@@ -168,8 +175,8 @@ words and recipes in /admin/ai › Agent gallery; each card's hint for the plann
 
 ## Apps an operator registers
 
-Slack, Asana, HubSpot, Box, Zoom, Pitch, Salesforce, Microsoft and Google offer no automatic
-registration, so Slatebox signs people in through one app the server's operator registers with each.
+Slack, Asana, HubSpot, Box, Zoom, Pitch, Salesforce, Dropbox, Lovable, Microsoft and Google offer no
+automatic registration (Dropbox and Lovable open it only to their own trusted partners), so Slatebox signs people in through one app the server's operator registers with each.
 On **Slatebox Cloud** Slatebox LLC registers them, and each card is offered once its app is
 registered (until then it shows *Not set up on this server yet*); on a **self-hosted install** the
 administrator does, for their own install. Each one needs:
@@ -204,6 +211,8 @@ administrator does, for their own install. Each one needs:
 | `box` | Box | Box Developer Console: an OAuth 2.0 app with the *Manage AI Requests* scope (or the admin's predefined *Box MCP Server* integration) | what the server names |
 | `zoom` | Zoom, and Slatebox Live's Zoom listening and after-call import ([live.md](live.md#zoom)) | Zoom Marketplace: Develop › Build app › General app, managed by each user, with the read scopes below; PKCE on. For Slatebox Live also: **Home URL** and domain allow list `<your Slatebox address>/zoom/panel` and your domain; **Surface** Meetings with the Zoom Apps SDK features `startRTMS`, `stopRTMS`, `getMeetingContext`, `getMeetingUUID`, `getAppContext`, `sendMessageToChat`, `openUrl`; **Event subscription** (event notification endpoint URL) `<your Slatebox address>/integrations/zoom/events` with the events `meeting.rtms_started` and `meeting.rtms_stopped`; **Deauthorization notification endpoint URL** the same `/integrations/zoom/events`; then enter its **webhook secret token** as well (settings: `oauthApps.zoom.webhookSecret`; Zoom signs every event with it, `x-zm-signature`). Zoom must review the RTMS scope, events and Meetings surface before they work; until then `settings.live.zoom.rtms` and `.panel` stay `false` | read-only: `meeting:read:search meeting:read:assets cloud_recording:read:content cloud_recording:read:list_user_recordings my_notes:read:content hub:read:content agentic_search:read:search agentic_search:read:ask` (Zoom's metadata lists its write and delete scopes too; Slatebox never asks for them unless `scopes` says so); for Slatebox Live's listening, the app scope `meeting:read:meeting_audio` (RTMS; Zoom does not allow it to be optional) |
 | `pitch` | Pitch | ask Pitch for an OAuth client for an MCP client | `openid profile email offline_access` |
+| `dropbox` | Dropbox, Dropbox Dash | Dropbox App Console (dropbox.com/developers/apps) › Create app: *Scoped access*, *Full Dropbox*, the redirect URL; on the Permissions tab enable `account_info.read`, `files.metadata.read`, `files.content.read` and `dash/content.read` | read-only: `account_info.read files.metadata.read files.content.read` for Dropbox; `account_info.read dash/content.read` for Dash |
+| `lovable` | Lovable | Lovable › Workspace settings › API keys & OAuth › OAuth clients › New, with the redirect URL (project and workspace scopes need a Business or Enterprise plan) | what the server names |
 | `salesforce` | Salesforce | one External Client App (not a Connected App) with the `mcp_api` and `refresh_token` scopes, PKCE and a client secret, packaged so every org can install it (Slatebox Cloud's is listed under Salesforce below) | `mcp_api refresh_token` |
 | `microsoft` | Microsoft 365, Microsoft Entra directory (and a pasted Azure DevOps address) | Microsoft Entra admin center: App registrations › New, *Accounts in any organizational directory* (multi-tenant), platform *Web* with the redirect URL, a client secret; API permissions (delegated): Work IQ `WorkIQAgent.Ask` (its only permission; it reads and writes, so the card's write tools start off), the Microsoft MCP Server for Enterprise's `MCP.User.Read.All` and `MCP.Group.Read.All`, Azure DevOps if you want it, and `offline_access` | Work IQ `fdcc1f02-fc51-4226-8753-f668596af7f7/WorkIQAgent.Ask`; directory `api://e8c77dc2-69b3-43f4-bc51-3213c9d915b4/.default`; Azure DevOps `https://mcp.dev.azure.com/.default`; each with `offline_access` |
 | `google` | Gmail, Google Calendar, Google Docs, Google Sheets, Google Chat | Google Cloud console: an OAuth client of type *Web application* with *Use this client for an AI-powered agent* checked, the redirect URL; enable each API and its MCP API (`gmailmcp`, `calendarmcp`, `docsmcp`, `sheetsmcp`, `chatmcp` `.googleapis.com`) | read-only by default: `gmail.readonly`; `calendar.calendarlist.readonly calendar.events.readonly`; `documents.readonly drive.readonly`; `spreadsheets.readonly drive.readonly`; `chat.spaces.readonly chat.messages.readonly` (Slatebox also asks Google for offline access) |

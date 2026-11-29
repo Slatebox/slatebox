@@ -10,7 +10,7 @@
 //   oauthApps    apps Slatebox registered with a vendor ahead of time, per provider:
 //                { "github": { "clientId": "...", "clientSecret": "..." } }
 //                A known provider (oauth.mjs KNOWN_PROVIDERS: github, asana, hubspot, box,
-//                zoom, pitch, salesforce, microsoft, google) brings its own issuer, its scopes and
+//                zoom, pitch, dropbox, lovable, salesforce, microsoft, google) brings its own issuer, its scopes and
 //                the only MCP servers its sign-in is sent to; "scopes" overrides the scopes,
 //                "resources" (https origins) adds servers. A native app (native-apps.mjs: slack)
 //                needs no issuer; Slack's also takes "signingSecret". Any other

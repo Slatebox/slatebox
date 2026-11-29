@@ -147,7 +147,30 @@ test('a server with automatic registration whose metadata lists every scope asks
   assert.deepEqual(chooseScopes({ app: null, scopes: { challenge: [], resource: ['a', 'b'] }, server: {}, resource }), ['a', 'b'])
   // and no other server is touched
   assert.deepEqual(chooseScopes({ app: null, scopes: { challenge: [], resource: listed }, server: {}, resource: 'https://mcp.example.com/mcp' }), listed)
-  for (const origin of Object.keys(LEAST_SCOPES)) assert.ok(GALLERY.some((c) => new URL(c.url).origin === origin && !c.needsApp), origin)
+  for (const origin of Object.keys(LEAST_SCOPES)) assert.ok(GALLERY.some((c) => [c.url, ...(c.aliases || [])].some((url) => new URL(url).origin === origin) && !c.needsApp), origin)
+  // PagerDuty's EU server lists the same scopes: it asks for `read` too
+  assert.deepEqual(chooseScopes({ app: null, scopes: { challenge: [], resource: listed }, server: {}, resource: 'https://mcp.eu.pagerduty.com/mcp' }), ['read'])
+})
+
+test('Dropbox and Lovable refuse open registration (probed 2026-11-29): their cards need the operator\'s app, which wins over CIMD and DCR', () => {
+  for (const [id, provider] of [['dropbox', 'dropbox'], ['dropboxdash', 'dropbox'], ['lovable', 'lovable']]) assert.equal(GALLERY.find((c) => c.id === id).needsApp, provider, id)
+  const dropbox = { issuer: 'https://www.dropbox.com', registrationEndpoint: 'https://www.dropbox.com/oauth2/register', cimd: false }
+  const apps = { dropbox: { clientId: 'dbx-app', clientSecret: 's' }, lovable: { clientId: 'lov-app', clientSecret: 's' } }
+  // One Dropbox app for both servers, which share an origin: the least scopes go by the server's own address.
+  const files = chooseRegistration({ server: dropbox, apps, origin: 'https://app.slatebox.com', resource: 'https://mcp.dropbox.com/mcp' })
+  assert.equal(files.kind, 'preregistered')
+  assert.deepEqual(files.app.scopes, ['account_info.read', 'files.metadata.read', 'files.content.read'])
+  const dash = chooseRegistration({ server: dropbox, apps, origin: 'https://app.slatebox.com', resource: 'https://mcp.dropbox.com/dash/' })
+  assert.deepEqual(dash.app.scopes, ['account_info.read', 'dash/content.read'])
+  for (const scope of [...files.app.scopes, ...dash.app.scopes]) assert.doesNotMatch(scope, /write|delete/, scope)
+  // a Dropbox sign-in is never sent to another server
+  assert.throws(() => chooseRegistration({ server: dropbox, apps, origin: 'https://app.slatebox.com', resource: 'https://evil.example.com/mcp' }), /Dropbox/)
+  // Lovable advertises CIMD but refuses Slatebox's client document: the operator's app comes first.
+  const lovable = { issuer: 'https://lovable.dev/oauth', registrationEndpoint: 'https://lovable.dev/oauth/register', cimd: true }
+  const registered = chooseRegistration({ server: lovable, apps, origin: 'https://app.slatebox.com', resource: 'https://mcp.lovable.dev' })
+  assert.equal(registered.kind, 'preregistered')
+  assert.equal(registered.clientId, 'lov-app')
+  assert.deepEqual(registered.app.scopes, [], 'it asks for what the server names')
 })
 
 test('every known provider sends its sign-in only to its own servers; settings carry a client only for a known provider', () => {
@@ -155,7 +178,7 @@ test('every known provider sends its sign-in only to its own servers; settings c
     assert.ok(provider.resources.length, name)
     for (const origin of provider.resources) assert.match(origin, /^https:\/\/[a-z0-9.-]+$/, `${name}: ${origin}`)
     assert.deepEqual(resourcesOf(name, {}), [...provider.resources], name)
-    for (const origin of Object.keys(provider.scopesFor || {})) assert.ok(provider.resources.includes(origin), `${name}: scopes for a server it serves`)
+    for (const server of Object.keys(provider.scopesFor || {})) assert.ok(provider.resources.includes(new URL(server).origin), `${name}: scopes for a server it serves`)
   }
   const parsed = connectorSettings({ public: { env: 'prod' }, connectors: { oauthApps: { microsoft: { clientId: 'm', clientSecret: 's' }, google: { clientId: 'g' }, zoom: { clientId: 'z' }, box: { clientId: 'b' }, pitch: { clientId: 'p' }, salesforce: { clientId: 'sf' } } } })
   assert.deepEqual(Object.keys(parsed.oauthApps).sort(), ['box', 'google', 'microsoft', 'pitch', 'salesforce', 'zoom'])

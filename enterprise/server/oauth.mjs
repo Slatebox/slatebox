@@ -99,6 +99,22 @@ export const KNOWN_PROVIDERS = Object.freeze({
     webhookSecret: true,
   }),
   pitch: Object.freeze({ issuer: 'https://auth.pitch.com/', name: 'Pitch', resources: Object.freeze(['https://mcp.pitch.com']), revoke: Object.freeze({ url: 'https://auth.pitch.com/oauth/revoke' }) }),
+  // Dropbox (probed 2026-11-29): its registration endpoint answers registration_not_supported to all
+  // but its trusted partners. One app serves both its servers, which share an origin, so the least
+  // scopes are by server address: files read for /mcp, Dash read for /dash (the app needs both enabled).
+  dropbox: Object.freeze({
+    issuer: 'https://www.dropbox.com',
+    name: 'Dropbox',
+    resources: Object.freeze(['https://mcp.dropbox.com']),
+    scopesFor: Object.freeze({
+      'https://mcp.dropbox.com/mcp': Object.freeze(['account_info.read', 'files.metadata.read', 'files.content.read']),
+      'https://mcp.dropbox.com/dash': Object.freeze(['account_info.read', 'dash/content.read']),
+    }),
+    revoke: Object.freeze({ url: 'https://api.dropboxapi.com/2/auth/token/revoke' }),
+  }),
+  // Lovable (probed 2026-11-29): it refuses Slatebox's client document and limits open registration
+  // to loopback or allowlisted redirects; an OAuth client made in a Lovable workspace works.
+  lovable: Object.freeze({ issuer: 'https://lovable.dev/oauth', name: 'Lovable', resources: Object.freeze(['https://mcp.lovable.dev']), revoke: Object.freeze({ url: 'https://lovable.dev/oauth/revoke' }) }),
   // Salesforce's hosted MCP servers (api.salesforce.com/platform/mcp/v1/...) name the org's own sign-in
   // server in their protected resource metadata, by address (probed 2026-11-29): login.salesforce.com
   // for /{server}, test.salesforce.com for /sandbox/{server}, and the org's My Domain for
@@ -375,6 +391,19 @@ const originOf = (url) => {
   }
 }
 
+// A known provider's least scopes for a server: by its full address first (servers sharing an origin), else by origin.
+const leastFor = (known, resource) => {
+  if (!known?.scopesFor) return null
+  let exact = null
+  try {
+    const url = new URL(resource)
+    exact = url.origin + url.pathname.replace(/\/+$/, '')
+  } catch {
+    return null
+  }
+  return known.scopesFor[exact] || known.scopesFor[originOf(resource)] || null
+}
+
 /** The MCP server origins a provider's sign-in may be sent to: the known provider's, plus settings' own. */
 export function resourcesOf(provider, app = {}) {
   const known = KNOWN_PROVIDERS[provider]
@@ -397,7 +426,7 @@ export function appFor(issuer, apps = {}, resource = undefined) {
         provider,
         clientId: app.clientId,
         ...(typeof app.clientSecret === 'string' && app.clientSecret && { clientSecret: app.clientSecret }),
-        scopes: stringList(app.scopes).length ? stringList(app.scopes) : [...(known?.scopesFor?.[originOf(resource)] || known?.scopes || [])],
+        scopes: stringList(app.scopes).length ? stringList(app.scopes) : [...(leastFor(known, resource) || known?.scopes || [])],
         tokenAccept: known?.tokenAccept || 'application/json',
         name: known?.name || provider,
       }
@@ -429,9 +458,10 @@ export const knownProvider = (issuer) => Object.entries(KNOWN_PROVIDERS).find(([
 
 // Servers with automatic registration whose metadata lists every scope they have, writes included,
 // and whose challenge names none, by origin: the least their card needs, when the server lists it.
-// PagerDuty lists about 90 (its card reads incidents, schedules and services: `read` covers them).
+// PagerDuty lists about 90 (at its US and EU servers alike) (its card reads incidents, schedules and services: `read` covers them).
 export const LEAST_SCOPES = Object.freeze({
   'https://mcp.pagerduty.com': Object.freeze(['read']),
+  'https://mcp.eu.pagerduty.com': Object.freeze(['read']),
 })
 
 /**

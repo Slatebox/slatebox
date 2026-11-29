@@ -56,6 +56,8 @@ export const VENDOR_CONSOLES = Object.freeze({
   box: { label: 'Box Developer Console', url: 'https://app.box.com/developers/console' },
   zoom: { label: 'Zoom App Marketplace › Build app', url: 'https://marketplace.zoom.us/user/build' },
   pitch: { label: 'Ask Pitch for an OAuth client', url: 'https://pitch.com' },
+  dropbox: { label: 'Dropbox App Console › Create app', url: 'https://www.dropbox.com/developers/apps' },
+  lovable: { label: 'Lovable › Workspace settings › API keys & OAuth › OAuth clients', url: 'https://lovable.dev' },
   salesforce: { label: 'Salesforce Setup › External Client App Manager', url: 'https://login.salesforce.com' },
   microsoft: { label: 'Microsoft Entra admin center › App registrations', url: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade' },
   google: { label: 'Google Cloud console › Credentials', url: 'https://console.cloud.google.com/apis/credentials' },

@@ -173,7 +173,7 @@ const LISTED = [
         { key: 'repo-parts', label: 'Parts of the repository', needs: ['fullName'], missing: REPO, keywords: ['\\b(parts|structure|modules|overview|sections)\\b.*\\b[A-Za-z0-9-]+/[A-Za-z0-9._-]+'],
           steps: [{ tool: 'read_wiki_structure', args: { repoName: '{fullName}' } }] },
         { key: 'repo-question', label: 'Answer', needs: ['fullName'], missing: REPO, keywords: ['\\b[A-Za-z0-9-]+/[A-Za-z0-9._-]+\\b'],
-          steps: [{ tool: ['ask_question', 'ask_wiki_question'], args: { repoName: '{fullName}', question: '{request}' } }] },
+          steps: [{ tool: ['ask_wiki_question', 'ask_question'], args: { repoName: '{fullName}', question: '{request}' } }] },
       ],
     },
   },
@@ -451,8 +451,11 @@ const LISTED = [
   // Added 2026-11-26 (owner: "GitHub, Linear, Notion, Jira, Slack, Sentry, Microsoft, Google, Miro,
   // Figma, Canva, Adobe, Replit, Lovable ... all MCP servers are welcome"). Each is the vendor's own
   // remote server; every address was probed the same day and answered with MCP sign-in metadata
-  // (protected resource metadata and an authorization server), or answered openly. Miro, Figma and
-  // Canva are listed for a person's own boards and designs, not for drawing what Slatebox draws.
+  // (protected resource metadata and an authorization server), or answered openly. Miro and Canva
+  // are listed for a person's own boards and designs, not for drawing what Slatebox draws. Vetted
+  // again 2026-11-29: servers that let only approved clients register (Figma, Adobe Experience
+  // Manager, Gamma, Intercom, Square) are RETIRED until their vendors approve Slatebox; Dropbox and
+  // Lovable refuse open registration, so they need an operator's app.
   // needsApp: the vendor offers no open automatic registration (no DCR anyone may use, no CIMD;
   // Salesforce's registration needs an initial access token), so the card shows once
   // an operator registers an app (settings.connectors.oauthApps.<provider>: docs/integrations.md).
@@ -545,8 +548,13 @@ const LISTED = [
   },
   // Its address depends on the Datadog site: the other sites' addresses are this card too.
   {
-    id: 'datadog', group: 'dev', name: 'Datadog', url: 'https://mcp.datadoghq.com/api/unstable/mcp-server/mcp',
-    aliases: ['https://mcp.us3.datadoghq.com/api/unstable/mcp-server/mcp', 'https://mcp.us5.datadoghq.com/api/unstable/mcp-server/mcp', 'https://mcp.datadoghq.eu/api/unstable/mcp-server/mcp', 'https://mcp.ap1.datadoghq.com/api/unstable/mcp-server/mcp'],
+    id: 'datadog', group: 'dev', name: 'Datadog', url: 'https://mcp.datadoghq.com/v1/mcp',
+    // One address per Datadog site (Datadog's setup docs, 2026-11-29: /v1/mcp); the earlier
+    // /api/unstable/mcp-server/mcp addresses still answer and stay the same card for agents invited there.
+    aliases: [
+      ...['us3.datadoghq.com', 'us5.datadoghq.com', 'datadoghq.eu', 'ap1.datadoghq.com', 'ap2.datadoghq.com', 'uk1.datadoghq.com'].map((site) => `https://mcp.${site}/v1/mcp`),
+      ...['datadoghq.com', 'us3.datadoghq.com', 'us5.datadoghq.com', 'datadoghq.eu', 'ap1.datadoghq.com'].map((site) => `https://mcp.${site}/api/unstable/mcp-server/mcp`),
+    ],
     job: 'Monitoring and incidents',
     lands: 'Brings monitors, incidents, logs and dashboards onto the slate for incident reviews and service maps.',
     try: 'What incidents did we have this week, and which services?', signIn: 'oauth', cost: 'Uses your Datadog account',
@@ -561,8 +569,8 @@ const LISTED = [
     },
   },
   {
-    id: 'pagerduty', group: 'dev', name: 'PagerDuty', url: 'https://mcp.pagerduty.com/mcp', job: 'On-call and incidents',
-    lands: 'Brings incidents, on-call schedules and services onto the slate for incident reviews and rota planning.',
+    id: 'pagerduty', group: 'dev', name: 'PagerDuty', url: 'https://mcp.pagerduty.com/mcp', aliases: ['https://mcp.eu.pagerduty.com/mcp'], job: 'On-call and incidents',
+    lands: 'Brings incidents, on-call schedules and services onto the slate for incident reviews and rota planning. Your PagerDuty admin approves Slatebox once first.',
     try: 'Who is on call this weekend?', signIn: 'oauth', cost: 'Uses your PagerDuty account',
     recipe: {
       rounds: 1, calls: 2,
@@ -584,13 +592,13 @@ const LISTED = [
     },
   },
   {
-    id: 'replit', group: 'dev', name: 'Replit', url: 'https://replit-mcp.com/server/mcp', job: 'Apps you build',
+    id: 'replit', group: 'dev', name: 'Replit', url: 'https://mcp.replit.com/server/mcp', aliases: ['https://replit-mcp.com/server/mcp'], job: 'Apps you build',
     lands: 'Lists your Replit apps as linked notes, and starts apps or sends the Replit Agent a request you approve. In beta at Replit.',
     try: 'Build an app from this slate\'s feature list', signIn: 'oauth', cost: 'Uses your Replit account',
     recipe: { rounds: 1, calls: 2, intents: [ask('apps', 'Replit apps', ['\\b(apps?|projects?|repls?)\\b'], ['list_apps', 'get_apps'])], lookAround: { steps: [{ tool: ['list_apps', 'get_apps'], args: {} }] } },
   },
   {
-    id: 'lovable', group: 'dev', name: 'Lovable', url: 'https://mcp.lovable.dev', job: 'Apps you build',
+    id: 'lovable', needsApp: 'lovable', group: 'dev', name: 'Lovable', url: 'https://mcp.lovable.dev', job: 'Apps you build',
     lands: 'Lists your Lovable projects as linked notes, and creates projects or sends Lovable a change you approve, from the notes on this slate.',
     try: 'Build a landing page from these notes', signIn: 'oauth', cost: 'Uses your Lovable account',
     recipe: {
@@ -618,18 +626,6 @@ const LISTED = [
   // ---- Design ----
   // Miro's card id is miroboard: Slatebox's own MCP package names Miro only beside its not-affiliated
   // line (packages/slatebox-mcp), and every card's prompt id (connectors.recipe.<id>) reaches its client.
-  {
-    id: 'figma', group: 'design', name: 'Figma', url: 'https://mcp.figma.com/mcp', job: 'Designs and FigJam',
-    lands: 'Brings the frames, comments and design details of a Figma file you link onto the slate, for design reviews and handoffs. Figma may need to approve Slatebox before sign-in works.',
-    try: 'What changed in the checkout frames? figma.com/design/abc/Checkout', signIn: 'oauth', cost: 'Uses your Figma account',
-    recipe: {
-      rounds: 1, calls: 2,
-      intents: [
-        ask('comments', 'Figma comments', ['\\bcomments?\\b'], ['get_comments']),
-        ask('design', 'From Figma', ['figma\\.com/'], ['get_metadata', 'get_design_context']),
-      ],
-    },
-  },
   {
     id: 'miroboard', group: 'design', name: 'Miro', url: 'https://mcp.miro.com/', job: 'Boards',
     lands: 'Brings the content of your Miro boards onto the slate, such as stickies, frames and tables, and adds notes or diagrams to a board when you approve.',
@@ -675,12 +671,6 @@ const LISTED = [
     recipe: { rounds: 1, calls: 2, intents: [], tools: { publish: 'destructive' } },
   },
   {
-    id: 'gamma', group: 'design', name: 'Gamma', url: 'https://mcp.gamma.app/mcp', job: 'Decks and docs',
-    lands: 'Finds your Gamma decks and docs as linked notes, and makes a Gamma presentation from this slate when you approve. Making one uses Gamma credits.',
-    try: 'Turn this slate into a Gamma deck', signIn: 'oauth', cost: 'Uses your Gamma account',
-    recipe: { rounds: 1, calls: 2, intents: [ask('gammas', 'Gamma files', ['\\b(decks?|gammas?|docs?|presentations?)\\b'], ['list_gammas', 'search_gammas'])] },
-  },
-  {
     id: 'pitch', needsApp: 'pitch', group: 'design', name: 'Pitch', url: 'https://mcp.pitch.com/mcp', job: 'Presentations',
     lands: 'Brings your Pitch presentations and how shared ones are read onto the slate, and makes decks from templates when you approve.',
     try: 'Which of our shared decks were read this week?', signIn: 'oauth', cost: 'Uses your Pitch account',
@@ -691,12 +681,6 @@ const LISTED = [
     lands: 'Brings your Wix sites, store products, bookings and contacts onto the slate, and makes changes you approve.',
     try: 'List the products in our store', signIn: 'oauth', cost: 'Uses your Wix account',
     recipe: { rounds: 1, calls: 2, intents: [ask('sites', 'Wix sites', ['\\bsites?\\b'], ['ListWixSites', 'list_sites'])], tools: { CallWixSiteAPI: 'destructive', ManageWixSite: 'destructive' } },
-  },
-  {
-    id: 'adobeaem', group: 'design', name: 'Adobe Experience Manager', url: 'https://mcp.adobeaemcloud.com/adobe/mcp/aem', job: 'Sites and assets',
-    lands: 'Brings the pages, assets and folders of your Adobe Experience Manager sites onto the slate for content reviews. For AEM customers.',
-    try: 'List the pages under our product section', signIn: 'oauth', cost: 'Uses your Adobe account',
-    recipe: { rounds: 1, calls: 2, intents: [] },
   },
   {
     id: 'adobefirefly', group: 'design', name: 'Adobe Firefly workflows', url: 'https://run-workflow.adobe.io/mcp', job: 'Creative production',
@@ -764,13 +748,13 @@ const LISTED = [
     recipe: { rounds: 1, calls: 2, intents: [ask('messages', 'Chat messages', [ASK_WORDS], ['search_messages', 'search_conversations', 'list_messages'])] },
   },
   {
-    id: 'dropbox', group: 'workspace', name: 'Dropbox', url: 'https://mcp.dropbox.com/mcp', job: 'Files',
+    id: 'dropbox', needsApp: 'dropbox', group: 'workspace', name: 'Dropbox', url: 'https://mcp.dropbox.com/mcp', job: 'Files',
     lands: 'Finds the Dropbox files and folders you ask about and adds them as linked notes. In beta at Dropbox.',
     try: 'Find the signed contracts from last month', signIn: 'oauth', cost: 'Uses your Dropbox account',
     recipe: { rounds: 1, calls: 2, intents: [ask('files', 'Dropbox files', [ASK_WORDS], ['search', 'search_files', 'list_folder'])] },
   },
   {
-    id: 'dropboxdash', group: 'workspace', name: 'Dropbox Dash', url: 'https://mcp.dropbox.com/dash', job: 'Search across apps',
+    id: 'dropboxdash', needsApp: 'dropbox', group: 'workspace', name: 'Dropbox Dash', url: 'https://mcp.dropbox.com/dash', job: 'Search across apps',
     lands: 'Searches everything your team connected to Dropbox Dash and adds what it finds as linked notes. Needs a Dash plan.',
     try: 'Find everything about the Acme renewal', signIn: 'oauth', cost: 'Uses your Dropbox account',
     recipe: { rounds: 1, calls: 2, intents: [ask('search', 'From Dash', [ASK_WORDS], ['search', 'dash_search'])] },
@@ -807,9 +791,11 @@ const LISTED = [
     },
   },
   {
-    id: 'coda', group: 'workspace', name: 'Coda', url: 'https://coda.io/apis/mcp', job: 'Docs and tables',
-    lands: 'Brings pages and table rows from your Coda docs onto the slate, and adds rows you approve. In beta at Coda.',
-    try: 'Bring in the OKR table from our planning doc', signIn: 'oauth', cost: 'Uses your Coda account',
+    // Coda is Superhuman Docs now (2026-11): its new server signs in at id.superhuman.com; the coda.io
+    // server, where earlier agents were invited, still answers for now and is the same card.
+    id: 'coda', group: 'workspace', name: 'Superhuman Docs', url: 'https://docs.superhuman.com/apis/mcp', aliases: ['https://coda.io/apis/mcp'], job: 'Docs and tables',
+    lands: 'Brings pages and table rows from your Superhuman Docs (formerly Coda) onto the slate, and adds rows you approve. In beta at Superhuman.',
+    try: 'Bring in the OKR table from our planning doc', signIn: 'oauth', cost: 'Uses your Superhuman account',
     recipe: { rounds: 1, calls: 2, intents: [] },
   },
   {
@@ -847,13 +833,7 @@ const LISTED = [
     recipe: { rounds: 1, calls: 2, intents: [] },
   },
   {
-    id: 'intercom', group: 'business', name: 'Intercom', url: 'https://mcp.intercom.com/mcp', aliases: ['https://mcp.eu.intercom.com/mcp'], job: 'Customer conversations',
-    lands: 'Brings Intercom conversations, contacts and help articles onto the slate, so support themes become notes.',
-    try: 'What are customers asking about the new pricing?', signIn: 'oauth', cost: 'Uses your Intercom account',
-    recipe: { rounds: 1, calls: 2, intents: [ask('search', 'From Intercom', [ASK_WORDS], ['search', 'search_conversations'])] },
-  },
-  {
-    id: 'typeform', group: 'business', name: 'Typeform', url: 'https://api.typeform.com/mcp', aliases: ['https://api.eu.typeform.com/mcp'], job: 'Forms and responses',
+    id: 'typeform', group: 'business', name: 'Typeform', url: 'https://api.typeform.com/mcp', aliases: ['https://api.eu.typeform.com/mcp', 'https://api.typeform.eu/mcp'], job: 'Forms and responses',
     lands: 'Brings your Typeform forms and their responses onto the slate, so feedback becomes notes you can group.',
     try: 'Group the answers to our onboarding survey', signIn: 'oauth', cost: 'Uses your Typeform account',
     recipe: { rounds: 1, calls: 2, intents: [ask('responses', 'Responses', ['\\b(responses?|answers?|results?|feedback)\\b'], ['retrieve_responses', 'list_responses']), ask('forms', 'Typeform forms', [ASK_WORDS], ['list_forms', 'retrieve_forms'])] },
@@ -877,12 +857,6 @@ const LISTED = [
     recipe: { rounds: 1, calls: 2, intents: [] },
   },
   // Square and PayPal move money: their payment writes start off.
-  {
-    id: 'square', group: 'business', name: 'Square', url: 'https://mcp.squareup.com/mcp', job: 'Payments and catalog',
-    lands: 'Brings Square payments, orders, catalog items and customers onto the slate for sales reviews. Changes stay off until you turn them on.',
-    try: 'What sold best at each location last week?', signIn: 'oauth', cost: 'Uses your Square account',
-    recipe: { rounds: 1, calls: 2, intents: [], tools: { make_api_request: 'destructive' } },
-  },
   {
     id: 'paypal', group: 'business', name: 'PayPal', url: 'https://mcp.paypal.com/mcp', job: 'Payments and invoices',
     lands: 'Brings PayPal invoices, orders, transactions and disputes onto the slate for business reviews, and drafts invoices you approve.',
@@ -1052,6 +1026,13 @@ export function writesAddress(address, cards = GALLERY) {
 export const RETIRED = Object.freeze([
   { id: 'excalidraw', name: 'Excalidraw', url: 'https://mcp.excalidraw.com/mcp', why: 'Slatebox draws diagrams itself; bring your own drawings in with Import from Excalidraw.' },
   { id: 'apexcharts', name: 'ApexCharts', url: 'https://mcp.apexcharts.com/mcp', why: 'It answers chart configurations only; back when Slatebox has a chart note.' },
+  // Vetted 2026-11-29: each server is live, but its vendor lets only the clients it approved register,
+  // and has not approved Slatebox, so every sign-in failed. Back once the vendor approves Slatebox.
+  { id: 'figma', name: 'Figma', url: 'https://mcp.figma.com/mcp', why: 'Figma lets only the apps in its catalog sign in, and Slatebox is not in it yet.' },
+  { id: 'adobeaem', name: 'Adobe Experience Manager', url: 'https://mcp.adobeaemcloud.com/adobe/mcp/aem', why: 'Adobe lets only the apps it approved sign in, and has not approved Slatebox yet.' },
+  { id: 'gamma', name: 'Gamma', url: 'https://mcp.gamma.app/mcp', why: 'Gamma lets only the apps it approved sign in, and has not approved Slatebox yet.' },
+  { id: 'intercom', name: 'Intercom', url: 'https://mcp.intercom.com/mcp', aliases: ['https://mcp.eu.intercom.com/mcp'], why: 'Intercom lets only the apps it approved sign in, and has not approved Slatebox yet.' },
+  { id: 'square', name: 'Square', url: 'https://mcp.squareup.com/mcp', why: 'Square lets only the apps it approved sign in, and has not approved Slatebox yet.' },
 ])
 
 /** The address as stored and compared: https, no trailing slash, no query or fragment. */
@@ -1136,7 +1117,7 @@ export const cardFor = (address, cards = GALLERY) => {
 /** The retired listing an address is (an invited copy still works; its chip says why it is not listed), or null. */
 export const retiredFor = (address) => {
   const canonical = canonicalAddress(address)
-  return canonical ? RETIRED.find((card) => canonicalAddress(card.url) === canonical) || null : null
+  return canonical ? RETIRED.find((card) => [card.url, ...(card.aliases || [])].some((url) => canonicalAddress(url) === canonical)) || null : null
 }
 
 /** Which gallery card ids are already on this slate (invited agents, as connectors.list gives them). */
