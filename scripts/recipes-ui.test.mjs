@@ -443,7 +443,8 @@ test('build your own recipe: describe first in the wizard, chat and the slate me
   const row = ent('recipes/ProjectRecipes.jsx')
   for (const words of ['Save to library', 'Share with my team', 'Make a copy in my project']) assert.ok(row.includes(`>${words}<`), words)
   assert.match(row, /recipesApi\.copyTo\(\{ instanceId: instance\._id, projectId \}\)/)
-  assert.match(row, /recipesApi\.install\.start\(\{ instanceId: d\._id \}\)\.then\(\(v\) => navigate\(v\.path\)/)
+  // (it tells the wizard the person's time zone first, then opens it)
+  assert.match(row, /recipesApi\.install\.start\(\{ instanceId: d\._id \}\)\.then\(\(v\) => recipesApi\.install\.set\(\{ installId: v\.installId, patch: \{ tz: browserZone\(\) \} \}\)\)\.then\(\(v\) => navigate\(v\.path\)/)
   // the slots enterprise fills, and the MIT shells that render nothing elsewhere
   const index = ent('index.jsx')
   for (const slot of ['recipes.install', 'chat.recipeCard', 'slate.makeRecipe']) assert.match(index, new RegExp(`api\\.fill\\('${slot.replace('.', '\\.')}'`), slot)
