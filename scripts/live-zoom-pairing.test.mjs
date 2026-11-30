@@ -155,7 +155,7 @@ test('agents list and remove Zoom sign-ins over /api/v1 (profile scopes); no rou
     unpair: async (p, i) => { calls.push(['unpair', p.kind, i]); return { removed: 1 } },
   }
   const actions = liveActions(() => ({ zoom }))
-  const registry = createRegistry({ actions, scopes: ['profile:read', 'profile:write'], logFailure: () => {} })
+  const registry = createRegistry({ actions, scopes: ['profile:read', 'profile:write', 'slates:write', 'live:read', 'live:write'], logFailure: () => {} })
   const byId = Object.fromEntries(actions.map((a) => [a.id, a]))
   for (const id of ['live.zoom.signInCode', 'live.zoom.forget', 'live.zoom.prepare']) assert.ok(!byId[id].mounts.http, `${id}: no /api/v1 route`)
   assert.equal(byId['live.zoom.unpair'].audit.action, 'live.zoom.unpaired')

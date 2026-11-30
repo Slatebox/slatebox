@@ -15,7 +15,7 @@ import { adminFields, dollars, microsOf, zoomLine } from '../enterprise/client/l
 import { SETTINGS_WORDS } from '../enterprise/common/live/words.mjs'
 import { createRegistry } from '../web/app/server/actions/registry.mjs'
 // the scopes live.zoom.pairings and live.zoom.unpair need (an agent may list and remove Zoom sign-ins)
-const LIVE_SCOPES = ['profile:read', 'profile:write', 'live:read', 'live:write']
+const LIVE_SCOPES = ['profile:read', 'profile:write', 'slates:write', 'live:read', 'live:write']
 import { audit } from '../web/app/server/audit/recorder.mjs'
 import { createMemoryCollection } from './fakes/mongo-memory.mjs'
 

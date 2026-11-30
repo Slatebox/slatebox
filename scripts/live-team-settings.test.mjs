@@ -17,7 +17,7 @@ import { liveConfig } from '../enterprise/live/config.mjs'
 import { LIVE_WORDS, liveMessage } from '../enterprise/common/live/words.mjs'
 import { createRegistry } from '../web/app/server/actions/registry.mjs'
 // the scopes live.zoom.pairings and live.zoom.unpair need (an agent may list and remove Zoom sign-ins)
-const LIVE_SCOPES = ['profile:read', 'profile:write', 'live:read', 'live:write']
+const LIVE_SCOPES = ['profile:read', 'profile:write', 'slates:write', 'live:read', 'live:write']
 import { audit } from '../web/app/server/audit/recorder.mjs'
 import { buildEntry } from '../web/app/server/audit/events.mjs'
 import { createMemoryCollection } from './fakes/mongo-memory.mjs'
