@@ -102,6 +102,21 @@ function slatesAdapter() {
       }
       return ids
     },
+    // Where other agents' new notes wait on this slate (their ghosts): boxes a recipe places around.
+    async ghosts(slateId, principal) {
+      const slate = await slateRow(slateId)
+      if (!slate) return []
+      const { agentId } = await presence.identify(principal, slate)
+      const boxes = []
+      for (const action of await suggestionStore.list(slateId)) {
+        if (action.agentId === agentId) continue
+        for (const item of action.items || []) {
+          const o = item.state === 'pending' && item.kind === 'add' ? item.node?.options : null
+          if (o && [o.xPos, o.yPos, o.width, o.height].every(Number.isFinite)) boxes.push({ x: o.xPos, y: o.yPos, width: o.width, height: o.height })
+        }
+      }
+      return boxes
+    },
     async apply(principal, slateId, plan, expectedRevision) {
       const shareId = await shareOf(slateId)
       const idempotencyKey = keyFor(principal, slateId, plan)

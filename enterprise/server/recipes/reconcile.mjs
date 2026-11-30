@@ -151,7 +151,36 @@ export function layoutGraph(graph) {
     }
     offset += thickness + (horizontal ? LAYOUT.gapX : LAYOUT.gapY)
   }
+  if (!horizontal) clearLabels(graph, places, rows, layer)
   return places
+}
+
+// A line's label is drawn at the line's middle: a line that spans rows has its middle on a row, often
+// on a note there. Each note under a label moves right (with the notes after it in its row) until no
+// label sits on a note other than its own line's ends. Deterministic, and a few passes at most.
+export const labelBox = (a, b, label) => {
+  const cx = (a.x + a.width / 2 + b.x + b.width / 2) / 2
+  const cy = (a.y + a.height / 2 + b.y + b.height / 2) / 2
+  const width = Math.max(28, String(label).length * LAYOUT.charWidth + 16)
+  return { x: cx - width / 2, y: cy - 13, width, height: 26 }
+}
+function clearLabels(graph, places, rows, layer) {
+  const labeled = graph.edges.filter((e) => e.label && places.has(e.from) && places.has(e.to) && e.from !== e.to)
+  if (!labeled.length) return
+  for (let pass = 0; pass < 6; pass += 1) {
+    let moved = false
+    for (const e of labeled) {
+      const box = labelBox(places.get(e.from), places.get(e.to), e.label)
+      for (const [key, at] of places) {
+        if (key === e.from || key === e.to || !overlaps(box, at, 8)) continue
+        const row = rows.get(layer.get(key))
+        const by = Math.ceil(box.x + box.width + LAYOUT.gapX / 2 - at.x)
+        for (const k of row.slice(row.indexOf(key))) places.set(k, { ...places.get(k), x: places.get(k).x + by })
+        moved = true
+      }
+    }
+    if (!moved) return
+  }
 }
 
 const overlaps = (a, b, pad = 20) => a.x < b.x + b.width + pad && b.x < a.x + a.width + pad && a.y < b.y + b.height + pad && b.y < a.y + a.height + pad
@@ -240,7 +269,7 @@ const styleOf = (node) => {
  *   source    a short "where from" for the removal comment ("acme/api @ abc1234")
  * → { plans, ownedUpdates, ownedRemovals, comments: [{ noteId, text }], stats }
  */
-export function reconcileSlate({ desired, current, owned = new Map(), touched = new Map(), waiting = new Set(), gone = null, prefix, instanceId, slateId, source = '', now = new Date() }) {
+export function reconcileSlate({ desired, current, owned = new Map(), touched = new Map(), waiting = new Set(), ghosts = [], gone = null, prefix, instanceId, slateId, source = '', now = new Date() }) {
   const { notes: onSlate, lines: linesOnSlate } = readSlate(current)
   const present = new Set(onSlate.keys())
   // what is on the slate, lines too: a line of the recipe's that is still there is still its own
@@ -266,7 +295,9 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   // Places for new notes: the layout, moved to sit with the recipe's notes already on the slate
   // (the median shift of the ones placed), else to the right of everything on the slate.
   const layout = layoutGraph(graph)
-  const obstacles = [...onSlate.values()]
+  // Other agents' suggestions still waiting on this slate are in the way too: each is kept where it
+  // was shown, so a note placed over one would land on it (two recipes' "Synced from" notes did).
+  const obstacles = [...onSlate.values(), ...(ghosts || []).filter((g) => [g?.x, g?.y, g?.width, g?.height].every(Number.isFinite))]
   const shifts = []
   for (const [key, place] of layout) {
     const at = onSlate.get(idFor(`node:${key}`))

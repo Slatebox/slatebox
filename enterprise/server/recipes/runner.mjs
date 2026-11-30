@@ -74,7 +74,7 @@ const validDesired = (desired) => desired && Array.isArray(desired.slates)
 
 /**
  * deps: { store, queue, clock, recipeFor(instance) → { manifest, run } (recipe-for.mjs), projects (A.6), switches, vendors (Map),
- *         slates (the app side: read, waiting, events, apply, applyPreview, comment, paused, board,
+ *         slates (the app side: read, waiting, ghosts, events, apply, applyPreview, comment, paused, board,
  *         addBoard, boardEdits, mermaidHash), presence, permissions, outbound, intercepts,
  *         complete (the model call), prompts (the registry's instructions: has(id), text(id, values)), withAI, audit, notify,
  *         onPaused(instance, reason, { integration }) (the owner's email when it pauses itself, pause-mail.mjs), firstName, quarantine, origin,
@@ -279,8 +279,9 @@ export function createRunner(deps) {
       const events = await slates.events(target.slateId, since)
       const touched = touchedSince(events, target.slateId, since, principal.tokenId)
       const waiting = await slates.waiting(target.slateId, principal)
+      const ghosts = slates.ghosts ? await slates.ghosts(target.slateId, principal).catch(() => []) : []
       const pendingBefore = new Set([...owned.values()].filter((r) => r.pending).map((r) => r.noteId))
-      const result = reconcileSlate({ desired, current: target.slate, owned, touched, waiting, gone, prefix: manifest.idPrefix, instanceId: instance._id, slateId: target.slateId, source: sourceLine, now: new Date(clock()) })
+      const result = reconcileSlate({ desired, current: target.slate, owned, touched, waiting, ghosts, gone, prefix: manifest.idPrefix, instanceId: instance._id, slateId: target.slateId, source: sourceLine, now: new Date(clock()) })
       const kept = result.ownedUpdates.filter((r) => pendingBefore.has(r.noteId) && r.pending === false && r.owner === 'recipe').length
       if (result.ops) budget.spend('ops', result.ops)
       // direct: the status slate always; the recipe's own slates once the owner chose auto; a first

@@ -2,6 +2,7 @@
 // ownership.mjs): the catalog's R1–R6, each a test, against the real engine's applier.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { noteId, connectorId, reconcileSlate, reconcileBoard, matchNewItems, layoutGraph, NOTE_ID_PATTERN } from '../enterprise/server/recipes/reconcile.mjs'
 import { touchedSince, flipTouched } from '../enterprise/server/recipes/ownership.mjs'
@@ -292,4 +293,46 @@ test('a line the recipe drew stays its own while it is on the slate: when the so
   const third = run(graph([{ key: 'a', text: 'a' }, { key: 'b', text: 'b' }, { key: 'c', text: 'c' }], [{ from: 'a', to: 'c' }]), removed, own(first.ownedUpdates))
   assert.equal(third.plans.length, 0)
   assert.ok(third.ownedUpdates.some((r) => r.noteId === oldLine && r.owner === 'person'))
+})
+
+// Dogfood 2026-11-30: Living architecture's module graph drew line labels (import counts, protocols)
+// over notes: a line that spans rows has its middle, where its label sits, on a note in a middle row.
+test('layered layout: no line label sits on a note other than its own line\'s ends', async () => {
+  const { layoutGraph, labelBox } = await import('../enterprise/server/recipes/reconcile.mjs')
+  const nodes = ['a', 'b', 'c', 'd', 'e', 'f'].map((key) => ({ key, text: `module ${key}` }))
+  const edges = [
+    { from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'c', to: 'd' },
+    { from: 'a', to: 'c', label: '12' }, { from: 'a', to: 'd', label: '7' }, { from: 'b', to: 'd', label: 'http' },
+    { from: 'a', to: 'e' }, { from: 'e', to: 'f' }, { from: 'a', to: 'f', label: '3' },
+  ]
+  const graph = { layout: 'layered', nodes, edges }
+  const places = layoutGraph(graph)
+  const hit = (box, at) => box.x < at.x + at.width && at.x < box.x + box.width && box.y < at.y + at.height && at.y < box.y + box.height
+  for (const e of edges.filter((x) => x.label)) {
+    const box = labelBox(places.get(e.from), places.get(e.to), e.label)
+    for (const [key, at] of places) if (key !== e.from && key !== e.to) assert.ok(!hit(box, at), `the label of ${e.from}→${e.to} sits on ${key}`)
+  }
+  // deterministic, and notes in one row never overlap
+  assert.deepEqual([...layoutGraph(graph)], [...places])
+  const all = [...places.values()]
+  for (let i = 0; i < all.length; i += 1) for (let j = i + 1; j < all.length; j += 1) assert.ok(!hit(all[i], all[j]), 'notes do not overlap')
+})
+
+// Dogfood 2026-11-30: Living architecture's "Synced from" note and its companion's "Synced with" note
+// were each placed while the other still waited as a suggestion, and were kept on top of each other.
+test('new notes are placed clear of other agents\' suggestions still waiting on the slate', () => {
+  const desired = { graph: { nodes: [], edges: [], frames: [], layout: 'layered' }, notes: [{ key: 'legend:acme/platform', text: 'Synced from acme/platform @ abc1234', anchor: 'legend' }] }
+  const base = { desired, current: { nodes: [] }, prefix: 'ga', instanceId: 'i1', slateId: 's1', now: new Date('2026-11-30T12:00:00Z') }
+  const alone = reconcileSlate(base)
+  const at = (result) => result.plans.flatMap((p) => p.operations).find((op) => op.kind === 'add_nodes')
+  const ghost = { x: at(alone).x, y: at(alone).y, width: 320, height: 80 }
+  const placed = at(reconcileSlate({ ...base, ghosts: [ghost] }))
+  const apart = (a, b) => a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height
+  assert.ok(apart({ x: placed.x, y: placed.y, width: placed.width, height: placed.height }, ghost), `placed clear of the waiting note: ${JSON.stringify(placed)}`)
+  // wired: the runner asks the app for other agents' waiting notes, and the app answers their boxes (never its own agent's)
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+  assert.match(read('enterprise/server/recipes/runner.mjs'), /const ghosts = slates\.ghosts \? await slates\.ghosts\(target\.slateId, principal\)/)
+  assert.match(read('enterprise/server/recipes/runner.mjs'), /reconcileSlate\(\{ desired, current: target\.slate, owned, touched, waiting, ghosts,/)
+  const app = read('enterprise/server/recipes/meteor.js')
+  assert.match(app, /async ghosts\(slateId, principal\) \{[\s\S]{0,300}if \(action\.agentId === agentId\) continue/)
 })
