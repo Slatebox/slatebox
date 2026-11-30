@@ -1,10 +1,13 @@
 // The slate settings the canvas page changes on its own (the AI conversation switch, the welcome
 // conversation it started, the files attached to the conversation). The browser used to write
 // these straight to the slates collection; now they are saved here, through the save core, by
-// anyone who may edit the slate. Visibility is not a setting: it changes through sharing.
+// anyone who may edit the slate, and by their agent (a token with slates:write, PATCH
+// /api/v1/slates/{shareId}/settings) under the same rule. Visibility is not a setting: it changes
+// through sharing (security.set, slates.issueInvite), which agents reach too.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+import { loadSlate } from './slate-access.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 
 const uploadedFile = {
@@ -22,12 +25,16 @@ export default defineAction({
   id: 'slates.updateSettings',
   title: 'Change a slate setting',
   description:
-    "Turn the slate's AI conversation on or off, record the welcome conversation it started, or set the files attached to the conversation. Only someone who may edit the slate can.",
+    "Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite).",
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',
-  principals: ['person', 'guest'],
-  mounts: { ddp: true },
+  principals: ['person', 'guest', 'agent'],
+  mounts: { ddp: true, http: { method: 'PATCH', path: '/slates/{shareId}/settings', operationId: 'updateSlateSettings' } },
+  // Sent again with the same Idempotency-Key, it answers as it did and saves nothing more (bound writes declare it).
+  idempotency: 'optional',
+  replay: 'stored',
+  tool: { name: 'update_slate_settings', title: 'Change a slate setting', description: 'Turn a slate\'s agent conversation on or off, or set the files attached to it. Only on a slate you may edit.' },
   input: {
     type: 'object',
     properties: {
@@ -48,7 +55,10 @@ export default defineAction({
     properties: { shareId: { type: 'string' }, revision: { type: 'integer', minimum: 0 } },
     required: ['shareId', 'revision'],
   },
-  async load(principal, input, { deps }) {
+  async load(principal, input, ctx) {
+    const { deps } = ctx
+    // A token is first held to the slates it may reach (the rule every token's slate action applies).
+    if (principal.kind === 'agent') await loadSlate(true)(principal, input, ctx)
     const found = await deps.resolveSlateForUser(input.shareId, principal.userId)
     if (!found?.canEdit) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     return found.slate

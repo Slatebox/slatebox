@@ -208,6 +208,33 @@ test("the person's own settings go through slates.updateSettings, are logged, an
   await assert.rejects(set(owner, { uploadedFiles: [{ url: "javascript:alert(1)", fileName: "x" }] }), (error) => error.status === 400);
 });
 
+// An agent changes the same settings over PATCH /api/v1/slates/{shareId}/settings (update_slate_settings),
+// as its person may: the token's slate rule first, then the edit right, saved by the save core as the agent.
+test("an agent changes its person's slate settings over HTTP; a token without slates:write, or another person's agent, is refused", async (t) => {
+  const env = await seeded(t);
+  const action = env.registry.get("slates.updateSettings");
+  assert.deepEqual([action.principals.includes("agent"), action.mounts.http.method, action.mounts.http.path, action.scope, action.idempotency, action.destructive],
+    [true, "PATCH", "/slates/{shareId}/settings", "slates:write", "optional", false]);
+  const patch = (token, body) => env.call("/api/v1/slates/share1/settings", { token, method: "PATCH", body });
+  const done = await patch("owner", { aiConversation: { active: false } });
+  assert.equal(done.status, 201);
+  assert.equal(done.body.revision, 2);
+  const stored = await env.slates.findOne({ _id: "s1" });
+  assert.equal(stored.options.ai.isConversation.active, false);
+  assert.equal(env.events.docs().at(-1).actor.kind, "agent", "saved as the agent, by the save core");
+  // another person's agent: the token's slate rule refuses it, and nothing is saved
+  const other = await patch("stranger", { aiConversation: { active: true } });
+  assert.equal(other.status, 403);
+  assert.equal(other.body.error.code, "forbidden");
+  // a token without slates:write
+  const reader = { kind: "agent", userId: "owner", tokenId: "token-reader", tokenName: "Reader", scopes: ["slates:read"] };
+  await assert.rejects(env.registry.run(reader, "slates.updateSettings", { shareId: "share1", welcomeAid: "aid-9" }), (error) => error.status === 403 && error.code === "insufficient_scope");
+  assert.equal((await env.slates.findOne({ _id: "s1" })).revision, 2, "nothing more was saved");
+  // visibility is not a setting here: it changes through sharing
+  const visibility = await patch("owner", { isPublic: true });
+  assert.equal(visibility.status, 400);
+});
+
 test("a copy is made by the server through the save core: private, the caller's, at revision 1", async (t) => {
   const env = await seeded(t);
   await env.slates.updateOne({ _id: "s1" }, { $set: { "options.isPublic": true, "options.isPrivate": false } });
