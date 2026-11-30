@@ -494,8 +494,10 @@ test("the guest claim keeps the tiles: users.identify carries the marker /new re
   assert.match(workshops, /export function draftForTile\(\{ userId, brief, format, tile \}\)/);
   assert.match(workshops, /const guestTile = Boolean\(forYou\?\.tile && forYou\.feature === 'start\.build'\)/);
   assert.match(workshops, /promptText\('workshop\.draft\.tile', \{ instructions, summary/);
-  // a guest uses the agent only through the guest allowance, and only where the meter runs
-  assert.match(app("server/metering/meteor.js"), /if \(user\.isAnonymous && \(!GUEST_FEATURES\.includes\(feature\) \|\| !meterOn\(\)\)\) return false/);
+  // a guest uses the agent only through the guest allowance (and, since 2026-11-30, the free agent allowance's
+  // agent features: server/metering/agent-allowance.mjs), and only where the meter runs
+  assert.match(app("server/metering/meteor.js"), /if \(user\.isAnonymous && \(!guestMayAsk\(feature\) \|\| !meterOn\(\)\)\) return false/);
+  assert.match(app("server/metering/meteor.js"), /const guestMayAsk = feature => GUEST_FEATURES\.includes\(feature\) \|\| AGENT_FEATURES\.includes\(feature\)/);
   // the library keeps a guest's drafts for a tile only
   assert.match(app("server/library/core.mjs"), /if \(!principal\?\.userId \|\| \(principal\.kind === 'guest' && !tile\)\) throw fail\(403, 'sign_in_to_publish'/);
 });
