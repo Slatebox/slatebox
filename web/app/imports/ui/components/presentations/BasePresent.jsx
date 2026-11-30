@@ -690,18 +690,18 @@ const BasePresent = forwardRef(
           >
             <Tooltip
               title={
-                curPresentation.logoUrl ? '' : 'Slatebox - Visualize Everything'
+                curPresentation.logoUrl ? '' : 'Made with Slatebox, the free, open-source team canvas'
               }
             >
               <a
                 href="https://slatebox.com"
                 target="_blank"
-                alt="Slatebox - unlock your data's story"
+                aria-label="Slatebox"
                 rel="noreferrer"
               >
                 <img
                   src={curPresentation.logoUrl || '/images/sb_yellow_boxes.svg'}
-                  alt="Slatebox - Visualize Everything"
+                  alt="Slatebox"
                   style={{ width: '100%' }}
                 />
               </a>

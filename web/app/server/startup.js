@@ -287,8 +287,8 @@ onPageLoad(async (sink) => {
         : `${appOrigin}/canvas/${slateId}`
 
     sink.appendToHead(presentationMeta({
-      'og:title': presentation?.name || sharedText?.title || 'Slatebox - visualize everything',
-      'og:description': presentation?.description || sharedText?.description || 'Your data has a story, unlock it.',
+      'og:title': presentation?.name || sharedText?.title || 'Slatebox | The free, open-source team canvas with agents',
+      'og:description': presentation?.description || sharedText?.description || 'Slatebox is a free, open-source team canvas. Map, plan and present together, and bring any agent in over MCP.',
       'og:image': imageUrl,
       'og:url': ogUrl,
       'og:type': 'website',
@@ -299,7 +299,7 @@ onPageLoad(async (sink) => {
         'og:image:height': presentation?.imageHeight || '600',
       } : {}),
       'og:locale': 'en_US',
-      'og:image:alt': boardImage && !presentation?.imageUrl ? (sharedText?.title ? sharedText.title + ', a board on Slatebox' : 'A board on Slatebox') : 'Slatebox - visualize everything',
+      'og:image:alt': boardImage && !presentation?.imageUrl ? (sharedText?.title ? sharedText.title + ', a board on Slatebox' : 'A board on Slatebox') : 'Slatebox',
       'article:published_time': presentation?.created ? new Date(presentation.created).toISOString() : '',
       'og:updated_time': presentation?.updated ? new Date(presentation.updated).toISOString() : '',
     }))
