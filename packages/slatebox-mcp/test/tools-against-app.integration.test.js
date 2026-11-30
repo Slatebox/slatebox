@@ -49,7 +49,8 @@ const { deckRecord } = await import(new URL("imports/ui/components/presentations
 const { makeLibrary } = await import(new URL("../../scripts/library-test-stores.mjs", app));
 // Projects: the real projects core over in-memory stores (scripts/project-test-stores.mjs), with the
 // probe's owner as one more person in it.
-const { projectWorld } = await import(new URL("../../scripts/project-test-stores.mjs", app));
+const { projectWorld, fakeCollection } = await import(new URL("../../scripts/project-test-stores.mjs", app));
+const { createProjectOrganizer } = await import(new URL("server/projects/organize.mjs", app));
 // Send feedback: the real feedback service over in-memory stores (scripts/feedback-test-stores.mjs), as on Slatebox Cloud.
 const { makeFeedback } = await import(new URL("../../scripts/feedback-test-stores.mjs", app));
 
@@ -187,9 +188,22 @@ async function instance(t) {
   // project-actions-contract.test.mjs). Here: the routes and the calls, on the core's own stores.
   const projectsWorld = projectWorld({ users: [{ _id: "owner", profile: { firstName: "Owner" }, emails: [{ address: "owner@example.test", verified: true }] }] });
   const feedbackWorld = makeFeedback({ cloud: true });
+  // Auto-organize: the agent's answer files every slate it is shown into one new folder.
+  let organizeId = 0;
+  const projectOrganizer = createProjectOrganizer({
+    core: projectsWorld.core,
+    stores: { reorgs: fakeCollection(), projects: projectsWorld.projects, slates: projectsWorld.slates },
+    request: async (options) => {
+      const shown = JSON.parse(options.prompts[0].content[0].text.replace(/^The project, as json: /, ""));
+      return { json: { content: [{ type: "tool_use", input: { folders: [{ ref: "new:archive", name: "Archive", parent: shown.projectId }], moves: shown.slates.map((s) => ({ shareId: s.shareId, to: "new:archive", reason: "Older work" })) } }] } };
+    },
+    run: (fn) => fn({ route: "allowance", spentMicros: 4000 }),
+    newId: () => `org${++organizeId}`,
+  });
   const registry = createAppRegistry({ deps: {
     feedback: feedbackWorld.service,
     projects: projectsWorld.core,
+    projectOrganizer,
     library: library.library,
     listSlates: async ({ userId, limit }) => slates.rows.filter((row) => row.userId === userId).slice(0, limit),
     deleteSlate: async (slate) => { deletedSlates.push(slate.shareId); return { deleted: true }; },
@@ -737,6 +751,22 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   assert.deepEqual(sharedDrive.grants.map((g) => [g.userId, g.role]), [["ben", "viewer"]]);
   assert.equal((await ok(P(`return slatebox.projects.access({ projectId: DRIVE })`))).owner.userId, "owner");
   assert.equal((await confirmed(`return slatebox.projects.moveSlate({ shareId: "s-m1", projectId: null })`, ["widens_access"])).projectId, null);
+  // Folders (2026-11-30): move slates between a project's folders (not held: who can open them does not
+  // change), keep a view, and Auto-organize: propose (an agent request; nothing moves), read it, keep it
+  // (held for a person's yes: it moves slates), undo it.
+  // (a teammate's slates: the drive's owner tidies anyone's, and deleting the drive gives them back)
+  await projectsWorld.slate("m2", "ben", drive.projectId);
+  await projectsWorld.slate("m3", "ben", drive.projectId);
+  const tidied = await ok(P(`return slatebox.projects.organize.moveSlates({ projectId: DRIVE, moves: [{ shareId: "s-m2", projectId: ${JSON.stringify(folder.projectId)} }] })`));
+  assert.equal(tidied.moved, 1);
+  assert.equal((await ok(P(`return slatebox.projects.view.set({ projectId: DRIVE, view: "list", sort: "name" })`))).view, "list");
+  const proposal = await ok(P(`return slatebox.projects.organize.propose({ projectId: DRIVE })`));
+  assert.deepEqual([proposal.status, proposal.moves.length], ["proposed", 2]);
+  assert.equal((await ok(P(`return slatebox.projects.organize.get({ projectId: DRIVE })`))).proposals[0].proposalId, proposal.proposalId);
+  const keptTree = await confirmed(`return slatebox.projects.organize.apply({ proposalId: ${JSON.stringify(proposal.proposalId)}, accept: "all" })`, ["widens_access"]);
+  assert.deepEqual([keptTree.status, keptTree.applied.moved, keptTree.applied.foldersMade], ["applied", 2, 1]);
+  const undoneTree = await ok(`return slatebox.projects.organize.undo({ proposalId: ${JSON.stringify(proposal.proposalId)} })`);
+  assert.deepEqual([undoneTree.status, undoneTree.undone.restored], ["undone", 2]);
   const unknownDrive = await exec(`return slatebox.projects.get({ projectId: "nope" })`);
   assert.equal(unknownDrive.error?.status, 404);
   const removedDrive = await confirmed(P(`return slatebox.projects.delete({ projectId: DRIVE })`), ["removes"]);

@@ -195,7 +195,10 @@ test('entry points to making a slate are gone on a phone', () => {
   assert.match(ui('components/personal/ForYou.jsx'), /!stale && canBuild && <Button/)
   // A slate card on a phone: no options (Make a copy, Delete, privacy) and no selection box.
   const list = ui('components/DisplaySlates.jsx')
-  assert.match(list, /\{!phoneView && <SlateMenu slate=\{slate\} projectRole=\{projectRole\} \/>\}/)
+  // Restated (project folders): a project card's menu also offers Move to folder…, still never on a phone.
+  assert.match(list, /\{!phoneView && <SlateMenu slate=\{slate\} projectRole=\{projectRole\} onMoveToFolder=\{[^}]*\} \/>\}/)
+  // A project's selection (for moving between its folders) is never on a phone either.
+  assert.match(list, /const selectable = type === 'project' && canSelect && !phoneView/)
   // Selection (for Delete) is on My slates only: never on team or project slates others may own.
   assert.match(list, /\{type === 'mine' && !phoneView && \(\s*<Checkbox/)
   assert.equal(list.match(/<SlateMenu /g).length, 1)

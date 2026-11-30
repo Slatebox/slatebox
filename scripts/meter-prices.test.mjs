@@ -84,7 +84,10 @@ test('fixed prices, estimates and per-action ceilings', () => {
     voice: 50_000, 'voice-chat': 50_000, 'voice-interview': 50_000,
     // Slatebox Live (2026-11-29): a minute of listening to a call, and folding a window of it into the slate
     'call-listen': 8000, 'call-build': 2000,
+    // Auto-organize with the agent (2026-11-30): one forced call over a project's slate names and note titles
+    'project-organize': 6000,
   })
+  assert.equal(actionCeilingMicros('project-organize'), 80_000)
   assert.equal(actionCeilingMicros('interview'), 50_000)
   assert.equal(actionCeilingMicros('personal.suggest'), 50_000)
   assert.equal(actionCeilingMicros('profile.sources'), 50_000)

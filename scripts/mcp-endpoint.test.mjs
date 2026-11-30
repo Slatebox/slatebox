@@ -115,11 +115,13 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // other diagram files as notes and lines; it was 94).
 // Restated (send feedback, 2026-11-30): one more, send_feedback (feedback.send: an idea, a problem or a question for the
 // Slatebox team, held for the person's agreement; it was 95).
-test("the app's server card comes from the action registry: 96 tools, 6 prompts, as generated", async () => {
+// Restated (project folders, 2026-11-30): six more, move_slates, set_project_view and Auto-organize's propose, get, apply
+// and undo (projects.organize.*, projects.view.set; it was 96).
+test("the app's server card comes from the action registry: 102 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 96);
+  assert.equal(card.tools.length, 102);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);
