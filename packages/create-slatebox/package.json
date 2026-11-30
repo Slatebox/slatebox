@@ -1,7 +1,18 @@
 {
   "name": "create-slatebox",
   "version": "0.1.9",
-  "description": "npm create slatebox: the same as npx slatebox install.",
+  "description": "npm create slatebox: run your own Slatebox, the open-source whiteboard for your team and agents, with one command. The same as npx slatebox install.",
+  "keywords": [
+    "slatebox",
+    "create",
+    "self-hosted",
+    "self-host",
+    "installer",
+    "docker",
+    "whiteboard",
+    "open-source"
+  ],
+  "homepage": "https://docs.slatebox.com/installation/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Slatebox/slatebox.git",

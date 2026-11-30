@@ -24,7 +24,7 @@ const DESCRIPTION =
 const KEYWORDS = [
   "mcp", "mcp-server", "modelcontextprotocol", "mind-map", "mindmap", "diagram", "flowchart", "whiteboard",
   "brainstorming", "retrospective", "project-planning", "gantt", "timeline", "presentation", "mermaid", "collaboration",
-  "visual-intelligence", "open-source", "miro-alternative",
+  "visual-intelligence", "open-source", "miro-alternative", "agents", "ai-agents", "claude", "chatgpt", "cursor", "self-hosted",
 ];
 const REPOSITORY = "https://github.com/Slatebox/slatebox";
 const HOMEPAGE = "https://docs.slatebox.com/developers/slateboxapi/mcp/";
@@ -76,7 +76,7 @@ test("server.json is valid for the MCP Registry and matches the package", () => 
   assert.equal(server.$schema, "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json");
   assert.equal(server.name, manifest.mcpName, "the registry checks mcpName in the npm package against this name");
   assert.equal(server.title, "Slatebox");
-  assert.equal(server.description, "Free, open-source visual intelligence for your team and agents: diagrams, mind maps, plans, slides.");
+  assert.equal(server.description, "Free, open-source whiteboard for your team and agents: diagrams, mind maps, smart boards, slides.");
   assert.ok(server.description.length <= 100);
   assert.equal(server.version, manifest.version);
   assert.equal(server.websiteUrl, "https://slatebox.com");

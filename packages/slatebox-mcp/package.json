@@ -22,7 +22,13 @@
     "collaboration",
     "visual-intelligence",
     "open-source",
-    "miro-alternative"
+    "miro-alternative",
+    "agents",
+    "ai-agents",
+    "claude",
+    "chatgpt",
+    "cursor",
+    "self-hosted"
   ],
   "homepage": "https://docs.slatebox.com/developers/slateboxapi/mcp/",
   "repository": {

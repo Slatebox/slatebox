@@ -7,7 +7,7 @@
 <div align="center">
 
 **Slatebox is the free, open-source visual intelligence platform for your team and agents.**<br>
-People and agents on one live canvas: diagrams, mind maps, smart boards, plans and presentations. MIT licensed, except the `enterprise/` directory (see [License](#license)). An open-source alternative to whiteboard tools such as Miro.
+A live whiteboard where people and agents work together: diagrams, mind maps, smart boards, plans and presentations. MIT licensed, except the `enterprise/` directory (see [License](#license)). An open-source alternative to whiteboard tools such as Miro.
 
 <sub>*Not affiliated with or endorsed by Miro. Miro is a trademark of its owner.*</sub>
 
@@ -31,6 +31,11 @@ People and agents on one live canvas: diagrams, mind maps, smart boards, plans a
   <a href="https://support.slatebox.com">Support</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
+
+- **A whiteboard your agents can use.** Add `https://app.slatebox.com/mcp` as a remote MCP server in Claude, ChatGPT, Cursor, VS Code or any MCP client, and the agent joins your slate as a named cursor beside your team ([how to connect](#connect-your-agent)).
+- **Bring the diagrams you have.** Import draw.io, Visio (.vsdx), Lucidchart, Excalidraw, tldraw, Mermaid, PlantUML, Graphviz, XMind and FreeMind files as notes and lines you can edit, and export any slate as Mermaid.
+- **Free to use, free to run.** The canvas is free on [Slatebox Cloud](https://app.slatebox.com), and guests don't need an account. `npx slatebox install` runs your own Slatebox in one container, with single sign-on (Keycloak) included.
+- **Diagrams that keep up.** [Recipes](https://slatebox.com/recipes/) keep a slate current from GitHub, Slack and Linear, and a diagram can be signed off as a reviewed version.
 
 ## Run your own Slatebox in one command
 
@@ -136,7 +141,7 @@ The canvas is [SlateboxJS](https://github.com/Slatebox/slateboxjs), an MIT-licen
 | [`self-host`](self-host) | The one-container image `ghcr.io/slatebox/slatebox` and its guide |
 | [`packages/slatebox`](packages/slatebox) | `npx slatebox`: the installer and the `slatebox` command |
 | [`packages/slatebox-mcp`](packages/slatebox-mcp) | The MCP server and CLI for agents (`slatebox-mcp`) |
-| [`packages/create-slatebox`](packages/create-slatebox) | A thin `create-slatebox` wrapper around `npx slatebox install` (not published to npm yet) |
+| [`packages/create-slatebox`](packages/create-slatebox) | `npm create slatebox`: a thin wrapper around `npx slatebox install` |
 | [`enterprise`](enterprise) | Outside-agent connections and the Slatebox Cloud team-address service (not MIT, see [License](#license)) |
 | [`docs`](docs) | Technical notes that live with the code ([docs.slatebox.com](https://docs.slatebox.com) is the published site) |
 | [`scripts`](scripts) | Tests, checks and the release script |

@@ -12,7 +12,12 @@
 		"diagram",
 		"mind-map",
 		"sticky-notes",
-		"presentation"
+		"presentation",
+		"automation",
+		"workflow",
+		"flowchart",
+		"agents",
+		"open-source"
 	],
 	"author": {
 		"name": "Slatebox LLC",
