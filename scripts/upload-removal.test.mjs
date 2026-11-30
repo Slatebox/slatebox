@@ -667,8 +667,11 @@ test("every path that deletes slates removes their suggestions first", () => {
     assert.match(text, /import \{ removeSuggestionsOfSlates \} from '\.\.\/agents\/suggestions-removal'/, file);
     assert.ok(text.indexOf(suggestions) > 0 && text.indexOf(suggestions) < text.indexOf(slates), `${file}: suggestions before the slates go`);
   }
-  // only the collections: no action layer (suggestions-meteor.js loads server/actions/mount)
+  // only the collections and the removal hooks: no action layer (suggestions-meteor.js loads
+  // server/actions/mount); removal-hooks.mjs imports nothing, and enterprise code hears first
   const glue = app("server/agents/suggestions-removal.js");
-  assert.deepEqual(glue.match(/^import .* from '([^']+)'$/gm).map((line) => line.replace(/.* from /, "")), ["'meteor/mongo'", "'../../imports/api/common/models'", "'./suggestions.mjs'"]);
+  assert.deepEqual(glue.match(/^import .* from '([^']+)'$/gm).map((line) => line.replace(/.* from /, "")), ["'meteor/mongo'", "'../../imports/api/common/models'", "'./suggestions.mjs'", "'../removal-hooks.mjs'"]);
+  assert.doesNotMatch(app("server/removal-hooks.mjs"), /^import /m);
+  assert.ok(glue.indexOf("await removalHooks.slatesRemoved(ids)") > 0 && glue.indexOf("await removalHooks.slatesRemoved(ids)") < glue.indexOf("return removeSuggestionsOn("));
   assert.match(glue, /return removeSuggestionsOn\(ids, \{ suggestions: AgentSuggestions\.rawCollection\(\), controls: controls\(\) \}\)/);
 });
