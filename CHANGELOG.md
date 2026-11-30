@@ -20,6 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- **team sign-in and security:** a self-hosted Slatebox now has single sign-on, SCIM 2.0 and an
+  activity log for every team, free. In Team settings › Sign-in & security a team owner or admin
+  connects the company's identity provider (OpenID Connect or SAML 2.0), verifies the team's email
+  domains and can require single sign-on. The identity provider adds, changes and turns off people
+  through SCIM 2.0 at `/scim/v2`, with a token made there, so accounts exist before anyone signs in.
+  The activity log (in Team settings, and in Admin for the whole server) records what people do in
+  the team and on its slates in a tamper-evident chain, and exports it. The bundled Keycloak works as
+  before; SCIM is Slatebox's own now, so an update removes the SCIM client earlier images set up in
+  Keycloak.
 - **integrations:** Slack is built in, on Slack's Web API (Slack lets only Marketplace-listed or
   internal apps use its MCP server). Connect it in one click: Allow on Slack, done. Its agent searches
   the messages you can see first, reads a channel or a thread when you name one (once a minute until
