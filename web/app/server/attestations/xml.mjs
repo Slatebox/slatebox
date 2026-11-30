@@ -1,0 +1,143 @@
+// A small XML reader for diagram files (draw.io, Visio parts). It builds a plain tree and nothing
+// else: no DTD, no external entities, no namespaces resolved (a prefix stays in the name). A file
+// with a DOCTYPE is refused, so no entity can expand. Bounded by its input's length and depth.
+export class XmlError extends Error {
+  constructor(message) {
+    super(message)
+    this.name = 'XmlError'
+  }
+}
+
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+
+export function decodeEntities(text) {
+  return text.replace(/&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z]{2,6});/g, (whole, body) => {
+    if (body[0] === '#') {
+      const code = body[1] === 'x' || body[1] === 'X' ? Number.parseInt(body.slice(2), 16) : Number.parseInt(body.slice(1), 10)
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ''
+    }
+    return NAMED[body] ?? whole
+  })
+}
+
+const MAX_DEPTH = 200
+
+/** → the root element: { name, attrs, children: [element | string] } */
+export function parseXml(text, { maxLength = 32 * 1024 * 1024 } = {}) {
+  if (typeof text !== 'string') throw new XmlError('The file is not text.')
+  if (text.length > maxLength) throw new XmlError('The file is too large.')
+  if (/<!DOCTYPE/i.test(text)) throw new XmlError('Files with a DOCTYPE are not read.')
+  const root = { name: '#root', attrs: {}, children: [] }
+  const stack = [root]
+  let i = 0
+  const n = text.length
+  while (i < n) {
+    const lt = text.indexOf('<', i)
+    if (lt < 0) {
+      const tail = text.slice(i)
+      if (tail.trim()) stack[stack.length - 1].children.push(decodeEntities(tail))
+      break
+    }
+    if (lt > i) {
+      const chunk = text.slice(i, lt)
+      if (chunk.trim() || stack.length > 1) stack[stack.length - 1].children.push(decodeEntities(chunk))
+    }
+    if (text.startsWith('<!--', lt)) {
+      const end = text.indexOf('-->', lt + 4)
+      if (end < 0) throw new XmlError('A comment is not closed.')
+      i = end + 3
+      continue
+    }
+    if (text.startsWith('<![CDATA[', lt)) {
+      const end = text.indexOf(']]>', lt + 9)
+      if (end < 0) throw new XmlError('A CDATA section is not closed.')
+      stack[stack.length - 1].children.push(text.slice(lt + 9, end))
+      i = end + 3
+      continue
+    }
+    if (text.startsWith('<?', lt)) {
+      const end = text.indexOf('?>', lt + 2)
+      if (end < 0) throw new XmlError('A declaration is not closed.')
+      i = end + 2
+      continue
+    }
+    if (text.startsWith('<!', lt)) throw new XmlError('This kind of XML is not read.')
+    if (text[lt + 1] === '/') {
+      const end = text.indexOf('>', lt)
+      if (end < 0) throw new XmlError('A closing tag is not closed.')
+      const name = text.slice(lt + 2, end).trim()
+      const open = stack.pop()
+      if (!open || open === root || open.name !== name) throw new XmlError(`The tag ${name} closes something it did not open.`)
+      i = end + 1
+      continue
+    }
+    // An opening tag: its name, its attributes (quoted values may hold '>'), maybe self-closed.
+    let j = lt + 1
+    while (j < n && !/[\s/>]/.test(text[j])) j += 1
+    const name = text.slice(lt + 1, j)
+    if (!name) throw new XmlError('A tag has no name.')
+    const attrs = {}
+    let selfClosed = false
+    for (;;) {
+      while (j < n && /\s/.test(text[j])) j += 1
+      if (j >= n) throw new XmlError('A tag is not closed.')
+      if (text[j] === '>') {
+        j += 1
+        break
+      }
+      if (text[j] === '/' && text[j + 1] === '>') {
+        selfClosed = true
+        j += 2
+        break
+      }
+      const start = j
+      while (j < n && !/[\s=/>]/.test(text[j])) j += 1
+      const key = text.slice(start, j)
+      while (j < n && /\s/.test(text[j])) j += 1
+      if (text[j] !== '=') {
+        if (!key) throw new XmlError('A tag is not well formed.')
+        attrs[key] = ''
+        continue
+      }
+      j += 1
+      while (j < n && /\s/.test(text[j])) j += 1
+      const quote = text[j]
+      if (quote !== '"' && quote !== "'") throw new XmlError('An attribute value is not quoted.')
+      const close = text.indexOf(quote, j + 1)
+      if (close < 0) throw new XmlError('An attribute value is not closed.')
+      attrs[key] = decodeEntities(text.slice(j + 1, close))
+      j = close + 1
+    }
+    const element = { name, attrs, children: [] }
+    stack[stack.length - 1].children.push(element)
+    if (!selfClosed) {
+      if (stack.length > MAX_DEPTH) throw new XmlError('The file nests too deeply.')
+      stack.push(element)
+    }
+    i = j
+  }
+  if (stack.length !== 1) throw new XmlError(`The tag ${stack[stack.length - 1].name} is not closed.`)
+  const top = root.children.find((child) => typeof child === 'object')
+  if (!top) throw new XmlError('The file holds no XML.')
+  return top
+}
+
+export const localName = (name) => String(name).replace(/^.*:/, '')
+export const elements = (node, name) => (node?.children || []).filter((child) => typeof child === 'object' && (name === undefined || localName(child.name) === name))
+export const first = (node, name) => elements(node, name)[0] || null
+
+/** Every element below node with this local name, in document order. */
+export function descendants(node, name, out = []) {
+  for (const child of node?.children || []) {
+    if (typeof child !== 'object') continue
+    if (localName(child.name) === name) out.push(child)
+    descendants(child, name, out)
+  }
+  return out
+}
+
+/** The text in an element, its children's included. */
+export function textOf(node) {
+  if (typeof node === 'string') return node
+  return (node?.children || []).map(textOf).join('')
+}

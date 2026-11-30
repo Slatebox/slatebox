@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- **signed-off versions:** Mark as reviewed (slate menu) signs off the slate as it is saved now: the
+  version is frozen and kept for at least 24 months, with the reviewer, the date, a required review
+  note, source links and commits, and the SHA-256 of its canonical JSON. Records are chained, written
+  to the activity log as `diagram.attested`, and flagged when someone reviews their own change. Each
+  has a public check page (`/verify/<id>`) that checks a file in the browser, and an evidence bundle
+  (PDF, PNG and JSON drawn by the server, review history, README). Versions lists them for everyone
+  who can open the slate. Import a diagram brings in draw.io, Visio (.vsdx) and Lucid files. Free on
+  every plan. Self-hosters set `SLATEBOX_REVIEW_RETENTION_DAYS` (730 or more, or 0). See
+  [docs/signed-off-versions.md](docs/signed-off-versions.md).
+
 ## [2.2.1] - 2026-11-30
 
 ### Fixed

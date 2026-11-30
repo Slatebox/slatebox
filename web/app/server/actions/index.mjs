@@ -68,6 +68,7 @@ import projectsSlates from './projects-slates.mjs'
 import projectsMoveSlate from './projects-move-slate.mjs'
 import projectsAccess from './projects-access.mjs'
 import projectsShare from './projects-share.mjs'
+import attestationActions from './attestations.mjs'
 
 export const actions = [
   slatesGet,
@@ -145,6 +146,8 @@ export const actions = [
   projectsMoveSlate,
   projectsAccess,
   projectsShare,
+  // signed-off diagram versions and diagram imports (server/attestations), free on every plan
+  ...attestationActions,
 ]
 
 export const components = { ...slateComponents }

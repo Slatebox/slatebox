@@ -1,0 +1,575 @@
+// Signed-off diagram versions (server/attestations): the canonical JSON and its hash, who may sign
+// off and read, the self-review flag, the chain of sign-offs, the public verifier, signed downloads,
+// retention, the evidence bundle, and diagram imports from draw.io, Visio and Lucid.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createHash } from 'node:crypto'
+import { deflateRawSync } from 'node:zlib'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { PDFDocument } from 'pdf-lib'
+import { canonicalJson, canonicalSlate, checkFile, slateFromCanonical } from '../web/app/server/attestations/canonical.mjs'
+import { createAttestations, retentionDays, verifyRecords, sourcesOf, GENESIS, MIN_RETENTION_DAYS } from '../web/app/server/attestations/core.mjs'
+import { createAttestationStore, ensureAttestationIndexes } from '../web/app/server/attestations/store.mjs'
+import { readZip, writeZip, ZipError } from '../web/app/server/attestations/zip.mjs'
+import { parseXml, XmlError } from '../web/app/server/attestations/xml.mjs'
+import { graphPlans, readDiagram, parseCsv, formatOf, DiagramImportError } from '../web/app/server/attestations/diagram-import.mjs'
+import { attestationPdf, slateSvg, pdfSafe } from '../web/app/server/attestations/render.mjs'
+import { verifyPage, verifyHeaders } from '../web/app/server/attestations/verify-page.mjs'
+import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
+import { buildEntry } from '../web/app/server/audit/events.mjs'
+import { principalFromVisitor } from '../web/app/server/actions/principal.mjs'
+import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { reviewRetention, SETTINGS } from '../self-host/rootfs/opt/slatebox/lib/settings.mjs'
+
+const sha = (text) => createHash('sha256').update(text).digest('hex')
+const note = (id, text, extra = {}) => ({ options: { id, text, xPos: 5000, yPos: 5000, width: 160, height: 80, ...extra }, relationships: { associations: [] } })
+
+// ------------------------------------------------------------------ fakes
+
+// The collection calls store.mjs makes, with the unique (slateId, seq) index.
+function fakeCollection() {
+  const rows = []
+  const project = (row, projection) => {
+    if (!projection) return structuredClone(row)
+    const copy = structuredClone(row)
+    for (const [key, keep] of Object.entries(projection)) if (!keep) delete copy[key]
+    return copy
+  }
+  const select = (q) => rows.filter((r) => Object.entries(q).every(([k, v]) => (v && typeof v === 'object' && '$in' in v ? v.$in.includes(r[k]) : r[k] === v)))
+  return {
+    rows,
+    async insertOne(doc) {
+      if (rows.some((r) => r._id === doc._id || (r.slateId === doc.slateId && r.seq === doc.seq))) throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 })
+      rows.push(structuredClone(doc))
+    },
+    async findOne(q, { sort, projection } = {}) {
+      let found = select(q)
+      if (sort?.seq) found = found.sort((a, b) => (a.seq - b.seq) * sort.seq)
+      return found[0] ? project(found[0], projection) : null
+    },
+    find(q, { sort, projection } = {}) {
+      return { toArray: async () => select(q).sort((a, b) => (sort?.seq ? (a.seq - b.seq) * sort.seq : 0)).map((r) => project(r, projection)) }
+    },
+    async updateMany(q, update) {
+      const hit = select(q)
+      for (const r of hit) {
+        for (const key of Object.keys(update.$unset || {})) delete r[key]
+        Object.assign(r, update.$set || {})
+      }
+      return { modifiedCount: hit.length }
+    },
+    async updateOne(q, update, { upsert } = {}) {
+      if (!select(q).length && upsert) rows.push({ ...q, ...update.$setOnInsert })
+    },
+    async createIndex() {},
+  }
+}
+
+function makeWorld({ cloud = true } = {}) {
+  const attestationsCol = fakeCollection()
+  const keys = fakeCollection()
+  const store = createAttestationStore({ attestations: attestationsCol, keys })
+  const users = new Map([
+    ['ana', { _id: 'ana', orgId: 'org', profile: { firstName: 'Ana', lastName: 'Lima' }, emails: [{ address: 'ana@example.com' }] }],
+    ['ben', { _id: 'ben', orgId: 'org', profile: { firstName: 'Ben', lastName: 'Ode' } }],
+    ['cy', { _id: 'cy', orgId: 'other', profile: { firstName: 'Cy' } }],
+    ['gus', { _id: 'gus', isAnonymous: true }],
+    ['noname', { _id: 'noname', orgId: 'org', profile: {}, emails: [{ address: 'quiet.person@example.com' }] }],
+  ])
+  const slates = new Map([
+    ['plan', { _id: 's-plan', shareId: 'plan', userId: 'ana', orgId: 'org', revision: 3, options: { id: 's-plan', name: 'Payments data flow', isPrivate: true, staticImage: 'https://x/1.png' }, nodes: [note('a', 'Web app'), note('b', 'Database', { link: { show: true, type: 'url', data: 'https://github.com/acme/pay/commit/0123456789abcdef0123456789abcdef01234567' } })] }],
+    ['pub', { _id: 's-pub', shareId: 'pub', userId: 'ben', orgId: 'org', revision: 1, options: { id: 's-pub', name: 'Public map', isPublic: true }, nodes: [note('p', 'Idea')] }],
+  ])
+  // Who can do what: ana and ben edit plan; cy only reads it (another team); noname reads it (same team).
+  const access = { plan: { ana: 'edit', ben: 'edit', cy: 'read', noname: 'read', gus: 'read' }, pub: { ana: 'read', ben: 'edit', cy: 'read' } }
+  const events = [
+    { slateId: 's-plan', revision: 1, actor: { kind: 'person', userId: 'ana' } },
+    { slateId: 's-plan', revision: 2, actor: { kind: 'agent', userId: 'ana', tokenId: 't1' } },
+    { slateId: 's-plan', revision: 3, actor: { kind: 'person', userId: 'ben' } },
+  ]
+  const recorded = []
+  let clock = Date.parse('2026-11-30T10:00:00Z')
+  let ids = 0
+  const tokens = { 'tok-read': { userId: 'ana', slates: ['plan'] } }
+  const core = createAttestations({
+    store,
+    resolveSlateForUser: async (shareId, userId) => {
+      const slate = slates.get(shareId)
+      const level = access[shareId]?.[userId]
+      return slate && level ? { slate: structuredClone(slate), canRead: true, canEdit: level === 'edit' } : null
+    },
+    authorizeTokenForSlate: async (token, shareId) => {
+      const known = tokens[token._id]
+      const ok = known && known.userId === token.userId && known.slates.includes(shareId)
+      return { slate: ok ? structuredClone(slates.get(shareId)) : null, authorized: Boolean(ok) }
+    },
+    loadUser: async (id) => users.get(id) ?? null,
+    loadUsers: async (list) => list.map((id) => users.get(id)).filter(Boolean),
+    slateEvents: async (slateId, { after, upto }) => events.filter((e) => e.slateId === slateId && e.revision > after && e.revision <= upto),
+    findSlate: async (shareId) => slates.get(shareId) ?? null,
+    record: async (entry) => recorded.push(entry),
+    render: async (slate, footer) => ({ png: Buffer.from(`png:${footer}`), width: 400, height: 300 }),
+    pdf: async (record) => Buffer.from(`%PDF ${record.contentHash}`),
+    zip: writeZip,
+    newId: () => `att${String(++ids).padStart(20, '0')}`,
+    now: () => clock,
+    origin: () => 'https://app.example',
+    retention: () => retentionDays({ cloud, settings: {} }),
+    signingKey: () => Buffer.alloc(32, 7),
+  })
+  return { core, store, attestationsCol, slates, access, events, recorded, users, tick: (ms) => (clock += ms) }
+}
+const person = (userId) => ({ kind: 'person', userId, scopes: [] })
+
+// ------------------------------------------------------------------ canonical JSON
+
+test('the canonical JSON is the same whatever the key order, and leaves out what the server keeps for itself', () => {
+  const a = { shareId: 'x', revision: 4, lastSaved: 1, options: { name: 'N', id: 'i', staticImage: 'u1', searchName: 'n', styleOriginal: { nodes: [] } }, nodes: [{ options: { id: 'a', text: 'T', width: 1 } }] }
+  const b = { nodes: [{ options: { width: 1, text: 'T', id: 'a' } }], options: { searchName: 'other', staticImage: 'u2', id: 'i', name: 'N' }, shareId: 'x', revision: 9 }
+  const ca = canonicalSlate(a)
+  assert.equal(ca.hash, canonicalSlate(b).hash)
+  assert.equal(ca.hash, sha(ca.text), 'the hash is of the exact bytes a download holds')
+  assert.ok(!ca.text.includes('staticImage') && !ca.text.includes('searchName') && !ca.text.includes('revision'))
+  assert.ok(!/\s/.test(ca.text.replace(/"[^"]*"/g, '')), 'no spaces between tokens')
+  // A changed note changes the hash.
+  assert.notEqual(ca.hash, canonicalSlate({ ...a, nodes: [{ options: { id: 'a', text: 'T!', width: 1 } }] }).hash)
+  assert.equal(canonicalJson({ b: undefined, a: [1, undefined, NaN] }), '{"a":[1,null,null]}')
+})
+
+test('a file is checked as it is, or read as JSON and made canonical again (an editor pretty-printed it)', () => {
+  const { text, hash } = canonicalSlate({ shareId: 's', options: { name: 'N' }, nodes: [] })
+  assert.deepEqual(checkFile(Buffer.from(text), hash), { matches: true, how: 'bytes', hash })
+  const pretty = JSON.stringify(JSON.parse(text), null, 2)
+  assert.equal(checkFile(Buffer.from(pretty), hash).how, 'canonical')
+  assert.equal(checkFile(Buffer.from(text.replace('"N"', '"M"')), hash).matches, false)
+  assert.equal(checkFile(Buffer.from('not json'), hash).matches, false)
+  assert.deepEqual(slateFromCanonical(JSON.parse(text)).options, { name: 'N' })
+})
+
+// ------------------------------------------------------------------ signing off
+
+test('an editor signs off: the record names them, the hash, the sources, and the activity log gets diagram.attested', async () => {
+  const w = makeWorld()
+  const before = canonicalSlate(w.slates.get('plan'))
+  const { attestation } = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Checked against the prod VPC.', sources: [{ url: 'https://github.com/acme/pay/pull/12', label: 'PR 12' }], expectedHash: before.hash })
+  assert.equal(attestation.contentHash, before.hash)
+  assert.equal(attestation.reviewer.name, 'Ana Lima')
+  assert.equal(attestation.seq, 1)
+  assert.equal(attestation.previous, GENESIS)
+  assert.equal(attestation.revision, 3)
+  assert.equal(attestation.note, 'Checked against the prod VPC.')
+  assert.equal(attestation.verifyUrl, `https://app.example/verify/${attestation.attestationId}`)
+  assert.deepEqual(attestation.sources.map((s) => s.kind), ['link', 'commit'], 'the commit link on a note is added')
+  assert.equal(attestation.sources[1].sha, '0123456789abcdef0123456789abcdef01234567')
+  assert.ok(attestation.downloads['evidence.zip'].startsWith(`https://app.example/attestations/${attestation.attestationId}/evidence.zip?expires=`))
+  // The record is kept 24 months on Cloud.
+  assert.equal(new Date(attestation.expiresAt) - new Date(attestation.reviewedAt), MIN_RETENTION_DAYS * 86_400_000)
+  // The frozen JSON is stored with the record: a later edit does not change it.
+  w.slates.get('plan').nodes.push(note('c', 'New'))
+  const stored = await w.store.byId(attestation.attestationId)
+  assert.equal(sha(stored.content), before.hash)
+  // The activity log's entry: ids, the hash and the flag, never the note.
+  assert.equal(w.recorded.length, 1)
+  const entry = w.recorded[0]
+  assert.equal(entry.action, 'diagram.attested')
+  assert.deepEqual(entry.details, { attestationId: attestation.attestationId, hash: before.hash, revision: 3, selfReview: true })
+  assert.ok(!JSON.stringify(entry).includes('prod VPC'))
+  // It is an entry the log keeps.
+  const built = buildEntry({ ...entry, scope: 'org', at: new Date(), actor: { kind: 'person', userId: 'ana' }, via: 'app' })
+  assert.equal(built.details.hash, before.hash)
+})
+
+test('the record says when the reviewer changed the slate themselves (their own edits or their agent\'s since the last sign-off)', async () => {
+  const w = makeWorld()
+  const first = await w.core.attest(person('ana'), { shareId: 'plan', note: 'First review.' })
+  assert.equal(first.attestation.selfReview, true)
+  assert.deepEqual(first.attestation.changedBy.map((p) => p.name).sort(), ['Ana Lima', 'Ben Ode'])
+  // After that sign-off only Ben changes the slate: Ana's next review is independent.
+  w.events.push({ slateId: 's-plan', revision: 4, actor: { kind: 'person', userId: 'ben' } })
+  w.slates.get('plan').revision = 4
+  const second = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Second review.' })
+  assert.equal(second.attestation.selfReview, false)
+  assert.deepEqual(second.attestation.changedBy.map((p) => p.name), ['Ben Ode'])
+  // Ben reviewing his own change is flagged.
+  const third = await w.core.attest(person('ben'), { shareId: 'plan', note: 'Ben looks too.' })
+  assert.equal(third.attestation.selfReview, false, 'nothing changed since the last sign-off')
+  w.events.push({ slateId: 's-plan', revision: 5, actor: { kind: 'person', userId: 'ben' } })
+  w.slates.get('plan').revision = 5
+  assert.equal((await w.core.attest(person('ben'), { shareId: 'plan', note: 'Ben again.' })).attestation.selfReview, true)
+})
+
+test('who may sign off: editors and team members who can open the slate; never a guest, an agent or a reader outside the team', async () => {
+  const w = makeWorld()
+  await assert.rejects(w.core.attest({ kind: 'agent', userId: 'ana', tokenId: 'tok-read' }, { shareId: 'plan', note: 'An agent' }), { status: 403, code: 'forbidden' })
+  await assert.rejects(w.core.attest({ kind: 'guest', userId: 'gus' }, { shareId: 'plan', note: 'A guest' }), { status: 403 })
+  await assert.rejects(w.core.attest(person('cy'), { shareId: 'plan', note: 'Outside reader' }), { status: 403, code: 'forbidden' })
+  await assert.rejects(w.core.attest(person('cy'), { shareId: 'nope', note: 'Missing' }), { status: 404 })
+  await assert.rejects(w.core.attest(null, { shareId: 'plan', note: 'Nobody' }), { status: 401 })
+  // A reader in the slate's team reviews it.
+  const ok = await w.core.attest(person('noname'), { shareId: 'plan', note: 'Security lead review.' })
+  assert.equal(ok.attestation.reviewer.name, 'A Slatebox user', 'never named by their email address')
+  assert.ok(!JSON.stringify(ok).includes('quiet.person'))
+})
+
+test('a note is required, a source is an https link, and a slate that changed since the review is refused', async () => {
+  const w = makeWorld()
+  await assert.rejects(w.core.attest(person('ana'), { shareId: 'plan', note: '  ' }), { status: 400, code: 'invalid_request' })
+  await assert.rejects(w.core.attest(person('ana'), { shareId: 'plan', note: 'ok note', sources: [{ url: 'javascript:alert(1)' }] }), { status: 400 })
+  await assert.rejects(w.core.attest(person('ana'), { shareId: 'plan', note: 'ok note', expectedHash: '0'.repeat(64) }), { status: 409, code: 'slate_changed' })
+  assert.equal(w.recorded.length, 0)
+  assert.deepEqual(sourcesOf({ nodes: [note('x', 'y', { link: { data: 'http://insecure/commit/abcdef1' } })] }), [], 'only https links are taken from notes')
+})
+
+test('two sign-offs at once: each takes its own place in the chain', async () => {
+  const w = makeWorld()
+  const [a, b] = await Promise.all([
+    w.core.attest(person('ana'), { shareId: 'plan', note: 'One.' }),
+    w.core.attest(person('ben'), { shareId: 'plan', note: 'Two.' }),
+  ])
+  assert.deepEqual([a.attestation.seq, b.attestation.seq].sort(), [1, 2])
+  assert.equal(verifyRecords(await w.store.allForSlate('s-plan')).ok, true)
+})
+
+test('the chain of sign-offs shows an edited record, a removed one, and a rewritten link', async () => {
+  const w = makeWorld()
+  for (const text of ['One.', 'Two.', 'Three.']) await w.core.attest(person('ben'), { shareId: 'plan', note: text })
+  const rows = await w.store.allForSlate('s-plan')
+  assert.deepEqual(verifyRecords(rows), { ok: true, checked: 3, headSeq: 3, head: rows[2].chain, problem: null })
+  const edited = structuredClone(rows)
+  edited[1].note = 'Changed later.'
+  assert.deepEqual(verifyRecords(edited).problem, { seq: 2, kind: 'edited' })
+  assert.deepEqual(verifyRecords([rows[0], rows[2]]).problem, { seq: 2, kind: 'missing' })
+  const relinked = structuredClone(rows)
+  relinked[2].previous = GENESIS
+  assert.equal(verifyRecords(relinked).problem.kind, 'edited')
+  // Expired from the start: the oldest kept record anchors the walk.
+  assert.equal(verifyRecords(rows.slice(1)).ok, true)
+  const listed = await w.core.list(person('cy'), { shareId: 'plan' })
+  assert.equal(listed.chain.ok, true)
+  assert.deepEqual(listed.attestations.map((a) => a.seq), [3, 2, 1])
+  assert.equal(listed.current.reviewed, true)
+})
+
+// ------------------------------------------------------------------ reading
+
+test('anyone with the id reads the public part; someone who can open the slate reads the note and the downloads', async () => {
+  const w = makeWorld()
+  const { attestation } = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Secret review words.' })
+  const visitor = await w.core.get(principalFromVisitor('1.2.3.4'), { attestationId: attestation.attestationId })
+  assert.equal(visitor.access, 'public')
+  assert.equal(visitor.contentHash, attestation.contentHash)
+  assert.equal(visitor.reviewer.name, 'Ana Lima')
+  assert.equal(visitor.chainOk, true)
+  for (const hidden of ['note', 'name', 'sources', 'downloads', 'shareId']) assert.equal(hidden in visitor, false, hidden)
+  const reader = await w.core.get(person('cy'), { attestationId: attestation.attestationId })
+  assert.equal(reader.access, 'full')
+  assert.equal(reader.note, 'Secret review words.')
+  const agent = await w.core.get({ kind: 'agent', userId: 'ana', tokenId: 'tok-read' }, { attestationId: attestation.attestationId })
+  assert.equal(agent.access, 'full')
+  const stranger = await w.core.get(person('gus-not-on-slate'), { attestationId: attestation.attestationId })
+  assert.equal(stranger.access, 'public')
+  await assert.rejects(w.core.get(null, { attestationId: 'bad id!' }), { status: 404 })
+  await assert.rejects(w.core.list(person('nobody'), { shareId: 'plan' }), { status: 404 })
+  // The public page shows the hash, the reviewer and the date, and not the note.
+  const html = verifyPage(visitor, { nonce: 'abc123' })
+  assert.ok(html.includes(attestation.contentHash) && html.includes('Ana Lima') && html.includes('nonce="abc123"'))
+  assert.ok(!html.includes('Secret review words'))
+  assert.match(verifyHeaders('abc123')['Content-Security-Policy'], /script-src 'nonce-abc123'; connect-src 'none'/)
+  // Markup in a note is shown as text.
+  const marked = await w.core.attest(person('ana'), { shareId: 'plan', note: '<script>alert(1)</script> fine' })
+  assert.ok(!verifyPage({ ...marked.attestation, access: 'full' }, { nonce: 'n' }).includes('<script>alert'))
+})
+
+test('a public slate\'s records are read in full by anyone', async () => {
+  const w = makeWorld()
+  const { attestation } = await w.core.attest(person('ben'), { shareId: 'pub', note: 'Public review.' })
+  assert.equal((await w.core.get(principalFromVisitor(null), { attestationId: attestation.attestationId })).note, 'Public review.')
+})
+
+test('downloads are signed for an hour; the bundle holds the PDF, the JSON, the picture, the record and the history', async () => {
+  const w = makeWorld()
+  await w.core.attest(person('ben'), { shareId: 'plan', note: 'One.' })
+  const { attestation } = await w.core.attest(person('ben'), { shareId: 'plan', note: 'Two.' })
+  const url = new URL(attestation.downloads['slate.json'])
+  const [, , id, file] = url.pathname.split('/')
+  const params = { expires: url.searchParams.get('expires'), sig: url.searchParams.get('sig') }
+  const json = await w.core.download(id, file, params)
+  assert.equal(sha(json.bytes), attestation.contentHash, 'shasum of the download is the record\'s hash')
+  assert.match(json.fileName, /^payments-data-flow-signed-off-2026-11-30-slate\.json$/)
+  await assert.rejects(w.core.download(id, 'report.pdf', params), { status: 403 }, 'a signature is for one file')
+  await assert.rejects(w.core.download(id, file, { ...params, sig: params.sig.slice(0, -2) + 'xx' }), { status: 403 })
+  w.tick(61 * 60 * 1000)
+  await assert.rejects(w.core.download(id, file, params), { status: 403 }, 'expired')
+  const bundle = await w.core.bundleFor(person('cy'), attestation.attestationId)
+  assert.equal(bundle.mimeType, 'application/zip')
+  assert.equal(bundle.effectiveAt, attestation.reviewedAt)
+  assert.match(bundle.description, /signed off by Ben Ode on 2026-11-30\. SHA-256 [0-9a-f]{64}/)
+  const parts = readZip(bundle.bytes)
+  assert.deepEqual([...parts.keys()], ['README.txt', 'report.pdf', 'slate.json', 'picture.png', 'record.json', 'review-history.json'])
+  assert.equal(sha(parts.get('slate.json')()), attestation.contentHash)
+  const history = JSON.parse(parts.get('review-history.json')().toString())
+  assert.deepEqual(history.map((r) => r.note), ['One.', 'Two.'])
+  assert.ok(parts.get('README.txt')().toString().includes(attestation.verifyUrl))
+  await assert.rejects(w.core.bundleFor(person('nobody'), attestation.attestationId), { status: 404 })
+  await assert.rejects(w.core.bundleFor(principalFromVisitor(null), attestation.attestationId), { status: 404 })
+})
+
+test('a deleted slate\'s records stay checkable without the frozen JSON', async () => {
+  const w = makeWorld()
+  const { attestation } = await w.core.attest(person('ben'), { shareId: 'plan', note: 'One.' })
+  await w.store.dropContent(['s-plan'])
+  w.slates.delete('plan')
+  const record = await w.core.get(principalFromVisitor(null), { attestationId: attestation.attestationId })
+  assert.equal(record.slateDeleted, true)
+  assert.equal(record.chainOk, true, 'dropping the content leaves the chain unbroken')
+  const url = new URL(attestation.downloads['slate.json'])
+  await assert.rejects(w.core.download(attestation.attestationId, 'slate.json', { expires: url.searchParams.get('expires'), sig: url.searchParams.get('sig') }), { status: 410 })
+})
+
+test('records are kept at least 24 months: Cloud 730 days; a self-hosted server 730 or more, or for ever', async () => {
+  assert.equal(retentionDays({ cloud: true, settings: { attestations: { retentionDays: 0 } } }), 730)
+  assert.equal(retentionDays({ cloud: false, settings: {} }), 730)
+  assert.equal(retentionDays({ cloud: false, settings: { attestations: { retentionDays: 30 } } }), 730)
+  assert.equal(retentionDays({ cloud: false, settings: { attestations: { retentionDays: 3650 } } }), 3650)
+  assert.equal(retentionDays({ cloud: false, settings: { attestations: { retentionDays: 0 } } }), null)
+  // The self-hosted container's setting, SLATEBOX_REVIEW_RETENTION_DAYS.
+  assert.ok(SETTINGS.includes('SLATEBOX_REVIEW_RETENTION_DAYS'))
+  assert.deepEqual(reviewRetention(undefined), { days: 730 })
+  assert.deepEqual(reviewRetention('0'), { days: 0 })
+  assert.deepEqual(reviewRetention('1095'), { days: 1095 })
+  assert.match(reviewRetention('365').problem, /at least 730/)
+  assert.match(reviewRetention('two years').problem, /whole number/)
+})
+
+test('the store\'s indexes: one record per seq per slate, and records leave by their expiry', async () => {
+  const made = []
+  const col = { createIndex: async (spec, options) => made.push([spec, options]) }
+  const keys = fakeCollection()
+  await ensureAttestationIndexes({ attestations: col, keys })
+  assert.deepEqual(made[0], [{ slateId: 1, seq: 1 }, { unique: true }])
+  assert.deepEqual(made[2], [{ expiresAt: 1 }, { expireAfterSeconds: 0 }])
+  assert.equal(keys.rows[0]._id, 'downloads')
+  assert.equal(keys.rows[0].key.length, 64)
+})
+
+test('the registry: people sign off and read sign-offs in the app; nothing is on /api/v1 yet', () => {
+  const registry = createAppRegistry()
+  assert.deepEqual(registry.get('slates.attest').principals, ['person'])
+  for (const id of ['slates.attest', 'attestations.list', 'attestations.get', 'attestations.content', 'attestations.importDiagram']) {
+    assert.equal(registry.get(id).mounts.http, null, id)
+    assert.ok(!registry.get(id).principals.includes('agent'), id)
+  }
+})
+
+// ------------------------------------------------------------------ the picture and the PDF
+
+test('the server draws the version itself: an SVG with no outside address, a real PNG and a two-page PDF', async () => {
+  const slate = applyPlanToJSON({ options: { name: 't' }, nodes: [] }, { message: 'x', operations: [
+    { kind: 'add_nodes', count: 1, ids: ['a'], shape: 'rectangle', text: 'Web <app> & "API"', x: 5000, y: 5000, width: 160, height: 80 },
+    { kind: 'add_nodes', count: 1, ids: ['b'], shape: 'ellipse', text: 'DB', x: 5300, y: 5000, width: 120, height: 80 },
+    { kind: 'connect_nodes', from: { ids: ['a'] }, to: { ids: ['b'] }, ids: ['a->b'], style: { label: 'SQL' } },
+  ] }, { userMessage: 'x', requireMatches: true }).slate
+  slate.nodes.push(note('img', '', { image: 'https://tracker.example/pixel.png' }))
+  const { svg, width, height } = slateSvg(slate, { footer: 'Signed off by Ana' })
+  assert.ok(svg.includes('Web &lt;app&gt; &amp;') && svg.includes('&quot;API&quot;'), 'text is escaped')
+  assert.ok(!svg.includes('<app>'))
+  assert.ok(svg.includes('>SQL<'))
+  assert.ok(!svg.includes('tracker.example'), 'a picture at an outside address is never fetched')
+  assert.ok(!/href="(?!data:)/.test(svg))
+  assert.ok(width > 0 && height > 0)
+  const picture = await renderSvgToPng(svg, { timeoutMs: 20000 })
+  assert.deepEqual([...picture.png.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47])
+  const record = { name: 'Payments – flow', reviewer: { name: 'Ana Lima' }, reviewedAt: '2026-11-30T10:00:00.000Z', note: 'Checked “everything”.\nSecond line ✓', selfReview: true, changedBy: [{ name: 'Ana Lima' }], sources: [{ url: 'https://github.com/a/b/commit/abcdef1', label: 'From a note' }], revision: 3, seq: 1, contentHash: 'f'.repeat(64), verifyUrl: 'https://app.example/verify/x' }
+  const pdf = await attestationPdf(record, picture)
+  const loaded = await PDFDocument.load(pdf)
+  assert.equal(loaded.getPageCount(), 2)
+  assert.equal(loaded.getCreationDate().toISOString(), '2026-11-30T10:00:00.000Z')
+  assert.equal(pdfSafe('a – “b” ✓'), 'a - "b" ?')
+})
+
+// ------------------------------------------------------------------ zip and XML
+
+test('zips: written and read back; a zip bomb and a file that is not a zip are refused', () => {
+  const zip = writeZip([{ name: 'a.txt', data: 'hello' }, { name: 'dir/b.json', data: Buffer.from('{"x":1}') }], { at: new Date('2026-01-02T03:04:06Z') })
+  const parts = readZip(zip)
+  assert.equal(parts.get('a.txt')().toString(), 'hello')
+  assert.equal(parts.get('dir/b.json')().toString(), '{"x":1}')
+  assert.deepEqual(writeZip([{ name: 'a.txt', data: 'hello' }], { at: new Date(0) }), writeZip([{ name: 'a.txt', data: 'hello' }], { at: new Date(0) }), 'the same files give the same bytes')
+  const bomb = writeZip([{ name: 'zeros.xml', data: Buffer.alloc(5 * 1024 * 1024) }])
+  assert.throws(() => readZip(bomb), /packed too tightly/)
+  assert.throws(() => readZip(Buffer.from('not a zip at all, just some words here')), ZipError)
+  assert.throws(() => writeZip([{ name: '../evil', data: 'x' }]), ZipError)
+})
+
+test('XML: elements, attributes, entities and CDATA are read; a DOCTYPE (entity expansion) is refused', () => {
+  const doc = parseXml('<?xml version="1.0"?><a x="1 &amp; 2"><b>t&lt;x&gt;</b><![CDATA[<raw>]]><c/></a>')
+  assert.equal(doc.attrs.x, '1 & 2')
+  assert.equal(doc.children[0].children[0], 't<x>')
+  assert.equal(doc.children[1], '<raw>')
+  assert.throws(() => parseXml('<!DOCTYPE a [<!ENTITY e "x">]><a>&e;</a>'), XmlError)
+  assert.throws(() => parseXml('<a><b></a>'), XmlError)
+})
+
+// ------------------------------------------------------------------ imports
+
+const DRAWIO_MODEL = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="web" value="Web &lt;b&gt;app&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="40" y="60" width="120" height="60" as="geometry"/></mxCell>
+<mxCell id="db" value="Orders DB" style="shape=cylinder3;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="300" y="60" width="80" height="90" as="geometry"/></mxCell>
+<mxCell id="vpc" value="VPC" style="swimlane;" vertex="1" parent="1"><mxGeometry x="500" y="0" width="300" height="200" as="geometry"/></mxCell>
+<mxCell id="api" value="API" style="ellipse;" vertex="1" parent="vpc"><mxGeometry x="20" y="40" width="100" height="60" as="geometry"/></mxCell>
+<mxCell id="e1" value="SQL" style="endArrow=classic;dashed=1;" edge="1" parent="1" source="web" target="db"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="e2" style="endArrow=none;" edge="1" parent="1" source="db" target="api"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="l2" value="TLS" style="edgeLabel;" vertex="1" connectable="0" parent="e2"><mxGeometry x="-0.2" relative="1" as="geometry"/></mxCell>
+<mxCell id="loose" edge="1" parent="1" source="web"><mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel>`
+
+function drawSlate(graph) {
+  const drawn = graphPlans(graph)
+  let slate = { options: { name: 'x' }, nodes: [] }
+  for (const plan of drawn.plans) slate = applyPlanToJSON(slate, plan, { userMessage: 'import', requireMatches: true }).slate
+  return { drawn, slate, byText: (text) => slate.nodes.find((n) => n.options.text === text)?.options }
+}
+
+test('draw.io: shapes where they were drawn (inside containers too), labels as plain text, lines with their labels and arrows', () => {
+  const plain = `<mxfile><diagram name="Payments" id="p1">${DRAWIO_MODEL}</diagram></mxfile>`
+  const graph = readDiagram('drawio', Buffer.from(plain))
+  assert.equal(graph.title, 'Payments')
+  const { drawn, slate, byText } = drawSlate(graph)
+  assert.equal(drawn.notes, 4)
+  assert.equal(drawn.lines, 2)
+  const web = byText('Web app')
+  assert.equal(web.backgroundColor, '#dae8fc')
+  assert.equal(web.borderColor, '#6c8ebf')
+  assert.equal(web.shape, 'roundedrectangle')
+  assert.equal(web.width, 120)
+  // Positions keep their distances: the API sits inside the VPC container (500 + 20, 0 + 40).
+  const api = byText('API')
+  assert.equal(api.shape, 'ellipse')
+  assert.equal(api.xPos - web.xPos, 520 - 40)
+  assert.equal(api.yPos - web.yPos, 40 - 60)
+  // The container is drawn first, behind what it holds.
+  assert.equal(slate.nodes[0].options.text, 'VPC')
+  const lines = slate.nodes.flatMap((n) => n.relationships.associations.filter((a) => a.parentId === n.options.id))
+  const sql = lines.find((a) => a.label === 'SQL')
+  assert.equal(sql.showChildArrow, true)
+  const tls = lines.find((a) => a.label === 'TLS')
+  assert.equal(tls.showChildArrow, false)
+  assert.ok(drawn.warnings.some((w) => /loose end/.test(w)))
+})
+
+test('draw.io: a compressed page (the default .drawio) and several pages side by side', () => {
+  const packed = deflateRawSync(Buffer.from(encodeURIComponent(DRAWIO_MODEL))).toString('base64')
+  const file = `<mxfile><diagram name="One">${packed}</diagram><diagram name="Two">${DRAWIO_MODEL}</diagram></mxfile>`
+  const graph = readDiagram('drawio', Buffer.from(file))
+  const { drawn, byText } = drawSlate(graph)
+  assert.equal(drawn.notes, 10, 'four shapes on each page and each page\'s name')
+  assert.ok(byText('One') && byText('Two'))
+  assert.throws(() => readDiagram('drawio', Buffer.from('<svg/>')), DiagramImportError)
+  assert.throws(() => readDiagram('drawio', Buffer.from('<mxfile><diagram>!!!notbase64</diagram></mxfile>')), DiagramImportError)
+})
+
+function vsdxFile() {
+  const page = `<?xml version="1.0" encoding="utf-8"?><PageContents xmlns="http://schemas.microsoft.com/office/visio/2012/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><Shapes>
+<Shape ID="1" NameU="Process" Type="Shape" Master="2"><Cell N="PinX" V="2"/><Cell N="PinY" V="8"/><Cell N="FillForegnd" V="#ffcc00"/><Text>Load <cp IX="0"/>balancer</Text></Shape>
+<Shape ID="2" NameU="Database" Type="Shape"><Cell N="PinX" V="5"/><Cell N="PinY" V="8"/><Cell N="Width" V="1"/><Cell N="Height" V="1.5"/><Text>Orders</Text></Shape>
+<Shape ID="3" NameU="Decision" Type="Shape"><Cell N="PinX" V="2"/><Cell N="PinY" V="5"/><Cell N="Width" V="1.5"/><Cell N="Height" V="1"/><Text>Healthy?</Text></Shape>
+<Shape ID="4" NameU="Dynamic connector" Type="Shape"><Cell N="BeginX" V="3"/><Cell N="BeginY" V="8"/><Cell N="EndX" V="4.5"/><Cell N="EndY" V="8"/><Cell N="EndArrow" V="13"/><Text>reads</Text></Shape>
+<Shape ID="5" NameU="Dynamic connector.5" Type="Shape"><Cell N="BeginX" V="2"/><Cell N="BeginY" V="7"/><Cell N="EndX" V="2"/><Cell N="EndY" V="5.5"/><Cell N="LinePattern" V="2"/></Shape>
+</Shapes><Connects><Connect FromSheet="4" FromCell="BeginX" ToSheet="1"/><Connect FromSheet="4" FromCell="EndX" ToSheet="2"/><Connect FromSheet="5" FromCell="BeginX" ToSheet="1"/><Connect FromSheet="5" FromCell="EndX" ToSheet="3"/></Connects></PageContents>`
+  const masters = '<Masters xmlns:r="r"><Master ID="2" NameU="Process"><Rel r:id="rId1"/></Master></Masters>'
+  const mastersRels = '<Relationships><Relationship Id="rId1" Target="master1.xml"/></Relationships>'
+  const master = '<MasterContents><Shapes><Shape ID="5"><Cell N="Width" V="2"/><Cell N="Height" V="1"/></Shape></Shapes></MasterContents>'
+  const pages = '<Pages><Page ID="0" NameU="Architecture"/></Pages>'
+  return writeZip([
+    { name: '[Content_Types].xml', data: '<Types/>' },
+    { name: 'visio/pages/pages.xml', data: pages },
+    { name: 'visio/pages/page1.xml', data: page },
+    { name: 'visio/masters/masters.xml', data: masters },
+    { name: 'visio/masters/_rels/masters.xml.rels', data: mastersRels },
+    { name: 'visio/masters/master1.xml', data: master },
+  ])
+}
+
+test('Visio: shapes at their places (inches, y up), sizes from their master, connectors from the glue', () => {
+  const graph = readDiagram('visio', vsdxFile())
+  assert.equal(graph.title, 'Architecture')
+  const { drawn, slate, byText } = drawSlate(graph)
+  assert.equal(drawn.notes, 3)
+  assert.equal(drawn.lines, 2)
+  const lb = byText('Load balancer')
+  assert.equal(lb.width, 192, 'a master\'s width of 2 inches')
+  assert.equal(lb.backgroundColor, '#ffcc00')
+  const db = byText('Orders')
+  assert.equal(db.shape, 'roundedrectangle')
+  assert.equal(byText('Healthy?').shape, 'diamond')
+  // Visio's y grows upward: the decision (lower on the page) is drawn below the load balancer.
+  assert.ok(byText('Healthy?').yPos > lb.yPos)
+  assert.equal(db.xPos - lb.xPos, (5 - 0.5 - (2 - 1)) * 96)
+  const lines = slate.nodes.flatMap((n) => n.relationships.associations.filter((a) => a.parentId === n.options.id))
+  assert.equal(lines.find((a) => a.label === 'reads').showChildArrow, true)
+  assert.ok(lines.some((a) => a.lineDash === 'dashed'))
+  assert.throws(() => readDiagram('visio', Buffer.from('PK not really')), DiagramImportError)
+})
+
+test('Lucid: its CSV export, laid out again, with lines and their labels', () => {
+  const csv = [
+    'Id,Name,Shape Library,Page ID,Contained By,Group,Line Source,Line Destination,Source Arrow,Destination Arrow,Status,Text Area 1,Text Area 2',
+    '1,Document,,,,,,,,,Draft,Payments,',
+    '2,Page,,,,,,,,,,Page 1,',
+    '3,Process,Flowchart Shapes,2,,,,,,,,"Checkout, web",',
+    '4,Database,Flowchart Shapes,2,,,,,,,,Orders DB,primary',
+    '5,Line,,2,,,3,4,None,Arrow,,writes,',
+  ].join('\r\n')
+  assert.equal(parseCsv(csv)[3][11], 'Checkout, web')
+  const graph = readDiagram('lucid', Buffer.from(csv))
+  assert.equal(graph.title, 'Payments')
+  const { drawn, byText } = drawSlate(graph)
+  assert.equal(drawn.notes, 2)
+  assert.equal(drawn.lines, 1)
+  assert.ok(byText('Orders DB\nprimary'))
+  assert.ok(drawn.warnings.some((w) => /Visio/.test(w)))
+  assert.throws(() => readDiagram('lucid', Buffer.from('a,b\n1,2')), DiagramImportError)
+})
+
+test('imports: the format from the file name, and files past the limits are refused', () => {
+  assert.equal(formatOf('net.drawio'), 'drawio')
+  assert.equal(formatOf('export.XML'), 'drawio')
+  assert.equal(formatOf('net.vsdx'), 'visio')
+  assert.equal(formatOf('lucid.csv'), 'lucid')
+  assert.equal(formatOf('x.png'), null)
+  assert.throws(() => readDiagram('drawio', Buffer.alloc(6 * 1024 * 1024, 32)), { code: 'diagram_too_large' })
+  assert.throws(() => graphPlans({ notes: [], lines: [], positioned: true }), { code: 'diagram_empty' })
+})
+
+test('importing makes a private slate that remembers the file and its hash, and its sign-off records them', async () => {
+  const registry = createAppRegistry({
+    deps: {
+      loadUser: async (id) => ({ _id: id, orgId: 'org' }),
+      applySlateOperationPlanToJSON: applyPlanToJSON,
+      generateShareId: async () => 'newshare',
+      newId: () => 'slateid',
+      appOrigin: () => 'https://app.example',
+      saveCore: { create: async ({ row }) => { made.push(row); return { revision: 1 } } },
+    },
+  })
+  const made = []
+  const file = Buffer.from(`<mxfile><diagram name="Payments">${DRAWIO_MODEL}</diagram></mxfile>`)
+  const principal = { kind: 'person', userId: 'ana', scopes: ['slates:write'] }
+  const out = await registry.run(principal, 'attestations.importDiagram', { fileName: 'pay.drawio', data: file.toString('base64') })
+  assert.equal(out.status, 201)
+  assert.equal(out.body.shareId, 'newshare')
+  assert.equal(out.body.url, 'https://app.example/canvas/newshare')
+  assert.equal(out.body.notes, 4)
+  assert.equal(made[0].options.name, 'Payments')
+  assert.equal(made[0].options.isPrivate, true)
+  assert.deepEqual({ ...made[0].importedFrom, at: undefined }, { format: 'draw.io', fileName: 'pay.drawio', sha256: sha(file), at: undefined })
+  const preview = await registry.run(principal, 'attestations.importDiagram', { fileName: 'pay.drawio', data: file.toString('base64'), mode: 'preview' })
+  assert.equal(preview.body.shareId, null)
+  assert.equal(made.length, 1)
+  await assert.rejects(registry.run(principal, 'attestations.importDiagram', { fileName: 'pay.png', data: 'AAAA' }), { status: 415 })
+  // A sign-off of the imported slate names the file.
+  const w = makeWorld()
+  w.slates.get('plan').importedFrom = made[0].importedFrom
+  const { attestation } = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Imported and checked.' })
+  assert.deepEqual(attestation.imported, { format: 'draw.io', fileName: 'pay.drawio', fileSha256: sha(file) })
+})

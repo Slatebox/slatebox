@@ -161,6 +161,10 @@ export const getSlateCheckmarks = atom([])
 export const getSVGCheckmarks = atom([])
 
 export const isSnapshotOpen = atom(false)
+// Signed-off versions (server/attestations): null, 'review' (Mark as reviewed) or 'import' (Import a diagram).
+export const signOffDialog = atom(null)
+// Raised after a sign-off, so an open Versions panel reads its list again.
+export const signOffCount = atom(0)
 
 export const isHuddlePropertiesOpen = atom({
   open: false,

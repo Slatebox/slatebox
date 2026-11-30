@@ -54,6 +54,8 @@ import {
   slateBackgroundColorAtom,
   outstandingAIRequests,
   mermaidDialog,
+  signOffDialog,
+  signOffCount,
 } from '../jotai/atoms'
 
 // global models
@@ -132,6 +134,9 @@ const viewEvents = new Set(['onZoom', 'onCanvasMove', 'onMouseMoved', 'onCursorM
 
 // Mermaid's dialog (and the Mermaid code with it) loads only when someone opens it.
 const MermaidDialog = React.lazy(() => import('../components/slate/MermaidDialog'))
+// Signed-off versions: Mark as reviewed and Import a diagram, loaded only when opened.
+const MarkReviewedDialog = React.lazy(() => import('../components/slate/MarkReviewedDialog'))
+const ImportDiagramDialog = React.lazy(() => import('../components/slate/ImportDiagramDialog'))
 
 // A public slate's share preview: uploaded 20 s after its last change, at most every 5 minutes.
 const SHARE_PREVIEW_QUIET = 20_000
@@ -330,6 +335,9 @@ export default function Canvas() {
   const [slateDrawerOpen, setSlateDrawerOpen] = useAtom(isSlateDrawerOpen)
   const setSlateOutput = useSetAtom(slateOutputOpen)
   const [mermaidOpen, setMermaidOpen] = useAtom(mermaidDialog)
+  const [signOffOpen, setSignOffOpen] = useAtom(signOffDialog)
+  const setSignOffCount = useSetAtom(signOffCount)
+  const manageNow = useAtomValue(canManageSlate)
   // An import lands beside what the slate holds; once its notes are drawn (the operation runs
   // replay them here), the view widens to show them.
   const revealImported = (ids) => {
@@ -1649,7 +1657,24 @@ export default function Canvas() {
             aiListening={Boolean(effectiveAIContext?.aid)}
             onSlateUpdate={onSlateUpdate}
           />
+          {signOffOpen === 'review' && (
+            <React.Suspense fallback={null}>
+              <MarkReviewedDialog
+                open
+                shareId={slate.current.shareId ?? id}
+                onDone={() => setSignOffCount((n) => n + 1)}
+                onClose={() => setSignOffOpen(null)}
+              />
+            </React.Suspense>
+          )}
+          {signOffOpen === 'import' && (
+            <React.Suspense fallback={null}>
+              <ImportDiagramDialog open onClose={() => setSignOffOpen(null)} />
+            </React.Suspense>
+          )}
           <SlateSnapshots
+            manage={Boolean(manageNow && !workshop?.model)}
+            canReview={Boolean(Meteor.user() && !Meteor.user().isAnonymous)}
             slate={slate.current}
             open={snapshotOpen}
             onDialogClosed={(e) => {

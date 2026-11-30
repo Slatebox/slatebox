@@ -21,6 +21,8 @@ export const SETTINGS = Object.freeze([
   'SLATEBOX_UPDATES', 'SLATEBOX_UPDATE_FEED',
   // How long the activity log keeps entries, in days: 30 or more, or 0 to keep them until removed.
   'SLATEBOX_AUDIT_RETENTION_DAYS',
+  // How long signed-off diagram versions are kept, in days: 730 or more, or 0 to keep them until removed.
+  'SLATEBOX_REVIEW_RETENTION_DAYS',
 ])
 export const DATABASE_SETTINGS = Object.freeze(['MONGO_URL', 'MONGO_OPLOG_URL'])
 // One key variable per provider in SLATEBOX_AI_PROVIDERS (its keyEnv), never listed by name.
@@ -36,6 +38,18 @@ export function auditRetention(value) {
   if (!/^\d{1,6}$/.test(text)) return { problem: `SLATEBOX_AUDIT_RETENTION_DAYS is a whole number of days: 30 or more, or 0 to keep entries until removed (received ${text.slice(0, 20)})` }
   const days = Number(text)
   if (days !== 0 && days < 30) return { problem: `SLATEBOX_AUDIT_RETENTION_DAYS is at least 30 days, or 0 to keep entries until removed (received ${days})` }
+  return { days }
+}
+
+// SLATEBOX_REVIEW_RETENTION_DAYS → the days signed-off diagram versions are kept
+// (settings.attestations.retentionDays): unset 730, a whole number of 730 or more, or 0 to keep them until removed.
+// → { days } or { problem }.
+export function reviewRetention(value) {
+  if (value === undefined || value === null || value === '') return { days: 730 }
+  const text = String(value).trim()
+  if (!/^\d{1,6}$/.test(text)) return { problem: `SLATEBOX_REVIEW_RETENTION_DAYS is a whole number of days: 730 or more, or 0 to keep signed-off versions until removed (received ${text.slice(0, 20)})` }
+  const days = Number(text)
+  if (days !== 0 && days < 730) return { problem: `SLATEBOX_REVIEW_RETENTION_DAYS is at least 730 days (24 months), or 0 to keep signed-off versions until removed (received ${days})` }
   return { days }
 }
 

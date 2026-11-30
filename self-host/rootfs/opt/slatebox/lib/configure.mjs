@@ -10,7 +10,7 @@ import {
 } from './common.mjs'
 import { appSettings as ssoAppSettings, issuerFor, keycloakEnv, ssoMode } from './sso.mjs'
 import { operatorAI } from './ai-config.mjs'
-import { DATABASE_SETTINGS, PROVIDER_KEY, SETTINGS as KNOWN, auditRetention, runtimeFacts } from './settings.mjs'
+import { DATABASE_SETTINGS, PROVIDER_KEY, SETTINGS as KNOWN, auditRetention, reviewRetention, runtimeFacts } from './settings.mjs'
 
 // Payments and metering run only on Slatebox Cloud, under its signed license: a self-hosted
 // Slatebox is never a paid service, so its settings cannot switch them on.
@@ -284,6 +284,9 @@ function main() {
   // The activity log's retention (settings.audit.retentionDays).
   const retention = auditRetention(setting('SLATEBOX_AUDIT_RETENTION_DAYS'))
   if (retention.problem) throw new Plain(retention.problem)
+  // How long signed-off diagram versions are kept (settings.attestations.retentionDays).
+  const reviews = reviewRetention(setting('SLATEBOX_REVIEW_RETENTION_DAYS'))
+  if (reviews.problem) throw new Plain(reviews.problem)
 
   // Every setting is valid. Only now is anything written.
   for (const dir of [RUN, TMP_DIR, ...(externalMongo ? [] : [DB_DIR]), ...(sso.enabled ? [KEYCLOAK_DATA, join(RUN, 'keycloak-tmp')] : [])]) {
@@ -321,6 +324,7 @@ function main() {
   // An app from before settings.ai reads this one endpoint for workshops.
   if (ai.legacy) settings.selfHosted.workshopProvider = ai.legacy
   settings.audit = { ...settings.audit, retentionDays: retention.days }
+  settings.attestations = { ...settings.attestations, retentionDays: reviews.days }
   settings.selfHosted.updates = { mode: updates.mode, ...(updates.feed ? { feedUrl: updates.feed } : {}), ...runtimeFacts() }
   if (ai.on) {
     settings.selfHosted.workshopAI = true

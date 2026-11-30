@@ -25,6 +25,8 @@ export const AUDIT_ACTIONS = Object.freeze({
   'slate.edited': { group: 'slates', text: 'edited {target}' },
   'slate.settingsChanged': { group: 'slates', text: 'changed the settings of {target}' },
   'slate.deleted': { group: 'slates', text: 'deleted {target}' },
+  // Signed-off versions (server/attestations): a person marked a version as reviewed
+  'diagram.attested': { group: 'slates', text: 'signed off a version of {target} (revision {revision}, SHA-256 {hash})' },
   // Sharing
   'sharing.linkChanged': { group: 'sharing', text: 'made {target} {mode}: people with the link can {role}' },
   'sharing.memberChanged': { group: 'sharing', text: "set a teammate's access to {target}: {role}" },
@@ -150,6 +152,9 @@ export const DETAIL_KEYS = Object.freeze([
   // Slatebox Live: where the audio came from (source, above), how long, which speech-to-text provider,
   // how many updates it saved, and how long transcripts are kept
   'minutes', 'provider', 'windows', 'retentionDays',
+  // signed-off versions: the record, the hash of the version, its revision, and whether the
+  // person who signed off also changed it
+  'attestationId', 'hash', 'revision', 'selfReview',
 ])
 export const DETAIL_MAX = 120
 export const NAME_MAX = 120

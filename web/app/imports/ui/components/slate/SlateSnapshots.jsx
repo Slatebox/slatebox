@@ -17,7 +17,10 @@ import Box from '@mui/material/Box'
 import IconButton from '@mui/material/IconButton'
 import DialogContent from '@mui/material/DialogContent'
 import Dialog from '@mui/material/Dialog'
-import { Skeleton } from '@mui/material'
+import { Skeleton, Tab, Tabs } from '@mui/material'
+import { useAtomValue, useSetAtom } from 'jotai'
+import SignedOffVersions from './SignedOffVersions'
+import { signOffCount, signOffDialog } from '../../jotai/atoms'
 import { Slatebox } from 'slateboxjs'
 import CONSTANTS from '../../../api/common/constants'
 import slateProps from '../../propTypes/slateProps'
@@ -27,7 +30,14 @@ export default function SlateSnapshots({
   slate,
   onDialogClosed,
   applySnapshot,
+  manage = false,
+  canReview = false,
 }) {
+  // Versions: the signed-off versions (everyone who can open the slate), and the recent automatic
+  // versions of the last three days (the slate's owner, who can restore them).
+  const [tab, setTab] = React.useState('signed')
+  const openSignOff = useSetAtom(signOffDialog)
+  const reloadKey = useAtomValue(signOffCount)
   const snapsPerPage = 4
   const [isLoading, setLoading] = React.useState(true)
   const [snapshots, setSnapshots] = React.useState([])
@@ -35,7 +45,7 @@ export default function SlateSnapshots({
   const [snapPage, setSnapPage] = React.useState(0)
 
   async function get() {
-    if (open) {
+    if (open && manage) {
       const getSnaps = await Meteor.callAsync(
         CONSTANTS.methods.slates.getSnapshots,
         {
@@ -161,6 +171,8 @@ export default function SlateSnapshots({
     slate: slateProps,
     onDialogClosed: PropTypes.func.isRequired,
     applySnapshot: PropTypes.func.isRequired,
+    manage: PropTypes.bool,
+    canReview: PropTypes.bool,
   }
 
   return (
@@ -180,13 +192,32 @@ export default function SlateSnapshots({
         <DialogTitle
           id="slate-snapshot-title"
           onClose={closeSlateSnapshots}
-          title="Slate Snapshots"
-          description="Click a snapshot below to revert the slate to that version. Warning: you will lose any differences between your current slate and the snapshot."
+          title="Versions"
+          description={tab === 'signed'
+            ? 'Versions someone reviewed and signed off. Free on every plan.'
+            : 'Saved automatically for three days. Click one to go back to it: changes made since are lost.'}
         />
+        {manage && (
+          <Tabs value={tab} onChange={(e, next) => setTab(next)} sx={{ px: 3 }} aria-label="Versions">
+            <Tab value="signed" label="Signed off" />
+            <Tab value="recent" label="Recent" />
+          </Tabs>
+        )}
+        {tab === 'signed' && (
+          <SignedOffVersions
+            open={open}
+            shareId={slate?.shareId}
+            canRestore={manage}
+            reloadKey={reloadKey}
+            onRestore={(json) => applySnapshot(json)}
+            onMarkReviewed={canReview ? () => openSignOff('review') : undefined}
+          />
+        )}
+        {tab === 'recent' && manage && (
         <Container component="main" sx={{ margin: '5px' }}>
           {!isLoading && snapshots.length === 0 ? (
             <Box p={2} m={2}>
-              No Snapshots Available
+              No recent versions yet
             </Box>
           ) : (
             <div>
@@ -265,6 +296,7 @@ export default function SlateSnapshots({
             </Grid>
           </Grid>
         </Container>
+        )}
       </DialogContent>
     </Dialog>
   )

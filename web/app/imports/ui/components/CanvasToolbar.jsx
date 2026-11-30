@@ -27,6 +27,8 @@ import GroupAdd from '@mui/icons-material/GroupAdd'
 import Save from '@mui/icons-material/Save'
 import Login from '@mui/icons-material/Login'
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
+import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined'
+import UploadFile from '@mui/icons-material/UploadFile'
 import HuddleUp from './HuddleUp'
 import CreativeSlate from './CreativeSlate'
 import AccountMenu, { Avatar, displayName, useSaveYourWork } from './AccountMenu'
@@ -39,7 +41,7 @@ import copySlate from '../../api/client/copySlate'
 import { Slates } from '../../api/common/models'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
-import { builderHeaderSlot, collaborationUsers, conversationArrival, conversationAvailable, conversationOpen, isPresentOpen, mermaidDialog } from '../jotai/atoms'
+import { builderHeaderSlot, collaborationUsers, conversationArrival, conversationAvailable, conversationOpen, isPresentOpen, mermaidDialog, signOffDialog } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
@@ -67,6 +69,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   const [renaming, setRenaming] = useState(false)
   const titleButton = useRef(null)
   const openMermaid = useSetAtom(mermaidDialog)
+  const openSignOff = useSetAtom(signOffDialog)
   const afterSlateMenu = useRef(null)
   const [askOpen, setAskOpen] = useAtom(conversationOpen)
   // Pressed as soon as it is in sight, even while the conversation is still on its way (conversation-toggle.mjs).
@@ -182,7 +185,10 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     manage && { key: 'rename', label: 'Rename', icon: <Edit />, run: () => { afterSlateMenu.current = startRename } },
     manage && { key: 'settings', label: 'Slate settings', icon: <SettingsOutlined />, run: () => onSettings('settingsPanel'), disabled: busy },
     manage && { key: 'colors', label: 'Slate style', icon: <Brush />, run: () => onSettings('colorPanel'), disabled: busy },
-    manage && !onWorkshop && { key: 'history', label: 'Version history', icon: <History />, run: onHistory, disabled: busy },
+    // Signed-off versions (free on every plan): an editor, or someone in the slate's team, signs off the version
+    // saved now; everyone signed in reads the signed-off versions (and an editor the recent ones) in Versions.
+    user && !guest && (manage || (user.orgId && slate?.orgId === user.orgId)) && { key: 'review', label: 'Mark as reviewed', hint: 'Sign off this version', icon: <VerifiedOutlined />, run: () => openSignOff('review'), disabled: busy },
+    user && !guest && { key: 'history', label: 'Versions', icon: <History />, run: onHistory, disabled: busy },
     'divider',
     { key: 'link', label: 'Copy link', icon: <LinkIcon />, run: copyLink },
     // Where it came from, on a phone too (the header shows it beside the name on a wide screen).
@@ -191,6 +197,8 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     // theirs to copy; only opening a diagram as a slate of its own asks for an account (MermaidDialog).
     { key: 'mermaid', label: 'Mermaid', hint: manage ? 'Export or import a diagram' : 'Copy this slate as a diagram', icon: <AccountTree />, run: () => openMermaid('export') },
     manage && { key: 'export', label: 'Export', icon: <Download />, run: () => onOutput('export') },
+    // A draw.io, Visio or Lucid file as a new slate of the person's own, to edit and sign off.
+    user && !guest && { key: 'import', label: 'Import a diagram', hint: 'draw.io, Visio or Lucid', icon: <UploadFile />, run: () => openSignOff('import') },
     manage && { key: 'embed', label: 'Embed', icon: <Code />, run: () => onOutput('embed') },
     'divider',
     // A copy goes into your own account: for people who can edit this slate, or anyone on a public one.

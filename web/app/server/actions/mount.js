@@ -69,6 +69,7 @@ import { teamPerson } from '../common/team-person'
 import { projectsCore } from '../projects/meteor'
 import { projectAccess } from '../projects/access-meteor'
 import { checkPlacement } from '../projects/place.mjs'
+import { attestations, mountAttestationRoutes } from '../attestations/meteor'
 
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
 // show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
@@ -292,6 +293,8 @@ Object.assign(deps, { teamSso, teamPerson, startSsoTry, ssoSignOutUrl })
 // may go (slates.create, slates.importMermaid, slates.copy with projectId).
 deps.projects = projectsCore
 deps.placeSlate = (user, projectId, options) => checkPlacement({ access: projectAccess }, user, projectId, options)
+// slates.attest, slates.attestations, attestations.* (server/attestations): signed-off versions
+deps.attestations = attestations
 
 export const limiter = createRateLimiter({ collection: RateWindows.rawCollection() })
 export const registry = createAppRegistry({ deps, idempotency, limiter, extraActions: enterpriseHost.actions })
@@ -337,6 +340,8 @@ export function mountActions(app) {
   mountTeamExport(app, express)
   // The one-time address an activity log export downloads from (audit.export).
   mountAuditExport(app)
+  // A signed-off version's public page (/verify/<id>) and its signed downloads (/attestations/<id>/<file>).
+  mountAttestationRoutes(app)
   // each account's first action through the app, beside the first by an agent (agent-reach)
   const ddp = {
     defineMethods: (methods) => Meteor.methods(methods),
