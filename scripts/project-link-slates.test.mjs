@@ -79,8 +79,8 @@ test('slates.get reads the key the project page sends (linkKey), and a canvas ad
   assert.match(list, /projectAccess\.listableProjectIds\(user, opts\.projectId, \{/)
   assert.match(list, /linkKey: opts\.linkKey \|\| opts\.projectKey \|\| null/)
   assert.match(list, /if \(!projectIds\.length\) return \{ slates: \[\], counts: \{ total: 0 \} \}/)
-  // what the page sends
-  assert.match(source('imports/ui/components/DisplaySlates.jsx'), /\.\.\.\(type === 'project' && \{ projectId, \.\.\.\(linkKey && \{ linkKey \}\) \}\)/)
+  // what the page sends (restated, project folders: the person's sort and subfolders ride along)
+  assert.match(source('imports/ui/components/DisplaySlates.jsx'), /\.\.\.\(type === 'project' && \{\s*projectId,\s*\.\.\.\(linkKey && \{ linkKey \}\),/)
 })
 
 function registryWorld(w) {
