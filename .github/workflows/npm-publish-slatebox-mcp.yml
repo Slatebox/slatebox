@@ -82,3 +82,9 @@ jobs:
           flags=(--provenance --access public)
           case "$VERSION" in *-*) flags+=(--tag next) ;; esac
           npm publish "${flags[@]}"
+
+      # The README is the npm page: every link in it must answer once this version is out (it once
+      # sent people to docs.slatebox.com archives that 404ed). Retries cover npm and the GitHub
+      # Release (release.yml) catching up.
+      - name: README links answer
+        run: node scripts/check-readme-links.mjs packages/slatebox-mcp/README.md

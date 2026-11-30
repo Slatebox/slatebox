@@ -31,17 +31,14 @@ If you want a script to run on your Slatebox instead, in its sealed runner with 
 
 ## Install
 
-Use Node.js 22.13 or later. Download the archive and checksum from the Slatebox docs. The archive includes the JavaScript source of the `slatebox-mcp` command, the generated client files and the MIT license.
+Use Node.js 22.13 or later. Install the package from npm. It holds the JavaScript source of the `slatebox-mcp` command, the generated client files and the MIT license.
 
 ```sh
-curl -fLO https://docs.slatebox.com/assets/downloads/slatebox-mcp-0.5.1.tgz
-curl -fLO https://docs.slatebox.com/assets/downloads/slatebox-mcp-0.5.1.tgz.sha256
-shasum -a 256 -c slatebox-mcp-0.5.1.tgz.sha256
-npm install --global ./slatebox-mcp-0.5.1.tgz
+npm install --global slatebox-mcp@0.5.1
 slatebox-mcp exec --help
 ```
 
-On Linux you can also verify the checksum with `sha256sum -c slatebox-mcp-0.5.1.tgz.sha256`. npm installs the public MCP SDK.
+To run it without installing, use `npx -y slatebox-mcp@0.5.1`. npm checks the archive against the registry's integrity hash as it installs. Each release is published from this repository by GitHub Actions with npm provenance, so its npm page links the commit and workflow that built it, and [the GitHub Release](https://github.com/Slatebox/slatebox/releases/tag/slatebox-mcp@0.5.1) carries its notes. npm installs the public MCP SDK.
 
 Open **Profile → Developer access** in your Slatebox account and create a token. Supply it in the `SLATEBOX_API_TOKEN` environment variable. Set `SLATEBOX_BASE_URL`, or pass `--base-url`, to your own instance's origin when self-hosting. The default is `https://app.slatebox.com`, Slatebox Cloud, which serves the API at `/api/v1` and the hosted MCP endpoint at `/mcp`.
 

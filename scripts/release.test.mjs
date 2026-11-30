@@ -149,15 +149,18 @@ test('an app release moves the version the app shows in What\'s new', async () =
   assert.equal(await read(files[1]), await read(files[0]))
 })
 
-test('a slatebox-mcp release moves the release archive the README installs', async () => {
+test('a slatebox-mcp release moves the npm version the README installs', async () => {
   const { readFile } = await import('node:fs/promises')
   const [tf] = ARTIFACTS['slatebox-mcp'].textFiles
   assert.equal(tf.file, 'packages/slatebox-mcp/README.md')
   const readme = await readFile(new URL('../' + tf.file, import.meta.url), 'utf8')
   const moved = moveVersionText(readme, tf, '9.8.7')
-  const names = [...moved.matchAll(/slatebox-mcp-\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\.tgz/g)].map(([n]) => n)
-  assert.ok(names.length > 0, 'the README names the release archive')
-  for (const n of names) assert.equal(n, 'slatebox-mcp-9.8.7.tgz')
-  assert.equal(moveVersionText('get slatebox-mcp-0.4.1.tgz and slatebox-mcp-0.4.1.tgz.sha256', tf, '0.5.1-rc.1'),
-    'get slatebox-mcp-0.5.1-rc.1.tgz and slatebox-mcp-0.5.1-rc.1.tgz.sha256')
+  const named = [...moved.matchAll(/slatebox-mcp@(\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?)/g)].map((m) => m[1])
+  assert.ok(named.length >= 3, 'the README installs, runs and links this release')
+  for (const v of named) assert.equal(v, '9.8.7')
+  assert.match(moved, /npm install --global slatebox-mcp@9\.8\.7\n/)
+  assert.match(moved, /releases\/tag\/slatebox-mcp@9\.8\.7\)/)
+  assert.equal(moveVersionText('npx -y slatebox-mcp@0.4.1 and tag/slatebox-mcp@0.4.1)', tf, '0.5.1-rc.1'),
+    'npx -y slatebox-mcp@0.5.1-rc.1 and tag/slatebox-mcp@0.5.1-rc.1)')
+  assert.equal(moveVersionText('npx -y slatebox-mcp@0.5.1-rc.1.', tf, '0.5.1'), 'npx -y slatebox-mcp@0.5.1.')
 })

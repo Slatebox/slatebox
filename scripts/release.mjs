@@ -84,11 +84,14 @@ export const ARTIFACTS = {
       { file: 'packages/slatebox-mcp/server.json', keys: [['version'], ['packages', 0, 'version']] },
     ],
     lockKeys: [['packages', 'packages/slatebox-mcp', 'version']],
-    // The README's install steps name the release archive, slatebox-mcp-X.Y.Z.tgz, and
-    // packages/slatebox-mcp/test/packaging.test.js holds them to this version, so they move too
-    // (slatebox-mcp@0.5.0 was tagged with the README still on 0.4.1 and its publish failed).
-    textFiles: [{ file: 'packages/slatebox-mcp/README.md', pattern: /slatebox-mcp-\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\.tgz/g,
-      text: (version) => `slatebox-mcp-${version}.tgz` }],
+    // The README's install steps name this release, slatebox-mcp@X.Y.Z (npm install, npx and its
+    // GitHub Release link), and packages/slatebox-mcp/test/packaging.test.js holds them to this
+    // version, so they move too (slatebox-mcp@0.5.0 was tagged with the README still on 0.4.1 and
+    // its publish failed). npm is the one download: the README never names an archive elsewhere
+    // (it once pointed at docs.slatebox.com/assets/downloads, which never got 0.4.1 or 0.5.x), and
+    // the publish workflow checks every link in it answers (scripts/check-readme-links.mjs).
+    textFiles: [{ file: 'packages/slatebox-mcp/README.md', pattern: /slatebox-mcp@\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?/g,
+      text: (version) => `slatebox-mcp@${version}` }],
     includePaths: ['packages/slatebox-mcp/**'],
     excludePaths: ['packages/slatebox-mcp/CHANGELOG.md'],
     // The installer runs one exact slatebox-mcp (packages/slatebox/test/publish-pin.test.mjs), so its

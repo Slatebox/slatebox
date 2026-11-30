@@ -126,7 +126,22 @@ test("the README leads with connecting to the hosted endpoint, and installs this
   const opening = readme.split(/^## /m)[0];
   assert.match(opening, /https:\/\/app\.slatebox\.com\/mcp/);
   assert.ok(readme.indexOf("https://app.slatebox.com/mcp") < readme.indexOf("## Install"), "the hosted address comes before installing");
-  for (const [name] of readme.matchAll(/slatebox-mcp-\d+\.\d+\.\d+\.tgz/g)) assert.equal(name, `slatebox-mcp-${manifest.version}.tgz`);
+  const named = [...readme.matchAll(/slatebox-mcp@(\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?)/g)].map((m) => m[1]);
+  assert.ok(named.length > 0, "the README installs slatebox-mcp@<version>");
+  for (const version of named) assert.equal(version, manifest.version);
+  assert.ok(readme.includes(`npm install --global slatebox-mcp@${manifest.version}`), "installs this version from npm");
+});
+
+// npm is the one download. The README once sent people to docs.slatebox.com/assets/downloads for
+// archives the release never copied there (0.4.1 and 0.5.x answered 404). Every other link is
+// checked live after each publish (scripts/check-readme-links.mjs in npm-publish-slatebox-mcp.yml).
+test("the README downloads nothing but npm, and every link it has is one the publish checks", async () => {
+  assert.doesNotMatch(readme, /assets\/downloads|\.tgz\b|\.sha256\b|curl -f/, "no archive download outside npm");
+  const { readmeLinks } = await import("../../../scripts/check-readme-links.mjs");
+  const links = readmeLinks(readme);
+  assert.ok(links.includes(`https://github.com/Slatebox/slatebox/releases/tag/slatebox-mcp@${manifest.version}`));
+  assert.ok(links.includes("https://app.slatebox.com/mcp"));
+  for (const link of links) assert.doesNotMatch(link, /127\.0\.0\.1|localhost|\.example\.com/, "placeholders are not checked");
 });
 
 test("npm pack would publish exactly the public files the release archive holds", async () => {
