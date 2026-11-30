@@ -523,15 +523,6 @@ export default definePrompts([
     body: "For Microsoft 365: ask about mail, calendar, Teams chats and files in the person's own words; fetch a path such as /me/events or /me/drive/recent only when the request names one. At most 10 items.",
   },
   {
-    id: 'connectors.recipe.microsoftdirectory',
-    surface: 'connectors',
-    kind: 'system',
-    slot: 'recipeMicrosoftdirectory',
-    title: "Invited agents: what to know about the Microsoft directory",
-    // Appended to connectors.plan.system for an agent invited from its gallery card.
-    body: "For the Microsoft directory: read people and groups with microsoft_graph_get, for example /groups?$filter=displayName eq 'Platform' and then the group's members; select only names, job titles and departments.",
-  },
-  {
     id: 'connectors.recipe.gmail',
     surface: 'connectors',
     kind: 'system',

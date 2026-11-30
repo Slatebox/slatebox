@@ -79,9 +79,10 @@ export const CARD_LOGOS = Object.freeze({
 
 // The listed integrations that keep the neutral hexagon, and why (checked 2026-11-29).
 export const NEUTRAL = Object.freeze({
-  slack: 'Slack asked Simple Icons to remove its mark; its media kit (slack.com/media-kit) is the source to add next.',
+  // Checked 2026-11-29 (owner asked for Slack's official mark): slack.com/terms-of-service/slack-brand lists
+  // "Don't use the Slack logo (with or without your company logo)" and says most uses need a written license.
+  slack: 'Slack\'s brand terms say not to use its logo without a written license, which Slatebox does not have.',
   microsoft365: 'Microsoft allows its product icons only under a trademark license.',
-  microsoftdirectory: 'Microsoft allows its product icons only under a trademark license.',
   microsoftlearn: 'Microsoft allows its product icons only under a trademark license.',
   adobefirefly: 'Adobe allows its marks only with its written permission.',
   canva: 'Not in Simple Icons; Canva\'s developer brand kit is the source to add next.',

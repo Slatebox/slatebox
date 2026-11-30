@@ -278,7 +278,7 @@ test('gallery: curated by what an agent adds that Slatebox cannot do; drawing an
   // Slatebox draws diagrams itself; a person's own Excalidraw drawings come in by Import from Excalidraw.
   assert.equal(cardFor('https://mcp.excalidraw.com/mcp'), null)
   assert.equal(cardFor('https://mcp.apexcharts.com/mcp'), null)
-  assert.deepEqual(RETIRED.map((c) => c.id), ['excalidraw', 'apexcharts', 'figma', 'adobeaem', 'gamma', 'intercom', 'square'])
+  assert.deepEqual(RETIRED.map((c) => c.id), ['excalidraw', 'apexcharts', 'figma', 'adobeaem', 'gamma', 'intercom', 'square', 'microsoftdirectory'])
   // The invite gallery's order; Slack's card is native (its Web API), n8n's is at each team's own
   // address (OWN_ADDRESS_CARDS, next to Make), every other one an MCP server at its vendor's address.
   assert.deepEqual(GALLERY.map((c) => c.id), INVITE_CARDS.map((c) => c.id).filter((id) => id !== 'slack' && id !== 'n8n'))
@@ -293,7 +293,7 @@ test('gallery: curated by what an agent adds that Slatebox cannot do; drawing an
     // the rest of the wide net (owner, 2026-11-26): each vendor's own remote server, probed that day
     'gitlab', 'vercel', 'netlify', 'supabase', 'neon', 'cloudflare', 'datadog', 'pagerduty', 'postman', 'v0',
     'lucid', 'whimsical', 'webflow', 'framer', 'pitch', 'wix',
-    'microsoftdirectory', 'dropbox', 'dropboxdash', 'box', 'zoom', 'calendly',
+    'dropbox', 'dropboxdash', 'box', 'zoom', 'calendly',
     'todoist', 'coda', 'make', 'n8n', 'salesforce', 'typeform', 'attio', 'pipedrive', 'apollo', 'paypal', 'microsoftlearn', 'cloudflaredocs',
   ])
   // US spelling, and every card has a recipe the server can read
@@ -380,7 +380,8 @@ test('gallery filter: a chip narrows to its group, search words narrow by name, 
   assert.deepEqual(filterCards(GALLERY, { query: 'bitbucket' }).map((c) => c.id), ['atlassian'])
   assert.ok(filterCards(GALLERY, { query: 'google' }).some((c) => c.id === 'gmail'), 'Gmail is a Google card')
   for (const word of ['outlook', 'teams', 'excel', 'word', 'powerpoint', 'sharepoint']) assert.ok(filterCards(GALLERY, { query: word }).some((c) => c.id === 'microsoft365'), word)
-  assert.ok(filterCards(GALLERY, { query: 'azure' }).some((c) => c.id === 'microsoftdirectory'))
+  // the Entra directory card is retired (2026-11-29): nothing lists it
+  assert.ok(!filterCards(GALLERY, { query: 'active directory' }).some((c) => c.id === 'microsoftdirectory'))
   assert.deepEqual(filterCards(GALLERY, { query: 'whiteboard' }).map((c) => c.id), ['miroboard'])
   assert.deepEqual(filterCards(GALLERY, { query: 'miroboard' }).map((c) => c.id), ['miroboard'])
   assert.deepEqual(filterCards(GALLERY, { query: 'nothing-matches-this' }), [])
@@ -921,7 +922,7 @@ test('the gallery: Slack, Asana and HubSpot appear once their vendor app is set 
   // (Slack's card is native now: its Slack app, entered in Admin › AI control › Integration apps, the same way)
   // (Dropbox and Lovable since 2026-11-29: both refuse open registration to Slatebox)
   assert.deepEqual(INVITE_CARDS.filter((c) => c.needsApp).map((c) => c.id).sort(), ['asana', 'box', 'dropbox', 'dropboxdash', 'gmail', 'googlecalendar', 'googlechat', 'googledocs', 'googlesheets', 'hubspot',
-    'lovable', 'microsoft365', 'microsoftdirectory', 'pitch', 'salesforce', 'slack', 'zoom'])
+    'lovable', 'microsoft365', 'pitch', 'salesforce', 'slack', 'zoom'])
   const before = await world.service.gallery(world.ada)
   assert.ok(!before.cards.some((c) => ['slack', 'asana', 'hubspot'].includes(c.id)))
   // still named, so a search for one says it is not set up here: words only, no address to invite

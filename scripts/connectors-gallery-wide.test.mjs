@@ -25,7 +25,7 @@ const VENDOR = {
   datadog: ['datadoghq.com', 'datadoghq.eu'], pagerduty: 'pagerduty.com', postman: 'postman.com', replit: ['replit.com', 'replit-mcp.com'], lovable: 'lovable.dev', v0: 'v0.app',
   miroboard: 'miro.com', canva: 'canva.com', lucid: 'lucid.app', whimsical: 'whimsical.com', webflow: 'webflow.com', framer: 'framer.com',
   pitch: 'pitch.com', wix: 'wix.com', adobefirefly: 'adobe.io',
-  microsoft365: 'cloud.microsoft', microsoftdirectory: 'cloud.microsoft', gmail: 'googleapis.com', googlecalendar: 'googleapis.com', googledocs: 'googleapis.com',
+  microsoft365: 'cloud.microsoft', gmail: 'googleapis.com', googlecalendar: 'googleapis.com', googledocs: 'googleapis.com',
   googlesheets: 'googleapis.com', googlechat: 'googleapis.com', dropbox: 'dropbox.com', dropboxdash: 'dropbox.com', box: 'box.com', zoom: 'zoom.us', calendly: 'calendly.com',
   todoist: 'todoist.net', coda: ['superhuman.com', 'coda.io'], make: 'make.com', salesforce: 'salesforce.com', typeform: ['typeform.com', 'typeform.eu'], attio: 'attio.com',
   pipedrive: 'pipedrive.ai', apollo: 'apollo.io', paypal: 'paypal.com', microsoftlearn: 'microsoft.com', cloudflaredocs: 'cloudflare.com',
@@ -91,8 +91,10 @@ test('sign-in is consistent: open cards need none; a card needing an operator\'s
   // Signing in before the first tool call is only for Google's servers (they answer initialize openly).
   assert.deepEqual(GALLERY.filter((c) => c.signInFirst).map((c) => c.needsApp).filter((p) => p !== 'google'), [])
   assert.ok(GALLERY.filter((c) => c.needsApp === 'google').every((c) => c.signInFirst), 'every Google card signs in first')
-  // Microsoft through its own remote servers, one operator app for both cards
-  assert.deepEqual(GALLERY.filter((c) => c.needsApp === 'microsoft').map((c) => c.id), ['microsoft365', 'microsoftdirectory'])
+  // Microsoft through its own remote server (Work IQ); the Entra directory server is deprecated (RETIRED, 2026-11-29)
+  assert.deepEqual(GALLERY.filter((c) => c.needsApp === 'microsoft').map((c) => c.id), ['microsoft365'])
+  assert.equal(cardFor('https://mcp.svc.cloud.microsoft/enterprise'), null)
+  assert.match(retiredFor('https://mcp.svc.cloud.microsoft/enterprise').why, /Microsoft retired this server/)
 })
 
 test('every card has its planner hint in the prompt registry, editable in /admin/ai', () => {

@@ -69,7 +69,6 @@ const AGENTS = [['github', 'my PRs to review'], ['linear', 'what is in the curre
   ['adobeaem', "list the pages under our product section"],
   ['adobefirefly', "make banner variants for each market on this slate"],
   ['microsoft365', "what did my team decide in Teams about the launch?"],
-  ['microsoftdirectory', "map the people in the Platform group"],
   ['gmail', "what did the vendor say about the contract renewal?"],
   ['googlecalendar', "lay out my meetings for next week"],
   ['googledocs', "bring in the sections of the Q3 planning doc"],

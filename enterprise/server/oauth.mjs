@@ -132,19 +132,19 @@ export const KNOWN_PROVIDERS = Object.freeze({
     scopes: Object.freeze(['mcp_api', 'refresh_token']),
     revoke: Object.freeze({ url: 'https://login.salesforce.com/services/oauth2/revoke', atIssuer: true }),
   }),
-  // Microsoft's own remote MCP servers (Work IQ for Microsoft 365, the Entra directory server, Azure
-  // DevOps): one multi-tenant Entra app, which each tenant's administrator consents to.
+  // Microsoft's own remote MCP servers (Work IQ for Microsoft 365, Azure DevOps; the Entra directory
+  // server is deprecated, see RETIRED in common/gallery.mjs): one multi-tenant Entra app, which each
+  // tenant's administrator consents to.
   microsoft: Object.freeze({
     issuer: 'https://login.microsoftonline.com/organizations/v2.0',
     metadataIssuer: 'https://login.microsoftonline.com/{tenantid}/v2.0',
     name: 'Microsoft',
-    resources: Object.freeze(['https://workiq.svc.cloud.microsoft', 'https://mcp.svc.cloud.microsoft', 'https://mcp.dev.azure.com']),
+    resources: Object.freeze(['https://workiq.svc.cloud.microsoft', 'https://mcp.dev.azure.com']),
     // Each server's own permission as its metadata names it. Work IQ has one, WorkIQAgent.Ask, which
     // reads and writes (mail, events, files): its write tools start off (the card's recipe.tools).
     // offline_access: Entra issues no refresh token without it.
     scopesFor: Object.freeze({
       'https://workiq.svc.cloud.microsoft': Object.freeze(['fdcc1f02-fc51-4226-8753-f668596af7f7/WorkIQAgent.Ask', 'offline_access']),
-      'https://mcp.svc.cloud.microsoft': Object.freeze(['api://e8c77dc2-69b3-43f4-bc51-3213c9d915b4/.default', 'offline_access']),
       'https://mcp.dev.azure.com': Object.freeze(['https://mcp.dev.azure.com/.default', 'offline_access']),
     }),
     pkce: 'documented',

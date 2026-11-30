@@ -73,7 +73,6 @@ The last column says whether About you can use the tool to personalize Slatebox 
 | Docs, chat and meetings | Slack | built in (Slack's Web API, see [Slack](#slack)) | Slack app from the manifest in Admin › AI control › Integration apps (needs the operator's slack app, see below) | Yes |
 | Docs, chat and meetings | Granola | `https://mcp.granola.ai/mcp` | Granola | Yes |
 | Docs, chat and meetings | Microsoft 365 | `https://workiq.svc.cloud.microsoft/mcp` | Microsoft (needs the operator's microsoft app, see below) |  |
-| Docs, chat and meetings | Microsoft Entra directory | `https://mcp.svc.cloud.microsoft/enterprise` | Microsoft (needs the operator's microsoft app, see below) | Yes |
 | Docs, chat and meetings | Gmail | `https://gmailmcp.googleapis.com/mcp/v1` | Google (needs the operator's google app, see below) |  |
 | Docs, chat and meetings | Google Calendar | `https://calendarmcp.googleapis.com/mcp/v1` | Google (needs the operator's google app, see below) |  |
 | Docs, chat and meetings | Google Docs | `https://docsmcp.googleapis.com/mcp/v1` | Google (needs the operator's google app, see below) |  |
@@ -167,6 +166,10 @@ Notes on some of them:
   apps in its MCP catalog; Adobe, Gamma, Intercom and Square allowlist each client's redirect address.
   They come back once each vendor approves Slatebox. An address pasted under Custom says it is not
   listed and why. A self-hosted install on its own domain would need its own approval from each of them.
+  **Microsoft Entra directory** was listed until 2026-11-29: Microsoft deprecated its MCP Server for
+  Enterprise (`https://mcp.svc.cloud.microsoft/enterprise`), and its replacement needs an app set up in
+  each company's own Microsoft tenant, which one shared Slatebox app cannot do. An agent already invited
+  at that address says it is no longer listed and why. **Microsoft 365** (Work IQ) is unchanged.
   Adobe's creative connector (`adobe-creativity.adobe.io`) answers only
   allowlisted clients; Mural has no public address; Cursor has no remote server; Smartsheet's sign-in
   does not offer PKCE, which Slatebox requires (paste a Smartsheet API token under Custom); Gong and
@@ -224,14 +227,13 @@ administrator does, for their own install. Each one needs:
 | `dropbox` | Dropbox, Dropbox Dash | Dropbox App Console (dropbox.com/developers/apps) › Create app: *Scoped access*, *Full Dropbox*, the redirect URL; on the Permissions tab enable `account_info.read`, `files.metadata.read`, `files.content.read` and `dash/content.read` | read-only: `account_info.read files.metadata.read files.content.read` for Dropbox; `account_info.read dash/content.read` for Dash |
 | `lovable` | Lovable | Lovable › Workspace settings › API keys & OAuth › OAuth clients › New, with the redirect URL (project and workspace scopes need a Business or Enterprise plan) | what the server names |
 | `salesforce` | Salesforce | one External Client App (not a Connected App) with the `mcp_api` and `refresh_token` scopes, PKCE and a client secret, packaged so every org can install it (Slatebox Cloud's is listed under Salesforce below) | `mcp_api refresh_token` |
-| `microsoft` | Microsoft 365, Microsoft Entra directory (and a pasted Azure DevOps address) | Microsoft Entra admin center: App registrations › New, *Accounts in any organizational directory* (multi-tenant), platform *Web* with the redirect URL, a client secret; API permissions (delegated): Work IQ `WorkIQAgent.Ask` (its only permission; it reads and writes, so the card's write tools start off), the Microsoft MCP Server for Enterprise's `MCP.User.Read.All` and `MCP.Group.Read.All`, Azure DevOps if you want it, and `offline_access` | Work IQ `fdcc1f02-fc51-4226-8753-f668596af7f7/WorkIQAgent.Ask`; directory `api://e8c77dc2-69b3-43f4-bc51-3213c9d915b4/.default`; Azure DevOps `https://mcp.dev.azure.com/.default`; each with `offline_access` |
+| `microsoft` | Microsoft 365 (and a pasted Azure DevOps address) | Microsoft Entra admin center: App registrations › New, *Accounts in any organizational directory* (multi-tenant), platform *Web* with the redirect URL, a client secret; API permissions (delegated): Work IQ `WorkIQAgent.Ask` (its only permission; it reads and writes, so the card's write tools start off), Azure DevOps if you want it, and `offline_access` | Work IQ `fdcc1f02-fc51-4226-8753-f668596af7f7/WorkIQAgent.Ask`; Azure DevOps `https://mcp.dev.azure.com/.default`; each with `offline_access` |
 | `google` | Gmail, Google Calendar, Google Docs, Google Sheets, Google Chat | Google Cloud console: an OAuth client of type *Web application* with *Use this client for an AI-powered agent* checked, the redirect URL; enable each API and its MCP API (`gmailmcp`, `calendarmcp`, `docsmcp`, `sheetsmcp`, `chatmcp` `.googleapis.com`) | read-only by default: `gmail.readonly`; `calendar.calendarlist.readonly calendar.events.readonly`; `documents.readonly drive.readonly`; `spreadsheets.readonly drive.readonly`; `chat.spaces.readonly chat.messages.readonly` (Slatebox also asks Google for offline access) |
 
 Each tenant or workspace decides for itself too:
 
 - **Microsoft**: every permission above needs a tenant administrator's consent, and the tenant must
-  turn on Work IQ (Microsoft 365 admin center › Agents › Tools); the directory server needs the
-  tenant's administrator to grant Slatebox's app its `MCP.*` scopes. Personal Microsoft accounts are
+  turn on Work IQ (Microsoft 365 admin center › Agents › Tools). Personal Microsoft accounts are
   not supported by these servers. Microsoft says to use Work IQ for Microsoft 365 rather than its older
   per-workload Agent 365 servers, so Slatebox lists Work IQ only.
 - **Google**: Gmail and Drive scopes are restricted, so a public Google app needs Google's OAuth

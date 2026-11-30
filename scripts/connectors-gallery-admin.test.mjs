@@ -68,7 +68,7 @@ test('the built-in cards serve until edited; an edit changes words, recipe, on/o
   assert.ok(listed.cards.filter((c) => c.origin !== 'community').every((c) => c.promptId === 'connectors.recipe.' + c.id))
   assert.equal(promptIdOf('cabc123'), null)
   assert.ok(listed.cards.filter((c) => c.promptId).every((c) => PROMPT_IDS.includes(c.promptId)))
-  assert.deepEqual(listed.retired.map((c) => c.id), ['excalidraw', 'apexcharts', 'figma', 'adobeaem', 'gamma', 'intercom', 'square'])
+  assert.deepEqual(listed.retired.map((c) => c.id), ['excalidraw', 'apexcharts', 'figma', 'adobeaem', 'gamma', 'intercom', 'square', 'microsoftdirectory'])
 })
 
 test('a card edit is checked: plain words, no address change, a recipe that reads', () => {

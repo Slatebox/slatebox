@@ -58,9 +58,10 @@ test('Microsoft: its {tenantid} issuer and unadvertised PKCE are accepted for En
   await exchangeCode({ server: found.server, client: { clientId: 'entra-app', clientSecret: 's' }, code: 'x', verifier: 'v', redirectUri: 'r', resource: found.resource, fetch: tokens.fetch })
   await refreshTokens({ server: found.server, client: { clientId: 'entra-app', clientSecret: 's' }, refreshToken: 'rt', resource: found.resource, fetch: tokens.fetch })
   for (const { init } of tokens.sent) assert.ok(!new URLSearchParams(init.body).has('resource'), init.body)
-  // the directory server and Azure DevOps sign in with the same app, each with its own scope
-  assert.deepEqual(appFor(ENTRA, { microsoft: { clientId: 'entra-app' } }, 'https://mcp.svc.cloud.microsoft/enterprise').scopes, ['api://e8c77dc2-69b3-43f4-bc51-3213c9d915b4/.default', 'offline_access'])
+  // Azure DevOps signs in with the same app, with its own scope
   assert.deepEqual(appFor(ENTRA, { microsoft: { clientId: 'entra-app' } }, 'https://mcp.dev.azure.com/contoso').scopes, ['https://mcp.dev.azure.com/.default', 'offline_access'])
+  // the deprecated Entra directory server (RETIRED) no longer gets the operator's Microsoft sign-in
+  assert.deepEqual(appFor(ENTRA, { microsoft: { clientId: 'entra-app' } }, 'https://mcp.svc.cloud.microsoft/enterprise'), { refused: 'Microsoft' })
   // a server that merely names Entra as its sign-in server never gets the operator's Microsoft sign-in
   assert.deepEqual(appFor(ENTRA, { microsoft: { clientId: 'entra-app' } }, 'https://evil.example.com/mcp'), { refused: 'Microsoft' })
 })

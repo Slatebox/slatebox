@@ -27,7 +27,7 @@ test('every listed integration has its logo or a stated reason for the neutral h
   assert.equal(logoFor('linear-recipes').slug, 'linear')
   assert.equal(logoFor('github-app').slug, 'github')
   // marks restricted to licensees stay neutral
-  for (const id of ['microsoft365', 'microsoftdirectory', 'microsoftlearn', 'adobefirefly', 'slack']) assert.equal(logoFor(id), null, id)
+  for (const id of ['microsoft365', 'microsoftlearn', 'adobefirefly', 'slack']) assert.equal(logoFor(id), null, id)
   // retired listings are offered nowhere, so they carry no logo
   for (const { id } of RETIRED) assert.ok(!Object.hasOwn(CARD_LOGOS, id), id)
 })

@@ -707,12 +707,6 @@ const LISTED = [
       tools: { create_entity: 'destructive', update_entity: 'destructive', delete_entity: 'destructive', do_action: 'destructive', call_function: 'destructive' },
     },
   },
-  {
-    id: 'microsoftdirectory', needsApp: 'microsoft', group: 'workspace', name: 'Microsoft Entra directory', url: 'https://mcp.svc.cloud.microsoft/enterprise', job: 'People and groups',
-    lands: 'Looks up the people, groups and teams in your organization\'s Microsoft directory and adds them as notes, for org charts and team maps. It only reads.',
-    try: 'Map the people in the Platform group', signIn: 'oauth', cost: 'Uses your Microsoft work account',
-    recipe: { rounds: 1, calls: 2, intents: [ask('directory', 'From the directory', [ASK_WORDS], ['microsoft_graph_get'])], lookAround: { steps: [{ tool: 'microsoft_graph_get', args: { relativeUrl: '/me?$select=displayName,jobTitle,department' } }] } },
-  },
   // Google Workspace through Google's own remote servers. They answer initialize without a sign-in
   // and ask for one only on a tool call, so these cards sign in first (signInFirst). Google offers no
   // automatic registration: an operator registers one OAuth client (oauthApps.google). Their tool
@@ -877,7 +871,6 @@ const LISTED = [
 const KEYWORDS = Object.freeze({
   atlassian: ['atlassian', 'bitbucket', 'compass'],
   microsoft365: ['outlook', 'teams', 'sharepoint', 'onedrive', 'excel', 'word', 'powerpoint', 'office'],
-  microsoftdirectory: ['azure', 'active directory', 'org chart'],
   gmail: ['google', 'mail', 'inbox'],
   googlesheets: ['spreadsheet'],
   miroboard: ['whiteboard', 'stickies'],
@@ -1092,6 +1085,9 @@ export const RETIRED = Object.freeze([
   { id: 'gamma', name: 'Gamma', url: 'https://mcp.gamma.app/mcp', why: 'Gamma lets only the apps it approved sign in, and has not approved Slatebox yet.' },
   { id: 'intercom', name: 'Intercom', url: 'https://mcp.intercom.com/mcp', aliases: ['https://mcp.eu.intercom.com/mcp'], why: 'Intercom lets only the apps it approved sign in, and has not approved Slatebox yet.' },
   { id: 'square', name: 'Square', url: 'https://mcp.squareup.com/mcp', why: 'Square lets only the apps it approved sign in, and has not approved Slatebox yet.' },
+  // Owner, 2026-11-29: Microsoft deprecated its MCP Server for Enterprise, and its replacement needs an
+  // app registered in each organization's own Microsoft tenant, so one shared Slatebox app cannot reach it.
+  { id: 'microsoftdirectory', name: 'Microsoft Entra directory', url: 'https://mcp.svc.cloud.microsoft/enterprise', why: 'Microsoft retired this server. Its replacement needs an app set up in each company\'s own Microsoft account.' },
 ])
 
 /** The address as stored and compared: https, no trailing slash, no query or fragment. */
