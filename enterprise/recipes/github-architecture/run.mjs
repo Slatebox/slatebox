@@ -4,8 +4,8 @@
 // G1 run: for each repository the trigger names (a push names one; a schedule, Run now or an
 // inbound call names all), read its facts at the default branch's head as cheaply as possible
 // (scan.mjs), build the model, compare it with the last one, and say what the project should hold.
-// Model use is optional and small: a short name per module whose files changed, from its file list
-// only (never code), within the run's token budget; when the model is refused or the budget is used,
+// Model use is optional and small: a short name per module whose files changed (or that has none yet,
+// even when the code has not changed), from its file list only (never code), within the run's token budget; when the model is refused or the budget is used,
 // the run is partial and every slate is still complete (names fall back to folders, earlier names stay).
 //
 // Ledger rows (this instance's): facts:<repo> (paths and names), model:<repo>, labels:<repo>,
@@ -92,8 +92,19 @@ export default async function run(ctx) {
     const scan = await factsAt(github, repo, head.sha, { config, stored })
     stats.repos += 1
     stats[scan.mode] += 1
-    if (scan.mode === 'same' && (await ctx.ledger.get(`model:${repo}`))) {
+    const kept = scan.mode === 'same' ? await ctx.ledger.get(`model:${repo}`) : null
+    if (kept) {
       ctx.log('info', 'unchanged', `${repo} is at ${shortSha(head.sha)} as before`)
+      // Unchanged code still names the modules left unnamed (a run stopped by its budget, or one bad
+      // answer): only those, within this run's budget, so they stop showing their folder names.
+      if (config.labels !== false && ctx.ai) {
+        const labelsNow = (await ctx.ledger.get(`labels:${repo}`)) ?? {}
+        if (kept.modules.some((m) => !labelsNow[m.key])) {
+          const named = await nameModules(ctx, kept, labelsNow, new Set())
+          if (named.partial) partial = 'ai_refused'
+          if (JSON.stringify(named.labels) !== JSON.stringify(labelsNow)) await ctx.ledger.upsert([{ key: `labels:${repo}`, kind: 'labels', data: named.labels }])
+        }
+      }
       continue
     }
     const model = { ...buildModel({ repo, sha: head.sha, facts: scan.facts, context: scan.context, config }), branch: head.defaultBranch, at: now }

@@ -139,6 +139,31 @@ test('module names come from the agent within budget; over budget the run is par
   assert.equal(slate(out, 'service-map').graph.nodes.length, 4, 'the deterministic slates are complete')
 })
 
+// Dogfood 2026-11-30: one bad agent answer left modules folder-named, and a schedule run on the same
+// commit skipped naming altogether, so they stayed that way until the code changed.
+test('a run on unchanged code names the modules still unnamed (only those), within budget', async () => {
+  const w = world()
+  // the first run: the ledger module's answer is unusable, the other two are named
+  const once = (req) => (req.prompt.module === '@acme/ledger' ? null : { label: `The ${req.prompt.module.replace('@acme/', '')} service`, purpose: 'Does its job.' })
+  const first = createTestContext({ github: w.github, config: { ...CONFIG, labels: true }, ledger: w.ledger, ai: once, now: () => NOW })
+  const one = await recipe.run(first.ctx)
+  assert.ok(slate(one, 'modules').graph.nodes.some((n) => n.text === '@acme/ledger'), 'left with its folder name')
+  // a schedule run on the same commit: no new reads, one agent call, for the unnamed module only
+  const ai = (req) => ({ label: `The ${req.prompt.module.replace('@acme/', '')} service`, purpose: 'Does its job.' })
+  w.github.reset()
+  const again = createTestContext({ github: w.github, config: { ...CONFIG, labels: true }, ledger: w.ledger, cursor: first.state.cursor, ai, trigger: { kind: 'schedule' }, now: () => NOW + 3600000 })
+  const two = await recipe.run(again.ctx)
+  assert.equal(w.github.calls.length, 2, 'repo + branch only: the code is not read again')
+  assert.deepEqual(again.aiCalls.map((c) => c.prompt.module), ['@acme/ledger'])
+  assert.ok(slate(two, 'modules').graph.nodes.some((n) => n.text === 'The ledger service\n@acme/ledger'))
+  assert.ok(slate(two, 'modules').graph.nodes.some((n) => n.text === 'The api service\n@acme/api'), 'names already given stay')
+  // and once every module is named, a run on the same commit asks nothing
+  w.github.reset()
+  const third = createTestContext({ github: w.github, config: { ...CONFIG, labels: true }, ledger: w.ledger, cursor: again.state.cursor, ai, trigger: { kind: 'schedule' }, now: () => NOW + 7200000 })
+  await recipe.run(third.ctx)
+  assert.equal(third.aiCalls.length, 0)
+})
+
 test('a run past its GitHub budget stops with code budget and writes nothing outside Slatebox', async () => {
   const w = world()
   const { ctx } = createTestContext({ github: w.github, config: CONFIG, ledger: w.ledger, budget: testBudget({ vendorCalls: 2 }), now: () => NOW })
