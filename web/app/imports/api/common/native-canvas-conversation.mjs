@@ -26,6 +26,8 @@ const recipeCadence = /\b(?:every\s+(?:day|morning|evening|night|week(?:day)?|mo
 // the tools and places a recipe reads (a tool by name, a channel, a repository's events, a webhook, a call): never a
 // plain noun like "issues" or "tickets", which a lesson plan or a board can hold too
 const recipeSource = /(?:^|\s)#[a-z0-9][\w-]*|\b(?:slack|channels?|linear|github|repo(?:sitory)?|pull\s+requests?|prs?|commits?|releases?|google\s+(?:sheet|doc)s?|spreadsheets?|webhooks?|alerts?|alerting|ci|calls?)\b/i
+// a named slate of the project whose notes a recipe reads ("the notes on our Planning slate"), never "this slate"
+const slateNotesSource = /\bnotes?\s+(?:on|from|in)\s+(?:our|the|my)\s+[a-z0-9][\w-]*(?:\s+[a-z0-9][\w-]*)?\s+slate\b/i
 // someone saving a slate in the project, which a recipe may watch
 const savedSlate = /\bwhen(?:ever)?\s+(?:someone|anyone|a\s+person)\s+saves?\b[^.?!]{0,40}\bslate\b/i
 const recipeByName = /^(?:turn\s+this\s+into|make\s+(?:this|it)(?:\s+into)?|make|create|build|set\s+up|add)\s+(?:an?\s+)?recipe\b/i
@@ -39,7 +41,7 @@ export function isRecipeRequest(message) {
   if (!words || words.length > 1200) return false
   if (recipeByName.test(words) || savedSlate.test(words)) return true
   if (drawingFirst.test(words)) return false
-  return recipeCadence.test(words) && recipeSource.test(words)
+  return recipeCadence.test(words) && (recipeSource.test(words) || slateNotesSource.test(words))
 }
 
 export function nativeRequestKind(message) {

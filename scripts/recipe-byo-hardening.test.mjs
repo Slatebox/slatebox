@@ -225,7 +225,10 @@ test('Ask Slatebox: a described process is drawn; a trigger said with "if" is a 
     'If a Linear ticket goes urgent, add it to the incident board',
     'When a Linear issue is marked urgent, add a card to our incident board and post in the slate chat',
     'Whenever a Linear issue becomes urgent, add it to the incident board',
+    // a slate of the project as its source, by name (found verifying on test, 2026-11-30)
+    'Every Monday at 9, put the notes on our Planning slate on a now, next, later board.',
   ]) assert.equal(isRecipeRequest(words), true, words)
+  for (const words of ['Every sprint, sort the notes on this slate into lanes', 'Weekly retro: put the notes in lanes', 'Every week has notes on the roadmap']) assert.equal(isRecipeRequest(words), false, words)
 })
 
 test('a run that never asks its agent needs no agent allowance: recipes are free, only the agent\'s steps are paid for', async () => {
