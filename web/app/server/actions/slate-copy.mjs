@@ -21,6 +21,19 @@ export const sourceOnlyOptions = ['url_name', 'accessKey', 'allowCollaboration',
 // A copy is an ordinary slate: none of the retired template, community or featured flags, whatever its source had.
 const templateOptions = ['isTemplate', 'templateApproved', 'templateMarkdown', 'templateTags', 'tags', 'basedOnTemplate', 'templateName', 'isCommunity', 'isFeatured']
 
+/**
+ * The security properties' changed is the source's revision they last changed at. A new slate
+ * starts at revision 1, so a copy that kept it would refuse security.set's expectedRevision until
+ * its own revision passed the source's: the copy's properties start without it.
+ */
+export function withoutSecurityRevision(copy) {
+  if (copy.security && typeof copy.security === 'object') {
+    copy.security = { ...copy.security }
+    delete copy.security.changed
+  }
+  return copy
+}
+
 /** The new slate's document, before the save core stores it. */
 export function copyDocument(source, { id, shareId, user, now, name, libraryOrigin, placement = null }) {
   const copy = structuredClone(source)
@@ -29,6 +42,7 @@ export function copyDocument(source, { id, shareId, user, now, name, libraryOrig
   for (const key of sourceOnlyOptions) delete copy.options[key]
   for (const key of templateOptions) delete copy.options[key]
   copy.nodes = Array.isArray(copy.nodes) ? copy.nodes : []
+  withoutSecurityRevision(copy)
   if (copy.creative) copy.creative.revision = 0
   // Each further board starts over too (boards S4a): its revision from 0, without the source's Undo records
   // (which name the source's authors and revisions) or its trades, and the slate's counter for all boards

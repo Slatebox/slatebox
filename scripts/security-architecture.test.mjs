@@ -15,6 +15,7 @@ import { principalFromToken, principalFromUser } from '../web/app/server/actions
 import { ACTION_AUDIT } from '../web/app/server/audit/action-specs.mjs'
 import { copyDocument } from '../web/app/server/actions/slate-copy.mjs'
 import { snapshotSlate } from '../web/app/server/library/snapshot.mjs'
+import { canonicalSlate, slateFromCanonical } from '../web/app/server/attestations/canonical.mjs'
 import { memoryDriverCollection, memoryMeteorCollection, serve } from './action-test-stores.mjs'
 import {
   applySecurityPatch, canonicalSecurity, cleanProps, LINE_FIELDS, lineSummary, readSecurity, securityFindings, securityReport,
@@ -386,6 +387,7 @@ function makeWorld() {
     },
     loadUser: (userId) => users.findOneAsync({ _id: userId }),
     generateShareId: async () => `new${(ids += 1)}`,
+    publishedPresentation: async () => null,
     newId: () => `id-${(ids += 1)}`,
     appOrigin: () => 'https://app.example',
   }
@@ -393,7 +395,7 @@ function makeWorld() {
   const build = () => createAppRegistry({ deps, now: () => 3000, idempotency: createIdempotencyStore({ collection: idempotencyRows, now: () => 3000 }) })
   const authenticate = async (req) => principalFromToken(await service.authenticateApiRequest(req))
   const mint = (scopes = ['slates:read', 'slates:write'], userId = 'owner') => service.createApiToken({ userId, name: 'Agent', scopes })
-  return { slates, runs, build, authenticate, mint, byShareId, users }
+  return { slates, runs, build, authenticate, mint, byShareId, users, deps }
 }
 
 beforeEach(() => {
@@ -516,12 +518,71 @@ test('security.draw draws a repository\'s component view and STRIDE prompts besi
 
 // ─── Copies, forks and the library ─────────────────────────────────────
 
-test('a copy, a library version and a fork carry the security properties with the notes', () => {
-  const source = { _id: 's', shareId: 'x', userId: 'owner', ...sample(), security: { v: 1, notes: { api: { element: 'process' } }, lines: {} } }
+test('a copy and a library version (what a fork is made from) carry the security properties, without the revision they changed at', () => {
+  const security = { v: 1, changed: 57, notes: { api: { element: 'process' } }, lines: { 'api->db': { protocol: 'sql', inTransit: 'tls' } } }
+  const source = { _id: 's', shareId: 'x', userId: 'owner', revision: 57, ...sample(), security }
+  const { changed: _changed, ...kept } = security
   const copy = copyDocument(source, { id: 'c', shareId: 'y', user: { _id: 'other' }, now: 1 })
-  assert.deepEqual(copy.security, source.security)
-  assert.deepEqual(snapshotSlate(source).security, source.security)
+  assert.deepEqual(copy.security, kept)
+  assert.deepEqual(snapshotSlate(source).security, kept)
+  assert.equal(source.security.changed, 57, 'the source is left as it is')
 })
+
+test('a copy of a slate whose properties changed at revision 57 takes security.set with the revision security.get answers', async () => {
+  world.slates[0].security = { v: 1, changed: 57, notes: { api: { element: 'process' } }, lines: {} }
+  world.slates[0].revision = 57
+  const registry = world.build()
+  const made = await registry.run(person('owner'), 'slates.copy', { shareId: 'demo', name: 'Copy' })
+  const { shareId } = made.body
+  assert.equal(world.byShareId(shareId).revision, 1)
+  assert.equal(world.byShareId(shareId).security.changed, undefined)
+  const read = await registry.run(person('owner'), 'security.get', { shareId })
+  const set = await registry.run(person('owner'), 'security.set', { shareId, notes: { api: { auth: 'token' } }, expectedRevision: read.body.revision })
+  assert.equal(set.status, 200)
+  assert.deepEqual(set.body.security.notes.api, { auth: 'token', element: 'process' })
+})
+
+test('a slate that still holds a copied revision above its own is never refused for it', async () => {
+  // A copy made before copies dropped it: changed 57 on a slate at revision 3.
+  world.slates[0].security = { v: 1, changed: 57, notes: { api: { element: 'process' } }, lines: {} }
+  world.slates[0].revision = 3
+  const registry = world.build()
+  const ok = await registry.run(person('owner'), 'security.set', { shareId: 'demo', notes: { api: { auth: 'token' } }, expectedRevision: 3 })
+  assert.equal(ok.status, 200)
+  // A real change after the read is still refused.
+  await assert.rejects(registry.run(person('owner'), 'security.set', { shareId: 'demo', notes: { api: { auth: 'none' } }, expectedRevision: 3 }), (e) => e.status === 409 && e.code === 'security_changed')
+})
+
+test('two parts whose keys share their first 40 characters are two notes with two lines', () => {
+  const spec = {
+    name: 'Long repo',
+    parts: [
+      { key: 'svc:mycompany/platform:compose:payments-api', text: 'payments-api', element: 'process', auth: 'token' },
+      { key: 'svc:mycompany/platform:compose:payments-worker', text: 'payments-worker', element: 'process', auth: 'none' },
+      { key: 'svc:mycompany/platform:compose:postgres', text: 'postgres', element: 'datastore' },
+    ],
+    flows: [
+      { from: 'svc:mycompany/platform:compose:payments-api', to: 'svc:mycompany/platform:compose:postgres', protocol: 'sql', inTransit: 'tls' },
+      { from: 'svc:mycompany/platform:compose:payments-worker', to: 'svc:mycompany/platform:compose:postgres', protocol: 'sql', inTransit: 'none' },
+    ],
+    boundaries: [{ key: 'svc:mycompany/platform:compose:payments-zone', title: 'Payments', members: ['svc:mycompany/platform:compose:payments-api', 'svc:mycompany/platform:compose:payments-worker'] }],
+  }
+  const drawn = drawSpec(spec, { nodes: [], options: {} }, apply)
+  const texts = drawn.slate.nodes.map((n) => n.options.text)
+  assert.ok(texts.includes('payments-api') && texts.includes('payments-worker'), texts.join(', '))
+  const ids = drawn.slate.nodes.map((n) => n.options.id)
+  assert.equal(new Set(ids).size, ids.length, 'every note its own id')
+  const lines = drawn.slate.nodes.flatMap((n) => n.relationships?.associations || []).filter((a) => a.parentId === n_id(drawn, 'payments-api') || a.parentId === n_id(drawn, 'payments-worker'))
+  assert.equal(new Set(lines.map((l) => l.id)).size, 2, 'two lines to postgres')
+  const typed = Object.entries(drawn.security.lines)
+  assert.equal(typed.length, 2, 'two typed lines')
+  assert.deepEqual(typed.map(([, p]) => p.inTransit).sort(), ['none', 'tls'])
+  assert.equal(drawn.security.notes[n_id(drawn, 'payments-api')].auth, 'token')
+  assert.equal(drawn.security.notes[n_id(drawn, 'payments-worker')].auth, 'none')
+  // The same spec draws with the same ids every time.
+  assert.deepEqual(drawSpec(spec, { nodes: [], options: {} }, apply).slate.nodes.map((n) => n.options.id), ids)
+})
+const n_id = (drawn, text) => drawn.slate.nodes.find((n) => n.options.text === text)?.options.id
 
 function memoryCollection() {
   const docs = []
@@ -559,4 +620,53 @@ test('the templates are published library slates, typed, refreshed only when the
   assert.deepEqual([again.created.length, again.updated.length, again.unchanged.length], [0, 0, 3])
   const fewer = await seedSecurityTemplates({ ...deps, templates: SECURITY_TEMPLATES.slice(0, 2) })
   assert.deepEqual(fewer.unpublished, [`${SECURITY_PREFIX}fda-premarket-security-architecture-views`])
+})
+
+test('a signed-off version binds the security properties: a changed encryption changes its hash; the revision they changed at does not', () => {
+  const base = { _id: 's', shareId: 'x', ...sample() }
+  const plain = canonicalSlate(base).hash
+  assert.equal(canonicalSlate({ ...base, security: { v: 1, notes: {}, lines: {} } }).hash, plain, 'no properties: the hash a slate had before they were covered')
+  const typed = { ...base, security: { v: 1, changed: 4, notes: { db: { element: 'datastore', atRest: 'provider' } }, lines: { 'api->db': { protocol: 'sql', inTransit: 'tls' } } } }
+  const hash = canonicalSlate(typed).hash
+  assert.notEqual(hash, plain)
+  assert.equal(canonicalSlate({ ...typed, security: { ...typed.security, changed: 99 } }).hash, hash, 'only changed: the same hash')
+  const downgraded = structuredClone(typed)
+  downgraded.security.lines['api->db'].inTransit = 'none'
+  assert.notEqual(canonicalSlate(downgraded).hash, hash, 'TLS to none: a different hash')
+  const atRest = structuredClone(typed)
+  atRest.security.notes.db.atRest = 'none'
+  assert.notEqual(canonicalSlate(atRest).hash, hash)
+  // A copy's properties are its source's (a copy drops changed).
+  const copied = copyDocument(typed, { id: 'c', shareId: 'y', user: { _id: 'u' }, now: 1 })
+  assert.deepEqual(JSON.parse(canonicalSlate(copied).text).slate.security, JSON.parse(canonicalSlate(typed).text).slate.security)
+  // Restore brings the properties back.
+  const doc = JSON.parse(canonicalSlate(typed).text)
+  assert.deepEqual(slateFromCanonical(doc).security.lines['api->db'], { inTransit: 'tls', protocol: 'sql' })
+  assert.equal(slateFromCanonical(JSON.parse(canonicalSlate(base).text)).security, undefined)
+})
+
+test('Restore writes the signed-off version\'s security properties through the save core, for an editor', async () => {
+  world.slates[0].security = { v: 1, changed: 0, notes: { db: { element: 'datastore', atRest: 'none' } }, lines: {} }
+  const kept = { v: 1, notes: { db: { element: 'datastore', atRest: 'provider' } }, lines: { 'api->db': { protocol: 'sql', inTransit: 'tls' } } }
+  const version = canonicalSlate({ ...world.slates[0], security: kept })
+  world.deps.attestations = {
+    contentFor: async (principal, id) => {
+      if (id !== 'att000000000000000001') throw Object.assign(new Error('nope'), { status: 404, code: 'not_found' })
+      return { json: version.text, shareId: 'demo', contentHash: version.hash }
+    },
+  }
+  const registry = world.build()
+  const out = await registry.run(person('owner'), 'attestations.restoreSecurity', { attestationId: 'att000000000000000001' })
+  assert.equal(out.body.ok, true)
+  const stored = world.byShareId('demo')
+  assert.deepEqual({ notes: stored.security.notes, lines: stored.security.lines }, { notes: kept.notes, lines: kept.lines })
+  assert.equal(stored.security.changed, stored.revision, 'changed at this save')
+  assert.equal(canonicalSlate(stored).hash, version.hash, 'the slate is the signed-off version again')
+  // A reader cannot.
+  await assert.rejects(registry.run(person('reader'), 'attestations.restoreSecurity', { attestationId: 'att000000000000000001' }), (e) => e.status === 404)
+  // A version without properties clears them.
+  const bare = canonicalSlate({ ...world.slates[0], security: undefined })
+  world.deps.attestations.contentFor = async () => ({ json: bare.text, shareId: 'demo', contentHash: bare.hash })
+  await world.build().run(person('owner'), 'attestations.restoreSecurity', { attestationId: 'att000000000000000001' })
+  assert.deepEqual(world.byShareId('demo').security.notes, {})
 })

@@ -1,7 +1,8 @@
 // Versions › Signed off: a slate's signed-off versions (server/attestations), newest first, each
 // with who signed it off, when, their note, the hash, a flag when the reviewer changed the slate
 // themselves, the public page that checks a file, and the files (JSON, picture, PDF, evidence
-// bundle). Free for everyone. Restore loads a signed-off version onto the canvas.
+// bundle). Free for everyone. Restore loads a signed-off version onto the canvas, with its
+// security properties (attestations.restoreSecurity).
 import React, { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
@@ -35,6 +36,8 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
     try {
       const { json } = await Meteor.callAsync('attestations.content', { attestationId: id })
       onRestore(restorableSlate(json))
+      // The canvas holds the notes and lines; the version's security properties are written on the server.
+      await Meteor.callAsync('attestations.restoreSecurity', { attestationId: id })
     } catch (error) {
       setState((s) => ({ ...s, error: error.reason || error.message }))
     }

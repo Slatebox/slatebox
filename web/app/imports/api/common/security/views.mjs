@@ -58,15 +58,33 @@ export function stickyHeight(text, width = STICKY_WIDTH) {
  * A boundary or frame's members are part keys or other boundary or frame keys.
  */
 export function specModel(spec, prefix) {
-  const id = (key) => `${prefix}_${safeKey(key)}`
+  // Each key gets its own id. safeKey cuts a key to 40 characters, and keys from code share a long
+  // start (svc:<repo>:<source>:<name>), so two keys can cut to the same text: the later one takes
+  // _2, _3, … Ids are given to the parts first, then the groups, in the spec's order, so a spec
+  // draws with the same ids every time.
+  const given = new Map()
+  const used = new Set()
+  const id = (key) => {
+    if (given.has(key)) return given.get(key)
+    const base = `${prefix}_${safeKey(key)}`
+    let value = base
+    for (let k = 2; used.has(value); k += 1) value = `${base}_${k}`
+    used.add(value)
+    given.set(key, value)
+    return value
+  }
   const parts = spec.parts || []
   const keys = new Set()
   for (const p of parts) {
     if (keys.has(p.key)) throw new Error(`spec ${spec.name}: part ${p.key} twice`)
     keys.add(p.key)
+    id(p.key)
   }
   const groups = [...(spec.boundaries || []).map((b) => ({ ...b, boundary: true })), ...(spec.frames || [])]
-  for (const g of groups) keys.add(g.key)
+  for (const g of groups) {
+    keys.add(g.key)
+    id(g.key)
+  }
   const nodes = parts.map((p, k) => {
     const look = ELEMENT_LOOK[p.element] || ELEMENT_LOOK.process
     return { id: id(p.key), text: p.text, shape: look.shape, style: { fill: look.fill, stroke: look.stroke, color: '#1a202c' }, ...(p.link && { link: p.link }), line: k }

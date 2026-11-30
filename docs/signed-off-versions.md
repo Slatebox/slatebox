@@ -33,19 +33,31 @@ either: a sign-off is a person's review.
   hand or through their own agent). An auditor may ask for a second reviewer;
 - for an imported diagram, the file's name and its SHA-256 hash.
 
+The hash covers the slate's notes, lines and name, and the security properties of its notes and
+lines (what each part is, the data it holds, encryption in transit and at rest, and sign-in; see
+[Security architecture](security-architecture.md)). A change to any of them makes a different
+version.
+
 Each record is chained to the slate's earlier sign-offs: its hash covers the hash of the one
-before. A record that was changed or removed later breaks the chain, and Versions and the check
-page say so. Each sign-off is also written to the activity log as `diagram.attested`, with the
-record's id and hash (Team settings › Activity log, where your plan includes it).
+before. A record that was changed, or removed from between two others, breaks the chain, and
+Versions and the check page say so. Each sign-off is also written to the activity log as
+`diagram.attested`, with the record's id, hash, place in the chain (`seq`) and chain hash (Team
+settings › Activity log, where your plan includes it). The chain is checked against the newest of
+those entries too, so a sign-off removed from the end, or every record written again, breaks it.
+That check needs the activity log entry: on Slatebox Cloud a slate in a team has one; a personal
+slate does not. The oldest record may be missing only when it could have expired.
 
 ## Versions
 
 **Versions** in the slate menu lists the signed-off versions, newest first. Everyone who can open
-the slate sees them. For each one you can:
+the slate sees them, with the note and the sources. For each one you can:
 
 - open its **check page**;
-- download the **evidence bundle**, the **PDF**, the **PNG** picture or the **JSON**;
-- **Restore** it onto the canvas (people who can edit the slate).
+- download the **evidence bundle**, the **PDF**, the **PNG** picture or the **JSON**. People who can
+  edit the slate, and people in its team, download every version. Other readers download the
+  version that is the slate as it is now: an older version can hold something that was removed
+  since;
+- **Restore** it onto the canvas, with its security properties (people who can edit the slate).
 
 People who can edit the slate also see **Recent**: versions saved automatically in the last three
 days.
@@ -65,11 +77,16 @@ days.
 
 Download links are signed and work for an hour. Open Versions again for new ones.
 
+The files are drawn from the frozen JSON. If that JSON no longer matches the record's hash, no file
+is made: the download answers that the stored version no longer matches its hash.
+
 ## The check page
 
 Every signed-off version has a public page at `/verify/<id>`. Anyone with the link sees the hash,
-who signed it off, when, and whether the chain of sign-offs is unbroken. People who can open the
-slate (and anyone, for a public slate) also see the note, the sources and the download links.
+who signed it off, when, and whether the chain of sign-offs is unbroken. The page does not know who
+is reading it, so it shows the same to everyone. For a public slate that was also public when the
+version was signed off, it shows the note, the sources and the download links too. People who can
+open the slate read the note, the sources and the files in **Versions**.
 
 Drop the slate JSON on the page to check it. The file is checked in your browser and is not
 uploaded. A file opened and saved again by an editor (pretty-printed) is read as JSON and checked
@@ -91,11 +108,16 @@ Records, with their frozen JSON, are kept for at least 24 months. On Slatebox Cl
 for 24 months. On a self-hosted server, `SLATEBOX_REVIEW_RETENTION_DAYS` sets the number of days:
 730 or more, or `0` to keep them until you remove them.
 
+A record never leaves before the records signed off before it. If you lower the number of days, new
+records stay as long as the last record before them. If you go from `0` to a number of days, the
+slate's new records are kept until you remove them too, like the ones before.
+
 When a slate is deleted, its records stay without the frozen JSON, so a copy of the file can still
 be checked against the hash.
 
 ## For scripts and other tools
 
 `/verify/<id>.json` gives the public part of a record as JSON: the hash, the reviewer, the date
-and whether the chain checks out (everything, for a public slate). Signing off, reading a slate's
+and whether the chain checks out (everything, for a public slate that was public when it was signed
+off). Signing off, reading a slate's
 sign-offs and importing are in the app; they are not on the API, MCP or exec yet.

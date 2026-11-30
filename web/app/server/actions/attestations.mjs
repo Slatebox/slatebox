@@ -6,6 +6,8 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { fileSha256 } from '../attestations/core.mjs'
+import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
+import { canonicalSecurity } from '../../imports/api/common/security/model.mjs'
 
 const attestationId = { type: 'string', minLength: 17, maxLength: 40, pattern: '^[A-Za-z0-9]+$', description: 'The signed-off version\'s id (the part after /verify/).' }
 const hash = { type: 'string', pattern: '^[0-9a-f]{64}$' }
@@ -116,7 +118,7 @@ export const attestationsGet = defineAction({
   id: 'attestations.get',
   title: 'Signed-off version',
   description:
-    'One signed-off version by its id. Anyone with the id reads its public part: the hash, who signed it off, when, whether the chain of sign-offs checks out. Someone who can open the slate (or anyone, for a public slate) also reads the note, the sources, the slate\'s name and download addresses.',
+    'One signed-off version by its id. Anyone with the id reads its public part: the hash, who signed it off, when, whether the chain of sign-offs checks out. Someone who can open the slate also reads the note, the sources and the slate\'s name, and download addresses when they can edit the slate, are in its team, or the version is the slate as it is now. On the public check page (/verify/<id>) a visitor reads all of it only for a slate that is public now and was public when it was signed off.',
   toolset: 'slates',
   kind: 'read',
   principals: ['person', 'guest'],
@@ -132,7 +134,7 @@ export const attestationsGet = defineAction({
 export const attestationsContent = defineAction({
   id: 'attestations.content',
   title: 'Signed-off version content',
-  description: 'The frozen canonical JSON of a signed-off version (the bytes its hash is of), for someone who can open the slate.',
+  description: 'The frozen canonical JSON of a signed-off version (the bytes its hash is of), for someone who can edit the slate or is in its team, or for any reader when the version is the slate as it is now. Refused with 409 content_mismatch when the stored version no longer matches its hash.',
   toolset: 'slates',
   kind: 'read',
   principals: ['person', 'guest'],
@@ -146,4 +148,39 @@ export const attestationsContent = defineAction({
   },
 })
 
-export default [slatesAttest, attestationsList, attestationsGet, attestationsContent]
+// Versions › Restore loads a version's notes and lines onto the canvas (the canvas saves them as
+// any edit). The security properties are not on the canvas: this writes the version's properties
+// through the save core, replacing the slate's. Properties for notes the canvas has not saved yet
+// are kept and apply once it does (security.get reads only the notes and lines a slate holds).
+export const attestationsRestoreSecurity = defineAction({
+  id: 'attestations.restoreSecurity',
+  title: 'Restore a signed-off version\'s security properties',
+  description: 'Set the slate\'s security properties to those of a signed-off version (Versions › Restore), for someone who can edit the slate.',
+  toolset: 'slates',
+  kind: 'write',
+  principals: ['person'],
+  mounts: { ddp: true },
+  audit: { inside: 'the save core records the slate edited (server/audit/slate-entries.mjs)' },
+  input: { type: 'object', properties: { attestationId }, required: ['attestationId'], additionalProperties: false },
+  output: { type: 'object', properties: { ok: { type: 'boolean' }, shareId: { type: 'string' }, revision: { type: 'integer' } }, required: ['ok', 'shareId'] },
+  async handler(principal, input, { deps }) {
+    const { json, shareId } = await deps.attestations.contentFor(principal, input.attestationId)
+    const found = await deps.resolveSlateForUser(shareId, principal.userId)
+    if (!found?.canEdit || !found.slate) throw problem(404, 'not_found', 'Slate not found or unavailable.')
+    const { slate } = found
+    const kept = JSON.parse(json)?.slate?.security
+    const saved = await deps.saveCore.save({
+      slateId: slate._id,
+      actor: principal,
+      source: 'security',
+      conditions: { userId: slate.userId, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, principal.userId) },
+      build(current) {
+        const { changed: _changed, ...model } = canonicalSecurity(kept && typeof kept === 'object' ? kept : {})
+        return { set: { security: { ...model, changed: (current.revision ?? 0) + 1 } } }
+      },
+    })
+    return { ok: true, shareId, revision: saved?.revision ?? slate.revision ?? 0 }
+  },
+})
+
+export default [slatesAttest, attestationsList, attestationsGet, attestationsContent, attestationsRestoreSecurity]

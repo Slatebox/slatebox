@@ -198,7 +198,10 @@ export const securitySet = defineAction({
         build(current) {
           // The change is made on the properties as they are now; a caller that names the revision it
           // read is refused when they changed since.
-          if (input.expectedRevision !== undefined && (readSecurity(current).changed ?? 0) > input.expectedRevision)
+          // A changed above the slate's own revision came from somewhere else (a copy made before
+          // copies dropped it): it says nothing about this slate, so it never refuses.
+          const changed = readSecurity(current).changed ?? 0
+          if (input.expectedRevision !== undefined && changed <= (current.revision ?? 0) && changed > input.expectedRevision)
             throw problem(409, 'security_changed', 'The security properties changed since you read them. Read them again and send their revision.', { details: { revision: current.revision ?? 0 } })
           const next = { ...canonicalSecurity(applySecurityPatch(current, patch)), changed: (current.revision ?? 0) + 1 }
           const ops = labelPlan(current, next)

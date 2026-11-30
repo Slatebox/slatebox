@@ -6,12 +6,18 @@
 // Each record is chained to the slate's record before it: entryHash = sha256 of its canonical
 // fields, chain = sha256(previous chain ‖ entryHash). An edited record no longer matches its
 // entryHash; a removed one leaves a seq missing. The activity log keeps a diagram.attested entry
-// as well (the team's hash-chained log), with the record's id and hash.
+// as well (the team's hash-chained log), with the record's id, hash, seq and chain: the chain is
+// checked against the newest of those, so removing the newest records, or rewriting them all, is
+// seen too. The oldest kept record may start the walk only when the one before it could have
+// expired (each record keeps the expiry of the one before it).
 //
 // Who may sign off: a signed-in person (never a guest, never an agent's token: the record is a
 // person's review) who can edit the slate, or who can open it and is in the slate's team (a
 // reviewer with view access). Who may read the records: anyone who can open the slate; anyone
-// with a record's link reads its public part (hash, reviewer, date) on /verify/<id>.
+// with a record's link reads its public part (hash, reviewer, date) on /verify/<id>, and all of
+// it when the slate is public now and was public when it was signed off. The frozen files of an
+// older version (downloads, Restore) are for people who can edit the slate or are in its team;
+// other readers get the files of the version that is the slate as it is now.
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { problem } from '../actions/errors.mjs'
 import { canonicalJson, canonicalSlate, CANONICAL_VERSION, sha256Hex } from './canonical.mjs'
@@ -26,6 +32,10 @@ export const NOTE_MAX = 4000
 export const SOURCES_MAX = 20
 export const CONTENT_MAX_BYTES = 8 * 1024 * 1024
 export const DOWNLOAD_TTL_MS = 60 * 60 * 1000
+export const RECORD_VERSION = 2
+// Records made before RECORD_VERSION 2 (from this day) keep no expiry of the record before them.
+// None of them can have expired before this day plus MIN_RETENTION_DAYS.
+export const V1_FROM = Date.parse('2026-11-29T00:00:00Z')
 export const FILES = Object.freeze({
   'slate.json': { type: 'application/json; charset=utf-8', label: 'Slate JSON' },
   'picture.png': { type: 'image/png', label: 'Picture (PNG)' },
@@ -44,6 +54,8 @@ export const WORDS = Object.freeze({
   badSource: 'A source is an https:// link.',
   notFound: 'There is no signed-off version with this id.',
   deleted: 'The slate was deleted. The record stays, so the hash can still be checked against a copy of the file.',
+  mismatch: 'The stored version no longer matches its hash.',
+  olderFiles: 'The files of an older version are for people who can edit this slate or are in its team.',
 })
 
 /**
@@ -64,34 +76,73 @@ export const HASHED_FIELDS = Object.freeze([
   '_id', 'slateId', 'shareId', 'seq', 'revision', 'canonicalVersion', 'contentHash', 'contentBytes',
   'reviewer', 'reviewedAt', 'note', 'sources', 'selfReview', 'changedBy', 'imported', 'previous',
 ])
+// Records from RECORD_VERSION 2 also cover what the record shows and when it leaves: the slate's
+// name, its team, its expiry and the expiry of the record before it, and whether the slate was
+// public when it was signed off. Older records keep their own list, so they still check out.
+export const HASHED_FIELDS_V2 = Object.freeze([
+  ...HASHED_FIELDS, 'name', 'orgId', 'expiresAt', 'recordVersion', 'previousExpiresAt', 'publicAtSignOff',
+])
 
 export function recordHash(row) {
   const covered = {}
-  for (const key of HASHED_FIELDS) if (row[key] !== undefined && row[key] !== null) covered[key] = row[key]
+  const fields = row.recordVersion === 2 ? HASHED_FIELDS_V2 : HASHED_FIELDS
+  for (const key of fields) if (row[key] !== undefined && row[key] !== null) covered[key] = row[key]
   return sha256Hex(Buffer.from(canonicalJson(covered), 'utf8'))
 }
 export const chainOf = (previous, hash) => sha256Hex(Buffer.from(`${previous}${hash}`, 'utf8'))
 
+const time = (value) => (value === null || value === undefined ? null : new Date(value).getTime())
+
+/** Could the record before this one have expired by now (so this one may start the walk)? */
+export function earlierCouldExpire(row, at) {
+  if (row.recordVersion === 2) {
+    const before = time(row.previousExpiresAt)
+    return before !== null && before <= at
+  }
+  // A record from before RECORD_VERSION 2: the one before it was made on or after V1_FROM and kept
+  // at least MIN_RETENTION_DAYS.
+  return at >= V1_FROM + MIN_RETENTION_DAYS * DAY
+}
+
 /**
  * A slate's records in seq order, checked against their hashes and the chain. The oldest kept
- * anchors the walk (older ones expired): at seq 1 it must follow GENESIS.
- * → { ok, checked, headSeq, head, problem: null | { seq, kind: 'edited' | 'missing' | 'chain' } }
+ * anchors the walk: at seq 1 it must follow GENESIS; past seq 1 only when the record before it
+ * could have expired. logged: the newest diagram.attested entry the activity log holds for the
+ * slate ({ seq, chain, at }), when there is one: a record the log names must still be there with
+ * the same chain.
+ * → { ok, checked, headSeq, head, problem: null | { seq, kind: 'edited' | 'missing' | 'chain' | 'truncated' | 'rewritten' } }
  */
-export function verifyRecords(rows) {
+export function verifyRecords(rows, { now = Date.now(), logged = null } = {}) {
   let previous = null
   let lastSeq = null
   let checked = 0
+  const bySeq = new Map()
   for (const row of rows) {
     const fail = (kind) => ({ ok: false, checked, headSeq: lastSeq, head: previous, problem: { seq: row.seq, kind } })
     if (lastSeq !== null && row.seq !== lastSeq + 1) return { ...fail('missing'), problem: { seq: lastSeq + 1, kind: 'missing' } }
     if (recordHash(row) !== row.entryHash) return fail('edited')
+    if (lastSeq === null && row.seq !== 1 && !earlierCouldExpire(row, now)) return { ...fail('truncated'), problem: { seq: row.seq - 1, kind: 'truncated' } }
     const before = previous ?? (row.seq === 1 ? GENESIS : row.previous)
     if (row.previous !== before || chainOf(before, row.entryHash) !== row.chain) return fail('chain')
     previous = row.chain
     lastSeq = row.seq
+    bySeq.set(row.seq, row)
     checked += 1
   }
-  return { ok: true, checked, headSeq: lastSeq, head: previous, problem: null }
+  const done = { ok: true, checked, headSeq: lastSeq, head: previous, problem: null }
+  const seq = Number.isInteger(logged?.seq) ? logged.seq : null
+  if (seq === null) return done
+  const fail = (kind, at) => ({ ...done, ok: false, problem: { seq: at, kind } })
+  if (lastSeq === null || seq > lastSeq) {
+    // The log names a record the store no longer has. It may have expired, but never before
+    // MIN_RETENTION_DAYS after it was signed off.
+    const at = time(logged.at)
+    if (at === null || now < at + MIN_RETENTION_DAYS * DAY) return fail('truncated', (lastSeq ?? 0) + 1)
+    return done
+  }
+  const row = bySeq.get(seq)
+  if (row && typeof logged.chain === 'string' && row.chain !== logged.chain) return fail('rewritten', seq)
+  return done
 }
 
 // Commit links a slate's notes already carry (a recipe's notes link to the commit they came from).
@@ -127,7 +178,9 @@ export function sourcesOf(slate, given = []) {
  *   authorizeTokenForSlate(token, shareId, write) → { slate, authorized }
  *   loadUser(userId)      → { _id, orgId, isAnonymous, profile, emails } | null
  *   loadUsers(ids)        → [user]
- *   slateEvents(slateId, { after, upto }) → [{ revision, actor: { kind, userId } }]
+ *   slateChangers(slateId, { after, upto }) → [{ _id: userId, kinds: [actor kind] }] (store.mjs slateChangersFrom)
+ *   lastAttested({ shareId, orgId }) → the newest diagram.attested entry the activity log holds for
+ *                         the slate, as { seq, chain, at }, or null
  *   findSlate(shareId)    → the stored slate (any reader: the public verifier's "is it public")
  *   record(entry)         audit.record
  *   render(slate, footer) → { png, width, height }
@@ -171,8 +224,11 @@ export function createAttestations(deps) {
     return want.length === got.length && timingSafeEqual(want, got)
   }
 
-  /** What a record shows. full: for someone who can open the slate (the note, the sources, the name). */
-  function view(row, { full = false, chain = null } = {}) {
+  /**
+   * What a record shows. full: for someone who can open the slate (the note, the sources, the
+   * name). files: the signed download addresses, for someone who may have this version's files.
+   */
+  function view(row, { full = false, chain = null, files = false } = {}) {
     const base = {
       attestationId: row._id,
       contentHash: row.contentHash,
@@ -201,25 +257,51 @@ export function createAttestations(deps) {
       changedBy: (row.changedBy || []).map((p) => ({ name: p.name, ...(p.agent && { agent: true }) })),
       ...(row.imported && { imported: row.imported }),
       contentBytes: row.contentBytes,
-      ...(!row.slateDeleted && { downloads: downloads(row._id) }),
+      ...(files && !row.slateDeleted && { downloads: downloads(row._id) }),
     }
   }
 
-  async function chainFor(slateId) {
-    return verifyRecords(await deps.store.allForSlate(slateId))
+  // The chain of a slate's records, checked against the newest sign-off the activity log holds.
+  async function chainFor({ slateId, shareId, orgId }, rows = null) {
+    const all = rows ?? await deps.store.allForSlate(slateId)
+    const logged = deps.lastAttested ? await deps.lastAttested({ shareId, orgId: orgId ?? null }) : null
+    return verifyRecords(all, { now: now(), logged })
+  }
+
+  // People who may have the files of any version: who can edit the slate, or is in its team.
+  async function mayHaveAllFiles(principal, access) {
+    if (access.canEdit) return true
+    if (!principal?.userId || !access.slate?.orgId) return false
+    const user = await deps.loadUser(principal.userId)
+    return Boolean(user && !user.isAnonymous && user.orgId && user.orgId === access.slate.orgId)
+  }
+
+  // Someone who can open the slate may have this version's files when they may have every
+  // version's, or when the version is the slate as it is now.
+  async function mayHaveFiles(principal, access, row) {
+    if (await mayHaveAllFiles(principal, access)) return true
+    return row.contentHash === canonicalSlate(access.slate).hash
+  }
+
+  function checkContent(row) {
+    if (row.slateDeleted || !row.content) throw problem(410, 'gone', WORDS.deleted)
+    if (sha256Hex(Buffer.from(row.content, 'utf8')) !== row.contentHash) throw problem(409, 'content_mismatch', WORDS.mismatch)
   }
 
   // Who changed the slate since its last sign-off (the save core's event log), named as the
   // library names authors (never by their email address).
+  // deps.slateChangers answers each person who saved in the range with the kinds of actor they
+  // saved as ([{ _id: userId, kinds: ['person', 'agent'] }]): every save counts, however many.
   async function changesSince(slate, previous) {
-    const events = await deps.slateEvents(slate._id, { after: previous?.revision ?? 0, upto: slate.revision ?? Number.MAX_SAFE_INTEGER })
+    const changers = await deps.slateChangers(slate._id, { after: previous?.revision ?? 0, upto: slate.revision ?? Number.MAX_SAFE_INTEGER })
     const ids = new Map()
-    for (const event of events) {
-      const userId = event?.actor?.userId
+    for (const changer of changers) {
+      const userId = changer?._id
       if (typeof userId !== 'string' || !userId) continue
+      const kinds = Array.isArray(changer.kinds) ? changer.kinds : []
       const seen = ids.get(userId) || { agent: false, person: false }
-      if (event.actor.kind === 'agent') seen.agent = true
-      else seen.person = true
+      if (kinds.includes('agent')) seen.agent = true
+      if (kinds.some((kind) => kind !== 'agent')) seen.person = true
       ids.set(userId, seen)
     }
     const users = ids.size ? await deps.loadUsers([...ids.keys()]) : []
@@ -249,7 +331,12 @@ export function createAttestations(deps) {
       const changedBy = await changesSince(slate, last)
       const at = new Date(now())
       const days = deps.retention()
+      // Expiry never goes down along the chain (retention changed on a self-hosted server): a newer
+      // record never leaves before an older one, so the chain never loses a record in its middle.
+      const forever = days === null || Boolean(last && !last.expiresAt)
+      const expiresAt = forever ? null : new Date(Math.max(at.getTime() + days * DAY, time(last?.expiresAt) ?? 0))
       const row = {
+        recordVersion: RECORD_VERSION,
         _id: deps.newId(),
         slateId: slate._id,
         shareId: slate.shareId,
@@ -268,9 +355,11 @@ export function createAttestations(deps) {
         changedBy,
         ...(slate.importedFrom && { imported: { format: slate.importedFrom.format, fileName: slate.importedFrom.fileName, fileSha256: slate.importedFrom.sha256 } }),
         previous: last?.chain ?? GENESIS,
+        ...(last && { previousExpiresAt: last.expiresAt ? new Date(last.expiresAt) : null }),
+        publicAtSignOff: slate.options?.isPublic === true,
         name: slate.options?.name || 'Untitled slate',
         content: canonical.text,
-        ...(days !== null && { expiresAt: new Date(at.getTime() + days * DAY) }),
+        ...(expiresAt && { expiresAt }),
       }
       row.entryHash = recordHash(row)
       row.chain = chainOf(row.previous, row.entryHash)
@@ -281,66 +370,69 @@ export function createAttestations(deps) {
         target: { type: 'slate', id: slate.shareId, name: row.name },
         slateId: slate.shareId,
         ...(slate.orgId && { orgId: slate.orgId }),
-        details: { attestationId: row._id, hash: row.contentHash, revision: row.revision, selfReview: row.selfReview },
+        details: { attestationId: row._id, hash: row.contentHash, revision: row.revision, selfReview: row.selfReview, seq: row.seq, chain: row.chain },
       })
-      return { ok: true, attestation: view(row, { full: true }) }
+      return { ok: true, attestation: view(row, { full: true, files: true }) }
     }
     throw problem(409, 'slate_changed', 'Someone else signed off this slate at the same moment. Try again.')
   }
 
   async function list(principal, input) {
-    const { slate } = await readable(principal, input.shareId)
+    const access = await readable(principal, input.shareId)
+    const { slate } = access
     const rows = await deps.store.allForSlate(slate._id)
-    const chain = verifyRecords(rows)
+    const chain = await chainFor({ slateId: slate._id, shareId: slate.shareId, orgId: slate.orgId }, rows)
     const current = canonicalSlate(slate)
     const limit = Math.min(100, Math.max(1, input.limit ?? 50))
     const latest = rows.at(-1)
+    const allFiles = await mayHaveAllFiles(principal, access)
     return {
       shareId: slate.shareId,
       current: { revision: slate.revision ?? 0, contentHash: current.hash, reviewed: Boolean(latest && latest.contentHash === current.hash) },
       chain: { ok: chain.ok, checked: chain.checked, problem: chain.problem },
       keptDays: deps.retention(),
-      attestations: rows.slice(-limit).reverse().map((row) => view(row, { full: true })),
+      attestations: rows.slice(-limit).reverse().map((row) => view(row, { full: true, files: allFiles || row.contentHash === current.hash })),
     }
   }
 
-  // The record by its id: the public part for anyone, all of it for someone who can open the slate
-  // (or anyone, for a public slate).
+  // The record by its id: the public part for anyone; all of it for someone who can open the
+  // slate, and for anyone when the slate is public now and was public when it was signed off.
   async function get(principal, input) {
     if (!ID_PATTERN.test(input.attestationId || '')) throw problem(404, 'not_found', WORDS.notFound)
     const row = await deps.store.byId(input.attestationId)
     if (!row) throw problem(404, 'not_found', WORDS.notFound)
-    const chain = await chainFor(row.slateId)
+    const chain = await chainFor(row)
     let full = false
+    let files = false
     if (!row.slateDeleted) {
-      const stored = await deps.findSlate(row.shareId)
-      if (stored?.options?.isPublic === true) full = true
-      else if (principal?.userId || principal?.kind === 'agent') {
+      if (principal?.userId || principal?.kind === 'agent') {
         try {
-          await readable(principal, row.shareId)
+          const access = await readable(principal, row.shareId)
           full = true
+          files = await mayHaveFiles(principal, access, row)
         } catch {
           full = false
         }
       }
+      if (!full && row.publicAtSignOff === true) {
+        const stored = await deps.findSlate(row.shareId)
+        if (stored?.options?.isPublic === true) full = files = true
+      }
     }
-    return { ...view(row, { full, chain }), access: full ? 'full' : 'public' }
+    return { ...view(row, { full, chain, files }), access: full ? 'full' : 'public' }
   }
 
   async function fileBytes(row, file) {
-    if (row.slateDeleted || !row.content) throw problem(410, 'gone', WORDS.deleted)
+    checkContent(row)
     if (file === 'slate.json') return Buffer.from(row.content, 'utf8')
     const doc = JSON.parse(row.content)
     const footer = `Signed off by ${row.reviewer?.name || 'Someone'} on ${new Date(row.reviewedAt).toISOString().slice(0, 10)} · SHA-256 ${row.contentHash.slice(0, 16)}… · ${verifyUrl(row._id)}`
     const picture = await deps.render(doc.slate, footer)
     if (file === 'picture.png') return picture.png
-    const record = view(row, { full: true })
+    const record = view(row, { full: true, files: true })
     const pdf = await deps.pdf(record, picture)
     if (file === 'report.pdf') return pdf
-    const history = (await deps.store.allForSlate(row.slateId)).filter((r) => r.seq <= row.seq).map((r) => {
-      const { downloads: _d, ...rest } = view(r, { full: true })
-      return rest
-    })
+    const history = (await deps.store.allForSlate(row.slateId)).filter((r) => r.seq <= row.seq).map((r) => view(r, { full: true }))
     const { downloads: _ignored, ...plain } = record
     const readme = [
       `Signed-off version of "${record.name}"`,
@@ -385,16 +477,23 @@ export function createAttestations(deps) {
     return `${base}-signed-off-${day}-${stem}.${ext}`
   }
 
-  /**
-   * The evidence bundle as a file another service uploads (an evidence connector): the zip of the
-   * record, for someone who can open the slate.
-   * → { fileName, mimeType, bytes, description, effectiveAt }
-   */
-  async function bundleFor(principal, attestationId) {
+  // A version's frozen files, for someone who may have them (mayHaveFiles).
+  async function rowWithFiles(principal, attestationId) {
     if (!ID_PATTERN.test(attestationId || '')) throw problem(404, 'not_found', WORDS.notFound)
     const row = await deps.store.byId(attestationId)
     if (!row) throw problem(404, 'not_found', WORDS.notFound)
-    await readable(principal, row.shareId)
+    const access = await readable(principal, row.shareId)
+    if (!(await mayHaveFiles(principal, access, row))) throw problem(403, 'forbidden', WORDS.olderFiles)
+    return row
+  }
+
+  /**
+   * The evidence bundle as a file another service uploads (an evidence connector): the zip of the
+   * record, for someone who may have the version's files.
+   * → { fileName, mimeType, bytes, description, effectiveAt }
+   */
+  async function bundleFor(principal, attestationId) {
+    const row = await rowWithFiles(principal, attestationId)
     const bytes = await fileBytes(row, 'evidence.zip')
     return {
       fileName: fileName(row, 'evidence.zip'),
@@ -405,16 +504,21 @@ export function createAttestations(deps) {
     }
   }
 
-  /** The frozen JSON of a version, for someone who can open the slate (Versions › Restore). */
+  /** The frozen JSON of a version, for someone who may have its files (Versions › Restore). */
   async function content(principal, attestationId) {
-    const row = await deps.store.byId(attestationId)
-    if (!row) throw problem(404, 'not_found', WORDS.notFound)
-    await readable(principal, row.shareId)
-    if (row.slateDeleted || !row.content) throw problem(410, 'gone', WORDS.deleted)
+    const row = await rowWithFiles(principal, attestationId)
+    checkContent(row)
     return row.content
   }
 
-  return { attest, list, get, download, bundleFor, content, view, verifyUrl, checkSignature, fileName, chainFor }
+  /** content(), with the slate it belongs to: { json, shareId } (Versions › Restore). */
+  async function contentFor(principal, attestationId) {
+    const row = await rowWithFiles(principal, attestationId)
+    checkContent(row)
+    return { json: row.content, shareId: row.shareId, contentHash: row.contentHash }
+  }
+
+  return { attest, list, get, download, bundleFor, content, contentFor, view, verifyUrl, checkSignature, fileName, chainFor }
 }
 
 export const fileSha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')

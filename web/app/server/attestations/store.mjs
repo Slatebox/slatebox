@@ -7,7 +7,7 @@
 //   slateAttestations { _id, slateId, shareId, orgId?, seq, revision, canonicalVersion, contentHash,
 //                       contentBytes, reviewer { userId, name }, reviewedAt, note, sources, selfReview,
 //                       changedBy, imported?, previous, entryHash, chain, name, content, expiresAt?,
-//                       slateDeleted? }
+//                       slateDeleted?, recordVersion?, previousExpiresAt?, publicAtSignOff? }
 //   attestationKeys   { _id: 'downloads', key }   the key download addresses are signed with
 import { randomBytes } from 'node:crypto'
 
@@ -17,6 +17,35 @@ export async function ensureAttestationIndexes({ attestations, keys }) {
   await attestations.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
   if (keys) {
     await keys.updateOne({ _id: 'downloads' }, { $setOnInsert: { key: randomBytes(32).toString('hex'), created: new Date() } }, { upsert: true })
+  }
+}
+
+/**
+ * Who saved a slate in a range of revisions, from the save core's event log (slateEvents): one row
+ * per person with the kinds of actor they saved as. An aggregate with no limit, so the newest saves
+ * (most likely the reviewer's own) always count, however many there are.
+ */
+export const slateChangersPipeline = (slateId, { after, upto }) => [
+  { $match: { slateId, revision: { $gt: after, $lte: upto } } },
+  { $group: { _id: '$actor.userId', kinds: { $addToSet: '$actor.kind' } } },
+]
+export const slateChangersFrom = (events) => (slateId, range) => events.aggregate(slateChangersPipeline(slateId, range)).toArray()
+
+/**
+ * The newest diagram.attested entry the activity log holds for a slate (its team's scope, or the
+ * server's on a self-hosted server for a slate with no team): { seq, chain, at } or null.
+ */
+export function lastAttestedFrom(auditEvents, { cloud }) {
+  return async ({ shareId, orgId }) => {
+    const scope = orgId || (cloud ? null : 'server')
+    if (!scope || !shareId) return null
+    const rows = await auditEvents.find({ scope, slateId: shareId, action: 'diagram.attested' }, { projection: { at: 1, details: 1 } }).sort({ at: -1 }).limit(20).toArray()
+    let newest = null
+    for (const row of rows) {
+      const seq = row?.details?.seq
+      if (Number.isInteger(seq) && (!newest || seq > newest.seq)) newest = { seq, chain: row.details.chain ?? null, at: row.at }
+    }
+    return newest
   }
 }
 

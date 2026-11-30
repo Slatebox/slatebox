@@ -2,12 +2,14 @@
 // record keeps of it. Pure, so the server, the tests and the public verifier page agree.
 //
 // The canonical JSON is the slate's content (its name, its options as the canvas reads them, its
-// notes and lines, and an interactive slate's model) with keys sorted at every level, undefined
+// notes and lines, the security properties of its notes and lines when it has any, and an
+// interactive slate's model) with keys sorted at every level, undefined
 // left out, and no spaces. Fields the server keeps for itself (search fields, preview pictures,
 // save counters, timestamps) are not content and are left out, so a save that changed nothing
 // gives the same hash. The downloaded file is exactly these bytes: `shasum -a 256 slate.json`
 // prints the hash the record holds.
 import { createHash } from 'node:crypto'
+import { canonicalSecurity, readSecurity } from '../../imports/api/common/security/model.mjs'
 
 export const CANONICAL_FORMAT = 'slatebox.slate'
 export const CANONICAL_VERSION = 1
@@ -54,6 +56,11 @@ export function canonicalDocument(slate) {
     },
   }
   if (slate.creative?.model) doc.slate.creative = { model: slate.creative.model }
+  // The security properties the slate's checks read (security.set). Not the revision they last
+  // changed at (changed): a save that changed nothing, and a copy, keep the hash. Only when there
+  // are any, so a slate without them keeps the hash it had before they were covered.
+  const { changed: _changed, ...security } = canonicalSecurity(readSecurity(slate))
+  if (Object.keys(security.notes).length || Object.keys(security.lines).length) doc.slate.security = security
   return doc
 }
 
@@ -84,6 +91,6 @@ export function checkFile(bytes, expected) {
 /** A restored version as a slate the canvas loads (Versions › Restore). */
 export function slateFromCanonical(doc) {
   if (doc?.format !== CANONICAL_FORMAT || !doc.slate) throw new TypeError('Not a Slatebox slate file.')
-  const { options = {}, nodes = [], creative } = doc.slate
-  return { options: { ...options }, nodes, ...(creative && { creative }) }
+  const { options = {}, nodes = [], creative, security } = doc.slate
+  return { options: { ...options }, nodes, ...(creative && { creative }), ...(security && { security }) }
 }

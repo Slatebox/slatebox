@@ -8,8 +8,9 @@ import { deflateRawSync } from 'node:zlib'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { PDFDocument } from 'pdf-lib'
 import { canonicalJson, canonicalSlate, checkFile, slateFromCanonical } from '../web/app/server/attestations/canonical.mjs'
-import { createAttestations, retentionDays, verifyRecords, sourcesOf, GENESIS, MIN_RETENTION_DAYS } from '../web/app/server/attestations/core.mjs'
-import { createAttestationStore, ensureAttestationIndexes } from '../web/app/server/attestations/store.mjs'
+import { createAttestations, retentionDays, verifyRecords, sourcesOf, recordHash, chainOf, GENESIS, MIN_RETENTION_DAYS, DAY, V1_FROM } from '../web/app/server/attestations/core.mjs'
+import { createAttestationStore, ensureAttestationIndexes, lastAttestedFrom, slateChangersFrom, slateChangersPipeline } from '../web/app/server/attestations/store.mjs'
+import { createBudget, mountAttestationRoutes } from '../web/app/server/attestations/routes.mjs'
 // The evidence bundle's zip, and the import's readers: one shared code path (server/diagram-import, slates.importDiagram).
 import { readZip, writeZip, ZipError } from '../web/app/server/diagram-import/zip.mjs'
 import { parseXml, XmlError } from '../web/app/server/diagram-import/xml.mjs'
@@ -67,6 +68,45 @@ function fakeCollection() {
   }
 }
 
+// The save core's event log as the aggregate store.mjs runs on it ($match on slateId and a revision
+// range, $group by the actor's user id with $addToSet of the actor's kind).
+function fakeEvents(events) {
+  return {
+    aggregate(pipeline) {
+      const [{ $match: match }, { $group: group }] = pipeline
+      assert.equal(pipeline.length, 2, 'no $sort or $limit: every save counts')
+      assert.deepEqual(group, { _id: '$actor.userId', kinds: { $addToSet: '$actor.kind' } })
+      const groups = new Map()
+      for (const e of events) {
+        if (e.slateId !== match.slateId || !(e.revision > match.revision.$gt && e.revision <= match.revision.$lte)) continue
+        const row = groups.get(e.actor?.userId) || { _id: e.actor?.userId, kinds: [] }
+        if (!row.kinds.includes(e.actor?.kind)) row.kinds.push(e.actor?.kind)
+        groups.set(e.actor?.userId, row)
+      }
+      return { toArray: async () => [...groups.values()] }
+    },
+  }
+}
+
+// The activity log's events as lastAttestedFrom reads them: the entries the core recorded, in the
+// slate's team's scope.
+function fakeAuditEvents(recorded, at) {
+  return {
+    find(q) {
+      const rows = recorded
+        .map((entry, i) => ({ ...entry, scope: entry.orgId || 'server', at: entry.at ?? new Date(at() + i) }))
+        .filter((r) => r.scope === q.scope && r.slateId === q.slateId && r.action === q.action)
+      let sorted = rows
+      const cursor = {
+        sort: (spec) => { sorted = [...rows].sort((a, b) => (a.at - b.at) * spec.at); return cursor },
+        limit: (n) => { sorted = sorted.slice(0, n); return cursor },
+        toArray: async () => sorted,
+      }
+      return cursor
+    },
+  }
+}
+
 function makeWorld({ cloud = true } = {}) {
   const attestationsCol = fakeCollection()
   const keys = fakeCollection()
@@ -93,7 +133,7 @@ function makeWorld({ cloud = true } = {}) {
   let clock = Date.parse('2026-11-30T10:00:00Z')
   let ids = 0
   const tokens = { 'tok-read': { userId: 'ana', slates: ['plan'] } }
-  const core = createAttestations({
+  const deps = {
     store,
     resolveSlateForUser: async (shareId, userId) => {
       const slate = slates.get(shareId)
@@ -107,7 +147,8 @@ function makeWorld({ cloud = true } = {}) {
     },
     loadUser: async (id) => users.get(id) ?? null,
     loadUsers: async (list) => list.map((id) => users.get(id)).filter(Boolean),
-    slateEvents: async (slateId, { after, upto }) => events.filter((e) => e.slateId === slateId && e.revision > after && e.revision <= upto),
+    slateChangers: slateChangersFrom(fakeEvents(events)),
+    lastAttested: (target) => lastAttestedFrom(fakeAuditEvents(recorded, () => clock), { cloud })(target),
     findSlate: async (shareId) => slates.get(shareId) ?? null,
     record: async (entry) => recorded.push(entry),
     render: async (slate, footer) => ({ png: Buffer.from(`png:${footer}`), width: 400, height: 300 }),
@@ -118,8 +159,9 @@ function makeWorld({ cloud = true } = {}) {
     origin: () => 'https://app.example',
     retention: () => retentionDays({ cloud, settings: {} }),
     signingKey: () => Buffer.alloc(32, 7),
-  })
-  return { core, store, attestationsCol, slates, access, events, recorded, users, tick: (ms) => (clock += ms) }
+  }
+  const core = createAttestations(deps)
+  return { core, deps, store, attestationsCol, slates, access, events, recorded, users, tick: (ms) => (clock += ms) }
 }
 const person = (userId) => ({ kind: 'person', userId, scopes: [] })
 
@@ -174,7 +216,7 @@ test('an editor signs off: the record names them, the hash, the sources, and the
   assert.equal(w.recorded.length, 1)
   const entry = w.recorded[0]
   assert.equal(entry.action, 'diagram.attested')
-  assert.deepEqual(entry.details, { attestationId: attestation.attestationId, hash: before.hash, revision: 3, selfReview: true })
+  assert.deepEqual(entry.details, { attestationId: attestation.attestationId, hash: before.hash, revision: 3, selfReview: true, seq: 1, chain: attestation.chain })
   assert.ok(!JSON.stringify(entry).includes('prod VPC'))
   // It is an entry the log keeps.
   const built = buildEntry({ ...entry, scope: 'org', at: new Date(), actor: { kind: 'person', userId: 'ana' }, via: 'app' })
@@ -244,12 +286,203 @@ test('the chain of sign-offs shows an edited record, a removed one, and a rewrit
   const relinked = structuredClone(rows)
   relinked[2].previous = GENESIS
   assert.equal(verifyRecords(relinked).problem.kind, 'edited')
-  // Expired from the start: the oldest kept record anchors the walk.
-  assert.equal(verifyRecords(rows.slice(1)).ok, true)
   const listed = await w.core.list(person('cy'), { shareId: 'plan' })
   assert.equal(listed.chain.ok, true)
   assert.deepEqual(listed.attestations.map((a) => a.seq), [3, 2, 1])
   assert.equal(listed.current.reviewed, true)
+})
+
+test('the chain shows the newest records removed, the oldest removed before it could expire, and a full rewrite', async () => {
+  const w = makeWorld()
+  for (const text of ['One.', 'Two.', 'Three.']) await w.core.attest(person('ben'), { shareId: 'plan', note: text })
+  const rows = await w.store.allForSlate('s-plan')
+  const now = Date.parse('2026-12-01T00:00:00Z')
+  const logged = { seq: 3, chain: rows[2].chain, at: rows[2].reviewedAt }
+  assert.equal(verifyRecords(rows, { now, logged }).ok, true)
+  // The head (seq 3) is gone: the activity log still names it.
+  assert.deepEqual(verifyRecords(rows.slice(0, 2), { now, logged }).problem, { seq: 3, kind: 'truncated' })
+  // In the app: removed from the store, the activity log's entry still there.
+  w.attestationsCol.rows.splice(2, 1)
+  const listed = await w.core.list(person('ben'), { shareId: 'plan' })
+  assert.deepEqual(listed.chain.problem, { seq: 3, kind: 'truncated' })
+  const record = await w.core.get(principalFromVisitor(null), { attestationId: rows[0]._id })
+  assert.equal(record.chainOk, false)
+  // Seq 1 is gone while seq 2 says the record before it is kept until 2028: not an expiry.
+  assert.deepEqual(verifyRecords(rows.slice(1), { now, logged }).problem, { seq: 1, kind: 'truncated' })
+  // Once that record could have expired, seq 2 may start the walk.
+  const later = new Date(rows[1].previousExpiresAt).getTime() + 1
+  assert.equal(verifyRecords(rows.slice(1), { now: later, logged }).ok, true)
+  // A full rewrite: every record made again with a changed note and its chain recomputed. Each
+  // record checks out against itself, but not against the chain the activity log holds.
+  const rewritten = structuredClone(rows)
+  let previous = GENESIS
+  for (const row of rewritten) {
+    row.note = `${row.note} (changed)`
+    row.previous = previous
+    row.entryHash = recordHash(row)
+    row.chain = chainOf(previous, row.entryHash)
+    previous = row.chain
+  }
+  assert.equal(verifyRecords(rewritten, { now }).ok, true, 'alone, a rewrite checks out')
+  assert.deepEqual(verifyRecords(rewritten, { now, logged }).problem, { seq: 3, kind: 'rewritten' })
+  // Every record expired at its time: the log's entry is old enough that nothing is wrong.
+  assert.equal(verifyRecords([], { now: Date.parse(logged.at) + (MIN_RETENTION_DAYS + 1) * DAY, logged }).ok, true)
+  assert.equal(verifyRecords([], { now, logged }).problem.kind, 'truncated')
+  // A record from before RECORD_VERSION 2 (no previousExpiresAt): it may start the walk only once
+  // a record made on the first day could have expired.
+  const v1 = structuredClone(rows[1])
+  for (const key of ['recordVersion', 'previousExpiresAt', 'publicAtSignOff']) delete v1[key]
+  v1.entryHash = recordHash(v1)
+  v1.chain = chainOf(v1.previous, v1.entryHash)
+  assert.equal(verifyRecords([v1], { now }).problem.kind, 'truncated')
+  assert.equal(verifyRecords([v1], { now: V1_FROM + MIN_RETENTION_DAYS * DAY }).ok, true)
+})
+
+test('a record made before RECORD_VERSION 2 still checks out; the slate\'s name is covered from version 2', async () => {
+  const w = makeWorld()
+  const { attestation } = await w.core.attest(person('ben'), { shareId: 'plan', note: 'One.' })
+  const [row] = await w.store.allForSlate('s-plan')
+  assert.equal(row.recordVersion, 2)
+  const renamed = structuredClone(row)
+  renamed.name = 'Something else'
+  assert.deepEqual(verifyRecords([renamed]).problem, { seq: 1, kind: 'edited' })
+  for (const [field, value] of [['orgId', 'other'], ['expiresAt', new Date(0)], ['publicAtSignOff', true]]) {
+    assert.deepEqual(verifyRecords([{ ...structuredClone(row), [field]: value }]).problem, { seq: 1, kind: 'edited' }, field)
+  }
+  // A version 1 record (what test and prod hold from before): its own field list, name not covered.
+  const v1 = structuredClone(row)
+  for (const key of ['recordVersion', 'previousExpiresAt', 'publicAtSignOff']) delete v1[key]
+  v1.entryHash = recordHash(v1)
+  v1.chain = chainOf(GENESIS, v1.entryHash)
+  assert.equal(verifyRecords([v1]).ok, true)
+  assert.equal(verifyRecords([{ ...v1, name: 'Renamed' }]).ok, true, 'version 1 never covered the name')
+  assert.ok(attestation)
+})
+
+test('expiry never goes down along the chain when the retention changes on a self-hosted server', async () => {
+  let days = 3650
+  const w = makeWorld({ cloud: false })
+  const core = createAttestations({ ...w.deps, retention: () => days })
+  const first = await core.attest(person('ben'), { shareId: 'plan', note: 'Kept ten years.' })
+  days = 730
+  w.tick(DAY)
+  const second = await core.attest(person('ben'), { shareId: 'plan', note: 'Kept two years now.' })
+  assert.equal(second.attestation.expiresAt, first.attestation.expiresAt, 'the newer record leaves with the older one, not before')
+  // Kept for ever, then 730 days: the newer record is kept for ever too.
+  const w2 = makeWorld({ cloud: false })
+  days = null
+  const core2 = createAttestations({ ...w2.deps, retention: () => days })
+  await core2.attest(person('ben'), { shareId: 'plan', note: 'For ever.' })
+  days = 730
+  const after = await core2.attest(person('ben'), { shareId: 'plan', note: 'Two years?' })
+  assert.equal(after.attestation.expiresAt, null)
+  // Longer retention later: the newer record takes its own, later expiry.
+  const w3 = makeWorld({ cloud: false })
+  days = 730
+  const core3 = createAttestations({ ...w3.deps, retention: () => days })
+  const short = await core3.attest(person('ben'), { shareId: 'plan', note: 'Two years.' })
+  days = 3650
+  const long = await core3.attest(person('ben'), { shareId: 'plan', note: 'Ten years.' })
+  assert.ok(new Date(long.attestation.expiresAt) > new Date(short.attestation.expiresAt))
+  const rows = await w3.store.allForSlate('s-plan')
+  assert.equal(new Date(rows[1].previousExpiresAt).toISOString(), short.attestation.expiresAt)
+})
+
+test('Reviewed own change counts every save since the last sign-off, the newest included (more than 20,000)', async () => {
+  const w = makeWorld()
+  w.events.length = 0
+  for (let r = 1; r <= 20_500; r += 1) w.events.push({ slateId: 's-plan', revision: r, actor: { kind: 'person', userId: 'ben' } })
+  w.events.push({ slateId: 's-plan', revision: 20_501, actor: { kind: 'agent', userId: 'ana', tokenId: 't1' } })
+  w.slates.get('plan').revision = 20_501
+  const { attestation } = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Busy slate.' })
+  assert.equal(attestation.selfReview, true, "the reviewer's own agent saved last")
+  assert.deepEqual(attestation.changedBy.map((p) => [p.name, Boolean(p.agent)]).sort(), [['Ana Lima', true], ['Ben Ode', false]])
+  assert.deepEqual(slateChangersPipeline('s', { after: 1, upto: 9 }), [
+    { $match: { slateId: 's', revision: { $gt: 1, $lte: 9 } } },
+    { $group: { _id: '$actor.userId', kinds: { $addToSet: '$actor.kind' } } },
+  ])
+})
+
+test('a stored version that no longer matches its hash is never drawn or handed out', async () => {
+  const w = makeWorld()
+  const { attestation } = await w.core.attest(person('ben'), { shareId: 'plan', note: 'One.' })
+  const stored = w.attestationsCol.rows.find((r) => r._id === attestation.attestationId)
+  stored.content = stored.content.replace('Web app', 'Other app')
+  for (const file of ['slate.json', 'picture.png', 'report.pdf', 'evidence.zip']) {
+    const url = new URL(attestation.downloads[file])
+    await assert.rejects(w.core.download(attestation.attestationId, file, { expires: url.searchParams.get('expires'), sig: url.searchParams.get('sig') }), { status: 409, code: 'content_mismatch' }, file)
+  }
+  await assert.rejects(w.core.bundleFor(person('ben'), attestation.attestationId), { status: 409, code: 'content_mismatch' })
+  await assert.rejects(w.core.content(person('ben'), attestation.attestationId), { status: 409, code: 'content_mismatch' })
+})
+
+test("an older version's files are for editors and the team; a reader gets the current version's; the check page shows a public slate's records only when it was public at sign-off", async () => {
+  const w = makeWorld()
+  const old = await w.core.attest(person('ben'), { shareId: 'plan', note: 'First, with a secret.' })
+  w.slates.get('plan').nodes.push(note('c', 'Removed the secret'))
+  w.slates.get('plan').revision = 4
+  const now = await w.core.attest(person('ben'), { shareId: 'plan', note: 'Cleaned up.' })
+  // cy reads the slate from another team: the current version's files, not the older one's.
+  const listed = await w.core.list(person('cy'), { shareId: 'plan' })
+  const byId = new Map(listed.attestations.map((a) => [a.attestationId, a]))
+  assert.ok(byId.get(now.attestation.attestationId).downloads)
+  assert.equal('downloads' in byId.get(old.attestation.attestationId), false)
+  assert.equal(byId.get(old.attestation.attestationId).note, 'First, with a secret.', 'a reader still reads the notes')
+  await assert.rejects(w.core.content(person('cy'), old.attestation.attestationId), { status: 403 })
+  await assert.rejects(w.core.bundleFor(person('cy'), old.attestation.attestationId), { status: 403 })
+  assert.ok(await w.core.content(person('cy'), now.attestation.attestationId))
+  const cyGet = await w.core.get(person('cy'), { attestationId: old.attestation.attestationId })
+  assert.equal(cyGet.access, 'full')
+  assert.equal('downloads' in cyGet, false)
+  // noname reads it from the same team, and ana edits it: every version's files.
+  for (const who of ['noname', 'ana']) {
+    const all = await w.core.list(person(who), { shareId: 'plan' })
+    assert.ok(all.attestations.every((a) => a.downloads), who)
+    assert.ok(await w.core.content(person(who), old.attestation.attestationId), who)
+  }
+  // The slate is made public later: a visitor still reads only the public part of the versions
+  // signed off while it was private.
+  w.slates.get('plan').options.isPublic = true
+  const visitor = await w.core.get(principalFromVisitor('9.9.9.9'), { attestationId: old.attestation.attestationId })
+  assert.equal(visitor.access, 'public')
+  for (const hidden of ['note', 'downloads', 'name']) assert.equal(hidden in visitor, false, hidden)
+  // Signed off while public: the visitor reads all of it, while the slate stays public.
+  const open = await w.core.attest(person('ben'), { shareId: 'pub', note: 'Public review.' })
+  assert.equal((await w.core.get(principalFromVisitor(null), { attestationId: open.attestation.attestationId })).access, 'full')
+  w.slates.get('pub').options.isPublic = false
+  assert.equal((await w.core.get(principalFromVisitor(null), { attestationId: open.attestation.attestationId })).access, 'public')
+})
+
+test('the check page and its JSON never know who reads them: a signed-in reader gets the public part', async () => {
+  const w = makeWorld()
+  const { attestation } = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Secret review words.' })
+  const routes = new Map()
+  const app = { get: (path, handler) => routes.set(path, handler) }
+  mountAttestationRoutes(app, { attestations: w.core, addressOf: () => '1.2.3.4', budget: createBudget(), nonce: () => 'n0nce' })
+  const call = async (path, params, req = {}) => {
+    const res = { headers: {}, statusCode: 0, body: null }
+    Object.assign(res, {
+      setHeader: (k, v) => { res.headers[k] = v },
+      set: (h) => Object.assign(res.headers, h),
+      status: (code) => { res.statusCode = code; return res },
+      json: (body) => { res.body = body; return res },
+      send: (body) => { res.body = body; return res },
+      type: () => res,
+    })
+    await routes.get(path)({ params, query: {}, headers: {}, ...req }, res)
+    return res
+  }
+  // Ana can edit the slate and is signed in (her login token in the request): the route still
+  // answers the public part, as Meteor's login lives in the browser, not in a cookie.
+  const signedIn = { headers: { cookie: 'meteor_login_token=abc', authorization: 'Bearer abc' } }
+  const json = await call('/verify/:id.json', { id: attestation.attestationId }, signedIn)
+  assert.equal(json.statusCode, 200)
+  assert.equal(json.body.access, 'public')
+  for (const hidden of ['note', 'downloads', 'name', 'sources']) assert.equal(hidden in json.body, false, hidden)
+  const page = await call('/verify/:id', { id: attestation.attestationId }, signedIn)
+  assert.equal(page.statusCode, 200)
+  assert.ok(!page.body.includes('Secret review words'))
+  assert.equal((await call('/verify/:id.json', { id: 'nope' })).statusCode, 404)
 })
 
 // ------------------------------------------------------------------ reading
@@ -360,7 +593,8 @@ test('the store\'s indexes: one record per seq per slate, and records leave by t
 test('the registry: people sign off and read sign-offs in the app; nothing is on /api/v1 yet', () => {
   const registry = createAppRegistry()
   assert.deepEqual(registry.get('slates.attest').principals, ['person'])
-  for (const id of ['slates.attest', 'attestations.list', 'attestations.get', 'attestations.content']) {
+  assert.deepEqual(registry.get('attestations.restoreSecurity').principals, ['person'])
+  for (const id of ['slates.attest', 'attestations.list', 'attestations.get', 'attestations.content', 'attestations.restoreSecurity']) {
     assert.equal(registry.get(id).mounts.http, null, id)
     assert.ok(!registry.get(id).principals.includes('agent'), id)
   }

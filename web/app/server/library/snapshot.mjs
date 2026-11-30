@@ -2,7 +2,7 @@
 // slate's content without anything that belongs to its author's copy, a deck's look, and a board.
 // Pure: tested in scripts/library-snapshot.test.mjs.
 import { createHash } from 'node:crypto'
-import { sourceOnly, sourceOnlyOptions } from '../actions/slate-copy.mjs'
+import { sourceOnly, sourceOnlyOptions, withoutSecurityRevision } from '../actions/slate-copy.mjs'
 import { canonicalJson, scrubSecrets, SLATE_FLAGS, OPTION_FLAGS } from '../team-export/format.mjs'
 import { LIBRARY_LIMITS, libraryError } from '../../imports/api/common/library-model.mjs'
 import { describeSpec, specIntegrations, stripRecipe, validateSpec } from '../../imports/api/common/recipe-spec.mjs'
@@ -43,6 +43,8 @@ export function snapshotSlate(row) {
   for (const key of [...sourceOnlyOptions, ...PRIVATE_OPTIONS, ...OPTION_FLAGS]) delete copy.options[key]
   for (const key of Object.keys(copy.options)) if (key.startsWith('lastSaved')) delete copy.options[key]
   copy.nodes = Array.isArray(copy.nodes) ? copy.nodes : []
+  // The revision the properties last changed at is the source's, not the new slate's.
+  withoutSecurityRevision(copy)
   if (copy.creative && typeof copy.creative === 'object') copy.creative = stripBoard(copy.creative)
   if (copy.boards && typeof copy.boards === 'object') {
     copy.boards = Object.fromEntries(Object.entries(copy.boards).map(([id, record]) => [id, stripBoard(record)]))
