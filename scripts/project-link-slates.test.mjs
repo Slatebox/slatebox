@@ -147,3 +147,26 @@ test('the browser passes the link\'s key to projects.slates too', () => {
   assert.match(client, /slates: async \(\{ projectId, folders = true, linkKey = null \} = \{\}\)/)
   assert.match(client, /call\('projects\.slates', \{ projectId, nested: folders !== false, limit: 100, \.\.\.\(linkKey && \{ linkKey \}\) \}\)/)
 })
+
+// Dogfood 2026-11-30: a project shared by its link listed every slate as "Private". projects.get now says
+// whether the link lets anyone in (sharedByLink, never the key), and the card says "Shared by link".
+test('a project shared by its link: projects.get says so, and its slates do not say Private', async () => {
+  const { slateVisibility, SLATE_VISIBILITY_WORDS } = await import('../web/app/imports/ui/common/slateVisibility.mjs')
+  const w = projectWorld()
+  const drive = await w.core.create(w.person('ana'), { name: 'Platform' })
+  assert.equal((await w.core.get(w.person('ana'), drive.projectId)).sharedByLink, false)
+  await w.core.share(w.person('ana'), drive.projectId, { link: 'viewer' })
+  const got = await w.core.get(w.person('ana'), drive.projectId)
+  assert.equal(got.sharedByLink, true)
+  assert.ok(!JSON.stringify(got).includes('accessKey'), 'never the link key')
+  await w.core.share(w.person('ana'), drive.projectId, { link: 'none' })
+  assert.equal((await w.core.get(w.person('ana'), drive.projectId)).sharedByLink, false)
+
+  assert.equal(SLATE_VISIBILITY_WORDS[slateVisibility({}, { projectSharedByLink: true })], 'Shared by link')
+  assert.equal(SLATE_VISIBILITY_WORDS[slateVisibility({}, { projectSharedByLink: false })], 'Private')
+  assert.equal(SLATE_VISIBILITY_WORDS[slateVisibility({ isPublic: true }, { projectSharedByLink: true })], 'Public')
+  assert.equal(SLATE_VISIBILITY_WORDS[slateVisibility({ isUnlisted: true }, { projectSharedByLink: true })], 'Unlisted')
+  // wired: the project page passes the drive's answer to its list, and the list only uses it there
+  assert.match(source('imports/ui/pages/Project.jsx'), /projectSharedByLink=\{Boolean\(drive\.sharedByLink\)\}/)
+  assert.match(source('imports/ui/components/DisplaySlates.jsx'), /projectSharedByLink: type === 'project' && projectSharedByLink/)
+})

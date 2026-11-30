@@ -15,6 +15,7 @@ import Checkbox from '@mui/material/Checkbox'
 import PublicIcon from '@mui/icons-material/Public'
 import LockIcon from '@mui/icons-material/Lock'
 import VpnLockIcon from '@mui/icons-material/VpnLock'
+import LinkIcon from '@mui/icons-material/Link'
 import ClearIcon from '@mui/icons-material/Clear'
 import SearchIcon from '@mui/icons-material/Search'
 import cloneDeep from 'lodash.clonedeep'
@@ -48,6 +49,7 @@ import { slatePathInProject } from './projects/projectsModel.mjs'
 import { slateAuthorLabel } from './slateAuthorLabel.mjs'
 import { useProjectSlateChanges } from '../../api/client/projectSlateChanges'
 import AppPage, { PAGE_SPACE } from '../common/AppPage'
+import { SLATE_VISIBILITY_WORDS, slateVisibility } from '../common/slateVisibility.mjs'
 
 export default function DisplaySlates({
   sentSlateMinimumPerPage,
@@ -63,6 +65,8 @@ export default function DisplaySlates({
   projectId = null,
   linkKey = null,
   projectRole = null,
+  // a project shared by its link: its slates open for anyone with the link, so none says "Private"
+  projectSharedByLink = false,
   header = null,
   empty: projectEmpty = null,
 }) {
@@ -311,23 +315,11 @@ export default function DisplaySlates({
     showDescription: PropTypes.string,
   }
 
-  const getSlateChips = (slate) => [
-    {
-      show: slate.options?.isPublic,
-      icon: <PublicIcon color="inherit" />,
-      label: 'Public',
-    },
-    {
-      show: slate.options?.isUnlisted,
-      icon: <VpnLockIcon color="inherit" />,
-      label: 'Unlisted',
-    },
-    {
-      show: !slate.options?.isPublic && !slate.options?.isUnlisted,
-      icon: <LockIcon />,
-      label: 'Private',
-    },
-  ]
+  const VISIBILITY_ICONS = { public: <PublicIcon color="inherit" />, unlisted: <VpnLockIcon color="inherit" />, projectLink: <LinkIcon color="inherit" />, private: <LockIcon /> }
+  const getSlateChips = (slate) => {
+    const seen = slateVisibility(slate.options, { projectSharedByLink: type === 'project' && projectSharedByLink })
+    return [{ show: true, icon: VISIBILITY_ICONS[seen], label: SLATE_VISIBILITY_WORDS[seen] }]
+  }
 
   // The shared page layout (AppPage): the title row with search and paging stays put; the grid scrolls under it.
   return (

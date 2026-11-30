@@ -236,6 +236,8 @@ export function createProjectsCore({
     for (let at = project; at && at.parentId; at = byId.get(at.parentId)) path.unshift(at.parentId)
     const folders = tree.filter((row) => row.parentId === project._id).sort((a, b) => a.name.localeCompare(b.name))
     const slateCount = await slates.countDocuments({ projectId: project._id })
+    // Whether the project's link lets anyone in (its slates then are not private): never the key or its role.
+    const link = (await grantsOf(drive._id)).find((row) => row.kind === 'link')
     return {
       ...projectView(project, role, { appOrigin: appOrigin() }),
       path: path.map((id) => ({ projectId: id, name: (byId.get(id) || drive).name })),
@@ -244,6 +246,7 @@ export function createProjectsCore({
       driveFolders: tree.filter((row) => row._id !== drive._id).map((row) => ({ projectId: row._id, parentId: row.parentId, name: row.name, depth: row.depth })),
       slateCount,
       ownerName: await nameOf(drive.ownerId),
+      sharedByLink: Boolean(link?.role && link.role !== 'none'),
     }
   }
 

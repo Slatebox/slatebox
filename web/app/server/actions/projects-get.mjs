@@ -30,6 +30,7 @@ export default defineAction({
       driveFolders: { type: 'array', description: 'Every folder in the project (the drive), at any depth.', items: { type: 'object', properties: { projectId: { type: 'string' }, parentId: { type: 'string' }, name: { type: 'string' }, depth: { type: 'integer' } }, required: ['projectId', 'parentId', 'name'] } },
       slateCount: { type: 'integer', minimum: 0 },
       ownerName: { type: 'string' },
+      sharedByLink: { type: 'boolean', description: 'Anyone with the project\'s link can open it (and its slates).' },
     },
     required: [...projectOutput.required, 'path', 'folders', 'slateCount'],
   },
