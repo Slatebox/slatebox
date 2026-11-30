@@ -265,7 +265,7 @@ test('install: the state is used once, an expired one is refused, a callback in 
   const denied = await world.slack.connect(world.ada)
   const opened = await world.signIn.begin({ flowId: denied.flowId, userId: 'ada' })
   const cancel = await world.signIn.finish({ query: { state: new URL(opened.authorizeUrl).searchParams.get('state'), error: 'access_denied' }, bindingFor: () => opened.binding })
-  assert.deepEqual([cancel.ok, cancel.code, cancel.message], [false, 'cancelled', 'Sign-in was cancelled.'])
+  assert.deepEqual([cancel.ok, cancel.code, cancel.message], [false, 'cancelled', 'Sign-in was canceled.'])
 })
 
 test('install: a missing scope, or more than asked for, is refused and both tokens are revoked at once', async () => {
