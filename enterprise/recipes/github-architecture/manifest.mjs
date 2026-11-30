@@ -78,7 +78,7 @@ export const manifest = Object.freeze({
   ]),
   events: Object.freeze(['architecture.updated', 'architecture.new_dependency', 'architecture.cycle_detected', 'architecture.renamed']),
   intercepts: Object.freeze(['graph.ready', 'output.ready']),
-  cost: Object.freeze({ class: 'low', tokensPerRun: [0, 32000], vendorCallsPerRun: [2, 200] }),
+  cost: Object.freeze({ class: 'high', tokensPerRun: [0, 32000], vendorCallsPerRun: [2, 200] }),
   idPrefix: 'ga',
 })
 

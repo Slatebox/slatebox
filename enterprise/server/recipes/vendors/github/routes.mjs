@@ -143,8 +143,22 @@ export function githubRoutes(deps) {
     }
     if (event === 'installation_repositories' && installationId) {
       return after('installation_repositories', async () => {
+        const before = await stores.installations.get(installationId)
+        const wasAll = Boolean(before?.allRepos)
+        const reposBefore = [...(before?.repos || [])]
         const removed = (body.repositories_removed || []).map((r) => r.full_name).filter(Boolean)
         await stores.installations.setRepos(installationId, { added: (body.repositories_added || []).map((r) => r.full_name).filter(Boolean), removed })
+        const selection = body.repository_selection
+        if (selection === 'all' || selection === 'selected') await stores.installations.upsert(installationId, { allRepos: selection === 'all' })
+        // From "All repositories" to "Only select repositories": GitHub names only what was picked
+        // (repositories_added), never what is no longer reachable, so its whole list is read again
+        // and every repository that dropped out is gone (and its recipes paused) too.
+        if (selection === 'selected' && wasAll && deps.installationInfo) {
+          const info = await deps.installationInfo(installationId)
+          const now = info?.repos || []
+          for (const repo of reposBefore) if (!now.includes(repo) && !removed.includes(repo)) removed.push(repo)
+          await stores.installations.upsert(installationId, { repos: now, allRepos: Boolean(info?.allRepos) })
+        }
         for (const repo of removed) await hooks.pause?.({ vendor: 'github', installationId, repo }, 'blocked_access')
       })
     }

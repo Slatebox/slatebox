@@ -693,6 +693,8 @@ test('Living architecture, kept in the repo too: a Diagrams as code per reposito
   const modulesFile = branchFile('docs/architecture/modules.mmd')
   assert.ok(modulesFile && /flowchart/.test(modulesFile), 'the kept module graph is a file on slatebox/architecture')
   assert.doesNotMatch(modulesFile, /Synced from/, 'Living architecture\'s legend is about the diagram, not in it')
+  const keptEntry = (await w.store.instances.findOne({ _id: companion._id })).cursor.files['docs/architecture/modules.mmd']
+  assert.ok(keptEntry?.proposed?.length && !('base' in keptEntry) && !('sent' in keptEntry), 'the cursor keeps hashes; the graphs live in the ledger (a repository\'s diagrams are far over 64 KB)')
   assert.equal(branchFile('docs/architecture/service-map.mmd'), null, 'a slate with nothing kept on it yet is never written')
   assert.equal(repo().pulls.size, 1)
   const pr = [...repo().pulls.values()][0]

@@ -136,6 +136,25 @@ test('installation events keep the installation current; an uninstall or removed
   assert.deepEqual(w.paused.at(-1), { match: { vendor: 'github', installationId: '42' }, state: 'needs_sign_in' })
 })
 
+test('from All repositories to Only select repositories: the installation holds just the picked ones, and recipes on the others pause', async () => {
+  // GitHub's delivery for that change (2026-11-30, Slatebox org): action "added", only the picked
+  // repositories, nothing in repositories_removed.
+  const w = routesWorld({ installationInfo: async () => ({ account: 'acme', accountType: 'Organization', suspended: false, allRepos: false, repos: ['acme/api', 'acme/web'] }) })
+  await w.events.handler(signed({ action: 'created', installation: { id: 42, account: { login: 'acme', type: 'Organization' }, repository_selection: 'all' }, repositories: [{ full_name: 'acme/api' }, { full_name: 'acme/web' }, { full_name: 'acme/billing' }] }, { event: 'installation', delivery: 's-1' }), response(), w.hooks)
+  await w.flush()
+  assert.equal((await w.stores.installations.get('42')).allRepos, true)
+  await w.events.handler(signed({ action: 'added', installation: { id: 42 }, repository_selection: 'selected', repositories_added: [{ full_name: 'acme/api' }, { full_name: 'acme/web' }], repositories_removed: [] }, { event: 'installation_repositories', delivery: 's-2' }), response(), w.hooks)
+  await w.flush()
+  const doc = await w.stores.installations.get('42')
+  assert.equal(doc.allRepos, false)
+  assert.deepEqual(doc.repos, ['acme/api', 'acme/web'])
+  assert.deepEqual(w.paused, [{ match: { vendor: 'github', installationId: '42', repo: 'acme/billing' }, state: 'blocked_access' }])
+  // And back to All repositories: every repository again.
+  await w.events.handler(signed({ action: 'added', installation: { id: 42 }, repository_selection: 'all', repositories_added: [{ full_name: 'acme/billing' }], repositories_removed: [] }, { event: 'installation_repositories', delivery: 's-3' }), response(), w.hooks)
+  await w.flush()
+  assert.equal((await w.stores.installations.get('42')).allRepos, true)
+})
+
 test('the install callback links an installation only when the person\'s own GitHub token sees it', async () => {
   const github = createFakeGithub()
   const seen = []

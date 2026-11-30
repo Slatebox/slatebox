@@ -59,6 +59,9 @@ function fileText(out, path, name, current = null) {
   return `<!-- Kept by Slatebox from the slate "${`${name}`.replace(/--+/g, '-').slice(0, 100)}". Edit it here or on the canvas: both stay in step. -->\n\n\`\`\`mermaid\n${block}\n\`\`\`\n`
 }
 
+/** The ledger row holding a file's graphs: { base, sent }. */
+const graphsKey = (path) => `graphs:${path}`
+
 /** The graphs of the proposals still kept (by hash). */
 const keepSent = (sent, hashes) => Object.fromEntries(Object.entries(sent || {}).filter(([h]) => hashes.includes(h)))
 
@@ -116,7 +119,12 @@ export default async function run(ctx) {
       path = `${folder}${slug(slate.options?.name)}-${map.shareId.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)}.${ext}`
     }
     usedPaths.add(path)
-    const entry = { proposed: [], base: null, synced: null, conflicts: [], sent: {}, held: false, ...(cursor.files[path] || {}), shareId: map.shareId }
+    // The graphs (the last agreed base, and what the last proposals carried) live in the ledger, one
+    // row per file: a repository's diagrams are far more than the 64 KB a cursor keeps. A cursor
+    // written before that still holds them inline and is read as it is (moved on the next save).
+    const kept = cursor.files[path] || {}
+    const graphs = 'base' in kept || 'sent' in kept ? { base: kept.base ?? null, sent: kept.sent || {} } : (await ctx.ledger.get(graphsKey(path))) || { base: null, sent: {} }
+    const entry = { proposed: [], synced: null, conflicts: [], held: false, ...kept, base: graphs.base ?? null, sent: graphs.sent || {}, shareId: map.shareId }
     const ours = canonicalGraph(slate, { exclude })
     const name = `${slate.options?.name ?? 'Diagram'}`
 
@@ -228,7 +236,9 @@ export default async function run(ctx) {
       entry.proposed = [...entry.proposed.filter((h) => h !== out.hash), out.hash].slice(-KEEP_PROPOSED)
       entry.sent = { ...keepSent(entry.sent, entry.proposed.slice(-KEEP_SENT)), [out.hash]: graph }
     }
-    cursor.files[path] = entry
+    const { base, sent, ...small } = entry
+    await ctx.ledger.upsert([{ key: graphsKey(path), kind: 'graphs', data: { base, sent } }])
+    cursor.files[path] = small
   }
   ctx.setCursor(cursor)
 

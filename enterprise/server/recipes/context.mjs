@@ -11,7 +11,13 @@ import { eventSchema } from '../../common/recipes/events.mjs'
 import { logLine, RECIPE_LIMITS } from './queue.mjs'
 
 export const CURSOR_BYTES = 64 * 1024
-export const LEDGER_LIMITS = Object.freeze({ keyChars: 200, dataBytes: 8 * 1024, rowsPerRun: 2000, readRows: 500 })
+// dataBytes holds a recipe built from words (engine 'custom') to small rows; a built-in recipe is
+// reviewed code whose rows are its own working memory (Living architecture keeps a real repository's
+// facts and model, hundreds of KB for the Slatebox app), so it gets builtInDataBytes, well under a
+// Mongo document's 16 MB.
+export const LEDGER_LIMITS = Object.freeze({ keyChars: 200, dataBytes: 8 * 1024, builtInDataBytes: 4 * 1024 * 1024, rowsPerRun: 2000, readRows: 500 })
+/** The most one ledger row holds for this instance: 8 KB for a recipe built from words, 4 MB for a built-in one. */
+export const ledgerRowBytes = (instance) => (instance?.recipeId === 'custom' ? LEDGER_LIMITS.dataBytes : LEDGER_LIMITS.builtInDataBytes)
 
 export class CursorTooLarge extends Error {
   constructor() {
@@ -63,6 +69,7 @@ export function createRecipeContext({ instance, run, manifest, signal = null, cl
   let cursor = structuredClone(instance.cursor || {})
   let cursorChanged = false
   let ledgerWrites = 0
+  const rowBytes = ledgerRowBytes(instance)
   const ledgerId = (key) => `${instance._id}:${String(key).slice(0, LEDGER_LIMITS.keyChars)}`
   const expires = () => new Date(clock() + retentionDays * 86400000)
 
@@ -75,7 +82,7 @@ export function createRecipeContext({ instance, run, manifest, signal = null, cl
       for (const { key, kind = 'item', data = {}, sourceRef = null, at = clock() } of rows || []) {
         ledgerWrites += 1
         if (ledgerWrites > LEDGER_LIMITS.rowsPerRun) throw Object.assign(new Error('A run writes at most 2000 ledger rows.'), { code: 'ledger_limit' })
-        if (Buffer.byteLength(JSON.stringify(data)) > LEDGER_LIMITS.dataBytes) throw Object.assign(new Error('A ledger row holds at most 8 KB.'), { code: 'ledger_row' })
+        if (Buffer.byteLength(JSON.stringify(data)) > rowBytes) throw Object.assign(new Error(`A ledger row holds at most ${rowBytes === LEDGER_LIMITS.dataBytes ? '8 KB' : '4 MB'}.`), { code: 'ledger_row' })
         await store.ledger.updateOne({ _id: ledgerId(key) }, { $set: { instanceId: instance._id, key: String(key).slice(0, LEDGER_LIMITS.keyChars), kind, data, sourceRef, at: new Date(at), expiresAt: expires(), tombstone: false } }, { upsert: true })
       }
     },
