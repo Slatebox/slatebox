@@ -632,7 +632,9 @@ export function createRecipeService(deps) {
         const instance = await instances.findOne({ _id: instanceId })
         if (!instance) continue
         const manifest = manifestFor(instance)
-        out.push({ instanceId, name: instance.name, runsFor: runsFor(manifest?.agentName || instance.recipeId, await firstName(instance.ownerId).catch(() => null)), colorIndex: instance.colorIndex ?? 0, noteIds })
+        const agentName = manifest?.agentName || instance.recipeId
+        const ownerName = await firstName(instance.ownerId).catch(() => null)
+        out.push({ instanceId, name: instance.name, agentName, ownerName, runsFor: runsFor(agentName, ownerName), colorIndex: instance.colorIndex ?? 0, noteIds })
       }
       return { recipes: out, askAuto: await askAutoOn(principal, slate.slateId) }
     },

@@ -13,7 +13,7 @@ import Button from '@mui/material/Button'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import recipesApi from './recipesApi'
-import { maintainedSummary, recipeErrorWords, selectedMaintained } from './recipesModel.mjs'
+import { maintainedFrom, maintainedSummary, recipeErrorWords, selectedMaintained } from './recipesModel.mjs'
 
 const REFRESH_MS = 120000
 
@@ -23,7 +23,7 @@ export default function MaintainedNotes({ slate, canEdit, readSelection }) {
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState([])
   const [note, setNote] = useState('')
-  const load = () => recipesApi.notesOn({ shareId }).then((a) => setInstances(Array.isArray(a?.instances) ? a.instances : []), () => setInstances([]))
+  const load = () => recipesApi.notesOn({ shareId }).then((a) => setInstances(maintainedFrom(a)), () => setInstances([]))
   useEffect(() => {
     if (!shareId) return undefined
     load()

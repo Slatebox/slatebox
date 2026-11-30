@@ -592,6 +592,11 @@ export function deliveryRow(d, now = Date.now()) {
  * The slate's agent panel: one line per recipe keeping notes on this slate.
  * @param {Array<{instanceId, agentName, ownerName, noteIds: string[], personNoteIds?: string[]}>} instances recipes.notesOn's answer
  */
+/** The recipes keeping notes on a slate, from recipes.notesOn's answer ({ recipes: [...] }). */
+export function maintainedFrom(answer) {
+  return Array.isArray(answer?.recipes) ? answer.recipes : []
+}
+
 export function maintainedSummary(instances) {
   return (Array.isArray(instances) ? instances : []).filter((i) => (i.noteIds || []).length).map((i) => ({
     instanceId: i.instanceId,

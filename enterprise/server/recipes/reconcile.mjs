@@ -306,6 +306,9 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   // is drawn behind its notes), update the recipe's own.
   const order = [...items.values()].sort((a, b) => Number(Boolean(a.frame)) - Number(Boolean(b.frame)))
   const frameAdds = []
+  // members already on the slate of a frame added now: brought in front of it after the add (a frame
+  // added around notes kept earlier is otherwise drawn over them)
+  const frontOf = []
   for (const item of order) {
     const id = idFor(item.key)
     const hash = contentHash([item.text, item.shape, item.style, item.link])
@@ -323,6 +326,10 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
         if (!around) continue
         box = { x: around.x - 24, y: around.y - LAYOUT.frameTitle - 16, width: around.width + 48, height: around.height + LAYOUT.frameTitle + 40 }
         placed.set(item.key, box)
+        for (const m of item.members || []) {
+          const memberId = idFor(`node:${m}`)
+          if (!placed.has(`node:${m}`) && present.has(memberId) && !onSlate.get(memberId)?.locked) frontOf.push(memberId)
+        }
       } else box = placeNew(item)
       ;(item.frame ? frameAdds : ops.add).push({
         kind: 'add_nodes', count: 1, ids: [id], shape: item.shape, text: item.text,
@@ -362,6 +369,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     ownedUpdates.push({ ...mine, hash, updated: now })
   }
   ops.add = [...frameAdds, ...ops.add]
+  if (frontOf.length) ops.update.unshift({ kind: 'update_nodes', target: { ids: [...new Set(frontOf)] }, changes: { order: 'front' } })
 
   // Lines between the recipe's notes.
   const wantedLines = new Map()

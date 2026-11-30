@@ -48,7 +48,7 @@ export const manifest = Object.freeze({
         type: 'boolean',
         default: false,
         title: 'Keep the diagrams in the repo too (as .mmd files, through a pull request you merge)',
-        description: 'Adds Diagrams as code for each repository: the Service map, Modules, API surface and module slates kept as Mermaid files in docs/architecture/, on the slatebox/architecture branch, in one pull request you merge. Turning this on lets Slatebox open and update that pull request on its own (only that branch, only docs/architecture/); you can take the permission back in its Settings. The files are a copy of the slates: edits to them are replaced on the next update. Nothing is written to your default branch. It starts once you keep the first diagrams.',
+        description: 'Adds Diagrams as code for each repository: the Service map, Modules, API surface and module slates kept as Mermaid files in docs/architecture/, on a slatebox/architecture branch of their own, in one pull request you merge. Turning this on lets Slatebox open and update that pull request on its own (only that branch, only docs/architecture/); you can take the permission back in its Settings. The files are a copy of the slates: edits to them are replaced on the next update. Nothing is written to your default branch. It starts once you keep the first diagrams.',
       },
     },
   }),

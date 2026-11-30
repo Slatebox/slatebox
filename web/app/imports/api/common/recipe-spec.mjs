@@ -82,7 +82,7 @@ export const SPEC_FILE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[\w./-]{1,200}\
 // project's own documents and the instructions people give coding agents, and anything in a hidden
 // folder (.github/, .cursor/). Slatebox also never replaces a file it did not write (the GitHub
 // vendor's onlyOurs hard limit); this keeps such paths out of a spec in the first place.
-const RESERVED_FILE = /^(?:readme|changelog|contributing|license|licence|security|code_of_conduct|support|governance|codeowners|agents|claude|gemini|copilot-instructions|notice|authors)\.(?:mmd|md)$/i
+const RESERVED_FILE = /^(?:readme|changelog|contributing|license|licence|security|code_of_conduct|support|governance|codeowners|agents|agent|claude|gemini|copilot-instructions|conventions|llms|llms-full|notice|authors)\.(?:mmd|md)$/i
 /** Why a path is one a recipe built from words may not keep, or null. */
 export function reservedSpecPath(path) {
   const parts = `${path ?? ''}`.split('/')

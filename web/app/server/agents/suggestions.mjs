@@ -636,6 +636,21 @@ export function createSuggestionStore({
     if (landing.length) {
       for (const { item } of landing) item.undo = undoOps(item, nodes)
       const operations = landing.flatMap(({ item }) => forwardOps(item))
+      // A new note kept around notes already on the slate (a frame kept on its own, after the notes it
+      // holds): those notes come in front of it, in their own order, so the frame is drawn behind them.
+      const landingIds = new Set(landing.filter(({ item }) => item.kind === 'add' || item.kind === 'remove').map(({ item }) => item.nodeId))
+      const enclosed = new Set()
+      for (const { item } of landing) {
+        if (item.kind !== 'add') continue
+        const outer = boxOf(item.node)
+        for (const node of nodes) {
+          const id = node?.options?.id
+          if (!id || landingIds.has(id) || enclosed.has(id)) continue
+          const inner = boxOf(node)
+          if (inner && !inner.locked && around(outer, inner)) enclosed.add(id)
+        }
+      }
+      if (enclosed.size) operations.push({ kind: 'update_nodes', target: { ids: [...enclosed] }, changes: { order: 'front' } })
       const first = landing[0].action
       const saved = await apply(principal, slate, { message: `Kept ${summarize(landing.map(({ item }) => item))} from ${first.label}`, operations }, {
         agentId: first.agentId, label: first.label, origin: first.origin, via: first.via, invitedBy: first.invitedBy, kept: true,
