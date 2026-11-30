@@ -16,6 +16,10 @@
 // Their pricing tests compare their pages with their copy, and their copy with figures() here when
 // a checkout of the app is beside them (APP_DIR). scripts/pro-figures.test.mjs keeps the app's file
 // equal to figures().
+//
+// freeAgent is the free agent allowance on Slatebox Cloud (web/app/server/metering/agent-allowance.mjs): agent
+// requests a day (UTC) with no Pro, for a guest, a member who saved their work and a confirmed member, with the
+// deploy settings' metering.agentAllowance when --settings names them. An administrator can change them in the app.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -23,6 +27,7 @@ import { DEFAULT_METERING, proCreditsInWords } from '../web/app/server/metering/
 import { PRO_PRICES } from '../web/app/imports/api/pro/catalog.mjs'
 import { BUSINESS, BUSINESS_PRICES } from '../web/app/imports/api/business/catalog.mjs'
 import { businessOnSale } from '../web/app/server/business-billing.mjs'
+import { resolveAgentAllowance } from '../web/app/server/metering/agent-allowance.mjs'
 
 export const FIGURES_FILE = join(dirname(fileURLToPath(import.meta.url)), '../web/app/imports/api/pro/pro-figures.json')
 
@@ -50,6 +55,7 @@ export function figures(free = DEFAULT_METERING.free, { settings = null } = {}) 
         sentence: words.sentence,
       },
     },
+    freeAgent: freeAgent(settings),
     business: {
       monthCentsPerSeat: seat('month'),
       yearCentsPerSeat: seat('year'),
@@ -58,6 +64,17 @@ export function figures(free = DEFAULT_METERING.free, { settings = null } = {}) 
       contactLabel: BUSINESS.contactLabel,
       contactUrl: BUSINESS.contactUrl,
     },
+  }
+}
+
+/** The free agent allowance on Slatebox Cloud, a day (UTC), in the figures people read. */
+export function freeAgent(settings = null) {
+  const a = resolveAgentAllowance({ deploy: settings?.metering?.agentAllowance })
+  return {
+    guestPerDay: a.guestPerDay,
+    unconfirmedPerDay: a.unconfirmedPerDay,
+    memberPerDay: a.memberPerDay,
+    sentence: `Free on Slatebox Cloud every day, with no Pro: ${a.memberPerDay} agent requests once you confirm your email, ${a.unconfirmedPerDay} once you save your work, ${a.guestPerDay} as a guest. Past them, Slatebox Pro, a balance or your own key.`,
   }
 }
 

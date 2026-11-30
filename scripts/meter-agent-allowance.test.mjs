@@ -63,6 +63,10 @@ test('the defaults live in one place, in the meter\'s own units, and settings.ex
   // and so does one place's guests' day of them
   assert.ok(d.memberPerDay * 30_000 <= d.personMicrosPerDay)
   assert.ok(d.guestPerAddressPerDay * 30_000 <= d.guestMicrosPerAddressPerDay)
+  // the site and the docs state these from the app's figures (scripts/pro-figures.mjs freeAgent)
+  const proFigures = JSON.parse(read('web/app/imports/api/pro/pro-figures.json'))
+  assert.deepEqual([proFigures.freeAgent.guestPerDay, proFigures.freeAgent.unconfirmedPerDay, proFigures.freeAgent.memberPerDay], [d.guestPerDay, d.unconfirmedPerDay, d.memberPerDay])
+  assert.match(proFigures.freeAgent.sentence, /^Free on Slatebox Cloud every day, with no Pro: 15 agent requests once you confirm your email, 8 once you save your work, 5 as a guest\./)
   const example = JSON.parse(read('web/app/settings.example.json'))
   assert.deepEqual(example.metering.agentAllowance, { ...DEFAULT_AGENT_ALLOWANCE })
   assert.match(example.metering['//agentAllowance'], /Slatebox Cloud only/)

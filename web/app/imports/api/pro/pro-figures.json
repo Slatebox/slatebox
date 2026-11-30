@@ -14,6 +14,12 @@
       "sentence": "Each month: about 180 AI drafts (up to 30 a day), about 5½ hours of four-person voice calls and about 1 hour of four-person video calls."
     }
   },
+  "freeAgent": {
+    "guestPerDay": 5,
+    "unconfirmedPerDay": 8,
+    "memberPerDay": 15,
+    "sentence": "Free on Slatebox Cloud every day, with no Pro: 15 agent requests once you confirm your email, 8 once you save your work, 5 as a guest. Past them, Slatebox Pro, a balance or your own key."
+  },
   "business": {
     "monthCentsPerSeat": 800,
     "yearCentsPerSeat": 8000,
