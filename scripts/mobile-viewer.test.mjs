@@ -286,8 +286,8 @@ test("a viewer token with slates:add-photo adds a photo and nothing else; one wi
     remove: async () => {},
     limit: createHourlyLimit(),
   };
-  // A 2 by 2 PNG.
-  const photo = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGP4z8DwHwyBNAMDAE/MB/kL3B0EAAAAAElFTkSuQmCC";
+  // A 2 by 2 PNG (a valid one: libpng 1.6.59, in sharp 0.35, refuses a bad IDAT checksum).
+  const photo = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR42mP4zwAE/xkgFAAb8gP9PpddpAAAAABJRU5ErkJggg==";
   const { tokens } = await signIn({ scope: "slates:read slates:add-photo" });
   assert.equal(tokens.scope, "slates:read slates:add-photo");
   const bearer = tokens.access_token;
