@@ -1,7 +1,7 @@
 import { Buffer } from 'buffer'
 import multer from 'multer'
 import { classifyUpload } from './common/upload-kinds.mjs'
-import { SvgRenderError } from './common/render-svg.mjs'
+import { uploadErrorResponse } from './common/upload-errors.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { CachedImages } from '../imports/api/common/models'
@@ -40,14 +40,8 @@ app.post('/sbupload/image', async (req, res) => {
     const url = await storeFile({ body: kind.body, key, contentType: kind.type })
     return res.status(200).type('text/plain').send(url)
   } catch (error) {
-    if (error?.code === 'LIMIT_FILE_SIZE') return res.status(413).type('text/plain').send('The file is larger than 20 MB.')
-    if (error?.code?.startsWith?.('LIMIT_')) return res.status(400).type('text/plain').send('Send one file.')
-    // An SVG that is too large, too slow or unreadable to draw (server/common/render-svg.mjs).
-    if (error instanceof SvgRenderError) {
-      if (error.code === 'busy') return res.status(503).type('text/plain').send(error.message)
-      if (error.code === 'too-large') return res.status(413).type('text/plain').send(error.message)
-      return res.status(415).type('text/plain').send(error.message)
-    }
+    const answer = uploadErrorResponse(error)
+    if (answer) return res.status(answer.status).type('text/plain').send(answer.text)
     console.error('Upload failed', error?.message)
     return res.status(500).type('text/plain').send('The upload failed.')
   }

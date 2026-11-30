@@ -260,7 +260,7 @@ test('logo files: the upload route\'s types and 20 MB limit, said before anythin
   assert.equal(logoFileProblem({ name: 'mark.png', type: '', size: 1000 }), null)
   assert.match(logoFileProblem({ name: 'deck.pdf', type: 'application/pdf', size: 10 }), /not a PNG/)
   assert.match(logoFileProblem({ name: 'big.png', type: 'image/png', size: 21 * 1024 * 1024 }), /larger than 20 MB/)
-  assert.match(app('server/sbImages.js'), /larger than 20 MB/)
+  assert.match(app('server/common/upload-errors.mjs'), /larger than 20 MB/)
 })
 
 test('"Where your brand shows up" lists only what reads the kit, and says when defaults are in use', () => {

@@ -94,6 +94,54 @@ test('the upload route and image cache never take the process down', () => {
   assert.doesNotMatch(routes, /req\.query\.skipTimestamp|originalname\.split/)
 })
 
+// The upload route's errors, with the multer and express the app runs and the route's own limits:
+// what the browser sent wrong is a 4xx, never a 500 (multer 2 added codes that do not start LIMIT_).
+test('upload errors: every multer error is the request\'s fault (413 for size, 400 otherwise); SVG errors keep theirs', async () => {
+  const { createRequire } = await import('node:module')
+  const { once } = await import('node:events')
+  const appRequire = createRequire(join(app, 'package.json'))
+  const multer = appRequire('multer')
+  const express = appRequire('express')
+  const { uploadErrorResponse } = await import('../web/app/server/common/upload-errors.mjs')
+  const { SvgRenderError } = await import('../web/app/server/common/render-svg.mjs')
+  assert.match(read('server/sbImages.js'), /const answer = uploadErrorResponse\(error\)\n\s*if \(answer\) return res\.status\(answer\.status\)/)
+  for (const code of ['LIMIT_PART_COUNT', 'LIMIT_FILE_COUNT', 'LIMIT_FIELD_KEY', 'LIMIT_FIELD_VALUE', 'LIMIT_FIELD_COUNT', 'LIMIT_UNEXPECTED_FILE',
+    'MISSING_FIELD_NAME', 'LIMIT_FIELD_NESTING', 'LIMIT_FIELD_ARRAY_INDEX', 'INVALID_FIELD_NAME', 'STREAM_DESTROYED']) {
+    assert.equal(uploadErrorResponse(new multer.MulterError(code))?.status, 400, code)
+  }
+  assert.equal(uploadErrorResponse(new multer.MulterError('LIMIT_FILE_SIZE'))?.status, 413)
+  assert.deepEqual(['busy', 'too-large', 'unreadable'].map((code) => uploadErrorResponse(new SvgRenderError(code, 'x'))?.status), [503, 413, 415])
+  assert.equal(uploadErrorResponse(new Error('disk full')), null, 'the server\'s own failures stay a logged 500')
+  assert.equal(uploadErrorResponse(Object.assign(new Error('x'), { code: 'LIMIT_FILE_SIZE' })), null, 'only multer\'s own errors are the request\'s')
+
+  // Real requests through the route's limits (smaller size limit, same shape)
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 1024, files: 1, fields: 10 } }).single('file')
+  const server = express().post('/up', async (req, res) => {
+    try {
+      await new Promise((resolve, reject) => upload(req, res, (error) => (error ? reject(error) : resolve())))
+      res.status(200).send(String(req.file?.size))
+    } catch (error) {
+      const answer = uploadErrorResponse(error)
+      res.status(answer ? answer.status : 500).send(answer ? answer.text : 'The upload failed.')
+    }
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const send = async (parts) => {
+      const form = new FormData()
+      for (const [name, value, file] of parts) form.append(name, file ? new Blob([value]) : value, file ? 'a.png' : undefined)
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/up`, { method: 'POST', body: form })
+      return [res.status, await res.text()]
+    }
+    assert.deepEqual(await send([['file', 'x'.repeat(10), true]]), [200, '10'])
+    assert.deepEqual(await send([['file', 'x'.repeat(2048), true]]), [413, 'The file is larger than 20 MB.'])
+    assert.deepEqual(await send([['file', 'a', true], ['file', 'b', true]]), [400, 'Send one file.'])
+    assert.deepEqual(await send([['picture', 'a', true]]), [400, 'Send one file.'])
+  } finally {
+    server.close()
+  }
+})
+
 const { unsafeKeyPath, unsafeModifierPath, guardHandlers, skipsArgumentGuard } = await import('../web/app/server/common/document-keys.mjs')
 
 test('keys a browser refuses, and Mongo operators, are found at any depth', () => {
