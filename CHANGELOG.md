@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-11-30
+
+### Fixed
+
+- **self-host:** the runtime image carries libatomic1, which Node 26 needs on arm64 ([f218fc26](https://github.com/Slatebox/slatebox/commit/f218fc26d2515bb7f2c7860f2c3c0204cd3511c7))
+
+### Security
+
+- **security:** typed notes and lines, threat model, CRA Annex VII and FDA templates ([2869d2c6](https://github.com/Slatebox/slatebox/commit/2869d2c6daabdb4a0e454822f0c107b7c9454ea0))
+
 ## [2.2.0] - 2026-11-30
 
 ### Highlights
@@ -1635,7 +1645,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/Slatebox/slatebox/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/Slatebox/slatebox/compare/v2.1.4...v2.2.0
 [2.1.4]: https://github.com/Slatebox/slatebox/compare/v2.1.3...v2.1.4
 [2.1.3]: https://github.com/Slatebox/slatebox/compare/v2.1.2...v2.1.3
