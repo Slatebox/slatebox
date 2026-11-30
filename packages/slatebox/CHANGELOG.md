@@ -13,6 +13,10 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-11-30
+
+### Highlights
+
 - New installs get Slatebox 2.2.1 (`ghcr.io/slatebox/slatebox@sha256:4701dc66…`, built and signed by GitHub
   from the `v2.2.1` tag): per-team single sign-on, SCIM 2.0 at `/scim/v2` and the activity log, whose
   retention `SLATEBOX_AUDIT_RETENTION_DAYS` sets.
@@ -24,6 +28,16 @@ release's highlights.
   the company, the installer version, how it was installed, the computer's operating system and
   processor type, the install size and a random install id, once, and again only at `slatebox
   upgrade`. The server never sends anything.
+
+### Added
+
+- **enterprise:** per-team single sign-on, SCIM 2.0 and a tamper-evident activity log ([3e5f7611](https://github.com/Slatebox/slatebox/commit/3e5f7611ef90795c5f0718a009010c618a7b35c0))
+- **installs:** opt-in install registration (installer, Cloud, Admin › Registration) ([36c4d518](https://github.com/Slatebox/slatebox/commit/36c4d518b12af8774344494e5fcf376bd869a28a))
+- **installs:** the wizard asks the registration after the first admin; Ctrl-C skips it ([375ed84e](https://github.com/Slatebox/slatebox/commit/375ed84e3ba7627f368e17dd1946e0ff2d02b2e8))
+
+### Changed
+
+- Runs slatebox-mcp [0.5.0](https://github.com/Slatebox/slatebox/releases/tag/slatebox-mcp%400.5.0) (was 0.4.1).
 
 ## [0.3.2] - 2026-11-27
 
@@ -232,7 +246,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.3...HEAD
+[0.3.3]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.2...slatebox%400.3.3
 [0.3.2]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.1...slatebox%400.3.2
 [0.3.1]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.0...slatebox%400.3.1
 [0.2.3]: https://github.com/Slatebox/slatebox/compare/slatebox%400.2.2...slatebox%400.2.3
