@@ -6,8 +6,9 @@ import { createJSONEditor } from 'vanilla-jsoneditor'
 const require = createRequire(import.meta.url)
 const markdownEditor = require('react-markdown-editor-lite')
 const { Mention, MentionsInput } = require('react-mentions')
-const nanoidPackage = require(
-  'react-markdown-editor-lite/node_modules/nanoid/package.json'
+// The nanoid the editor resolves (hoisted or nested under it), held to the override's version.
+const nanoidPackage = createRequire(require.resolve('react-markdown-editor-lite'))(
+  'nanoid/package.json'
 )
 const babelRuntimePackage = require('@babel/runtime/package.json')
 const underscorePackage = require('underscore/package.json')
@@ -16,7 +17,7 @@ assert.equal(typeof createJSONEditor, 'function')
 assert.ok(markdownEditor.default)
 assert.equal(typeof Mention, 'function')
 assert.ok(MentionsInput)
-assert.equal(nanoidPackage.version, '3.3.11')
+assert.equal(nanoidPackage.version, '3.3.20')
 assert.equal(babelRuntimePackage.version, '7.29.7')
 assert.equal(underscorePackage.version, '1.13.8')
 
