@@ -85,6 +85,9 @@ function ConnectForm({ tool, onDone, onCancel }) {
   )
 }
 
+// "an evidence item", "a control"
+const withArticle = (noun) => `${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}`
+
 function ToolRow({ tool, onChanged }) {
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -127,7 +130,7 @@ function ToolRow({ tool, onChanged }) {
           {tool.connected && (tool.account ? `Connected (${tool.account}).` : 'Connected.')}
           {tool.connected && tool.checked === false && ' Not checked yet: your first send checks the key.'}
           {needsReconnect && `${tool.name} needs you to connect again.`}
-          {!tool.connected && !needsReconnect && `Sends to a ${tool.target.label.toLowerCase()}, as ${tool.formats.map((f) => f.toUpperCase()).join(' or ')}.`}
+          {!tool.connected && !needsReconnect && `Sends to ${withArticle(tool.target.label.toLowerCase())}, as ${tool.formats.map((f) => f.toUpperCase()).join(' or ')}.`}
         </Typography>
         {(!tool.connected || needsReconnect) && !open && <Button size="small" variant="outlined" disabled={busy} data-compliance-connect={tool.id} onClick={connect}>{needsReconnect ? 'Connect again' : 'Connect'}</Button>}
         {tool.connected && tool.auth !== 'delegate' && !confirming && <Button size="small" color="error" data-compliance-disconnect={tool.id} onClick={() => setConfirming(true)}>Disconnect</Button>}

@@ -421,7 +421,7 @@ export function createEvidenceDestinations({
       return { sent: true, destination: c.id, destinationName: c.name, target: String(out.target || '').slice(0, 200), ref: out.ref || null, url: httpsOnly(out.url), fileName: out.fileName, format: 'pdf', sentAt: at.toISOString(), ...(out.shareId && { shareId: out.shareId }) }
     }
     const targetId = c.target.parse(input?.target)
-    if (!targetId) refuse(400, 'invalid_request', c.target.hint || `Pick a ${(c.target.label || 'control').toLowerCase()} in ${c.name}.`)
+    if (!targetId) refuse(400, 'invalid_request', c.target.hint || `Pick ${/^[aeiou]/i.test(c.target.label || '') ? 'an' : 'a'} ${(c.target.label || 'control').toLowerCase()} in ${c.name}.`)
     const wanted = input?.format === undefined ? c.accept : [FORMATS[input.format]].filter((t) => t && c.accept.includes(t))
     if (!wanted.length) refuse(400, 'invalid_request', `${c.name} does not take that type of file.`)
     const { row, ctx } = await connection(principal, c)
