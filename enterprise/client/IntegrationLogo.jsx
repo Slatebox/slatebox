@@ -7,28 +7,17 @@
 // a light brand color) in both themes, so every brand color reads the way the brand drew it.
 import React from 'react'
 import PropTypes from 'prop-types'
-import Box from '@mui/material/Box'
-import { MonogramTile } from '/imports/ui/components/VendorLogo.jsx'
-import { logoFor, monogramFor } from '../common/integration-logos.mjs'
+import { LogoTile, MonogramTile } from '/imports/ui/components/VendorLogo.jsx'
+import { markFor } from '../common/integration-logos.mjs'
 
 // decorative: the name is written beside it, so the tile is hidden from screen readers (no repeated name).
+// markFor: a gallery card by its id, an integration Slatebox connects itself by its kind (Miro, Vanta,
+// Microsoft …), through the one shared registry; null (the caller's fallback) for Community cards and pasted addresses.
 export default function IntegrationLogo({ card, size = 34, mark = 20, radius = '10px', fallback = null, decorative = false }) {
-  const logo = logoFor(card)
-  const monogram = !logo && monogramFor(card)
-  if (monogram) return <MonogramTile id={monogram.id} title={monogram.title} initials={monogram.initials} size={size} radius={radius} decorative={decorative} />
-  if (!logo) return fallback
-  const dark = logo.tile === 'dark'
-  return (
-    <Box data-integration-logo={logo.slug} aria-hidden={decorative ? 'true' : undefined}
-      sx={(t) => ({
-        width: size, height: size, borderRadius: radius, display: 'grid', placeItems: 'center', flexShrink: 0,
-        bgcolor: dark ? '#1d2420' : '#ffffff', boxShadow: dark ? 'none' : 'inset 0 0 0 1px #dfe3d6',
-        ...t.applyStyles('dark', { boxShadow: dark ? 'inset 0 0 0 1px rgba(255,255,255,0.18)' : 'none' }),
-      })}>
-      <Box component="img" src={logo.src} alt={decorative ? '' : `${logo.title} logo`} width={mark} height={mark} loading="lazy" decoding="async" draggable={false}
-        sx={{ display: 'block', width: mark, height: mark, objectFit: 'contain' }} />
-    </Box>
-  )
+  const found = markFor(card)
+  if (!found) return fallback
+  if (found.kind === 'monogram') return <MonogramTile id={found.id} title={found.title} initials={found.initials} size={size} radius={radius} decorative={decorative} />
+  return <LogoTile logo={found} size={size} mark={mark} radius={radius} decorative={decorative} dataAttr="data-integration-logo" />
 }
 IntegrationLogo.propTypes = {
   card: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),

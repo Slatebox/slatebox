@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { INVITE_CARDS, RETIRED } from '../enterprise/common/gallery.mjs'
-import { CARD_LOGOS, LOGOS, LOGO_PATH, NEUTRAL, logoFor, monogramFor } from '../enterprise/common/integration-logos.mjs'
+import { CARD_LOGOS, LOGOS, LOGO_PATH, NEUTRAL, logoFor, markFor, monogramFor } from '../enterprise/common/integration-logos.mjs'
 import { MONOGRAMS, VENDOR_LOGOS, initialsOf, vendorMark } from '../web/app/imports/api/common/vendor-logos.mjs'
 import { evidenceConnectors } from '../enterprise/server/evidence/connectors/index.mjs'
 import { KNOWN_PROVIDERS } from '../enterprise/server/oauth.mjs'
@@ -20,7 +20,14 @@ import { IMPORT_TOOLS } from '../web/app/imports/api/common/diagram-formats.mjs'
 const DIR = new URL('../web/app/public/integration-logos/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const SIMPLE = Object.entries(LOGOS).filter(([, logo]) => !logo.kit)
-const KIT = Object.entries(LOGOS).filter(([, logo]) => logo.kit)
+const KIT = Object.entries(LOGOS).filter(([, logo]) => logo.kit && logo.format !== 'png')
+const KIT_PNG = Object.entries(LOGOS).filter(([, logo]) => logo.kit && logo.format === 'png')
+const fileOf = (slug) => `${slug}.${LOGOS[slug].format || 'svg'}`
+// Brands whose owners allow their logo in another product only with a license or permission Slatebox does
+// not have (reasons in MONOGRAMS): they are initials everywhere, never a mark.
+const RESTRICTED = ['slack', 'microsoft', 'microsoft365', 'microsoftlearn', 'visio', 'adobefirefly', 'gmail', 'googlecalendar', 'googledocs', 'googlesheets', 'googlechat', 'atlassian', 'jira', 'confluence', 'trello', 'claude', 'chatgpt']
+// Simple Icons marks that are the vendor's full name: unreadable in a square tile, so the app shows initials.
+const WORDMARKS = ['zoom', 'box', 'zapier', 'wix', 'typeform']
 // What a brand-kit file may not hold: only a drawing (scripts/build-integration-logos.mjs refuses the rest).
 const UNSAFE = /<script|<foreignObject|<image|<iframe|<use|<a[\s>]|\son[a-z]+\s*=|(?:xlink:)?href\s*=|url\((?!#)|@import|javascript:/i
 // The import formats that are not a vendor (a file format, no one's mark).
@@ -40,15 +47,15 @@ test('every listed integration has its logo or a stated reason for the neutral h
   assert.equal(logoFor('google').slug, 'googledrive')
   assert.equal(logoFor('linear-recipes').slug, 'linear')
   assert.equal(logoFor('github-app').slug, 'github')
-  // marks restricted to licensees stay neutral
-  for (const id of ['microsoft365', 'microsoftlearn', 'adobefirefly', 'slack']) assert.equal(logoFor(id), null, id)
+  // marks restricted to licensees, and wordmarks, stay neutral
+  for (const id of [...RESTRICTED, ...WORDMARKS]) assert.equal(logoFor(id), null, id)
   // retired listings are offered nowhere, so they carry no logo
   for (const { id } of RETIRED) assert.ok(!Object.hasOwn(CARD_LOGOS, id), id)
 })
 
 test('each logo file is one unaltered mark on a 24×24 view box, in its brand color, named for screen readers', () => {
-  const files = readdirSync(DIR).filter((f) => f.endsWith('.svg')).sort()
-  assert.deepEqual(files, Object.keys(LOGOS).map((slug) => `${slug}.svg`).sort(), 'one file per logo, nothing else')
+  const files = readdirSync(DIR).filter((f) => /\.(svg|png)$/.test(f)).sort()
+  assert.deepEqual(files, Object.keys(LOGOS).map(fileOf).sort(), 'one file per logo, nothing else')
   for (const [slug, logo] of SIMPLE) {
     const svg = readFileSync(new URL(`${slug}.svg`, DIR), 'utf8')
     assert.match(svg, /^<svg role="img" viewBox="0 0 24 24" xmlns="http:\/\/www\.w3\.org\/2000\/svg">/, slug)
@@ -77,6 +84,18 @@ test('each brand-kit logo is the vendor\'s own drawing and nothing else, sized b
   }
 })
 
+test('a brand-kit PNG is a small PNG and nothing else (the vendor ships its mark only as a PNG)', () => {
+  assert.ok(KIT_PNG.length >= 1)
+  for (const [slug, logo] of KIT_PNG) {
+    const png = readFileSync(new URL(fileOf(slug), DIR))
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', slug)
+    assert.ok(png.readUInt32BE(16) <= 512 && png.readUInt32BE(20) <= 512, `${slug}: at most 512px`)
+    assert.ok(png.length < 100_000, `${slug}: small`)
+    for (const key of ['kit', 'file', 'guidelines']) assert.ok(logo[key], `${slug}: ${key}`)
+    assert.match(logo.kit, /^https:\/\/[^/]+\/.*(brand|press)/, slug)
+  }
+})
+
 test('ATTRIBUTION.md names every mark\'s source and the license, and says the marks are their owners\' trademarks', () => {
   const text = readFileSync(new URL('ATTRIBUTION.md', DIR), 'utf8')
   assert.match(text, /CC0 1\.0/)
@@ -84,9 +103,11 @@ test('ATTRIBUTION.md names every mark\'s source and the license, and says the ma
   assert.match(text, /nominative use/)
   const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   for (const [slug, logo] of SIMPLE) assert.match(text, new RegExp(`\\| ${esc(logo.title)} \\| \`${slug}\\.svg\` \\| #${logo.hex} \\| https://`), slug)
-  for (const [slug, logo] of KIT) assert.match(text, new RegExp(`\\| ${esc(logo.title)} \\| \`${slug}\\.svg\` \\| ${esc(logo.kit)} \\(${esc(logo.file)}\\) \\| ${esc(logo.guidelines)} \\|`), slug)
+  for (const [slug, logo] of [...KIT, ...KIT_PNG]) assert.match(text, new RegExp(`\\| ${esc(logo.title)} \\| \`${esc(fileOf(slug))}\` \\| ${esc(logo.kit)} \\(${esc(logo.file)}\\) \\| ${esc(logo.guidelines)} \\|`), slug)
   assert.match(text, /brand kit/)
-  for (const [id, m] of Object.entries(MONOGRAMS)) assert.match(text, new RegExp(`\\| ${esc(m.title)} \\| \`${esc(id)}\` \\| ${esc(m.reason)} \\|`), id)
+  for (const [id, m] of Object.entries(MONOGRAMS)) assert.match(text, new RegExp(`\\| ${esc(m.title)} \\| \`${esc(id)}\` \\| ${esc(m.reason)} \\| ${esc(m.ask || '')} \\|`), id)
+  // every Simple Icons row names the guideline it is used under, or says none is published
+  for (const [slug, logo] of SIMPLE) assert.match(text, new RegExp(`\\| \`${slug}\\.svg\` \\| #${logo.hex} \\| https://[^|]+ \\| (https://|none published)`), slug)
 })
 
 test('logoFor: by card, integration or id; a Community card or an unknown id gets the neutral mark', () => {
@@ -107,8 +128,9 @@ test('the gallery, its connected list, the Integrations page and the Google and 
   assert.match(read('../enterprise/client/GoogleIntegration.jsx'), /<IntegrationLogo card="googledrive" decorative /)
   assert.match(read('../enterprise/client/LinearIntegration.jsx'), /<IntegrationLogo card="linear-recipes" decorative /)
   const component = read('../enterprise/client/IntegrationLogo.jsx')
-  assert.match(component, /alt=\{decorative \? '' : `\$\{logo\.title\} logo`\}/, 'named, unless its name is written beside it')
-  assert.match(component, /if \(!logo\) return fallback/)
+  assert.match(component, /const found = markFor\(card\)\n  if \(!found\) return fallback/, 'the hexagon only when there is neither a mark nor initials')
+  assert.match(component, /<LogoTile logo=\{found\} [^>]*decorative=\{decorative\}/)
+  assert.match(read('../web/app/imports/ui/components/VendorLogo.jsx'), /alt=\{decorative \? '' : `\$\{logo\.title\} logo`\}/, 'named, unless its name is written beside it')
 })
 
 test('every vendor Slatebox names has its logo or a recorded monogram: gallery, compliance tools, recipes, Import a diagram, sign-in apps', () => {
@@ -160,9 +182,46 @@ test('the Integrations tab and every place that names a vendor draws its tile', 
   assert.match(read('../web/app/imports/ui/components/library/gallery/LibraryCard.jsx'), /<VendorLogo key=\{v\} vendor=\{v\} /)
   for (const file of ['../enterprise/client/ComplianceTools.jsx', '../enterprise/client/recipes/ConnectedRecipes.jsx']) assert.match(read(file), tile, file)
   const component = read('../web/app/imports/ui/components/VendorLogo.jsx')
-  assert.match(component, /alt=\{decorative \? '' : `\$\{found\.title\} logo`\}/, 'a logo is named, unless its name is written beside it')
+  assert.match(component, /alt=\{decorative \? '' : `\$\{logo\.title\} logo`\}/, 'a logo is named, unless its name is written beside it')
+  // tiles are spans: VendorName sits inside headings and paragraphs (Typography), where a div is invalid HTML
+  assert.doesNotMatch(component, /<Box (?![^>]*component="(span|img)")/, 'every Box in VendorLogo.jsx is a span (or the img)')
   assert.match(component, /role=\{decorative \? undefined : 'img'\} aria-label=\{decorative \? undefined : title\}/, 'a monogram is named for screen readers')
   assert.doesNotMatch(component, /https?:\/\//, 'never fetched from a vendor')
   // the gallery and the Integrations page draw a listed vendor's monogram, the hexagon only for the rest
-  assert.match(read('../enterprise/client/IntegrationLogo.jsx'), /if \(monogram\) return <MonogramTile /)
+  assert.match(read('../enterprise/client/IntegrationLogo.jsx'), /if \(found\.kind === 'monogram'\) return <MonogramTile /)
+})
+
+test('Integrations page rows: every app Slatebox connects itself shows its mark or initials, by the same logic the row uses', () => {
+  // IntegrationLogo draws markFor(card); a row is { kind, integrationId, name, ... } (no gallery id)
+  for (const kind of [...Object.keys(NATIVE_APPS), ...Object.keys(KNOWN_PROVIDERS), 'google', 'slack', 'miro', 'microsoft', 'vanta', 'thoropass']) {
+    const found = markFor({ kind, integrationId: `i-${kind}`, name: kind })
+    assert.ok(found, `${kind}: a row would show the bare hexagon`)
+    assert.ok(found.kind === 'logo' ? found.src : found.initials, kind)
+  }
+  assert.equal(markFor({ kind: 'miro', integrationId: 'i1' }).slug, 'miro')
+  assert.equal(markFor({ kind: 'vanta', integrationId: 'i1' }).kind, 'monogram')
+  assert.equal(markFor({ kind: 'slack', integrationId: 'i1' }).initials, 'S')
+  // a gallery card row keeps its card's mark; a pasted address and a Community card keep the hexagon
+  assert.equal(markFor({ kind: 'mcp', galleryId: 'github', integrationId: 'i2' }).slug, 'github')
+  assert.equal(markFor({ kind: 'mcp', integrationId: 'i3', name: 'github' }), null)
+  assert.equal(markFor({ kind: 'mcp', galleryId: 'some-community-server', integrationId: 'i4' }), null)
+  assert.equal(markFor({ id: 'github', origin: 'community' }), null)
+  for (const id of [null, undefined, '', 'constructor', '__proto__', 'toString']) assert.equal(markFor(id), null, String(id))
+})
+
+test('licensed marks and wordmarks are initials everywhere in the app, each with its reason; Pitch keeps its approved tile color', () => {
+  for (const id of RESTRICTED) assert.equal(vendorMark(id)?.kind, 'monogram', id)
+  for (const id of WORDMARKS) {
+    assert.equal(LOGOS[id].wordmark, true, `${id} is a wordmark`)
+    assert.equal(vendorMark(id).kind, 'monogram', id)
+    assert.equal(markFor(id).kind, 'monogram', id)
+  }
+  for (const id of RESTRICTED) assert.ok(!Object.hasOwn(LOGOS, id), `${id}: no file shipped for a mark Slatebox may not use`)
+  assert.equal(vendorMark('pitch').tileHex, '5318EB')
+  assert.equal(vendorMark('lovable').src, `${LOGO_PATH}lovable.png`)
+  // every owner-actionable monogram names where to ask, and it is a real https address
+  for (const [id, m] of Object.entries(MONOGRAMS)) if (m.ask) assert.match(m.ask, /^https:\/\/[a-z0-9.-]+\.[a-z]+\//, id)
+  for (const id of ['slack', 'microsoft365', 'gmail', 'atlassian', 'claude', 'chatgpt', 'zoom', 'drata', 'strikegraph', 'thoropass', 'salesforce']) assert.ok(MONOGRAMS[id].ask, `${id}: where the owner can ask`)
+  // draw.io is diagrams.net's name again
+  assert.equal(vendorMark('draw.io').title, 'draw.io')
 })
