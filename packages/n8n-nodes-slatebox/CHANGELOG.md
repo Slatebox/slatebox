@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Published from GitHub with npm provenance.
+
 ## 0.1.0
 
 - First release: the Slatebox node (create a slate from text or an outline, find slates, get a
