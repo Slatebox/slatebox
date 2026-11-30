@@ -2,7 +2,7 @@
 // by the agent's name, without case or spaces, and the request is what is left.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mentionedAgent, slateboxRequest } from '../web/app/imports/api/common/agent-mention.mjs'
+import { filterMentions, insertMention, mentionAt, mentionChoices, mentionItems, mentionedAgent, nextMention, routeMessage, slateboxRequest } from '../web/app/imports/api/common/agent-mention.mjs'
 
 const agents = [{ name: 'GitHub' }, { name: 'Linear' }, { name: 'Linear Docs' }, { name: 'Test Diagrams' }, { name: 'Excalidraw' }]
 
@@ -144,4 +144,83 @@ test('the same ask while its answer waits is said once (no second "one suggestio
   const { agentChatReply } = await import('../web/app/imports/api/common/agent-mention.mjs')
   const said = 'That answer is still on the slate, waiting: Keep all or Discard all on its frame, then ask again for a new one.'
   assert.equal(agentChatReply('Exa', { repeated: true, actions: ['a1'], say: said, added: { notes: 0, lines: 0 } }), said)
+})
+
+// The @ picker (owner, 2026-11-30: "@G" in Ask Slatebox should autocomplete): what it lists for what
+// is typed, and the text it puts in the box, which the router reads as the same agent.
+const slate = [
+  { agentId: 'g', name: 'Google Drive', canAsk: true, color: '#1a73e8' },
+  { agentId: 's', name: 'Slack', canAsk: true },
+  { agentId: 'h', name: 'GitHub', canAsk: false, inviterName: 'Ana' },
+  { agentId: 'l', name: 'Linear', canAsk: false, why: 'Linear needs you to sign in again.' },
+]
+
+test('the @ the caret is in: after a space, "(" or at the start, never in an email address', () => {
+  assert.deepEqual(mentionAt('@G', 2), { start: 0, query: 'G' })
+  assert.deepEqual(mentionAt('ask @', 5), { start: 4, query: '' })
+  assert.deepEqual(mentionAt('(see @sl', 8), { start: 5, query: 'sl' })
+  assert.deepEqual(mentionAt('ask @Go and more', 7), { start: 4, query: 'Go' }, 'the caret, not the end, ends the query')
+  assert.equal(mentionAt('mail tim@example.com', 20), null)
+  assert.equal(mentionAt('no mention', 10), null)
+  assert.equal(mentionAt('@Go\nmore', 9), null, 'a line break ends it')
+  // a space ends it unless the query still fits the start of a name
+  assert.deepEqual(mentionAt('@Google D', 9, ['Google Drive']), { start: 0, query: 'Google D' })
+  assert.equal(mentionAt('@Google D', 9, ['Slack']), null)
+  assert.equal(mentionAt('@Slack list channels', 20, ['Slack']), null)
+})
+
+test('the picker lists your agents first, others grayed out with who may ask, Slatebox while replying', () => {
+  const items = mentionItems(slate)
+  assert.deepEqual(items.map((i) => [i.name, i.disabled]), [['Google Drive', false], ['Slack', false], ['GitHub', true], ['Linear', true]])
+  assert.equal(items[2].why, 'Only Ana can ask GitHub.')
+  assert.equal(items[3].why, 'Linear needs you to sign in again.')
+  assert.equal(mentionItems(slate, { replyingTo: 'g' }).at(-1).name, 'Slatebox')
+  assert.ok(!mentionItems(slate).some((i) => i.name === 'Slatebox'), 'Slatebox is offered only to hand a conversation back')
+  // one entry per name, yours kept; an agent named Slatebox is never one
+  assert.deepEqual(mentionItems([{ agentId: 'a', name: 'Slack', canAsk: false }, { agentId: 'b', name: 'slack', canAsk: true }, { agentId: 'c', name: 'Slatebox', canAsk: true }]).map((i) => i.agentId), ['b'])
+  assert.deepEqual(mentionItems(), [])
+})
+
+test('typing narrows the list: the start of the name, case and spaces ignored', () => {
+  assert.deepEqual(mentionChoices('G', slate).map((i) => i.name), ['Google Drive', 'GitHub'])
+  assert.deepEqual(mentionChoices('g', slate).map((i) => i.name), ['Google Drive', 'GitHub'])
+  assert.deepEqual(mentionChoices('googled', slate).map((i) => i.name), ['Google Drive'])
+  assert.deepEqual(mentionChoices('Google D', slate).map((i) => i.name), ['Google Drive'])
+  assert.deepEqual(mentionChoices('', slate).length, 4)
+  assert.deepEqual(mentionChoices('drive', slate), [], 'the start of the name, not any part')
+  assert.deepEqual(mentionChoices('s', slate, { replyingTo: 'g' }).map((i) => i.name), ['Slack', 'Slatebox'])
+  assert.deepEqual(filterMentions(undefined, 'x'), [])
+})
+
+test('the arrows skip agents you cannot ask and wrap', () => {
+  const items = mentionChoices('', slate, { replyingTo: 'g' }) // Google Drive, Slack, GitHub (off), Linear (off), Slatebox
+  assert.equal(nextMention(items, -1, 1), 0)
+  assert.equal(nextMention(items, 1, 1), 4)
+  assert.equal(nextMention(items, 4, 1), 0)
+  assert.equal(nextMention(items, 0, -1), 4)
+  assert.equal(nextMention(items, -1, -1), 4)
+  assert.equal(nextMention(mentionChoices('', slate.slice(2)), -1, 1), -1, 'none to pick')
+  assert.equal(nextMention([], -1, 1), -1)
+})
+
+test('picking puts "@Name " in the box, and sending it reaches that agent (routeMessage)', () => {
+  for (const [text, caret, name, out, at] of [
+    ['@G', 2, 'Google Drive', '@Google Drive ', 14],
+    ['please @sl', 10, 'Slack', 'please @Slack ', 14],
+    ['@Goo list my files', 4, 'Google Drive', '@Google Drive list my files', 14],
+    ['@Go|ogle', 3, 'Google Drive', '@Google Drive ', 14],
+  ]) {
+    const start = mentionAt(text, caret, slate.map((a) => a.name)).start
+    assert.deepEqual(insertMention(text, start, caret, name), { text: out, caret: at })
+  }
+  for (const agent of slate.filter((a) => a.canAsk)) {
+    const { text } = insertMention('@' + agent.name.slice(0, 2), 0, 3, agent.name)
+    const route = routeMessage(text + 'what changed this week?', { agents: slate })
+    assert.equal(route.kind, 'agent')
+    assert.equal(route.agent, agent)
+    assert.equal(route.request, 'what changed this week?')
+  }
+  // @Slatebox, picked while replying to an agent, hands the conversation back
+  const back = insertMention('@sla', 0, 4, 'Slatebox').text + 'draw a flow'
+  assert.deepEqual(routeMessage(back, { agents: slate, replyingTo: 'g' }), { kind: 'slatebox', replyingTo: null })
 })

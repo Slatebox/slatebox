@@ -176,3 +176,77 @@ export function routeMessage(message, { agents = [], replyingTo = null, to = nul
   if (hinted) return { kind: 'hint', agent: hinted, replyingTo: null }
   return { kind: 'slatebox', replyingTo: null }
 }
+
+// The @ picker under the message box (owner, 2026-11-30: "@G" should list the agents as it is typed).
+// What it suggests is what the router above understands: the agent's name as it is written, so
+// "@Google Drive " reaches Google Drive through mentionedAgent, as if typed in full.
+
+/**
+ * The "@…" the caret is in, or null: { start (index of the @), query (what follows it, to the caret) }.
+ * An @ counts where firstMatch would read one (at the start, after a space or "("), so an email
+ * address never opens the picker. The query may hold spaces only while it still fits the start of
+ * one of `names` ("@Google D" stays open for Google Drive); a line break always ends it.
+ */
+export function mentionAt(text, caret, names = []) {
+  const value = String(text ?? '')
+  const end = Math.max(0, Math.min(Number.isInteger(caret) ? caret : value.length, value.length))
+  const at = value.lastIndexOf('@', end - 1)
+  if (at < 0 || (at > 0 && !/[\s(]/.test(value[at - 1]))) return null
+  const query = value.slice(at + 1, end)
+  if (query.length > 60 || /[\n\r@]/.test(query)) return null
+  if (/\s/.test(query) && !names.some((name) => typeof name === 'string' && name.toLowerCase().startsWith(query.toLowerCase()))) return null
+  return { start: at, query }
+}
+
+/**
+ * Everyone the picker may offer, before typing narrows it: the agents this person may ask (they
+ * invited them), then the slate's other agents, shown but not pickable (`why`: who may ask them),
+ * then Slatebox while the conversation is with an agent (@Slatebox hands it back). One entry per name.
+ * → [{ key, name, color, agentId, disabled, why }]
+ */
+export function mentionItems(agents = [], { replyingTo = null } = {}) {
+  const items = []
+  const seen = new Set()
+  const named = (Array.isArray(agents) ? agents : []).filter((a) => typeof a?.name === 'string' && a.name.trim() && fold(a.name) !== 'slatebox')
+  for (const agent of [...named.filter((a) => a.canAsk === true), ...named.filter((a) => a.canAsk !== true)]) {
+    const name = agent.name.trim()
+    if (seen.has(fold(name))) continue
+    seen.add(fold(name))
+    const disabled = agent.canAsk !== true
+    const why = disabled ? (typeof agent.why === 'string' && agent.why.trim()) || (agent.inviterName ? `Only ${agent.inviterName} can ask ${name}.` : `Only the person who invited ${name} can ask it.`) : ''
+    items.push({ key: 'agent-' + (agent.agentId ?? name), name, color: agent.color || null, agentId: agent.agentId ?? null, disabled, why })
+  }
+  if (replyingTo) items.push({ key: 'slatebox', name: 'Slatebox', color: null, agentId: null, disabled: false, why: '' })
+  return items
+}
+
+/** The items whose names start with what was typed after the @ (case and spaces ignored). */
+export function filterMentions(items = [], query = '') {
+  const q = String(query ?? '')
+  return (Array.isArray(items) ? items : []).filter((item) => item.name.toLowerCase().startsWith(q.toLowerCase()) || fold(item.name).startsWith(fold(q)))
+}
+
+/** mentionItems narrowed by the query: what the picker lists for "@" + query. */
+export const mentionChoices = (query, agents, options) => filterMentions(mentionItems(agents, options), query)
+
+/**
+ * The text with the @… at `start` (typed up to `caret`, and any letters run on past it) replaced by
+ * "@Name ", the form mentionedAgent reads; → { text, caret } with the caret just after that space.
+ */
+export function insertMention(text, start, caret, name) {
+  const value = String(text ?? '')
+  const rest = value.slice(caret).replace(/^[^\s]*/, '').replace(/^ /, '')
+  const mention = `@${String(name).trim()} `
+  return { text: value.slice(0, start) + mention + rest, caret: start + mention.length }
+}
+
+/** The next pickable item from `index` in `step` (+1 down, -1 up), wrapping; -1 when none is. */
+export function nextMention(items = [], index = -1, step = 1) {
+  const n = Array.isArray(items) ? items.length : 0
+  const from = index >= 0 && index < n ? index : step > 0 ? -1 : n
+  for (let i = 1; i <= n; i++) {
+    const at = (((from + step * i) % n) + n) % n
+    if (!items[at].disabled) return at
+  }
+  return -1
+}

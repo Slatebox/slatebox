@@ -16,8 +16,9 @@ import BoardRules from './workshop/BoardRules'
 import {previewAsksForCards,previewHeading,previewKeepSentence,previewSaidLine} from '../../api/common/conversation-preview.mjs'
 import {useAtom,useAtomValue,useSetAtom} from 'jotai'
 import {askableAgentsAtom,feedbackOpenAtom,openChatWithAtom} from '../jotai/atoms'
-import {agentChatReply,agentErrorReply,agentOfTurn,routeMessage,sameAgentName} from '../../api/common/agent-mention.mjs'
-import {openAgentAtom} from './AgentPresenceListener'
+import {agentChatReply,agentErrorReply,agentOfTurn,mentionItems,routeMessage,sameAgentName} from '../../api/common/agent-mention.mjs'
+import {inviteAvailableAtom,inviteRequestAtom,openAgentAtom} from './AgentPresenceListener'
+import {enterpriseState} from '../../api/common/edition.mjs'
 import {ANSWER,previewAnswer,replyAnswer} from '../../api/common/voice-answers.mjs'
 import RecipeCardSlot from './recipes/RecipeCardSlot'
 import useAgentLeft from './billing/useAgentLeft'
@@ -123,6 +124,15 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   useEffect(() => { if(refusal && !busy) refusalRef.current?.scrollIntoView?.({block:'nearest'}) }, [refusal, busy])
   const setReplyingTo=agentId => setReplyingToState(agentId || null)
   const replying=replyingTo ? agents.find(a=>a.agentId===replyingTo && a.canAsk) ?? null : null
+  // The @ picker in the box: the agents routeMessage can reach by "@name" (and @Slatebox while replying
+  // to one). With none on the slate, it says how to invite one: + Invite agent here, else Integrations.
+  // Where neither is possible (a guest, enterprise code locked) there is no picker, never an empty one.
+  const inviteAvailable=useAtomValue(inviteAvailableAtom)
+  const requestInvite=useSetAtom(inviteRequestAtom)
+  const integrationsOpen=Boolean(Meteor.userId()) && enterpriseState(Meteor.settings).unlocked
+  const mentionList=mentionItems(agents,{replyingTo:replying?.agentId ?? null})
+  const mentionInvite=inviteAvailable ? {onInvite:()=>requestInvite(input.current)} : integrationsOpen ? {href:'/integrations'} : null
+  const mentions=mentionList.length || mentionInvite ? {items:mentionList,invite:mentionInvite} : null
   // "Ask in chat" on an agent's chip: replying to it, the box ready to type.
   const [chatWith,setChatWith]=useAtom(openChatWithAtom)
   useEffect(() => {
@@ -334,6 +344,11 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     setText(value)
     requestAnimationFrame(() => {input.current?.focus();input.current?.setSelectionRange(select[0],select[1])})
   }
+  // What is in the box after a chip's "@Name " (that name typed already at its start is not said twice).
+  const withoutMention = (value,name) => {
+    const rest=value.trimStart()
+    return rest.startsWith('@') && sameAgentName(rest.slice(1,1+name.length),name) ? rest.slice(1+name.length).trimStart() : rest
+  }
   const liveNodes = () => {try {return JSON.parse(readNodes())} catch {return []}}
   // A change that removes anything waits for a yes, as an agent's held plan does: Yes keeps
   // exactly this preview (its id is the confirmation), No discards it.
@@ -399,7 +414,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     // a turn that came to nothing (a newer one took its place): the agent hears why, never nothing
     return out ?? ANSWER.busy
   }
-  const composer = <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={setText} onSubmit={()=>ask(text)}
+  const composer = <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={setText} onSubmit={()=>ask(text)} mentions={mentions}
     voice={{surface:'voice.chat',shareId,run:voiceRun}}
     // Few of today's free agent requests left (or none): pinned above the box, never scrolled out of sight.
     notice={agentLeft && !refusal ? <Typography variant="body2" color="text.secondary" role="status" data-agent-left="">{agentLeft}</Typography> : null}
@@ -419,8 +434,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {/* Slatebox's own starters: the message they fill goes to Slatebox, not the agent the conversation was with. */}
       {/* A first-run drawing (typed steps) opens with its planned starters until its first message. */}
       {(seededStarters || canvasStarters(board.nodes)).map(({label},i)=><Button key={label} size="small" onClick={()=>{setReplyingTo(null);suggest((seededStarters || canvasStarters(liveNodes()))[i])}}>{label}</Button>)}
-      {/* Your invited agents: "@GitHub " starts a message to one. */}
-      {agents.filter(a=>a.canAsk).map(a=><Button key={'agent-'+a.agentId} size="small" data-mention-agent={a.name} sx={{color:a.color}} onClick={()=>{setReplyingTo(a.agentId);suggest({text:''})}}>@{a.name}</Button>)}
+      {/* Your invited agents: "@GitHub " starts a message to one, in the box, as the @ picker puts it there. */}
+      {agents.filter(a=>a.canAsk).map(a=><Button key={'agent-'+a.agentId} size="small" data-mention-agent={a.name} sx={{color:a.color}} onClick={()=>suggest({text:`@${a.name} `+withoutMention(text,a.name)})}>@{a.name}</Button>)}
       <AddShort onBrowse={()=>browse()} />
     </Box>} />
   if(view) return <ConversationPanel anchor="top" onClose={onClose} composer={composer}>

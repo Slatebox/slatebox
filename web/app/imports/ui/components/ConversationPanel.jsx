@@ -1,11 +1,13 @@
-import React, { Suspense, lazy, useEffect, useId, useLayoutEffect, useRef } from 'react'
-import { Box, Button, IconButton, Paper, TextField, Tooltip, Typography, useMediaQuery } from '@mui/material'
+import React, { Suspense, lazy, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Box, Button, IconButton, Paper, Popper, TextField, Tooltip, Typography, useMediaQuery } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
 import { newestTop } from '../common/newestTurn.mjs'
 import { useSetAtom } from 'jotai'
 import { conversationArrival, conversationIntroSlot } from '../jotai/atoms'
 import { arrivalShown } from '../../api/common/conversation-toggle.mjs'
 import useVoiceAvailable from '../voice/useVoiceAvailable'
+import MentionList from './MentionList'
+import { filterMentions, insertMention, mentionAt, nextMention } from '../../api/common/agent-mention.mjs'
 
 // Talking with the agent (the mic): its own chunk, loaded only where voice is offered.
 const VoiceControl = lazy(() => import('../voice/VoiceControl'))
@@ -117,15 +119,72 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
  * `notice`: a short line pinned just above the box, in sight whatever the conversation holds or where it
  * is scrolled (few of today's free agent requests left, or none): it never lands out of view under a long
  * reply, a preview or the board cards.
+ *
+ * `mentions` { items, invite }: the @ picker, only where the conversation routes "@name" (Ask
+ * Slatebox on a drawing slate). Typing "@" lists `items` (agent-mention.mjs mentionItems) whose names
+ * start with what follows it; the arrows move, Enter or Tab puts "@Name " in the box (never sends),
+ * Escape closes the list (not the panel). With no agents at all it says how to invite one (`invite`).
  */
 export function ConversationComposer({ shareId, inputRef, value, onChange, onSubmit, hold, canSubmit, submitLabel = 'Preview changes',
-  placeholder, helperText, maxLength, prompt, starters, error, extra, notice = null, voice = null }) {
+  placeholder, helperText, maxLength, prompt, starters, error, extra, notice = null, mentions = null, voice = null }) {
   const reasonId = useId()
+  const held = Boolean(hold)
+  // A message sent before the conversation is ready (see the effect that sends it, below).
+  const waiting = useRef(false)
+  const listId = useId()
+  const boxRef = useRef(null)
+  const listRef = useRef(null)
+  // The "@…" the caret is in ({ start, query }), what the picker lists for it and the highlighted one.
+  const [at, setAt] = useState(null)
+  const [active, setActive] = useState(-1)
+  // Escape closes the list for that @ only; a new @ opens it again.
+  const [closedAt, setClosedAt] = useState(null)
+  const mentionItemsList = mentions?.items ?? []
+  const mentionNames = mentionItemsList.map(item => item.name)
+  const readAt = el => {
+    const found = mentions && el && el.selectionStart === el.selectionEnd ? mentionAt(el.value, el.selectionStart, mentionNames) : null
+    setAt(found ? { ...found, caret: el.selectionStart } : null)
+  }
+  const choices = at ? filterMentions(mentionItemsList, at.query) : []
+  const noAgents = Boolean(at) && !mentionItemsList.length && !/\s/.test(at.query) && Boolean(mentions?.invite)
+  const picking = Boolean(mentions) && Boolean(at) && !held && closedAt !== at.start && (choices.length > 0 || noAgents)
+  const choiceKey = choices.map(item => item.key).join('|')
+  useEffect(() => { setActive(nextMention(choices, -1, 1)) }, [choiceKey, at?.start])
+  useEffect(() => { if (!at) setClosedAt(null) }, [at])
+  const pick = item => {
+    if (!at || !item || item.disabled) return
+    const next = insertMention(value ?? '', at.start, at.caret, item.name)
+    waiting.current = false
+    onChange(next.text)
+    setAt(null)
+    requestAnimationFrame(() => { const el = inputRef.current; el?.focus({ preventScroll: true }); el?.setSelectionRange(next.caret, next.caret) })
+  }
+  // The picker's keys come before the box's own (Enter sends): true when the picker took the key.
+  const mentionKey = event => {
+    if (!picking || event.nativeEvent.isComposing) return false
+    const { key } = event
+    if (key === 'Escape') { event.preventDefault(); event.stopPropagation(); setClosedAt(at.start); return true }
+    // No agents yet: Tab goes to the list's "Invite one", the one thing in it.
+    if (!choices.length) {
+      const invite = key === 'Tab' && !event.shiftKey ? listRef.current?.querySelector('a, button') : null
+      if (!invite) return false
+      event.preventDefault()
+      invite.focus()
+      return true
+    }
+    if (key === 'ArrowDown' || key === 'ArrowUp') { event.preventDefault(); setActive(i => nextMention(choices, i, key === 'ArrowDown' ? 1 : -1)); return true }
+    if ((key === 'Enter' && !event.shiftKey) || (key === 'Tab' && !event.shiftKey)) {
+      if (active < 0 || !choices[active] || choices[active].disabled) return false
+      event.preventDefault()
+      pick(choices[active])
+      return true
+    }
+    return false
+  }
   const { available: voiceOn, status: voiceStatus } = useVoiceAvailable(voice?.surface ?? null)
   const isShort = useMediaQuery(short.slice('@media '.length))
   const actions = useRef(null)
   const reasonRef = useRef(null)
-  const held = Boolean(hold)
   const wasHeld = useRef(held)
   // Whether keyboard focus is in the message form. A control removed while focused (Cancel, when
   // the preview arrives) fires no blur, so this still says where the person was.
@@ -157,8 +216,7 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
   }, [shareId, inputRef])
   // Sent while the conversation is still getting ready (checking what this account can do, the board
   // still saving): it goes as soon as it is ready, never dropped with its words left in the box.
-  // Typing again first takes it back; the next Enter sends what is there then.
-  const waiting = useRef(false)
+  // Typing again first takes it back; the next Enter sends what is there then (waiting, above).
   useEffect(() => {
     if (!waiting.current || held || !canSubmit) return
     waiting.current = false
@@ -188,14 +246,32 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
         whose label rises about 8px above it (boards S1). */}
     {extra && <Box data-composer-extra sx={{ mb: 1.5 }}>{extra}</Box>}
     {notice && <Box data-composer-notice="" sx={{ mb: 1.5 }}>{notice}</Box>}
+    <Box ref={boxRef}>
     <TextField inputRef={inputRef} label="Message Slatebox" multiline minRows={isShort ? 1 : 2} maxRows={6} fullWidth size="small" value={value}
       // On a short screen the box is left out while it is off, so the reason and Keep and Discard fit.
       sx={held ? {[short]:{display:'none'}} : undefined}
       disabled={held} placeholder={placeholder} helperText={held ? undefined : helperText}
       // The label always sits on the outline: a multiline box's label otherwise lies over its placeholder or its text.
-      slotProps={{ htmlInput: { maxLength, 'aria-describedby': held ? reasonId : undefined }, inputLabel: { shrink: true } }}
-      onChange={event => { waiting.current = false; onChange(event.target.value) }}
-      onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.target.form?.requestSubmit() } }} />
+      slotProps={{ htmlInput: { maxLength, 'aria-describedby': held ? reasonId : undefined,
+        // With the @ picker: the box is a combobox whose list is the agents to mention.
+        ...(mentions && { role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': picking && choices.length > 0, 'aria-controls': picking ? listId : undefined,
+          'aria-activedescendant': picking && active >= 0 && choices[active] ? `${listId}-${active}` : undefined }) }, inputLabel: { shrink: true } }}
+      onChange={event => { waiting.current = false; onChange(event.target.value); readAt(event.target) }}
+      onSelect={event => readAt(event.target)}
+      onBlur={event => { if (!listRef.current?.contains(event.relatedTarget)) setAt(null) }}
+      onKeyDown={event => {
+        if (mentionKey(event)) return
+        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.target.form?.requestSubmit() }
+      }} />
+    {mentions && <Popper open={picking} anchorEl={boxRef.current} placement="top-start" sx={{ zIndex: 1300, width: boxRef.current?.offsetWidth || undefined }}
+      modifiers={[{ name: 'flip', enabled: true }, { name: 'offset', options: { offset: [0, 4] } }]}>
+      <div ref={listRef} role="presentation"
+        onBlur={event => { if (!listRef.current?.contains(event.relatedTarget) && event.relatedTarget !== inputRef.current) setAt(null) }}
+        onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setClosedAt(at?.start ?? null); inputRef.current?.focus() } }}>
+        <MentionList id={listId} items={choices} active={active} onPick={pick} onActive={setActive} invite={mentions.invite} />
+      </div>
+    </Popper>}
+    </Box>
     {error && <Typography role="alert" color="error" variant="body2" sx={{mt:.5}}>{error}</Typography>}
     {(!held || voiceOn) && <Box sx={{display:'flex',alignItems:'flex-start',justifyContent:'flex-end',gap:1,mt:.5}}>
       {voiceOn && <Box data-composer-voice="" sx={{flex:'1 1 auto',minWidth:0}}>

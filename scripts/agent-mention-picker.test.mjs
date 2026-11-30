@@ -1,0 +1,108 @@
+// The @ picker in Ask Slatebox (owner bug report 2026-11-30: typing "@G" listed nothing). The list
+// itself is rendered (React to HTML, and in jsdom for clicks); the message box every conversation
+// shares (ConversationComposer) is checked by its source, as the other conversation tests read it,
+// since it needs Meteor. The filtering and the text it puts in the box: agent-mention-chat.test.mjs.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { React, renderToStaticMarkup } from './jsx-render.mjs'
+import { mentionChoices } from '../web/app/imports/api/common/agent-mention.mjs'
+
+const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
+const { MemoryRouter } = appRequire('react-router-dom')
+const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
+const panel = read('imports/ui/components/ConversationPanel.jsx')
+const native = read('imports/ui/components/NativeCanvasConversation.jsx')
+const workshop = read('imports/ui/components/workshop/WorkshopConversation.jsx')
+const scene = read('imports/ui/components/SceneConversation.jsx')
+
+const { default: MentionList } = await import('../web/app/imports/ui/components/MentionList.jsx')
+const agents = [
+  { agentId: 'g', name: 'Google Drive', canAsk: true, color: '#1a73e8' },
+  { agentId: 's', name: 'Slack', canAsk: true, color: '#4a154b' },
+  { agentId: 'h', name: 'GitHub', canAsk: false, inviterName: 'Ana' },
+]
+// HTML without the style tags MUI writes between elements; a router only where the list links to a page.
+const render = (props, router = false) => {
+  const list = React.createElement(MentionList, { id: 'm', onPick() {}, onActive() {}, ...props })
+  return renderToStaticMarkup(router ? React.createElement(MemoryRouter, null, list) : list).replace(/<style[^>]*>[^<]*<\/style>/g, '')
+}
+
+test('"@G" lists the agents whose names start with G as options of a listbox, the highlighted one selected', () => {
+  const html = render({ items: mentionChoices('G', agents), active: 0 })
+  assert.match(html, /<ul[^>]*id="m"[^>]*role="listbox"[^>]*aria-label="Agents to mention"/)
+  assert.match(html, /<li[^>]*id="m-0"[^>]*role="option"[^>]*aria-selected="true"[^>]*data-mention-option="Google Drive"/)
+  assert.match(html, /<li[^>]*id="m-1"[^>]*role="option"[^>]*aria-selected="false"[^>]*aria-disabled="true"[^>]*data-mention-option="GitHub"/)
+  assert.match(html, />@Google Drive</)
+  assert.match(html, /Only Ana can ask GitHub\./, 'someone else\'s agent says who may ask it')
+  assert.doesNotMatch(html, /Slack/)
+})
+
+test('@Slatebox, offered while replying to an agent, says it hands the conversation back', () => {
+  const html = render({ items: mentionChoices('sla', agents, { replyingTo: 'g' }), active: 0 })
+  assert.match(html, /data-mention-option="Slatebox"/)
+  assert.match(html, /Hand the conversation back to Slatebox/)
+})
+
+test('no agents yet: the list says so and how to invite one, never an empty box', () => {
+  const here = render({ items: [], invite: { onInvite() {} } })
+  assert.match(here, /role="status"[^>]*>No agents yet\. <button[^>]*type="button"[^>]*>Invite one<\/button>/)
+  const integrations = render({ items: [], invite: { href: '/integrations' } }, true)
+  assert.match(integrations, /No agents yet\. <a[^>]*href="\/integrations"[^>]*>Invite one<\/a>/)
+})
+
+test('in a page (jsdom): a click or tap picks an agent you can ask, never one you cannot, and keeps focus in the box', async () => {
+  const { JSDOM } = appRequire('jsdom')
+  const dom = new JSDOM('<!doctype html><textarea id="box"></textarea><div id="root"></div>', { pretendToBeVisual: true, url: 'http://localhost/' })
+  const keys = ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MouseEvent']
+  const before = Object.fromEntries(keys.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]))
+  for (const k of keys) Object.defineProperty(globalThis, k, { value: k === 'window' ? dom.window : dom.window[k], configurable: true, writable: true })
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  try {
+    const { createRoot } = appRequire('react-dom/client')
+    const { act } = React
+    const picked = []
+    const box = dom.window.document.getElementById('box')
+    box.focus()
+    const root = createRoot(dom.window.document.getElementById('root'))
+    await act(async () => { root.render(React.createElement(MentionList, { id: 'm', items: mentionChoices('G', agents), active: 0, onPick: (item) => picked.push(item.name), onActive() {} })) })
+    const option = (name) => dom.window.document.querySelector(`[data-mention-option="${name}"]`)
+    const down = new dom.window.MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    await act(async () => { option('Google Drive').dispatchEvent(down) })
+    assert.equal(down.defaultPrevented, true, 'pressing an option never takes focus from the box')
+    assert.equal(dom.window.document.activeElement, box)
+    await act(async () => { option('Google Drive').click(); option('GitHub').click() })
+    assert.deepEqual(picked, ['Google Drive'])
+    await act(async () => { root.unmount() })
+  } finally {
+    for (const k of keys) before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]
+    dom.window.close()
+  }
+})
+
+test('the message box: the picker takes its keys before Enter sends, and the box is a combobox', () => {
+  assert.match(panel, /export function ConversationComposer\(\{[^)]*mentions = null, voice = null \}\)/)
+  const keys = panel.slice(panel.indexOf('const mentionKey = event =>'), panel.indexOf('const { available: voiceOn'))
+  assert.match(keys, /key === 'Escape'\) \{ event\.preventDefault\(\); event\.stopPropagation\(\)/, 'Escape closes the list, not the panel')
+  assert.match(keys, /key === 'ArrowDown' \|\| key === 'ArrowUp'/)
+  assert.match(keys, /\(key === 'Enter' && !event\.shiftKey\) \|\| \(key === 'Tab' && !event\.shiftKey\)[\s\S]*pick\(choices\[active\]\)/)
+  const onKeyDown = panel.slice(panel.indexOf('onKeyDown={event => {'), panel.indexOf('{mentions && <Popper'))
+  assert.ok(onKeyDown.indexOf('if (mentionKey(event)) return') >= 0 && onKeyDown.indexOf('if (mentionKey(event)) return') < onKeyDown.indexOf('requestSubmit()'), 'Enter picks before it sends')
+  assert.match(panel, /role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': picking && choices\.length > 0, 'aria-controls': picking \? listId : undefined/)
+  assert.match(panel, /'aria-activedescendant': picking && active >= 0 && choices\[active\] \? `\$\{listId\}-\$\{active\}` : undefined/)
+  assert.match(panel, /const next = insertMention\(value \?\? '', at\.start, at\.caret, item\.name\)[\s\S]*onChange\(next\.text\)/, 'the mention goes in through the box\'s own onChange')
+  assert.match(panel, /onSelect=\{event => readAt\(event\.target\)\}/, 'the caret is followed as it moves, not only as it types')
+})
+
+test('Ask Slatebox passes its agents to the picker; the board, lane and map chat and the scene chat do not route @name, so get none', () => {
+  assert.match(native, /const mentionList=mentionItems\(agents,\{replyingTo:replying\?\.agentId \?\? null\}\)/)
+  assert.match(native, /<ConversationComposer [^\n]*mentions=\{mentions\}/)
+  assert.match(native, /const mentionInvite=inviteAvailable \? \{onInvite:\(\)=>requestInvite\(input\.current\)\} : integrationsOpen \? \{href:'\/integrations'\} : null/)
+  assert.match(native, /const mentions=mentionList\.length \|\| mentionInvite \? /, 'no picker where there is no agent and no way to invite one')
+  // an agent's chip puts "@Name " in the box, as picking it from the list does
+  assert.match(native, /data-mention-agent=\{a\.name\}[^\n]*onClick=\{\(\)=>suggest\(\{text:`@\$\{a\.name\} `\+withoutMention\(text,a\.name\)\}\)\}/)
+  assert.doesNotMatch(workshop, /mentions=/)
+  assert.doesNotMatch(workshop, /routeMessage/)
+  assert.doesNotMatch(scene, /routeMessage|mentions=/)
+})
