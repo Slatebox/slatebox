@@ -24,6 +24,7 @@ import { principalFromVisitor } from '../web/app/server/actions/principal.mjs'
 import { evidenceBundleFor } from '../web/app/server/evidence/bundles.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { reviewRetention, SETTINGS } from '../self-host/rootfs/opt/slatebox/lib/settings.mjs'
+import { selfReviewWarning, SELF_REVIEW_FIRST, SELF_REVIEW_SINCE_LAST } from '../web/app/imports/api/common/sign-off-words.mjs'
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
 const note = (id, text, extra = {}) => ({ options: { id, text, xPos: 5000, yPos: 5000, width: 160, height: 80, ...extra }, relationships: { associations: [] } })
@@ -241,6 +242,31 @@ test('the record says when the reviewer changed the slate themselves (their own 
   w.events.push({ slateId: 's-plan', revision: 5, actor: { kind: 'person', userId: 'ben' } })
   w.slates.get('plan').revision = 5
   assert.equal((await w.core.attest(person('ben'), { shareId: 'plan', note: 'Ben again.' })).attestation.selfReview, true)
+})
+
+test('the Mark as reviewed dialog: a first sign-off by someone who edited the slate says they made changes; a later one says since its last sign-off', async () => {
+  const w = makeWorld()
+  // First sign-off: Ana edited the slate, and there is no earlier sign-off to count from.
+  const first = (await w.core.attest(person('ana'), { shareId: 'plan', note: 'First review.' })).attestation
+  assert.equal(first.seq, 1)
+  assert.equal(first.selfReview, true, 'the record keeps the self-review flag')
+  assert.equal(selfReviewWarning(first), SELF_REVIEW_FIRST)
+  assert.equal(selfReviewWarning(first), "You also made changes to this slate. A teammate's review is stronger evidence.")
+  assert.doesNotMatch(selfReviewWarning(first), /last sign-off/)
+  // A later sign-off after Ana changed it again: since its last sign-off.
+  w.events.push({ slateId: 's-plan', revision: 4, actor: { kind: 'person', userId: 'ana' } })
+  w.slates.get('plan').revision = 4
+  const second = (await w.core.attest(person('ana'), { shareId: 'plan', note: 'Second review.' })).attestation
+  assert.equal(second.seq, 2)
+  assert.equal(second.selfReview, true)
+  assert.equal(selfReviewWarning(second), SELF_REVIEW_SINCE_LAST)
+  assert.match(selfReviewWarning(second), /since its last sign-off/)
+  // Not flagged: no warning.
+  w.events.push({ slateId: 's-plan', revision: 5, actor: { kind: 'person', userId: 'ben' } })
+  w.slates.get('plan').revision = 5
+  const third = (await w.core.attest(person('ana'), { shareId: 'plan', note: 'Third review.' })).attestation
+  assert.equal(third.selfReview, false)
+  assert.equal(selfReviewWarning(third), null)
 })
 
 test('who may sign off: editors and team members who can open the slate; never a guest, an agent or a reader outside the team', async () => {

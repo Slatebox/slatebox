@@ -8,6 +8,7 @@ import { Meteor } from 'meteor/meteor'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, Stack, TextField, Typography } from '@mui/material'
 import Close from '@mui/icons-material/Close'
 import Add from '@mui/icons-material/Add'
+import { selfReviewWarning } from '/imports/api/common/sign-off-words.mjs'
 
 export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
   const [current, setCurrent] = useState(null)
@@ -61,7 +62,7 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
         {done ? (
           <Stack spacing={1.5}>
             <Typography>Signed off by {done.reviewer.name}. The record is kept for at least 24 months.</Typography>
-            {done.selfReview && <Alert severity="warning">You also changed this slate since its last sign-off. The record says so. An auditor may ask for a second reviewer.</Alert>}
+            {selfReviewWarning(done) && <Alert severity="warning">{selfReviewWarning(done)}</Alert>}
             <Typography variant="body2" sx={{ fontFamily: 'ui-monospace, monospace', overflowWrap: 'anywhere' }}>SHA-256 {done.contentHash}</Typography>
             <Typography variant="body2">Anyone can check a copy of the file on its <Link href={done.verifyUrl} target="_blank" rel="noopener">check page</Link>.</Typography>
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
