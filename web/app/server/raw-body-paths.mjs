@@ -10,12 +10,15 @@
 //                                 the endpoint check and deauthorization (x-zm-signature, enterprise/server/live)
 //   /infra/k8s/snapshots          a cluster reporter's snapshot, read raw to cap its size (4 MB) before parsing
 //                                 (enterprise/server/infra/kubernetes/intake.mjs; a bearer token, not a signature)
+//   /integrations/microsoft/      Microsoft Graph's change and lifecycle notifications for recipes (a per-subscription
+//                                 clientState, enterprise/server/recipes/vendors/microsoft/watch.mjs)
 //   /connect/v1/                  Slatebox Cloud Connect: each paired server signs the exact body it sends
 //                                 (enterprise/server/connect-hub/assertion.mjs)
 export const CONNECT_PREFIX = '/connect/v1/'
 export const SLACK_PREFIX = '/integrations/slack/'
 export const ZOOM_PREFIX = '/integrations/zoom/'
-export const RAW_BODY_PREFIXES = Object.freeze(['/hooks/recipes/', '/integrations/github/events', '/integrations/google/watch', SLACK_PREFIX, '/integrations/linear/events', ZOOM_PREFIX, '/infra/k8s/snapshots', CONNECT_PREFIX])
+export const MICROSOFT_PREFIX = '/integrations/microsoft/'
+export const RAW_BODY_PREFIXES = Object.freeze(['/hooks/recipes/', '/integrations/github/events', '/integrations/google/watch', SLACK_PREFIX, '/integrations/linear/events', ZOOM_PREFIX, MICROSOFT_PREFIX, '/infra/k8s/snapshots', CONNECT_PREFIX])
 
 /** Whether a path's body stays unread for its own signature check. */
 export const isRawBodyPath = (path) => typeof path === 'string' && RAW_BODY_PREFIXES.some((prefix) => path.startsWith(prefix))

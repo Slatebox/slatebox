@@ -12,7 +12,7 @@ export const RECIPE_ID = /^[a-z][a-z0-9-]{2,40}$/
 // clouds: the clouds a person connects for Living architecture: infrastructure (read-only: DigitalOcean,
 // OVHcloud and Vultr through their hosted MCP servers, Hetzner through its API with a read-only token),
 // only ever an optional integration (enterprise/server/recipes/vendors/clouds)
-export const INTEGRATIONS = Object.freeze(['github', 'slack', 'google', 'linear', 'clouds'])
+export const INTEGRATIONS = Object.freeze(['github', 'slack', 'google', 'linear', 'clouds', 'microsoft'])
 // slate_saved: a person saved a slate in the recipe's sync map (config.maps), debounced per slate
 // from that slate's last save. recipe_event: another recipe in the project sent `event` after a run
 // that changed a slate in the sync map. Both need a sync map (the instance's watchSlates).
@@ -39,7 +39,7 @@ export class ManifestError extends Error {
 const isText = (value, max = 120) => typeof value === 'string' && value.trim().length > 0 && value.length <= max
 const isRange = (value) => Array.isArray(value) && value.length === 2 && value.every((n) => Number.isInteger(n) && n >= 0) && value[0] <= value[1]
 const isObjectSchema = (schema) => schema && typeof schema === 'object' && schema.type === 'object' && typeof schema.properties === 'object' && schema.additionalProperties === false
-const sentenceCase = (text) => /^[A-Z0-9]/.test(text) && !/\s[A-Z][a-z]+\s[A-Z][a-z]+/.test(text.replace(/GitHub|Slack|Google|Slatebox|Mermaid|Drive|Sheets|Docs|API|PR|Linear/g, 'x'))
+const sentenceCase = (text) => /^[A-Z0-9]/.test(text) && !/\s[A-Z][a-z]+\s[A-Z][a-z]+/.test(text.replace(/GitHub|Slack|Google|Slatebox|Mermaid|Drive|Sheets|Docs|API|PR|Linear|SharePoint|OneDrive|Microsoft/g, 'x'))
 
 /**
  * The manifest's first problem as a sentence, or null. data: a manifest compiled from a recipe built

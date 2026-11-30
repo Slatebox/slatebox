@@ -20,12 +20,14 @@ import { manifest as projectIndex } from '../../recipes/project-index/manifest.m
 import { manifest as linearRoadmap } from '../../recipes/linear-roadmap/manifest.mjs'
 import { manifest as linearCycleBoard } from '../../recipes/linear-cycle-board/manifest.mjs'
 import { manifest as linearReleaseMap } from '../../recipes/linear-release-map/manifest.mjs'
+import { manifest as sharepointDiagram } from '../../recipes/sharepoint-diagram/manifest.mjs'
 
 export const CATALOG = Object.freeze([
   githubArchitecture, githubInfrastructure, githubPrImpact, githubMermaidSync,
   linearRoadmap, linearCycleBoard, linearReleaseMap,
   slackDecisionLog, slackTimeline, slackConcepts, slackDigest,
   googleSheetBoard, googleDesignDoc,
+  sharepointDiagram,
   webhookRender, projectIndex,
 ])
 

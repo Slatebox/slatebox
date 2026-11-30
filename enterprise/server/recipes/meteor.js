@@ -322,6 +322,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (integration === 'linear') return Boolean(await db.collection('linearAccounts').findOne({ _id: userId, status: 'active' }, { projection: { _id: 1 } }))
     // the clouds are connected one by one in the recipe's settings (each answers for itself on a run): never a step that blocks
     if (integration === 'clouds') return true
+    // (Microsoft for recipes is the sign-in Import from SharePoint or OneDrive made: its account row, active)
+    if (integration === 'microsoft') return Boolean(await db.collection('microsoftAccounts').findOne({ _id: userId, status: 'active' }, { projection: { _id: 1 } }))
     // a row that needs signing in again (or paused) is not connected: Resume waits for the new sign-in
     return Boolean(await db.collection('integrations').findOne(usableIntegrationQuery(userId, integration), { projection: { _id: 1 } }))
   }

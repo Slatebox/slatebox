@@ -299,6 +299,28 @@ export function layoutGraph(graph) {
     }
     return places
   }
+  // positioned: where the source drew each note (a Visio or draw.io file, at.x/at.y), from the
+  // top-left of the drawing; notes with no place go in a row below it.
+  if (graph.layout === 'positioned') {
+    const at = (n) => Number.isFinite(n.at?.x) && Number.isFinite(n.at?.y)
+    const drawn = graph.nodes.filter(at)
+    const minX = drawn.length ? Math.min(...drawn.map((n) => n.at.x)) : 0
+    const minY = drawn.length ? Math.min(...drawn.map((n) => n.at.y)) : 0
+    let bottom = 0
+    for (const n of drawn) {
+      const place = { x: Math.round(n.at.x - minX), y: Math.round(n.at.y - minY), ...size.get(n.key) }
+      places.set(n.key, place)
+      bottom = Math.max(bottom, place.y + place.height)
+    }
+    let along = 0
+    for (const n of graph.nodes) {
+      if (at(n)) continue
+      const s = size.get(n.key)
+      places.set(n.key, { x: along, y: bottom + (drawn.length ? LAYOUT.gapY : 0), ...s })
+      along += s.width + LAYOUT.gapX
+    }
+    return places
+  }
   if (graph.layout === 'grid') {
     // a frame's members together, each frame from a new row (frames otherwise overlap)
     const groups = []

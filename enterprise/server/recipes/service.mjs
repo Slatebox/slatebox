@@ -1332,6 +1332,8 @@ export function matchFor(manifest, config) {
   }
   if (manifest.integration === 'slack') return { slack: { teamId: config.teamId ?? null, channels: [...new Set([config.channel, ...(config.channels || [])].filter(Boolean))] } }
   if (manifest.integration === 'google') return { google: { fileIds: [...new Set([config.fileId, ...(config.fileIds || [])].filter(Boolean))] } }
+  // the links as given: the Microsoft vendor's resolveMatch reads each once as the owner (driveId:itemId, the drive, the tenant)
+  if (manifest.integration === 'microsoft') return { microsoft: { files: [...new Set(config.files || [])] } }
   if (manifest.integration === 'linear') {
     // Linear's events name the workspace and the team; a release map also reads GitHub repositories.
     const linear = { linear: { organizationId: null, teams: [...new Set(config.teams || [])] } }

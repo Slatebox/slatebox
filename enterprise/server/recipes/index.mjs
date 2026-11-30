@@ -24,6 +24,7 @@ import slackConcepts from '../../recipes/slack-concepts/index.mjs'
 import slackDigest from '../../recipes/slack-digest/index.mjs'
 import googleSheetBoard from '../../recipes/google-sheet-board/index.mjs'
 import googleDesignDoc from '../../recipes/google-design-doc/index.mjs'
+import sharepointDiagram from '../../recipes/sharepoint-diagram/index.mjs'
 import webhookRender from '../../recipes/webhook-render/index.mjs'
 import projectIndex from '../../recipes/project-index/index.mjs'
 import githubArchitecture from '../../recipes/github-architecture/index.mjs'
@@ -41,12 +42,14 @@ import { githubVendorFactory } from './vendors/github/factory.mjs'
 import { githubAppActions } from './vendors/github/actions.mjs'
 import { linearVendorFactory } from './vendors/linear/factory.mjs'
 import { cloudsVendorFactory } from './vendors/clouds/factory.mjs'
+import { microsoftVendorFactory } from './vendors/microsoft/factory.mjs'
 
 export const RECIPE_MODULES = Object.freeze([
   githubArchitecture, githubInfrastructure, githubPrImpact, githubMermaidSync, // GitHub (the Slatebox GitHub App; infrastructure reads the clouds a person connects too)
   linearRoadmap, linearCycleBoard, linearReleaseMap, // Linear (its API, as the person; the release map reads GitHub too)
   slackDecisionLog, slackTimeline, slackConcepts, slackDigest, // Slack (one channel ledger)
   googleSheetBoard, googleDesignDoc, // Google (drive.file)
+  sharepointDiagram, // Microsoft (SharePoint and OneDrive, Graph read only)
   webhookRender, projectIndex, // any system; the project itself
   custom, // built from words: each instance runs its own spec (recipe-for.mjs), never listed in the catalog
 ])
@@ -57,6 +60,7 @@ export const VENDOR_FACTORIES = Object.freeze([
   googleVendorFactory,
   linearVendorFactory,
   cloudsVendorFactory,
+  microsoftVendorFactory,
 ])
 
 // Which recipe an instance runs: a built-in by id, or its own spec compiled (recipeId custom).

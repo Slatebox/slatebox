@@ -11,9 +11,9 @@ import { specBranch } from '/imports/api/common/recipe-spec.mjs'
 export const RECIPES_OFF_COPY = 'An admin turns recipes on in Admin › Recipes.'
 
 export const INTEGRATION_WORDS = Object.freeze({
-  github: 'GitHub', linear: 'Linear', slack: 'Slack', google: 'Google Drive', null: 'Webhooks and schedules',
+  github: 'GitHub', linear: 'Linear', slack: 'Slack', google: 'Google Drive', microsoft: 'SharePoint and OneDrive', null: 'Webhooks and schedules',
 })
-const INTEGRATION_ORDER = ['github', 'linear', 'slack', 'google', null]
+const INTEGRATION_ORDER = ['github', 'linear', 'slack', 'google', 'microsoft', null]
 
 export const STATE_WORDS = Object.freeze({
   draft: { label: 'Draft', color: 'default', help: 'Not turned on yet.' },
