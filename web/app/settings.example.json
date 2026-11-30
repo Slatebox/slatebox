@@ -179,7 +179,7 @@
     "enabled": true,
     "zoom": { "rtms": false, "panel": false, "import": true },
     "limits": { "sessionMinutes": 180, "idleMinutes": 10, "perPod": 20, "perPerson": 1 },
-    "allowances": { "proMinutesPerMonth": 600, "businessMinutesPerSeatPerMonth": 1200, "afterCallWeight": 0.25 },
+    "allowances": { "proMinutesPerMonth": 300, "businessMinutesPerSeatPerMonth": 600, "afterCallWeight": 0.25 },
     "dailyBudgetMicros": 25000000,
     "hold": "none",
     "retentionDays": 30,

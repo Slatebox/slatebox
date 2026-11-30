@@ -170,8 +170,8 @@ once at start (`enterprise/live/config.mjs`).
 | `limits.idleMinutes` | `10` | The quiet stretch that ends a session (1 to 60) |
 | `limits.perPod` | `20` | Sessions at once on each server (1 to 500) |
 | `limits.perPerson` | `1` | Sessions at once per person (1 to 5) |
-| `allowances.proMinutesPerMonth` | `600` | Slatebox Cloud: listening minutes a month for Slatebox Pro (0 turns it off) |
-| `allowances.businessMinutesPerSeatPerMonth` | `1200` | Slatebox Cloud: listening minutes a month per Business seat, pooled for the team |
+| `allowances.proMinutesPerMonth` | `300` | Slatebox Cloud: listening minutes a month for Slatebox Pro (0 turns it off) |
+| `allowances.businessMinutesPerSeatPerMonth` | `600` | Slatebox Cloud: listening minutes a month per Business seat, pooled for the team |
 | `allowances.afterCallWeight` | `0.25` | Slatebox Cloud: what one minute of an imported past meeting counts as |
 | `dailyBudgetMicros` | `25000000` | Slatebox Cloud: what all listening and building may cost Slatebox in a day, in micro-dollars; once reached, no new session starts until the next day (0: none starts) |
 | `hold` | `'none'` | `'none'`, `'new-sessions'` (no new session starts) or `'all'` (running sessions also close at the end of their current minute) |
@@ -235,8 +235,8 @@ the transcripts of their Zoom calls. The side panel needs Zoom 6.5.5 or later.
 On Slatebox Cloud, listening to calls is part of **Slatebox Pro** and **Slatebox Business**. What
 they cost is on the pricing page, not here.
 
-- **Pro** includes 10 listening hours a month for the person (`allowances.proMinutesPerMonth`).
-- **Business** includes 20 listening hours a month per seat, pooled for the whole team
+- **Pro** includes 5 listening hours a month for the person (`allowances.proMinutesPerMonth`).
+- **Business** includes 10 listening hours a month per seat, pooled for the whole team
   (`allowances.businessMinutesPerSeatPerMonth`, the same seat pool the meter uses). A person with
   both draws on Pro first.
 - **Free accounts** see an honest upgrade prompt instead of **Start listening**: "Listening to

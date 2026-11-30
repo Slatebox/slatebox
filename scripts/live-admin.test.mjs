@@ -79,7 +79,7 @@ test('the self-hosted view has no money fields and no plan allowances; Slatebox 
     assert.equal(error.status, 400, JSON.stringify(change))
   }
   const cloud = await setup({ cloud: true }).admin.get(person('root'))
-  assert.deepEqual(cloud.allowances, { proMinutesPerMonth: 600, businessMinutesPerSeatPerMonth: 1200 })
+  assert.deepEqual(cloud.allowances, { proMinutesPerMonth: 300, businessMinutesPerSeatPerMonth: 600 })
   assert.equal(cloud.dailyBudgetMicros, 25_000_000)
   assert.deepEqual(cloud.spend, { todayMicros: 1_250_000, planTodayMicros: 400_000 })
   assert.equal(dollars(cloud.dailyBudgetMicros), '25.00')

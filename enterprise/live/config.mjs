@@ -34,7 +34,8 @@ export const LIVE_DEFAULTS = Object.freeze({
   on: true,
   zoom: Object.freeze({ rtms: false, panel: false, import: true }),
   limits: Object.freeze({ sessionMinutes: 180, idleMinutes: 10, perPod: 20, perPerson: 1 }),
-  allowances: Object.freeze({ proMinutesPerMonth: 600, businessMinutesPerSeatPerMonth: 1200, afterCallWeight: 0.25 }),
+  // Owner, 2026-11-29: Pro 5 hours a month, Business 10 hours a seat a month (pooled).
+  allowances: Object.freeze({ proMinutesPerMonth: 300, businessMinutesPerSeatPerMonth: 600, afterCallWeight: 0.25 }),
   dailyBudgetMicros: 25_000_000,
   hold: 'none',
   retentionDays: 30,

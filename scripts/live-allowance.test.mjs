@@ -41,9 +41,9 @@ test('taking a minute is atomic: many at once never pass the cap', async () => {
 test('Pro: proMinutesPerMonth of the person\'s own; Business: the per-seat amount × seats, pooled', async () => {
   const proAllowance = allowanceFor({ access: { on: true, plan: 'pro', pool: null }, userId: 'ana', config, now: NOW })
   assert.deepEqual(proAllowance, { metered: true, plan: 'pro', key: 'live:user:ana:2026-11', cap: LIVE_DEFAULTS.allowances.proMinutesPerMonth, personKey: null })
-  assert.equal(proAllowance.cap, 600, 'the owner\'s default: 10 hours a month')
+  assert.equal(proAllowance.cap, 300, 'the owner\'s default: 5 hours a month')
   const biz = allowanceFor({ access: { on: true, plan: 'business', pool: { id: 'team1', members: 3 } }, userId: 'bo', config, now: NOW })
-  assert.equal(biz.cap, 1200 * 3, 'the owner\'s default: 20 hours a seat, pooled')
+  assert.equal(biz.cap, 600 * 3, 'the owner\'s default: 10 hours a seat, pooled')
   assert.equal(biz.key, 'live:org:team1:2026-11')
   assert.equal(biz.personKey, 'live:user:bo:2026-11')
   assert.deepEqual(allowanceFor({ access: { on: true, plan: 'self-host', pool: null }, userId: 'x', config, now: NOW }), { metered: false, plan: 'self-host' })
@@ -54,7 +54,7 @@ test('Pro: proMinutesPerMonth of the person\'s own; Business: the per-seat amoun
   const cy = allowanceFor({ access: { on: true, plan: 'business', pool: { id: 'team1', members: 3 } }, userId: 'cy', config, now: NOW })
   for (let i = 0; i < 5; i++) assert.equal((await nextMinute(io, { allowance: biz, config, now: NOW })).ok, true)
   for (let i = 0; i < 2; i++) assert.equal((await nextMinute(io, { allowance: cy, config, now: NOW })).ok, true)
-  assert.deepEqual(await monthUsage(io, biz), { metered: true, plan: 'business', minutesPerMonth: 3600, minutesUsed: 7, minutesLeft: 3593, yourMinutes: 5 })
+  assert.deepEqual(await monthUsage(io, biz), { metered: true, plan: 'business', minutesPerMonth: 1800, minutesUsed: 7, minutesLeft: 1793, yourMinutes: 5 })
   assert.equal((await monthUsage(io, cy)).yourMinutes, 2)
   // the pool runs out for everyone at once
   const small = { ...biz, cap: 8 }
@@ -149,9 +149,9 @@ test('config: defaults, out-of-range values are the default, stored overrides wi
   assert.deepEqual(liveConfig({}).hold, 'none')
   assert.deepEqual([...LIVE_HOLDS], ['none', 'new-sessions', 'all'])
   assert.deepEqual([...STORED_KEYS], ['allowances', 'limits', 'dailyBudgetMicros', 'hold', 'retentionDays', 'on', 'zoom'])
-  const file = { live: { allowances: { proMinutesPerMonth: 300 }, limits: { sessionMinutes: 120 }, dailyBudgetMicros: 5_000_000, retentionDays: 14 } }
+  const file = { live: { allowances: { proMinutesPerMonth: 240 }, limits: { sessionMinutes: 120 }, dailyBudgetMicros: 5_000_000, retentionDays: 14 } }
   const merged = liveConfig(file, { allowances: { businessMinutesPerSeatPerMonth: 900 }, limits: { idleMinutes: 5 }, hold: 'new-sessions', retentionDays: 0 })
-  assert.equal(merged.allowances.proMinutesPerMonth, 300, 'the file, where nothing is stored')
+  assert.equal(merged.allowances.proMinutesPerMonth, 240, 'the file, where nothing is stored')
   assert.equal(merged.allowances.businessMinutesPerSeatPerMonth, 900, 'stored wins')
   assert.equal(merged.limits.sessionMinutes, 120)
   assert.equal(merged.limits.idleMinutes, 5)
@@ -161,7 +161,7 @@ test('config: defaults, out-of-range values are the default, stored overrides wi
   assert.deepEqual([...merged.problems], [])
   // a wrong stored value keeps the file's, and says so
   const wrong = liveConfig(file, { allowances: { proMinutesPerMonth: -1, afterCallWeight: 2 }, limits: { perPerson: 9, sessionMinutes: 2.5 }, dailyBudgetMicros: 'lots', hold: 'everything', retentionDays: 400 })
-  assert.equal(wrong.allowances.proMinutesPerMonth, 300)
+  assert.equal(wrong.allowances.proMinutesPerMonth, 240)
   assert.equal(wrong.allowances.afterCallWeight, LIVE_DEFAULTS.allowances.afterCallWeight)
   assert.equal(wrong.limits.perPerson, LIVE_DEFAULTS.limits.perPerson)
   assert.equal(wrong.limits.sessionMinutes, 120)
