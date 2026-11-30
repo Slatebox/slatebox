@@ -21,6 +21,19 @@ export function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 }
 
+/**
+ * Whether the "Account already exists" check on a guest's email still has a question to ask. It runs a
+ * moment after typing stops, so it can land after the guest saved: by then the account is no longer a
+ * guest and the address is their own. Asked before the check and again when its answer comes back.
+ *   user: Meteor.user() now; email: the address typed; submitted: the form was sent since the typing.
+ */
+export function emailCheckDue({ user, email, submitted = false }) {
+  if (submitted || user?.isAnonymous !== true) return false
+  const address = typeof email === 'string' ? email.trim().toLowerCase() : ''
+  if (!isValidEmail(address)) return false
+  return !(user.emails || []).some(entry => typeof entry?.address === 'string' && entry.address.trim().toLowerCase() === address)
+}
+
 export function buildRegistrationForm(user, mode) {
   const canUseAccountDetails = mode === REGISTRATION_MODES.identified
   const email = canUseAccountDetails

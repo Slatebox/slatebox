@@ -31,6 +31,7 @@ import {
 import {
   REGISTRATION_MODES,
   buildRegistrationForm,
+  emailCheckDue,
   getRegistrationMode,
   isClaimFormComplete,
   isValidEmail,
@@ -41,6 +42,14 @@ import { PASSKEY_WORDS, browserErrorText } from '../passkeys/passkey-copy.mjs'
 import { passkeysAvailable, saveAccountWithPasskey } from '../passkeys/passkeys'
 
 let emailCheckTimer = null
+// Bumped whenever a pending email check is called off (the form was sent, the dialog closed): a check
+// whose answer arrives after that is dropped.
+let emailCheckRound = 0
+const cancelEmailCheck = () => {
+  window.clearTimeout(emailCheckTimer)
+  emailCheckTimer = null
+  emailCheckRound += 1
+}
 
 export default function Register({ user = null }) {
   const history = useNavigate()
@@ -89,7 +98,7 @@ export default function Register({ user = null }) {
   }, [getRegistrationDetails.registrationOpen, isAnon])
 
   const handleClose = React.useCallback(() => {
-    window.clearTimeout(emailCheckTimer)
+    cancelEmailCheck()
     setEmailSent(false)
     setIsSubmitting(false)
     setRegistrationDetails((current) => ({
@@ -111,10 +120,14 @@ export default function Register({ user = null }) {
 
   React.useEffect(
     () => () => {
-      window.clearTimeout(emailCheckTimer)
+      cancelEmailCheck()
     },
     []
   )
+  // Once this account is no longer a guest (saved here, or in another tab), no check is left to run.
+  React.useEffect(() => {
+    if (!isAnon) cancelEmailCheck()
+  }, [isAnon])
 
   React.useEffect(() => {
     if (
@@ -221,15 +234,20 @@ export default function Register({ user = null }) {
       return
     }
 
+    // The address is being saved as this account's own: the existence check still waiting on the typing would find it.
+    cancelEmailCheck()
     setIsSubmitting(true)
     try {
       const identified = passkey ? await identifyWithPasskey() : await identifyUser()
       if (identified) {
-        if (identified.verificationEmailSent === false) handleClose()
+        // Opened from a refused request (returnAfterSave): back to it, where it runs now. Otherwise the dialog
+        // goes on to the verification step, without the line that said why it opened.
+        if (identified.verificationEmailSent === false || getRegistrationDetails.returnAfterSave) handleClose()
+        else setRegistrationDetails((current) => ({ ...current, registrationMessage: '' }))
         const signInWith = passkey ? 'your passkey' : 'your email and password'
         setGlobalMessage({
           visible: true,
-          text: identified === true ? `Your work is saved. Check ${formVals.email.value.trim()} to verify your email.` : `Your work is saved. You can sign in with ${signInWith}.`,
+          text: identified === true ? `Your work is saved. Check ${formVals.email.value.trim()} to confirm your email.` : `Your work is saved. You can sign in with ${signInWith}.`,
           severity: 'info',
           autoHide: 60000,
         })
@@ -292,12 +310,12 @@ export default function Register({ user = null }) {
     })
 
     if (prop === 'email' && isAnon) {
-      window.clearTimeout(emailCheckTimer)
+      cancelEmailCheck()
+      const round = emailCheckRound
+      // Asked again when the answer comes: the guest may have saved this very address meanwhile.
+      const due = () => round === emailCheckRound && emailCheckDue({ user: Meteor.user(), email: trimmedValue })
       emailCheckTimer = window.setTimeout(async () => {
-        if (
-          isValidEmail(trimmedValue) &&
-          (await anyOtherUsersWithEmail(trimmedValue))
-        ) {
+        if (due() && (await anyOtherUsersWithEmail(trimmedValue)) && due()) {
           await handleExistingUser(trimmedValue)
         }
       }, 500)

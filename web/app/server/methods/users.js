@@ -365,7 +365,8 @@ method[CONSTANTS.methods.users.get] = async function getUsers(opts) {
     { email: String, count: true },
     { _id: String, includeSlateCounts: true },
   ))
-  if (opts.email) return Meteor.users.find({ 'emails.0.address': opts.email }).countAsync()
+  // another account's: the caller's own address (a guest who just saved it) is not "taken"
+  if (opts.email) return Meteor.users.find({ 'emails.0.address': opts.email, ...(this.userId && { _id: { $ne: this.userId } }) }).countAsync()
   const actor = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } })
   if (!actor?.orgId || !await AuthManager.userHasClaim(actor._id, [CONSTANTS.claims.canRemoveUsers._id, CONSTANTS.claims.canViewUsers._id])) return null
   const member = await Meteor.users.findOneAsync({ _id: opts._id, orgId: actor.orgId }, { fields: { profile: 1, emails: 1 } })

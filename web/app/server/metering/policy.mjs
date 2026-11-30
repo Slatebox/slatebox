@@ -132,6 +132,9 @@ export const COPY = Object.freeze({
   stagePaused: 'Free AI and free calls are paused until the 1st. Your balance still works.',
   // Slatebox Pro (Cloud, once settings.free.proRequiredFrom has passed)
   getPro: `Slatebox's agent comes with Slatebox Pro, ${PRO_MONTH}, or a balance. Get Pro or top up in your profile.`,
+  // the same for a member who has not confirmed their email yet (a guest who just saved their work): Pro and a
+  // balance both need a confirmed email, so confirming comes first (pay-route.mjs answers 'verify')
+  getProUnverified: `Check your email to confirm your address. Then get Slatebox Pro, ${PRO_MONTH}, or add a balance to ask the agent.`,
   getProCalls: `Starting a call comes with Slatebox Pro, ${PRO_MONTH}, or a balance. Anyone can join a call that's already running.`,
   getProImages: 'Image search and image generation come with Slatebox Pro or a balance. Get Pro or top up in your profile.',
   // talking with the agent by voice (server/voice) is never in a free amount: Pro credits or a balance
@@ -163,6 +166,8 @@ export const OWN_KEY_COPY = Object.freeze({
   freeStopped: `Free use is off for this account. Your own key and your balance still work. Write to us at ${BILLING_CONTACT_URL}.`,
   stagePaused: 'Free AI and free calls are paused until the 1st. Your own keys and your balance still work.',
   getPro: `Slatebox's agent on its own models comes with Slatebox Pro, ${PRO_MONTH}, or a balance. Get Pro or top up in your profile, or use your own key: it spends no Slatebox credits.`,
+  // an own key needs no confirmed email, so it works at once
+  getProUnverified: `Check your email to confirm your address. Then get Slatebox Pro, ${PRO_MONTH}, or add a balance to ask the agent. Or use your own key now: it spends no Slatebox credits.`,
   getProCalls: `Starting a call comes with Slatebox Pro, ${PRO_MONTH}, or a balance, or use your own call key: it spends no Slatebox credits. Anyone can join a call that's already running.`,
   getProVoice: `Talking with the agent comes with Slatebox Pro, ${PRO_MONTH}, or a balance, or use your own voice key: it spends no Slatebox credits.`,
   proPastDue: "Your Pro payment didn't go through, so your credits are paused. Update your card in your profile. Your own keys and your balance still work.",
@@ -536,7 +541,9 @@ function meterRoute(input) {
     if (paid === 'frozen') return refuse('frozen', copy.frozen)
     const code = proCode(kind, person, isVoice(input))
     const hasSome = [wallets.personal, wallets.team].some(w => (w?.balanceMicros || 0) > 0)
-    return refuse(code, hasSome ? `${messages[code]} ${copy.balanceTooLow}` : messages[code])
+    if (hasSome) return refuse(code, `${messages[code]} ${copy.balanceTooLow}`)
+    // a member whose email is not confirmed is told to confirm it first: nothing can be bought before
+    return refuse(code, code === 'pro' && !person.emailVerified ? copy.getProUnverified : messages[code])
   }
   // An unconfirmed email has no free amount, except the presentation plan; its balance still pays.
   if (!person.emailVerified && guestUse(input)) {

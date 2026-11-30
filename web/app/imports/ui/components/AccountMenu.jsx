@@ -40,14 +40,16 @@ export function Avatar({ name, size = 32, faded, colour }) {
 }
 
 // Open the registration dialog: a guest keeps the slates they made by creating an account. An optional
-// { message } says why it opened (a refused request: "Save your work and the agent runs your request right away.").
-// Used as an onClick handler too, so anything else passed (an event) is ignored.
+// { message } says why it opened (a refused request: "Save your work and we'll run your request.").
+// { returnAfterSave: true }: once saved, the dialog closes so the person is back where they asked (the request runs
+// there). Used as an onClick handler too, so anything else passed (an event) is ignored.
 export function useSaveYourWork() {
   const setRegistrationDetails = useSetAtom(registrationDetails)
   return (options) => setRegistrationDetails({
     type: 'registration',
     registrationOpen: true,
     registrationMessage: typeof options?.message === 'string' && options.message ? options.message : 'Save your work: create an account to keep your slates.',
+    returnAfterSave: options?.returnAfterSave === true,
   })
 }
 

@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../../../api/common/constants'
 import { BILLING_CONTACT_URL } from '../../../../api/common/contact.mjs'
 import ContactLinkText from '../ContactLinkText'
+import { OWN_KEY_HREF } from './pay-notice.mjs'
 import { SheetBody, SheetFooter } from './SheetParts'
 
 // When there is nothing to pay here (design §6 blocked): the server's reason and the one thing that
@@ -43,7 +44,7 @@ export default function BlockedPane({ blocked: given, onClose }) {
       <SheetFooter>
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {verify && <Button variant="contained" disabled={Boolean(sent)} onClick={resend}>Send the confirmation email again</Button>}
-          {blocked.kind === 'own-key' && <Button variant="contained" href="/profile?tab=ai">Add your own key</Button>}
+          {blocked.kind === 'own-key' && <Button variant="contained" href={OWN_KEY_HREF}>Add your own key</Button>}
           {blocked.kind === 'sign-in' && <Button variant="contained" href="/login">Sign in</Button>}
           {blocked.kind === 'help' && <Button variant="contained" href={BILLING_CONTACT_URL} target="_blank" rel="noopener noreferrer">Write to us</Button>}
           <Button variant={verify || ['own-key', 'sign-in', 'help'].includes(blocked.kind) ? 'text' : 'contained'} onClick={onClose}>Close</Button>

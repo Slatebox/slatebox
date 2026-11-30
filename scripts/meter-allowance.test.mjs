@@ -267,7 +267,9 @@ test('one network address shares the allowance: 5 people\'s worth a day, however
   assert.equal(rows.get('address:203.0.113.7:d').allowance_interview, 99)
   // the person refused for the address is told what the meter says, never that their own free talk is used up
   const refused = route({ kind: 'ai', feature: 'interview', person: { id: 'p5', anonymous: false, emailVerified: false, ...fresh }, keys: {}, usage: {}, wallets: {}, global: {}, settings: cloud(), now: NOW, allowanceTaken: 'address' })
-  assert.deepEqual([refused.code, refused.message, refused.allowance], ['pro', OWN_KEY_COPY.getPro, undefined])
+  // Restated 2026-11-29: p5's email is not confirmed, and the meter now says so first (getProUnverified: confirm,
+  // then Pro, a balance or an own key) where it said getPro; still the meter's words, never "used up".
+  assert.deepEqual([refused.code, refused.message, refused.allowance], ['pro', OWN_KEY_COPY.getProUnverified, undefined])
 
   // the running meter counts the caller's address; an address that stands for many callers is not counted
   const w = await meterWorld({ person: fresh, settings: cloud(), address: '203.0.113.7' })

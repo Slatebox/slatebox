@@ -41,10 +41,13 @@ test('both conversations show Save your work for a guest and run the refused req
   const turn = read('web/app/imports/ui/components/GuestSaveTurn.jsx')
   assert.match(turn, /variant="contained"[^>]*data-guest-save-action=""/)
   assert.match(turn, />Save your work<\/Button>/)
-  assert.match(turn, /saveYourWork\(\{ message: SAVE_TO_ASK_MESSAGE \}\)/)
+  // returnAfterSave: once saved, the dialog closes so the guest sees their request run in the conversation
+  assert.match(turn, /saveYourWork\(\{ message: SAVE_TO_ASK_MESSAGE, returnAfterSave: true \}\)/)
   // once: the pending refusal is remembered as run
   assert.match(turn, /if \(!pending \|\| ran\.current === pending \|\| !savedSince\(was, anonymous\)\) return\n\s*ran\.current = pending\n\s*rerun\(pending\)/)
-  assert.equal(SAVE_TO_ASK_MESSAGE, 'Save your work and the agent runs your request right away.')
+  // Restated 2026-11-29: was "Save your work and the agent runs your request right away.", which overreached on
+  // Cloud (a new member confirms their email, then needs Pro, a balance or an own key). It promises the run only.
+  assert.equal(SAVE_TO_ASK_MESSAGE, "Save your work and we'll run your request.")
   const menu = read('web/app/imports/ui/components/AccountMenu.jsx')
   assert.match(menu, /typeof options\?\.message === 'string' && options\.message \? options\.message : 'Save your work: create an account to keep your slates\.'/)
 

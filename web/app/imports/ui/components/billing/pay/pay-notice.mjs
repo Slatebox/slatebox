@@ -76,18 +76,22 @@ export function inlinePayActions(refusal, options = {}) {
   const one = refusalAction(refusal, options)
   if (!one) return []
   if (one.action === 'again') return [{ action: 'again', wallet: null, choice: null, label: INLINE_LABELS.again }]
-  if ((one.action !== 'pro' && one.action !== 'topup') || one.wallet === 'team') return [{ ...one, choice: null }]
   const { summary = null, ownKey = false, ownKeys = false } = options
+  // Use your own key only where this server keeps own keys and this person's meter does not say they are off.
+  const own = ownKey === true && ownKeys === true && summary?.ownKeysAvailable !== false
+  const ownKeyItem = { action: 'own-key', wallet: null, choice: null, label: INLINE_LABELS.ownKey, href: OWN_KEY_HREF }
+  // Confirm the email first (nothing is bought before it); an own key needs no confirmed email, so it is offered beside it.
+  if (one.action === 'verify') return [{ ...one, choice: null }, ...(own ? [ownKeyItem] : [])]
+  if ((one.action !== 'pro' && one.action !== 'topup') || one.wallet === 'team') return [{ ...one, choice: null }]
   const also = (refusal.pay ?? refusal.details?.pay)?.also
   const proOn = Boolean(summary?.proState?.active || summary?.proState?.pastDue)
   // Pro beside a balance: the server or a loaded meter says it is for sale and not theirs yet.
   const pro = one.action === 'pro' || (!proOn && (summary ? summary.proAvailable !== false : also === 'pro'))
   const topup = one.action === 'topup' || (summary ? summary.topUpsAvailable !== false : also === 'topup')
-  const own = ownKey === true && ownKeys === true && summary?.ownKeysAvailable !== false
   return [
     ...(pro ? [{ action: 'pro', wallet: null, choice: { interval: 'month' }, label: INLINE_LABELS.pro }] : []),
     ...(topup ? [{ action: 'topup', wallet: 'me', choice: null, label: INLINE_LABELS.topup }] : []),
-    ...(own ? [{ action: 'own-key', wallet: null, choice: null, label: INLINE_LABELS.ownKey, href: OWN_KEY_HREF }] : []),
+    ...(own ? [ownKeyItem] : []),
   ]
 }
 

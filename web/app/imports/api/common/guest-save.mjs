@@ -5,8 +5,10 @@
 // (GuestSaveNudge.jsx): when it shows, and its words. Plain data, shared by server and browser.
 
 export const GUEST_AGENT_REASON = 'Save your work to ask the agent. Your slate comes with you.'
-// The registration dialog's line when it opens from a refused request.
-export const SAVE_TO_ASK_MESSAGE = 'Save your work and the agent runs your request right away.'
+// The registration dialog's line when it opens from a refused request. It promises the request is run, not that
+// the agent answers it: on Slatebox Cloud a new member confirms their email, then needs Pro, a balance or an own key
+// (server/metering/policy.mjs getProUnverified), and the run says so in the conversation.
+export const SAVE_TO_ASK_MESSAGE = "Save your work and we'll run your request."
 
 /** Whether a method error (or a refusal kept from one) is the guest refusal. */
 export const isGuestRefusal = (error) => Boolean(error) && (error.error === 'guest' || error.code === 'guest')
