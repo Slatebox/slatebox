@@ -23,6 +23,8 @@ import { slackActions } from './slack/actions.mjs'
 import { linearActions } from './linear/actions.mjs'
 import { syncedCardActions } from './synced-cards/actions.mjs'
 import { miroActions } from './miro/actions.mjs'
+import { microsoftActions } from './microsoft/actions.mjs'
+import { microsoftRoutes } from './microsoft/routes.mjs'
 import { vantaActions } from './vanta/actions.mjs'
 import { evidenceActions } from './evidence/actions.mjs'
 import { slackRoutes } from './slack/routes.mjs'
@@ -128,6 +130,13 @@ export function register(api, context) {
     if (!started) throw starting()
     return started.miro
   }))
+  // SharePoint and OneDrive (Microsoft Graph, read only): microsoft.connect, status, browse, importFile, disconnect.
+  api.addActions(microsoftActions(() => {
+    if (!started) throw starting()
+    return started.microsoft
+  }))
+  // Where a Microsoft 365 admin's one-time approval for their organization lands.
+  for (const route of microsoftRoutes()) api.addRoute(route)
   // Vanta, for evidence (a signed-off version into a Vanta document): vanta.status, vanta.connect,
   // vanta.disconnect, vanta.send, vanta.sent. Shows nowhere until an admin enters Vanta's app.
   api.addActions(vantaActions(() => {

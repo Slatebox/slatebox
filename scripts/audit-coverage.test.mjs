@@ -15,7 +15,7 @@ import { isNeverBound } from '../web/app/server/actions/exec-binding.mjs'
 
 const app = new URL('../web/app/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, app), 'utf8')
-const ENTERPRISE_IDS = /^(connectors|integrations|google|miro|ai\.agents\.gallery)\./
+const ENTERPRISE_IDS = /^(connectors|integrations|google|miro|microsoft|ai\.agents\.gallery)\./
 
 test('every write in the registry says what the activity log keeps of it', () => {
   const registry = createAppRegistry()

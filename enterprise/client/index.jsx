@@ -31,6 +31,7 @@ import SyncedCardsDialog from './SyncedCardsDialog'
 import { registerLive, ZoomImportEntry, ZoomInviteEntry } from './live/index.js'
 import SlackInstalled from './SlackInstalled'
 import ZoomInstalled from './ZoomInstalled'
+import MicrosoftImport from './MicrosoftImport'
 import ImportPicks from './places/ImportPicks'
 import { chatImportSources } from './places/chat-import-sources.mjs'
 import MiroImport, { connectMiro } from './MiroImport'
@@ -51,11 +52,13 @@ function ImportMenu(props) {
   )
 }
 
-// Import a diagram's other sources: Miro's own import, and every Import entry that picks from a
+// Import a diagram's other sources: SharePoint and OneDrive (only where the Microsoft import is switched
+// on and the server has the Microsoft app), Miro's own import, and every Import entry that picks from a
 // connected tool (Import from Canva), from the gallery's data.
 function ImportSources(props) {
   return (
     <>
+      <MicrosoftImport {...props} />
       <MiroImport {...props} />
       <ImportPicks {...props} />
     </>

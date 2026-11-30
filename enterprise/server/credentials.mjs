@@ -115,6 +115,9 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
         ...(server.noResource && { noResource: true }),
         ...(server.tokenAuth && { tokenAuth: server.tokenAuth }),
         ...(server.tokenBody && { tokenBody: server.tokenBody }),
+        // Microsoft's identity platform (v2) wants the scopes again on a refresh: a native Microsoft
+        // Graph sign-in names them here (microsoft/graph.mjs), the same ones it was granted.
+        ...(Array.isArray(server.refreshScopes) && server.refreshScopes.length && { refreshScopes: server.refreshScopes.slice(0, 24).map((scope) => String(scope).slice(0, 200)) }),
       },
       access: sealField(base, 'access', tokens.accessToken),
       refresh: sealField(base, 'refresh', tokens.refreshToken),
@@ -193,6 +196,7 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
         client: await clientOf(doc),
         refreshToken: openField(doc, 'refresh'),
         resource: doc.resource,
+        ...(doc.server?.refreshScopes?.length && { scopes: doc.server.refreshScopes }),
         fetch,
         accept: doc.server?.tokenAccept,
       })

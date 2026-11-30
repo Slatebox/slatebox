@@ -25,6 +25,9 @@
 //                { "importsPerHour": 5, "importsPerDay": 20, "listsPerHour": 20, "listsPerDay": 60 };
 //                only these keys, positive integers. The page, the person's agents and their
 //                personal tokens count against the same allowance.
+//   microsoftLimits  Import from SharePoint or OneDrive's per-person allowance (microsoft/graph.mjs
+//                MICROSOFT_RATE_LIMITS): { "importsPerHour": 30, "importsPerDay": 200, "listsPerHour": 240,
+//                "listsPerDay": 1200 }; only these keys, positive integers, counted the same way.
 // The vault's master key is not a setting: it is SLATEBOX_KEY_ENCRYPTION_KEY in the environment
 // (web/app/server/metering/vault.mjs), the same key the app already uses. Without it, servers that
 // need sign-in are not offered.

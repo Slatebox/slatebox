@@ -67,6 +67,7 @@ import { createLinearService, linearOnlyFetch } from './linear/linear.mjs'
 import { startSyncedCards } from './synced-cards/meteor.js'
 import { createMiroService, miroOnlyFetch, resolveMiroLimits, MIRO_ADDRESS, MIRO_RETENTION } from './miro/miro.mjs'
 import { createCanvaService, canvaOnlyFetch, withCanvaEnv, CANVA_ADDRESS } from './canva/canva.mjs'
+import { createMicrosoftService, microsoftOnlyFetch, resolveMicrosoftLimits, MICROSOFT_ADDRESS, MICROSOFT_LIMITS } from './microsoft/graph.mjs'
 import { createEvidenceDestinations } from './evidence/service.mjs'
 import { evidenceConnectors } from './evidence/connectors/index.mjs'
 import { hostOnlyFetch } from './evidence/http.mjs'
@@ -77,6 +78,7 @@ import { agentPolicyRefusal } from '/server/agent-policy/hooks.mjs'
 import { cleverEnabled, setRosterVendorApps } from '/server/roster/vendor-apps.mjs'
 import { INVITE_CARDS, NATIVE_CARDS } from '../common/gallery.mjs'
 import { miroCallbackRefusal } from '../common/miro-words.mjs'
+import { microsoftCallbackRefusal } from '../common/microsoft-words.mjs'
 import { randomBytes } from 'node:crypto'
 import sharp from 'sharp'
 import { deleteStoredFile, storedFileBase, storeImage, storedFileKey } from '/server/common/fileStore'
@@ -124,6 +126,9 @@ const LinearAccounts = new Mongo.Collection('linearAccounts')
 const MiroAccounts = new Mongo.Collection('miroAccounts')
 // Who each person is in Canva and whether their connection works (never a token: the vault holds it).
 const CanvaAccounts = new Mongo.Collection('canvaAccounts')
+// Who each person is in Microsoft 365 (their sign-in name and organization: never a token, which is
+// in the vault). SharePoint and OneDrive import, and recipes that keep a slate in sync with a file.
+const MicrosoftAccounts = new Mongo.Collection('microsoftAccounts')
 // Vanta (evidence): each person's region and connection (never a token: the vault holds it), and
 // each file they sent into a Vanta document. Never published: read through vanta.status and vanta.sent.
 const VantaAccounts = new Mongo.Collection('vantaAccounts')
@@ -363,6 +368,12 @@ const canvaAccountsStore = {
   get: (userId) => CanvaAccounts.findOneAsync({ _id: userId }),
   put: ({ _id, ...doc }) => CanvaAccounts.upsertAsync({ _id }, { $set: doc }),
   remove: (userId) => CanvaAccounts.removeAsync({ _id: userId }),
+}
+const microsoftAccountsStore = {
+  get: (userId) => MicrosoftAccounts.findOneAsync({ _id: userId }),
+  put: ({ _id, ...doc }) => MicrosoftAccounts.upsertAsync({ _id }, { $set: doc }),
+  remove: (userId) => MicrosoftAccounts.removeAsync({ _id: userId }),
+  all: () => MicrosoftAccounts.find({}, { limit: 20000 }).fetchAsync(),
 }
 const vantaAccountsStore = {
   get: (userId) => VantaAccounts.findOneAsync({ _id: userId }),
@@ -710,6 +721,31 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   })
   natives.canva = (flow, code, extra) => canvaService.finishInstall(flow, code, extra)
   restarts.canva = (principal) => canvaService.connect(principal)
+  // SharePoint and OneDrive (Microsoft Graph, read only), through the Microsoft app an admin added in
+  // Integration apps: Microsoft's sign-in and Graph hosts only, one redirect (a file's download goes
+  // from Graph to the tenant's SharePoint host; the token is dropped on the way, mcp-fetch.mjs).
+  const microsoftFetch = microsoftOnlyFetch(createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['GET', 'POST', 'PATCH', 'DELETE'], maxRedirects: 1, maxBytes: MICROSOFT_LIMITS.bytes + 64 * 1024, timeoutMs: 30000 }), { devOrigins: settings.devOrigins })
+  const microsoftService = createMicrosoftService({
+    vault,
+    accounts: microsoftAccountsStore,
+    signIn,
+    fetch: microsoftFetch,
+    apps: () => integrationApps.apps(),
+    origin: appOrigin,
+    quota,
+    limits: resolveMicrosoftLimits(Meteor.settings.connectors?.microsoftLimits),
+    audit: (entry) => console.log('[microsoft]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
+  })
+  natives.microsoft = (flow, code, extra) => microsoftService.finishInstall(flow, code, extra)
+  // Microsoft answered the sign-in with an error (an admin's approval needed, Cancel): plain words that
+  // say who approves Slatebox; Microsoft's own error code goes to the log only.
+  refusals.microsoft = (query) => {
+    const refusal = microsoftCallbackRefusal(query)
+    if (refusal) console.log('[microsoft]', JSON.stringify({ action: 'microsoft.connect_refused', microsoftError: refusal.microsoftError, at: new Date().toISOString() }))
+    return refusal
+  }
+  // A Microsoft sign-in has no integration row: it is kept while its Microsoft account row is.
+  addCredentialUser(async (row) => row.address === MICROSOFT_ADDRESS && Boolean(await microsoftAccountsStore.get(row.ownerId)))
   // Vanta, for evidence (its Build Integrations API): Vanta's API hosts only, no redirects; an
   // upload carries a signed-off version's PDF (at most 20 MB, server/evidence/bundles.mjs).
   const vantaFetch = vantaOnlyFetch(createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['POST'], maxRedirects: 0, maxBytes: 256 * 1024, timeoutMs: 60000 }), { devOrigins: settings.devOrigins })
@@ -881,6 +917,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
         await linearService.forgetPerson(id)
         await miroService.forgetPerson(id)
         await canvaService.forgetPerson(id)
+        await microsoftService.forgetPerson(id)
         await vantaService.forgetPerson(id)
         await evidenceService.forgetPerson(id)
         // Slatebox Cloud Connect forgets the person's pseudonymous id and grants (tried again later when Cloud can't be reached)
@@ -1015,8 +1052,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   // Recipes read Slack and Google as the person who set them up, through the same vault, fetches and read gate.
   // and Living architecture: infrastructure reads the clouds a person connected (read-only; Hetzner's API: GET only)
   const cloudsFetch = createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['GET', 'POST', 'DELETE'], maxRedirects: 0, maxBytes: 4 * 1024 * 1024, timeoutMs: 20000 })
-  setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService }, clouds: { fetch: cloudsFetch } })
-  return { service, zoomInstall, google: googleService, slack: slackService, linear: linearService, syncedCards, miro: miroService, canva: canvaService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps, vault, signInFetch, connectFlows }
+  setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService }, microsoft: { fetch: microsoftFetch, accounts: microsoftAccountsStore }, clouds: { fetch: cloudsFetch } })
+  return { service, zoomInstall, google: googleService, slack: slackService, linear: linearService, syncedCards, miro: miroService, canva: canvaService, microsoft: microsoftService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps, vault, signInFetch, connectFlows }
 }
 
 // Slatebox Cloud's Community cards on a self-hosted install: pulled at start and every few hours by one

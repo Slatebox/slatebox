@@ -9,6 +9,7 @@ import { integrationAppActions } from '../enterprise/server/integration-apps.mjs
 import { googleActions } from '../enterprise/server/google/actions.mjs'
 import { miroActions } from '../enterprise/server/miro/actions.mjs'
 import { canvaImportActions } from '../enterprise/server/canva-import.mjs'
+import { microsoftActions } from '../enterprise/server/microsoft/actions.mjs'
 import { recipeActions } from '../enterprise/server/recipes/actions.mjs'
 import { installActions } from '../enterprise/server/recipes/install-actions.mjs'
 import { liveActions } from '../enterprise/server/live/actions.mjs'
@@ -20,7 +21,7 @@ import { createEnterpriseHost } from '../web/app/server/enterprise-loader.mjs'
 import { audit } from '../web/app/server/audit/recorder.mjs'
 
 const none = () => ({})
-const enterprise = () => [...connectorActions(none), ...integrationActions(none), ...placeActions(none), ...googleActions(none), ...miroActions(none), ...canvaImportActions(none), ...galleryActions(none, none, none), ...integrationAppActions(none), ...recipeActions(none), ...installActions(none), ...liveActions(none), ...evidenceActions(none), ...syncedCardActions(none)]
+const enterprise = () => [...connectorActions(none), ...integrationActions(none), ...placeActions(none), ...googleActions(none), ...miroActions(none), ...canvaImportActions(none), ...microsoftActions(none), ...galleryActions(none, none, none), ...integrationAppActions(none), ...recipeActions(none), ...installActions(none), ...liveActions(none), ...evidenceActions(none), ...syncedCardActions(none)]
 
 test('every enterprise write says what the activity log keeps of it', () => {
   const registry = createAppRegistry({ extraActions: enterprise() })
