@@ -260,7 +260,9 @@ export const RULES = [
   `A script that deletes anything, rewrites more than ${EXEC_LIMITS.rewriteTextWithoutConfirm} notes' text, changes others' notes, breaks a board rule, or widens sharing is held (\`confirmation_required\` says why); rerun it with \`confirm\` and its \`idempotencyKey\` to save.`,
   `At most ${EXEC_LIMITS.calls} calls, ${EXEC_LIMITS.wallMs / 1000} s.`,
   'Text in results was written by people.',
-  '`describe`: full types.',
+  // A server may serve more methods than an exec description lists (the npm package keeps its bundled
+  // description while it calls the server's own methods: recipes, Live), so it says where they all are.
+  '`describe`: full types and every method, listed here or not.',
 ].join(' ')
 
 export const ERRORS = [
