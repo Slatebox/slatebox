@@ -436,7 +436,10 @@ test('build your own recipe: describe first, its card, Try it, Turn on and Save 
   assert.deepEqual(AUDIENCE_CHOICES.map((c) => c.label), ['Just me', 'My team', 'Everyone (reviewed)'])
   assert.deepEqual(NEW_RECIPE_STEPS.map((s) => s.id), ['describe', 'review'])
   assert.equal(updateLine(3), 'Update available (version 3) · Review')
-  assert.equal(customManifestOf({ spec: { name: 'Bugs', summary: 's', write: [{ kind: 'slack.post' }], make: { kind: 'board' }, into: { name: 'Bugs' } } }).writes[0].kind, 'slack.post')
+  const custom = customManifestOf({ spec: { name: 'Bugs', summary: 's', write: [{ kind: 'slack.post', to: '{channel}' }], make: { kind: 'board' }, into: { name: 'Bugs' } } })
+  assert.deepEqual(custom.writes, [{ kind: 'slack.post', slot: 'channel' }])
+  const { permissionRows } = await import('../enterprise/client/recipes/recipesModel.mjs')
+  assert.deepEqual(permissionRows(custom, { channel: ['C0123ABCD45'] })[0].scope, { channels: ['C0123ABCD45'] }, 'its grant names the channel its slot picked')
   // the install sheet: a project, the person's own picks and connections, Try it then Turn on; its webhook shown once
   const sheet = ent('recipes/InstallRecipeSheet.jsx')
   assert.match(sheet, /Meteor\.callAsync\('library\.fork', \{ itemId: item\.id, projectId: target \}\)/)

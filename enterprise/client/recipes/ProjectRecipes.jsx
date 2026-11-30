@@ -265,13 +265,14 @@ function UpdateRecipe({ instance, newer, onClose }) {
 function useLibraryUpdate(instance) {
   const [newer, setNewer] = useState(null)
   React.useEffect(() => {
-    if (!instance.libraryItemId || !Number.isInteger(instance.libraryVersion)) return undefined
+    // a recipe built from words keeps its own spec, so a newer one is offered; a built-in updates with Slatebox
+    if (!instance.spec || !instance.libraryItemId || !Number.isInteger(instance.libraryVersion)) return undefined
     let live = true
     Meteor.callAsync('library.get', { itemId: instance.libraryItemId }).then((got) => {
       if (live) setNewer(libraryUpdate({ publishedVersion: got?.item?.publishedVersion, team: got?.version ? { version: got.version.n } : null }, instance.libraryVersion))
     }, () => {})
     return () => { live = false }
-  }, [instance.libraryItemId, instance.libraryVersion])
+  }, [instance.spec, instance.libraryItemId, instance.libraryVersion])
   return newer
 }
 

@@ -407,7 +407,8 @@ export function downloadName(path) {
  */
 export function permissionRows(manifest, config = {}, grants = []) {
   return (manifest?.writes || []).filter((w) => w.offered !== false).map((w) => {
-    const scope = scopeFromConfig(w.kind, config)
+    // a recipe built from words posts to the channel its slot picks (customManifestOf: w.slot)
+    const scope = w.slot ? { channels: (Array.isArray(config?.[w.slot]) ? config[w.slot] : []).slice(0, 1) } : scopeFromConfig(w.kind, config)
     const grant = (grants || []).find((g) => g.kind === w.kind && !g.revokedAt)
     return { kind: w.kind, scope, text: writePermissionText(w.kind, scope), granted: Boolean(grant), grantId: grant?._id || grant?.grantId || null, expiresAt: grant?.expiresAt || null }
   })
@@ -633,7 +634,7 @@ export function customManifestOf(instance) {
   return {
     id: 'custom', label: spec.name, summary: spec.summary, agentName: spec.agentName || 'Recipe agent', integration: null, connected: true,
     outputs: [{ role: 'main', name: spec.into?.name || spec.name, kind: spec.make?.kind === 'board' ? 'board' : 'diagram' }],
-    writes: (spec.write || []).map((w) => ({ kind: w.kind })), triggers: [{ kind: spec.when?.kind || 'manual' }], configSchema: instance.configSchema || null,
+    writes: (spec.write || []).map((w) => ({ kind: w.kind, slot: String(w.to || '').replace(/[{}]/g, '') })), triggers: [{ kind: spec.when?.kind || 'manual' }], configSchema: instance.configSchema || null,
   }
 }
 
