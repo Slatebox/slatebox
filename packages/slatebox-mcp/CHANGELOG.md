@@ -13,9 +13,17 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-30
+
+### Highlights
+
 - The first version on npm with 0.5.0's changes, published from GitHub with npm provenance. 0.5.0 was
   tagged but never reached npm: its README still named the 0.4.1 release archive, and the packaging
   test stopped the publish. The release script now moves that name with the version.
+
+### Fixed
+
+- **mcp:** the slate view falls back to the system sans-serif for a note's font ([924a9854](https://github.com/Slatebox/slatebox/commit/924a98540db60486989ab5910342be1cc8abdb8a))
 
 ## [0.5.0] - 2026-11-30
 
@@ -168,7 +176,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.1...HEAD
+[0.5.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.0...slatebox-mcp%400.5.1
 [0.5.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.4.1...slatebox-mcp%400.5.0
 [0.4.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.4.0...slatebox-mcp%400.4.1
 [0.4.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.3.5...slatebox-mcp%400.4.0
