@@ -23,7 +23,7 @@ export const tokenPermissions = [
   { scope: 'recipes:read', label: 'See the recipes in my projects and their runs', explain: 'See which recipes keep your projects up to date, when they ran, what they changed and the webhooks they send.' },
   { scope: 'recipes:write', label: 'Add, change, pause and delete recipes, and their webhooks', explain: 'Add recipes to projects you edit, change or pause the ones that run for you, and add webhooks. It cannot let a recipe change anything outside Slatebox.' },
   { scope: 'recipes:run', label: 'Run and preview recipes, with my data', explain: 'Run a recipe now or preview it, and send it data to draw, such as a dependency graph from your build.' },
-  { scope: 'live:read', label: 'See my call listening: minutes, recent calls, their transcripts and my Zoom meetings', explain: 'See your listening minutes, the calls the agent listened to and their kept transcripts, and your recent Zoom meetings through your own Zoom.' },
+  { scope: 'live:read', label: 'See my listening minutes, the calls the agent heard and their transcripts, and my recent Zoom meetings', explain: 'See your listening minutes, the calls the agent listened to and their kept transcripts, and your recent Zoom meetings through your own Zoom.' },
   { scope: 'live:write', label: 'Turn a past Zoom meeting into a slate I can edit', explain: 'Read a past meeting\'s transcript through your own Zoom connection and build a slate from it, using your listening minutes where they are counted.' },
 ]
 

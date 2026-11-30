@@ -37,7 +37,7 @@ async function makeWorld(t) {
       if (stand.refuse) throw stand.refuse;
       return structuredClone(stand.board);
     },
-    library: { buildDrafted: (principal, input) => world.deps.library.buildDrafted(principal, input) },
+    library: { canBuildDrafted: (principal) => world.deps.library.canBuildDrafted(principal), buildDrafted: (principal, input) => world.deps.library.buildDrafted(principal, input) },
   });
   const run = (principal, action, input = {}, options) => world.registry.run(principal, action, input, options).then((result) => result.body);
   // a token of the person's (slates:write), calling as an agent does
@@ -132,6 +132,22 @@ test("the Meteor wiring: the board builder's drafting for an agent, metered as a
   assert.match(workshops, /export function draftForAgent\(\{ userId, brief, format \}\) \{[\s\S]*?runAIAction\(\{ feature: 'workshop', userId \}/);
   assert.match(workshops, /draftWorkshop\(brief, format, undefined, \{ user, agent: true \}\)/);
   assert.match(app("server/actions/mount.js"), /deps\.componentDrafts = createAppComponentDrafts\(deps\)/);
+  assert.match(app("server/library/component-draft-meteor.js"), /canBuildDrafted: \(principal\) => shared\.library\.canBuildDrafted\(principal\)/, "the allowance is checked before the drafting in the app too");
   for (const file of ["server/library/component-draft.mjs", "server/library/component-draft-meteor.js", "server/actions/smart-components-draft.mjs"])
     assert.doesNotMatch(app(file), /enterprise/i, file);
+});
+
+// Review fix (agent parity, 2026-11-30): the drafting is billed (the person's agent allowance), so when today's
+// smart components (the library's branch allowance) are used up the draft is refused before anything is drafted.
+test("today's smart components used up: refused before the drafting, so nothing is billed", async (t) => {
+  const w = await makeWorld(t);
+  const owner = await w.as("owner");
+  await w.world.library.counters.insertOne({ _id: "limit:branch:owner:2026-11-23", kind: "limit", action: "branch", userId: "owner", day: "2026-11-23", n: 50 });
+  await assert.rejects(owner("smartComponents.draft", { description: WORDS }), (error) => error.status === 429 && error.code === "library_limit");
+  assert.equal(w.drafted.length, 0, "the model was never asked");
+  // another person's allowance is their own
+  const other = await w.as("other");
+  const made = await other("smartComponents.draft", { description: WORDS });
+  assert.ok(made.shareId);
+  assert.equal(w.drafted.length, 1);
 });

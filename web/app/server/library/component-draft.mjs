@@ -6,8 +6,9 @@
 // and keeps it with library.saveDraft, library.setAudience and library.submit, as the person would.
 //
 // Nothing more than the person may do: their own slate, their own draft (never a guest's: save the account
-// first), the board builder's one-draft-a-minute wait and its meter (the drafting's), and the library's
-// daily branch allowance.
+// first), the board builder's one-draft-a-minute wait (one wait per person: the agent's drafts and the person's
+// own board builder share it) and its meter (the drafting's), and the library's daily branch allowance, checked
+// before the drafting so a refused draft is never billed.
 import { buildProblems } from '../personal/core.mjs'
 import { repairComponent } from '../../imports/api/common/builder-freeform.mjs'
 
@@ -23,7 +24,8 @@ const fail = (status, code, message, details) => Object.assign(new Error(message
 /**
  * deps: {
  *   draft({ userId, brief, format })   → the drafted board (workshops.js draftForAgent), or throws the drafting's refusal
- *   library                            buildDrafted(principal, { workshop, title }) → { shareId, revision, boardId }
+ *   library                            canBuildDrafted(principal) (throws when today's branches are spent),
+ *                                      buildDrafted(principal, { workshop, title }) → { shareId, revision, boardId }
  * }
  */
 export function createComponentDrafts({ draft, library }) {
@@ -34,6 +36,8 @@ export function createComponentDrafts({ draft, library }) {
     const description = typeof input.description === 'string' ? input.description.trim() : ''
     if (description.length < COMPONENT_DRAFT_LIMITS.descriptionMin || description.length > COMPONENT_DRAFT_LIMITS.descriptionMax)
       throw fail(400, 'invalid_request', `Describe it in ${COMPONENT_DRAFT_LIMITS.descriptionMin} to ${COMPONENT_DRAFT_LIMITS.descriptionMax} characters.`, { field: 'description' })
+    // today's branch allowance first: the drafting is billed, so a draft that would be refused is never made
+    await library.canBuildDrafted(principal)
     const drafted = await draft({ userId: principal.userId, brief: description, format: kind })
     const problems = buildProblems(drafted, kind, description)
     // what the quality gate found is written for an agent: it goes back in details, for the next try

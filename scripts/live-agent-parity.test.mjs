@@ -107,3 +107,29 @@ test('a Zoom meeting brought in by an agent: its person\'s own Zoom and checks, 
   assert.deepEqual(audited, [['started', actor], ['ended', actor]])
   await assert.rejects(zoom.meetings({ kind: 'guest', userId: 'gus' }), { code: 'sign-in' })
 })
+
+test('an app connected to Slatebox (OAuth) is refused calls, transcripts and Zoom even with live:read and live:write; nothing is read', async (t) => {
+  const calls = []
+  const service = {
+    status: async () => ({ available: true, plan: 'pro', minutesLeft: 100, minutesPerMonth: 600 }),
+    transcripts: { list: async () => { calls.push('sessions'); return { sessions: [] } }, get: async () => { calls.push('transcript'); return { sessionId: 's1', lines: [] } } },
+    zoom: {
+      importReady: async () => { calls.push('importReady'); return { on: true, connected: true } },
+      meetings: async () => { calls.push('meetings'); return { meetings: [] } },
+      importMeeting: async () => { calls.push('import'); return { ok: true } },
+    },
+  }
+  const registry = createAppRegistry({ extraActions: liveActions(() => service) })
+  const app = { ...agent(['live:read', 'live:write', 'slates:write']), oauth: { clientId: 'c1' } }
+  const call = await serve(t, registry, async () => app)
+  for (const [method, path, body] of [
+    ['GET', '/api/v1/live/sessions'], ['GET', '/api/v1/live/sessions/s1/transcript'], ['GET', '/api/v1/live/zoom/import-ready'],
+    ['GET', '/api/v1/live/zoom/meetings'], ['POST', '/api/v1/live/zoom/import', { shareId: 'board1' }],
+  ]) {
+    const refused = await call(path, { token: 'x', method, body })
+    assert.deepEqual([refused.status, refused.body.error.code], [403, 'connected_app_refused'], path)
+  }
+  assert.deepEqual(calls, [], 'nothing read from transcripts or Zoom')
+  // whether listening may start says nothing that was said, so an app may ask it
+  assert.equal((await call('/api/v1/live/status', { token: 'x' })).status, 200)
+})

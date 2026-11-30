@@ -87,3 +87,15 @@ test('an agent imports a Miro board over HTTP as the app does; a connected app (
   assert.equal(denied.status, 403)
   assert.equal(denied.body.error.code, 'insufficient_scope')
 })
+
+// Review fix (agent parity, 2026-11-30): every enterprise-only token scope is needed by some enterprise action, and
+// the MIT registry alone needs none of them (so a self-host without the enterprise code never has a dead scope).
+test('every enterprise-only scope is needed by the enterprise registry, and by nothing in the MIT core', async () => {
+  const { ENTERPRISE_ONLY_SCOPES } = await import('../web/app/server/api-token-core.mjs')
+  const withEnterprise = new Set(createAppRegistry({ extraActions: everything() }).neededScopes())
+  const core = new Set(createAppRegistry().neededScopes())
+  for (const scope of ENTERPRISE_ONLY_SCOPES) {
+    assert.ok(withEnterprise.has(scope), `${scope}: needed by an enterprise action`)
+    assert.equal(core.has(scope), false, `${scope}: not needed by the MIT core`)
+  }
+})

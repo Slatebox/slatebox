@@ -56,6 +56,14 @@ const guarded = (fn) => async (...args) => {
   }
 }
 const people = { toolset: 'live', principals: ['person'], mounts: { ddp: true } }
+// What was said on a call and the person's own Zoom are read by them, their own agents and their own tokens,
+// never by an app connected to Slatebox (OAuth): granting an app live:read or live:write never lets it read
+// transcripts, the calls list or reach into Zoom (as Miro: enterprise/server/miro/actions.mjs). Refused before
+// anything is read or spent.
+const ownOnly = (fn) => (s, p, ...rest) => {
+  if (p?.oauth) throw new LiveError('connected_app_refused', 'Calls, transcripts and Zoom meetings are read only by you, your agents and your own tokens, not by apps connected to Slatebox.', 403)
+  return fn(s, p, ...rest)
+}
 const ORG_ID = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
 const teamSettings = open({
   enabled: { type: 'boolean' }, whoMayStart: { type: 'string' }, starters: { type: 'array', items: { type: 'string' } },
@@ -289,7 +297,7 @@ export function liveActions(service) {
       tool: { name: 'zoom_import_ready', title: 'Check Zoom meeting import', description: 'Check whether a past Zoom meeting can become a slate here: turned on, and the person\'s Zoom connected.' },
       input: obj({}),
       output: obj({ on: { type: 'boolean' }, connected: { type: 'boolean' } }, ['on', 'connected']),
-      handler: call(guarded((s, p) => s.zoom.importReady(p))),
+      handler: call(guarded(ownOnly((s, p) => s.zoom.importReady(p)))),
     }),
     defineAction({
       ...people,
@@ -304,7 +312,7 @@ export function liveActions(service) {
       tool: { name: 'list_zoom_meetings', title: 'List the person\'s recent Zoom meetings', description: 'List the person\'s Zoom meetings of the last 90 days through their own Zoom connection, to pick one to turn into a slate.' },
       input: obj({ query: { type: 'string', maxLength: 200 } }),
       output: open({ meetings: { type: 'array', items: open({ uuid: { type: ['string', 'null'] }, meetingId: { type: ['string', 'null'] }, topic: { type: ['string', 'null'] }, startTime: { type: ['string', 'null'] }, minutes: { type: ['number', 'null'] } }) } }),
-      handler: call(guarded((s, p, i) => s.zoom.meetings(p, i))),
+      handler: call(guarded(ownOnly((s, p, i) => s.zoom.meetings(p, i)))),
     }),
     defineAction({
       ...people,
@@ -328,11 +336,11 @@ export function liveActions(service) {
       }),
       output: open({ ok: { type: 'boolean' }, sessionId: { type: 'string' }, updates: { type: 'integer' }, recap: { type: 'boolean' }, topic: { type: ['string', 'null'] }, minutes: { type: 'integer' }, shareId: { type: ['string', 'null'] }, from: { type: 'string', enum: ['transcript', 'summary'] }, code: { type: 'string' }, message: { type: 'string' } }),
       audit: { inside: 'the import records live.session.started and live.session.ended (source zoom.after), and the save core records each save' },
-      handler: call(guarded((s, p, i) => {
+      handler: call(guarded(ownOnly((s, p, i) => {
         if (p.kind === 'agent' && !(p.scopes || []).includes('slates:write')) throw new LiveError('insufficient_scope', 'This token also needs slates:write: it builds a slate.', 403)
         if ((i.slateId === undefined) === (i.shareId === undefined)) throw new LiveError('invalid', 'Name the slate to build, by its id or its share id.', 400)
         return s.zoom.importMeeting(p, i)
-      })),
+      }))),
     }),
     defineAction({
       ...people,
@@ -500,7 +508,7 @@ export function liveActions(service) {
       tool: { name: 'get_call_transcript', title: 'Read a call\'s transcript', description: 'Read the kept transcript of a call the Slatebox agent listened to (the person started it, or they admin its team).' },
       input: obj({ sessionId: SESSION_ID }, ['sessionId']),
       output: open({ sessionId: { type: 'string' }, slate: open({}), startedAt: { type: ['string', 'null'] }, expiresAt: { type: ['string', 'null'] }, lines: { type: 'array', items: { type: 'object' } } }),
-      handler: call(guarded((s, p, i) => s.transcripts.get(p, i))),
+      handler: call(guarded(ownOnly((s, p, i) => s.transcripts.get(p, i)))),
     }),
     defineAction({
       ...people,
@@ -526,7 +534,7 @@ export function liveActions(service) {
       tool: { name: 'list_listened_calls', title: 'List the calls the agent listened to', description: 'List the calls the Slatebox agent listened to for the person (or their team, for its admins), newest first: never what was said.' },
       input: obj({ orgId: ORG_ID, limit: { type: 'integer', minimum: 1, maximum: 50 } }),
       output: open({ sessions: { type: 'array', items: { type: 'object' } } }),
-      handler: call(guarded((s, p, i) => s.transcripts.list(p, i))),
+      handler: call(guarded(ownOnly((s, p, i) => s.transcripts.list(p, i)))),
     }),
   ]
 }

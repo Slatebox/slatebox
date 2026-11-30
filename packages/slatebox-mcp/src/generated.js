@@ -58,8 +58,10 @@ export function withServedClient(base, served) {
   const names = new Set(methods.map((method) => method.name));
   if (!NAMES_LIST.test(base.prelude)) return base;
   const prelude = base.prelude.replace(NAMES_LIST, () => `for(const n of ${JSON.stringify([...names])})`);
+  // the package's own exec and describe are never a served tool's name: a server cannot shadow them
+  const own = new Set([base.tools?.exec?.name, base.tools?.describe?.name, "exec", "describe"].filter(Boolean));
   const typed = Array.isArray(served.typed)
-    ? served.typed.filter((tool) => tool && typeof tool.name === "string" && TOOL_NAME.test(tool.name) && names.has(tool.method) && tool.inputSchema && typeof tool.inputSchema === "object")
+    ? served.typed.filter((tool) => tool && typeof tool.name === "string" && TOOL_NAME.test(tool.name) && !own.has(tool.name) && names.has(tool.method) && tool.inputSchema && typeof tool.inputSchema === "object")
     : base.tools.typed;
   return {
     ...base,

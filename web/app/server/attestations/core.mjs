@@ -196,7 +196,9 @@ export function createAttestations(deps) {
     if (principal?.kind === 'agent') {
       const { slate, authorized } = await deps.authorizeTokenForSlate({ _id: principal.tokenId, userId: principal.userId, name: principal.tokenName }, shareId, false)
       if (!authorized || !slate) throw problem(404, 'not_found', WORDS.noAccess)
-      return { slate, canRead: true, canEdit: false }
+      // The token reads as its person: the files of older versions when the person may edit the slate.
+      const own = await deps.resolveSlateForUser(shareId, principal.userId)
+      return { slate, canRead: true, canEdit: own?.canEdit === true }
     }
     if (!principal?.userId) throw problem(404, 'not_found', WORDS.noAccess)
     const access = await deps.resolveSlateForUser(shareId, principal.userId)

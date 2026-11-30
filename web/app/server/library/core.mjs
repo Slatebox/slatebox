@@ -28,7 +28,7 @@ import {
 import { checkSize, contentHash, snapshotDeck, snapshotRecipe, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { checkProposal, localRefinement } from './refine.mjs'
 import { personalDataChecks } from './refine-ai.mjs'
-import { countUse, spendAllowance } from './uses.mjs'
+import { checkAllowance, countUse, spendAllowance } from './uses.mjs'
 import { copyDocument } from '../actions/slate-copy.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { componentPlacing, componentSet } from '../../imports/api/common/component-add.mjs'
@@ -438,6 +438,7 @@ export function createLibraryCore(deps) {
   // One use counted per signed-in person and item (uses.mjs): never a guest, never twice.
   const bump = (item, field, principal) => countUse({ items, counters, itemId: item._id, field, userId: principal?.userId, guest: principal?.kind === 'guest' })
   const spend = (principal, action) => spendAllowance({ counters, userId: principal?.userId, action, now })
+  const allowanceLeft = (principal, action) => checkAllowance({ counters, userId: principal?.userId, action, now })
 
   async function fork(principal, input, { mode = 'save' } = {}) {
     const { item, privileged, teamMember } = await readableItem(principal, input.itemId)
@@ -547,6 +548,12 @@ export function createLibraryCore(deps) {
    * opens a branch: grown there with workshop_edits, then library.saveDraft and library.submit. Spends a branch.
    * → { shareId, revision, boardId }
    */
+  // Before drafting (which spends the person's agent allowance): refuse now when today's branches are spent.
+  async function canBuildDrafted(principal) {
+    if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', 'Sign up to keep your own smart components.')
+    await allowanceLeft(principal, 'branch')
+  }
+
   async function buildDrafted(principal, { workshop, title }) {
     if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', 'Sign up to keep your own smart components.')
     const board = validateWorkshop(structuredClone(workshop))
@@ -1277,7 +1284,7 @@ export function createLibraryCore(deps) {
   }
 
   return {
-    isReviewer, list, get, stats, export: exportPage, mine, fork, branch, buildDrafted, saveDraft, saveMade, submit, withdraw, discard, comment, setAudience,
+    isReviewer, list, get, stats, export: exportPage, mine, fork, branch, canBuildDrafted, buildDrafted, saveDraft, saveMade, submit, withdraw, discard, comment, setAudience,
     review: {
       queue, open, refine, update, approve,
       requestChanges: (principal, input) => decide(principal, input, 'review.requestChanges', 'changes_requested', 'sent back'),

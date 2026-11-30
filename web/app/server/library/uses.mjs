@@ -41,6 +41,20 @@ export async function spendAllowance({ counters, userId, action, now = Date.now 
 }
 
 /**
+ * Whether one of today's allowance for `action` is left, without taking it: throws the same 429 spendAllowance
+ * would when it is spent. For work that costs something before the allowance is taken (smartComponents.draft
+ * drafts with the person's agent allowance, then spends a branch): refuse first, so nothing is billed for a
+ * draft that would be refused. spendAllowance still takes it atomically after.
+ */
+export async function checkAllowance({ counters, userId, action, now = Date.now }) {
+  const max = LIBRARY_LIMITS.perDay[action]
+  if (!counters || !max || !userId) return
+  const day = new Date(now()).toISOString().slice(0, 10)
+  const row = await counters.findOne({ _id: `limit:${action}:${userId}:${day}` })
+  if ((row?.n ?? 0) >= max) throw libraryError(429, action === 'submit' ? 'submit_limit' : 'library_limit', LIMIT_WORDS[action](max))
+}
+
+/**
  * Count one use of an item: once per signed-in person, item and field. Guests are never counted.
  * → whether it counted.
  */

@@ -12,6 +12,9 @@ const WORDS = { 'sign-in': COMPONENT_DRAFT_WORDS.guest, guest: COMPONENT_DRAFT_W
 export function createAppComponentDrafts(shared) {
   return createComponentDrafts({
     draft: refusing((input) => draftForAgent(input), WORDS),
-    library: { buildDrafted: (principal, input) => shared.library.buildDrafted(principal, input) },
+    library: {
+      canBuildDrafted: (principal) => shared.library.canBuildDrafted(principal),
+      buildDrafted: (principal, input) => shared.library.buildDrafted(principal, input),
+    },
   })
 }

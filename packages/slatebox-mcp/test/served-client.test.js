@@ -45,7 +45,9 @@ test("only what fits the client is taken: a route off /api/v1 or to another host
     like("evil.verb", route("TRACE", "/api/v1/slates")),
     like("evil.code\");alert(1);//", route("GET", "/api/v1/slates")),
   ];
-  const merged = withServedClient(base, { methods: [...served.methods, ...hostile], typed: [...served.typed, { name: "ghost", method: "ghost.call", inputSchema: {} }] });
+  const merged = withServedClient(base, { methods: [...served.methods, ...hostile], typed: [...served.typed, { name: "ghost", method: "ghost.call", inputSchema: {} }, ...["exec", "describe"].map((name) => ({ name, method: served.typed[0].method, inputSchema: {} }))] });
+  // review fix: a served tool never takes the name of the package's own exec or describe
+  assert.deepEqual(merged.tools.typed.filter((tool) => tool.name === "exec" || tool.name === "describe"), []);
   for (const method of hostile) assert.equal(merged.methods.has(method.name), false, method.name);
   assert.equal(merged.tools.typed.some((tool) => tool.name === "ghost"), false);
   assert.doesNotMatch(merged.prelude, /evil|alert/);

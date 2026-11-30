@@ -123,9 +123,10 @@ function makeWorld({ cloud = true } = {}) {
   const slates = new Map([
     ['plan', { _id: 's-plan', shareId: 'plan', userId: 'ana', orgId: 'org', revision: 3, options: { id: 's-plan', name: 'Payments data flow', isPrivate: true, staticImage: 'https://x/1.png' }, nodes: [note('a', 'Web app'), note('b', 'Database', { link: { show: true, type: 'url', data: 'https://github.com/acme/pay/commit/0123456789abcdef0123456789abcdef01234567' } })] }],
     ['pub', { _id: 's-pub', shareId: 'pub', userId: 'ben', orgId: 'org', revision: 1, options: { id: 's-pub', name: 'Public map', isPublic: true }, nodes: [note('p', 'Idea')] }],
+    ['mine', { _id: 's-mine', shareId: 'mine', userId: 'ana', revision: 1, options: { id: 's-mine', name: 'My own map', isPrivate: true }, nodes: [note('m', 'First')] }],
   ])
   // Who can do what: ana and ben edit plan; cy only reads it (another team); noname reads it (same team).
-  const access = { plan: { ana: 'edit', ben: 'edit', cy: 'read', noname: 'read', gus: 'read' }, pub: { ana: 'read', ben: 'edit', cy: 'read' } }
+  const access = { plan: { ana: 'edit', ben: 'edit', cy: 'read', noname: 'read', gus: 'read' }, pub: { ana: 'read', ben: 'edit', cy: 'read' }, mine: { ana: 'edit' } }
   const events = [
     { slateId: 's-plan', revision: 1, actor: { kind: 'person', userId: 'ana' } },
     { slateId: 's-plan', revision: 2, actor: { kind: 'agent', userId: 'ana', tokenId: 't1' } },
@@ -134,7 +135,7 @@ function makeWorld({ cloud = true } = {}) {
   const recorded = []
   let clock = Date.parse('2026-11-30T10:00:00Z')
   let ids = 0
-  const tokens = { 'tok-read': { userId: 'ana', slates: ['plan'] } }
+  const tokens = { 'tok-read': { userId: 'ana', slates: ['plan', 'mine'] } }
   const deps = {
     store,
     resolveSlateForUser: async (shareId, userId) => {
@@ -910,4 +911,27 @@ test('the evidence a connector sends is the real version\'s PDF, through the evi
   // A reader outside the team, once the slate changed: an older version's file is not theirs to send.
   w.slates.get('plan').nodes.push(note('z', 'Later'))
   await assert.rejects(evidenceBundleFor(person('cy'), attestation.attestationId, { from: w.core.evidenceFor, accept: ['application/pdf'] }), { code: 'not_found' })
+})
+
+// Review fix (agent parity, 2026-11-30): a token reads sign-offs as its person, so an agent of the slate's own
+// editor gets the download addresses of older versions on a personal slate (no team), as the person does.
+test('an agent of a personal slate\'s editor gets the files of older signed-off versions, as its person does', async () => {
+  const w = makeWorld()
+  const { attestation } = await w.core.attest(person('ana'), { shareId: 'mine', note: 'Reviewed the first draft.' })
+  const slate = w.slates.get('mine')
+  slate.nodes = [note('m', 'Changed since')]
+  slate.revision = 2
+  const agent = { kind: 'agent', userId: 'ana', tokenId: 'tok-read', scopes: ['slates:read'] }
+  const own = await w.core.list(person('ana'), { shareId: 'mine' })
+  const listed = await w.core.list(agent, { shareId: 'mine' })
+  assert.equal(own.current.reviewed, false, 'the slate changed since its sign-off')
+  assert.match(own.attestations[0].downloads['slate.json'], /\/attestations\/.+\/slate\.json\?expires=/)
+  assert.match(listed.attestations[0].downloads?.['slate.json'] ?? '', /\/attestations\/.+\/slate\.json\?expires=/)
+  const got = await w.core.get(agent, { attestationId: attestation.attestationId })
+  assert.ok(got.downloads?.['slate.json'], 'get gives the older version\'s files too')
+  // a token of someone who only reads the slate gets no older files
+  w.access.mine.cy = 'read'
+  w.deps.authorizeTokenForSlate = async (token, shareId) => ({ slate: structuredClone(w.slates.get(shareId)), authorized: token.userId === 'cy' })
+  const reader = await w.core.list({ kind: 'agent', userId: 'cy', tokenId: 'tok-cy', scopes: ['slates:read'] }, { shareId: 'mine' })
+  assert.equal(reader.attestations[0].downloads, undefined)
 })
