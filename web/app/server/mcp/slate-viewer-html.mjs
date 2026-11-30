@@ -1,7 +1,7 @@
 // The MCP Apps view show_slate's result is drawn in (ui://slatebox/slate-viewer.html): one HTML
 // document with its own style and script, nothing loaded from anywhere. It speaks the MCP Apps
 // protocol (spec 2026-01-26) to its host over postMessage:
-//   ui/initialize -> ui/notifications/initialized       the handshake, with the host's theme and size
+//   ui/initialize, then ui/notifications/initialized    the handshake, with the host's theme and size
 //   ui/notifications/tool-result                         the show_slate result: _meta["com.slatebox/view"]
 //                                                        holds the picture and the view token
 //   tools/call edit_slate                                a person's change to a note's text, as the

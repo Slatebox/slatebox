@@ -571,12 +571,26 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   const seat = await ok(`return slatebox.slates.live({ shareId: "canvas" })`);
   assert.deepEqual([seat.role, seat.room, seat.wsUrl], ["read", "room-canvas", "wss://relay.probe.test"]);
   const shown = await ok(`return slatebox.slates.view({ shareId: "canvas" })`);
-  assert.match(shown.view.token, /^sbv_/);
+  // The app mints a token for slates.view, and the package's exec runner takes it out of the
+  // result before the model reads it (c3a8280b; docs/mcp-apps.md "Never in an exec script's result").
+  assert.equal(shown.view.token, "[view token removed]");
+  assert.doesNotMatch(JSON.stringify(shown), /sbv_/);
   assert.equal(shown.view.url, "http://127.0.0.1/mcp/view");
   assert.ok(Array.isArray(shown.picture.nodes) && shown.picture.nodes.length > 0);
   assert.equal((await ok(`return slatebox.comments.resolve({ shareId: "canvas", noteId: "a" })`)).comments, 1);
   await confirmed(`return slatebox.comments.remove({ shareId: "canvas", commentId: ${JSON.stringify(comment.commentId)} })`, ["removes"]);
   assert.equal(comments.length, 0);
+
+  // Security properties (security.*): type a note, read it back with its checks, and preview a
+  // threat model drawn as a new slate (preview: nothing is saved).
+  const typed = await ok(`return slatebox.security.set({ shareId: "canvas", notes: { a: { element: "datastore", data: ["personal"] } } })`);
+  assert.equal(typed.security.notes.a.element, "datastore");
+  const secured = await ok(`return slatebox.security.get({ shareId: "canvas" })`);
+  assert.deepEqual([secured.security.notes.a.element, secured.security.notes.a.data], ["datastore", ["personal"]]);
+  assert.ok(Array.isArray(secured.findings) && Array.isArray(secured.stride) && typeof secured.markdown === "string");
+  const threat = await ok(`return slatebox.security.draw({ what: "threat-model", mode: "preview" })`);
+  assert.deepEqual([threat.mode, threat.shareId], ["preview", null]);
+  assert.ok(threat.notes > 0 && threat.typed > 0, JSON.stringify(threat));
 
   // Agent tasks (agent teammates): ask for any agent, find it, claim it, note it, hand it to the
   // Slatebox agent; a second claim of a held task is refused with the gate's code.
@@ -637,6 +651,10 @@ return slatebox.agentTasks.update({ shareId: "canvas", taskId: ${JSON.stringify(
 return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "Sort what comes in" })`);
   const lib2 = (code) => code.replaceAll("ITEM", JSON.stringify(second.itemId));
   await confirmed(lib2(`return slatebox.library.submit({ kind: "component", itemId: ITEM })`), ["widens_access"]);
+  assert.equal((await ok(lib2(`return slatebox.library.withdraw({ itemId: ITEM })`))).status, "draft");
+  // Who sees it (library.setAudience): everyone is a submission for review, held for the person as
+  // library.submit is; taken back, it is a draft again.
+  assert.equal((await confirmed(lib2(`return slatebox.library.setAudience({ itemId: ITEM, audience: "public", note: "For everyone" })`), ["widens_access"])).status, "submitted");
   assert.equal((await ok(lib2(`return slatebox.library.withdraw({ itemId: ITEM })`))).status, "draft");
   assert.equal((await confirmed(lib2(`return slatebox.library.discard({ itemId: ITEM })`), ["removes"])).discarded, true);
   const slateItem = await confirmed(`return slatebox.library.submit({ kind: "slate", shareId: "canvas", summary: "The probe's canvas" })`, ["widens_access"]);
