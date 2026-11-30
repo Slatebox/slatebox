@@ -411,6 +411,15 @@ export function execNodeK8s(ctx, record, script, args = []) {
   return k(['exec', '-i', '-n', record.k8s.namespace, names(record).pod, '-c', 'slatebox', '--', 'node', '--input-type=module', '-', ...args], { input: script, timeout: 120_000 })
 }
 
+// The app's database connection (the image's with_app_env), for a script given on standard input.
+const APP_ENV_NODE = 'set -a; . /run/slatebox/app.env; . /run/slatebox/state.env; set +a; exec node --input-type=module -'
+
+/** Run a script in the pod with the app's environment (MONGO_URL), the script on standard input. */
+export function execAppNodeK8s(ctx, record, script) {
+  const k = kube(ctx, record.k8s.context)
+  return k(['exec', '-i', '-n', record.k8s.namespace, names(record).pod, '-c', 'slatebox', '--', 'sh', '-c', APP_ENV_NODE], { input: script, timeout: 120_000 })
+}
+
 /** A fresh one-time setup link from the install's pod (setup-link.mjs makeSetupLink). */
 export function setupLinkK8s(ctx, record) {
   const k = kube(ctx, record.k8s.context)

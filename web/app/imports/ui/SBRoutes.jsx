@@ -36,6 +36,8 @@ const AdminTools = lazy(() => import('./pages/AdminTools'))
 const AIControl = lazy(() => import('./pages/admin/ai/AIControl'))
 // Admin › Updates, on a self-hosted server only (Slatebox Cloud has no such page)
 const Updates = lazy(() => import('./pages/admin/updates/Updates'))
+// Admin › Registration, on a self-hosted server only: the opt-in registration the installer sent
+const Registration = lazy(() => import('./pages/admin/Registration'))
 const Growth = lazy(() => import('./pages/admin/Growth'))
 // Admin › Installs, on Slatebox Cloud only: self-host adoption from public download counts
 const Installs = lazy(() => import('./pages/admin/Installs'))
@@ -235,6 +237,7 @@ export default function SBRoutes() {
       <Route path="/admin/ai" element={<PrivateRoute><AdminRoute><AIControl /></AdminRoute></PrivateRoute>} />
       <Route path="/admin/audit" element={<PrivateRoute><AdminRoute><AdminAudit /></AdminRoute></PrivateRoute>} />
       {selfHostedServer(Meteor.settings) && <Route path="/admin/updates" element={<PrivateRoute><AdminRoute><Updates /></AdminRoute></PrivateRoute>} />}
+      {selfHostedServer(Meteor.settings) && <Route path="/admin/registration" element={<PrivateRoute><AdminRoute><Registration /></AdminRoute></PrivateRoute>} />}
       {growthOn(Meteor.settings) && <Route path="/admin/growth" element={<PrivateRoute><AdminRoute><Growth /></AdminRoute></PrivateRoute>} />}
       {installStatsOn(Meteor.settings) && <Route path="/admin/installs" element={<PrivateRoute><AdminRoute><Installs /></AdminRoute></PrivateRoute>} />}
       <Route path="/library" element={<Library />} />

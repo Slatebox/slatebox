@@ -21,4 +21,4 @@ Slatebox installer. Enter accepts the default in brackets; Ctrl-C stops without 
   2) team: 2Gi memory, 2 CPU, 20Gi storage
   3) large: 4Gi memory, 4 CPU, 50Gi storage
   Choose 1-3 (Enter for the default): ? Mail: name of the environment variable that holds your SMTP URL (smtp://user:pass@host:587) (Enter skips):   Without mail, someone who forgets a password gets a one-time link from you: docker exec slatebox slatebox password-link <email>
-? Apply this plan? [Y/n]: 
+? Apply this plan? [Y/n]: ? Email for the registration (Enter skips): 

@@ -19,6 +19,15 @@ you what it still needs. Follow these steps exactly.
      Studio) with its model. Keys are never typed into files or flags: ask the
      person to export each key in an environment variable and give its name.
    - Single sign-on (bundled Keycloak): on or off.
+   - Registration (optional): whether they want to register the install with
+     Slatebox. It sends their email, a company if they give one, the installer
+     version, how it was installed, the computer's operating system and
+     processor type, the install size and a random install id, once (and again
+     at each \`slatebox upgrade\`). The server never sends anything. Only if they
+     say yes, add \`--register <their email>\` (and \`--register-company <name>\`)
+     to the install command. Otherwise add \`--no-register\`. Never put it in the
+     answers file or the environment (it is ignored there), and never register
+     with an address they did not give you.
 2. **Write an answers file** \`slatebox.yaml\` (no secrets in it):
 
    \`\`\`yaml
@@ -75,5 +84,7 @@ you what it still needs. Follow these steps exactly.
 
 Nothing the installer runs sends data anywhere except pulling the image (and,
 with consent, installing Docker from get.docker.com, the certificate authority
-when a domain is given, and Slatebox Cloud when a team address is asked for).
+when a domain is given, Slatebox Cloud when a team address is asked for, and
+the registration when the person chose --register). Remove a registration:
+\`slatebox register --off\`.
 `

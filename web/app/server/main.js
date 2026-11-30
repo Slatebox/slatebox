@@ -81,6 +81,7 @@ import './admin/meteor'
 // The growth funnel (Slatebox Cloud only): the browser's visit reports and the admin Growth page
 import './growth/meteor'
 import './installs/meteor' // Admin › Installs: self-host adoption from npm and GitHub's public counts (Cloud)
+import './installs/registrations-meteor' // opted-in install registrations (Cloud) and Admin › Registration (self-host)
 // The header's Move to Cloud on a self-hosted install: move the team to Slatebox Cloud
 import './selfhost-options/meteor'
 // The "Made with Slatebox" mark's setting (server/made-with/meteor.js)

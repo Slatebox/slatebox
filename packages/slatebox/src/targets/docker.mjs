@@ -1208,6 +1208,14 @@ export function execNode(ctx, record, script, args = []) {
   return withHost(ctx, record, host => host.docker(['exec', '-i', record.name, 'node', '--input-type=module', '-', ...args], { input: script, timeout: 120_000 }))
 }
 
+// The app's database connection (the image's with_app_env), for a script given on standard input.
+export const APP_ENV_NODE = 'set -a; . /run/slatebox/app.env; . /run/slatebox/state.env; set +a; exec node --input-type=module -'
+
+/** Run a script inside the container with the app's environment (MONGO_URL), the script on standard input. */
+export function execAppNode(ctx, record, script) {
+  return withHost(ctx, record, host => host.docker(['exec', '-i', record.name, 'sh', '-c', APP_ENV_NODE], { input: script, timeout: 120_000 }))
+}
+
 /** A fresh one-time setup link from the install's container (setup-link.mjs makeSetupLink). */
 export function setupLinkDocker(ctx, record) {
   return withHost(ctx, record, host => makeSetupLink(ctx, args => host.docker(['exec', record.name, SLATEBOX, ...args])))

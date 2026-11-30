@@ -29,6 +29,7 @@ import { resolveUi } from './ui/mode.mjs'
 import { exportTeamFile, importTeamFile, inviteMovedPeople, moveTeam } from './move.mjs'
 import { parse as parseYaml } from './yaml.mjs'
 import { UPDATES_USAGE, ensureUpdater, updatesCommand, withRecordLock } from './updater/commands.mjs'
+import { REGISTER_USAGE, readRegistration, refreshAfterUpgrade, registerCommand, registrationChoice, registrationStep } from './register.mjs'
 
 const PKG = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
@@ -51,6 +52,7 @@ export const COMMANDS = Object.freeze([
   { name: 'import', usage: 'import --from cloud | <file> [--to cloud|<url>]', summary: 'bring a team in (from Slatebox Cloud, or a team export file)' },
   { name: 'export', usage: 'export [--from cloud|<url>] [--out <file>]', summary: 'a team export file of everything your team owns' },
   { name: 'secrets', usage: 'secrets path | reveal <NAME>', summary: 'where secrets are kept; reveal prints one to a terminal' },
+  { name: 'register', usage: REGISTER_USAGE, summary: 'optional: register this install with Slatebox, or remove the registration' },
   { name: 'installs', usage: 'installs', summary: 'the installs this computer made' },
   { name: 'plan', usage: 'plan [install flags]', summary: 'print the plan only; changes nothing' },
   { name: 'agent-prompt', usage: 'agent-prompt', summary: 'instructions for a coding agent to install it for you' },
@@ -110,6 +112,15 @@ then --answers, then the environment. Consent never comes from the environment:
   --format compose|manifests|helm --out <dir>          (target export)
   --image <ref> --image-archive <file.tar>             (a local build instead of the public image)
 
+Registration (optional; never from the environment or an answers file). At the end, a person at
+the terminal is asked once for an email and a company; Enter skips, and skipping is the default.
+With --yes, --json, an agent, or nobody to ask, nothing is asked and nothing is sent.
+  --register <email>      register: sends the email, --register-company, the installer version,
+                          how it was installed, this computer's OS and processor type, the
+                          install size and a random install id, once (again at slatebox upgrade)
+  --register-company <name>   --no-register (skip, and do not ask)
+  The server never sends anything. Remove it: slatebox register --off, or Admin › Registration.
+
   --new-encryption-key    replace a lost SLATEBOX_KEY_ENCRYPTION_KEY over existing data
                           (keys people saved become unreadable; refused without it)
 
@@ -162,6 +173,8 @@ function parse(argv) {
     from: { type: 'string' }, out: { type: 'string' }, invite: { type: 'boolean' }, 'keep-archive': { type: 'boolean' },
     passphrase: { type: 'string' }, plain: { type: 'boolean' }, qr: { type: 'boolean' }, 'replace-waiting': { type: 'boolean' }, 'delete-archive': { type: 'boolean' }, email: { type: 'string' },
     'auto-updates': { type: 'boolean' }, 'feed-url': { type: 'string' },
+    // Registration: typed on the command line only (never SLATEBOX_INSTALL_*, never --answers).
+    register: { type: 'string' }, 'register-company': { type: 'string' }, off: { type: 'boolean' },
   }
   for (const [flag, type] of Object.entries(ANSWER_FLAGS)) {
     options[flag] = type === 'multiple' ? { type: 'string', multiple: true } : { type }
@@ -293,7 +306,7 @@ export async function main(argv, io = {}) {
     env: io.env, stdin: io.stdin, stdout: io.stdout, stderr: io.stderr, flags, version: PKG.version,
     home: slateboxHome(io.env, flags.home), redactor, out, run: io.run || makeRunner(out), fetch: io.fetch || globalThis.fetch,
     interactive, tty, agentMode, json, yes: Boolean(flags.yes), healthTimeout: Number(flags['health-timeout'] || 600),
-    cliFlags: parsed.values, platform: io.platform, cwd: io.cwd,
+    cliFlags: parsed.values, argv, platform: io.platform, arch: io.arch, cwd: io.cwd, registrationExec: io.registrationExec,
     openBrowser: io.openBrowser, inContainer: io.inContainer, sleep: io.sleep, deviceLabel: io.deviceLabel, spawn: io.spawn,
     teamHealthAttempts: io.teamHealthAttempts, teamHealthDelay: io.teamHealthDelay,
     uid: io.uid, schedulerTimeout: io.schedulerTimeout, statfs: io.statfs, localPort: io.localPort, portFree: io.portFree, healthPoll: io.healthPoll, adminPoll: io.adminPoll,
@@ -509,6 +522,8 @@ async function richClosing(ctx, done, extra = []) {
     }
     if (abort.signal.aborted && ctx.setupLink?.url && !ctx.setupLinkShown) p.setupLinkBox(ctx.setupLink)
   }
+  // Then, once, the optional registration (Enter skips).
+  await registrationStep(ctx, done, ctx.record || readRecord(ctx.home, done.name))
   const pending = ctx.setupLink?.pending ? setupLines(ctx, done.name).filter(line => typeof line === 'string' && line) : null
   p.outroTail({ pending, lines, next: done.name === 'slatebox' ? next : [...next.map(item => `${item} --name ${done.name}`)] })
   return 0
@@ -586,6 +601,8 @@ async function dispatch(ctx, positionals, flags) {
     case 'install': {
       const planOnly = command === 'plan' || Boolean(flags['dry-run'])
       ctx.planOnly = planOnly
+      // A bad --register or --register-company is refused before anything is installed.
+      registrationChoice(ctx)
       // The address and setup link, printed the moment the install is healthy (before the backup
       // schedule), and not again at the end.
       ctx.announce = healthy => {
@@ -624,6 +641,8 @@ async function dispatch(ctx, positionals, flags) {
         finish(ctx, done, [...closing(ctx, done), ...(flags.from === 'cloud' ? fromCloudLines(done) : [])])
         // A person at the terminal may create the first admin right here (one optional question).
         if (offersFirstAdmin(ctx)) await plainFirstAdmin(ctx, done)
+        // Then, once, the optional registration (Enter skips; never asked of an agent or a script).
+        await registrationStep(ctx, done, ctx.record || readRecord(ctx.home, done.name))
       }
       if (flags['show-secrets'] && done.keyGenerated) await showSecretOnce(ctx, ctx.record, 'SLATEBOX_KEY_ENCRYPTION_KEY')
       return 0
@@ -635,7 +654,13 @@ async function dispatch(ctx, positionals, flags) {
       const imageRef = upgradeImage(record, flags)
       const done = await withRecordLock(ctx, record, () => applyTarget(ctx, answers, { record, imageRef, explicitContext: true, refresh: true }))
       await ensureUpdater(ctx, ctx.record || record, flags)
+      await upgradeRegistration(ctx, ctx.record || record, done)
       return finish(ctx, done, done.nothingToChange ? [`Already up to date: ${done.name} runs ${done.imageDigest}.`] : ['', `Upgraded. Slatebox is running at ${done.address} (${done.imageDigest}).`])
+    }
+    case 'register': {
+      const record = requireRecord(ctx, flags)
+      if (rest.length) throw new InstallError(EXIT.USAGE, `Usage: slatebox ${REGISTER_USAGE}`)
+      return registerCommand(ctx, record, sub, flags)
     }
     case 'updates':
       return updatesCommand(ctx, await syncServerRecord(ctx, requireRecord(ctx, flags)), sub, rest, flags)
@@ -795,6 +820,19 @@ async function dispatch(ctx, positionals, flags) {
     default:
       throw new InstallError(EXIT.USAGE, `Unknown command ${command}. See slatebox --help.`)
   }
+}
+
+/**
+ * After an upgrade, while registered: the new version goes to Slatebox once (nothing when this
+ * install is not registered). A failure is a warning: the upgrade itself is done.
+ */
+async function upgradeRegistration(ctx, record, done) {
+  const saved = readRegistration(ctx.home, record.name)
+  if (!saved || (done.nothingToChange && saved.sent?.version === ctx.version)) return
+  const result = await refreshAfterUpgrade(ctx, record)
+  if (result.sent) ctx.out.step('registration', 'ok', `Sent the new version to your registration (${saved.sent.email}). Remove it: slatebox register --off`)
+  else if (result.removed) ctx.out.step('registration', 'ok', 'The registration was removed, so nothing was sent.')
+  else if (result.failed) ctx.out.step('registration', 'warn', `The registration could not be updated (${result.failed}). The upgrade is done.`)
 }
 
 function teamLine(status) {

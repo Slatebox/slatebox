@@ -17,6 +17,7 @@ import AppPage from '../../common/AppPage'
 import CONSTANTS from '../../../api/common/constants'
 import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION } from '../../../api/common/server-admin.mjs'
 import { growthOn } from '../../../api/common/growth.mjs'
+import { METHOD_LABELS, SIZE_LABELS } from './registration-view.mjs'
 
 const cardSx = (theme) => ({
   bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 2, sm: 2.5 }, minWidth: 0,
@@ -177,6 +178,93 @@ function History({ rows }) {
 }
 History.propTypes = { rows: PropTypes.arrayOf(PropTypes.object).isRequired }
 
+function Tally({ title, rows, labels }) {
+  return (
+    <Box component="table" sx={{ ...tableSx, minWidth: 0 }}>
+      <thead><tr><th scope="col">{title}</th><th scope="col">Installs</th></tr></thead>
+      <tbody>
+        {rows.length === 0 && <tr><td colSpan={2}>None yet.</td></tr>}
+        {rows.map((r) => <tr key={r.value}><th scope="row" style={{ fontWeight: 600 }}>{labels?.[r.value] || r.value}</th><td>{num(r.count)}</td></tr>)}
+      </tbody>
+    </Box>
+  )
+}
+Tally.propTypes = { title: PropTypes.string.isRequired, rows: PropTypes.arrayOf(PropTypes.object).isRequired, labels: PropTypes.object }
+Tally.defaultProps = { labels: null }
+
+// The installs whose owners chose to register at the end of npx slatebox install (opt-in only).
+function Registrations() {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(null)
+  const load = async () => {
+    try {
+      setData(await Meteor.callAsync(CONSTANTS.methods.admin.installRegistrations))
+      setError(null)
+    } catch (e) {
+      setError(e.reason || e.message)
+    }
+  }
+  useEffect(() => { load() }, [])
+  const remove = async (row) => {
+    // eslint-disable-next-line no-alert
+    if (!window.confirm(`Delete the registration of ${row.email}? Slatebox keeps no copy.`)) return
+    setBusy(row.installId)
+    try {
+      await Meteor.callAsync(CONSTANTS.methods.admin.removeInstallRegistration, row.installId)
+      await load()
+    } catch (e) {
+      setError(e.reason || e.message)
+    } finally {
+      setBusy(null)
+    }
+  }
+  return (
+    <Section id="registrations" title="Registered installs"
+      detail={`People who chose to register at the end of npx slatebox install. Nobody else sends anything. Each one can remove theirs (slatebox register --off, Admin › Registration on their server, or the link in any email). A registration with no contact for ${data?.retentionDays ? Math.round(data.retentionDays / 365) : 2} years is deleted.`}>
+      {error && <Alert severity="error" sx={{ mb: 1.5 }}>{error}</Alert>}
+      {!error && !data && <Skeleton variant="rounded" height={120} />}
+      {data && data.on === false && <Typography variant="body2" color="text.secondary">Registrations are kept on Slatebox Cloud only.</Typography>}
+      {data && data.on && (
+        <Box data-installs-registrations="">
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(4, 1fr)' }, gap: 2, mb: 2 }}>
+            <Stat value={data.total} label="Registered" />
+            <Stat value={data.last7} label="New, last 7 days" />
+            <Stat value={data.last30} label="New, last 30 days" />
+            <Stat value={data.withCompany} label="Gave a company" />
+          </Box>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(4, 1fr)' }, gap: 2, mb: 2 }}>
+            <Tally title="Installed with" rows={data.byMethod} labels={METHOD_LABELS} />
+            <Tally title="Size" rows={data.byTeamSize} labels={SIZE_LABELS} />
+            <Tally title="Installer version" rows={data.byVersion} />
+            <Tally title="Computer" rows={data.byOs} />
+          </Box>
+          <Box component="table" sx={tableSx} data-installs-registration-rows="">
+            <thead><tr><th scope="col">Email</th><th scope="col">Company</th><th scope="col">Version</th><th scope="col">Installed with</th><th scope="col">Computer</th><th scope="col">Size</th><th scope="col">Registered</th><th scope="col">Last contact</th><th scope="col"><span style={{ position: 'absolute', left: -9999 }}>Remove</span></th></tr></thead>
+            <tbody>
+              {data.rows.length === 0 && <tr><td colSpan={9}>No registrations yet.</td></tr>}
+              {data.rows.map((r) => (
+                <tr key={r.installId} data-registration-row={r.installId}>
+                  <th scope="row" style={{ fontWeight: 600 }}>{r.email}</th>
+                  <td>{r.company || '–'}</td>
+                  <td>{r.version}</td>
+                  <td>{METHOD_LABELS[r.method] || r.method}</td>
+                  <td>{`${r.os} ${r.arch}`}</td>
+                  <td>{SIZE_LABELS[r.teamSize] || r.teamSize}</td>
+                  <td>{when(r.createdAt)}</td>
+                  <td>{when(r.lastSeenAt)}</td>
+                  <td><Button size="small" color="error" onClick={() => remove(r)} disabled={busy === r.installId}>Remove</Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </Box>
+          {data.total > data.shown && <Typography variant="caption" color="text.secondary">{`Showing the newest ${num(data.shown)} of ${num(data.total)}.`}</Typography>}
+        </Box>
+      )}
+    </Section>
+  )
+}
+
 export default function Installs() {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
@@ -197,7 +285,7 @@ export default function Installs() {
 
   const sections = [...ADMIN_SECTIONS, ...(growthOn(Meteor.settings) ? CLOUD_SECTIONS : []), INSTALLS_SECTION]
   return (
-    <AppPage title="Installs" subtitle="How self-hosted Slatebox is picked up, from the download counts npm and GitHub publish for anyone. No install reports anything; nothing here names a person or a server.">
+    <AppPage title="Installs" subtitle="How self-hosted Slatebox is picked up: the installs whose owners chose to register, and the download counts npm and GitHub publish for anyone. An install that did not register sends nothing.">
       <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }} data-admin-sections="">
         {sections.map((section) => (
           <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
@@ -210,6 +298,7 @@ export default function Installs() {
         <Button size="small" startIcon={<Refresh />} onClick={load} disabled={busy}>Reload</Button>
         {data?.fetchedAt && <Typography variant="body2" color="text.secondary">Counted {when(data.fetchedAt)}. Counts refresh at most every 6 hours.</Typography>}
       </Box>
+      <Box sx={{ mb: 2 }}><Registrations /></Box>
       {error && <Alert severity="error">{error}</Alert>}
       {!error && !data && <Skeleton variant="rounded" height={240} />}
       {data && data.on === false && <Alert severity="info">Install counts are read on Slatebox Cloud only. Nothing is fetched on this server.</Alert>}

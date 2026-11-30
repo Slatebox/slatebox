@@ -255,8 +255,16 @@ const CONSTANTS = {
       growth: 'admin.growth',
       // Installs (server/installs/meteor.js, Slatebox Cloud only): self-host adoption from public counts
       installs: 'admin.installs',
+      // Opted-in install registrations (server/installs/registrations-meteor.js, Slatebox Cloud only)
+      installRegistrations: 'admin.installRegistrations',
+      removeInstallRegistration: 'admin.removeInstallRegistration',
       // The orphan photo sweep (server/upload-removal.js): a dry run unless apply
       orphanPhotos: 'admin.orphanPhotos',
+    },
+    // Admin › Registration on a self-hosted server: what the installer recorded when it was registered
+    registration: {
+      status: 'registration.status',
+      forget: 'registration.forget',
     },
     // The growth funnel's browser reports (server/growth/meteor.js, Slatebox Cloud only)
     growth: {
