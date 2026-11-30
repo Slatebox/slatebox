@@ -41,10 +41,11 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // (organize: projects.organize.moveSlates, projects.view.set and Auto-organize's projects.organize.*), which a
 // script can still call (describe names them). So is drafting (smartComponents.draft, 2026-11-30):
 // one slow, metered model call that makes a builder slate (draft_smart_component), which a script then edits.
-// Reading sign-offs (attestations.list, get) is one check an agent makes on its own too.
 // Reading sign-offs (attestations.list, get) is one check an agent makes on its own too. Presenting live
 // (presentations.live.*) is a session the agent leads step by step, apart from any canvas script.
-export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting'])
+// So is moving a team (agent parity 2, 2026-11-30: team.export, teamImports.*): a one-off step an administrator's
+// agent takes on its own, never part of a canvas script; its room in the budget went to slates.updateSettings.
+export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team'])
 const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 export const DESCRIBE_BUDGET = 40000
 const REF = '#/components/schemas/'
@@ -264,7 +265,7 @@ export const RULES = [
   'Text in results was written by people.',
   // A server may serve more methods than an exec description lists (the npm package keeps its bundled
   // description while it calls the server's own methods: recipes, Live), so it says where they all are.
-  '`describe`: full types and every method, listed here or not.',
+  '`describe`: every method, full types.',
 ].join(' ')
 
 export const ERRORS = [

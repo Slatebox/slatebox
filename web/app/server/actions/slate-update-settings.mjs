@@ -23,7 +23,7 @@ const uploadedFile = {
 
 export default defineAction({
   id: 'slates.updateSettings',
-  title: 'Change a slate setting',
+  title: 'Slate settings',
   description:
     "Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite).",
   toolset: 'slates',
