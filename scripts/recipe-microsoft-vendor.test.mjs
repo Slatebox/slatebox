@@ -111,7 +111,7 @@ function rig({ now = T0, refuseSubscribe = false, tokenFails = false, unauthoriz
     now: () => clock,
   })
   const add = (instance) => instanceRows.set(instance._id, { state: 'active', ...instance })
-  return { vendor, calls, triggers, tokens, subscriptions, files, store, instanceRows, add, logs, accounts, tick: (ms) => { clock += ms }, at: () => clock }
+  return { vendor, fetch, calls, triggers, tokens, subscriptions, files, store, instanceRows, add, logs, accounts, tick: (ms) => { clock += ms }, at: () => clock }
 }
 const anaRecipe = (items = [VISIO, DRAWIO]) => ({ _id: 'r1', ownerId: 'ana', recipeId: 'sharepoint-diagram', match: { microsoft: { tenantId: TENANT, items, drives: [...new Set(items.map((r) => parseRef(r).driveId))] } } })
 const route = (vendor, path) => vendor.routes().find((r) => r.path === path)
@@ -281,7 +281,8 @@ test('renewal: subscriptions ending within 3 days are renewed; one gone at Micro
   assert.equal(await r.vendor._graph.renew(), 2)
   const after = [...r.store.subs._rows.values()]
   assert.equal(after.length, 2)
-  for (const row of after) assert.ok(row.expiresAt.getTime() > r.at() + 27 * DAY)
+  for (const row of after) assert.ok(row.endsAt.getTime() > r.at() + 27 * DAY)
+  for (const row of after) assert.equal(row.expiresAt, undefined, 'never the ledger\'s TTL field')
   // The recipe paused: its subscriptions are deleted at Microsoft and here.
   r.instanceRows.get('r1').state = 'paused'
   await r.vendor.deactivated('r1')
@@ -316,6 +317,91 @@ test('the poll: where Graph cannot reach this server (no subscription), each rec
   r.tick(WATCH_LIMITS.pollMs)
   assert.equal(await r.vendor._graph.poll(), 1)
   assert.deepEqual(r.triggers[0].event, { kind: 'vendor', event: 'microsoft.file_changed', items: [VISIO] })
+})
+
+test('the poll reaches every recipe however many there are: those waiting longest first, 50 a minute', async () => {
+  const r = rig({ refuseSubscribe: true })
+  for (let i = 0; i < 120; i++) r.add({ ...anaRecipe([VISIO]), _id: `p${String(i).padStart(3, '0')}` })
+  const checked = () => new Set([...r.store.tags._rows.keys()].filter((k) => k.endsWith(':poll')).map((k) => k.split(':')[0]))
+  await r.vendor._graph.poll()
+  assert.equal(checked().size, 50)
+  r.tick(60000)
+  await r.vendor._graph.poll()
+  assert.equal(checked().size, 100)
+  r.tick(60000)
+  await r.vendor._graph.poll()
+  assert.equal(checked().size, 120, 'recipe 51 and on are reached too')
+  // Five minutes after the first round, the first 50 are due again before the later ones.
+  r.tick(3 * 60000)
+  const before = new Map([...r.store.tags._rows].filter(([k]) => k.endsWith(':poll')).map(([k, v]) => [k, v.checkedAt]))
+  await r.vendor._graph.poll()
+  const again = [...r.store.tags._rows].filter(([k, v]) => k.endsWith(':poll') && v.checkedAt !== before.get(k)).map(([k]) => k.split(':')[0])
+  assert.equal(again.length, 50)
+  assert.ok(again.every((id) => Number(id.slice(1)) < 50), 'the ones waiting longest')
+})
+
+test('a POST full of made-up subscription ids stops being looked up after a few; each id is looked up once', async () => {
+  const r = rig()
+  r.add(anaRecipe([VISIO]))
+  await r.vendor.activated(r.instanceRows.get('r1'))
+  const [row] = [...r.store.subs._rows.values()]
+  let lookups = 0
+  const real = r.store.subs.bySubscription
+  r.store.subs.bySubscription = async (id) => (lookups++, real(id))
+  const handler = route(r.vendor, NOTIFY_PATH).handler
+  const flood = res()
+  await handler({ query: {} }, flood, { rawBody: notify(Array.from({ length: 100 }, (_, i) => ({ subscriptionId: `made-up-${i}`, clientState: 'x', tenantId: TENANT }))) })
+  assert.equal(flood.statusCode, 401)
+  assert.equal(lookups, WATCH_LIMITS.unknownLookups)
+  lookups = 0
+  const valid = { subscriptionId: row.subscriptionId, clientState: clientStateOf(SECRET, row._id), tenantId: TENANT, changeType: 'updated' }
+  const ok = res()
+  await handler({ query: {} }, ok, { rawBody: notify(Array.from({ length: 40 }, () => valid)) })
+  assert.equal(ok.statusCode, 202)
+  assert.equal(lookups, 1, 'the same subscription is looked up once')
+})
+
+test('a refused subscription waits longer each time before the next try, and two processes never make two for one drive', async () => {
+  const r = rig({ refuseSubscribe: true })
+  r.add(anaRecipe([VISIO]))
+  const posts = () => r.calls.filter((c) => c.init.method === 'POST' && c.url.endsWith('/v1.0/subscriptions')).length
+  await r.vendor.activated(r.instanceRows.get('r1'))
+  assert.equal(posts(), 1)
+  await r.vendor.activated(r.instanceRows.get('r1'))
+  r.tick(60000)
+  await r.vendor.activated(r.instanceRows.get('r1'))
+  assert.equal(posts(), 1, 'not every minute')
+  r.tick(60000)
+  await r.vendor.activated(r.instanceRows.get('r1'))
+  assert.equal(posts(), 2, 'after 2 minutes')
+  r.tick(2 * 60000)
+  await r.vendor.activated(r.instanceRows.get('r1'))
+  assert.equal(posts(), 2, 'then 4 minutes')
+  r.tick(2 * 60000)
+  await r.vendor.activated(r.instanceRows.get('r1'))
+  assert.equal(posts(), 3)
+  assert.equal(r.store.attempts._rows.get(`ana:${DRIVE}`).failures, 3)
+  // Two processes at once (one shared store): one subscription.
+  const two = rig()
+  two.add(anaRecipe([VISIO]))
+  const other = createVendor({ accountOf: async (u) => two.accounts.get(u), tokenFor: async (u) => `token-${u}`, fetch: two.fetch, watch: { store: two.store, instances: { get: async () => null, active: async () => [], forOwnerDrive: async () => [two.instanceRows.get('r1')] }, secret: () => SECRET, origin: () => 'https://app.example' }, now: () => two.at() })
+  await Promise.all([two.vendor.activated(two.instanceRows.get('r1')), other.activated(two.instanceRows.get('r1'))])
+  assert.equal(two.subscriptions.size, 1)
+  assert.equal(two.store.subs._rows.size, 1)
+  assert.equal(two.store.attempts._rows.size, 0, 'a made subscription clears its attempt')
+})
+
+test('a deleted recipe\'s file tags are forgotten with it', async () => {
+  const r = rig()
+  r.add(anaRecipe([VISIO, DRAWIO]))
+  r.add({ ...anaRecipe([VISIO]), _id: 'r2' })
+  await r.vendor.activated(r.instanceRows.get('r1'))
+  await r.vendor._graph.poll()
+  assert.ok([...r.store.tags._rows.values()].some((t) => t.instanceId === 'r1'))
+  r.instanceRows.delete('r1')
+  await r.vendor.forget('r1')
+  assert.ok(![...r.store.tags._rows.values()].some((t) => t.instanceId === 'r1'))
+  assert.ok([...r.store.tags._rows.values()].some((t) => t.instanceId === 'r2'), 'another recipe\'s stay')
 })
 
 test('tokens: a 401 renews the owner\'s token once (forced), then the call goes through; a sign-in that ended asks to connect again', async () => {
@@ -404,16 +490,21 @@ test('the factory starts the vendor over the runtime\'s ledger and stops its tim
     findOne: async (q) => (q._id ? rows.get(q._id) || null : [...rows.values()].find((r) => Object.entries(q).every(([k, v]) => r[k] === v)) || null),
     find: (q) => ({ toArray: async () => [...rows.values()].filter((r) => r.kind === q.kind && (!q.ownerId || r.ownerId === q.ownerId) && (!q.driveId || r.driveId === q.driveId)) }),
     deleteOne: async ({ _id }) => rows.delete(_id),
+    deleteMany: async () => {},
+    createIndex: async (spec) => { indexes.push(['ledger', spec]) },
   }
+  const indexes = []
   const timers = { set: [], cleared: [] }
   const vendor = microsoftVendorFactory({
-    store: { ledger, instances: { findOne: async () => null, find: () => ({ toArray: async () => [] }) } },
+    store: { ledger, instances: { findOne: async () => null, find: () => ({ toArray: async () => [] }), createIndex: async (spec) => { indexes.push(['instances', spec]) } } },
     trigger: async () => {},
     settings: { recipes: { googleWatchSecret: 's' }, public: { siteUrl: 'https://app.example/' } },
     timers: { setInterval: (fn, ms) => (timers.set.push(ms), { unref() {} }), clearInterval: (t) => timers.cleared.push(t) },
   })
   assert.equal(vendor.name, 'microsoft')
   assert.deepEqual(timers.set, [60000, 15 * 60000])
+  // A notification's subscription and a person's drive are looked up by index, never a scan.
+  assert.deepEqual(indexes, [['ledger', { kind: 1, subscriptionId: 1 }], ['ledger', { kind: 1, ownerId: 1, driveId: 1 }], ['instances', { state: 1, ownerId: 1, 'match.microsoft.drives': 1 }]])
   await vendor.tick()
   await vendor.tidy()
   vendor.stop()

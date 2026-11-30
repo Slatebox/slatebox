@@ -5,7 +5,8 @@
 // VENDOR_FACTORIES): runtime deps in ({ store, clock, trigger, settings, log }), the vault, Graph's
 // guarded fetch and the Microsoft account rows borrowed from the running integrations
 // (connectors-hand-off), Graph's subscriptions and each file's last content tag kept as rows in the
-// runtime's recipeLedger (kinds microsoft.subscription, microsoft.tag). Its timers run on every
+// runtime's recipeLedger (kinds microsoft.subscription, microsoft.tag, microsoft.attempt; a
+// subscription's end is endsAt, never expiresAt, which the ledger's TTL index deletes on). Its timers run on every
 // process and are safe with many: the poll checks each recipe at its own cadence; a change is one
 // debounced trigger, however many processes saw it.
 //   every minute   active Microsoft recipes are watched (push, when this server is reachable over
@@ -21,10 +22,14 @@ import { LIFECYCLE_PATH, NOTIFY_PATH } from './watch.mjs'
 
 const MICROSOFT_ADDRESS = 'microsoft://graph'
 
-/** Graph's subscriptions and the files' content tags as recipeLedger rows. */
+/** Graph's subscriptions, the files' content tags and subscription attempts as recipeLedger rows. */
 export function ledgerGraphStores(ledger) {
   const sid = (id) => `msub:${id}`
   const tid = (id) => `mtag:${id}`
+  const aid = (key) => `mtry:${key}`
+  // Notifications are looked up by subscription id, the watch by person and drive: indexed, never a scan.
+  ledger.createIndex?.({ kind: 1, subscriptionId: 1 })?.catch?.(() => {})
+  ledger.createIndex?.({ kind: 1, ownerId: 1, driveId: 1 })?.catch?.(() => {})
   const back = (row) => (row ? { ...row, _id: row.rowId } : null)
   const many = async (query) => (await ledger.find({ kind: 'microsoft.subscription', ...query }, { limit: 5000 }).toArray()).map(back)
   return {
@@ -35,12 +40,39 @@ export function ledgerGraphStores(ledger) {
       bySubscription: async (subscriptionId) => back(await ledger.findOne({ kind: 'microsoft.subscription', subscriptionId })),
       forOwnerDrive: (ownerId, driveId) => many({ ownerId, driveId }),
       forOwner: (ownerId) => many({ ownerId }),
-      expiring: (before) => many({ expiresAt: { $lt: before } }),
+      expiring: (before) => many({ endsAt: { $lt: before } }),
       all: () => many({}),
     },
     tags: {
       get: (id) => ledger.findOne({ _id: tid(id) }),
+      many: async (ids) => {
+        const rows = ids.length ? await ledger.find({ _id: { $in: ids.map(tid) } }, { limit: ids.length }).toArray() : []
+        return new Map(rows.map((row) => [row._id.slice(5), row]))
+      },
       put: (id, row) => ledger.updateOne({ _id: tid(id) }, { $set: { ...row, kind: 'microsoft.tag' } }, { upsert: true }),
+      // instanceId + kind: the ledger's { instanceId, kind, at } index
+      removeFor: (instanceId) => ledger.deleteMany({ instanceId, kind: 'microsoft.tag' }),
+    },
+    attempts: {
+      get: (key) => ledger.findOne({ _id: aid(key) }),
+      // Atomic: the row is taken only when no claim is live and no retry is waiting; a second process's
+      // upsert hits the same _id and fails (duplicate key), so it does not make a subscription too.
+      async claim(key, until, at) {
+        try {
+          const taken = await ledger.findOneAndUpdate(
+            { _id: aid(key), $and: [{ $or: [{ leaseUntil: null }, { leaseUntil: { $lte: at } }] }, { $or: [{ retryAt: null }, { retryAt: { $lte: at } }] }] },
+            // expiresAt: the ledger's TTL index clears an attempt nobody comes back to (a recipe deleted meanwhile)
+            { $set: { kind: 'microsoft.attempt', leaseUntil: until, expiresAt: new Date(until.getTime() + 86400000) } },
+            { upsert: true, returnDocument: 'after' },
+          )
+          return Boolean(taken)
+        } catch (error) {
+          if (error?.code === 11000) return false
+          throw error
+        }
+      },
+      failed: (key, retryAt, failures) => ledger.updateOne({ _id: aid(key) }, { $set: { kind: 'microsoft.attempt', retryAt, failures, leaseUntil: null, expiresAt: new Date(retryAt.getTime() + 86400000) } }, { upsert: true }),
+      done: (key) => ledger.deleteOne({ _id: aid(key) }),
     },
   }
 }
@@ -62,9 +94,11 @@ export function microsoftVendorFactory({ store, clock = Date.now, trigger, setti
   const watchStore = ledgerGraphStores(store.ledger)
   const origin = () => String(settings.public?.siteUrl || process.env.ROOT_URL || '').replace(/\/+$/, '')
   const secret = () => microsoftWatchSecret(settings)
+  // The watch finds a person's recipes on a drive by these.
+  store.instances.createIndex?.({ state: 1, ownerId: 1, 'match.microsoft.drives': 1 })?.catch?.(() => {})
   const instances = {
     get: (id) => store.instances.findOne({ _id: id }),
-    active: () => store.instances.find({ state: 'active', 'match.microsoft.items.0': { $exists: true } }, { limit: 500 }).toArray(),
+    active: () => store.instances.find({ state: 'active', 'match.microsoft.items.0': { $exists: true } }, { limit: 5000, projection: { _id: 1, ownerId: 1, match: 1 } }).toArray(),
     forOwnerDrive: (ownerId, driveId) => store.instances.find({ state: 'active', ownerId, 'match.microsoft.drives': driveId }, { limit: 200 }).toArray(),
   }
   const vendor = createVendor({

@@ -6,15 +6,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import http from 'node:http'
 import { createRequire } from 'node:module'
 import {
   adminConsentUrl, createMicrosoftService, entryOf, microsoftAuthorizeUrl, microsoftOnlyFetch, resolveMicrosoftLimits, scopesOf, shareIdOf,
-  ADMIN_CONSENT_PATH, GRAPH_PERMISSIONS, MICROSOFT_ADDRESS, MICROSOFT_ENDPOINTS, MICROSOFT_ISSUER, MICROSOFT_SCOPES, MY_APPS_URL,
+  ADMIN_CONSENT_PATH, GRAPH_ALLOWED_SCOPES, GRAPH_PERMISSIONS, MICROSOFT_ADDRESS, MICROSOFT_ENDPOINTS, MICROSOFT_ISSUER, MICROSOFT_SCOPES, MY_APPS_URL,
 } from '../enterprise/server/microsoft/graph.mjs'
 import { microsoftActions } from '../enterprise/server/microsoft/actions.mjs'
 import { adminConsentAnswer, adminConsentPage, microsoftRoutes } from '../enterprise/server/microsoft/routes.mjs'
 import { microsoftCallbackRefusal, MICROSOFT_ADMIN_NEEDED, MICROSOFT_WORK_ACCOUNT } from '../enterprise/common/microsoft-words.mjs'
 import { createVault } from '../enterprise/server/credentials.mjs'
+import { createMcpFetch } from '../enterprise/server/mcp-fetch.mjs'
 import { revocationOf } from '../enterprise/server/oauth.mjs'
 import { APP_PROVIDERS, EDITABLE_PROVIDERS } from '../enterprise/server/integration-apps.mjs'
 import { clientIdProblem } from '../web/app/imports/api/common/integration-client-ids.mjs'
@@ -111,9 +113,9 @@ test('Microsoft is the Entra app an admin adds once in Integration apps (the sam
   assert.equal(revocationOf({ issuer: MICROSOFT_ISSUER, tokenEndpoint: MICROSOFT_ENDPOINTS.token }), null)
 })
 
-test('the scopes are read only: Files.Read.All, Sites.Read.All, User.Read and offline_access, nothing else', () => {
-  assert.deepEqual([...GRAPH_PERMISSIONS], ['Files.Read.All', 'Sites.Read.All', 'User.Read'])
-  assert.deepEqual([...MICROSOFT_SCOPES], ['https://graph.microsoft.com/Files.Read.All', 'https://graph.microsoft.com/Sites.Read.All', 'https://graph.microsoft.com/User.Read', 'offline_access'])
+test('the scopes are read only: Files.Read.All, User.Read and offline_access, nothing else (Sites.Read.All is never asked for)', () => {
+  assert.deepEqual([...GRAPH_PERMISSIONS], ['Files.Read.All', 'User.Read'])
+  assert.deepEqual([...MICROSOFT_SCOPES], ['https://graph.microsoft.com/Files.Read.All', 'https://graph.microsoft.com/User.Read', 'offline_access'])
   for (const scope of MICROSOFT_SCOPES) assert.doesNotMatch(scope, /write|manage|fullcontrol/i)
   assert.deepEqual(scopesOf('https://graph.microsoft.com/Files.Read.All User.Read'), ['files.read.all', 'user.read'])
 })
@@ -157,6 +159,7 @@ test('the callback exchanges the code with the verifier and the secret, seals th
   assert.equal(sealed.server.tokenEndpoint, MICROSOFT_ENDPOINTS.token)
   assert.equal(sealed.server.noResource, true)
   assert.deepEqual(sealed.server.refreshScopes, [...MICROSOFT_SCOPES], 'a refresh asks for the same scopes again')
+  assert.deepEqual(sealed.server.allowedScopes, [...GRAPH_ALLOWED_SCOPES], 'a renewal is checked against the same short list')
   const account = r.accounts.get('ana')
   assert.equal(account.tenantId, TENANT, 'the tenant is kept lowercase, for the watch\'s tenant check')
   assert.equal(account.orgName, 'Contoso')
@@ -178,10 +181,19 @@ test('a grant that can change files is not kept; one without Files.Read.All or a
   await assert.rejects(narrow.service.finishInstall(FLOW, 'c', { verifier: 'v' }), { code: 'scope_missing' })
   const once = rig({ token: { access_token: 'at', token_type: 'Bearer', expires_in: 3599, scope: GRANTED } })
   await assert.rejects(once.service.finishInstall(FLOW, 'c', { verifier: 'v' }), { code: 'no_offline' })
-  // Other read permissions the tenant granted this app are tolerated.
+  // Sign-in basics and Sites.Read.All (an admin granted it on purpose) are kept.
   const extra = rig({ token: { access_token: 'at', token_type: 'Bearer', expires_in: 3599, scope: `${GRANTED} openid profile email`, refresh_token: 'rt' } })
   await extra.service.finishInstall(FLOW, 'c', { verifier: 'v' })
   assert.equal(extra.saved.length, 1)
+})
+
+test('any Graph permission beyond the short read list is refused, not only the ones that write: full access as the person, mail, chats', async () => {
+  for (const more of ['Directory.AccessAsUser.All', 'EWS.AccessAsUser.All', 'IMAP.AccessAsUser.All', 'user_impersonation', 'Mail.Read', 'Chat.Read', 'Sites.FullControl.All', 'Notes.Read.All']) {
+    const r = rig({ token: { access_token: 'at', token_type: 'Bearer', expires_in: 3599, scope: `${GRANTED} https://graph.microsoft.com/${more}`, refresh_token: 'rt' } })
+    await assert.rejects(r.service.finishInstall(FLOW, 'c', { verifier: 'v' }), { code: 'scope_wrong', message: new RegExp(more.toLowerCase().replace(/\./g, '\\.')) }, more)
+    assert.equal(r.saved.length, 0, `${more}: nothing kept`)
+    assert.equal(r.accounts.size, 0, `${more}: no account row`)
+  }
 })
 
 test('only Microsoft\'s sign-in and Graph hosts are reached', async () => {
@@ -278,7 +290,7 @@ test('the vault renews a Microsoft sign-in with its scopes again (Microsoft\'s v
     return { ok: true, status: 200, text: async () => JSON.stringify(answer), json: async () => answer }
   }
   const vault = createVault({ store, master, fetch, secretFor: () => 'abc8Q~secret', now: () => t })
-  await vault.save({ userId: 'ana', address: MICROSOFT_ADDRESS, resource: null, issuer: MICROSOFT_ISSUER, kind: 'oauth', registration: { kind: 'preregistered', provider: 'microsoft', clientId: 'cid' }, server: { issuer: MICROSOFT_ISSUER, tokenEndpoint: MICROSOFT_ENDPOINTS.token, noResource: true, refreshScopes: [...MICROSOFT_SCOPES] }, tokens: { accessToken: 'old_at', refreshToken: 'old_rt', expiresAt: t + 3600000, scopes: ['files.read.all'] } })
+  await vault.save({ userId: 'ana', address: MICROSOFT_ADDRESS, resource: null, issuer: MICROSOFT_ISSUER, kind: 'oauth', registration: { kind: 'preregistered', provider: 'microsoft', clientId: 'cid' }, server: { issuer: MICROSOFT_ISSUER, tokenEndpoint: MICROSOFT_ENDPOINTS.token, noResource: true, refreshScopes: [...MICROSOFT_SCOPES], allowedScopes: [...GRAPH_ALLOWED_SCOPES] }, tokens: { accessToken: 'old_at', refreshToken: 'old_rt', expiresAt: t + 3600000, scopes: ['files.read.all'] } })
   assert.equal(await vault.tokenFor('ana', MICROSOFT_ADDRESS), 'old_at')
   assert.equal(asked.length, 0)
   t += 3600000
@@ -296,6 +308,17 @@ test('the vault renews a Microsoft sign-in with its scopes again (Microsoft\'s v
   await vault.save({ userId: 'bo', address: 'https://workiq.svc.cloud.microsoft/mcp', resource: 'https://workiq.svc.cloud.microsoft', issuer: MICROSOFT_ISSUER, kind: 'oauth', registration: { kind: 'preregistered', provider: 'microsoft', clientId: 'cid' }, server: { issuer: MICROSOFT_ISSUER, tokenEndpoint: MICROSOFT_ENDPOINTS.token, noResource: true }, tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: t - 1000 } })
   await vault.tokenFor('bo', 'https://workiq.svc.cloud.microsoft/mcp')
   assert.equal(asked[2].body.get('scope'), null)
+  // An admin approved more for the app since Ana connected: the renewal that carries it is refused,
+  // the sign-in dropped (both tokens), and Ana is asked to connect again.
+  answer.scope = `${GRANTED} https://graph.microsoft.com/Directory.AccessAsUser.All`
+  const logged = []
+  const strict = createVault({ store, master, fetch, secretFor: () => 'abc8Q~secret', now: () => t, log: (e) => logged.push(e) })
+  await assert.rejects(strict.tokenFor('ana', MICROSOFT_ADDRESS, { force: true }), { code: 'needs_sign_in' })
+  const row = rows.get(`${[...rows.keys()].find((k) => rows.get(k).address === MICROSOFT_ADDRESS)}`)
+  assert.equal(row.status, 'needs_sign_in')
+  assert.equal(row.access, null)
+  assert.equal(row.refresh, null)
+  assert.deepEqual(logged.map((e) => [e.kind, e.scopes]), [['scope_widened', ['directory.accessasuser.all']]])
 })
 
 test('microsoft.importFile draws a Visio file from SharePoint as a new private slate that links back to it', async () => {
@@ -331,6 +354,90 @@ test('microsoft.importFile draws a Visio file from SharePoint as a new private s
   await assert.rejects(registry.run({ ...ana, oauth: { clientId: 'app' } }, 'microsoft.browse', { where: 'recent' }), { status: 403 })
 })
 
+test('only the person, in their own session, looks through or imports their Microsoft files: never an API token or agent', async () => {
+  const actions = microsoftActions(() => null)
+  for (const id of ['microsoft.browse', 'microsoft.importFile', 'microsoft.connect', 'microsoft.disconnect']) assert.deepEqual(actions.find((a) => a.id === id).principals, ['person'], id)
+  const r = await connected(rig())
+  const registry = createAppRegistry({ extraActions: microsoftActions(() => r.service), deps: { loadUser: async (id) => ({ _id: id }) } })
+  const agent = { kind: 'agent', userId: 'ana', scopes: ['slates:read', 'slates:write'] }
+  const before = r.calls.length
+  await assert.rejects(registry.run(agent, 'microsoft.browse', { where: 'search', query: 'payroll' }))
+  await assert.rejects(registry.run(agent, 'microsoft.importFile', { link: FILES['01DRAWIO'].webUrl }))
+  assert.equal(r.calls.length, before, 'Graph never reached for a token')
+})
+
+test('who may draw where is checked before the file is read or counted', async () => {
+  const taken = []
+  const quota = { take: async (key) => { taken.push(key); return { allowed: true } } }
+  const r = await connected(rig({ quota }))
+  const registry = createAppRegistry({ extraActions: microsoftActions(() => r.service), deps: { loadUser: async (id) => ({ _id: id, isAnonymous: true }) } })
+  const before = r.calls.length
+  await assert.rejects(registry.run(ana, 'microsoft.importFile', { driveId: DRIVE, itemId: '01VISIO' }), { status: 403, code: 'registration_required' })
+  assert.equal(r.calls.length, before, 'no Graph call')
+  assert.deepEqual(taken, [], 'no allowance spent')
+})
+
+test('a real download: Graph\'s /content redirects to the tenant\'s SharePoint host through the guarded fetch, which drops the token there; a redirect to a private address is refused', async () => {
+  const seen = { graph: [], sharepoint: [] }
+  const sharepoint = http.createServer((req, res) => {
+    seen.sharepoint.push({ url: req.url, authorization: req.headers.authorization || null })
+    res.writeHead(200, { 'content-type': 'application/octet-stream' })
+    res.end(visio)
+  })
+  await new Promise((done) => sharepoint.listen(0, '127.0.0.1', done))
+  const spOrigin = `http://127.0.0.1:${sharepoint.address().port}`
+  let redirectTo = `${spOrigin}/download/Architecture.vsdx?tempauth=x`
+  const graph = http.createServer((req, res) => {
+    seen.graph.push({ url: req.url, authorization: req.headers.authorization || null })
+    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+    const send = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
+    if (path === '/v1.0/me') return send(200, { id: 'u-1', userPrincipalName: 'ana@contoso.com' })
+    if (path === '/v1.0/organization') return send(200, { value: [{ id: TENANT, displayName: 'Contoso' }] })
+    if (path === `/v1.0/drives/${DRIVE}/items/01VISIO`) return send(200, meta(FILES['01VISIO']))
+    if (path === `/v1.0/drives/${DRIVE}/items/01VISIO/content`) {
+      res.writeHead(302, { location: redirectTo })
+      return res.end()
+    }
+    return send(404, {})
+  })
+  await new Promise((done) => graph.listen(0, '127.0.0.1', done))
+  const graphOrigin = `http://127.0.0.1:${graph.address().port}`
+  try {
+    const devOrigins = [graphOrigin, spOrigin]
+    const guarded = createMcpFetch({ devOrigins, methods: ['GET', 'POST', 'PATCH', 'DELETE'], maxRedirects: 1, maxBytes: 5 * 1024 * 1024 + 64 * 1024 })
+    const saved = []
+    const accounts = new Map()
+    const service = createMicrosoftService({
+      vault: { available: () => true, save: async (d) => saved.push(d), tokenFor: async () => 'ms_at' },
+      accounts: { get: async (id) => accounts.get(id) || null, put: async (d) => accounts.set(d._id, d), remove: async () => {}, all: async () => [] },
+      signIn: {}, fetch: microsoftOnlyFetch(guarded, { devOrigins }), apps: async () => ({ microsoft: { clientId: 'cid', clientSecret: 's' } }),
+      endpoints: { ...MICROSOFT_ENDPOINTS, graph: graphOrigin },
+    })
+    accounts.set('ana', { _id: 'ana', status: 'active', tenantId: TENANT })
+    const read = await service.readFile(ana, { driveId: DRIVE, itemId: '01VISIO' })
+    assert.ok(read.bytes.equals(visio), 'the bytes from SharePoint')
+    assert.ok(seen.graph.every((c) => c.authorization === 'Bearer ms_at'), 'Graph gets the token')
+    assert.deepEqual(seen.sharepoint.map((c) => c.authorization), [null], 'the SharePoint host never sees it')
+    redirectTo = 'https://169.254.169.254/latest/meta-data/'
+    await assert.rejects(service.readFile(ana, { driveId: DRIVE, itemId: '01VISIO' }), { code: 'microsoft_unreachable' })
+    assert.equal(seen.sharepoint.length, 1)
+  } finally {
+    graph.close()
+    sharepoint.close()
+  }
+})
+
+test('Recent falls back to the person\'s OneDrive where Microsoft no longer answers /me/drive/recent', async () => {
+  const svc = createMicrosoftService({
+    vault: { available: () => true, save: async () => {}, tokenFor: async () => 'ms_at' },
+    accounts: { get: async () => ({ _id: 'ana', status: 'active' }), put: async () => {}, remove: async () => {}, all: async () => [] },
+    signIn: {}, apps: async () => ({ microsoft: { clientId: 'cid', clientSecret: 's' } }),
+    fetch: async (url) => (new URL(url).pathname === '/v1.0/me/drive/recent' ? json(410, {}) : new URL(url).pathname === '/v1.0/me/drive/root/children' ? json(200, { value: [meta(FILES['01VISIO'])] }) : json(404, {})),
+  })
+  const out = await svc.browse(ana, { where: 'recent' })
+  assert.deepEqual(out.entries.map((e) => e.name), ['Architecture.vsdx'])
+})
+
 test('every Microsoft write says what the activity log keeps', () => {
   for (const id of ['microsoft.connect', 'microsoft.disconnect', 'microsoft.importFile']) assert.ok(ACTION_AUDIT[id], id)
   const ids = microsoftActions(() => null).map((a) => a.id)
@@ -353,7 +460,7 @@ test('an organization that needs an admin\'s approval: the callback\'s error bec
   const url = new URL(adminConsentUrl({ clientId: 'cid', origin: 'https://app.example/' }))
   assert.equal(url.origin + url.pathname, 'https://login.microsoftonline.com/organizations/v2.0/adminconsent')
   assert.equal(url.searchParams.get('redirect_uri'), 'https://app.example' + ADMIN_CONSENT_PATH)
-  assert.equal(url.searchParams.get('scope'), 'https://graph.microsoft.com/Files.Read.All https://graph.microsoft.com/Sites.Read.All https://graph.microsoft.com/User.Read')
+  assert.equal(url.searchParams.get('scope'), 'https://graph.microsoft.com/Files.Read.All https://graph.microsoft.com/User.Read')
   const r = await connected(rig())
   assert.equal((await r.service.status(ana)).adminConsentUrl, adminConsentUrl({ clientId: '11111111-2222-3333-4444-555555555555', origin: 'https://app.example' }))
   assert.equal(adminConsentAnswer({ admin_consent: 'True', tenant: TENANT }).ok, true)
@@ -438,4 +545,6 @@ test('the server wires it like Import from Miro: its sign-in kept while its acco
   const dialog = readFileSync(new URL('../enterprise/client/MicrosoftImport.jsx', import.meta.url), 'utf8')
   assert.match(dialog, /if \(!status\?\.enabled \|\| !status\?\.configured\) return null/, 'hidden until an admin adds the Microsoft app')
   assert.doesNotMatch(dialog, /\bAI\b/)
+  assert.doesNotMatch(dialog, /reads only the file you choose/, 'the consent words do not overclaim')
+  assert.match(dialog, /Anyone who can see the slate sees what is drawn/)
 })

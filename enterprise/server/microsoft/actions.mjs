@@ -11,6 +11,7 @@ import { defineAction } from '/server/actions/registry.mjs'
 import { problem } from '/server/actions/errors.mjs'
 import { shareIdInput } from '/server/actions/slate-schemas.mjs'
 import { drawImport, importProblem, IMPORT_OUTPUT } from '/server/actions/slate-diagram-import.mjs'
+import { editableSlate, refuseOwnDrawing } from '/server/actions/slate-import-core.mjs'
 import { DiagramImportError, formatOf, IMPORT_FORMATS, readDiagram, UNSUPPORTED } from '/server/diagram-import/index.mjs'
 import { MicrosoftRefused } from './graph.mjs'
 
@@ -20,10 +21,12 @@ const ID = { type: 'string', minLength: 3, maxLength: 300, pattern: '^[A-Za-z0-9
 
 const asProblem = (error) => (error instanceof MicrosoftRefused ? problem(error.status, error.code, error.message, error.extra) : importProblem(error))
 
-// A person's Microsoft files are read by them or their own agents and tokens, never by an app
-// connected to Slatebox (OAuth): granting an app slates:read never lets it reach into SharePoint.
+// A person's Microsoft files are looked through and read only by them, in their own Slatebox session
+// (principals: ['person']): never by a token, an agent or an app connected to Slatebox. The Graph
+// token can read whatever the person can open, so "only the file you pick" holds because nothing but
+// the person's own click reaches browse and importFile.
 function refuseConnectedApp(principal) {
-  if (principal?.oauth) throw problem(403, 'connected_app_refused', 'SharePoint and OneDrive files are read only by you, your agents and your own tokens, not by apps connected to Slatebox.')
+  if (principal?.oauth) throw problem(403, 'connected_app_refused', 'SharePoint and OneDrive files are read only by you, in Slatebox, not by apps connected to Slatebox.')
 }
 
 // Plain words for a file the import does not read (a Word document, a spreadsheet, a PDF).
@@ -64,7 +67,7 @@ export function microsoftActions(service) {
     defineAction({
       id: 'microsoft.connect',
       title: 'Connect Microsoft',
-      description: 'Starts connecting Microsoft 365 to open SharePoint and OneDrive files: a sign-in on Microsoft\'s own page, in a window this browser opens. Slatebox asks to read files you can open, and reads only the ones you choose. People only.',
+      description: 'Starts connecting Microsoft 365 to open SharePoint and OneDrive files: a sign-in on Microsoft\'s own page, in a window this browser opens. Microsoft lets Slatebox read files you can open; Slatebox reads only the files you pick in Slatebox or give a recipe. People only.',
       toolset: 'connectors',
       kind: 'write',
       idempotency: 'optional',
@@ -96,12 +99,12 @@ export function microsoftActions(service) {
     defineAction({
       id: 'microsoft.browse',
       title: 'SharePoint and OneDrive files',
-      description: 'What to pick a file from, as you: where "recent" (your recent files), "mine" (your OneDrive), "search" (query: files across SharePoint and OneDrive), "sites" (query: SharePoint sites; without it, the sites you follow), "site" (siteId: its document libraries) or "folder" (driveId, and itemId for a folder inside it). Each entry names its kind, its ids and whether Slatebox can draw it (importable). Up to 50 entries.',
+      description: 'What to pick a file from, as you: where "recent" (your recent files), "mine" (your OneDrive), "search" (query: files across SharePoint and OneDrive), "sites" (query: SharePoint sites; without it, the sites you follow), "site" (siteId: its document libraries) or "folder" (driveId, and itemId for a folder inside it). Each entry names its kind, its ids and whether Slatebox can draw it (importable). Up to 50 entries. People only, in their own session.',
       toolset: 'connectors',
       kind: 'read',
       openWorld: true,
       scope: 'slates:read',
-      principals: ['person', 'agent'],
+      principals: ['person'],
       mounts: { ddp: true },
       input: {
         type: 'object',
@@ -120,12 +123,12 @@ export function microsoftActions(service) {
     defineAction({
       id: 'microsoft.importFile',
       title: 'Import from SharePoint or OneDrive',
-      description: 'Draw a diagram file from SharePoint or OneDrive as real notes, lines and frames you can edit: Visio (.vsdx), draw.io, Mermaid, PlantUML, Graphviz, XMind, FreeMind, OPML, Excalidraw, tldraw, a Lucidchart CSV or a Markdown or text outline, as any imported diagram is drawn. The file is read as you (your own access in Microsoft 365), at most 5 MB. Give link (the file\'s SharePoint or OneDrive link) or driveId and itemId (microsoft.browse lists them). With shareId the diagram is drawn beside what that slate holds; without, it becomes a new private slate named after the file that links back to it. You need to have connected Microsoft (microsoft.connect). mode "preview" says what would be drawn without saving.',
+      description: 'Draw a diagram file from SharePoint or OneDrive as real notes, lines and frames you can edit: Visio (.vsdx), draw.io, Mermaid, PlantUML, Graphviz, XMind, FreeMind, OPML, Excalidraw, tldraw, a Lucidchart CSV or a Markdown or text outline, as any imported diagram is drawn. The file is read as you (your own access in Microsoft 365), at most 5 MB. Give link (the file\'s SharePoint or OneDrive link) or driveId and itemId (microsoft.browse lists them). With shareId the diagram is drawn beside what that slate holds; without, it becomes a new private slate named after the file that links back to it. You need to have connected Microsoft (microsoft.connect). mode "preview" says what would be drawn without saving. Everyone who can see the slate sees what is drawn, even without access to the file. People only, in their own session.',
       toolset: 'slates',
       kind: 'write',
       openWorld: true,
       scope: 'slates:write',
-      principals: ['person', 'agent'],
+      principals: ['person'],
       mounts: { ddp: true },
       modes: ['save', 'preview'],
       idempotency: 'optional',
@@ -149,6 +152,16 @@ export function microsoftActions(service) {
         const byId = input.driveId !== undefined || input.itemId !== undefined
         if (byLink === byId || (byId && (input.driveId === undefined || input.itemId === undefined))) throw problem(400, 'invalid_request', 'Give link, or driveId and itemId.')
         refuseConnectedApp(principal)
+        // Who may draw where is settled before the file is read: reading is the costly part, and it
+        // counts against the person's allowance.
+        const checked = {}
+        if (input.shareId !== undefined) {
+          checked.slate = await editableSlate(principal, input.shareId, ctx.deps)
+          refuseOwnDrawing(checked.slate, 'a diagram')
+        } else {
+          checked.user = await ctx.deps.loadUser(principal.userId)
+          if (!checked.user || checked.user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
+        }
         let read
         let format
         let model
@@ -163,7 +176,7 @@ export function microsoftActions(service) {
         }
         const sha256 = createHash('sha256').update(read.bytes).digest('hex')
         // The new slate links back to the file in SharePoint or OneDrive (importedFrom.sourceUrl: "Open original").
-        return drawImport(principal, input, model, { format, label: IMPORT_FORMATS[format].label, fileName: read.name, sha256, sourceUrl: read.webUrl }, ctx)
+        return drawImport(principal, input, model, { format, label: IMPORT_FORMATS[format].label, fileName: read.name, sha256, sourceUrl: read.webUrl }, ctx, checked)
       },
     }),
   ]

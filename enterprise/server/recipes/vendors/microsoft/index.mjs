@@ -100,7 +100,7 @@ export function createVendor({ accountOf, tokenFor, fetch, base = GRAPH_BASE, wa
       throw Object.assign(new Error('Microsoft recipes change nothing in Microsoft 365'), { code: 'refused' })
     },
 
-    forget: (instanceId) => graph.unwatch(instanceId),
+    forget: (instanceId) => graph.forget(instanceId),
 
     _graph: graph,
   }

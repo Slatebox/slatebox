@@ -271,7 +271,7 @@ administrator does, for their own install. Each one needs:
 | `dropbox` | Dropbox, Dropbox Dash | Dropbox App Console (dropbox.com/developers/apps) › Create app: *Scoped access*, *Full Dropbox*, the redirect URL; on the Permissions tab enable `account_info.read`, `files.metadata.read`, `files.content.read` and `dash/content.read` | read-only: `account_info.read files.metadata.read files.content.read` for Dropbox; `account_info.read dash/content.read` for Dash |
 | `lovable` | Lovable | Lovable › Workspace settings › API keys & OAuth › OAuth clients › New, with the redirect URL (project and workspace scopes need a Business or Enterprise plan) | what the server names |
 | `salesforce` | Salesforce | one External Client App (not a Connected App) with the `mcp_api` and `refresh_token` scopes, PKCE and a client secret, packaged so every org can install it (Slatebox Cloud's is listed under Salesforce below) | `mcp_api refresh_token` |
-| `microsoft` | Microsoft 365 (and a pasted Azure DevOps address); SharePoint and OneDrive (import and recipes, [below](#sharepoint-and-onedrive)) | Microsoft Entra admin center: App registrations › New, *Accounts in any organizational directory* (multi-tenant), platform *Web* with the redirect URL and a second one, `<your Slatebox address>/integrations/microsoft/admin-consent` (where an organization's one-time approval lands), a client secret; API permissions (delegated): Work IQ `WorkIQAgent.Ask` (its only permission; it reads and writes, so the card's write tools start off), Azure DevOps if you want it, Microsoft Graph `Files.Read.All`, `Sites.Read.All`, `User.Read`, and `offline_access` | Work IQ `fdcc1f02-fc51-4226-8753-f668596af7f7/WorkIQAgent.Ask`; Azure DevOps `https://mcp.dev.azure.com/.default`; SharePoint and OneDrive `https://graph.microsoft.com/Files.Read.All https://graph.microsoft.com/Sites.Read.All https://graph.microsoft.com/User.Read` (a sign-in of their own); each with `offline_access` |
+| `microsoft` | Microsoft 365 (and a pasted Azure DevOps address); SharePoint and OneDrive (import and recipes, [below](#sharepoint-and-onedrive)) | Microsoft Entra admin center: App registrations › New, *Accounts in any organizational directory* (multi-tenant), platform *Web* with the redirect URL and a second one, `<your Slatebox address>/integrations/microsoft/admin-consent` (where an organization's one-time approval lands), a client secret; API permissions (delegated): Work IQ `WorkIQAgent.Ask` (its only permission; it reads and writes, so the card's write tools start off), Azure DevOps if you want it, Microsoft Graph `Files.Read.All`, `User.Read`, and `offline_access` (nothing else on Graph: a sign-in carrying more is refused) | Work IQ `fdcc1f02-fc51-4226-8753-f668596af7f7/WorkIQAgent.Ask`; Azure DevOps `https://mcp.dev.azure.com/.default`; SharePoint and OneDrive `https://graph.microsoft.com/Files.Read.All https://graph.microsoft.com/User.Read` (a sign-in of their own); each with `offline_access` |
 | `google` | Gmail, Google Calendar, Google Docs, Google Sheets, Google Chat | Google Cloud console: an OAuth client of type *Web application* with *Use this client for an AI-powered agent* checked, the redirect URL; enable each API and its MCP API (`gmailmcp`, `calendarmcp`, `docsmcp`, `sheetsmcp`, `chatmcp` `.googleapis.com`) | read-only by default: `gmail.readonly`; `calendar.calendarlist.readonly calendar.events.readonly`; `documents.readonly drive.readonly`; `spreadsheets.readonly drive.readonly`; `chat.spaces.readonly chat.messages.readonly` (Slatebox also asks Google for offline access) |
 
 Each tenant or workspace decides for itself too:
@@ -427,7 +427,7 @@ People's guide: [Use SharePoint and OneDrive with Slatebox](sharepoint.md).
 
 - **Import from SharePoint or OneDrive** (Import a diagram): connect your work Microsoft account once
   (Accept on Microsoft's page), then pick a recent file, search, open a SharePoint site's document
-  libraries, or paste a file's link. Visio (`.vsdx`, `.vssx`, `.vstx`), draw.io, Mermaid, PlantUML,
+  libraries (where an admin granted `Sites.Read.All`, below), or paste a file's link. Visio (`.vsdx`, `.vssx`, `.vstx`), draw.io, Mermaid, PlantUML,
   Graphviz, XMind, FreeMind, OPML, Excalidraw, tldraw, a Lucidchart CSV and Markdown or text outlines
   are drawn as notes, lines and frames, exactly as an uploaded file is. The new slate links back to
   the file (*Open original*). Word documents, spreadsheets and PDFs are not read yet. At most 5 MB.
@@ -439,12 +439,19 @@ People's guide: [Use SharePoint and OneDrive with Slatebox](sharepoint.md).
 
 **What Slatebox can read.** Microsoft Graph has no permission that covers only the files a person
 picks inside another app, so Slatebox asks for delegated read access to the files the person can
-already open (`Files.Read.All`, `Sites.Read.All` to list SharePoint sites, `User.Read` for their
-name and organization, `offline_access` so recipes keep working). It reads only the file the person
-chooses, when they choose it, and the files a recipe was given. It never asks for a permission that
-changes anything; a sign-in that carries one (granted to the app in the tenant for another reason) is
-refused and not kept. Everything is read as the person: they can open only what their own Microsoft
-365 access allows.
+already open (`Files.Read.All`, `User.Read` for their name and organization, `offline_access` so
+recipes keep working). That limit is kept by Slatebox's own code, not by Microsoft: `microsoft.browse`
+and `microsoft.importFile` answer only a person in their own session, never an API token, an agent
+or a connected app, and a recipe reads only the files it was given. A sign-in whose grant carries any
+permission beyond these (and `Sites.Read.All`, below) is refused and not kept, at sign-in and again at
+every renewal, whether it writes (`Files.ReadWrite.All`, `Directory.AccessAsUser.All`) or reads more
+(`Mail.Read`, `Chat.Read`). Everything is read as the person: they can open only what their own
+Microsoft 365 access allows. What is drawn from a file is part of the slate, so everyone who can see
+the slate or its project sees it, even without access to the file.
+
+`Sites.Read.All` is not asked for (it also reads every SharePoint list). An administrator who wants
+people to browse the SharePoint sites they follow can add it to the app and grant it; Slatebox then
+shows a **Sites** view. Without it, people search or paste a link.
 
 **Your organization's approval.** Many organizations let only an administrator approve apps from
 other companies, and Microsoft asks every organization's administrator until an app's publisher is
@@ -651,8 +658,11 @@ Slatebox may already open (ones it made, or ones picked before).
    `<your Slatebox address>/integrations/microsoft/admin-consent`.
 3. Under **Certificates & secrets**, make a client secret and copy its **Value**.
 4. Under **API permissions › Add a permission › Microsoft Graph › Delegated permissions**, add
-   `Files.Read.All`, `Sites.Read.All`, `User.Read` and `offline_access`. If your organization lets
-   only administrators approve apps, choose **Grant admin consent for <your organization>**.
+   `Files.Read.All`, `User.Read` and `offline_access`. Add nothing else from Microsoft Graph: a
+   sign-in that carries any other Graph permission is refused. (Optional: `Sites.Read.All` lets
+   people browse the SharePoint sites they follow; it also reads SharePoint lists.) If your
+   organization lets only administrators approve apps, choose **Grant admin consent for <your
+   organization>**.
 5. In Admin › AI control › Integration apps › Microsoft, enter the **Application (client) ID** from
    the app's Overview page and the client secret, and save. The same app serves the Microsoft 365
    card, if you use it.

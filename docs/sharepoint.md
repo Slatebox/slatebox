@@ -13,7 +13,8 @@ install whose admin has added the Microsoft app.
 3. Pick the file:
    - **Recent**: the files you opened lately, wherever they are.
    - **Search**: type part of a file's name or content.
-   - **Sites**: find a SharePoint site, open one of its document libraries, then its folders.
+   - **Sites** (only where your administrator allowed Slatebox to list sites): find a SharePoint
+     site, open one of its document libraries, then its folders.
    - Or paste the file's link (in SharePoint or OneDrive: **Copy link**).
 4. Slatebox draws it as notes, lines and frames you can edit, where its shapes were drawn. The new
    slate links back to the file (**Open original**).
@@ -32,10 +33,15 @@ stay yours. The recipe only reads: it never changes anything in Microsoft 365.
 
 ## What Slatebox reads
 
-Slatebox reads only the file you choose, when you choose it, and the files you give a recipe. It
-reads them as you, so it can open only what your own Microsoft 365 access allows. Microsoft's
-permission covers files you can open because Microsoft has no permission for "just the files picked
-in another app"; Slatebox never asks for one that can change or delete anything.
+Slatebox reads only the files you pick under Import from SharePoint or OneDrive, and the files you
+give a recipe. It reads them as you, so it can open only what your own Microsoft 365 access allows.
+Microsoft's permission covers every file you can open, because Microsoft has no permission for "just
+the files picked in another app". That limit is kept by Slatebox itself: only you, in Slatebox, can
+look through your files or import one. Agents, API tokens and connected apps can't. Slatebox never
+keeps a sign-in that carries any permission beyond reading files and your name.
+
+What is drawn from a file becomes part of the slate. Everyone who can see the slate (or its project)
+can see it, even people who can't open the file in SharePoint or OneDrive.
 
 Your sign-in is kept encrypted on the server for you alone. It never reaches your browser, another
 person, an agent's prompt or a log.

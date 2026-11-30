@@ -71,6 +71,9 @@ const CONNECT_SIGN_IN_AGAIN = new Set(['invalid_grant', 'grant_not_found', 'inst
 // Cloud's answers that end a revoke for good: nothing left there to end.
 const CONNECT_REVOKE_DONE = new Set(['grant_not_found', 'install_revoked', 'not_paired'])
 
+// A scope compared plainly: a resource's address prefix dropped (https://graph.microsoft.com/Files.Read.All), lowercase.
+const bareScope = (scope) => String(scope || '').trim().replace(/^https?:\/\/[^/\s]+\//i, '').toLowerCase().slice(0, 200)
+
 export function createVault({ store, master, fetch, secretFor = () => null, log = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), leaseMs = VAULT_LIMITS.leaseMs, connect = null, pendingRevokes = null }) {
   const available = () => Boolean(master)
   const sealField = (doc, field, value) => (value ? seal({ master, owner: ownerOf(doc, field), plaintext: value }) : null)
@@ -118,6 +121,9 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
         // Microsoft's identity platform (v2) wants the scopes again on a refresh: a native Microsoft
         // Graph sign-in names them here (microsoft/graph.mjs), the same ones it was granted.
         ...(Array.isArray(server.refreshScopes) && server.refreshScopes.length && { refreshScopes: server.refreshScopes.slice(0, 24).map((scope) => String(scope).slice(0, 200)) }),
+        // Every scope a renewal may come back with (microsoft/graph.mjs): one more and the sign-in is
+        // dropped (an admin approved more for the app since the person connected).
+        ...(Array.isArray(server.allowedScopes) && server.allowedScopes.length && { allowedScopes: server.allowedScopes.slice(0, 24).map((scope) => bareScope(scope)) }),
       },
       access: sealField(base, 'access', tokens.accessToken),
       refresh: sealField(base, 'refresh', tokens.refreshToken),
@@ -205,6 +211,13 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
       throw error
     }
     if (result.error === 'invalid_grant') return needsSignIn(doc)
+    if (!result.error && doc.server?.allowedScopes?.length) {
+      const beyond = (result.scopes || []).map(bareScope).filter((scope) => scope && !doc.server.allowedScopes.includes(scope))
+      if (beyond.length) {
+        log({ kind: 'scope_widened', address: hostOf(doc.address), scopes: beyond.slice(0, 12) })
+        return needsSignIn(doc)
+      }
+    }
     if (result.error) {
       await store.release(doc._id, leaseId)
       throw new SignInNeeded('refresh_failed', 'Couldn\'t renew this agent\'s sign-in. Try again in a minute.')

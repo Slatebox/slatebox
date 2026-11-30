@@ -12,7 +12,7 @@ const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&a
 /** The page for Microsoft's answer: { status, title, message }. */
 export function adminConsentAnswer(query = {}) {
   if (String(query.admin_consent || '').toLowerCase() === 'true' && typeof query.error !== 'string')
-    return { status: 200, ok: true, title: 'Slatebox is approved', message: 'People in your organization can now connect Microsoft in Slatebox and import files from SharePoint and OneDrive. Slatebox reads only the files each person chooses. You can close this window.' }
+    return { status: 200, ok: true, title: 'Slatebox is approved', message: 'People in your organization can now connect Microsoft in Slatebox and import files from SharePoint and OneDrive. Slatebox reads only the files each person picks in Slatebox or gives a recipe, and changes nothing in Microsoft 365. What is drawn from a file can be seen by everyone who can see that slate, even people who cannot open the file. You can close this window.' }
   if (query.error === 'access_denied') return { status: 200, ok: false, title: 'Not approved', message: 'Slatebox was not approved. Nothing changed. You can close this window.' }
   return { status: 400, ok: false, title: 'Approval didn\'t finish', message: 'Microsoft didn\'t finish the approval. Try the approval link again, or approve Slatebox in Microsoft Entra (Enterprise applications).' }
 }

@@ -13,12 +13,15 @@
 // apps › Microsoft: one multi-tenant app), with its own sign-in and its own sealed tokens
 // (credentials.mjs, address microsoft://graph): Work IQ's tokens are for Work IQ only.
 //
-// Scopes (delegated, read only): Files.Read.All, Sites.Read.All, User.Read, offline_access. Graph has
-// no "only the files this person picks" scope that works for files picked inside Slatebox
-// (Files.SelectedOperations.Selected needs a grant per file made in SharePoint; Microsoft's own File
-// Picker v8 asks for Files.Read.All and Sites.Read.All too, and needs a token in the browser), so
-// Slatebox asks for read access to what the person can already open and reads only the file they
-// choose, when they choose it. A grant with any write or manage permission is refused and not kept.
+// Scopes (delegated, read only): Files.Read.All, User.Read, offline_access. Sites.Read.All is not
+// asked for (it also reads every SharePoint list); where an admin grants it to the app on purpose,
+// people can also browse the sites they follow. Graph has no "only the files this person picks" scope
+// that works for files picked inside Slatebox (Files.SelectedOperations.Selected needs a grant per
+// file made in SharePoint; Microsoft's own File Picker v8 asks for Files.Read.All and Sites.Read.All
+// too, and needs a token in the browser), so the token can read what the person can open and
+// Slatebox's own code reads only the file they pick, in their own session (never a token or an agent).
+// A grant carrying any permission outside the short list below is refused and not kept, at sign-in
+// and again at every renewal (credentials.mjs allowedScopes).
 //
 // Microsoft has no endpoint that ends one sign-in (oauth.mjs KNOWN_PROVIDERS.microsoft revoke: null):
 // Disconnect forgets the tokens here and says where the person removes Slatebox in their account.
@@ -38,7 +41,9 @@ export const MICROSOFT_ENDPOINTS = Object.freeze({
 export const MICROSOFT_HOSTS = Object.freeze(['graph.microsoft.com', 'login.microsoftonline.com'])
 const GRAPH_RESOURCE = 'https://graph.microsoft.com/'
 /** The Graph permissions Slatebox asks for, as they appear under API permissions in Entra. */
-export const GRAPH_PERMISSIONS = Object.freeze(['Files.Read.All', 'Sites.Read.All', 'User.Read'])
+export const GRAPH_PERMISSIONS = Object.freeze(['Files.Read.All', 'User.Read'])
+/** Granted to the app by an admin on purpose: also lists the SharePoint sites a person follows. Never asked for. */
+export const OPTIONAL_PERMISSIONS = Object.freeze(['Sites.Read.All'])
 /** Exactly what the sign-in asks for (offline_access: Entra issues no refresh token without it). */
 export const MICROSOFT_SCOPES = Object.freeze([...GRAPH_PERMISSIONS.map((p) => GRAPH_RESOURCE + p), 'offline_access'])
 // The admin's one-time approval for their whole organization lands here (it is a redirect URI on the app).
@@ -53,10 +58,13 @@ export const MICROSOFT_RATE_LIMITS = Object.freeze({ importsPerHour: 30, imports
 export const DRIVE_ID = /^[A-Za-z0-9!_\-]{3,200}$/
 export const ITEM_ID = /^[A-Za-z0-9!_\-]{3,200}$/
 const SITE_ID = /^[A-Za-z0-9.,\-]{3,300}$/
-// Read permissions Graph may also carry for this app (granted to it in the tenant for another reason): kept.
-const TOLERATED = new Set(['files.read', 'files.read.all', 'sites.read.all', 'user.read', 'offline_access', 'openid', 'profile', 'email', 'user.readbasic.all'])
-// Anything that changes or manages something: the grant is refused and not kept.
-const TOO_WIDE = /(write|manage|fullcontrol|send|create|delete)/i
+// Every permission a kept grant may carry (Microsoft's token answer lists all the tenant approved for
+// the app on Graph). Anything else (a write, Directory.AccessAsUser.All, Mail.Read, Chat.Read ...)
+// and the grant is refused and not kept.
+export const GRAPH_ALLOWED_SCOPES = Object.freeze(['files.read', 'files.read.all', 'sites.read.all', 'user.read', 'user.readbasic.all', 'offline_access', 'openid', 'profile', 'email'])
+const TOLERATED = new Set(GRAPH_ALLOWED_SCOPES)
+/** The granted scopes Slatebox does not keep a sign-in with (normalized, as scopesOf gives them). */
+export const scopesBeyond = (granted) => granted.filter((scope) => !TOLERATED.has(scope))
 
 export class MicrosoftRefused extends Error {
   constructor(status, code, message, extra = undefined) {
@@ -192,7 +200,8 @@ export function createMicrosoftService({ vault, accounts, signIn, fetch, apps, o
   }
 
   // The server Slatebox renews tokens at, with the scopes again (Microsoft's v2 refresh wants them).
-  const SERVER = { issuer: MICROSOFT_ISSUER, tokenEndpoint: endpoints.token, noResource: true, refreshScopes: [...MICROSOFT_SCOPES] }
+  // allowedScopes: a renewal that comes back with anything more is refused and the sign-in dropped.
+  const SERVER = { issuer: MICROSOFT_ISSUER, tokenEndpoint: endpoints.token, noResource: true, refreshScopes: [...MICROSOFT_SCOPES], allowedScopes: [...GRAPH_ALLOWED_SCOPES] }
 
   /** Whether SharePoint and OneDrive work here and for this person: never a token. */
   async function status(principal) {
@@ -272,12 +281,12 @@ export function createMicrosoftService({ vault, accounts, signIn, fetch, apps, o
     const tokens = ok ? tokenResult(json, now()) : null
     if (!tokens || tokens.error) failSignIn('token_failed', 'Microsoft didn\'t finish the sign-in. Try again.')
     const granted = scopesOf(json.scope)
-    // What Microsoft says was granted. A grant that can change things is never kept (Microsoft has no
-    // way to hand one sign-in back, so it is simply not stored, and the person is told where to look).
-    const wide = granted.filter((scope) => TOO_WIDE.test(scope) && !TOLERATED.has(scope))
+    // What Microsoft says was granted. Anything beyond the short read list is never kept (Microsoft
+    // has no way to hand one sign-in back, so it is simply not stored, and the person is told where to look).
+    const wide = scopesBeyond(granted)
     if (wide.length) {
       log.warn?.(`[microsoft] scope_wrong: Microsoft granted permissions Slatebox did not ask for: ${wide.join(' ')}`)
-      failSignIn('scope_wrong', 'Microsoft gave Slatebox more access than it asks for (it could change files). Slatebox did not keep it. Ask your Microsoft 365 admin to remove the extra permissions from the Slatebox app, then connect again.')
+      failSignIn('scope_wrong', `Microsoft gave Slatebox more access than it asks for (${wide.slice(0, 6).join(', ')}). Slatebox did not keep it. Ask your Microsoft 365 admin to remove the extra permissions from the Slatebox app in Microsoft Entra, then connect again.`)
     }
     if (granted.length && !granted.includes('files.read.all')) failSignIn('scope_missing', 'Microsoft didn\'t allow reading your files. Connect again and accept, or ask your Microsoft 365 admin to approve Slatebox.')
     if (!tokens.refreshToken) failSignIn('no_offline', 'Microsoft didn\'t give Slatebox lasting access. Connect again.')
@@ -385,7 +394,18 @@ export function createMicrosoftService({ vault, accounts, signIn, fetch, apps, o
     await allow(principal.userId, 'list')
     const q = text(query, MICROSOFT_LIMITS.queryChars)
     let out
-    if (where === 'recent') out = entries((await api(principal.userId, 'GET', `/me/drive/recent?$top=${MICROSOFT_LIMITS.listed}`)).value)
+    if (where === 'recent') {
+      // Microsoft has announced /me/drive/recent goes away: where it no longer answers, the person's
+      // own OneDrive is listed instead (search and pasted links work either way).
+      let json
+      try {
+        json = await api(principal.userId, 'GET', `/me/drive/recent?$top=${MICROSOFT_LIMITS.listed}`)
+      } catch (error) {
+        if (!(error instanceof MicrosoftRefused) || !['microsoft_not_found', 'microsoft_failed'].includes(error.code)) throw error
+        json = await api(principal.userId, 'GET', `/me/drive/root/children?$top=${MICROSOFT_LIMITS.listed}&$select=${ITEM_SELECT}`)
+      }
+      out = entries(json.value)
+    }
     else if (where === 'mine') out = entries((await api(principal.userId, 'GET', `/me/drive/root/children?$top=${MICROSOFT_LIMITS.listed}&$select=${ITEM_SELECT}`)).value)
     else if (where === 'search') {
       if (!q) refuse(400, 'invalid_request', 'Type what to search for.')

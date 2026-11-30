@@ -137,7 +137,7 @@ export default function MicrosoftImport({ onImport, busy = false }) {
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
             {status.status === 'needs_sign_in'
               ? 'Microsoft needs you to connect again.'
-              : 'Connect your work Microsoft account once, then pick a Visio, draw.io or other diagram file. Microsoft asks to let Slatebox read files you can open; Slatebox reads only the file you choose.'}
+              : 'Connect your work Microsoft account once, then pick a Visio, draw.io or other diagram file. Microsoft asks to let Slatebox read files you can open; Slatebox reads only the files you pick here. Anyone who can see the slate sees what is drawn, even without access to the file.'}
           </Typography>
           <Button variant="outlined" data-microsoft-connect="" disabled={working || busy} onClick={connect}>{working ? 'Connecting…' : status.status === 'needs_sign_in' ? 'Connect again' : 'Connect Microsoft'}</Button>
           {approve}
