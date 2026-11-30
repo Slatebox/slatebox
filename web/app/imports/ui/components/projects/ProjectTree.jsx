@@ -90,6 +90,8 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
   const all = [{ id: drive._id, name: drive.name, level: 1, hasChildren: false, total: drive.totalCount ?? drive.slateCount ?? 0, root: true }, ...rows.map((r) => ({ ...r, level: r.level + 1 }))]
   const here = folderId || drive._id
   const current = rows.find((r) => r.ids.includes(here))?.id || here
+  // the row that takes Tab: the focused one while it shows, else the open folder's row
+  const tabStop = all.some((r) => r.id === focus) ? focus : current
   const toggle = (row, to) => {
     setOpen((had) => {
       const next = new Set(had)
@@ -100,7 +102,7 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
   }
   const move = (id) => { setFocus(id); refs.current.get(id)?.focus() }
   function onKeyDown(event) {
-    const index = all.findIndex((r) => r.id === focus)
+    const index = all.findIndex((r) => r.id === tabStop)
     const row = all[index]
     if (!row) return
     const parentRow = () => {
@@ -137,7 +139,7 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
           role="treeitem" aria-level={1} aria-selected={here === drive._id} aria-expanded
           aria-label={`${drive.name}, the whole project`}
           aria-disabled={rootState.over && !rootState.ok ? true : undefined}
-          tabIndex={focus === drive._id ? 0 : -1}
+          tabIndex={tabStop === drive._id ? 0 : -1}
           data-tree-folder={drive._id}
           data-drop-ok={rootState.over ? String(rootState.ok) : undefined}
           onFocus={() => setFocus(drive._id)}
@@ -156,7 +158,7 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
         </Box>
         <Box role="group">
           {rows.map((row) => (
-            <TreeRow key={row.id} row={{ ...row, level: row.level }} selected={current === row.id} focused={focus === row.id}
+            <TreeRow key={row.id} row={row} selected={current === row.id} focused={tabStop === row.id}
               rowRef={(el) => refs.current.set(row.id, el)}
               onOpen={(id) => onOpen(id)} onToggle={toggle} onFocusRow={setFocus} judge={judge} onDropItem={onDropItem}
               draggableFolder={canMoveFolders}
