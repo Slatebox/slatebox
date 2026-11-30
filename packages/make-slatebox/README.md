@@ -49,7 +49,9 @@ of the actions an automation service's sign-in may call (`AUTOMATION_ACTIONS` in
 
 ## What it depends on in Slatebox
 
-Built against the `feat/zapier-api` branch's API (the Zapier app's contract):
+Built against the API the Zapier app shipped with (on Slatebox main since 2026-11-29). The sign-in
+asks for `slates:read`, `slates:write`, `projects:read`, `recipes:read` and `recipes:write`, the
+automation scopes Slatebox offers (`AUTOMATION_SCOPES`; it no longer offers `projects:write`).
 
 1. `slates.list` with `sort: "created"` and a `created` time on each slate (Watch New Slates).
 2. `slates.importMermaid` with `outline` (Create a Slate from an Outline).
@@ -60,7 +62,11 @@ Built against the `feat/zapier-api` branch's API (the Zapier app's contract):
    use the API token connection.
 4. Watch Project Events uses recipe webhooks (`recipes.hooks.add` and `recipes.hooks.remove`),
    which are part of Slatebox Enterprise (`enterprise/`). On a server without recipes, the webhook
-   cannot be added and the scenario reports Slatebox's answer. Slatebox has no account-wide event
+   cannot be added and the scenario reports Slatebox's answer. **Sign-in connection:** Slatebox lets
+   an app that signs in add only an outbound webhook on one recipe, never a whole project, so with
+   the sign-in connection this module's project-wide webhook is refused (403 `not_for_this_app`).
+   It works with the API token connection. Before review, change it to pick one recipe
+   (`instanceId`, as the Zapier app's Recipe Run Finished trigger does). Slatebox has no account-wide event
    webhook yet (for example "a slate was made" or "a comment was added"): those would need a new
    subscribe and unsubscribe API, so Watch New Slates polls.
 

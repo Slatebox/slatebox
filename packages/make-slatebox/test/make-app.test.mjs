@@ -396,7 +396,7 @@ const ACTION_OF = {
 	'DELETE /recipes/hooks/{hookId}': 'recipes.hooks.remove',
 };
 const CONTRACT_ACTIONS = ['account.get', 'slates.list', 'slates.get', 'slates.importMermaid', 'slates.applyOperations', 'comments.list', 'comments.add', 'agentTasks.list', 'agentTasks.create', 'presentations.create', 'projects.list', 'recipes.mine', 'recipes.runs', 'recipes.hooks.add', 'recipes.hooks.remove'];
-const CONTRACT_SCOPES = ['slates:read', 'slates:write', 'projects:read', 'projects:write', 'recipes:read', 'recipes:write'];
+const CONTRACT_SCOPES = ['slates:read', 'slates:write', 'projects:read', 'recipes:read', 'recipes:write'];
 const integrationsPath = join(REPO, 'web/app/server/oauth/integrations.mjs');
 // Read from the source, not imported: the module pulls in the server's token code.
 const integrationsSource = existsSync(integrationsPath) ? readFileSync(integrationsPath, 'utf8') : null;

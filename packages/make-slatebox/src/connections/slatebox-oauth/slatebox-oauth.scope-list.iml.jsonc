@@ -2,7 +2,6 @@
 	"slates:read": "Read your slates, their notes, comments and agent tasks",
 	"slates:write": "Draw on your slates, comment and ask the Slatebox agent",
 	"projects:read": "See your projects",
-	"projects:write": "Make slates in your projects",
 	"recipes:read": "See the recipes in your projects",
 	"recipes:write": "Add and remove webhooks on your projects"
 }
