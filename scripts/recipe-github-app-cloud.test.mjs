@@ -206,3 +206,55 @@ test('GitHub\'s return says when the App was not stored because this server alre
   assert.equal(returnedNote('?tab=integration-apps&github=exists').severity, 'warning')
   assert.match(returnedNote('?github=exists').text, /already has its GitHub App/)
 })
+
+test('Cloud: two tabs finishing at the same moment store one App; the second is refused before its App is stored', async () => {
+  let release
+  const gate = new Promise((r) => { release = r })
+  let next = 400
+  let exchanged = 0
+  const fetch = async () => { exchanged += 1; await gate; return new Response(JSON.stringify(madeApp(next++)), { status: 201 }) }
+  const v = world({ edition: () => ({ cloud: true }), fetch })
+  const a = await v.appSettings.manifestFor({ actor: { userId: 'admin' } })
+  const b = await v.appSettings.manifestFor({ actor: { userId: 'admin' } })
+  const one = v.appSettings.finishManifest({ code: 'ca', state: a.state })
+  const two = v.appSettings.finishManifest({ code: 'cb', state: b.state })
+  release()
+  assert.equal((await one).slug, 'slatebox-400')
+  await assert.rejects(two, (e) => e.code === 'github_app_exists')
+  assert.equal(exchanged, 1, 'the second code is never exchanged')
+  assert.equal((await v.appSettings.view()).slug, 'slatebox-400')
+})
+
+test('Cloud: a partly set up App (keys sealed under an older vault key) is still the one people installed: not replaced until cleared', async () => {
+  const collections = { installations: memoryCollection(), deliveries: memoryCollection(), appSettings: memoryCollection(), flows: memoryCollection() }
+  let next = 500
+  const fetch = async () => new Response(JSON.stringify(madeApp(next++)), { status: 201 })
+  const old = world({ edition: () => ({ cloud: true }), collections, fetch })
+  await old.appSettings.finishManifest({ code: 'c1', state: (await old.appSettings.manifestFor({ actor: { userId: 'admin' } })).state })
+  // the same server restarted with a different vault key: the secrets no longer open
+  const rekeyed = world({ edition: () => ({ cloud: true }), collections, fetch })
+  const view = await rekeyed.appSettings.view()
+  assert.equal(view.ready, false)
+  assert.equal(view.slug, 'slatebox-500')
+  await assert.rejects(rekeyed.appSettings.manifestFor({ actor: { userId: 'admin' } }), (e) => e.code === 'github_app_exists' && /AI control › Integration apps/.test(e.message))
+  const status = githubAppStatus(view)
+  assert.equal(status.state, 'partial')
+  assert.equal(status.canCreate, false, 'no Create button that can only be refused')
+  assert.match(status.lines[0], /Clear it, then create the App again/)
+  await rekeyed.appSettings.clear({ actor: { userId: 'admin' } })
+  assert.equal(githubAppStatus(await rekeyed.appSettings.view()).canCreate, true)
+})
+
+test('Cloud: an App from the settings file is never replaced by the flow, and the refusal says where it lives', async () => {
+  const v = world({ edition: () => ({ cloud: true }), settings: { appId: '9', slug: 'slatebox' } })
+  await assert.rejects(v.appSettings.manifestFor({ actor: { userId: 'admin' } }), (e) => e.code === 'github_app_exists' && /settings file/.test(e.message))
+  const status = githubAppStatus(await v.appSettings.view())
+  assert.equal(status.canCreate, false)
+  assert.match(status.lines[0], /settings file/)
+})
+
+test('a self-hosted install\'s partly set up App may still be made again', () => {
+  const status = githubAppStatus({ ready: false, appId: '9', makes: { name: 'Slatebox', public: false } })
+  assert.equal(status.canCreate, true)
+  assert.match(status.lines[0], /Create the App again/)
+})

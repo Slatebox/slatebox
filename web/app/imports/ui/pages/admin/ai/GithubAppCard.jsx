@@ -96,7 +96,7 @@ export default function GithubAppCard() {
           {status.installUrl && <Link href={status.installUrl} target="_blank" rel="noopener noreferrer" variant="body2" data-github-app-install="">{status.installUrl}</Link>}
         </Box>
       )}
-      {view && status.state !== 'ready' && (
+      {view && status.canCreate && (
         <Box sx={{ mt: 1.5, display: 'flex', gap: 1, alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <TextField size="small" label="GitHub organization" value={org} onChange={(e) => setOrg(e.target.value)} sx={{ minWidth: 240 }}
             inputProps={{ spellCheck: false, autoComplete: 'off', 'data-github-app-org': '' }}

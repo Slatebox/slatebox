@@ -37,9 +37,15 @@ export function githubAppStatus(view) {
     return {
       state: 'partial',
       title: 'The GitHub App is only partly set up',
-      lines: ['Some of its credentials are missing, so recipes cannot use GitHub yet. Create the App again, or clear it and start over.'],
+      // Cloud's one public App is never replaced by a second one while this server knows it: clear it first.
+      lines: [makes.public
+        ? (view.source === 'settings'
+          ? 'Some of its credentials are missing, so recipes cannot use GitHub yet. Fix the App in the settings file.'
+          : 'Some of its credentials are missing, so recipes cannot use GitHub yet. Clear it, then create the App again.')
+        : 'Some of its credentials are missing, so recipes cannot use GitHub yet. Create the App again, or clear it and start over.'],
       appUrl: view.appUrl || null,
       installUrl: null,
+      canCreate: !makes.public,
     }
   }
   return {
@@ -51,6 +57,7 @@ export function githubAppStatus(view) {
     ],
     appUrl: null,
     installUrl: null,
+    canCreate: true,
   }
 }
 

@@ -152,18 +152,26 @@ export function createGithubAppSettings({ rows, master, settings = () => ({}), f
     return view()
   }
 
-  // Before a flow starts and again before GitHub's code is exchanged (the exchange works once, and
-  // the new App's keys exist nowhere else):
+  // Before a flow starts, before GitHub's code is exchanged, and again before the new App is stored
+  // (the exchange works once, and the new App's keys exist nowhere else):
   // - without the vault key the keys could not be stored, so GitHub would make an App nobody can use;
   // - on Cloud the one public App every account installed is never replaced by a second one: an
   //   admin clears it first, on purpose (a second tab, or an old setup link, would otherwise swap
-  //   every person's installations for an App they never installed).
+  //   every person's installations for an App they never installed). Any App this server knows
+  //   counts, ready or not: a partly set up App (say, keys sealed under an older vault key) is
+  //   still the one people installed.
   async function guardNewApp(which) {
     if (!master) throw refuse(503, 'unavailable', 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store the GitHub App\'s secrets.')
-    if (appIdentity(which).public && (await view()).ready) {
-      throw refuse(409, 'github_app_exists', 'Slatebox Cloud already has its GitHub App. Clear it in Admin › Integration apps first to make another.')
-    }
+    if (!appIdentity(which).public) return
+    const known = await view()
+    if (!known.appId && !known.slug) return
+    throw refuse(409, 'github_app_exists', known.source === 'settings'
+      ? 'Slatebox Cloud already has its GitHub App, from the settings file. Remove it there first to make another.'
+      : 'Slatebox Cloud already has its GitHub App. Clear it in Admin › AI control › Integration apps first to make another.')
   }
+
+  // One finish at a time on this server, so two tabs' codes are never both past the guard at once.
+  let finishing = Promise.resolve()
 
   /** The manifest form for the admin's browser: { action, manifest (JSON text), state }. */
   async function manifestFor({ actor, org = null }) {
@@ -179,7 +187,13 @@ export function createGithubAppSettings({ rows, master, settings = () => ({}), f
   }
 
   /** GitHub's code back, exchanged once for the new App's credentials (stored sealed). */
-  async function finishManifest({ code, state }) {
+  function finishManifest(args) {
+    const run = finishing.then(() => finishOne(args))
+    finishing = run.catch(() => {})
+    return run
+  }
+
+  async function finishOne({ code, state }) {
     const flow = typeof state === 'string' ? await flows.take(state) : null
     if (!flow) throw refuse(400, 'invalid_request', 'That setup link expired. Start again from Admin › AI control › Integration apps.')
     if (typeof code !== 'string' || !/^[\w-]{1,100}$/.test(code)) throw refuse(400, 'invalid_request', 'GitHub sent no code.')
@@ -191,6 +205,7 @@ export function createGithubAppSettings({ rows, master, settings = () => ({}), f
     })
     if (!res.ok) throw refuse(502, 'github_failed', `GitHub answered ${res.status}.`)
     const app = await res.json()
+    await guardNewApp(edition() || {})
     return set({
       actor: { kind: 'person', userId: flow.userId },
       values: { appId: String(app.id), slug: app.slug, clientId: app.client_id, clientSecret: app.client_secret, privateKey: app.pem, webhookSecret: app.webhook_secret },
