@@ -53,5 +53,7 @@ export const manifest = defineRecipe({
   events: ['sheet.synced', 'sheet.writeback.done'],
   intercepts: ['graph.ready', 'output.ready', 'writeback.proposed'],
   cost: { class: 'low', tokensPerRun: [0, 2000], vendorCallsPerRun: [2, 4] },
+  // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
+  install: { projectName: 'Sheet-backed live board', picks: ['fileId', 'template'], options: [] },
   idPrefix: 'gs',
 })

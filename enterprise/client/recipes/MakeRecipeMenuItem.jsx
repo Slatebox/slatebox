@@ -3,7 +3,8 @@
 //
 // "Make this a recipe" on a slate's menu (slot slate.makeRecipe): for an editor of a slate in a project
 // where recipes are on. Drafts a recipe that keeps this slate up to date (its boards, lanes and what it
-// came from fill in the spec: recipes.draft from { shareId }), then its card: Try it, Turn on.
+// came from fill in the spec: recipes.draft from { shareId }), then its card, and Set it up opens the
+// recipe install wizard with it.
 import React, { useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
@@ -18,8 +19,7 @@ import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import AutorenewIcon from '@mui/icons-material/Autorenew'
 import { useCatalog } from './availability'
-import RecipeReviewCard from './RecipeReviewCard'
-import { ConnectStep } from './AddRecipeDialog'
+import { RecipeHandOff } from './ChatRecipeCard'
 import { recipeErrorWords } from './recipesModel.mjs'
 
 export default function MakeRecipeMenuItem({ slate, editor = false, onPicked = () => {} }) {
@@ -46,7 +46,7 @@ export default function MakeRecipeMenuItem({ slate, editor = false, onPicked = (
           <DialogContent dividers sx={{ display: 'grid', gap: 2 }}>
             {!answer && !error && <CircularProgress size={20} aria-label="Drafting the recipe" />}
             {answer?.reply && <Typography variant="body2">{answer.reply}</Typography>}
-            {answer?.recipe && <RecipeReviewCard draft={answer.recipe} projectId={answer.projectId} onDraft={(next) => setAnswer({ ...answer, recipe: next })} Connect={ConnectStep} />}
+            {answer?.recipe && <RecipeHandOff draft={answer.recipe} projectId={answer.projectId} onGo={() => setOpen(false)} />}
             {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
           </DialogContent>
           <DialogActions><Button onClick={() => setOpen(false)}>Done</Button></DialogActions>

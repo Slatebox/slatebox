@@ -1,0 +1,153 @@
+// The recipe install wizard's plan (enterprise/common/recipes/install-plan.mjs): which steps each
+// built-in shows, signed in or out, connected or not; its defaults (Living architecture's above all);
+// the wizard's address; every built-in's install block is valid and names the recipe by its one name;
+// and the wizard's words (enterprise/client/recipes/install/wizardModel.mjs).
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { CATALOG, manifestFor } from '../enterprise/common/recipes/catalog.mjs'
+import { validateManifest, publicManifest } from '../enterprise/common/recipes/manifest.mjs'
+import {
+  accessWords, currentStep, defaultOptions, defaultPicks, installBlock, installPlan, picksDone, triggersFor, vendorsFor, wizardPath,
+} from '../enterprise/common/recipes/install-plan.mjs'
+import { adminSetupLink, returnNote, runLine, runFinished, stepHeading, whereLine } from '../enterprise/client/recipes/install/wizardModel.mjs'
+import { RECIPE_CHIPS, RECIPE_TEMPLATES } from '../web/app/imports/api/common/recipe-templates.mjs'
+
+const ids = (plan) => plan.map((s) => s.id)
+const arch = manifestFor('github-architecture')
+
+test('every built-in has a valid install block, named by its label (one name per recipe), and the catalog carries it', () => {
+  for (const m of CATALOG) {
+    assert.equal(validateManifest(m), null, m.id)
+    assert.ok(m.install, m.id)
+    assert.equal(m.install.projectName, m.label, m.id)
+    assert.deepEqual(publicManifest(m).install, JSON.parse(JSON.stringify(m.install)), m.id)
+  }
+  assert.match(validateManifest({ ...arch, install: { ...arch.install, picks: ['nope'] } }), /install\.picks names nope/)
+  assert.match(validateManifest({ ...arch, install: { ...arch.install, options: ['repos'] } }), /yes\/no settings/)
+  assert.match(validateManifest({ ...arch, install: { ...arch.install, projectName: 'Something else' } }), /one name per recipe/)
+  assert.match(validateManifest({ ...arch, install: { ...arch.install, pickDefaults: { repos: 'many' } } }), /all-if-at-most-max or only-one/)
+  // the library and the describe box say Living architecture too, and the chip installs the built-in
+  assert.equal(RECIPE_TEMPLATES.find((t) => t.id === 'github-architecture').spec.name, 'Living architecture')
+  const chip = RECIPE_CHIPS.find((c) => c.label === 'Living architecture')
+  assert.equal(chip.recipeId, 'github-architecture')
+})
+
+test('Living architecture: Connect, then straight to the preview with its repositories ticked and its options set', () => {
+  const block = installBlock(arch)
+  assert.deepEqual(block.picks, ['repos'])
+  assert.deepEqual(block.options, ['keepInRepo', 'labels'])
+  assert.equal(block.updates, 'Update on every push and nightly')
+  assert.equal(accessWords(arch, 'github'), 'Slatebox reads your code and its history. It writes only to one branch, slatebox/architecture, and only to docs/architecture/, if you keep the diagrams in the repo.')
+  assert.deepEqual(defaultOptions(arch), { keepInRepo: true, labels: true }, 'keep the diagrams in the repo: on in the wizard')
+  assert.equal(arch.configSchema.properties.keepInRepo.default, false, 'the schema default stays as it is')
+  const repos = Array.from({ length: 10 }, (_, k) => ({ value: `acme/r${k}` }))
+  assert.deepEqual(defaultPicks(arch, { repos }), { repos: repos.map((r) => r.value) }, 'all ten')
+  assert.deepEqual(defaultPicks(arch, { repos: [...repos, { value: 'acme/r10' }] }), {}, 'eleven: the person picks')
+  assert.deepEqual(defaultPicks(arch, { repos }, { repos: ['acme/r1'] }), {}, 'a pick made stays')
+  const signedOut = installPlan(arch, { key: 'github-architecture', signedIn: false })
+  assert.deepEqual(ids(signedOut), ['account', 'where', 'connect', 'choose', 'options', 'preview', 'turnOn'])
+  assert.equal(currentStep(signedOut), 'account')
+  const fresh = installPlan(arch, { key: 'github-architecture', connected: { github: false } })
+  assert.deepEqual(ids(fresh), ['where', 'connect', 'choose', 'options', 'preview', 'turnOn'])
+  assert.equal(currentStep(fresh), 'connect')
+  const back = installPlan(arch, { key: 'github-architecture', connected: { github: true }, connectSeen: true, config: { repos: ['acme/api'], keepInRepo: true, labels: true } })
+  assert.deepEqual(ids(back), ['where', 'connect', 'choose', 'options', 'preview', 'turnOn'], 'Connect stays, done')
+  assert.equal(currentStep(back), 'preview', 'Connect, then Turn on: the preview runs on its own')
+  const already = installPlan(arch, { key: 'github-architecture', connected: { github: true }, config: { repos: ['acme/api'] } })
+  assert.deepEqual(ids(already), ['where', 'choose', 'options', 'preview', 'turnOn'], 'connected before: no Connect step at all')
+  assert.equal(currentStep(installPlan(arch, { connected: { github: true }, config: { repos: ['a/b'] }, previewed: true })), 'turnOn')
+  assert.equal(currentStep(back, 'options'), 'options', 'a step asked for by name')
+  assert.equal(currentStep(back, 'describe'), 'preview', 'not one in its plan')
+  // the switch maps to its triggers: on, a push and nightly (and Run now); off, Run now only
+  assert.deepEqual(triggersFor(arch, true).map((t) => t.kind), ['vendor', 'schedule', 'manual'])
+  assert.deepEqual(triggersFor(arch, false), [{ kind: 'manual' }])
+  assert.equal(triggersFor(arch, true, 'America/Puerto_Rico').find((t) => t.kind === 'schedule').tz, 'America/Puerto_Rico')
+})
+
+test('each built-in\'s steps, not connected', () => {
+  const expect = {
+    'github-pr-impact': ['where', 'connect', 'choose', 'options', 'preview', 'turnOn'],
+    'linear-roadmap': ['where', 'connect', 'choose', 'options', 'preview', 'turnOn'],
+    'slack-timeline': ['where', 'connect', 'choose', 'options', 'preview', 'turnOn'],
+    'slack-digest': ['where', 'connect', 'choose', 'options', 'preview', 'turnOn'],
+    'google-sheet-board': ['where', 'connect', 'choose', 'preview', 'turnOn'],
+    'webhook-render': ['where', 'options', 'preview', 'turnOn'],
+    'project-index': ['where', 'preview', 'turnOn'],
+  }
+  for (const [id, steps] of Object.entries(expect)) assert.deepEqual(ids(installPlan(manifestFor(id), { key: id })), steps, id)
+})
+
+test('two vendors: the release map connects Linear and GitHub, one after the other; Connect is done only when both are', () => {
+  const map = manifestFor('linear-release-map')
+  assert.deepEqual(vendorsFor(map), ['linear', 'github'])
+  const half = installPlan(map, { connected: { linear: true, github: false }, connectSeen: true })
+  assert.equal(half.find((s) => s.id === 'connect').done, false)
+  assert.equal(currentStep(half), 'connect')
+  assert.equal(installPlan(map, { connected: { linear: true, github: true }, connectSeen: true }).find((s) => s.id === 'connect').done, true)
+  // an optional integration the settings turn on joins Connect (the digest's Linear section)
+  const digest = manifestFor('slack-digest')
+  assert.deepEqual(vendorsFor(digest), ['slack'])
+  assert.deepEqual(vendorsFor(digest, { linearTeams: ['T1'] }), ['slack', 'linear'])
+  assert.equal(accessWords(digest, 'linear'), 'Slatebox reads your Linear teams and their issues, as you. It changes something in Linear only when you allow it for this recipe.')
+})
+
+test('Google not set up on this server: Connect stays, not done, so the wizard waits there (an admin sets it up)', () => {
+  const sheet = manifestFor('google-sheet-board')
+  const plan = installPlan(sheet, { connected: { google: false } })
+  assert.equal(currentStep(plan), 'connect')
+  assert.equal(picksDone(sheet, { fileId: 'x'.repeat(20) }), false, 'its template is a pick too')
+  assert.deepEqual(installBlock(sheet).picks, ['fileId', 'template'])
+})
+
+test('a single channel or team is ticked; more are left to choose', () => {
+  const log = manifestFor('slack-decision-log')
+  assert.deepEqual(defaultPicks(log, { channels: [{ value: 'C1' }] }), { channels: ['C1'] })
+  assert.deepEqual(defaultPicks(log, { channels: [{ value: 'C1' }, { value: 'C2' }] }), {})
+  const roadmap = manifestFor('linear-roadmap')
+  assert.deepEqual(defaultPicks(roadmap, { teams: [{ value: 'T1' }] }), { teams: ['T1'] })
+})
+
+test('built from words and pick: describe or pick first, then a recipe built from words derives its own block', () => {
+  assert.deepEqual(ids(installPlan(null, { key: 'new' })), ['describe', 'where', 'preview', 'turnOn'])
+  assert.deepEqual(ids(installPlan(null, { key: 'new', signedIn: false })), ['account', 'describe', 'where', 'preview', 'turnOn'])
+  assert.deepEqual(ids(installPlan(null, { key: 'pick' })), ['pick', 'where', 'preview', 'turnOn'])
+  const words = {
+    id: 'custom', label: 'Custom recipe', integration: 'slack', needs: {}, triggers: [{ kind: 'schedule', cron: '0 9 * * 1', default: true }],
+    configSchema: { type: 'object', required: ['channel'], properties: { channel: { type: 'array', 'x-slatebox-picker': 'channels', maxItems: 1 }, post_to: { type: 'array', 'x-slatebox-picker': 'channels' }, workspace: { type: 'string', 'x-picker': 'slack.workspace' } } },
+  }
+  const block = installBlock(words, { name: 'Monday bug triage' })
+  assert.equal(block.projectName, 'Monday bug triage')
+  assert.deepEqual(block.picks, ['channel', 'post_to'], 'its slots; what Slatebox fills in itself is not asked')
+  assert.deepEqual(block.options, [])
+  assert.equal(block.updates, null)
+  assert.deepEqual(ids(installPlan(words, { key: 'new', connected: { slack: true } })), ['describe', 'where', 'choose', 'preview', 'turnOn'])
+})
+
+test('the wizard\'s address: its key, and only the shapes it takes', () => {
+  assert.equal(wizardPath('github-architecture'), '/recipes/install/github-architecture')
+  assert.equal(wizardPath('github-architecture', { i: 'A'.repeat(22) }), `/recipes/install/github-architecture?i=${'A'.repeat(22)}`)
+  assert.equal(wizardPath('pick', { project: 'abc123' }), '/recipes/install/pick?project=abc123')
+  assert.equal(wizardPath('new', { words: 'keep it & up' }), '/recipes/install/new?words=keep%20it%20%26%20up')
+  assert.equal(wizardPath('../evil'), '/recipes/install/new')
+  assert.equal(wizardPath('x', { i: 'short', project: '../p' }), '/recipes/install/x')
+})
+
+test('the wizard\'s words: vendor returns, headings, where it goes, the run', () => {
+  assert.equal(returnNote(new URLSearchParams('github=installed')).text, 'GitHub is connected.')
+  assert.equal(returnNote(new URLSearchParams('github=requested')).tone, 'waiting')
+  assert.match(returnNote(new URLSearchParams('github=requested')).text, /an owner of that organization approves Slatebox first\. We sent them the request\./)
+  assert.equal(returnNote(new URLSearchParams('slack=connected')).text, 'Slack is connected.')
+  assert.equal(returnNote(new URLSearchParams('linear=refused')).tone, 'error')
+  assert.equal(returnNote(new URLSearchParams('i=x')), null)
+  assert.equal(stepHeading('turnOn', { label: 'Living architecture' }), 'Turn on Living architecture')
+  assert.equal(whereLine({ projectId: null, newName: 'Living architecture' }), 'It goes in a new project, Living architecture.')
+  assert.equal(whereLine({ projectId: 'p1', projectName: 'Platform' }), 'It goes in Platform.')
+  assert.equal(adminSetupLink('/recipes/install/github-architecture?i=abc'), '/admin/ai?tab=integration-apps&return=%2Frecipes%2Finstall%2Fgithub-architecture%3Fi%3Dabc')
+  assert.equal(runLine({ state: 'done' }), 'Your slates are ready.')
+  assert.equal(runFinished({ state: 'running' }), false)
+  assert.equal(runFinished({ state: 'partial' }), true)
+  for (const words of [returnNote(new URLSearchParams('github=requested')).text, runLine(null), runLine({ state: 'failed' })]) {
+    assert.doesNotMatch(words, /\bAI\b/)
+    assert.doesNotMatch(words, /colour|organis|behaviour|licence|cancelled/i)
+  }
+})

@@ -26,6 +26,7 @@
 import { randomBytes } from 'node:crypto'
 import { open, seal } from '/server/metering/vault.mjs'
 import { SCOPE_WRONG, SignInProblem } from '../oauth.mjs'
+import { installReturn } from '../recipes/install-return.mjs'
 import { McpProblem } from '../mcp-session.mjs'
 import { normalizeTools, plainText } from '../tools.mjs'
 import { safeLink } from '../results.mjs'
@@ -256,12 +257,16 @@ export function createSlackService({
     return app
   }
 
-  /** Connect: a sign-in flow on Slack's own page (one click: Allow). → { flowId, authHost } for the popup. */
-  async function connect(principal) {
+  /**
+   * Connect: a sign-in flow on Slack's own page (one click: Allow). → { flowId, authHost } for the popup.
+   * installId: begun in the recipe install wizard, the same tab goes to Slack and comes back to the wizard.
+   */
+  async function connect(principal, input = {}) {
     await requirePerson(principal)
     const app = await readyApp()
+    const returnTo = await installReturn(principal, input?.installId)
     try {
-      return await signIn.startNative({ userId: principal.userId, kind: 'slack', issuer: SLACK_ISSUER, authorize: authorizeFor(app) })
+      return await signIn.startNative({ userId: principal.userId, kind: 'slack', issuer: SLACK_ISSUER, authorize: authorizeFor(app), returnTo })
     } catch (error) {
       if (error instanceof SignInProblem) refuse(422, error.code, error.message)
       throw error

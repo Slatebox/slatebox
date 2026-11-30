@@ -489,6 +489,25 @@ export function createRecipeService(deps) {
       return { recipe: await publicInstance(active, principal.userId), runId: run._id }
     },
 
+    /**
+     * Turn on, from the install wizard (install.mjs), once its person saw the preview: applyAuto (the
+     * wizard's switch, on by default) lets its updates save on their own from the first run (firstRun
+     * save: the preview stood in for keeping the first run's suggestions); off, the first run suggests.
+     * Signed-in people only, the person it runs for. → activate's answer
+     */
+    async turnOnInstalled(principal, instanceId, { applyAuto = true } = {}) {
+      const { instance } = await instanceFor(principal, instanceId)
+      ownerOnly(principal, instance, 'turn it on')
+      if (principal.kind !== 'person') refuse(403, 'session_required', 'Only you, signed in to Slatebox, can turn on a recipe from its setup.')
+      await requireOn(instance.orgId)
+      if (instance.state !== 'draft') refuse(409, 'already_on', 'This recipe is already on.')
+      const auto = Boolean(applyAuto)
+      const set = { applyMode: auto ? 'auto' : 'suggest', firstRun: auto ? 'save' : 'suggest', autoAsked: true, ...(auto && { firstRunKept: true }) }
+      await instances.updateOne({ _id: instance._id }, { $set: { ...set, updated: new Date(clock()) }, $inc: { rev: 1 } })
+      await record('recipe.updated', instance, { outcome: `applyMode=${set.applyMode}` })
+      return api.activate(principal, instanceId)
+    },
+
     async runNow(principal, instanceId, { reason, data } = {}) {
       const { instance } = await instanceFor(principal, instanceId, 'editor', 'run recipes')
       await requireOn(instance.orgId)
@@ -1105,7 +1124,8 @@ export function publicRun(run) {
   }
 }
 
-function defaultName(manifest, config) {
+/** A built-in instance's name: its label and what it watches ("Living architecture · acme/api, acme/web"). */
+export function defaultName(manifest, config) {
   const target = config.repo || (Array.isArray(config.repos) ? config.repos.join(', ') : null) || config.channelName || config.fileName || null
   return target ? `${manifest.label} · ${target}` : manifest.label
 }

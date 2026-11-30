@@ -38,5 +38,7 @@ export const manifest = defineRecipe({
   events: ['webhook.rendered'],
   intercepts: ['graph.ready', 'output.ready'],
   cost: { class: 'low', tokensPerRun: [0, 9500], vendorCallsPerRun: [0, 0] },
+  // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
+  install: { projectName: 'Render from a webhook', picks: [], options: ['text'] },
   idPrefix: 'xw',
 })

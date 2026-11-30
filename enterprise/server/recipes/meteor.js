@@ -49,6 +49,8 @@ import { createInbound } from './webhooks/inbound.mjs'
 import { createIntercepts } from './webhooks/intercept.mjs'
 import { createHookAuthority } from './webhooks/authority.mjs'
 import { createRecipeService } from './service.mjs'
+import { createInstallService } from './install.mjs'
+import { setInstallReturn } from './install-return.mjs'
 import { createRecipeAI, recipeRequest, withRecipeAI } from './metering.mjs'
 import { budgetLimits, createBudget } from './budgets.mjs'
 import { createDrafter, DRAFT_LIMITS, DRAFT_SCHEMA } from './draft.mjs'
@@ -254,9 +256,12 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     emit: (event) => outbound.emit(event),
     onRevoked: (instance) => runner.stopInstance(instance, 'paused', 'grant_revoked'),
   })
+  // the install wizard (made below): where a vendor's sign-in sends its person back
+  let install = null
   for (const factory of vendorFactories) {
     const vendor = factory({
       store, clock, trigger, settings: Meteor.settings, log, permissions, master, origin: appOrigin, audit,
+      wizardBack: (state) => (install ? install.backFor(state) : null),
       collection: (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name),
     })
     vendors.set(vendor.name, vendor)
@@ -354,6 +359,33 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     audit,
     notify,
   })
+  // The install wizard (/recipes/install/:key): one setup per person, made into a project and a draft at
+  // Preview, turned on through the service as any recipe is (install.mjs).
+  install = createInstallService({
+    installs: store.installs, service, recipeFor, catalog, switches, clock,
+    connected: (userId, vendor) => connectedFor(userId, vendor),
+    connectUrl: (userId, vendor, target) => (vendor === 'github' && vendors.get('github') ? vendors.get('github').installUrl(userId, target).catch(() => null) : null),
+    pickerOptions: async (userId, picker, projectId) => {
+      if (picker === 'slates') return projectId ? (await projects.listSlates(projectId, { folders: true })).slice(0, 500).map((row) => ({ value: row.shareId, label: row.name || 'Untitled slate' })) : []
+      return pickerOptionsFor(userId, picker)
+    },
+    roleFor: (userId, projectId) => projects.roleFor(userId, projectId),
+    projectName: async (projectId) => (await Projects.findOneAsync({ _id: projectId }, { fields: { name: 1 } }))?.name || null,
+    createProject: async (principal, name) => (await registry.run(principal, 'projects.create', { name: String(name).slice(0, 80) })).body?.projectId || null,
+    libraryItem: async (principal, itemId) => {
+      const { body } = await registry.run(principal, 'library.get', { itemId })
+      return body?.item?.kind === 'recipe' ? { itemId: body.item.id, version: body.version?.n ?? null, title: body.item.title, spec: body.version?.content?.spec || null } : null
+    },
+    forkLibrary: async (principal, input) => (await registry.run(principal, 'library.fork', input)).body,
+    slatesOf: async (instanceId) => {
+      const instance = await store.instances.findOne({ _id: instanceId })
+      const ids = Object.entries(instance?.slateMap || {}).filter(([role]) => role !== STATUS_ROLE).map(([, id]) => id)
+      return (await Slates.find({ _id: { $in: ids } }, { fields: { shareId: 1, 'options.name': 1 }, limit: 60 }).fetchAsync()).map((row) => ({ shareId: row.shareId, name: row.options?.name || 'Untitled slate' }))
+    },
+    isGuest: async (userId) => Boolean((await Meteor.users.findOneAsync({ _id: userId }, { fields: { isAnonymous: 1 } }))?.isAnonymous),
+  })
+  // Slack's and Linear's sign-ins (enterprise/server/slack, linear) ask where a wizard's person goes back to
+  setInstallReturn((principal, installId) => install.returnTo(principal, installId))
   const inbound = createInbound({ store, clock, sealer, hookAllowed, manifestFor: (instance) => recipeFor(instance)?.manifest || null, enqueue: (instance, t) => queue.enqueue(instance, t), isOn: async () => !(await switches.serverOff()) && (await switches.installEnabled()) })
 
   // A person's sign-in a recipe runs on stays while the recipe is live (the connectors' sweep).
@@ -449,5 +481,5 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     for (const instance of matched) await runner.stopInstance(instance, state, state === 'blocked_access' ? 'access' : 'sign_in')
     return matched.length
   }
-  return { service, inbound, vendors, store, queue, runner, trigger, pause, slateSaves: { slateSaved: async (save) => ((await on()) ? slateSaves.slateSaved(save) : 0) } }
+  return { service, install, inbound, vendors, store, queue, runner, trigger, pause, slateSaves: { slateSaved: async (save) => ((await on()) ? slateSaves.slateSaved(save) : 0) } }
 }

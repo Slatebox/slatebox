@@ -2,9 +2,10 @@
 // consent page an MCP app sent them to (?oauth=<request id>), to the device sign-in page the
 // slatebox command sent them to (?device=<code> or ?device=1), to the invitation to join a moved
 // team (?join=<token>, /team-move/join), to Slatebox Live's side panel inside Zoom (?zoom=panel), to
-// finishing Add to Slack begun at Slack (?slack=<flow id>, /integrations/slack/installed), to a recipe being built
-// from words (?recipe=new&words=…, /recipes/new: slatebox.com's Build it in Slatebox), to Profile
-// (?to=profile: the phone app's Delete account, whose browser is never signed in), or to the pay sheet a &pay= link
+// finishing Add to Slack begun at Slack (?slack=<flow id>, /integrations/slack/installed), to a recipe being set
+// up (?install=<key>&i=…|project=…|words=…, /recipes/install/<key>: the install wizard, slatebox.com's Install this
+// recipe and Build it in Slatebox), to Profile (?to=profile: the phone app's Delete account, whose browser is never
+// signed in), or to the pay sheet a &pay= link
 // asked for (Login.jsx adds billing/pay/pay-url.mjs loginReturn), otherwise home. A login
 // link opens in a new tab, so the place is also remembered (thirty minutes, read once). Only
 // these shapes of address are ever returned; anything else goes home.
@@ -17,14 +18,21 @@ const JOIN_TOKEN = /^[A-Za-z0-9_-]{43}$/
 // An install begun at Slack, waiting for this browser to sign in (enterprise/server/signin.mjs FLOW_ID).
 const INSTALL_FLOW = /^f[A-Za-z0-9_-]{20,64}$/
 const KEY = 'slatebox.workshopLogin'
-// A recipe's words (and the library item it starts from), as /recipes/new takes them: URL-encoded, at most 2,000 characters of words.
-const RECIPE_NEW = /^\/recipes\/new(\?(words=[A-Za-z0-9%._~+!*'()-]{1,6000})?(&?from=[A-Za-z0-9_-]{1,120})?)?$/
-/** /recipes/new with its words and the item it starts from, encoded, or null when there is nothing to say. */
-export function recipeNewPath(words = '', from = '') {
-  const w = String(words || '').slice(0, 2000)
-  const f = /^[A-Za-z0-9_-]{1,120}$/.test(from || '') ? from : ''
-  const query = [w && `words=${encodeURIComponent(w)}`, f && `from=${f}`].filter(Boolean).join('&')
-  return `/recipes/new${query ? `?${query}` : ''}`
+// A recipe being set up, as the install wizard takes it: /recipes/install/<key> (a built-in recipe, a library
+// item, new or pick), with the setup under way (i), the project it goes in, or its words (URL-encoded, at most
+// 2,000 characters). Nothing else rides along.
+const INSTALL_KEY = /^[A-Za-z0-9_-]{1,120}$/
+const INSTALL_PART = "(i=[A-Za-z0-9_-]{22,64}|project=[A-Za-z0-9]{1,40}|words=[A-Za-z0-9%._~+!*'()-]{1,6000})"
+const RECIPE_INSTALL = new RegExp(`^/recipes/install/[A-Za-z0-9_-]{1,120}(\\?${INSTALL_PART}(&${INSTALL_PART}){0,2})?$`)
+/** The install wizard's address for a key, with the setup under way, a project or words; null for a key it does not take. */
+export function recipeInstallPath(key, { i = null, project = null, words = null } = {}) {
+  if (!INSTALL_KEY.test(String(key || ''))) return null
+  const query = [
+    /^[A-Za-z0-9_-]{22,64}$/.test(i || '') && `i=${i}`,
+    /^[A-Za-z0-9]{1,40}$/.test(project || '') && `project=${project}`,
+    words && `words=${encodeURIComponent(String(words).slice(0, 2000))}`,
+  ].filter(Boolean).join('&')
+  return `/recipes/install/${key}${query ? `?${query}` : ''}`
 }
 const LIFETIME_MS = 30 * 60 * 1000
 
@@ -33,7 +41,7 @@ const allowed = (path) =>
     /^\/device(\?code=[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4})?$/.test(path) ||
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/slack\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
-    /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || RECIPE_NEW.test(path)))
+    /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || RECIPE_INSTALL.test(path)))
 
 export function loginDestination(query) {
   const room = query.get('room')
@@ -47,8 +55,9 @@ export function loginDestination(query) {
   // Add to Slack begun at Slack: back to finish it
   const install = query.get('slack')
   if (INSTALL_FLOW.test(install || '')) return `/integrations/slack/installed?flow=${install}`
-  // a recipe being built from words: back to it, with its words
-  if (query.get('recipe') === 'new') return recipeNewPath(query.get('words') || '', query.get('from') || '')
+  // a recipe being set up: back to its wizard, where it was
+  const recipe = query.get('install')
+  if (INSTALL_KEY.test(recipe || '')) return recipeInstallPath(recipe, { i: query.get('i'), project: query.get('project'), words: query.get('words') })
   // the phone app's Delete account (and its Profile row): Profile, where Delete My Account is. The
   // app's browser starts signed out, and a fresh visit to /profile itself starts a guest instead.
   if (query.get('to') === 'profile') return '/profile'

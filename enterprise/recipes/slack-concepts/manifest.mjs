@@ -38,5 +38,7 @@ export const manifest = defineRecipe({
   events: ['concepts.updated'],
   intercepts: ['graph.ready', 'output.ready'],
   cost: { class: 'low', tokensPerRun: [0, 8000], vendorCallsPerRun: [1, 20] },
+  // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
+  install: { projectName: 'Concept map', picks: ['channels'], options: [] },
   idPrefix: 'sc',
 })

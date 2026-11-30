@@ -1,0 +1,309 @@
+// The recipe install wizard's server side (enterprise/server/recipes/install.mjs) over the recipes
+// runtime's fakes: a setup is its person's own (anyone else's reads as not there), it lasts 7 days,
+// the project and the draft are made once at Preview, Turn on sets how updates apply (the first run
+// saves directly when Apply updates automatically is on), a webhook recipe gets its address once,
+// recipes off refuses up front, a guest is asked to sign in, and a vendor's return finds its way back
+// only for the setup's own person.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { defineRecipe } from '../enterprise/common/recipes/manifest.mjs'
+import { createInstallService, INSTALL_TTL_MS, newInstallId } from '../enterprise/server/recipes/install.mjs'
+import { installReturn, setInstallReturn } from '../enterprise/server/recipes/install-return.mjs'
+import { createRecipeWorld } from './fakes/recipe-world.mjs'
+
+const REPO = { type: 'string', pattern: '^[\\w.-]+/[\\w.-]+$' }
+const wizard = {
+  manifest: defineRecipe({
+    id: 'test-wizard', version: 1, label: 'Test wizard', summary: 'Draws the repositories it reads.', agentName: 'Test drawer', integration: 'github',
+    needs: { github: ['contents:read'] },
+    triggers: [{ kind: 'vendor', event: 'github.push', debounceMs: 1000, default: true }, { kind: 'schedule', cron: '0 3 * * *', default: true }, { kind: 'manual' }],
+    configSchema: {
+      type: 'object', additionalProperties: false, required: ['repos'],
+      properties: {
+        repos: { type: 'array', minItems: 1, maxItems: 3, items: REPO, 'x-slatebox-picker': 'repos' },
+        tidy: { type: 'boolean', default: false, title: 'Keep it tidy' },
+        depth: { type: 'integer', default: 2, minimum: 1, maximum: 4 },
+      },
+    },
+    outputs: [{ role: 'map', name: 'Map', kind: 'diagram' }],
+    cost: { class: 'low', tokensPerRun: [0, 0], vendorCallsPerRun: [0, 1] },
+    install: { projectName: 'Test wizard', picks: ['repos'], options: ['tidy'], defaults: { tidy: true }, pickDefaults: { repos: 'all-if-at-most-max' }, access: 'Reads the repositories you pick.', updates: 'Update on every push and nightly' },
+    idPrefix: 'tw',
+  }),
+  run: async (ctx) => ({ desired: { slates: [{ role: 'map', key: '', name: `Map of ${ctx.instance.config.repos.join(', ')}`, graph: { nodes: ctx.instance.config.repos.map((r) => ({ key: r, text: r })), edges: [], layout: 'layered' } }] }, summary: 'drawn' }),
+}
+const hookRecipe = {
+  manifest: defineRecipe({
+    id: 'test-hooked', version: 1, label: 'Test hooked', summary: 'Draws what is posted to it.', agentName: 'Test poster', integration: null,
+    triggers: [{ kind: 'inbound', default: true }, { kind: 'manual' }],
+    configSchema: { type: 'object', additionalProperties: false, properties: { text: { type: 'boolean', default: false } } },
+    inputSchema: { type: 'object', additionalProperties: false, properties: { text: { type: 'string' } } },
+    outputs: [{ role: 'board', name: 'Posted', kind: 'diagram' }],
+    cost: { class: 'low', tokensPerRun: [0, 0], vendorCallsPerRun: [0, 0] },
+    install: { projectName: 'Test hooked', picks: [], options: ['text'] },
+    idPrefix: 'th',
+  }),
+  run: async () => ({ desired: { slates: [{ role: 'board', key: '', name: 'Posted', graph: { nodes: [{ key: 'a', text: 'a' }], edges: [], layout: 'layered' } }] }, summary: 'posted' }),
+}
+
+function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'], guests = [] } = {}) {
+  const w = createRecipeWorld({ recipes: [wizard, hookRecipe], vendors: { github: { tree: async () => ({ sha: 's', nodes: [], edges: [] }) } } })
+  const made = []
+  const forks = []
+  let bytes = 0
+  const install = createInstallService({
+    installs: w.store.installs, service: w.service, recipeFor: (i) => [wizard, hookRecipe].find((r) => r.manifest.id === i.recipeId) || (i.recipeId === 'custom' ? null : null),
+    catalog: () => [wizard.manifest, hookRecipe.manifest], switches: { serverOff: async () => w.state.serverOff, installEnabled: async () => w.state.installEnabled }, clock: w.clock,
+    connected: async (_userId, vendor) => connected[vendor] === true,
+    connectUrl: async (_userId, vendor, { installId }) => (vendor === 'github' ? `https://github.test/apps/slatebox/installations/new?state=${installId}` : null),
+    pickerOptions: async (_userId, picker) => (picker === 'repos' ? repos.map((value) => ({ value, label: value })) : []),
+    roleFor: (userId, projectId) => w.projects.api.roleFor(userId, projectId),
+    projectName: async (projectId) => (await w.projects.api.get(projectId))?.name || null,
+    createProject: async (principal, name) => { const id = w.projects.addDrive({ ownerId: principal.userId, name }); made.push(id); return id },
+    libraryItem: async (_principal, itemId) => (itemId === 'item1' ? { itemId: 'item1', version: 2, title: 'Shared wizard', spec: { schema: 'slatebox.recipe/1', engine: 'test-wizard', name: 'Shared wizard', preset: { depth: 3 } } } : null),
+    forkLibrary: async (principal, { itemId, projectId, name }) => {
+      forks.push(itemId)
+      const created = await w.service.create(principal, projectId, { recipeId: 'test-wizard', config: { depth: 3 }, partial: true, name, libraryItemId: itemId, libraryVersion: 2 })
+      return { instanceId: created.recipe.instanceId }
+    },
+    slatesOf: async () => [],
+    isGuest: async (userId) => guests.includes(userId),
+    random: (n) => Buffer.alloc(n, ++bytes),
+  })
+  return { w, install, made, forks, ana: w.person('ana'), bo: w.person('bo') }
+}
+
+test('an install id is 128 random bits, base64url', () => {
+  const id = newInstallId()
+  assert.match(id, /^[A-Za-z0-9_-]{22}$/)
+  assert.notEqual(id, newInstallId())
+})
+
+test('start: a built-in, ticked by its rules, with its presets; nothing is made yet', async () => {
+  const { w, install, ana, made } = setup()
+  const view = await install.start(ana, { key: 'test-wizard' })
+  assert.match(view.path, /^\/recipes\/install\/test-wizard\?i=[A-Za-z0-9_-]{22}$/)
+  assert.deepEqual(view.picks, { repos: ['acme/api', 'acme/web'] }, 'every repository, up to its limit')
+  assert.deepEqual(view.options, { tidy: true }, 'the wizard\'s preset')
+  assert.equal(view.updates, true)
+  assert.equal(view.applyAuto, true)
+  assert.deepEqual(view.plan.map((s) => s.id), ['where', 'choose', 'options', 'preview', 'turnOn'], 'connected already: no Connect step')
+  assert.equal(view.step, 'preview', 'the happy path goes straight to the preview')
+  assert.equal(view.where.newName, 'Test wizard')
+  assert.equal(view.where.projectId, null)
+  assert.deepEqual(made, [])
+  assert.equal(await w.store.instances.countDocuments({}), 0)
+})
+
+test('more repositories than it takes: none ticked, Choose waits', async () => {
+  const { install, ana } = setup({ repos: ['a/1', 'a/2', 'a/3', 'a/4'] })
+  const view = await install.start(ana, { key: 'test-wizard' })
+  assert.deepEqual(view.picks, {})
+  assert.equal(view.step, 'choose')
+})
+
+test('not connected: Connect shows with its access sentence and GitHub\'s screen carrying the install; it stays, done, after coming back', async () => {
+  const links = { github: false }
+  const { install, ana } = setup({ connected: links })
+  const view = await install.start(ana, { key: 'test-wizard' })
+  assert.equal(view.step, 'connect')
+  assert.deepEqual(view.connect, [{ vendor: 'github', name: 'GitHub', connected: false, access: 'Reads the repositories you pick.', url: `https://github.test/apps/slatebox/installations/new?state=${view.installId}` }])
+  assert.deepEqual(view.picks, {}, 'nothing to tick before GitHub says what it sees')
+  links.github = true
+  const back = await install.get(ana, { installId: view.installId })
+  assert.equal(back.plan.find((s) => s.id === 'connect').done, true, 'Connect is still listed, done')
+  assert.deepEqual(back.picks, { repos: ['acme/api', 'acme/web'] }, 'ticked once GitHub is connected')
+  assert.equal(back.step, 'preview')
+})
+
+test('someone else\'s setup reads as not there, and so does one past its 7 days', async () => {
+  const { w, install, ana, bo } = setup()
+  const { installId } = await install.start(ana, { key: 'test-wizard' })
+  for (const call of [() => install.get(bo, { installId }), () => install.set(bo, { installId, patch: { applyAuto: false } }), () => install.preview(bo, { installId }), () => install.turnOn(bo, { installId }), () => install.abandon(bo, { installId })]) {
+    await assert.rejects(call, (e) => e.status === 404 && e.code === 'not_found')
+  }
+  await assert.rejects(() => install.get(ana, { installId: 'not an id' }), (e) => e.code === 'not_found')
+  w.advance(INSTALL_TTL_MS + 1000)
+  await assert.rejects(() => install.get(ana, { installId }), (e) => e.code === 'not_found')
+})
+
+test('preview makes the project and the draft once each, with the setup\'s settings; nothing saved on a slate', async () => {
+  const { w, install, ana, made } = setup()
+  const { installId } = await install.start(ana, { key: 'test-wizard' })
+  const first = await install.preview(ana, { installId })
+  assert.equal(made.length, 1)
+  assert.equal(first.projectId, made[0])
+  assert.equal((await w.projects.api.get(made[0])).name, 'Test wizard')
+  assert.ok(first.preview.slates.length >= 1)
+  assert.equal(first.previewed, true)
+  assert.equal(first.step, 'turnOn')
+  assert.equal(first.where.locked, true)
+  const again = await install.preview(ana, { installId })
+  assert.equal(made.length, 1, 'no second project')
+  assert.equal(again.instanceId, first.instanceId, 'no second draft')
+  assert.equal(await w.store.instances.countDocuments({ ownerId: 'ana' }), 1)
+  const draft = await w.store.instances.findOne({ _id: first.instanceId })
+  assert.equal(draft.state, 'draft')
+  assert.deepEqual(draft.config, { repos: ['acme/api', 'acme/web'], tidy: true })
+  assert.equal(draft.name, 'Test wizard · acme/api, acme/web', 'named for what it watches')
+  assert.deepEqual(draft.triggers.map((t) => t.kind), ['vendor', 'schedule', 'manual'])
+  assert.equal(w.projects.slates.size, 0, 'a preview saves no slate')
+  await assert.rejects(() => install.set(ana, { installId, patch: { where: { newName: 'Other' } } }), (e) => e.code === 'locked')
+})
+
+test('turn on: Apply updates automatically (the default) saves the first run directly; off, it suggests', async () => {
+  const { w, install, ana } = setup()
+  const { installId } = await install.start(ana, { key: 'test-wizard' })
+  await assert.rejects(() => install.turnOn(ana, { installId }), (e) => e.code === 'preview_first')
+  await install.preview(ana, { installId })
+  const on = await install.turnOn(ana, { installId })
+  assert.ok(on.runId)
+  assert.equal(on.on, true)
+  const instance = await w.store.instances.findOne({ _id: on.instanceId })
+  assert.equal(instance.state, 'active')
+  assert.equal(instance.applyMode, 'auto')
+  assert.equal(instance.firstRun, 'save')
+  assert.equal(instance.autoAsked, true, '"Apply future updates automatically?" is never asked after')
+  const [outcome] = await w.drain()
+  assert.equal(outcome.state, 'done')
+  const notes = await w.store.notes.find({ instanceId: instance._id }).toArray()
+  assert.ok(notes.length > 0 && notes.every((n) => n.pending === false), 'saved directly: nothing waits to be kept')
+  assert.ok(w.notices.some((n) => n.code === 'recipe_first_run' && /^Test wizard · acme\/api, acme\/web made 1 slate in Test wizard\.$/.test(n.text)), 'its person hears it is ready')
+  assert.equal((await install.turnOn(ana, { installId })).on, true, 'turning on twice is the same answer')
+
+  const off = setup()
+  const second = await off.install.start(off.ana, { key: 'test-wizard' })
+  await off.install.set(off.ana, { installId: second.installId, patch: { applyAuto: false, updates: false } })
+  await off.install.preview(off.ana, { installId: second.installId })
+  const done = await off.install.turnOn(off.ana, { installId: second.installId })
+  const suggesting = await off.w.store.instances.findOne({ _id: done.instanceId })
+  assert.equal(suggesting.applyMode, 'suggest')
+  assert.equal(suggesting.firstRun, 'suggest')
+  assert.notEqual(suggesting.firstRunKept, true)
+  assert.deepEqual(suggesting.triggers.map((t) => t.kind), ['manual'], 'updates off: Run now only')
+  await off.w.drain()
+  const pending = await off.w.store.notes.find({ instanceId: done.instanceId }).toArray()
+  assert.ok(pending.some((n) => n.pending === true), 'off: the first run suggests')
+})
+
+test('a change after the preview asks for the preview again; picks and options are checked against the recipe', async () => {
+  const { install, ana } = setup()
+  const { installId } = await install.start(ana, { key: 'test-wizard' })
+  await install.preview(ana, { installId })
+  const changed = await install.set(ana, { installId, patch: { options: { depth: 3 } } })
+  assert.equal(changed.previewed, false)
+  assert.equal(changed.step, 'preview')
+  await assert.rejects(() => install.set(ana, { installId, patch: { picks: { tidy: true } } }), (e) => e.code === 'bad_config')
+  await assert.rejects(() => install.set(ana, { installId, patch: { options: { repos: ['x/y'] } } }), (e) => e.code === 'bad_config', 'a pick is not an option')
+  await assert.rejects(() => install.set(ana, { installId, patch: { options: { nope: 1 } } }), (e) => e.code === 'bad_config')
+  await assert.rejects(() => install.set(ana, { installId, patch: { options: { followed: [] } } }), (e) => e.code === 'bad_config')
+})
+
+test('where: only a project where the person is an editor or above', async () => {
+  const { w, install, ana } = setup()
+  const theirs = w.projects.addDrive({ ownerId: 'cy' })
+  w.projects.share(theirs, 'ana', 'viewer')
+  await assert.rejects(() => install.start(ana, { key: 'test-wizard', projectId: theirs }), (e) => e.code === 'forbidden')
+  const nowhere = await install.start(ana, { key: 'test-wizard' })
+  await assert.rejects(() => install.set(ana, { installId: nowhere.installId, patch: { where: { projectId: theirs } } }), (e) => e.code === 'forbidden')
+  await assert.rejects(() => install.set(ana, { installId: nowhere.installId, patch: { where: { projectId: 'p999' } } }), (e) => e.code === 'not_found')
+  w.projects.share(theirs, 'ana', 'editor')
+  const there = await install.start(ana, { key: 'test-wizard', projectId: theirs })
+  assert.equal(there.where.projectId, theirs)
+  const shown = await install.preview(ana, { installId: there.installId })
+  assert.equal(shown.projectId, theirs, 'no new project')
+})
+
+test('a webhook recipe: no Connect, and its signed address once at Turn on', async () => {
+  const { install, ana } = setup({ connected: {} })
+  const view = await install.start(ana, { key: 'test-hooked' })
+  assert.deepEqual(view.plan.map((s) => s.id), ['where', 'options', 'preview', 'turnOn'])
+  await install.preview(ana, { installId: view.installId })
+  const on = await install.turnOn(ana, { installId: view.installId })
+  assert.ok(on.hook?.secret, 'the secret, shown once')
+  const again = await install.get(ana, { installId: view.installId })
+  assert.equal(again.hook, undefined, 'never again')
+})
+
+test('a library item installs through its own fork, with its preset; pick chooses one first', async () => {
+  const { install, ana, forks, w } = setup()
+  const item = await install.start(ana, { key: 'item1' })
+  assert.equal(item.recipe.id, 'test-wizard')
+  assert.deepEqual(item.options, { depth: 3, tidy: true }, 'its preset, then the wizard presets')
+  const shown = await install.preview(ana, { installId: item.installId })
+  assert.deepEqual(forks, ['item1'])
+  const draft = await w.store.instances.findOne({ _id: shown.instanceId })
+  assert.equal(draft.libraryItemId, 'item1')
+  assert.equal(draft.config.depth, 3, 'the item\'s preset stays')
+  await assert.rejects(() => install.start(ana, { key: 'nothing-here' }), (e) => e.code === 'unknown_recipe')
+  const pick = await install.start(ana, { key: 'pick' })
+  assert.deepEqual(pick.plan.map((s) => s.id), ['pick', 'where', 'preview', 'turnOn'])
+  const picked = await install.set(ana, { installId: pick.installId, patch: { recipe: 'test-wizard' } })
+  assert.equal(picked.plan[0].id, 'pick')
+  assert.equal(picked.plan[0].done, true)
+  assert.equal(picked.recipe.id, 'test-wizard')
+  await assert.rejects(() => install.set(ana, { installId: item.installId, patch: { recipe: 'test-hooked' } }), (e) => e.code === 'invalid_request')
+})
+
+test('Finish setting up: a draft gets its own setup once, at the step it waits on', async () => {
+  const { w, install, ana, bo } = setup()
+  const drive = w.projects.addDrive({ ownerId: 'ana' })
+  w.projects.share(drive, 'bo', 'editor')
+  const { recipe } = await w.service.create(ana, drive, { recipeId: 'test-wizard', config: {}, partial: true })
+  const first = await install.start(ana, { instanceId: recipe.instanceId })
+  assert.equal(first.instanceId, recipe.instanceId)
+  assert.equal(first.where.locked, true)
+  const second = await install.start(ana, { instanceId: recipe.instanceId })
+  assert.equal(second.installId, first.installId, 'the same setup')
+  await assert.rejects(() => install.start(bo, { instanceId: recipe.instanceId }), (e) => e.code === 'not_owner')
+})
+
+test('recipes off refuses up front; a guest is asked to make an account', async () => {
+  const { w, install, ana } = setup({ guests: ['gus'] })
+  const view = await install.start(ana, { key: 'test-wizard' })
+  w.state.installEnabled = false
+  for (const call of [() => install.start(ana, { key: 'test-wizard' }), () => install.get(ana, { installId: view.installId }), () => install.set(ana, { installId: view.installId, patch: {} }), () => install.preview(ana, { installId: view.installId }), () => install.turnOn(ana, { installId: view.installId })]) {
+    await assert.rejects(call, (e) => e.code === 'recipes_off')
+  }
+  w.state.installEnabled = true
+  await assert.rejects(() => install.start(w.person('gus'), { key: 'test-wizard' }), (e) => e.code === 'sign_in_needed')
+  await assert.rejects(() => install.start(w.agent('ana'), { key: 'test-wizard' }), (e) => e.code === 'session_required')
+})
+
+test('abandon forgets the setup; a draft its preview made stays to finish later', async () => {
+  const { w, install, ana } = setup()
+  const { installId } = await install.start(ana, { key: 'test-wizard' })
+  const shown = await install.preview(ana, { installId })
+  const out = await install.abandon(ana, { installId })
+  assert.deepEqual(out, { abandoned: true, instanceId: shown.instanceId, projectId: shown.projectId })
+  await assert.rejects(() => install.get(ana, { installId }), (e) => e.code === 'not_found')
+  assert.equal((await w.store.instances.findOne({ _id: shown.instanceId })).state, 'draft')
+})
+
+test('a vendor\'s return: the wizard\'s address only for the setup\'s own person', async () => {
+  const { install, ana } = setup()
+  const { installId } = await install.start(ana, { key: 'test-wizard' })
+  assert.equal(await install.backFor({ installId, userId: 'ana' }), `/recipes/install/test-wizard?i=${installId}`)
+  assert.equal(await install.backFor({ installId, userId: 'bo' }), null)
+  assert.equal(await install.backFor({ installId: 'x', userId: 'ana' }), null)
+  assert.equal(await install.backFor(null), null)
+  // Slack's and Linear's Connect ask through install-return.mjs
+  setInstallReturn((principal, id) => install.returnTo(principal, id))
+  try {
+    assert.equal(await installReturn(ana, installId), `/recipes/install/test-wizard?i=${installId}`)
+    assert.equal(await installReturn({ kind: 'person', userId: 'bo' }, installId), null)
+    assert.equal(await installReturn(ana, '../../evil'), null)
+  } finally {
+    setInstallReturn(null)
+  }
+  assert.equal(await installReturn(ana, installId), null, 'nothing answers before recipes start')
+})
+
+test('Diagrams as code starts after the first saved build, whether saved directly (wizard, auto) or kept', async () => {
+  const { companionReady } = await import('../enterprise/server/recipes/companions.mjs')
+  const followed = [{ shareId: 's1' }]
+  assert.equal(companionReady({ state: 'active', applyMode: 'auto', firstRunKept: true, firstRun: 'save' }, followed), true, 'turned on in the wizard with auto: after its first run made slates')
+  assert.equal(companionReady({ state: 'active', applyMode: 'auto', firstRunKept: true }, []), false, 'no slates yet: nothing to follow')
+  assert.equal(companionReady({ state: 'active', applyMode: 'suggest', firstRunKept: false }, followed), false, 'suggesting: waits for the first keep')
+  assert.equal(companionReady({ state: 'active', applyMode: 'suggest', firstRunKept: true }, followed), true)
+})

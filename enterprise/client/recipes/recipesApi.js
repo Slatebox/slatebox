@@ -70,6 +70,23 @@ const recipesApi = {
   mine: () => call('recipes.mine', {}),
   /** @param {{projectId?: string}} input @returns {Promise<{installUrl: string|null, installations: object[]}>} the Slatebox GitHub App's install screen (back to this project after) */
   githubInstallations: (input) => call('recipes.github.installations', input),
+  // The install wizard (/recipes/install/:key): one setup per person, made at Preview, turned on once.
+  install: {
+    /** @param {{key?: string, projectId?: string, words?: string, spec?: object, instanceId?: string}} input @returns {Promise<object>} the setup and its plan */
+    start: (input) => call('recipes.install.start', input),
+    /** @param {{installId: string}} input */
+    get: (input) => call('recipes.install.get', input),
+    /** @param {{installId: string, patch: {recipe?: string, where?: object, picks?: object, options?: object, updates?: boolean, applyAuto?: boolean, tz?: string}}} input */
+    set: (input) => call('recipes.install.set', input),
+    /** @param {{installId: string, words: string}} input  drafts it from words (agent allowance) */
+    describe: (input) => call('recipes.install.describe', input),
+    /** @param {{installId: string}} input @returns {Promise<object>} the setup and { preview }: makes the project and draft once, saves nothing else */
+    preview: (input) => call('recipes.install.preview', input),
+    /** @param {{installId: string}} input @returns {Promise<object>} the setup, { runId, hook? } */
+    turnOn: (input) => call('recipes.install.turnOn', input),
+    /** @param {{installId: string}} input */
+    abandon: (input) => call('recipes.install.abandon', input),
+  },
   team: {
     /** @param {{orgId: string}} input @returns {Promise<{allowed: boolean}>} */
     get: (input) => call('recipes.team.get', input),

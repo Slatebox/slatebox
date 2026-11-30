@@ -54,18 +54,27 @@ test('borderline phrasings stay drawings, boards or play', () => {
   assert.equal(isRecipeRequest('x'.repeat(1300)), false)
 })
 
-test('/recipes/new keeps its words through sign-in, and nothing else rides along', async () => {
-  const { loginDestination, recalledLoginReturn, recipeNewPath, rememberLoginReturn } = await import('../web/app/imports/api/common/login-return.mjs')
+test('the recipe install wizard keeps where it was through sign-in, and nothing else rides along', async () => {
+  const { loginDestination, recalledLoginReturn, recipeInstallPath, rememberLoginReturn } = await import('../web/app/imports/api/common/login-return.mjs')
   const words = 'Every Monday at 9, put open Linear bugs on a triage board & post the link in #eng.'
-  const path = recipeNewPath(words)
-  assert.equal(path, `/recipes/new?words=${encodeURIComponent(words)}`)
-  assert.equal(loginDestination(new URLSearchParams({ recipe: 'new', words })), path)
-  assert.equal(loginDestination(new URLSearchParams({ recipe: 'new', from: 'recipe-slack-digest' })), '/recipes/new?from=recipe-slack-digest')
-  assert.equal(recipeNewPath('', '../evil'), '/recipes/new')
+  const path = recipeInstallPath('new', { words })
+  assert.equal(path, `/recipes/install/new?words=${encodeURIComponent(words)}`)
+  assert.equal(loginDestination(new URLSearchParams({ install: 'new', words })), path)
+  const setup = 'A'.repeat(22)
+  assert.equal(loginDestination(new URLSearchParams({ install: 'github-architecture', i: setup })), `/recipes/install/github-architecture?i=${setup}`)
+  assert.equal(loginDestination(new URLSearchParams({ install: 'pick', project: 'abc123' })), '/recipes/install/pick?project=abc123')
+  assert.equal(loginDestination(new URLSearchParams({ install: 'github-architecture', i: '../x', project: '../p' })), '/recipes/install/github-architecture', 'only the shapes it takes')
+  assert.equal(loginDestination(new URLSearchParams({ install: '../evil' })), '/')
+  assert.equal(recipeInstallPath('../evil'), null)
   const store = new Map()
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }
-  rememberLoginReturn(storage, path, 1000)
-  assert.equal(recalledLoginReturn(storage, 2000), path)
-  rememberLoginReturn(storage, '/recipes/new?words=x&next=https://evil.example', 1000)
-  assert.equal(recalledLoginReturn(storage, 2000), '/', 'only the recipe words come back')
+  for (const kept of [path, `/recipes/install/github-architecture?i=${setup}`, '/recipes/install/pick?project=abc123', `/recipes/install/new?words=x&project=abc&i=${setup}`]) {
+    rememberLoginReturn(storage, kept, 1000)
+    assert.equal(recalledLoginReturn(storage, 2000), kept, kept)
+  }
+  // lookalikes and other places are never kept
+  for (const bad of ['/recipes/install/new?words=x&next=https://evil.example', '//evil.example/recipes/install/new', '/recipes/install//evil.example', '/recipes/install/x?i=short', '/recipes/installed/x', 'https://evil.example/recipes/install/x', '/recipes/new?words=x']) {
+    rememberLoginReturn(storage, bad, 1000)
+    assert.equal(recalledLoginReturn(storage, 2000), '/', bad)
+  }
 })

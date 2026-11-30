@@ -14,6 +14,9 @@
 //                                        (the App asks for the person's authorization on install) is
 //                                        exchanged for their token, and only an installation that token
 //                                        can see is linked to them. The token is not kept.
+//                                        Begun in the recipe install wizard, the state names the
+//                                        install: back to the wizard (wizardBack), only when that
+//                                        install is the same person's; otherwise to /projects.
 // No route echoes what GitHub sent; logs carry the event name, never names or contents.
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { githubHeaders, readRawBody, verifyGithubSignature } from './verify.mjs'
@@ -23,7 +26,7 @@ export const GITHUB_PATHS = Object.freeze({ events: '/integrations/github/events
 const STATE_MINUTES = 30
 const clip = (text, n) => `${text ?? ''}`.slice(0, n)
 
-/** A short signed value for the install link's state: who asked, for which project, when. */
+/** A short signed value for the install link's state: who asked, for which project or install, when. */
 export function signState(secret, value) {
   const body = Buffer.from(JSON.stringify(value)).toString('base64url')
   const mac = createHmac('sha256', `github-install-state:${secret}`).update(body).digest('base64url')
@@ -94,6 +97,7 @@ export function triggerOf(event, body) {
  *   installationInfo(id) → GitHub's record of an installation (App JWT) and its repositories
  *   oauth               { exchange(code) → userToken } (the App's client id and secret)
  *   fetch, apiBase, stateSecret(), later(fn), log(entry), now()
+ *   wizardBack(state) → the install wizard's address for state.installId when it is state.userId's, else null
  * }
  * → [{ method, path, raw, handler(req, res, { trigger, pause }) }]
  */
@@ -181,7 +185,11 @@ export function githubRoutes(deps) {
     const q = req.query || Object.fromEntries(new URL(req.url, 'http://x').searchParams)
     const state = openState(await deps.stateSecret(), q.state, now())
     const installationId = /^\d{1,20}$/.test(`${q.installation_id ?? ''}`) ? String(q.installation_id) : null
-    const back = (status) => res.redirect(302, `${state?.projectId ? `/projects/${encodeURIComponent(state.projectId)}` : '/projects'}?github=${status}`)
+    // the wizard's address, asked once, only for a state that names an install (and only that install's own person)
+    const wizard = state?.installId && deps.wizardBack ? await Promise.resolve(deps.wizardBack({ installId: state.installId, userId: state.userId })).catch(() => null) : null
+    const back = (status) => res.redirect(302, wizard && /^\/recipes\/install\/[A-Za-z0-9_-]{1,120}\?i=[A-Za-z0-9_-]{22,64}$/.test(wizard)
+      ? `${wizard}&github=${status}`
+      : `${state?.projectId ? `/projects/${encodeURIComponent(state.projectId)}` : '/projects'}?github=${status}`)
     const update = q.setup_action === 'update'
     if (q.state === undefined || q.state === '') {
       // GitHub's own settings send an admin back here after a change to the App's repository access,
@@ -196,6 +204,8 @@ export function githubRoutes(deps) {
       log({ kind: 'github_settings_return' })
       return back('updated')
     }
+    // An organization member asked its owners to approve the App: GitHub sends them back with nothing installed yet.
+    if (state?.userId && !installationId && q.setup_action === 'request') return back('requested')
     // A state that is there must be Slatebox's own, signed and fresh, with GitHub's code beside it.
     if (!state?.userId || !installationId) return back('refused')
     if (typeof q.code !== 'string' || !/^[\w-]{1,100}$/.test(q.code)) return back('refused')

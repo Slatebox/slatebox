@@ -88,6 +88,8 @@ export const manifest = Object.freeze({
   events: Object.freeze(['mermaid.sync.pr_opened', 'mermaid.sync.pr_updated', 'mermaid.sync.imported', 'mermaid.sync.conflict']),
   intercepts: Object.freeze(['writeback.proposed']),
   cost: Object.freeze({ class: 'low', tokensPerRun: [0, 0], vendorCallsPerRun: [1, 60] }),
+  // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
+  install: { projectName: 'Diagrams as code', picks: ['repo', 'maps'], options: [], access: 'Slatebox reads the repository you pick. It opens one pull request from its own slatebox/ branch, only when you allow it, and never writes to your default branch.' },
   idPrefix: 'gm',
 })
 

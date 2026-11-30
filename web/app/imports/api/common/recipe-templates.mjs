@@ -1,7 +1,7 @@
 // The recipes Slatebox puts in the library (author Slatebox, origin builtin), as specs
 // (recipe-spec.mjs): the fourteen built-in recipes, each by its engine and a non-personal preset,
 // and the recipes built from words that people see and fork. slatebox.com/recipes/ links each page to
-// its item by `page` (Use this recipe → /library/<slug>?use=1). Seeded by server/library/builtins.mjs
+// its item by `page` (Install this recipe → /recipes/install/<id>, the install wizard). Seeded by server/library/builtins.mjs
 // seedRecipeBuiltins where recipes run. Pure.
 import { RECIPE_SCHEMA } from './recipe-spec.mjs'
 
@@ -10,7 +10,7 @@ const builtin = (engine, fields) => ({ schema: RECIPE_SCHEMA, engine, ...fields 
 export const RECIPE_TEMPLATES = Object.freeze([
   {
     id: 'github-architecture', page: 'architecture-diagram-from-code', also: { id: 'github-pr-impact', label: 'Also add PR impact' },
-    spec: builtin('github-architecture', { name: 'Architecture diagram from code', summary: 'A living diagram of a repository: services, modules and how they connect, redrawn on every push to the default branch.', agentName: 'GitHub architect', category: 'map' }),
+    spec: builtin('github-architecture', { name: 'Living architecture', summary: 'A living diagram of a repository: services, modules and how they connect, redrawn on every push to the default branch.', agentName: 'GitHub architect', category: 'map' }),
   },
   {
     id: 'github-pr-impact', page: null,
@@ -97,12 +97,13 @@ export const RECIPE_TEMPLATES = Object.freeze([
 export const recipeTemplate = (id) => RECIPE_TEMPLATES.find((t) => t.id === id) || null
 /** The template a site page's Use button opens. */
 export const templateForPage = (page) => RECIPE_TEMPLATES.find((t) => t.page === page && !t.example) || RECIPE_TEMPLATES.find((t) => t.page === page) || null
-/** Six chips for the describe box: the examples and the most used built-ins. */
+/** Six chips for the describe box: the examples and the most used built-ins (recipeId: install that built-in instead). */
 export const RECIPE_CHIPS = Object.freeze([
   { label: 'Monday bug triage', words: 'Every Monday at 9, put open Linear bugs for my team on a triage board and post the link in Slack.' },
   { label: 'Weekly status', words: 'Every Monday morning, put last week\'s decisions and open questions from a Slack channel on a status board.' },
   { label: 'Roadmap from Linear', words: 'Keep a now, next, later roadmap of our Linear projects up to date.' },
   { label: 'Decision log', words: 'Whenever someone makes a decision in a Slack channel, add it to a decision log.' },
-  { label: 'Architecture from code', words: 'Keep an architecture diagram of our repository up to date on every push.' },
+  // a built-in by name: the chip installs it (the recipe install wizard), never drafts a copy of it
+  { label: 'Living architecture', recipeId: 'github-architecture', words: 'Keep an architecture diagram of our repository up to date on every push.' },
   { label: 'Incident board', words: 'When our alerting tool posts to a webhook, add the alert to an incident review board.' },
 ])

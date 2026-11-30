@@ -114,6 +114,32 @@ export function validateManifest(m, { data = false } = {}) {
   for (const point of m.intercepts || []) if (!INTERCEPT_POINTS.includes(point)) return `intercept ${point} is one of ${INTERCEPT_POINTS.join(', ')}`
   if (!m.cost || !COST_CLASSES.includes(m.cost.class) || !isRange(m.cost.tokensPerRun) || !isRange(m.cost.vendorCallsPerRun)) return 'cost is { class, tokensPerRun: [min, max], vendorCallsPerRun: [min, max] }'
   if (typeof m.idPrefix !== 'string' || !/^[a-z]{2,4}$/.test(m.idPrefix)) return 'idPrefix is 2 to 4 lowercase letters'
+  return installProblem(m)
+}
+
+// The install wizard's block (enterprise/common/recipes/install-plan.mjs): data only, naming the recipe's own settings.
+function installProblem(m) {
+  const install = m.install
+  if (install === undefined || install === null) return null
+  if (typeof install !== 'object') return 'install is an object'
+  const props = m.configSchema.properties
+  if (!isText(install.projectName, 60) || !sentenceCase(install.projectName)) return 'install.projectName is sentence case, at most 60 characters'
+  if (install.projectName !== m.label) return 'install.projectName is the recipe\'s label (one name per recipe)'
+  for (const list of ['picks', 'options']) {
+    if (!Array.isArray(install[list])) return `install.${list} lists settings`
+    const unknown = install[list].find((key) => !props[key])
+    if (unknown) return `install.${list} names ${unknown}, which is not one of its settings`
+  }
+  const notSwitch = install.options.find((key) => props[key].type !== 'boolean')
+  if (notSwitch) return `install.options are yes/no settings; ${notSwitch} is not`
+  for (const key of Object.keys(install.defaults || {})) if (!props[key]) return `install.defaults names ${key}, which is not one of its settings`
+  for (const [key, rule] of Object.entries(install.pickDefaults || {})) {
+    if (!install.picks.includes(key)) return `install.pickDefaults names ${key}, which it does not pick`
+    if (!['all-if-at-most-max', 'only-one'].includes(rule)) return `install.pickDefaults.${key} is all-if-at-most-max or only-one`
+  }
+  if (install.access !== undefined && !isText(install.access, 300)) return 'install.access is at most 300 characters'
+  if (install.updates !== undefined && !isText(install.updates, 60)) return 'install.updates is at most 60 characters'
+  if (/\bAI\b/.test(`${install.access || ''} ${install.updates || ''}`)) return 'say "agent", not "AI"'
   return null
 }
 
@@ -173,5 +199,6 @@ export function publicManifest(m) {
     outputs: m.outputs.map((o) => ({ ...o })),
     writes: m.writes.map((w) => ({ kind: w.kind, scopeSchema: w.scopeSchema })),
     events: [...m.events], intercepts: [...m.intercepts], cost: { ...m.cost },
+    ...(m.install && { install: JSON.parse(JSON.stringify(m.install)) }),
   }
 }

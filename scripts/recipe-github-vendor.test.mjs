@@ -250,6 +250,41 @@ test('a signed return with setup_action=update links as before and says "updated
   assert.ok(await w.stores.installations.userCanSee('ana', '42'))
 })
 
+test('begun in the recipe install wizard: the state names the install, and GitHub sends its person back to the wizard (only theirs)', async () => {
+  const fetch = async (url) => (`${url}`.includes('/user/installations') ? new Response(JSON.stringify({ installations: [{ id: 42, account: { login: 'acme' } }] }), { status: 200 }) : new Response('{}', { status: 404 }))
+  const INSTALL = 'A'.repeat(22)
+  const asked = []
+  // install.mjs backFor: the wizard's address for that install when it is that person's, else null
+  const wizardBack = async (state) => { asked.push(state); return state.installId === INSTALL && state.userId === 'ana' ? `/recipes/install/github-architecture?i=${INSTALL}` : null }
+  const w = routesWorld({ fetch, apiBase: 'https://api.github.com', oauth: { exchange: async (code) => `ghu_${code}` }, installationInfo: async () => ({ account: 'acme', repos: ['acme/api'] }), wizardBack })
+  const mine = signState(SECRET, { userId: 'ana', installId: INSTALL, at: NOW - 60000 })
+  const res = response()
+  await w.installed.handler(request({ body: '', query: { installation_id: '42', setup_action: 'install', state: mine, code: 'abc' } }), res)
+  assert.equal(res.location, `/recipes/install/github-architecture?i=${INSTALL}&github=installed`)
+  assert.deepEqual(asked, [{ installId: INSTALL, userId: 'ana' }])
+  // the same install named by someone else's state: not theirs, so /projects
+  const theirs = response()
+  await w.installed.handler(request({ body: '', query: { installation_id: '42', state: signState(SECRET, { userId: 'bo', installId: INSTALL, at: NOW - 60000 }), code: 'abc' } }), theirs)
+  assert.equal(theirs.location, '/projects?github=installed')
+  // a tampered or expired state is refused, and never asks about an install
+  asked.length = 0
+  for (const state of [`${mine}x`, signState(SECRET, { userId: 'ana', installId: INSTALL, at: NOW - 3600000 })]) {
+    const r = response()
+    await w.installed.handler(request({ body: '', query: { installation_id: '42', state, code: 'abc' } }), r)
+    assert.equal(r.location, '/projects?github=refused')
+  }
+  assert.deepEqual(asked, [])
+  // an organization member asked its owners to approve: back to the wizard, waiting
+  const requested = response()
+  await w.installed.handler(request({ body: '', query: { setup_action: 'request', state: mine } }), requested)
+  assert.equal(requested.location, `/recipes/install/github-architecture?i=${INSTALL}&github=requested`)
+  // a wizard answer that is not the wizard's own shape is never followed
+  const odd = routesWorld({ fetch, apiBase: 'https://api.github.com', oauth: { exchange: async (code) => `ghu_${code}` }, installationInfo: async () => ({ account: 'acme', repos: [] }), wizardBack: async () => 'https://evil.example/x' })
+  const r = response()
+  await odd.installed.handler(request({ body: '', query: { installation_id: '42', state: mine, code: 'abc' } }), r)
+  assert.equal(r.location, '/projects?github=installed')
+})
+
 test('the App JWT is RS256, issued a minute back, nine minutes long; installation tokens are cached until five minutes before expiry', async () => {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const pem = privateKey.export({ type: 'pkcs1', format: 'pem' })

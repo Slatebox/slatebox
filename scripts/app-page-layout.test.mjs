@@ -34,7 +34,7 @@ const LAYOUT = {
   Library: ['pages/Library.jsx'],
   MyLibrary: ['pages/MyLibrary.jsx'],
   LibraryItem: ['pages/LibraryItem.jsx'],
-  NewRecipe: ['pages/NewRecipe.jsx'],
+  InstallRecipe: ['pages/InstallRecipe.jsx'],
   Integrations: ['pages/Integrations.jsx'],
   NotFound: ['pages/NotFound.jsx'],
   // a project's slates tab is DisplaySlates' AppPage (fill); its Recipes tab, the loading and the

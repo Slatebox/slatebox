@@ -16,7 +16,7 @@ import React, { useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useTheme } from '@mui/material/styles'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -41,12 +41,12 @@ import { ROLE_RANK } from '/imports/ui/components/projects/projectsModel.mjs'
 import { RecipeInstances } from '../collections'
 import { useCatalog } from './availability'
 import recipesApi from './recipesApi'
-import AddRecipeDialog from './AddRecipeDialog'
+import { wizardPath } from '../../common/recipes/install-plan.mjs'
 import RecipeRunsTable from './RecipeRuns'
 import RecipeHooks from './RecipeHooks'
 import RecipePermissions from './RecipePermissions'
 import ConfigForm, { CronField } from './ConfigForm'
-import { SaveToLibrary } from './RecipeReviewCard'
+import SaveToLibrary from './SaveToLibrary'
 import { libraryUpdate } from '/imports/api/common/library-model.mjs'
 import { describeSpec as describeLines, specChanges } from '/imports/api/common/recipe-spec.mjs'
 import { RecipesOffSwitch } from './RecipesAdmin'
@@ -125,17 +125,31 @@ export function RecipesTab({ selected, onSelect, Tab = ProjectTab }) {
   return <Tab id="recipes" selected={selected} onSelect={onSelect}>Recipes</Tab>
 }
 
-/** project.addRecipe: "Add a recipe" on an empty project, for editors where recipes are on. */
-export function AddRecipeButton({ projectId, role, onAdded }) {
+/** project.addRecipe: "Add a recipe" on an empty project, for editors where recipes are on: the install wizard, for this project. */
+export function AddRecipeButton({ projectId, role }) {
   const { state } = useCatalog()
-  const [open, setOpen] = useState(false)
-  const phone = usePhoneView()
-  if (state !== 'on' || phone || !atLeast(role, 'editor')) return null
+  if (state !== 'on' || !atLeast(role, 'editor')) return null
+  return <Button component={Link} to={wizardPath('pick', { project: projectId })} variant="outlined" size="large" sx={{ borderRadius: 6, px: 3 }} data-add-recipe={projectId}>Add a recipe</Button>
+}
+
+// The empty Recipes tab: each built-in as a card that opens its install wizard for this project.
+function RecipeCards({ recipes, projectId, editor }) {
   return (
-    <>
-      <Button variant="outlined" size="large" sx={{ borderRadius: 6, px: 3 }} onClick={() => setOpen(true)}>Add a recipe</Button>
-      <AddRecipeDialog open={open} projectId={projectId} onClose={() => setOpen(false)} onDone={() => { setOpen(false); onAdded?.() }} />
-    </>
+    <Box sx={{ display: 'grid', gap: 2 }} data-recipes-empty="">
+      {groupCatalog(recipes).map((g) => (
+        <Box key={g.integration ?? 'none'} component="section" sx={{ display: 'grid', gap: 1 }}>
+          <Typography component="h2" variant="subtitle1" fontWeight={700}>{INTEGRATION_WORDS[g.integration]}</Typography>
+          <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
+            {g.recipes.map((m) => (
+              <Box key={m.id} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1, alignContent: 'space-between' }}>
+                <Box><Typography fontWeight={700}>{m.label}</Typography><Typography variant="body2" color="text.secondary">{m.summary || outputsLine(m)}</Typography></Box>
+                {editor && <Button component={Link} to={wizardPath(m.id, { project: projectId })} size="small" variant="outlined" sx={{ justifySelf: 'start' }} data-recipe-set-up={m.id}>Set up</Button>}
+              </Box>
+            ))}
+          </Box>
+        </Box>
+      ))}
+    </Box>
   )
 }
 
@@ -391,8 +405,7 @@ function InstanceCard({ instance, manifest, role, onSetUp, onOpen }) {
 /** project.recipes: the Recipes tab's panel. */
 export default function ProjectRecipes({ projectId, project, role }) {
   const { state, recipes } = useCatalog()
-  const [adding, setAdding] = useState(false)
-  const [draft, setDraft] = useState(null)
+  const navigate = useNavigate()
   const [open, setOpen] = useState(null)
   const [paused, setPaused] = useState(Boolean(project?.recipesPaused))
   const [note, setNote] = useState('')
@@ -405,7 +418,8 @@ export default function ProjectRecipes({ projectId, project, role }) {
   if (state === 'off-admin') return <RecipesOffSwitch />
   if (state !== 'on') return null
   const byId = new Map(recipes.map((r) => [r.id, r]))
-  const editor = !phone && atLeast(role, 'editor')
+  // Adding a recipe is the install wizard, which works on a phone too
+  const adder = atLeast(role, 'editor')
   async function setProjectPaused(next) {
     setNote('')
     try { await recipesApi.pauseProject({ projectId, paused: next }); setPaused(next) } catch (e) { setNote(recipeErrorWords(e)) }
@@ -419,7 +433,7 @@ export default function ProjectRecipes({ projectId, project, role }) {
         {atLeast(role, 'manager') && instances.length > 0 && (
           <FormControlLabel control={<Switch checked={paused} onChange={(e) => setProjectPaused(e.target.checked)} />} label="Pause recipes in this project" />
         )}
-        {editor && <Button variant="contained" disableElevation startIcon={<AddIcon />} onClick={() => { setDraft(null); setAdding(true) }}>Add a recipe</Button>}
+        {adder && <Button component={Link} to={wizardPath('pick', { project: projectId })} variant="contained" disableElevation startIcon={<AddIcon />} data-add-recipe={projectId}>Add a recipe</Button>}
       </Box>
       {paused && <Typography role="status" color="warning.main">Every recipe in this project is paused. Nothing runs until a manager turns this off.</Typography>}
       {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
@@ -428,23 +442,11 @@ export default function ProjectRecipes({ projectId, project, role }) {
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
           {instances.map((i) => (
             <InstanceCard key={i._id} instance={i.spec ? { ...i, card: describeLines(i.spec) } : i} manifest={i.spec ? customManifestOf(i) : byId.get(i.recipeId)} role={role}
-              onSetUp={(d) => { setDraft(d); setAdding(true) }} onOpen={(inst, tab) => setOpen({ instance: inst, tab })} />
+              onSetUp={(d) => recipesApi.install.start({ instanceId: d._id }).then((v) => navigate(v.path), (e) => setNote(recipeErrorWords(e)))} onOpen={(inst, tab) => setOpen({ instance: inst, tab })} />
           ))}
         </Box>
       )}
-      {ready && instances.length === 0 && (
-        <Box sx={{ display: 'grid', gap: 2 }} data-recipes-empty="">
-          {groupCatalog(recipes).map((g) => (
-            <Box key={g.integration ?? 'none'} component="section" sx={{ display: 'grid', gap: 0.5 }}>
-              <Typography component="h2" variant="subtitle1" fontWeight={700}>{INTEGRATION_WORDS[g.integration]}</Typography>
-              {g.recipes.map((m) => (
-                <Typography key={m.id} variant="body2"><b>{m.label}.</b> {m.summary || outputsLine(m)}</Typography>
-              ))}
-            </Box>
-          ))}
-        </Box>
-      )}
-      {editor && <AddRecipeDialog open={adding} projectId={projectId} draft={draft} onClose={() => setAdding(false)} onDone={() => setAdding(false)} />}
+      {ready && instances.length === 0 && <RecipeCards recipes={recipes} projectId={projectId} editor={adder} />}
       {open && <RecipeDetails instance={open.instance} manifest={open.instance.spec ? customManifestOf(open.instance) : byId.get(open.instance.recipeId)} initial={open.tab}
         canEdit={!phone && (open.instance.ownerId === Meteor.userId() || atLeast(role, 'manager'))} onClose={() => setOpen(null)} />}
     </Box>

@@ -20,6 +20,7 @@
 // (enterprise/server/recipes/permissions.mjs), and the Linear vendor's hard limits hold whatever
 // the token could do: a project's target date and nothing else.
 import { SCOPE_WRONG, SignInProblem, tokenResult } from '../oauth.mjs'
+import { installReturn } from '../recipes/install-return.mjs'
 
 export const LINEAR_ADDRESS = 'linear://workspace'
 export const LINEAR_ISSUER = 'https://linear.app'
@@ -139,8 +140,10 @@ export function createLinearService({ vault, accounts, signIn, fetch, apps, enab
     const app = await appOf()
     if (!app?.clientId || !app?.clientSecret) refuse(422, 'not_configured', 'Linear is not set up on this server yet. An admin adds it in Admin › AI control › Integration apps.')
     if (!vault?.available?.()) refuse(422, 'vault_off', 'Linear needs the server\'s key-encryption key, which is not set.')
+    // begun in the recipe install wizard: the same tab comes back to it
+    const returnTo = await installReturn(principal, input?.installId)
     try {
-      return await signIn.startNative({ userId: principal.userId, kind: 'linear', issuer: LINEAR_ISSUER, scopes: linearScopesFor({ projectDates }), authorize: (state, redirectUri) => linearAuthorizeUrl({ clientId: app.clientId, state, redirectUri, endpoints, projectDates }) })
+      return await signIn.startNative({ userId: principal.userId, kind: 'linear', issuer: LINEAR_ISSUER, scopes: linearScopesFor({ projectDates }), authorize: (state, redirectUri) => linearAuthorizeUrl({ clientId: app.clientId, state, redirectUri, endpoints, projectDates }), returnTo })
     } catch (error) {
       if (error instanceof SignInProblem) refuse(422, error.code, error.message)
       throw error

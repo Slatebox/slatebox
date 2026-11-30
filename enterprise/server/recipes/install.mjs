@@ -1,0 +1,418 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// The recipe install wizard's server side (/recipes/install/:key, enterprise/client/recipes/install):
+// one record per person per setup in progress (recipeInstalls, gone 7 days after its last change),
+// read and changed only by its own person (anyone else's reads as not there), and the steps that make
+// things: the project and the draft are made at Preview (so leaving earlier leaves nothing behind),
+// Turn on writes the same fields recipes.update and recipes.activate always have. Which steps a
+// recipe shows is the pure plan (enterprise/common/recipes/install-plan.mjs).
+//
+// A vendor's sign-in comes back here: GitHub's install screen carries the install's id in Slatebox's
+// signed state (vendors/github/routes.mjs), Slack and Linear carry the wizard's address on their
+// sign-in flow (signin.mjs returnTo); backFor / returnTo answer that address only for the install's
+// own person.
+import { randomBytes } from 'node:crypto'
+import { RECIPES_OFF } from '../../common/recipes/words.mjs'
+import { isValidTimeZone } from '../../common/recipes/cron.mjs'
+import { describeSpec } from '/imports/api/common/recipe-spec.mjs'
+import { recipeTemplate } from '/imports/api/common/recipe-templates.mjs'
+import { INSTALL_ID, INSTALL_KEY, accessWords, currentStep, defaultOptions, defaultPicks, installBlock, installPlan, listedPicker, picksDone, pickerOf, triggersFor, vendorsFor, wizardPath, VENDOR_NAMES } from '../../common/recipes/install-plan.mjs'
+import { RecipeRefused, defaultName } from './service.mjs'
+import { presetCreate } from './library.mjs'
+import { RETENTION } from './store.mjs'
+
+export const INSTALL_TTL_MS = RETENTION.installDays * 86400 * 1000
+const GONE = 'That setup is not there any more. Start it again.'
+const BUILTIN_ITEM = 'builtin-recipe-'
+const refuse = (status, code, message, details) => {
+  throw new RecipeRefused(status, code, message, details)
+}
+
+/** A new install id: 128 random bits, base64url (22 characters). */
+export const newInstallId = (random = randomBytes) => random(16).toString('base64url')
+
+const clean = (value, max = 200) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max)
+const isPick = (v) => typeof v === 'string' ? v.length <= 300 : Array.isArray(v) && v.length <= 50 && v.every((x) => (typeof x === 'string' && x.length <= 300) || (x && typeof x === 'object' && !Array.isArray(x)))
+const isOption = (v) => ['boolean', 'number', 'string'].includes(typeof v) || (v && typeof v === 'object' && JSON.stringify(v).length <= 4000)
+
+/**
+ * deps: {
+ *   installs                the recipeInstalls collection (findOne, insertOne, updateOne, deleteOne)
+ *   service                 the recipes service (service.mjs): create, update, preview, turnOnInstalled, get, draft, hooksAdd
+ *   recipeFor, catalog()    the built-ins (manifests)
+ *   switches                { serverOff, installEnabled }
+ *   connected(userId, vendor) → boolean
+ *   connectUrl(userId, vendor, { installId }) → GitHub's install screen carrying the install (or null)
+ *   pickerOptions(userId, picker, projectId) → [{ value, label }]
+ *   roleFor(userId, projectId), projectName(projectId)
+ *   createProject(principal, name) → projectId
+ *   libraryItem(principal, itemId) → { itemId, version, title, spec } | null
+ *   forkLibrary(principal, { itemId, projectId, name }) → { instanceId }
+ *   slatesOf(instanceId) → [{ name, shareId }]   (the slates it keeps, for "Your slates are ready")
+ *   isGuest(userId) → boolean
+ *   clock, random (bytes)
+ * }
+ */
+export function createInstallService(deps) {
+  const { installs, service, recipeFor, catalog, switches, clock = Date.now, connected = async () => false, connectUrl = async () => null, pickerOptions = async () => [], roleFor, projectName = async () => null, createProject, libraryItem = async () => null, forkLibrary = null, slatesOf = async () => [], isGuest = async () => false } = deps
+  const random = deps.random || randomBytes
+  const builtinIds = () => new Set(catalog().map((m) => m.id))
+  const now = () => new Date(clock())
+  const RANK = { viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 }
+
+  async function requireOn() {
+    if ((await switches.serverOff()) || !(await switches.installEnabled())) refuse(409, 'recipes_off', RECIPES_OFF)
+  }
+  async function person(principal) {
+    if (principal?.kind !== 'person' || !principal.userId) refuse(403, 'session_required', 'Sign in to Slatebox to set up a recipe.')
+    if (await isGuest(principal.userId)) refuse(401, 'sign_in_needed', 'Make an account or sign in to set up a recipe: it runs for you, with your own connections.')
+  }
+  async function editorOf(principal, projectId) {
+    const role = typeof projectId === 'string' ? await roleFor(principal.userId, projectId) : null
+    if (!role) refuse(404, 'not_found', 'That project is not there, or it is not shared with you.')
+    if ((RANK[role] || 0) < RANK.editor) refuse(403, 'forbidden', 'Only editors of a project can add recipes to it. Put it in another project.')
+  }
+  // Someone else's install, or one past its 7 days, reads exactly as a missing one.
+  async function load(principal, installId) {
+    const doc = typeof installId === 'string' && INSTALL_ID.test(installId) ? await installs.findOne({ _id: installId }) : null
+    if (!doc || doc.userId !== principal.userId || clock() - new Date(doc.updatedAt).getTime() > INSTALL_TTL_MS) refuse(404, 'not_found', GONE)
+    return doc
+  }
+  const save = async (doc, set) => {
+    const next = { ...set, updatedAt: now() }
+    await installs.updateOne({ _id: doc._id }, { $set: next })
+    return Object.assign(doc, next)
+  }
+
+  /** The recipe a record installs: a built-in's manifest, or a recipe built from words compiled from its draft. */
+  function manifestOf(doc) {
+    if (!doc.recipeId) return null
+    if (doc.recipeId === 'custom') return doc.draftSpec ? recipeFor({ recipeId: 'custom', spec: doc.draftSpec })?.manifest || null : null
+    return recipeFor({ recipeId: doc.recipeId })?.manifest || null
+  }
+  const configOf = (doc) => ({ ...(doc.options || {}), ...(doc.picks || {}) })
+
+  /**
+   * What a key installs: a built-in (github-architecture, or its library item builtin-recipe-…, which
+   * brings its preset), a library item (its spec: a built-in's preset, or a recipe built from words),
+   * new (built from words in the wizard), or pick (choose one first).
+   */
+  async function resolveKey(principal, key) {
+    if (key === 'new' || key === 'pick') return { key, recipeId: null }
+    const ids = builtinIds()
+    if (ids.has(key)) return { key, recipeId: key, libraryItemId: null }
+    if (key.startsWith(BUILTIN_ITEM) && ids.has(key.slice(BUILTIN_ITEM.length))) return { key, recipeId: key.slice(BUILTIN_ITEM.length), libraryItemId: key }
+    const item = await libraryItem(principal, key).catch(() => null)
+    const spec = item?.spec
+    if (!spec) refuse(404, 'unknown_recipe', 'There is no such recipe.')
+    if (spec.engine && spec.engine !== 'custom') {
+      if (!ids.has(spec.engine)) refuse(404, 'unknown_recipe', 'This server does not carry that recipe.')
+      return { key, recipeId: spec.engine, libraryItemId: item.itemId, libraryVersion: item.version ?? null, title: clean(item.title, 120) || null, preset: spec.preset || null }
+    }
+    return { key, recipeId: 'custom', libraryItemId: item.itemId, libraryVersion: item.version ?? null, title: clean(item.title, 120) || null, draftSpec: spec }
+  }
+
+  // The settings a built-in starts with: its library preset (a schedule, a board kind), then the wizard's own presets.
+  function startingOptions(manifest, recipeId, preset) {
+    const fromTemplate = preset || recipeTemplate(recipeId)?.spec?.preset || null
+    const made = manifest && fromTemplate ? presetCreate(manifest, fromTemplate).config : {}
+    return { ...made, ...defaultOptions(manifest) }
+  }
+
+  async function connectionsOf(userId, manifest, config) {
+    const out = {}
+    for (const vendor of vendorsFor(manifest, config)) out[vendor] = Boolean(await Promise.resolve(connected(userId, vendor)).catch(() => false))
+    return out
+  }
+
+  /** The wizard's view of an install: the recipe, the plan and where each step stands. Picks it can make are made. */
+  async function view(principal, doc) {
+    const manifest = manifestOf(doc)
+    let config = configOf(doc)
+    const links = manifest ? await connectionsOf(principal.userId, manifest, config) : {}
+    const updates = {}
+    if (manifest && Object.values(links).some((c) => !c) && !doc.connectSeen) updates.connectSeen = true
+    // the picks a connection offers, ticked by the recipe's rules (all repositories up to its limit, the one channel)
+    const block = manifest ? installBlock(manifest, { name: doc.draftSpec?.name }) : null
+    const choices = {}
+    if (manifest && !doc.instanceId) {
+      for (const key of block.picks) {
+        const picker = listedPicker(pickerOf(manifest.configSchema.properties[key]))
+        if (!picker || picker === 'slates' || doc.picks?.[key] !== undefined) continue
+        const vendor = picker === 'repos' ? 'github' : picker === 'channels' ? 'slack' : 'linear'
+        if (links[vendor] === false) continue
+        choices[key] = await Promise.resolve(pickerOptions(principal.userId, picker, doc.where?.projectId || null)).catch(() => [])
+      }
+      const ticked = defaultPicks(manifest, choices, doc.picks || {})
+      if (Object.keys(ticked).length) updates.picks = { ...(doc.picks || {}), ...ticked }
+    }
+    if (Object.keys(updates).length) await save(doc, updates)
+    config = configOf(doc)
+    const plan = installPlan(manifest, { key: doc.key, signedIn: true, connected: links, connectSeen: Boolean(doc.connectSeen), config, previewed: Boolean(doc.previewedAt), on: Boolean(doc.onAt) })
+    const connect = []
+    for (const [vendor, isConnected] of Object.entries(links)) {
+      // GitHub's install screen, back to this setup: Connect while not connected, "Add repos on GitHub" after
+      const url = vendor === 'github' ? await Promise.resolve(connectUrl(principal.userId, 'github', { installId: doc._id })).catch(() => null) : null
+      connect.push({ vendor, name: VENDOR_NAMES[vendor] || vendor, connected: isConnected, access: accessWords(manifest, vendor), ...(url && { url }) })
+    }
+    const whereId = doc.projectId || doc.where?.projectId || null
+    return {
+      installId: doc._id, key: doc.key, path: wizardPath(doc.key, { i: doc._id }),
+      recipe: manifest
+        ? {
+          id: manifest.id, label: doc.draftSpec?.name || manifest.label, summary: doc.draftSpec?.summary || manifest.summary || '', agentName: manifest.agentName,
+          integration: manifest.integration, outputs: (manifest.outputs || []).map((o) => ({ role: o.role, name: o.name, kind: o.kind })), configSchema: manifest.configSchema,
+          inbound: triggersFor(manifest, true).some((t) => t.kind === 'inbound'), install: block,
+          ...(doc.draftSpec && { card: describeSpec(doc.draftSpec) }),
+        }
+        : null,
+      draft: doc.recipeId === 'custom' ? { words: doc.draftWords || '', problems: doc.draftProblems || [] } : null,
+      where: { projectId: whereId, projectName: whereId ? await Promise.resolve(projectName(whereId)).catch(() => null) : null, newName: doc.where?.newName || block?.projectName || null, locked: Boolean(doc.projectId) },
+      picks: doc.picks || {}, options: doc.options || {}, updates: doc.updates !== false, applyAuto: doc.applyAuto !== false,
+      connect, plan, step: currentStep(plan),
+      projectId: doc.projectId || null, instanceId: doc.instanceId || null, previewed: Boolean(doc.previewedAt), on: Boolean(doc.onAt), runId: doc.runId || null,
+      ...(doc.onAt && doc.instanceId && { slates: await Promise.resolve(slatesOf(doc.instanceId)).catch(() => []) }),
+    }
+  }
+
+  async function adopt(principal, doc, resolved) {
+    const manifest = manifestOf({ ...doc, ...resolved })
+    const options = manifest ? startingOptions(manifest, resolved.recipeId, resolved.preset) : {}
+    return save(doc, {
+      key: doc.key === 'pick' ? 'pick' : resolved.key, recipeId: resolved.recipeId ?? null, libraryItemId: resolved.libraryItemId ?? null, libraryVersion: resolved.libraryVersion ?? null,
+      title: resolved.title ?? null, draftSpec: resolved.draftSpec ?? doc.draftSpec ?? null, picks: {}, options, connectSeen: false, previewedAt: null,
+    })
+  }
+
+  const api = {
+    /**
+     * Starts a setup. key: a built-in's id, a library item's id, new (words or a drafted spec) or pick;
+     * projectId: where it goes (an editor's project); instanceId: a draft already in a project
+     * (Finish setting up: its own install, made once). → the view
+     */
+    async start(principal, { key, projectId = null, words = null, spec = null, instanceId = null } = {}) {
+      await requireOn()
+      await person(principal)
+      if (instanceId) return api.forDraft(principal, instanceId)
+      if (typeof key !== 'string' || !INSTALL_KEY.test(key)) refuse(400, 'invalid_request', 'Name the recipe to set up.')
+      if (projectId) await editorOf(principal, projectId)
+      const resolved = await resolveKey(principal, key)
+      const doc = {
+        _id: newInstallId(random), userId: principal.userId, key, recipeId: resolved.recipeId ?? null,
+        libraryItemId: resolved.libraryItemId ?? null, libraryVersion: resolved.libraryVersion ?? null, title: resolved.title ?? null,
+        draftWords: key === 'new' ? clean(words, 2000) || null : null, draftSpec: resolved.draftSpec ?? null, draftProblems: [],
+        where: { projectId: projectId || null, newName: null }, picks: {}, options: {}, updates: true, applyAuto: true, connectSeen: false,
+        projectId: null, instanceId: null, previewedAt: null, onAt: null, runId: null, createdAt: now(), updatedAt: now(),
+      }
+      // a recipe drafted already (Ask Slatebox, Make this a recipe): its spec comes along, and its picks
+      if (key === 'new' && spec && typeof spec === 'object') {
+        doc.recipeId = 'custom'
+        doc.draftSpec = spec
+        if (!manifestOf(doc)) refuse(400, 'bad_spec', 'That recipe does not check. Describe it again.')
+      }
+      const manifest = manifestOf(doc)
+      if (manifest) doc.options = startingOptions(manifest, doc.recipeId, resolved.preset)
+      await installs.insertOne(doc)
+      return view(principal, doc)
+    },
+
+    /** "Finish setting up" on a draft card: that draft's own install (made once), at the step it waits on. */
+    async forDraft(principal, instanceId) {
+      const { recipe } = await service.get(principal, instanceId)
+      if (!recipe.mine) refuse(403, 'not_owner', 'Only the person this recipe runs for can finish setting it up.')
+      if (recipe.state !== 'draft') refuse(409, 'already_on', 'This recipe is already on.')
+      const had = await installs.findOne({ userId: principal.userId, instanceId })
+      if (had && clock() - new Date(had.updatedAt).getTime() <= INSTALL_TTL_MS) return view(principal, had)
+      const manifest = recipe.spec ? recipeFor({ recipeId: 'custom', spec: recipe.spec })?.manifest : recipeFor({ recipeId: recipe.recipeId })?.manifest
+      const block = manifest ? installBlock(manifest) : { picks: [] }
+      const picks = Object.fromEntries(Object.entries(recipe.config || {}).filter(([k]) => block.picks.includes(k)))
+      const options = Object.fromEntries(Object.entries(recipe.config || {}).filter(([k]) => !block.picks.includes(k)))
+      const doc = {
+        _id: newInstallId(random), userId: principal.userId, key: recipe.spec ? (recipe.libraryItemId || 'new') : recipe.recipeId, recipeId: recipe.spec ? 'custom' : recipe.recipeId,
+        libraryItemId: recipe.libraryItemId || null, libraryVersion: recipe.libraryVersion ?? null, title: recipe.name, draftWords: null, draftSpec: recipe.spec || null, draftProblems: [],
+        where: { projectId: recipe.projectId, newName: null }, picks, options: { ...(manifest ? defaultOptions(manifest) : {}), ...options }, updates: true, applyAuto: true, connectSeen: false,
+        projectId: recipe.projectId, instanceId, previewedAt: null, onAt: null, runId: null, createdAt: now(), updatedAt: now(),
+      }
+      await installs.insertOne(doc)
+      return view(principal, doc)
+    },
+
+    async get(principal, { installId }) {
+      await requireOn()
+      return view(principal, await load(principal, installId))
+    },
+
+    /**
+     * Changes what the setup says: recipe (pick: which one), where ({ projectId } or { newName }), picks,
+     * options, updates (the triggers switch), applyAuto. Each is checked against the recipe; a change
+     * after the preview asks for the preview again.
+     */
+    async set(principal, { installId, patch = {} } = {}) {
+      await requireOn()
+      const doc = await load(principal, installId)
+      if (doc.onAt) refuse(409, 'already_on', 'This recipe is on already. Change it in its Settings.')
+      if (patch.recipe !== undefined) {
+        if (doc.key !== 'pick' || doc.instanceId) refuse(400, 'invalid_request', 'This setup is for one recipe already.')
+        if (typeof patch.recipe !== 'string' || !INSTALL_KEY.test(patch.recipe) || ['new', 'pick'].includes(patch.recipe)) refuse(400, 'invalid_request', 'Pick a recipe.')
+        await adopt(principal, doc, await resolveKey(principal, patch.recipe))
+      }
+      const manifest = manifestOf(doc)
+      const set = {}
+      if (patch.where !== undefined) {
+        if (doc.projectId) refuse(409, 'locked', 'It has its project already: it was made when you saw the preview.')
+        const where = patch.where && typeof patch.where === 'object' ? patch.where : {}
+        if (where.projectId) await editorOf(principal, where.projectId)
+        set.where = { projectId: where.projectId || null, newName: where.projectId ? null : clean(where.newName, 80) || null }
+      }
+      if (patch.picks !== undefined) {
+        if (!manifest) refuse(400, 'invalid_request', 'Pick or describe the recipe first.')
+        const block = installBlock(manifest, { name: doc.draftSpec?.name })
+        const picks = patch.picks && typeof patch.picks === 'object' ? patch.picks : {}
+        for (const [key, value] of Object.entries(picks)) {
+          if (!block.picks.includes(key)) refuse(400, 'bad_config', 'This recipe has no such choice.', { pointer: `/${key}` })
+          if (value !== null && !isPick(value)) refuse(400, 'bad_config', 'Choose from the list.', { pointer: `/${key}` })
+        }
+        set.picks = Object.fromEntries(Object.entries({ ...(doc.picks || {}), ...picks }).filter(([, v]) => v !== null))
+      }
+      if (patch.options !== undefined) {
+        if (!manifest) refuse(400, 'invalid_request', 'Pick or describe the recipe first.')
+        const block = installBlock(manifest)
+        const props = manifest.configSchema.properties
+        const options = patch.options && typeof patch.options === 'object' ? patch.options : {}
+        for (const [key, value] of Object.entries(options)) {
+          // what Slatebox keeps for itself (a companion's followed slates) is never set here
+          if (!props[key] || block.picks.includes(key) || key === 'followed') refuse(400, 'bad_config', 'This recipe has no such setting.', { pointer: `/${key}` })
+          if (value !== null && !isOption(value)) refuse(400, 'bad_config', 'That setting takes another kind of value.', { pointer: `/${key}` })
+        }
+        set.options = Object.fromEntries(Object.entries({ ...(doc.options || {}), ...options }).filter(([, v]) => v !== null))
+      }
+      if (patch.updates !== undefined) set.updates = Boolean(patch.updates)
+      if (patch.tz !== undefined) set.tz = typeof patch.tz === 'string' && isValidTimeZone(patch.tz) ? patch.tz : 'UTC'
+      if (patch.applyAuto !== undefined) set.applyAuto = Boolean(patch.applyAuto)
+      if (set.picks || set.options || set.updates !== undefined || set.where) set.previewedAt = null
+      if (Object.keys(set).length) await save(doc, set)
+      return view(principal, doc)
+    },
+
+    /** Describe it (key new): recipes.draft makes its spec from the words (or changes the spec in words). */
+    async describe(principal, { installId, words } = {}) {
+      await requireOn()
+      const doc = await load(principal, installId)
+      if (doc.recipeId !== 'custom' && doc.key !== 'new') refuse(400, 'invalid_request', 'This recipe is not built from words.')
+      if (doc.onAt) refuse(409, 'already_on', 'This recipe is on already. Change it in its Settings.')
+      const said = clean(words, 2000)
+      if (!said) refuse(400, 'invalid_request', 'Say what it should keep up to date.')
+      const made = await service.draft(principal, { words: said, projectId: doc.projectId || doc.where?.projectId || null, ...(doc.draftSpec && { spec: doc.draftSpec }) })
+      if (!made?.spec) {
+        await save(doc, { draftWords: said, draftProblems: (made?.problems || []).slice(0, 6).map((p) => clean(p, 300)) })
+        refuse(400, 'bad_spec', made?.problems?.[0] || 'That could not be made into a recipe. Say it another way.', { problems: (made?.problems || []).slice(0, 6) })
+      }
+      const picks = Object.fromEntries(Object.entries(made.config || {}).filter(([, v]) => v !== undefined && v !== null && !(Array.isArray(v) && !v.length)))
+      await save(doc, { recipeId: 'custom', draftWords: said, draftSpec: made.spec, draftProblems: (made.problems || []).slice(0, 6).map((p) => clean(p, 300)), picks: { ...(doc.picks || {}), ...picks }, previewedAt: null })
+      // after the preview made its draft, a change in words is that draft's new spec
+      if (doc.instanceId) await service.update(principal, doc.instanceId, { spec: made.spec })
+      return view(principal, doc)
+    },
+
+    /**
+     * The preview: the project (when new) and the draft are made now, once each (kept on the record),
+     * its settings saved on the draft, then the first run in memory (recipes.preview): nothing saved
+     * or posted. → { ...view, preview }
+     */
+    async preview(principal, { installId } = {}) {
+      await requireOn()
+      const doc = await load(principal, installId)
+      const manifest = manifestOf(doc)
+      if (!manifest) refuse(400, 'invalid_request', doc.key === 'new' ? 'Describe the recipe first.' : 'Pick a recipe first.')
+      const config = configOf(doc)
+      const links = await connectionsOf(principal.userId, manifest, config)
+      const missing = Object.entries(links).filter(([, ok]) => !ok).map(([v]) => VENDOR_NAMES[v] || v)
+      if (missing.length) refuse(409, 'connect_first', `Connect ${missing.join(' and ')} first.`)
+      if (!picksDone(manifest, config)) refuse(400, 'bad_config', 'Choose what it reads first.')
+      const instanceId = await made(principal, doc, manifest)
+      await saveSettings(principal, doc, manifest, instanceId)
+      const shown = await service.preview(principal, instanceId)
+      await save(doc, { previewedAt: now() })
+      return { ...(await view(principal, doc)), preview: shown }
+    },
+
+    /**
+     * Turn on: its settings once more, then on with the wizard's switch (applyAuto: the first run saves
+     * directly; off: it suggests), the first run queued. A recipe that runs from a webhook gets its
+     * signed address now, shown once. → { ...view, runId, hook? }
+     */
+    async turnOn(principal, { installId } = {}) {
+      await requireOn()
+      const doc = await load(principal, installId)
+      if (doc.onAt) return view(principal, doc)
+      const manifest = manifestOf(doc)
+      if (!manifest || !doc.instanceId || !doc.previewedAt) refuse(409, 'preview_first', 'See the preview first: it shows what it makes before anything is saved.')
+      await saveSettings(principal, doc, manifest, doc.instanceId)
+      const on = await service.turnOnInstalled(principal, doc.instanceId, { applyAuto: doc.applyAuto !== false })
+      const inbound = doc.recipeId === 'custom' ? doc.draftSpec?.when?.kind === 'inbound' : triggersFor(manifest, doc.updates !== false).some((t) => t.kind === 'inbound')
+      const hook = inbound ? await service.hooksAdd(principal, { instanceId: doc.instanceId, direction: 'inbound' }).catch(() => null) : null
+      await save(doc, { onAt: now(), runId: on?.runId || null })
+      return { ...(await view(principal, doc)), runId: on?.runId || null, ...(hook && { hook }) }
+    },
+
+    /** Leave the setup: its record goes. A draft the preview made stays in its project, as "Finish setting up". */
+    async abandon(principal, { installId } = {}) {
+      const doc = await load(principal, installId)
+      await installs.deleteOne({ _id: doc._id })
+      return { abandoned: true, instanceId: doc.instanceId || null, projectId: doc.projectId || null }
+    },
+
+    /** GitHub's return (signed state { userId, installId }): the wizard's address, only for the install's own person. */
+    async backFor(state = {}) {
+      const { installId, userId } = state || {}
+      if (typeof installId !== 'string' || !INSTALL_ID.test(installId) || typeof userId !== 'string') return null
+      const doc = await installs.findOne({ _id: installId })
+      if (!doc || doc.userId !== userId || clock() - new Date(doc.updatedAt).getTime() > INSTALL_TTL_MS) return null
+      return wizardPath(doc.key, { i: doc._id })
+    },
+
+    /** Slack's and Linear's return: the wizard's address for this person's install, or null. */
+    async returnTo(principal, installId) {
+      if (!installId) return null
+      return api.backFor({ installId, userId: principal?.userId })
+    },
+  }
+
+  // The project (a new one named after the recipe, or the one picked) and the draft, each made once.
+  async function made(principal, doc, manifest) {
+    if (!doc.projectId) {
+      let projectId = doc.where?.projectId || null
+      if (projectId) await editorOf(principal, projectId)
+      else projectId = await createProject(principal, doc.where?.newName || installBlock(manifest, { name: doc.draftSpec?.name }).projectName)
+      if (!projectId) refuse(500, 'project_failed', 'The project could not be made. Try again.')
+      await save(doc, { projectId })
+    }
+    if (doc.instanceId) return doc.instanceId
+    const name = doc.title || doc.draftSpec?.name || manifest.label
+    let instanceId = null
+    if (doc.libraryItemId && forkLibrary) instanceId = (await forkLibrary(principal, { itemId: doc.libraryItemId, projectId: doc.projectId, name }).catch((error) => (doc.recipeId !== 'custom' && error?.code === 'not_found' ? null : Promise.reject(error))))?.instanceId || null
+    if (!instanceId) {
+      const created = doc.recipeId === 'custom'
+        ? await service.create(principal, doc.projectId, { recipeId: 'custom', spec: doc.draftSpec, partial: true, name })
+        : await service.create(principal, doc.projectId, { recipeId: doc.recipeId, config: {}, partial: true, name })
+      instanceId = created.recipe.instanceId
+    }
+    await save(doc, { instanceId })
+    return instanceId
+  }
+
+  // The draft's settings as the wizard has them: the picks and options on what it already holds (a
+  // library preset), and a built-in's triggers from the updates switch (a recipe built from words keeps its own).
+  async function saveSettings(principal, doc, manifest, instanceId) {
+    const { recipe } = await service.get(principal, instanceId)
+    const config = { ...(recipe.config || {}), ...configOf(doc) }
+    if (manifest.id === 'github-mermaid-sync') delete config.followed
+    const triggers = doc.recipeId === 'custom' ? undefined : triggersFor(manifest, doc.updates !== false, doc.tz || 'UTC')
+    // a built-in named for what it watches, unless it came with a name of its own (a library item)
+    const name = doc.recipeId !== 'custom' && !doc.title ? defaultName(manifest, config).slice(0, 120) : undefined
+    await service.update(principal, instanceId, { config, ...(triggers && { triggers }), ...(name && { name }) })
+  }
+
+  return api
+}

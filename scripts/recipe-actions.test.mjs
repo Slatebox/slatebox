@@ -6,6 +6,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { recipeActions } from '../enterprise/server/recipes/actions.mjs'
+import { installActions } from '../enterprise/server/recipes/install-actions.mjs'
 import { auditEntry, registerRecipes } from '../enterprise/server/recipes/index.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { ENTERPRISE_ONLY_SCOPES } from '../web/app/server/api-token-core.mjs'
@@ -41,6 +42,18 @@ test('permissions outside Slatebox, approvals and the server switch: people only
   const bound = boundActions(registry).map((a) => a.id).filter((id) => id.startsWith('recipes.'))
   assert.ok(bound.includes('recipes.run') && bound.includes('recipes.hooks.add') && !bound.includes('recipes.grant'))
   for (const action of boundActions(registry)) if (action.kind === 'write') assert.ok(['optional', 'required'].includes(action.idempotency), action.id)
+})
+
+test('the install wizard\'s methods: people in the app only, never a token, a script or MCP', () => {
+  const registry = createAppRegistry({ extraActions: [...recipeActions(() => ({})), ...installActions(() => ({}))] })
+  const ours = registry.list().filter((a) => a.id.startsWith('recipes.install.'))
+  assert.deepEqual(ours.map((a) => a.id).sort(), ['recipes.install.abandon', 'recipes.install.describe', 'recipes.install.get', 'recipes.install.preview', 'recipes.install.set', 'recipes.install.start', 'recipes.install.turnOn'])
+  for (const action of ours) {
+    assert.deepEqual(action.principals, ['person'], action.id)
+    assert.equal(action.mounts.http, null, action.id)
+    assert.equal(action.tool ?? null, null, action.id)
+  }
+  assert.ok(!boundActions(registry).some((a) => a.id.startsWith('recipes.install.')))
 })
 
 test('literal routes come before /recipes/{instanceId}', () => {

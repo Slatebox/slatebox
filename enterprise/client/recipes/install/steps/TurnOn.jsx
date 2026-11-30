@@ -1,0 +1,95 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// Turn on: what the preview showed, one switch (Apply updates automatically, on: the person just saw
+// what it makes, so its first run saves directly, one undo per update; off: each update waits to be
+// kept), and Turn on. Then its first run live (recipes.runsFor) until "Your slates are ready", with a
+// link to each slate and the project. Living architecture keeping its diagrams in the repo says where
+// its pull request comes from. A recipe that runs from a webhook shows its address once, and Send a test.
+import React, { useEffect, useState } from 'react'
+import PropTypes from 'prop-types'
+import { Meteor } from 'meteor/meteor'
+import { useTracker } from 'meteor/react-meteor-data'
+import { Link as RouterLink } from 'react-router-dom'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Switch from '@mui/material/Switch'
+import FormControlLabel from '@mui/material/FormControlLabel'
+import Typography from '@mui/material/Typography'
+import CircularProgress from '@mui/material/CircularProgress'
+import { RecipeRuns } from '../../../collections'
+import recipesApi from '../../recipesApi'
+import WebhookShownOnce from '../../WebhookShownOnce'
+import { recipeErrorWords } from '../../recipesModel.mjs'
+import { APPLY_AUTO_HELP, APPLY_AUTO_LABEL, runFinished, runLine } from '../wizardModel.mjs'
+import PreviewShown from './PreviewShown'
+import StepActions from './StepActions'
+
+function Progress({ view, refresh }) {
+  const { run } = useTracker(() => {
+    Meteor.subscribe('recipes.runsFor', view.instanceId, 5)
+    return { run: RecipeRuns.findOne({ instanceId: view.instanceId }, { sort: { created: -1 } }) || null }
+  }, [view.instanceId])
+  const done = runFinished(run)
+  // the slates it made are listed once its first run is done
+  useEffect(() => { if (done && !(view.slates || []).length) refresh() }, [done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const keepsRepo = view.recipe?.id === 'github-architecture' && view.options?.keepInRepo !== false
+  return (
+    <Box aria-live="polite" sx={{ display: 'grid', gap: 1 }} data-install-progress={run?.state || 'waiting'}>
+      <Typography role="status" fontWeight={done ? 700 : 400} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>{!done && <CircularProgress size={18} />}{runLine(run)}</Typography>
+      {done && (view.slates || []).length > 0 && (
+        <Box component="ul" sx={{ m: 0, pl: 2.5 }} data-install-ready="">
+          {view.slates.map((s) => <li key={s.shareId}><RouterLink to={`/canvas/${s.shareId}`}>{s.name}</RouterLink></li>)}
+        </Box>
+      )}
+      {done && keepsRepo && <Typography variant="body2">Diagrams as code opens a pull request with these diagrams on the slatebox/architecture branch now that the first build is saved. It shows in the project&apos;s Recipes tab.</Typography>}
+      {view.projectId && <Button component={RouterLink} to={`/projects/${view.projectId}?tab=recipes`} sx={{ justifySelf: 'start' }}>Open the project</Button>}
+    </Box>
+  )
+}
+Progress.propTypes = { view: PropTypes.object.isRequired, refresh: PropTypes.func.isRequired }
+
+export default function TurnOn({ view, busy, set, act, refresh, installId, preview, hook, onSeeAgain }) {
+  const [tested, setTested] = useState('')
+  async function test() {
+    setTested('')
+    try {
+      const sent = await recipesApi.hooks.test({ hookId: hook.hook?.hookId })
+      setTested(sent?.status ? `Sent. Your hook answered ${sent.status}.` : 'Sent.')
+    } catch (e) { setTested(recipeErrorWords(e)) }
+  }
+  if (view.on) {
+    return (
+      <Box sx={{ display: 'grid', gap: 2 }}>
+        <Progress view={view} refresh={refresh} />
+        {hook && (
+          <Box sx={{ display: 'grid', gap: 1 }}>
+            <WebhookShownOnce hook={hook} />
+            <Button variant="outlined" onClick={test} sx={{ justifySelf: 'start' }}>Send a test</Button>
+            {tested && <Typography role="status" variant="body2">{tested}</Typography>}
+          </Box>
+        )}
+      </Box>
+    )
+  }
+  return (
+    <Box sx={{ display: 'grid', gap: 2 }}>
+      <Box aria-live="polite">
+        {preview ? <PreviewShown preview={preview} /> : <Button size="small" onClick={onSeeAgain} disabled={Boolean(busy)}>See the preview again</Button>}
+      </Box>
+      <Box>
+        <FormControlLabel control={<Switch checked={view.applyAuto !== false} onChange={(e) => set({ applyAuto: e.target.checked })} disabled={Boolean(busy)} />} label={APPLY_AUTO_LABEL} data-install-apply-auto="" />
+        <Typography variant="body2" color="text.secondary">{APPLY_AUTO_HELP}</Typography>
+      </Box>
+      <StepActions>
+        <Button variant="contained" disableElevation size="large" onClick={() => act('on', () => recipesApi.install.turnOn({ installId }))} disabled={Boolean(busy) || !view.previewed} data-install-turn-on="">
+          {busy === 'on' ? 'Turning on…' : 'Turn on'}
+        </Button>
+      </StepActions>
+    </Box>
+  )
+}
+TurnOn.propTypes = {
+  view: PropTypes.object.isRequired, busy: PropTypes.string, set: PropTypes.func.isRequired, act: PropTypes.func.isRequired, refresh: PropTypes.func.isRequired,
+  installId: PropTypes.string, preview: PropTypes.object, hook: PropTypes.object, onSeeAgain: PropTypes.func.isRequired,
+}

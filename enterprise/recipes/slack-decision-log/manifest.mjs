@@ -45,5 +45,7 @@ export const manifest = defineRecipe({
   events: ['decision.recorded', 'decision.revisited', 'decision.reversed'],
   intercepts: ['output.ready'],
   cost: { class: 'low', tokensPerRun: [0, 18000], vendorCallsPerRun: [1, 40] },
+  // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
+  install: { projectName: 'Decision log', picks: ['channels'], options: ['threadsOnly'] },
   idPrefix: 'sd',
 })

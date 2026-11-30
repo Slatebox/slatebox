@@ -32,5 +32,7 @@ export const manifest = defineRecipe({
   events: ['design_doc.updated', 'design_doc.drift'],
   intercepts: ['graph.ready', 'output.ready'],
   cost: { class: 'medium', tokensPerRun: [0, 13000], vendorCallsPerRun: [2, 40] },
+  // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
+  install: { projectName: 'Design doc to diagram', picks: ['fileIds'], options: ['draft'] },
   idPrefix: 'gd',
 })

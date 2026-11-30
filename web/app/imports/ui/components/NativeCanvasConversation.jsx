@@ -251,7 +251,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         const res=await Meteor.callAsync('nativeCanvas.recipe',shareId,message)
         if(turn!==asked.current) return
         if(!res?.fallback) {
-          remember({id,message,reply:res.reply,...(res.recipe && {attach:{type:'recipe',draft:res.recipe,projectId:res.projectId}})})
+          remember({id,message,reply:res.reply,...((res.recipe || res.setUp) && {attach:{type:'recipe',draft:res.recipe || null,projectId:res.projectId || null,words:res.setUp?.words || null}})})
           return replyAnswer(res.reply)
         }
       }
@@ -455,7 +455,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         {turn.message!==brief && <ChatTurn who="you" as="div">{turn.message}</ChatTurn>}
         {turn.pending ? (turn.agent ? <ChatTurn who="agent" agent={turn.agent} as="div"><Typography variant="body2" color="text.secondary">Working on it…</Typography></ChatTurn> : <ChatThinking as="div" />)
           : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} as="div" after={turn.attach?.type==='catalog' ? <Suspense fallback={null}><CatalogTurn ids={turn.attach.entries} onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={()=>browse()} /></Suspense>
-            : turn.attach?.type==='recipe' ? <RecipeCardSlot draft={turn.attach.draft} projectId={turn.attach.projectId} />
+            : turn.attach?.type==='recipe' ? <RecipeCardSlot draft={turn.attach.draft} projectId={turn.attach.projectId} words={turn.attach.words} />
             : turn.attach?.type==='feedback' ? <FeedbackChatCard draft={turn.attach.draft}
               onSent={(to,{admin}={})=>remember({id:turn.id,message:turn.message,reply:to!=='admin' ? FEEDBACK_WORDS.thanksSlatebox : admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin})}
               onEdit={()=>{openFeedback({...turn.attach.draft,via:'chat'});remember({id:turn.id,message:turn.message,reply:'Opened in Send feedback to finish there.'})}}

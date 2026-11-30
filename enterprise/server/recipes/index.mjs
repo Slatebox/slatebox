@@ -15,6 +15,7 @@
 //                               perform(write, { instance, grant, signal }), checkHardLimits(write) }
 /* eslint-disable no-console */
 import { recipeActions } from './actions.mjs'
+import { installActions } from './install-actions.mjs'
 import { setRecipeHooks } from '/server/recipes-hooks.mjs'
 import slackDecisionLog from '../../recipes/slack-decision-log/index.mjs'
 import slackTimeline from '../../recipes/slack-timeline/index.mjs'
@@ -107,6 +108,11 @@ export function registerRecipes(api, context) {
     return started.service
   }
   api.addActions(recipeActions(running))
+  // The install wizard (/recipes/install/:key): people in the app only.
+  api.addActions(installActions(() => {
+    if (!started) throw starting()
+    return started.install
+  }))
   // Admin › AI control › Integration apps › GitHub App, and the installations a person may pick for a recipe.
   api.addActions(githubAppActions(() => started?.vendors.get('github') || null))
   // A recipe's inbound webhook: its signed body, read raw (server/raw-body-paths.mjs).

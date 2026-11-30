@@ -35,8 +35,10 @@ import { checkTriggers, watchSlatesFor } from '../enterprise/server/recipes/serv
 import { defaultTriggers, validateManifest } from '../enterprise/common/recipes/manifest.mjs'
 import { CATALOG } from '../enterprise/common/recipes/catalog.mjs'
 import {
-  configFields, createdInstance, defaultTriggers as defaultTriggersUI, downloadName, grantsOf, instanceName, optionalTriggers, permissionRows, syncPaths, syncedLine, syncedState, withoutEmptyMaps,
+  configFields, downloadName, grantsOf, permissionRows, syncPaths, syncedLine, syncedState, triggerWords, withoutEmptyMaps,
 } from '../enterprise/client/recipes/recipesModel.mjs'
+import { triggersFor } from '../enterprise/common/recipes/install-plan.mjs'
+import { defaultName } from '../enterprise/server/recipes/service.mjs'
 import { validate } from '../web/app/server/actions/schema.mjs'
 import { createMemoryDb } from './fakes/mongo-memory.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
@@ -412,14 +414,13 @@ test('the setup form and the synced slate: repository, folder, slates and files,
   assert.equal(row.text, 'Open pull requests in acme/api on branches named slatebox/…, changing only docs/architecture/** and README.md')
   assert.equal(validate(G3.manifest.writes[0].scopeSchema, row.scope), null, 'the scope the form grants is one the server takes')
   assert.deepEqual(syncPaths({ maps: [] }), ['docs/architecture/**'])
-  assert.equal(instanceName(G3.manifest, config), 'Diagrams as code · acme/api')
+  assert.equal(defaultName(G3.manifest, config), 'Diagrams as code · acme/api', 'named for what it watches (the install wizard names it so)')
   assert.deepEqual(withoutEmptyMaps({ maps: [{ shareId: 's1' }, { shareId: '' }, {}] }).maps, [{ shareId: 's1' }])
-  assert.deepEqual(defaultTriggersUI(G3.manifest).map((t) => t.kind), ['vendor', 'slate_saved', 'recipe_event', 'manual'])
-  assert.deepEqual(optionalTriggers(G3.manifest).map((t) => t.label), ['On every push', 'When someone edits a synced slate (10 minutes after the last edit)', 'After Living architecture changes a synced slate'])
+  assert.deepEqual(triggersFor(G3.manifest, true).map((t) => t.kind), ['vendor', 'slate_saved', 'recipe_event', 'manual'], 'the install wizard\'s updates switch, on')
+  assert.deepEqual(G3.manifest.triggers.filter((t) => t.kind !== 'manual').map((t) => triggerWords(t)), ['On every push', 'When someone edits a synced slate (10 minutes after the last edit)', 'After Living architecture changes a synced slate'])
   assert.equal(syncedLine({ repo: 'acme/api', path: 'docs/architecture/checkout.mmd', commit: '1a2b3c4d5e6f' }), 'Synced with acme/api docs/architecture/checkout.mmd @ 1a2b3c4')
   assert.equal(syncedState({ state: 'active', pending: true }), 'Changes wait in the pull request for a review.')
   assert.equal(syncedState({ state: 'active', savesDueAt: new Date(Date.now() + 5 * 60000).toISOString() }), 'Your edits go to the repository in 5 min.')
-  assert.equal(createdInstance({ recipe: { instanceId: 'i1', name: 'x' } })._id, 'i1', 'the dialog keeps the server\'s answer')
   assert.deepEqual(grantsOf({ permissions: [{ grantId: 'g1', kind: 'github.pull_request' }] }).map((g) => g._id), ['g1'])
   assert.equal(downloadName('docs/architecture/check out.mmd'), 'check-out.mmd')
 })
@@ -436,7 +437,8 @@ test('the UI: Save to repo now on the card and on the synced slate, approvals wi
   assert.match(synced, /recipesApi\.saveNow\(\{ instanceId: s\.instanceId, shareId \}\)/)
   assert.match(read('enterprise/client/index.jsx'), /api\.fill\('canvas\.recipes', CanvasRecipes\)/)
   assert.match(read('enterprise/client/recipes/ConfigForm.jsx'), /f\.kind === 'slatemaps'/)
-  assert.match(read('enterprise/client/recipes/AddRecipeDialog.jsx'), /projectId=\{projectId\}/)
+  // the slate picker (a sync map) lists the slates of the project the wizard puts it in
+  assert.match(read('enterprise/client/recipes/install/steps/Choose.jsx'), /<ConfigForm [^>]*projectId=\{view\.where\?\.projectId \|\| null\}/)
   for (const f of ['SyncedWithRepo.jsx', 'CanvasRecipes.jsx']) {
     const src = read(`enterprise/client/recipes/${f}`)
     assert.doesNotMatch(src, /\bAI\b/, f)

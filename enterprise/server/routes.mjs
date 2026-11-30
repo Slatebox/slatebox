@@ -26,6 +26,7 @@
 import { randomBytes } from 'node:crypto'
 import { CALLBACK_PATH, CLIENT_DOCUMENT_PATH, clientDocument, START_PATH } from './oauth.mjs'
 import { INSTALL_LIMITS } from './signin.mjs'
+import { WIZARD_RETURN } from './recipes/install-return.mjs'
 
 export const COOKIE_PREFIX = 'sb_agent_signin_'
 export const CHANNEL = 'slatebox-agent-sign-in'
@@ -165,6 +166,12 @@ export function signInRoutes({ signIn, origin, userFor = async () => null, perso
           return res.status(302).end()
         }
         if (result.flowId) res.setHeader('Set-Cookie', cookie(result.flowId, '', 0))
+        // Begun in the recipe install wizard (same tab, no window): back to the wizard, saying how it went.
+        if (result.returnTo && WIZARD_RETURN.test(result.returnTo) && /^[a-z]{2,20}$/.test(result.kind || '')) {
+          noStore(res)
+          res.setHeader('Location', `${origin()}${result.returnTo}&${result.kind}=${result.ok ? 'connected' : result.code === 'cancelled' ? 'cancelled' : 'refused'}`)
+          return res.status(302).end()
+        }
         if (result.ok) {
           return sendPage(res, 200, resultPage({ ok: true, title: 'Signed in', message: `You're signed in to ${result.host}. You can close this window and go back to your slate.`, flowId: result.flowId }))
         }

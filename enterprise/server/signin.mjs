@@ -30,6 +30,7 @@
 //           back to the vendor (drops[kind]: revoked) by sweepInstalls
 //
 // Flows expire after 10 minutes and are used once; a used or unknown state is refused.
+import { WIZARD_RETURN } from './recipes/install-return.mjs'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { open, seal } from '/server/metering/vault.mjs'
 import {
@@ -198,9 +199,11 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
    * own sign-in address. Single use, 10 minutes, tied to the browser that begins it, like any flow.
    * scopes: what this sign-in asks the vendor for, kept on the flow for its finisher (the stored
    * address is cleared when the callback takes the flow, so the finisher cannot read it back).
+   * returnTo: the recipe install wizard's address (install-return.mjs, worked out on the server): the
+   * callback sends this same tab back there instead of showing its close-this-window page.
    * → { flowId, authHost }
    */
-  async function startNative({ userId, kind, issuer, authorize, scopes = null, pkce = false }) {
+  async function startNative({ userId, kind, issuer, authorize, scopes = null, pkce = false, returnTo = null }) {
     if (!vault.available()) fail('vault_off', 'Agents that need sign-in are not available on this server.')
     if (typeof natives[kind] !== 'function' || typeof authorize !== 'function') fail('not_configured', 'That sign-in is not set up on this server.')
     const state = newState(random)
@@ -221,6 +224,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
       status: 'created',
       authorizeUrl,
       ...(Array.isArray(scopes) && { scopes: scopes.map((x) => String(x).slice(0, 80)).slice(0, 20) }),
+      ...(typeof returnTo === 'string' && WIZARD_RETURN.test(returnTo) && { returnTo }),
       createdAt: new Date(now()),
       expiresAt: new Date(now() + OAUTH_LIMITS.flowMinutes * 60000),
     }
@@ -356,7 +360,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
     const code = error instanceof SignInProblem ? error.code : 'token_failed'
     const message = error instanceof SignInProblem ? error.message : 'Sign-in didn\'t finish. Try again.'
     if (flow) await flows.update(flow._id, { status: 'failed', code, message, verifier: null, clientSecret: null }).catch(() => {})
-    return { ok: false, flowId: flow?._id || null, code, message }
+    return { ok: false, flowId: flow?._id || null, code, message, ...(flow?.returnTo && { returnTo: flow.returnTo, kind: flow.kind }) }
   }
 
   /**
@@ -401,7 +405,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
         if (typeof natives[flow.kind] !== 'function') fail('not_configured', 'That sign-in is not set up on this server.')
         const done = await natives[flow.kind](flow, code, flow.verifier ? { verifier: opened(flowOwner(flow), flow.verifier) } : {})
         await flows.update(flow._id, { status: 'done', verifier: null, doneAt: new Date(now()) })
-        return { ok: true, flowId: flow._id, host: done?.host || '' }
+        return { ok: true, flowId: flow._id, host: done?.host || '', ...(flow.returnTo && { returnTo: flow.returnTo, kind: flow.kind }) }
       }
       const verifier = opened(flowOwner(flow), flow.verifier)
       const app = flow.registration.kind === 'preregistered' ? ((await apps()) || {})[flow.registration.provider] : null

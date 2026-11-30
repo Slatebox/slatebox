@@ -4,6 +4,7 @@
 import React, { Suspense, lazy, useEffect } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
+import { recipeInstallPath } from '../api/common/login-return.mjs'
 import { Navigate, Route, Routes, useParams, useSearchParams } from 'react-router-dom'
 import { useTracker } from 'meteor/react-meteor-data'
 import { businessSheetPath, oldProLink } from './components/billing/pay/pay-url.mjs'
@@ -33,7 +34,7 @@ const ResetPassword = lazy(() => import('./pages/ResetPassword'))
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'))
 const LoginLink = lazy(() => import('./pages/LoginLink'))
 const SignUp = lazy(() => import('./pages/SignUp'))
-const NewRecipe = lazy(() => import('./pages/NewRecipe'))
+const InstallRecipe = lazy(() => import('./pages/InstallRecipe'))
 const AdminTools = lazy(() => import('./pages/AdminTools'))
 const AIControl = lazy(() => import('./pages/admin/ai/AIControl'))
 // Admin › Updates, on a self-hosted server only (Slatebox Cloud has no such page)
@@ -64,6 +65,12 @@ const LibraryItem = lazy(() => import('./pages/LibraryItem'))
 const MyLibrary = lazy(() => import('./pages/MyLibrary'))
 const LibraryReview = lazy(() => import('./pages/LibraryReview'))
 const LibraryIntegrationReview = lazy(() => import('./pages/LibraryIntegrationReview'))
+
+// /recipes/new?words=… (older links): the install wizard building one from those words.
+function RecipeNewRedirect() {
+  const [params] = useSearchParams()
+  return <Navigate to={recipeInstallPath('new', { words: params.get('words') || null })} replace />
+}
 
 function PrivateRoute({ children }) {
   const isAuthorized =
@@ -248,8 +255,11 @@ export default function SBRoutes() {
       {installConnectOn(Meteor.settings) && <Route path="/admin/cloud-connect" element={<PrivateRoute><AdminRoute><CloudConnect /></AdminRoute></PrivateRoute>} />}
       {growthOn(Meteor.settings) && <Route path="/admin/growth" element={<PrivateRoute><AdminRoute><Growth /></AdminRoute></PrivateRoute>} />}
       {installStatsOn(Meteor.settings) && <Route path="/admin/installs" element={<PrivateRoute><AdminRoute><Installs /></AdminRoute></PrivateRoute>} />}
-      {/* Build a recipe from words (slatebox.com/recipes/ "Build it in Slatebox"): signed-in people; NewRecipe sends anyone else to sign in and back */}
-      <Route path="/recipes/new" element={<NewRecipe />} />
+      {/* The recipe install wizard: every recipe and every way in (slatebox.com's Install this recipe and Build it in
+          Slatebox, the library, a project's Recipes tab, chat). Someone signed out makes an account inside it. */}
+      <Route path="/recipes/install/:key" element={<InstallRecipe />} />
+      {/* The older address for building one from words: the wizard, with its words */}
+      <Route path="/recipes/new" element={<RecipeNewRedirect />} />
       <Route path="/library" element={<Library />} />
       <Route
         path="/library/mine"

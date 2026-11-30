@@ -56,5 +56,7 @@ export const manifest = defineRecipe({
   events: ['digest.published'],
   intercepts: ['output.ready', 'writeback.proposed'],
   cost: { class: 'low', tokensPerRun: [0, 20000], vendorCallsPerRun: [1, 24] },
+  // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
+  install: { projectName: 'Weekly channel digest', picks: ['channels'], options: ['presentation'] },
   idPrefix: 'sw',
 })

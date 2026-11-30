@@ -17,8 +17,7 @@ import RecipesAdmin from './recipes/RecipesAdmin'
 import TeamRecipes from './recipes/TeamRecipes'
 import ProfileRecipes from './recipes/ProfileRecipes'
 import CanvasRecipes from './recipes/CanvasRecipes'
-import InstallRecipeSheet from './recipes/InstallRecipeSheet'
-import NewRecipePanel from './recipes/NewRecipePanel'
+import InstallWizard from './recipes/install/InstallWizard'
 import ChatRecipeCard from './recipes/ChatRecipeCard'
 import MakeRecipeMenuItem from './recipes/MakeRecipeMenuItem'
 import { registerLive, ZoomImportEntry, ZoomInviteEntry } from './live/index.js'
@@ -50,9 +49,9 @@ export function register(api, context) {
   api.fill('admin.recipes', RecipesAdmin)
   api.fill('team.recipes', TeamRecipes)
   api.fill('profile.recipes', ProfileRecipes)
-  // Build your own recipe: Use this recipe on a library item, /recipes/new, and the card Ask Slatebox answers with.
-  api.fill('library.useRecipe', InstallRecipeSheet)
-  api.fill('recipes.new', NewRecipePanel)
+  // The recipe install wizard (/recipes/install/:key): every recipe and every way in; the card Ask Slatebox
+  // answers with and Make this a recipe hand their draft to it.
+  api.fill('recipes.install', InstallWizard)
   api.fill('chat.recipeCard', ChatRecipeCard)
   api.fill('slate.makeRecipe', MakeRecipeMenuItem)
   // Import from Miro, in the app's Import a diagram dialog: only where the server has the Miro app.

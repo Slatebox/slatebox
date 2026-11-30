@@ -670,6 +670,14 @@ export function createRunner(deps) {
     }
     for (const event of outcome.emitted || []) await emitSafe({ type: event.type, instance, run, data: event.data, manifest })
     await audit({ action: 'recipe.run', instance, coalesce: true, details: { instanceId: instance._id, recipeId: instance.recipeId, runId: run._id, outcome: finished.state, count: outcome.stats.slatesChanged.length } })
+    // Its first run done: its person hears where its slates are ("Living architecture made 9 slates in
+    // Living architecture."), not only when it stops or fails (the install wizard shows it too).
+    if (!instance.lastRun && ['done', 'partial'].includes(finished.state)) {
+      const made = Object.keys(fresh.slateMap || {}).filter((role) => role !== STATUS_ROLE).length
+      const where = await Promise.resolve(projects?.get?.(instance.projectId)).then((p) => p?.name || null).catch(() => null)
+      const text = `${instance.name} made ${made} ${made === 1 ? 'slate' : 'slates'}${where ? ` in ${where}` : ''}.`
+      await notify(instance.ownerId, { code: 'recipe_first_run', instanceId: instance._id, projectId: instance.projectId, text }).catch(() => {})
+    }
     // what follows this recipe's slates (Living architecture's Diagrams as code, service.mjs
     // refreshCompanions) is brought up to date first, so the runs below find a new slate in its list
     if (deps.onRunDone) await Promise.resolve().then(() => deps.onRunDone(fresh)).catch(() => {})

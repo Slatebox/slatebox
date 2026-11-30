@@ -29,7 +29,7 @@ export function slackActions(service) {
     defineAction({
       id: 'slack.connect',
       title: 'Connect Slack',
-      description: 'Starts connecting Slack from the app\'s own page: a sign-in on Slack\'s own page, in a window this browser opens. People only.',
+      description: 'Starts connecting Slack from the app\'s own page: a sign-in on Slack\'s own page, in a window this browser opens (or, with installId, in the same tab, back to the recipe install wizard). People only.',
       toolset: 'connectors',
       kind: 'write',
       idempotency: 'optional',
@@ -38,7 +38,7 @@ export function slackActions(service) {
       scope: 'slates:write',
       principals: ['person'],
       mounts: { ddp: true },
-      input: { type: 'object', properties: {}, additionalProperties: false },
+      input: { type: 'object', properties: { installId: { type: 'string', pattern: '^[A-Za-z0-9_-]{22,64}$' } }, additionalProperties: false },
       output: obj({ flowId: { type: 'string' }, authHost: { type: 'string' } }),
       handler: run('connect'),
     }),

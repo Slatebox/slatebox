@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import AppPage from '../common/AppPage'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -19,7 +19,7 @@ import LibraryStill, { rememberContent } from '../components/library/gallery/Lib
 import AddToSlateDialog from '../components/library/gallery/AddToSlateDialog'
 import usePhoneView from '../common/usePhoneView'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
-import EnterpriseSlot from '../common/EnterpriseSlot'
+import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { RecipeFace } from '../components/library/gallery/LibraryCard'
 import {
   authorLine, forkErrorText, KIND_NAMES, licenseLine, previewLabel, provenanceLine, readCopyRequest, actionLabel, usesLine, versionLine,
@@ -38,8 +38,9 @@ async function sayItLikeThis(workshop) {
  * private copy; a component is added to a new slate or one of the person's slates, or branched off into a builder
  * slate. A visitor who acts becomes a guest first (libraryApi). slatebox.com links here with ?copy=1, which runs
  * "Open a copy" (a component: on a new slate) once and takes the flag out of the URL. A recipe shows its card (When, Reads,
- * Keeps, Posts) and Use this recipe, which adds it to one of the person's projects as a draft that waits for their own picks
- * and connections (enterprise slot library.useRecipe, where recipes run); ?use=1 opens that at once.
+ * Keeps, Posts) and Use this recipe, which opens the recipe install wizard (/recipes/install/<item>: where it goes, the
+ * person's own connections and picks, a preview, Turn on); ?use=1 (older links) goes straight there. A phone can install
+ * one too: the wizard works on a phone.
  */
 export default function LibraryItem() {
   const { slug } = useParams()
@@ -51,8 +52,8 @@ export default function LibraryItem() {
   const [failure, setFailure] = useState(null)
   const [picking, setPicking] = useState(false)
   const [moves, setMoves] = useState([])
-  // Use this recipe: its install sheet (?use=1, from slatebox.com/recipes/, opens it at once).
-  const [using, setUsing] = useState(() => new URLSearchParams(location.search).get('use') === '1')
+  // Use this recipe (?use=1 from older links): the recipe install wizard.
+  const useAsked = new URLSearchParams(location.search).get('use') === '1'
   const copyAsked = useRef(readCopyRequest(location.search).copy)
   // A phone reads the library; using an item makes or changes a slate, so that waits for a computer or tablet.
   const phoneView = usePhoneView()
@@ -163,12 +164,12 @@ export default function LibraryItem() {
               {uses && <Typography variant="body2" color="text.secondary">{uses}</Typography>}
 
               {failure && <Alert severity="warning" sx={{ mt: 2 }}>{failure}</Alert>}
-              {phoneView ? (
+              {phoneView && item.kind !== 'recipe' ? (
                 <Typography color="text.secondary" sx={{ mt: 2.5 }} data-library-phone>Open this on a computer to use it.</Typography>
               ) : (<>
               <Stack direction={{ xs: 'column', sm: 'row', md: 'column', lg: 'row' }} spacing={1} sx={{ mt: 2.5 }}>
                 {item.kind === 'recipe' ? (
-                  <Button variant="contained" startIcon={<AddIcon />} onClick={() => setUsing(true)} data-library-use>Use this recipe</Button>
+                  <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate(recipeInstallPath(item.id))} data-library-use>Use this recipe</Button>
                 ) : item.kind === 'component' ? (
                   <Button variant="contained" startIcon={<AddIcon />} onClick={() => setPicking(true)} disabled={busy} data-library-use>{actionLabel(item.kind)}</Button>
                 ) : (
@@ -180,7 +181,7 @@ export default function LibraryItem() {
               </Stack>
               <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
                 {item.kind === 'recipe'
-                  ? 'It goes into one of your projects as a draft. You pick and connect your own; nothing of its author\'s comes along. Its first run only suggests.'
+                  ? 'You pick where it goes and connect your own; nothing of its author\'s comes along. You see what it makes before anything is saved.'
                   : item.kind === 'component'
                     ? 'Branch off to change how it works by chatting with Slatebox, then share your version with the library.'
                     : 'Your copy is private to you until you share it.'}
@@ -218,7 +219,7 @@ export default function LibraryItem() {
       {/* "Made with Slatebox" (made-with.mjs): a published item is open to everyone. */}
       {item && <Box sx={{ display: 'flex' }}><MadeWithSlatebox surface="library" placement="inline" /></Box>}
       {item && <AddToSlateDialog open={picking} title={item.title} busy={busy} onPick={use} onClose={() => setPicking(false)} />}
-      {item?.kind === 'recipe' && using && !phoneView && <EnterpriseSlot name="library.useRecipe" item={item} version={version} onClose={() => setUsing(false)} />}
+      {item?.kind === 'recipe' && useAsked && <Navigate to={recipeInstallPath(item.id)} replace />}
     </AppPage>
   )
 }

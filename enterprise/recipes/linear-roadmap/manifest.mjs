@@ -54,6 +54,8 @@ export const manifest = defineRecipe({
   events: ['roadmap.updated', 'roadmap.slipped', 'roadmap.stale_update', 'roadmap.new_blocker'],
   intercepts: ['graph.ready', 'output.ready', 'writeback.proposed'],
   cost: { class: 'low', tokensPerRun: [0, 6000], vendorCallsPerRun: [2, 10] },
+  // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
+  install: { projectName: 'Live roadmap from Linear', picks: ['teams'], options: ['blockers', 'summary'] },
   idPrefix: 'lr',
 })
 

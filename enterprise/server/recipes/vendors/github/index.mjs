@@ -12,7 +12,8 @@
 //   perform(write)     a write outside Slatebox, called only after permissions said allow or a person
 //                      approved its card (perform.mjs)
 //   checkHardLimits(w) 'refused' | null
-// Plus installUrl(userId, projectId) for the "Install Slatebox on GitHub" button, and appSettings
+// Plus installUrl(userId, target) for the "Install Slatebox on GitHub" button (target: a project, or
+// { installId } for the recipe install wizard, which GitHub's return goes back to), and appSettings
 // (Admin › AI control › Integration apps › GitHub App).
 //
 // deps: { collections: { installations, deliveries, appSettings, flows } (Mongo driver collections),
@@ -110,6 +111,7 @@ export function createVendor(deps) {
         stores,
         secret: async () => (await credentials()).webhookSecret,
         stateSecret: async () => (await credentials()).webhookSecret || 'unset',
+        wizardBack: (state) => (deps.wizardBack ? deps.wizardBack(state) : null),
         oauth: appOAuth({ credentials, fetch }),
         fetch,
         apiBase,
@@ -177,10 +179,13 @@ export function createVendor(deps) {
       return { ...match, github: { ...match.github, installationId: String(holds._id ?? holds.installationId) } }
     },
     /** Where "Install Slatebox on GitHub" goes: GitHub's install screen, with Slatebox's signed state. */
-    async installUrl(userId, projectId = null) {
+    async installUrl(userId, target = null) {
       const c = await appSettings.credentials()
       if (!c.slug || !c.webhookSecret) throw Object.assign(new Error('The GitHub App is not set up on this server yet. An admin sets it up in Admin › AI control › Integration apps.'), { status: 409, code: 'github_app_missing' })
-      const state = signState(c.webhookSecret, { userId, projectId, at: now() })
+      // a recipe install in progress (the wizard), or the project GitHub sends the person back to
+      const installId = target && typeof target === 'object' && typeof target.installId === 'string' ? target.installId : null
+      const projectId = typeof target === 'string' ? target : null
+      const state = signState(c.webhookSecret, installId ? { userId, installId, at: now() } : { userId, projectId, at: now() })
       return `${c.webUrl}/apps/${encodeURIComponent(c.slug)}/installations/new?state=${encodeURIComponent(state)}`
     },
   }

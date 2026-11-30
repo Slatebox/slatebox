@@ -1,5 +1,5 @@
-// The recipes UI (design E): the project's Recipes tab, Add recipe (pick, connect, set up, preview,
-// turn on), the run history, webhooks (secret shown once, test, delivery log), standing permissions
+// The recipes UI (design E): the project's Recipes tab, the install wizard (pick, connect, choose,
+// preview, turn on: enterprise/client/recipes/install), the run history, webhooks (secret shown once, test, delivery log), standing permissions
 // (off by default, exact scope), the switches, and the "Maintained by" panel on a slate. The words
 // and rules are pure (enterprise/client/recipes/recipesModel.mjs); the wiring is checked in source.
 // Living architecture ready (2026-11-30): a fresh draft's switches show their defaults, the schedule
@@ -9,9 +9,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import {
-  COMMON_EVENTS, CRON_PRESETS, RECIPES_OFF_COPY, addRecipeSteps, ago, canPause, canResume, configFields, connectKind, connectWords, cronWords, defaultConfig,
-  defaultTriggers, deliveryRow, formatDuration, formatTokens, groupCatalog, hookEvents, hookUrlProblem, inboundCurlSample,
-  instanceName, interceptPoints, lastRunLine, maintainedSummary, needsConnection, nextRunLine, optionalTriggers, outputsLine,
+  COMMON_EVENTS, CRON_PRESETS, RECIPES_OFF_COPY, ago, canPause, canResume, configFields, cronWords, defaultConfig,
+  deliveryRow, formatDuration, formatTokens, groupCatalog, hookEvents, hookUrlProblem, inboundCurlSample,
+  interceptPoints, lastRunLine, maintainedSummary, nextRunLine, outputsLine,
   permissionRows, previewSummary, recipeErrorWords, recipesAvailability, runRow, runsFor, selectedMaintained, stateChip, triggerWords,
   until, validateConfig, validateCron, writePermissionText,
 } from '../enterprise/client/recipes/recipesModel.mjs'
@@ -119,16 +119,6 @@ test('triggers read as words', () => {
   assert.equal(triggerWords({ kind: 'inbound' }), 'When a webhook calls it')
 })
 
-test('a new instance starts with the manifest’s default triggers and Run now; webhooks come later', () => {
-  assert.deepEqual(defaultTriggers(architecture, 'Europe/Berlin'), [
-    { kind: 'vendor', event: 'github.push', debounceMs: 120000 },
-    { kind: 'schedule', cron: '0 3 * * *', tz: 'Europe/Berlin' },
-    { kind: 'manual' },
-  ])
-  assert.deepEqual(defaultTriggers({ triggers: [{ kind: 'inbound' }] }), [{ kind: 'manual' }])
-  assert.deepEqual(optionalTriggers(architecture).map((t) => t.label), ['On every push', 'Every day at 03:00'])
-})
-
 test('the catalog groups by integration, GitHub first and webhook recipes last', () => {
   const groups = groupCatalog([
     { id: 'webhook-render', label: 'Draw from a webhook', integration: null },
@@ -145,14 +135,6 @@ test('what a recipe makes, in plain words (the status slate is not listed)', () 
   assert.equal(outputsLine(architecture), 'Makes: Service map, Modules for each repo, What changed (board)')
 })
 
-test('the add dialog skips Connect when the integration is connected', () => {
-  // A new recipe starts from words (NEW_RECIPE_STEPS: describe, review); a draft in the project is finished in these steps.
-  assert.deepEqual(addRecipeSteps(architecture).map((s) => s.id), ['configure', 'preview'])
-  assert.deepEqual(addRecipeSteps({ ...architecture, connected: false }).map((s) => s.id), ['connect', 'configure', 'preview'])
-  assert.deepEqual(addRecipeSteps({ integration: null }).map((s) => s.id), ['configure', 'preview'])
-  assert.equal(needsConnection({ integration: 'slack' }), true)
-  assert.equal(needsConnection({ integration: null }), false)
-})
 
 test('a recipe that needs sign-in: Sign in again until its integration is connected, then Resume (what its pause email says)', () => {
   const card = ent('recipes/ProjectRecipes.jsx')
@@ -160,29 +142,26 @@ test('a recipe that needs sign-in: Sign in again until its integration is connec
   assert.match(card, /: <Button size="small" component=\{Link\} to="\/integrations">Sign in again<\/Button>\)\}/)
 })
 
-test('every recipe that needs an integration gets a one-click Connect (Slack and Google too)', () => {
-  assert.equal(connectKind({ integration: 'linear' }), 'sign-in')
-  assert.equal(connectKind({ integration: 'slack' }), 'sign-in')
-  assert.equal(connectKind({ integration: 'google' }), 'google')
-  assert.equal(connectKind({ integration: 'github' }), 'install')
-  assert.equal(connectKind({ integration: null }), null)
-  assert.equal(connectKind({ integration: 'other', connectUrl: 'https://example.com/connect' }), 'url')
-  for (const integration of ['github', 'linear', 'slack', 'google']) {
-    const words = connectWords({ integration, label: 'A recipe' })
-    assert.ok(words.length > 20 && !/\bAI\b/.test(words), integration)
-  }
+test('every recipe that needs an integration gets a one-click Connect in the same tab (Slack, Linear and GitHub), Google its own window', () => {
   // Every integration a recipe on this server reads has a Connect path (none falls through to "not set up").
-  const manifests = readdirSync(new URL('../enterprise/recipes/', import.meta.url)).filter((d) => !d.startsWith('_'))
-    .map((d) => read(`enterprise/recipes/${d}/manifest.mjs`).match(/integration: '([a-z]+)'/)?.[1]).filter(Boolean)
+  const manifests = readdirSync(new URL('../enterprise/recipes/', import.meta.url), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('_'))
+    .map((d) => read(`enterprise/recipes/${d.name}/manifest.mjs`).match(/integration: '([a-z]+)'/)?.[1]).filter(Boolean)
   assert.ok(manifests.includes('slack') && manifests.includes('google'))
-  for (const integration of manifests) assert.notEqual(connectKind({ integration }), null, integration)
-  // The dialog wires each kind: Slatebox's sign-in for Linear and Slack, Google's own window for Google.
-  const dialog = ent('recipes/AddRecipeDialog.jsx')
-  assert.match(dialog, /const SIGN_INS = \{ linear: connectLinear, slack: connectSlack \}/)
-  assert.match(dialog, /import \{ connectSlack \} from '\.\.\/slack'/)
-  assert.match(dialog, /connectGoogle\(google\.clientId\)/)
-  assert.match(dialog, /Meteor\.callAsync\('google\.status'/)
-  assert.match(dialog, /preloadGoogle\(\)/, 'Google\'s script is loaded before the click, so its window opens inside it')
+  const connect = ent('recipes/install/steps/Connect.jsx')
+  for (const integration of new Set(manifests)) assert.ok(['github', 'slack', 'linear', 'google'].includes(integration), integration)
+  // Slatebox's sign-in for Slack and Linear, naming the setup, in this tab (no window to block)
+  assert.match(connect, /const SIGN_INS = \{ slack: 'slack\.connect', linear: 'linear\.connect' \}/)
+  assert.match(connect, /await Meteor\.callAsync\(SIGN_INS\[row\.vendor\], \{ installId \}\)/)
+  assert.match(connect, /window\.location\.assign\(await claimFlow\(started\.flowId\)\)/)
+  // GitHub's install screen, carrying the setup in Slatebox's signed state, in this tab
+  assert.match(connect, /if \(row\.vendor === 'github'\) \{ window\.location\.assign\(row\.url\); return \}/)
+  assert.doesNotMatch(connect, /openSignInWindow|followSignIn|setInterval/, 'no pop-up and no polling for GitHub, Slack or Linear')
+  // Google's own window, opened inside the click (its script loaded first)
+  assert.match(connect, /connectGoogle\(google\.clientId\)/)
+  assert.match(connect, /Meteor\.callAsync\('google\.status'/)
+  assert.match(connect, /preloadGoogle\(\)/, 'Google\'s script is loaded before the click, so its window opens inside it')
+  // each row says what it is given, from the recipe
+  assert.match(connect, /<Typography variant="body2">\{row\.access\}<\/Typography>/)
 })
 
 test('the settings form comes from configSchema, with pickers', () => {
@@ -325,13 +304,6 @@ test('where recipes are off, a server admin sees the switch and everyone else se
   assert.equal(recipeErrorWords({ error: 'zzz', reason: 'No.' }), 'No.')
 })
 
-test('an instance’s default name says what it watches', () => {
-  assert.equal(instanceName(architecture, { repos: ['acme/api'] }), 'Living architecture · acme/api')
-  assert.equal(instanceName(architecture, { repos: ['a', 'b', 'c', 'd'] }), 'Living architecture · a, b +2')
-  assert.equal(instanceName({ label: 'Sheet board' }, { files: [{ id: 'f', name: 'Org chart' }] }), 'Sheet board · Org chart')
-  assert.equal(instanceName(architecture, {}), 'Living architecture')
-})
-
 test('enterprise fills the recipe slots, outside the invited-agents switch', () => {
   const index = ent('index.jsx')
   for (const slot of ['project.recipesTab', 'project.recipes', 'project.addRecipe', 'canvas.recipes', 'admin.recipes', 'team.recipes', 'profile.recipes']) {
@@ -354,14 +326,17 @@ test('the UI calls the recipes.* actions by id; grant and revoke stay browser-on
   assert.match(api, /enterpriseSlots\.lockIfRefused\(error\)/)
 })
 
-test('add recipe: four steps, a preview that saves nothing, permissions off by default, Turn on activates', () => {
-  const dialog = ent('recipes/AddRecipeDialog.jsx')
-  assert.match(dialog, /recipesApi\.preview\(\{ instanceId: made\._id \}\)/)
-  assert.match(dialog, /recipesApi\.activate\(\{ instanceId: instance\._id \}\)/)
-  assert.match(dialog, /<SnapSlate slate=\{s\.slate\}/)
-  assert.match(dialog, /<RecipePermissions /)
-  assert.match(dialog, /Install Slatebox on GitHub/)
-  assert.match(dialog, />Turn on</)
+test('the install wizard: a preview that saves nothing, then one switch and Turn on; permissions stay off by default', () => {
+  const wizard = ent('recipes/install/InstallWizard.jsx')
+  // the preview runs on its own when its step is reached
+  assert.match(wizard, /if \(current === 'preview' && view && !view\.previewed && !busy && !error\) runPreview\(\)/)
+  assert.match(wizard, /recipesApi\.install\.preview\(\{ installId \}\)/)
+  assert.match(ent('recipes/install/steps/PreviewShown.jsx'), /<SnapSlate slate=\{s\.slate\}/)
+  const on = ent('recipes/install/steps/TurnOn.jsx')
+  assert.match(on, /recipesApi\.install\.turnOn\(\{ installId \}\)/)
+  assert.match(on, /'Turn on'/)
+  assert.match(on, /checked=\{view\.applyAuto !== false\}/, 'Apply updates automatically: on by default')
+  assert.match(on, /Meteor\.subscribe\('recipes\.runsFor', view\.instanceId, 5\)/, 'its first run, live')
   const perms = ent('recipes/RecipePermissions.jsx')
   assert.match(perms, /checked=\{row\.granted\}/)
   assert.match(perms, /Off unless you turn them on/)
@@ -404,7 +379,7 @@ test('the slate panel selects with the engine and never draws over the canvas', 
 })
 
 test('recipe copy says agent not AI, US spelling, sentence case buttons', () => {
-  for (const f of ['recipesModel.mjs', 'AddRecipeDialog.jsx', 'ConfigForm.jsx', 'ProjectRecipes.jsx', 'RecipeHooks.jsx', 'RecipeRuns.jsx',
+  for (const f of ['recipesModel.mjs', 'install/InstallWizard.jsx', 'install/wizardModel.mjs', ...readdirSync(new URL('../enterprise/client/recipes/install/steps/', import.meta.url)).map((n) => `install/steps/${n}`), 'ConfigForm.jsx', 'ProjectRecipes.jsx', 'RecipeHooks.jsx', 'RecipeRuns.jsx',
     'RecipePermissions.jsx', 'RecipesAdmin.jsx', 'TeamRecipes.jsx', 'ProfileRecipes.jsx', 'MaintainedNotes.jsx']) {
     const src = ent('recipes/' + f)
     assert.doesNotMatch(src, /\bAI\b/, f)
@@ -413,70 +388,74 @@ test('recipe copy says agent not AI, US spelling, sentence case buttons', () => 
   }
 })
 
-test('on a phone the Recipes tab is watched, not changed: no Add a recipe, Run now, Resume or options; Pause stays', () => {
+test('on a phone the Recipes tab is watched, not changed: no Run now, Resume or options; Pause stays; Add a recipe is the wizard, which works there', () => {
   const src = ent('recipes/ProjectRecipes.jsx')
   assert.match(src, /import usePhoneView from '\/imports\/ui\/common\/usePhoneView'/)
-  assert.match(src, /if \(state !== 'on' \|\| phone \|\| !atLeast\(role, 'editor'\)\) return null/)
+  assert.match(src, /if \(state !== 'on' \|\| !atLeast\(role, 'editor'\)\) return null/)
+  assert.match(src, /const adder = atLeast\(role, 'editor'\)/)
+  assert.match(src, /to=\{wizardPath\('pick', \{ project: projectId \}\)\}/)
   assert.match(src, /const canEdit = !phone && \(mine \|\| manager\)/)
   assert.match(src, /const editor = !phone && atLeast\(role, 'editor'\)/)
   assert.match(src, /canPause\(instance\.state\) && canStop && <Button/)
   assert.match(src, /canEdit=\{!phone && \(open\.instance\.ownerId/)
 })
 
-test('build your own recipe: describe first, its card, Try it, Turn on and Save to library; no catalog grid', async () => {
-  const dialog = ent('recipes/AddRecipeDialog.jsx')
-  assert.match(dialog, /recipesApi\.draft\(\{ words: asked, projectId \}\)/)
-  assert.match(dialog, /RECIPE_CHIPS\.map/)
-  assert.match(dialog, /to="\/library\?kind=recipe"/, 'Start from a recipe opens the library\'s recipes')
-  assert.doesNotMatch(dialog, /groupCatalog|RecipeChoice/, 'the old catalog grid is gone')
-  const card = ent('recipes/RecipeReviewCard.jsx')
-  assert.match(card, /recipesApi\.preview\(\{ spec, config, projectId \}\)/, 'Try it previews the spec, nothing added')
-  assert.match(card, /recipesApi\.create\(\{ projectId, recipeId: 'custom', spec, config \}\)/)
-  assert.match(card, /recipesApi\.activate\(\{ instanceId: made\.recipe\.instanceId \}\)/)
-  assert.match(card, /recipesApi\.draft\(\{ words: words\.trim\(\), spec/, 'Change it in words')
-  assert.match(card, /Meteor\.callAsync\('library\.saveDraft', \{ kind: 'recipe'/)
-  for (const words of ['>Try it<', 'Change it in words', 'Would post: ']) assert.ok(card.includes(words), words)
-  const { AUDIENCE_CHOICES, NEW_RECIPE_STEPS, customManifestOf, updateLine } = await import('../enterprise/client/recipes/recipesModel.mjs')
+test('build your own recipe: describe first in the wizard, chat and the slate menu hand their draft to it; Save to library on its card', async () => {
+  const describe = ent('recipes/install/steps/Describe.jsx')
+  assert.match(describe, /recipesApi\.install\.describe\(\{ installId, words: String\(text\)\.trim\(\) \}\)/)
+  assert.match(describe, /RECIPE_CHIPS\.map/)
+  assert.match(describe, /c\.recipeId \? navigate\(wizardPath\(c\.recipeId/, 'a chip naming a built-in installs it')
+  assert.doesNotMatch(describe, /groupCatalog|RecipeChoice/, 'no catalog grid in the words step')
+  for (const words of ['Build it', 'Change it in words']) assert.ok(describe.includes(words), words)
+  const handOff = ent('recipes/ChatRecipeCard.jsx')
+  assert.match(handOff, /recipesApi\.install\.start\(\{ key: 'new', spec: draft\.spec/)
+  assert.match(handOff, /navigate\(wizardPath\('new', \{ words, project: projectId \}\)\)/, 'a slate in no project: the wizard, with the words')
+  assert.match(ent('recipes/MakeRecipeMenuItem.jsx'), /<RecipeHandOff draft=\{answer\.recipe\} projectId=\{answer\.projectId\}/)
+  assert.match(ent('recipes/SaveToLibrary.jsx'), /Meteor\.callAsync\('library\.saveDraft', \{ kind: 'recipe'/)
+  const { AUDIENCE_CHOICES, customManifestOf, updateLine } = await import('../enterprise/client/recipes/recipesModel.mjs')
   assert.deepEqual(AUDIENCE_CHOICES.map((c) => c.label), ['Just me', 'My team', 'Everyone (reviewed)'])
-  assert.deepEqual(NEW_RECIPE_STEPS.map((s) => s.id), ['describe', 'review'])
   assert.equal(updateLine(3), 'Update available (version 3) · Review')
   const custom = customManifestOf({ spec: { name: 'Bugs', summary: 's', write: [{ kind: 'slack.post', to: '{channel}' }], make: { kind: 'board' }, into: { name: 'Bugs' } } })
   assert.deepEqual(custom.writes, [{ kind: 'slack.post', slot: 'channel' }])
   const { permissionRows } = await import('../enterprise/client/recipes/recipesModel.mjs')
   assert.deepEqual(permissionRows(custom, { channel: ['C0123ABCD45'] })[0].scope, { channels: ['C0123ABCD45'] }, 'its grant names the channel its slot picked')
-  // the install sheet: a project, the person's own picks and connections, Try it then Turn on; its webhook shown once
-  const sheet = ent('recipes/InstallRecipeSheet.jsx')
-  assert.match(sheet, /Meteor\.callAsync\('library\.fork', \{ itemId: item\.id, projectId: target \}\)/)
-  assert.match(sheet, /recipesApi\.hooks\.add\(\{ instanceId: added\.instanceId, direction: 'inbound' \}\)/)
-  const { hookSnippets } = await import('../enterprise/client/recipes/InstallRecipeSheet.jsx').catch(() => ({ hookSnippets: null }))
+  // a webhook recipe's address and secret, shown once, at Turn on, with Send a test
+  const on = ent('recipes/install/steps/TurnOn.jsx')
+  assert.match(on, /<WebhookShownOnce hook=\{hook\} \/>/)
+  assert.match(on, /recipesApi\.hooks\.test\(\{ hookId: hook\.hook\?\.hookId \}\)/)
+  const { hookSnippets } = await import('../enterprise/client/recipes/WebhookShownOnce.jsx').catch(() => ({ hookSnippets: null }))
   assert.ok(hookSnippets === null || hookSnippets('https://x', 's').length === 4)
-  assert.match(sheet, /<WebhookShownOnce hook=\{hook\} \/>/)
-  // the webhook, shown once, in one panel the sheet and a recipe built from words both use
   const once = ent('recipes/WebhookShownOnce.jsx')
   assert.match(once, /'curl'[\s\S]*'n8n'[\s\S]*'Zapier'[\s\S]*'Make'/)
-  const reviewCard = ent('recipes/RecipeReviewCard.jsx')
-  assert.match(reviewCard, /spec\.when\?\.kind === 'inbound'\) setHook\(await recipesApi\.hooks\.add\(\{ instanceId: made\.recipe\.instanceId, direction: 'inbound' \}\)\)/)
-  assert.match(reviewCard, /<WebhookShownOnce hook=\{hook\} \/>/)
-  // the row: Save to library, Share with my team, Make a copy in my project, Update available
+  // the row: Save to library, Share with my team, Make a copy in my project, Update available; Finish setting up is the wizard
   const row = ent('recipes/ProjectRecipes.jsx')
   for (const words of ['Save to library', 'Share with my team', 'Make a copy in my project']) assert.ok(row.includes(`>${words}<`), words)
   assert.match(row, /recipesApi\.copyTo\(\{ instanceId: instance\._id, projectId \}\)/)
+  assert.match(row, /recipesApi\.install\.start\(\{ instanceId: d\._id \}\)\.then\(\(v\) => navigate\(v\.path\)/)
   // the slots enterprise fills, and the MIT shells that render nothing elsewhere
   const index = ent('index.jsx')
-  for (const slot of ['library.useRecipe', 'recipes.new', 'chat.recipeCard', 'slate.makeRecipe']) assert.match(index, new RegExp(`api\\.fill\\('${slot.replace('.', '\\.')}'`), slot)
+  for (const slot of ['recipes.install', 'chat.recipeCard', 'slate.makeRecipe']) assert.match(index, new RegExp(`api\\.fill\\('${slot.replace('.', '\\.')}'`), slot)
+  for (const gone of ['library.useRecipe', 'recipes.new']) assert.doesNotMatch(index, new RegExp(`'${gone.replace('.', '\\.')}'`), gone)
   assert.match(read('web/app/imports/ui/components/recipes/RecipeCardSlot.jsx'), /<EnterpriseSlot name="chat\.recipeCard"/)
-  assert.match(read('web/app/imports/ui/pages/LibraryItem.jsx'), /<EnterpriseSlot name="library\.useRecipe"/)
+  assert.match(read('web/app/imports/ui/pages/InstallRecipe.jsx'), /<EnterpriseSlot key=\{signedIn \? 'in' : 'out'\} name="recipes\.install"/)
+  assert.match(read('web/app/imports/ui/pages/LibraryItem.jsx'), /onClick=\{\(\) => navigate\(recipeInstallPath\(item\.id\)\)\} data-library-use>Use this recipe</)
   assert.match(read('web/app/imports/ui/components/SlateMenu.jsx'), /<EnterpriseSlot name="slate\.makeRecipe"/)
-  assert.match(read('web/app/imports/ui/SBRoutes.jsx'), /<Route path="\/recipes\/new" element=\{<NewRecipe \/>\} \/>/)
+  const routes = read('web/app/imports/ui/SBRoutes.jsx')
+  assert.match(routes, /<Route path="\/recipes\/install\/:key" element=\{<InstallRecipe \/>\} \/>/)
+  assert.match(routes, /<Route path="\/recipes\/new" element=\{<RecipeNewRedirect \/>\} \/>/, 'older links still land in the wizard')
   // the library's recipe face and its tab
   const { kindTabsFor, recipeFace } = await import('../web/app/imports/ui/components/library/gallery/galleryCopy.mjs')
   assert.deepEqual(kindTabsFor().map((t) => t.id), [null, 'component', 'slate', 'presentation'])
   assert.equal(kindTabsFor({ recipes: true }).at(-1).label, 'Recipes')
   assert.equal(recipeFace({ preview: { integrations: ['linear', 'slack'], lines: ['Mondays 9:00', 'Open issues in Linear in Web', 'A Triage board, in lanes by status on a new slate, "Bugs"', 'The link to #eng in Slack. It asks you first'] } }), 'Reads Linear · Keeps a Triage board, in lanes by status · Posts to Slack (asks first)')
-  for (const f of ['RecipeReviewCard.jsx', 'InstallRecipeSheet.jsx', 'NewRecipePanel.jsx', 'MakeRecipeMenuItem.jsx', 'ChatRecipeCard.jsx']) {
+  for (const f of ['ChatRecipeCard.jsx', 'MakeRecipeMenuItem.jsx', 'SaveToLibrary.jsx', 'ConnectedRecipes.jsx']) {
     const src = ent('recipes/' + f)
     assert.doesNotMatch(src, /\bAI\b/, f)
     assert.doesNotMatch(src, /colour|organis|behaviour|licence|favourite/i, f)
+  }
+  for (const f of ['web/app/imports/ui/pages/InstallRecipe.jsx', 'web/app/imports/ui/components/recipes/InstallAccount.jsx']) {
+    assert.doesNotMatch(read(f), /\bAI\b/, f)
+    assert.doesNotMatch(read(f), /colour|organis|behaviour|licence|favourite/i, f)
   }
 })
 
@@ -505,15 +484,16 @@ test('a fresh draft shows the defaults: switches on by default are on, a group o
   assert.deepEqual(living.withDefaults(schema, {}), { views: { serviceMap: true, modules: true, api: true }, colorByOwner: true, labels: true, checkRun: false, keepInRepo: false, groupingDepth: 2 })
   assert.deepEqual(living.withDefaults(schema, { repos: ['acme/api'], labels: false, views: { api: false } }), { repos: ['acme/api'], labels: false, views: { serviceMap: true, modules: true, api: false }, colorByOwner: true, checkRun: false, keepInRepo: false, groupingDepth: 2 })
   assert.equal(validateConfig(schema, living.withDefaults(schema, { repos: ['acme/api'] })).ok, true, 'the defaults are a config the recipe takes')
-  const dialog = ent('recipes/AddRecipeDialog.jsx')
-  assert.match(dialog, /setConfig\(withDefaults\(builtIn\?\.configSchema, draft\.config \|\| \{\}\)\)/)
+  // the wizard's options show their defaults the same way
+  assert.match(ent('recipes/install/steps/Options.jsx'), /checked=\{switchOn\(value\[key\], props\[key\]\.default\)\}/)
   const form = ent('recipes/ConfigForm.jsx')
   assert.match(form, /checked=\{switchOn\(v, f\.default\)\}/)
   assert.match(form, /checked=\{switchOn\(group\[s\.key\], s\.default\)\}/)
 })
 
-test('no GitHub App on this server: an admin gets a straight link to set it up, everyone else is told to ask; no repo-picker hint that says otherwise', () => {
-  assert.equal(living.GITHUB_APP_ADMIN_LINK, '/admin/ai?tab=integration-apps')
+test('no GitHub App on this server: an admin gets a straight link to set it up that comes back to the setup, everyone else a link to send their admin; no repo-picker hint that says otherwise', async () => {
+  const { adminSetupLink } = await import('../enterprise/client/recipes/install/wizardModel.mjs')
+  assert.equal(adminSetupLink('/recipes/install/github-architecture?i=x'), '/admin/ai?tab=integration-apps&return=%2Frecipes%2Finstall%2Fgithub-architecture%3Fi%3Dx')
   assert.equal(living.notSetUpWords('github', { admin: false }), 'GitHub is not set up on this server yet. Ask your admin to set up GitHub for Slatebox.')
   assert.match(living.notSetUpWords('github', { admin: true }), /^GitHub is not set up on this server yet\. Create the server's GitHub App in one click/)
   assert.equal(living.githubReady({ integration: 'github', connected: false }), false)
@@ -521,13 +501,17 @@ test('no GitHub App on this server: an admin gets a straight link to set it up, 
   assert.equal(living.githubReady({ integration: 'slack' }), true)
   assert.equal(living.emptyPickerHint('repos', { githubReady: false }), '', 'no "add some to the Slatebox app" when there is no app')
   assert.equal(living.emptyPickerHint('repos', { githubReady: true }), 'No repos yet: add some to the Slatebox app on GitHub.')
-  const dialog = ent('recipes/AddRecipeDialog.jsx')
-  assert.match(dialog, /const admin = useServerAdmin\(\)/)
-  assert.match(dialog, /admin === true && manifest\.integration === 'github' && \(\s*<Button component=\{Link\} to=\{GITHUB_APP_ADMIN_LINK\}/)
-  assert.match(dialog, /githubReady=\{githubReady\(current\)\}/)
-  assert.doesNotMatch(dialog, /An admin adds it in the admin area, under Integration apps/)
-  // the admin page opens on that tab (?tab=integration-apps)
-  assert.match(read('web/app/imports/ui/pages/admin/ai/AIControl.jsx'), /id: 'integration-apps'/)
+  const connect = ent('recipes/install/steps/Connect.jsx')
+  assert.match(connect, /const admin = useServerAdmin\(\)/)
+  assert.match(connect, /const notSetUp = \(row\.vendor === 'github' && !row\.url\)/)
+  assert.match(connect, /admin === true\s*\? <Button component=\{RouterLink\} to=\{adminLink\}/)
+  assert.match(connect, /Ask an admin: copy the link/)
+  assert.match(ent('recipes/install/steps/Choose.jsx'), /githubReady=\{Boolean\(github\?\.url\)\}/)
+  // the admin page opens on that tab (?tab=integration-apps) and offers the way back to the setup
+  const admin = read('web/app/imports/ui/pages/admin/ai/AIControl.jsx')
+  assert.match(admin, /id: 'integration-apps'/)
+  assert.match(admin, /const WIZARD_RETURN = /)
+  assert.match(admin, />Back to your recipe setup</)
 })
 
 test('a built-in\'s schedule is its own to change: presets or five fields, in the person\'s time zone, at most every 15 minutes', () => {
@@ -542,7 +526,9 @@ test('a built-in\'s schedule is its own to change: presets or five fields, in th
   const details = ent('recipes/ProjectRecipes.jsx')
   assert.match(details, /const triggers = scheduleChanged \? withSchedule\(instance\.triggers, cron, browserZone\(\)\) : undefined/)
   assert.match(details, /recipesApi\.update\(\{ instanceId: instance\._id, config: sent, \.\.\.\(triggers && \{ triggers \}\) \}\)/)
-  assert.match(ent('recipes/AddRecipeDialog.jsx'), /onChange=\{\(cron\) => setTriggers\(\(had\) => withSchedule\(had, cron, tz\(\)\)\)\}/)
+  // in the wizard, one switch: its own triggers (a push and nightly) or Run now only, in the person's time zone
+  assert.match(ent('recipes/install/InstallWizard.jsx'), /patch: \{ tz: browserZone\(\) \}/)
+  assert.match(ent('recipes/install/steps/Options.jsx'), /set\(\{ options: value, updates \}\)/)
 })
 
 test('"Apply future updates automatically?" is asked once, right after a Keep, with Yes as the default answer', () => {

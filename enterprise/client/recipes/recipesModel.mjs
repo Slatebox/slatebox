@@ -225,36 +225,12 @@ export function outputsLine(manifest) {
   return names.length ? `Makes: ${names.join(', ')}` : ''
 }
 
-/** Whether the recipe's integration still needs connecting (the dialog's step 2). */
-export function needsConnection(manifest) {
-  return Boolean(manifest?.integration) && manifest.connected !== true
-}
-
-/**
- * How Connect works for a recipe's integration, so every recipe that needs one gets a one-click
- * Connect: 'sign-in' (Linear, Slack: Slatebox's sign-in window), 'google' (Google's own window,
- * once google.status gives its client), 'install' (GitHub: the Slatebox GitHub App's install
- * screen, connectUrl), 'url' (any other integration the catalog gives a connectUrl for), or null.
- */
-export const SIGN_IN_INTEGRATIONS = Object.freeze(['linear', 'slack'])
-export function connectKind(manifest) {
-  const integration = manifest?.integration
-  if (!integration) return null
-  if (SIGN_IN_INTEGRATIONS.includes(integration)) return 'sign-in'
-  if (integration === 'google') return 'google'
-  if (integration === 'github') return 'install'
-  return manifest.connectUrl ? 'url' : null
-}
-
-/** Where a server admin sets up the GitHub App recipes read GitHub through (the admin area's Integration apps). */
-export const GITHUB_APP_ADMIN_LINK = '/admin/ai?tab=integration-apps'
-
 /** Whether a GitHub recipe can reach GitHub here: connected, or an App whose install screen Connect opens. */
 export const githubReady = (manifest) => manifest?.integration !== 'github' || Boolean(manifest.connected || manifest.connectUrl)
 
 /**
  * What the Connect step says when the integration is not set up on this server: an admin is sent to
- * the card that sets it up; anyone else is told who can.
+ * set it up (and comes back to the setup); anyone else is told who can.
  */
 export function notSetUpWords(integration, { admin = false } = {}) {
   const name = INTEGRATION_WORDS[integration] || 'This integration'
@@ -264,14 +240,6 @@ export function notSetUpWords(integration, { admin = false } = {}) {
       : 'GitHub is not set up on this server yet. Ask your admin to set up GitHub for Slatebox.'
   }
   return admin ? `${name} is not set up on this server yet. Add it in the admin area, under Integration apps.` : `${name} is not set up on this server yet. Ask your admin to add it.`
-}
-
-/** What the Connect step says above its button, in plain words. */
-export function connectWords(manifest) {
-  const name = INTEGRATION_WORDS[manifest?.integration] || 'the integration'
-  if (manifest?.integration === 'github') return 'Pick the repos Slatebox may read. It writes only what you allow for each recipe, such as pull requests on slatebox/… branches.'
-  if (manifest?.integration === 'google') return `${manifest.label} reads ${name} as you: only the files Slatebox makes and the files you pick. It changes something there only when you allow it for this recipe.`
-  return `${manifest?.label} reads ${name} as you, with your access there. It changes something in ${name} only when you allow it for this recipe. Connect it once and every recipe can use it.`
 }
 
 const humanize = (key) => {
@@ -681,17 +649,6 @@ export function recipeErrorWords(error) {
   return words[code] || error?.reason || 'That didn’t work. Try again.'
 }
 
-/** The add-recipe dialog's steps; connecting is skipped when the integration is already connected. */
-/** Finishing a recipe already in the project (a draft): connect its integration when needed, set it up, preview and turn on. */
-export function addRecipeSteps(manifest) {
-  const steps = []
-  if (!manifest || needsConnection(manifest)) steps.push({ id: 'connect', label: 'Connect' })
-  steps.push({ id: 'configure', label: 'Set it up' }, { id: 'preview', label: 'Preview and turn on' })
-  return steps
-}
-
-// A new recipe starts from words (recipes.draft): describe it, then its card (pick, Try it, Turn on).
-export const NEW_RECIPE_STEPS = Object.freeze([{ id: 'describe', label: 'Describe it' }, { id: 'review', label: 'Check it, try it, turn it on' }])
 export const DESCRIBE_PROMPT = 'Describe what it should keep up to date'
 export const DESCRIBE_EXAMPLE = 'Every Monday at 9, put open Linear bugs for the Web team on a triage board and post the link in #eng.'
 
@@ -722,38 +679,6 @@ export const AUDIENCE_CHOICES = Object.freeze([
   { audience: 'public', label: 'Everyone (reviewed)', help: 'Sent for review. Once approved, anyone can find and use it.' },
 ])
 
-// The triggers the setup step offers as switches.
-const OPTIONAL_KINDS = Object.freeze(['vendor', 'schedule', 'slate_saved', 'recipe_event'])
-
-/**
- * The triggers a new instance starts with: the manifest's defaults, and Run now always. Inbound runs
- * come from an inbound webhook (RecipeHooks), so they are added there, not here.
- */
-export function defaultTriggers(manifest, tz = 'UTC') {
-  const out = []
-  for (const t of manifest?.triggers || []) {
-    if (t.default !== true || !OPTIONAL_KINDS.includes(t.kind)) continue
-    out.push(triggerFrom(t, tz))
-  }
-  if ((manifest?.triggers || []).some((t) => t.kind === 'manual') || !out.length) out.push({ kind: 'manual' })
-  return out
-}
-
-/** The optional triggers the setup step offers as switches (everything but Run now and webhooks). */
-export function optionalTriggers(manifest) {
-  return (manifest?.triggers || []).filter((t) => OPTIONAL_KINDS.includes(t.kind))
-    .map((t) => ({ ...t, key: triggerKey(t), label: triggerWords(t) }))
-}
-
-// One trigger as an instance keeps it.
-export function triggerFrom(t, tz = 'UTC') {
-  if (t.kind === 'schedule') return { kind: 'schedule', cron: t.cron, tz }
-  if (t.kind === 'vendor') return { kind: 'vendor', event: t.event, ...(t.debounceMs && { debounceMs: t.debounceMs }) }
-  if (t.kind === 'slate_saved') return { kind: 'slate_saved', ...(t.debounceMs && { debounceMs: t.debounceMs }) }
-  if (t.kind === 'recipe_event') return { kind: 'recipe_event', event: t.event }
-  return { kind: t.kind }
-}
-
 /** An instance's schedule (its schedule trigger), or null. */
 export const scheduleOf = (triggers = []) => (triggers || []).find((t) => t?.kind === 'schedule') || null
 
@@ -783,26 +708,11 @@ export function withoutEmptyMaps(config = {}) {
   return { ...config, maps: config.maps.filter((m) => m && typeof m.shareId === 'string' && m.shareId) }
 }
 
-/** recipes.create's answer as the dialog keeps it: the instance, with _id (the server says instanceId). */
-export function createdInstance(answer) {
-  const made = answer?.instance || answer?.recipe || null
-  return made ? { ...made, _id: made._id || made.instanceId } : null
-}
-
 /** recipes.get's live permissions as the permission rows read them (_id, kind). */
 export function grantsOf(got) {
   return (got?.grants || got?.permissions || []).map((g) => ({ ...g, _id: g._id || g.grantId }))
 }
 
-/** "Living architecture · acme/api": the label and what it watches. */
-export function instanceName(manifest, config = {}) {
-  const c = config || {}
-  const target = (c.repos || (c.repo ? [c.repo] : null) || c.channels || []).map((x) => (typeof x === 'string' ? x : x?.name)).filter(Boolean)
-  const files = (c.files || []).map((f) => f?.name).filter(Boolean)
-  const what = [...target, ...files]
-  if (!what.length) return manifest?.label || 'Recipe'
-  return `${manifest.label} · ${what.slice(0, 2).join(', ')}${what.length > 2 ? ` +${what.length - 2}` : ''}`
-}
 
 /** How many of the recipes' suggestions on a slate were kept (agentSuggestions actions from a recipe's agent). */
 export function keptFromRecipes(actions = []) {

@@ -1,7 +1,8 @@
 // Ask Slatebox, a recipe request (native-canvas-conversation.mjs isRecipeRequest): its words, on the
 // slate's project, drafted as a recipe built from words (recipes-chat-hooks.mjs: enterprise's
-// recipes.draft), answered with its card. Nothing is added: the card's Try it previews it and Turn on
-// adds it. "Make this a recipe" (the slate menu) drafts one that keeps this slate up to date.
+// recipes.draft), answered with its card. Nothing is added: the card's Set it up opens the recipe install
+// wizard with the draft (preview, then Turn on). A slate in no project gets Set it up with its words: the
+// wizard puts the recipe in a new project. "Make this a recipe" (the slate menu) drafts one that keeps this slate up to date.
 import { Meteor } from 'meteor/meteor'
 import { resolvePresentationSlate } from './creative-slates'
 import { chatRecipes, recipesOffReply } from '../recipes-chat-hooks.mjs'
@@ -24,7 +25,10 @@ Meteor.methods({
     const access = await resolvePresentationSlate(shareId, this.userId)
     if (!access?.slateBase || !access.accessLevel) throw new Meteor.Error('unavailable', 'Open a slate you can see.')
     const projectId = access.slateBase.projectId || null
-    if (!projectId) return cannot('Recipes keep a project\'s slates up to date. Move this slate into a project first, then ask again.')
+    if (!projectId) {
+      if (fromSlate || !chatRecipes()) return cannot(fromSlate ? 'Recipes keep a project\'s slates up to date. Move this slate into a project first, then try again.' : recipesOffReply({ selfHosted: selfHosted() }))
+      return { reply: 'Set it up in a few steps: it goes in a new project, and you see what it makes before anything is saved.', setUp: { words: String(message).slice(0, 2000) } }
+    }
     const hooks = chatRecipes()
     if (!hooks) return cannot(recipesOffReply({ selfHosted: selfHosted() }))
     const user = await Meteor.users.findOneAsync(this.userId)
@@ -32,7 +36,7 @@ Meteor.methods({
     try {
       const draft = await hooks.draft(principalFromUser(user, ['recipes:read', 'recipes:write', 'recipes:run']), { words: fromSlate ? '' : message, projectId, ...(fromSlate && { from: { shareId } }) })
       const reply = draft.spec && !draft.problems.length
-        ? `Here is the recipe. Check each line, pick what it needs, then Try it or Turn on.${draft.missing.length ? ' Connect what it reads first.' : ''}`
+        ? `Here is the recipe. Check each line, then Set it up: you connect what it reads and see what it makes before it is on.`
         : draft.problems[0] || 'That could not be made into a recipe.'
       return { reply, recipe: draft, projectId }
     } catch (error) {

@@ -41,5 +41,7 @@ export const manifest = defineRecipe({
   events: ['timeline.date_changed', 'timeline.slipped', 'timeline.done'],
   intercepts: ['output.ready'],
   cost: { class: 'low', tokensPerRun: [0, 18000], vendorCallsPerRun: [1, 40] },
+  // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
+  install: { projectName: 'Project timeline', picks: ['channels'], options: [] },
   idPrefix: 'st',
 })

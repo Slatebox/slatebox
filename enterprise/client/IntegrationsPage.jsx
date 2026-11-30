@@ -40,6 +40,7 @@ import { changesOffer, toolSummary } from '../common/integration-words.mjs'
 import { settingsLinkOf } from '../common/gallery.mjs'
 import GoogleIntegration from './GoogleIntegration'
 import LinearIntegration from './LinearIntegration'
+import ConnectedRecipes from './recipes/ConnectedRecipes'
 import VantaIntegration from './VantaIntegration'
 import ComplianceTools from './ComplianceTools'
 import { connectSlack } from './slack'
@@ -318,6 +319,7 @@ export default function IntegrationsPage() {
       <LinearIntegration />
       <VantaIntegration />
       <ComplianceTools />
+      <ConnectedRecipes />
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
         <Typography variant="h6" component="h2" sx={{ flex: 1, fontWeight: 700 }}>Agents</Typography>
         <Button variant="contained" data-integrations-connect="" onClick={connect}>Connect an agent</Button>

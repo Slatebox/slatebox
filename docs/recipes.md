@@ -16,7 +16,47 @@ install). Projects, which recipes run in, are MIT core: see [projects.md](projec
 | `enterprise/recipes/<id>/` | One folder per built-in recipe: `manifest.mjs`, `run.mjs`, `render.mjs`, fixtures |
 | `enterprise/recipes/custom/` | The one engine that runs a recipe built from words: `compile.mjs`, `reads.mjs`, `run.mjs` |
 | `web/app/imports/api/common/recipe-spec.mjs` | The `slatebox.recipe/1` spec: check, card lines, strip (MIT) |
-| `enterprise/client/recipes/` | The Recipes tab, Add recipe, runs, webhooks, permissions, switches |
+| `enterprise/client/recipes/` | The Recipes tab, runs, webhooks, permissions, switches |
+| `enterprise/client/recipes/install/` | The install wizard (`/recipes/install/:key`): every recipe, every way in |
+| `enterprise/common/recipes/install-plan.mjs` | Which wizard steps each recipe shows, and its defaults (pure) |
+| `enterprise/server/recipes/install.mjs` | The wizard's server side: one setup per person, made at Preview, turned on once |
+
+## Install a recipe
+
+Every recipe installs through one wizard, at `/recipes/install/<key>`: a built-in by its id
+(`/recipes/install/github-architecture`), a library item by its id, `new` to build one from words
+(`/recipes/install/new?words=…`), or `pick` to choose one (a project's **Add a recipe** opens
+`/recipes/install/pick?project=<id>`). slatebox.com's **Install this recipe** and **Build it in
+Slatebox**, the library's **Use this recipe**, a project's Recipes tab, a draft's **Finish setting
+up**, Ask Slatebox and **Make this a recipe** all open it. The older `/recipes/new?words=…` lands
+there too.
+
+It shows only the steps a recipe needs:
+
+1. **Your account**, when you are signed out: make an account or sign in right there, and the setup
+   goes on at the same address.
+2. **Where it lives**: a new project named after the recipe, or the project you came from. One link
+   puts it in another project where you are an editor or above. Nothing is made yet.
+3. **Connect**, for each integration not connected yet, with a sentence saying what it is given.
+   GitHub, Slack and Linear open in the same tab and come back to the wizard (GitHub's install
+   screen carries the setup in Slatebox's signed state; Slack's and Linear's sign-in name it). Google
+   keeps its own small window. Where an integration is not set up on the server, an admin gets a link
+   that comes back to the setup, and anyone else a link to send their admin.
+4. **Choose** its repositories, channels, teams or files. Every repository is ticked when the GitHub
+   installation covers no more than the recipe takes; a single channel or team is ticked for you.
+5. **Options**: only the few settings the recipe names, set to its defaults. Living architecture
+   shows **Keep the diagrams in the repo too** (on), **Name modules with the agent** (on) and
+   **Update on every push and nightly** (on). The rest are under **More settings**.
+6. **Preview**: the project (when new) and the draft are made now, once, and the first run is worked
+   out on your real data. Nothing is saved or posted.
+7. **Turn on**, with **Apply updates automatically** on: you just saw what it makes, so its first run
+   saves directly, one undo per update (turn it off to keep each update by hand). The wizard follows
+   the first run to **Your slates are ready**, with a link to each slate; you also get a note in the
+   project when it finishes. A webhook recipe shows its address and secret once, with **Send a test**.
+
+With everything connected already, that is two clicks: Connect (then GitHub's own screen) and Turn
+on. A setup in progress lasts seven days; leaving after the preview keeps its draft in the project,
+to finish later.
 
 ## Build your own recipe
 
@@ -24,10 +64,10 @@ Say in plain words what should stay up to date, and Slatebox drafts the recipe:
 
 > Every Monday at 9, put open Linear bugs for the Web team on a triage board and post the link in #eng.
 
-Start from a project's **Recipes** tab (**Add a recipe**), from Ask Slatebox on any slate in a
-project, from **Make this a recipe** on a slate's menu, or from a link
-(`/recipes/new?words=…`, which slatebox.com's **Build it in Slatebox** opens). The draft comes back
-as a card with four lines, each built from the recipe itself, never from the agent's words:
+Start from the install wizard's **Describe your own** (a project's **Add a recipe**), from Ask
+Slatebox on any slate, from **Make this a recipe** on a slate's menu, or from a link
+(`/recipes/install/new?words=…`, which slatebox.com's **Build it in Slatebox** opens). The draft comes
+back as a card with four lines, each built from the recipe itself, never from the agent's words:
 
 | Line | What it says | Change it |
 |---|---|---|
@@ -37,15 +77,12 @@ as a card with four lines, each built from the recipe itself, never from the age
 | **Posts** | The link or a short summary, posted to a Slack channel you pick. It asks you first each time, until you allow it to post on its own | Click it, or say "stop posting" |
 
 A line with something to pick is filled in for you when exactly one of your choices matches what
-you said. Integrations you have not connected show a **Connect** button (one click, then back to
-the card). Then:
+you said. **Change it in words** sends a change. From there it goes on as any recipe does in the
+wizard: Connect what it reads, Choose, Preview (nothing written, saved or posted) and Turn on. Ask
+Slatebox and **Make this a recipe** answer with the card and **Set it up**, which opens the wizard with
+that draft. On a recipe's card in its project:
 
-1. **Try it** runs it once for real (its reads, and its agent when it uses one) and shows the slate it
-   would make and what it would post. Nothing is written, saved, posted or remembered. Twenty tries
-   a day.
-2. **Turn on** adds it to the project. Its first run only suggests: keep them all, then you can let it
-   apply updates on its own (that switch is yours alone, never an agent's).
-3. **Save to library**: **Just me**, **My team** (everyone in your team can use it at once, no
+1. **Save to library**: **Just me**, **My team** (everyone in your team can use it at once, no
    review), or **Everyone (reviewed)** (it goes through the library's review queue first).
 
 What stays private: the library and every copy keep only what the recipe does (its spec). Your
@@ -407,7 +444,10 @@ slow down ends the run early with what it has, to carry on at the next look.
 
 ## Suggest first, then automatic
 
-The first run always suggests: ghost notes with Keep all, in actions of at most 120 items (a first
+Turned on in the install wizard with **Apply updates automatically** on (the default), a recipe's
+first run saves directly, one undo per update: the preview already showed what it makes, so it is
+never asked afterwards. Turned off there, or added another way (an agent's `recipes.create`), the
+first run suggests: ghost notes with Keep all, in actions of at most 120 items (a first
 build larger than 400 is saved as one undoable action instead, after the Preview). Right after the
 person a recipe runs for keeps its suggestions, the slate asks once: **Apply future updates
 automatically?** Yes (the default) lets its later runs save directly, each run one undo; Not now keeps

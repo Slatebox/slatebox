@@ -15,6 +15,7 @@
 //   inbox       RecipeInboxRow     vendor events waiting to fold, and replay keys (TTL 2 days)
 //   cards       RecipeCard         a change outside Slatebox waiting for a person's approval
 //   settings    { _id: 'install' } the install switch and limit overrides
+//   installs    RecipeInstall      one person's install wizard in progress (install.mjs; TTL 7 days after its last change)
 
 export const COLLECTIONS = Object.freeze({
   instances: 'recipeInstances',
@@ -27,9 +28,10 @@ export const COLLECTIONS = Object.freeze({
   inbox: 'recipeInbox',
   cards: 'recipeCards',
   settings: 'recipeSettings',
+  installs: 'recipeInstalls',
 })
 
-export const RETENTION = Object.freeze({ runsDays: 90, deliveriesDays: 14, ledgerDays: 180, inboxDays: 2, replayHours: 1 })
+export const RETENTION = Object.freeze({ runsDays: 90, deliveriesDays: 14, ledgerDays: 180, inboxDays: 2, replayHours: 1, installDays: 7 })
 
 /** findOneAndUpdate's answer across driver versions (the document, or { value }). */
 export const docOf = (result) => (result && Object.hasOwn(result, 'value') && Object.hasOwn(result, 'ok') ? result.value : result) ?? null
@@ -43,7 +45,7 @@ export function createRecipeStore(collection) {
   const store = {}
   for (const [key, name] of Object.entries(COLLECTIONS)) store[key] = collection(name)
   store.ensureIndexes = async () => {
-    const { instances, runs, notes, grants, hooks, deliveries, ledger, inbox, cards } = store
+    const { instances, runs, notes, grants, hooks, deliveries, ledger, inbox, cards, installs } = store
     await instances.createIndex({ state: 1, nextDueAt: 1 })
     await instances.createIndex({ state: 1, debounceUntil: 1 })
     await instances.createIndex({ state: 1, savesDueAt: 1 })
@@ -70,6 +72,8 @@ export function createRecipeStore(collection) {
     await inbox.createIndex({ at: 1 }, { expireAfterSeconds: RETENTION.inboxDays * 86400 })
     await cards.createIndex({ instanceId: 1, state: 1 })
     await cards.createIndex({ instanceId: 1, key: 1 }, { unique: true })
+    await installs.createIndex({ updatedAt: 1 }, { expireAfterSeconds: RETENTION.installDays * 86400 })
+    await installs.createIndex({ userId: 1, instanceId: 1 })
   }
   return store
 }

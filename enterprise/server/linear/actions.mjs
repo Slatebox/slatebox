@@ -39,7 +39,7 @@ export function linearActions(service) {
       scope: 'slates:write',
       principals: ['person'],
       mounts: { ddp: true },
-      input: { type: 'object', properties: { projectDates: { type: 'boolean' } }, additionalProperties: false },
+      input: { type: 'object', properties: { projectDates: { type: 'boolean' }, installId: { type: 'string', pattern: '^[A-Za-z0-9_-]{22,64}$' } }, additionalProperties: false },
       output: obj({ flowId: { type: 'string' }, authHost: { type: 'string' } }),
       handler: run('connect'),
     }),
