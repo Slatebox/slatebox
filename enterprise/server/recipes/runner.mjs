@@ -281,7 +281,23 @@ export function createRunner(deps) {
       const waiting = await slates.waiting(target.slateId, principal)
       const ghosts = slates.ghosts ? await slates.ghosts(target.slateId, principal).catch(() => []) : []
       const pendingBefore = new Set([...owned.values()].filter((r) => r.pending).map((r) => r.noteId))
-      const result = reconcileSlate({ desired, current: target.slate, owned, touched, waiting, ghosts, gone, prefix: manifest.idPrefix, instanceId: instance._id, slateId: target.slateId, source: sourceLine, now: new Date(clock()) })
+      // each try reads its own copy of the rows (reconcile marks a person's notes on the map it gets)
+      const rows = owned
+      const reconcile = (restyle) => {
+        const owned = new Map([...rows].map(([id, row]) => [id, { ...row }]))
+        return reconcileSlate({ desired, current: target.slate, owned, touched, waiting, ghosts, gone, prefix: manifest.idPrefix, instanceId: instance._id, slateId: target.slateId, source: sourceLine, now: new Date(clock()), restyle })
+      }
+      let result = reconcile(Infinity)
+      // A new look for many notes already there (Living architecture's roles) is spread over runs: a
+      // slate whose whole restyle does not fit what is left of the budget gets what the source changed,
+      // as many new looks as fit (keeping a fifth of the budget for the slates after it), and the rest
+      // on later runs.
+      if (result.ops && result.stats.restyled && !budget.fits('ops', result.ops)) {
+        const base = reconcile(0)
+        const room = budget.left().ops - base.ops - Math.floor(budget.limits.ops / 5)
+        result = room > 0 ? reconcile(room) : base
+        log('info', 'restyle_deferred', `${desired.name}: ${result.stats.restyleDeferred} notes get their new look on a later run.`)
+      }
       const kept = result.ownedUpdates.filter((r) => pendingBefore.has(r.noteId) && r.pending === false && r.owner === 'recipe').length
       if (result.ops) budget.spend('ops', result.ops)
       // direct: the status slate always; the recipe's own slates once the owner chose auto; a first

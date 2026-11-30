@@ -16,7 +16,7 @@ import { roleOf } from './roles.mjs'
 import { contextPath, readContext } from './context.mjs'
 import { moduleOwner } from './extract/codeowners.mjs'
 import { findCycles, hotspots } from './extract/cycles.mjs'
-import { dirname } from './extract/paths.mjs'
+import { dirname, joinPath, normalize } from './extract/paths.mjs'
 import * as js from './extract/js.mjs'
 import * as python from './extract/python.mjs'
 import * as go from './extract/go.mjs'
@@ -272,10 +272,11 @@ export function buildModel({ repo, sha = null, facts, context, config = {} }) {
   for (const s of raw) {
     const key = `svc:${repo}:${s.source}:${s.name}`
     if (services.has(key)) continue
-    const mod = s.build ? moduleKeyOfDir(s.build.replace(/\/$/, '')) : null
-    const service = { key, name: s.name, label: s.label || s.name, kind: s.kind, source: s.source, image: s.image ?? null, provider: s.provider ?? null, module: mod, file: s.file, refs: s.refs, ...(s.workload && { workload: s.workload }) }
+    // a compose build context is a path from the compose file's own folder
+    const built = s.build ? (s.source === 'compose' && s.file ? joinPath(dirname(s.file), s.build) : normalize(s.build)) : null
+    const mod = built !== null ? moduleKeyOfDir(built) : null
+    const service = { key, name: s.name, label: s.label || s.name, kind: s.kind, source: s.source, image: s.image ?? null, provider: s.provider ?? null, module: mod, file: s.file, refs: s.refs, ...(s.workload && { workload: s.workload }), ...(s.oneOff && { oneOff: true }) }
     // what it is (roles.mjs), from what the scan knows and the frameworks of the package it is built from
-    const built = s.build ? s.build.replace(/\/$/, '').replace(/^\.$/, '') : null
     service.role = roleOf(service, { markers: built !== null ? (context.markers || {})[built] || [] : [] })
     services.set(key, service)
   }

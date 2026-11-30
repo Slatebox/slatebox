@@ -13,7 +13,9 @@
 
 // The properties whose change by a person makes a note theirs. '*' is a whole-note change (added,
 // removed, or rewritten past the per-property log).
-export const OWNERSHIP_PROPS = Object.freeze(['text', 'shape', 'vectorPath', 'backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'link', 'label', 'lane', 'laneId', '*'])
+// textYAlign and groupId too: a run sets both on a note it draws with an icon (the words under the
+// icon, the note grouped with it), so a person who moves the words or (un)groups the note keeps that.
+export const OWNERSHIP_PROPS = Object.freeze(['text', 'shape', 'shapeRef', 'vectorPath', 'backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'textYAlign', 'groupId', 'link', 'label', 'lane', 'laneId', '*'])
 export const GEOMETRY_PROPS = Object.freeze(['x', 'y', 'width', 'height', 'rotationAngle', 'zIndex'])
 
 export const recipeNoteId = (instanceId, slateId, noteId) => `${instanceId}:${slateId}:${noteId}`
@@ -28,9 +30,10 @@ export function touchedSince(events, slateId, revision, tokenId) {
   for (const row of events || []) {
     if (row.slateId !== slateId || !(row.revision > (revision ?? -1))) continue
     if (row.actor?.tokenId && row.actor.tokenId === tokenId) continue
+    // the save core logs a note's option as "options.<name>" (slate-save-core.mjs changedProperties)
     for (const [id, prop] of row.properties || []) {
       if (!out.has(id)) out.set(id, new Set())
-      out.get(id).add(prop)
+      out.get(id).add(String(prop).replace(/^options\./, ''))
     }
     // a card a person moved between lanes (the board's move log)
     for (const move of row.moves || row.cardMoves || []) {

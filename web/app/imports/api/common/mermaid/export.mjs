@@ -21,6 +21,7 @@ const FLOW_SHAPES = {
   trapezium: ['[/', '\\]'],
   rarrow: ['>', ']'],
   larrow: ['>', ']'],
+  cylinder: ['[(', ')]'],
 }
 const MIND_SHAPES = {
   rectangle: ['[', ']'],
@@ -29,10 +30,18 @@ const MIND_SHAPES = {
   hexagon: ['{{', '}}'],
   star: ['))', '(('],
   ellipse: [')', '('],
+  cloud: [')', '('],
 }
 const SHAPE_ALIASES = { rect: 'rectangle', roundrect: 'roundedrectangle', rounded: 'roundedrectangle', stickynote: 'rectangle' }
+// Outlines a note stores (shape "custom", shapeRef.name): a database drawn by Living architecture or
+// Diagrams as code (architecture/roles.mjs OUTLINES) goes back to Mermaid as [(db)], the shape it
+// came from, and a mind map's cloud as a cloud. (A synced file's canonical text writes both as
+// rectangles, as it writes every shape it has no bracket for.)
+const OUTLINE_SHAPES = { cylinder: 'cylinder', disk: 'cylinder', cloud: 'cloud' }
 
 function shapeOf(options) {
+  const outline = OUTLINE_SHAPES[`${options.shapeRef?.name ?? ''}`.toLowerCase()]
+  if (outline && (options.shape === 'custom' || /^\s*[Mm]/.test(`${options.shape ?? options.vectorPath ?? ''}`))) return outline
   for (const value of [options.shape, options.shapeHint, options.vectorPath]) {
     if (typeof value !== 'string') continue
     const name = value.toLowerCase()
@@ -51,9 +60,10 @@ const COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
 export function slateGraph(slate) {
   const warnings = []
   const stored = (Array.isArray(slate?.nodes) ? slate.nodes : []).filter((node) => node?.options?.id !== undefined)
-  // Comment markers are notes about the slate, not part of the drawing.
+  const icons = iconNotes(stored)
+  // Comment markers are notes about the slate, not part of the drawing; nor is a note's icon.
   const notes = stored
-    .filter((node) => node.options.isComment !== true)
+    .filter((node) => node.options.isComment !== true && !icons.has(`${node.options.id}`))
     .map((node, order) => {
       const o = node.options
       const text = `${o.text ?? ''}`.trim() || (o.image ? `${o.name ?? ''}`.trim() : '')
@@ -105,6 +115,34 @@ export function slateGraph(slate) {
   if (dashed)
     warnings.push(`Mermaid has one broken-line style: ${dashed} dashed line${dashed === 1 ? ' is' : 's are'} written as dotted (-.->), and ${dashed === 1 ? 'comes' : 'come'} back dotted.`)
   return { notes, lines, frames: findFrames(notes), warnings }
+}
+
+/**
+ * A note's icon (Living architecture draws one on each part): a note with no words and no picture,
+ * no line to or from it, grouped with a note that wholly holds it. It is part of that note's look,
+ * not a step of its own (and would otherwise read as a frame of one).
+ */
+function iconNotes(stored) {
+  const ends = new Set()
+  for (const node of stored)
+    for (const a of node.relationships?.associations || []) {
+      ends.add(`${a.parentId ?? node.options.id}`)
+      ends.add(`${a.childId}`)
+    }
+  const icons = new Set()
+  for (const node of stored) {
+    const o = node.options
+    if (!o.groupId || `${o.text ?? ''}`.trim() || o.image || ends.has(`${o.id}`)) continue
+    const box = boxOf(o)
+    const holder = stored.some((other) => {
+      const p = other.options
+      if (other === node || p.groupId !== o.groupId || !`${p.text ?? ''}`.trim()) return false
+      const b = boxOf(p)
+      return box.x >= b.x - 1 && box.y >= b.y - 1 && box.x + box.width <= b.x + b.width + 1 && box.y + box.height <= b.y + b.height + 1
+    })
+    if (holder) icons.add(`${o.id}`)
+  }
+  return icons
 }
 
 /**

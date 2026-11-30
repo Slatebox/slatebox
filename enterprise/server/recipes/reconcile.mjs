@@ -29,7 +29,44 @@
 // Pure: no Meteor, no engine. Plans keep to the public limit of 50 operations each.
 import { createHash } from 'node:crypto'
 import { flipTouched } from './ownership.mjs'
-import { iconBox } from '/imports/api/common/architecture/roles.mjs'
+import { iconBox, ROLE_LOOKS } from '/imports/api/common/architecture/roles.mjs'
+
+// The words' height at the bottom of a note, roughly: its lines (wrapped at the note's width) of 1.2 x
+// the font size, and the note's padding. A note an operation adds has 20 point words (the engine's
+// add_nodes default).
+const DEFAULT_FONT = 20
+const MIN_ICON = 20
+function wordsHeight(text, width, fontSize = DEFAULT_FONT) {
+  const perLine = Math.max(4, Math.floor((width - 16) / (fontSize * 0.55)))
+  const lines = String(text || '').split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0)
+  return lines * fontSize * 1.2 + 6
+}
+// A new note's least size with its icon: its role's size, and tall enough for a full-size icon above
+// its words (wrapped at that width).
+function roomFor(n) {
+  const width = Math.max(n.minSize?.width || 0, noteWidth(n.text))
+  const height = Math.max(n.minSize?.height || 0, Math.ceil(wordsHeight(n.text, width) + 2 + 6 + 40 + 4))
+  return { width, height }
+}
+
+/**
+ * Where a role's icon goes on a note (x, y, width, height), clear of its words at the bottom: the
+ * role's own place and size, else smaller in the room above the words; null when there is no room
+ * for an icon of at least 20 (a short note with two lines: an earlier run's notes keep their size).
+ */
+export function iconSpot(role, note, text, aspect = 1, fontSize = DEFAULT_FONT) {
+  if (!note || !(note.width > 0) || !(note.height > 0)) return null
+  const top = note.y + note.height - wordsHeight(text, note.width, fontSize) - 2
+  const spot = iconBox(role, note, aspect)
+  if (spot.y >= note.y && spot.y + spot.height <= top) return spot
+  const room = Math.min(top - (note.y + 6), spot.width >= spot.height ? spot.width : spot.height)
+  if (room < MIN_ICON) return null
+  const width = Math.round(aspect >= 1 ? room : room * aspect)
+  const height = Math.round(aspect >= 1 ? room / aspect : room)
+  if (width < MIN_ICON / 2 || height < MIN_ICON / 2) return null
+  const at = (ROLE_LOOKS[role] || ROLE_LOOKS.service).iconAt || { x: 0.5 }
+  return { x: Math.round(note.x + note.width * at.x - width / 2), y: Math.round(note.y + 6 + (top - note.y - 6 - height) / 2), width, height }
+}
 
 export const OPS_PER_PLAN = 50
 export const NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
@@ -376,7 +413,15 @@ const styleOf = (node) => {
  *   source    a short "where from" for the removal comment ("acme/api @ abc1234")
  * → { plans, ownedUpdates, ownedRemovals, comments: [{ noteId, text }], stats }
  */
-export function reconcileSlate({ desired, current, owned = new Map(), touched = new Map(), waiting = new Set(), ghosts = [], gone = null, prefix, instanceId, slateId, source = '', now = new Date() }) {
+// restyle: how many operations may go to new looks of the recipe's own notes already there (their
+// shape and colors, and an icon added to one): all by default. The runner gives fewer when a run's
+// whole restyle would not fit its budget; the rest wait for a later run (a note and its new icon go
+// together). What the source changed is always done; a note whose look waits keeps its old hash, so
+// the next run restyles it.
+export function reconcileSlate({ desired, current, owned = new Map(), touched = new Map(), waiting = new Set(), ghosts = [], gone = null, prefix, instanceId, slateId, source = '', now = new Date(), restyle = Infinity }) {
+  let restyleLeft = restyle === true ? Infinity : restyle === false ? 0 : Math.max(0, Number(restyle) || 0)
+  const restyleGo = new Set() // notes restyled now whose new icon goes with them
+  const restyleWaits = new Set() // notes whose new look waits: their new icon waits too
   const { notes: onSlate, lines: linesOnSlate } = readSlate(current)
   const present = new Set(onSlate.keys())
   // what is on the slate, lines too: a line of the recipe's that is still there is still its own
@@ -386,7 +431,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   const ownedUpdates = [...flipped]
   const ownedRemovals = [...dropped]
   const comments = []
-  const stats = { added: 0, updated: 0, removed: 0, keptByPerson: 0, unchanged: 0 }
+  const stats = { added: 0, updated: 0, removed: 0, keptByPerson: 0, unchanged: 0, restyled: 0, restyleDeferred: 0 }
   const row = (id, key, kind, hash, extra = {}) => ({ _id: `${instanceId}:${slateId}:${id}`, instanceId, slateId, noteId: id, key, kind, owner: 'recipe', personProps: [], hash, gone: false, pending: false, updated: now, ...extra })
   const isPersons = (id) => owned.get(id)?.owner === 'person'
   const exists = (id) => present.has(id) || waiting.has(id)
@@ -395,28 +440,43 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   const graph = desired.graph || { nodes: [], edges: [], frames: [], layout: 'layered' }
   const items = new Map()
   const idFor = (key) => noteId(prefix, key)
+  // Places for new notes (below), and so the size a new note will have: a note drawn with an icon is
+  // tall enough for the icon above its words.
+  const layout = layoutGraph({ ...graph, nodes: graph.nodes.map((n) => (n.icon ? { ...n, minSize: roomFor(n) } : n)) })
+  // A note gets its icon where the icon fits above its words: a new note has its role's size; one
+  // already there keeps its size (an earlier run's smaller note with two lines gets no icon, and its
+  // words go back to the middle; an icon a run put over its words goes).
+  const withIcon = new Set()
   for (const n of graph.nodes) {
-    const icon = n.icon && shapeOf(n.icon) !== 'rectangle' ? n.icon : null
+    if (!n.icon || shapeOf(n.icon) === 'rectangle') continue
+    const there = onSlate.get(idFor(`node:${n.key}`))
+    const box = there || layout.get(n.key)
+    const at = box && { x: 0, y: 0, width: box.width, height: box.height }
+    if (iconSpot(n.role, at, cleanText(n.text), Number(n.icon.aspect) || 1, Number(there?.style?.fontSize) || DEFAULT_FONT)) withIcon.add(n.key)
+  }
+  for (const n of graph.nodes) {
     const style = styleOf(n)
-    // a note with an icon is grouped with it: the group is named by the note's id
-    if (icon) style.groupId = idFor(`node:${n.key}`)
+    // a note with an icon is grouped with it: the group is named by the note's id; one without keeps
+    // its words where they were
+    if (withIcon.has(n.key)) style.groupId = idFor(`node:${n.key}`)
+    else if (n.icon) Object.assign(style, { textYAlign: 'middle', groupId: null })
     items.set(`node:${n.key}`, { kind: 'note', key: `node:${n.key}`, graphKey: n.key, text: cleanText(n.text), shape: shapeOf(n.shape), style, link: n.link || null })
   }
   // Icons after every note, so each is drawn in front of its own.
   for (const n of graph.nodes) {
-    if (!n.icon || shapeOf(n.icon) === 'rectangle') continue
+    if (!withIcon.has(n.key)) continue
     const color = n.colors?.borderColor || n.colors?.foregroundColor || NOTE_STYLE.foregroundColor
     items.set(`icon:${n.key}`, {
-      kind: 'note', icon: true, key: `icon:${n.key}`, of: `node:${n.key}`, role: n.role || null, aspect: Number(n.icon.aspect) || 1,
+      kind: 'note', icon: true, key: `icon:${n.key}`, of: `node:${n.key}`, role: n.role || null, aspect: Number(n.icon.aspect) || 1, words: cleanText(n.text),
       text: '', shape: shapeOf(n.icon), style: { backgroundColor: color, borderColor: color, borderWidth: 0, groupId: idFor(`node:${n.key}`) }, link: null,
     })
   }
   for (const f of graph.frames || []) items.set(`frame:${f.key}`, { kind: 'note', frame: true, key: `frame:${f.key}`, text: cleanText(f.text), shape: 'rectangle', style: { ...FRAME_STYLE }, members: f.members, link: null })
-  for (const n of desired.notes || []) items.set(`note:${n.key}`, { kind: 'note', legend: true, key: `note:${n.key}`, text: cleanText(n.text), shape: 'rectangle', style: { ...LEGEND_STYLE }, link: n.link || null, anchor: n.anchor || 'legend' })
+  // the icons' credit (look.mjs iconCredits) only on a slate that shows an icon
+  for (const n of desired.notes || []) if (!(n.key === 'icons' && !withIcon.size)) items.set(`note:${n.key}`, { kind: 'note', legend: true, key: `note:${n.key}`, text: cleanText(n.text), shape: 'rectangle', style: { ...LEGEND_STYLE }, link: n.link || null, anchor: n.anchor || 'legend' })
 
   // Places for new notes: the layout, moved to sit with the recipe's notes already on the slate
   // (the median shift of the ones placed), else to the right of everything on the slate.
-  const layout = layoutGraph(graph)
   // Other agents' suggestions still waiting on this slate are in the way too: each is kept where it
   // was shown, so a note placed over one would land on it (two recipes' "Synced from" notes did).
   const obstacles = [...onSlate.values(), ...(ghosts || []).filter((g) => [g?.x, g?.y, g?.width, g?.height].every(Number.isFinite))]
@@ -465,7 +525,8 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       // on its own note, wherever that note is now
       const of = placed.get(item.of) || onSlate.get(idFor(item.of))
       if (!of) return null
-      const spot = iconBox(item.role, of, item.aspect)
+      const spot = iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT)
+      if (!spot) return null
       placed.set(item.key, spot)
       return spot
     }
@@ -510,6 +571,14 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       if (mine && !mine.pending && !waiting.has(id)) continue // deleted by a person: flipped above
       // an icon is added only to a note of the recipe's own, there or added now
       if (item.icon && (isPersons(ofId) || onSlate.get(ofId)?.locked || !(placed.has(item.of) || (present.has(ofId) && owned.has(ofId))))) continue
+      // an icon for a note already there is part of its restyle
+      if (item.icon && !placed.has(item.of) && !restyleGo.has(item.of)) {
+        if (restyleLeft < 1 || restyleWaits.has(item.of)) {
+          stats.restyleDeferred += 1
+          continue
+        }
+        restyleLeft -= 1
+      }
       let box
       if (item.frame) {
         const members = (item.members || []).map((m) => boxNow(`node:${m}`)).filter(Boolean)
@@ -539,6 +608,8 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       continue
     }
     if (waiting.has(id) && !present.has(id)) continue // its suggestion still waits
+    // an icon whose note is gone goes too (below), not restyled first
+    if (item.icon && !present.has(ofId) && !placed.has(item.of)) continue
     const note = onSlate.get(id)
     if (!mine) {
       // a note with the recipe's id the recipe has no record of: someone else's, left alone
@@ -558,7 +629,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
         if (around) to = { x: around.x - 24, y: around.y - LAYOUT.frameTitle - 16, width: around.width + 48, height: around.height + LAYOUT.frameTitle + 40 }
       } else if (item.icon) {
         // an icon goes with its note
-        if (moved.has(item.of)) to = iconBox(item.role, moved.get(item.of), item.aspect)
+        if (moved.has(item.of)) to = iconSpot(item.role, moved.get(item.of), item.words, item.aspect) || iconBox(item.role, moved.get(item.of), item.aspect)
       } else if (item.graphKey && layout.has(item.graphKey)) {
         const p = layout.get(item.graphKey)
         to = { x: p.x + shift.dx, y: p.y + shift.dy, width: p.width, height: p.height }
@@ -578,18 +649,38 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     if (item.frame && !note.locked && !relayout) Object.assign(changes, growFrame(note, (item.members || []).map((m) => placed.get(`node:${m}`)).filter(Boolean)))
     const grown = Object.keys(changes).length > 0
     if (note.text !== item.text) changes.text = item.text
+    const looks = {}
     if (!item.frame && note.shape !== shapeName(item.shape)) {
-      changes.shape = item.shape
-      // an outline keeps the note's own size (the engine would otherwise keep the outline's proportions)
-      if (typeof item.shape === 'object') Object.assign(changes, { width: geometry.width ?? Math.round(note.width), height: geometry.height ?? Math.round(note.height) })
+      looks.shape = item.shape
+      if (item.icon) {
+        // a new icon is placed afresh on its note, in its own proportions
+        const of = moved.get(item.of) || onSlate.get(ofId)
+        const spot = of && (iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT) || iconBox(item.role, of, item.aspect))
+        if (spot) Object.assign(looks, spot)
+      } else if (typeof item.shape === 'object') Object.assign(looks, { width: geometry.width ?? Math.round(note.width), height: geometry.height ?? Math.round(note.height) })
+      // (an outline keeps the note's own size: the engine would otherwise keep the outline's proportions)
     }
-    for (const key of RESTYLE_KEYS) if (item.style[key] !== undefined && note.style[key] !== item.style[key]) changes[key] = item.style[key]
+    for (const key of RESTYLE_KEYS) if (item.style[key] !== undefined && (note.style[key] ?? null) !== (item.style[key] ?? null)) looks[key] = item.style[key]
+    // a restyle costs its update, and the add of its new icon (it goes with it)
+    const newIcon = item.graphKey && items.has(`icon:${item.graphKey}`) && !exists(idFor(`icon:${item.graphKey}`)) && !(owned.get(idFor(`icon:${item.graphKey}`)) && !owned.get(idFor(`icon:${item.graphKey}`)).pending)
+    const cost = 1 + (newIcon ? 1 : 0)
+    const deferred = Object.keys(looks).length > 0 && restyleLeft < cost
+    if (deferred) {
+      stats.restyleDeferred += 1
+      restyleWaits.add(item.key)
+    } else if (Object.keys(looks).length) {
+      stats.restyled += 1
+      restyleLeft -= cost
+      if (newIcon) restyleGo.add(item.key)
+      Object.assign(changes, looks)
+    }
     if (Object.keys(changes).length) {
       ops.update.push({ kind: 'update_nodes', target: { ids: [id] }, changes })
       if (!grown || Object.keys(changes).some((k) => !['x', 'y', 'width', 'height'].includes(k))) stats.updated += 1
       else stats.unchanged += 1
     } else stats.unchanged += 1
-    ownedUpdates.push({ ...mine, hash, ...laidOut, updated: now })
+    // a look left for a later run keeps the old hash, so that run sees the change
+    ownedUpdates.push({ ...mine, hash: deferred ? mine.hash : hash, ...laidOut, updated: now })
   }
   ops.add = [...frameAdds, ...ops.add]
   if (frontOf.length) ops.update.unshift({ kind: 'update_nodes', target: { ids: [...new Set(frontOf)] }, changes: { order: 'front' } })
@@ -632,12 +723,16 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     if (mine.gone) continue
     const stillWanted = mine.kind === 'connector' ? wantedLines.has(id) : items.has(mine.key)
     // incremental: only what the source said is gone (a line goes with either end, or by its own key)
-    const removed = goneKeys
-      ? (mine.kind === 'connector' ? !stillWanted && (goneKeys.has(mine.key) || (mine.ends || []).some((k) => goneKeys.has(k))) : goneKeys.has(mine.key) || (String(mine.key).startsWith('icon:') && goneKeys.has(`node:${String(mine.key).slice(5)}`)))
-      : !stillWanted
+    // an icon goes with its note: the source dropped the part, or a person deleted the note
+    const iconOf = String(mine.key).startsWith('icon:') ? `node:${String(mine.key).slice(5)}` : null
+    const orphan = Boolean(iconOf) && !present.has(idFor(iconOf)) && !placed.has(iconOf)
+    const removed = orphan || (goneKeys
+      ? (mine.kind === 'connector' ? !stillWanted && (goneKeys.has(mine.key) || (mine.ends || []).some((k) => goneKeys.has(k))) : goneKeys.has(mine.key) || (iconOf && goneKeys.has(iconOf)))
+      : !stillWanted)
     if (!removed) continue
     if (mine.owner === 'person') {
-      if (mine.kind === 'note' && present.has(id)) {
+      // (an icon a person changed stays where they left it, with no comment)
+      if (mine.kind === 'note' && present.has(id) && !orphan) {
         comments.push({ noteId: id, text: `Removed from ${source || 'the source'}.` })
         ownedUpdates.push({ ...mine, gone: true, updated: now })
       }
@@ -656,7 +751,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
         continue
       }
       ops.remove.push({ kind: 'delete_nodes', target: { ids: [id] } })
-      stats.removed += 1
+      if (!iconOf) stats.removed += 1
     }
     ownedRemovals.push(id)
   }

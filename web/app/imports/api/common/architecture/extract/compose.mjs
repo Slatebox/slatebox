@@ -32,6 +32,12 @@ export function extract(path, text) {
   const doc = parseYaml(text)
   const services = doc && typeof doc.services === 'object' && doc.services && !Array.isArray(doc.services) ? doc.services : {}
   const names = new Set(Object.keys(services))
+  // Containers that run once and exit: restart "no" and none named by a long-running policy, or
+  // one another service waits on to finish (depends_on condition: service_completed_successfully).
+  const awaited = new Set()
+  for (const spec of Object.values(services))
+    if (spec && typeof spec.depends_on === 'object' && !Array.isArray(spec.depends_on))
+      for (const [dep, how] of Object.entries(spec.depends_on || {})) if (how && how.condition === 'service_completed_successfully') awaited.add(dep)
   const out = []
   for (const [name, spec] of Object.entries(services)) {
     const s = spec && typeof spec === 'object' ? spec : {}
@@ -46,7 +52,8 @@ export function extract(path, text) {
     for (const link of Array.isArray(s.links) ? s.links : []) add(`${link}`.split(':')[0], null, 'links')
     for (const [key, value] of envValues(s.environment)) for (const host of namedHosts(value, names)) add(host, protocolOf(value), `env ${key}`)
     const build = typeof s.build === 'string' ? s.build : typeof s.build?.context === 'string' ? s.build.context : null
-    out.push({ name, kind: kindOf(image, name), image: image || null, build: build ? build.replace(/^\.\//, '') : null, refs: [...refs.values()] })
+    const oneOff = awaited.has(name) || s.restart === false || `${s.restart ?? ''}`.trim().toLowerCase() === 'no'
+    out.push({ name, kind: kindOf(image, name), image: image || null, build: build ? build.replace(/^\.\//, '') : null, refs: [...refs.values()], ...(oneOff && { oneOff: true }) })
   }
   // A connection with no protocol named takes its target's likely one.
   const byName = new Map(out.map((s) => [s.name, s]))

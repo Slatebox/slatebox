@@ -13,7 +13,7 @@
 //   api/<repo>       a frame per tag or resource with its endpoints (each linking to its file and
 //                    line on GitHub), and a column of the services that call it
 //   changes          a lane board: This week, Last week, Earlier (24 cards; older ones on the archive)
-import { blobUrl, commitUrl, iconCredits, IMPACT, KIND_COLORS, LINE, MODULE_COLOR, ownerColors, roleLook, roleOf, shortSha, TIERS, weightWidth } from '../_github-code/look.mjs'
+import { blobUrl, commitUrl, iconCredits, IMPACT, isTool, KIND_COLORS, LINE, MODULE_COLOR, ownerColors, roleLook, roleOf, shortSha, TIERS, weightWidth } from '../_github-code/look.mjs'
 
 // The roles people reach first: the map's users point at those nothing else calls.
 const ENTRY_ROLES = new Set(['frontend', 'mobile', 'cdn', 'gateway'])
@@ -47,7 +47,7 @@ export function serviceMap(models, { deploys = {}, now = Date.now() } = {}) {
     for (const s of m.services) {
       members.push(s.key)
       const role = roleOf(s)
-      if (ENTRY_ROLES.has(role) && !called.has(s.key)) entries.push(s.key)
+      if (ENTRY_ROLES.has(role) && !called.has(s.key) && !isTool(s)) entries.push(s.key)
       nodes.push({ key: s.key, text: s.label, ...roleLook(role), group: TIERS[s.kind] ?? 1, ...(s.file && refOf(m) && { link: { url: blobUrl(m.repo, refOf(m), s.file) } }) })
     }
     for (const e of m.serviceEdges) edges.push({ from: e.from, to: e.to, ...(e.protocol && { label: e.protocol }) })

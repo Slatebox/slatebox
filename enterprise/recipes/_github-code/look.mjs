@@ -5,9 +5,9 @@
 // and Noun Project icon of /imports/api/common/architecture/roles.mjs: a database a cylinder, a cache a
 // short one, a queue a parallelogram, a way in an arrow), tiers for the layered service map, owner
 // colors, and the change colors of a PR's impact.
-import { ROLE_LOOKS, roleIcon, roleOf, roleShape } from '/imports/api/common/architecture/roles.mjs'
+import { isTool, ROLE_LOOKS, roleIcon, roleOf, roleShape } from '/imports/api/common/architecture/roles.mjs'
 
-export { roleOf }
+export { isTool, roleOf }
 
 export const TIERS = Object.freeze({ ingress: 0, service: 1, function: 1, queue: 2, store: 3, external: 4 })
 

@@ -56,6 +56,8 @@ export const ROLE_LOOKS = Object.freeze({
   auth: { label: 'Sign-in', shape: { outline: 'octagon' }, colors: look('#fce7f3', '#db2777'), size: { width: 160, height: 120 }, icon: 'padlock', iconAt: { x: 0.5, y: 0.33 }, tier: 1 },
   service: { label: 'Service', shape: 'roundedrectangle', colors: look('#dbeafe', '#2563eb'), size: { width: 170, height: 110 }, icon: 'server', iconAt: { x: 0.5, y: 0.33 }, tier: 1 },
   worker: { label: 'Worker', shape: 'roundedrectangle', colors: look('#e0e7ff', '#4f46e5'), size: { width: 170, height: 110 }, icon: 'gear', iconAt: { x: 0.5, y: 0.33 }, tier: 1 },
+  // Runs once and exits: a database's init, a migration, a backup, a bucket made at startup.
+  job: { label: 'Setup job', shape: 'roundedrectangle', colors: look('#f5f3ff', '#8b5cf6'), size: { width: 170, height: 110 }, icon: 'gear', iconAt: { x: 0.5, y: 0.33 }, dashed: true, tier: 1 },
   scheduler: { label: 'Scheduler', shape: { outline: 'oval' }, colors: look('#f3e8ff', '#9333ea'), size: { width: 180, height: 120 }, icon: 'clock', iconAt: { x: 0.5, y: 0.33 }, tier: 1 },
   function: { label: 'Function', shape: { outline: 'pentagon' }, colors: look('#e0f2fe', '#0369a1'), size: { width: 170, height: 130 }, icon: 'bolt', iconAt: { x: 0.5, y: 0.4 }, tier: 1 },
   container: { label: 'Server', shape: 'rectangle', colors: look('#f1f5f9', '#334155'), size: { width: 170, height: 110 }, icon: 'container', iconAt: { x: 0.5, y: 0.33 }, tier: 1 },
@@ -137,23 +139,45 @@ const INFRA_WORDS = [
   ['cdn', /\b(cloudfront|cdn|fastly|cloudflare|akamai)\b/],
   ['gateway', /\b(nginx|traefik|envoy|kong|haproxy|caddy|ingress|gateway|lb|load balancer|loadbalancer|istio|apisix|tyk|proxy)\b/],
 ]
+// Tools that sit beside a store or broker and carry its name or image (mongo-express beside mongo,
+// postgres-exporter, kafka-ui, mongo-init): read only once a store or broker word has matched, so
+// they are drawn as what they are, not as a second database. Monitoring first, then one-off jobs,
+// then the admin pages.
+const HELPER_WORDS = [
+  ['observability', /\b(\w*exporter|filebeat|metricbeat|heartbeat|auditbeat|packetbeat|journalbeat|beats|logstash|vector|telegraf|cadvisor)\b/],
+  ['job', /\b(init|initdb|migrate|migrations?|migrator|seed|seeder|seeding|setup|backup|backups|restore|bootstrap|provision|provisioner|createbuckets?|create buckets?|mc|warmer|warmup|dump|wait for it)\b/],
+  ['frontend', /\b(express|commander|ui|admin|adminer|pgadmin\d*|phpmyadmin|insight|redisinsight|kafdrop|akhq|dbgate|cloudbeaver|mongoku|console)\b/],
+]
 // Background work first, then words that say "a service" (an admin API is a service, not a page).
 const APP_WORDS = [
   ['scheduler', /\b(cron|cronjob|scheduler|schedule|beat|timer)\b/],
   ['worker', /\b(worker|workers|consumer|processor|jobs?|sidekiq|celery|bull|resque|daemon|runner)\b/],
   ['service', /\b(api|apis|backend|bff|server|svc|service|grpc|rest|graphql)\b/],
   ['mobile', /\b(ios|android|mobile|expo|flutter|react native)\b/],
-  ['frontend', /\b(web|webapp|ui|frontend|front|spa|site|www|client|dashboard|portal|console|admin|storybook|next|nuxt|vite|landing)\b/],
+  ['frontend', /\b(web|webapp|ui|frontend|front|spa|site|www|client|dashboard|portal|console|admin|storybook|next|nuxt|vite|landing|pgadmin\d*|phpmyadmin|adminer|kafdrop|redisinsight)\b/],
 ]
 // Frameworks in a package's dependencies (markersOf): what the code it builds is.
+// In the order they are read: the first that matches says what the package is. A framework that
+// is a front end whatever else the package uses comes before a server framework; a server framework
+// comes before libraries a server also uses (react-dom for emails, vite in development) and before
+// a queue it only adds jobs to.
 const MARKER_ROLES = [
   ['mobile', /^(react-native|expo|@capacitor\/core|@ionic\/\w+|nativescript)$/],
-  ['frontend', /^(next|nuxt|vite|react-dom|@angular\/core|vue|svelte|@sveltejs\/kit|gatsby|@remix-run\/\w+|astro|solid-js|preact|ember-source)$/],
+  ['frontend', /^(next|nuxt|@angular\/core|@sveltejs\/kit|gatsby|@remix-run\/\w+|astro|ember-source)$/],
+  ['service', /^(express|fastify|koa|@hapi\/hapi|@nestjs\/core|hono|@trpc\/server|apollo-server|@apollo\/server|restify|django|flask|fastapi|starlette|sanic|aiohttp|tornado)$/],
+  ['frontend', /^(vite|react-dom|vue|svelte|solid-js|preact)$/],
   ['scheduler', /^(node-cron|cron|agenda|node-schedule|croner|apscheduler|celery-beat|rq-scheduler)$/],
   ['worker', /^(bull|bullmq|bee-queue|kue|celery|rq|dramatiq|sidekiq|@temporalio\/worker|graphile-worker|pg-boss)$/],
 ]
 /** The dependency names markersOf keeps (frameworks that say what a package is). */
 export const MARKER_NAMES = Object.freeze(MARKER_ROLES.map(([, re]) => re))
+// Development tools count only for a front end (a front end's build tool is a devDependency).
+const DEV_MARKERS = /^(next|nuxt|vite|@angular\/core|@sveltejs\/kit|gatsby|astro|@remix-run\/\w+)$/
+/** What a package's markers say it is: the first rule (in MARKER_ROLES order) any of them matches. */
+export function markerRole(markers) {
+  const list = (markers || []).map(String)
+  return MARKER_ROLES.find(([, re]) => list.some((m) => re.test(m)))?.[0] ?? null
+}
 
 const words = (...parts) => ` ${parts.filter(Boolean).join(' ')} `.toLowerCase().replace(/[/:._@-]+/g, ' ')
 const first = (rules, text) => rules.find(([, re]) => re.test(text))?.[0] ?? null
@@ -174,32 +198,57 @@ export function roleOf(service, { markers = [] } = {}) {
   }
   if (kind === 'function') return 'function'
   const image = words(s.image)
-  const name = words(s.name, s.label !== s.name ? s.label : '')
+  // a Terraform part's name is <type>.<name>: its type was read above, its words are the name's own
+  const ownName = s.source === 'tf' && `${s.name ?? ''}`.includes('.') ? `${s.name}`.slice(`${s.name}`.indexOf('.') + 1) : s.name
+  const name = words(ownName, s.label !== s.name ? s.label : '')
   if (kind === 'ingress') return /\b(cdn|cloudfront|fastly|cloudflare)\b/.test(image + name) ? 'cdn' : 'gateway'
   // The image says what it runs; a web server image built for a front end is the front end.
+  // A container that runs once and exits (compose restart: "no", or waited on to finish).
+  if (s.oneOff) return 'job'
   const fromImage = first(INFRA_WORDS, image)
+  const fromName = first(INFRA_WORDS, name)
+  // A tool beside a store or broker carries its name: it is drawn as the tool.
+  if (fromImage || fromName) {
+    const helper = first(HELPER_WORDS, name) || first(HELPER_WORDS, image)
+    if (helper === 'job' && s.workload === 'CronJob') return 'scheduler'
+    if (helper && !(helper === 'frontend' && fromImage === 'gateway')) return helper
+  }
   if (fromImage === 'gateway' && first(APP_WORDS, name) === 'frontend') return 'frontend'
   if (fromImage) return fromImage
   if (s.workload === 'CronJob') return 'scheduler'
-  const fromName = first(INFRA_WORDS, name)
   if (fromName && (kind !== 'store' || ['database', 'cache', 'search', 'objectstore'].includes(fromName)) && (kind !== 'queue' || ['queue', 'stream'].includes(fromName))) return fromName
   if (kind === 'store') return 'database'
   if (kind === 'queue') return 'queue'
   if (kind === 'external') return 'external'
   const app = first(APP_WORDS, name)
   if (app) return app
-  const marked = (markers || []).map((m) => first(MARKER_ROLES, m)).find(Boolean)
-  if (marked) return marked
-  return 'service'
+  return markerRole(markers) || 'service'
+}
+
+/**
+ * Whether a part is a tool beside a store or broker (an admin page, an exporter, an init job): read
+ * from its name and image the way roleOf reads them. The service map points its users only at front
+ * ends that are not tools.
+ */
+export function isTool(service) {
+  const s = service || {}
+  const image = words(s.image)
+  const name = words(s.name, s.label !== s.name ? s.label : '')
+  if (s.oneOff) return true
+  return Boolean((first(INFRA_WORDS, image) || first(INFRA_WORDS, name)) && (first(HELPER_WORDS, name) || first(HELPER_WORDS, image)))
 }
 
 /** The framework dependencies a package.json (parsed) names, sorted: the markers roleOf reads. */
 export function markersOf(pkg) {
   if (!pkg || typeof pkg !== 'object') return []
   const names = new Set()
-  for (const field of ['dependencies', 'devDependencies', 'peerDependencies'])
-    for (const dep of Object.keys(pkg[field] && typeof pkg[field] === 'object' ? pkg[field] : {}))
-      if (MARKER_NAMES.some((re) => re.test(dep))) names.add(dep)
+  const deps = (field) => Object.keys(pkg[field] && typeof pkg[field] === 'object' ? pkg[field] : {})
+  // what it runs with; a peer dependency is the host's, not this package's
+  for (const dep of deps('dependencies')) if (MARKER_NAMES.some((re) => re.test(dep))) names.add(dep)
+  // a front end's build tool is a development dependency; it says "front end" only when the
+  // package runs no server of its own (a server with vite for its tests stays a server)
+  if (markerRole([...names]) !== 'service')
+    for (const dep of deps('devDependencies')) if (DEV_MARKERS.test(dep)) names.add(dep)
   return [...names].sort()
 }
 
