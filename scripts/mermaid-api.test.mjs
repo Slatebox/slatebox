@@ -145,7 +145,7 @@ test('export_mermaid and import_mermaid are actions with a route, a tool and a c
   assert.deepEqual([exp.http.method, exp.http.path], ['GET', '/api/v1/slates/{shareId}/mermaid'])
   assert.deepEqual([imp.http.method, imp.http.path], ['POST', '/api/v1/slates/mermaid'])
   assert.equal(exp.tool.annotations.readOnlyHint, true)
-  assert.equal(imp.tool.annotations.destructiveHint, false, 'an import only adds')
+  assert.equal(imp.tool.annotations.destructiveHint, true, 'sync deletes the notes and lines the diagram drops')
   const action = actions.find((a) => a.id === 'slates.importMermaid')
   assert.ok(action.mounts.ddp, 'the app calls the same action')
   assert.deepEqual(action.modes, ['save', 'preview'])
