@@ -214,7 +214,7 @@ test("GET /me returns the caller's account and what is included this month and t
     team: null,
     education: "requested",
     // The meter's own numbers, the ones Profile → Credits shows, and the person's Slatebox Pro.
-    ai: { canDraftWorkshops: true, included: world.free.owner, pro: world.pro.owner },
+    ai: { canDraftWorkshops: true, included: world.free.owner, pro: world.pro.owner, agentAllowance: null },
     token: { id, name: "Agent", scopes: ["slates:read", "slates:write"] },
     links: {
       profile: "https://app.slatebox.com/profile",
@@ -227,7 +227,7 @@ test("GET /me returns the caller's account and what is included this month and t
     },
   });
   world.free.owner.aiLeftToday = 0;
-  assert.deepEqual((await call("/api/v1/me", { token })).body.ai, { canDraftWorkshops: false, included: { ...world.free.owner, aiLeftToday: 0 }, pro: world.pro.owner });
+  assert.deepEqual((await call("/api/v1/me", { token })).body.ai, { canDraftWorkshops: false, included: { ...world.free.owner, aiLeftToday: 0 }, pro: world.pro.owner, agentAllowance: null });
 
   // A team member: the team and their claims; no plan, no seats, no billing link.
   const member = await world.mint(["slates:read"], "member");

@@ -16,7 +16,7 @@ import {
 import { actions } from '../actions/index.mjs'
 import { RATE_LIMITS } from '../actions/rate-limit.mjs'
 import { createAccounts } from './account-summary.mjs'
-import { canStartAI, includedThisMonth, meterOn, proSummaryFor } from '../metering/meteor'
+import { agentAllowanceFor, canStartAI, includedThisMonth, meterOn, proSummaryFor } from '../metering/meteor'
 import { createInstanceDescriber } from './describe.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { resolveInstanceIdentity } from './identity.mjs'
@@ -48,6 +48,7 @@ export const accounts = createAccounts({
     (await Permissions.find({ userId }, { fields: { claimId: 1 } }).fetchAsync()).map((row) => row.claimId),
   includedThisMonth,
   proSummary: (user) => proSummaryFor(user),
+  agentAllowance: agentAllowanceFor,
   canGenerate,
   // the meter's own answer: on only on Slatebox Cloud by its Cloud key, whatever metering.enabled says
   meterOn,

@@ -489,6 +489,17 @@ export async function includedThisMonth(user) {
   return included
 }
 
+// The free agent allowance for this person today, as the meter will serve it (meter.agentAllowance, and GET
+// /api/v1/me `ai.agentAllowance` for their agent): { tier, perDay, left, low, words, ... }, or null with no meter or
+// for anyone with the included amount. A token's call counts the address it calls from, as its requests would.
+export async function agentAllowanceFor(user) {
+  if (!user || !meterOn()) return null
+  const now = Date.now()
+  const settings = await meterSettings()
+  const [usage, global] = await Promise.all([usageFor(user._id, now), globalTotals(now)])
+  return agentAllowanceToday({ person: personOf(user, settings, now), usage, global, settings, now })
+}
+
 // This person's Slatebox Pro (GET /api/v1/me `ai.pro`), or null without one or with no meter.
 export function proSummaryFor(user, now = Date.now()) {
   if (!user || user.isAnonymous || !meterOn()) return null
@@ -701,12 +712,7 @@ Meteor.methods({
   // The free agent allowance for this person (a guest too), today: { tier, perDay, left, words }, or null
   // with no meter, or for anyone with the included amount (Pro credits).
   async 'meter.agentAllowance'() {
-    const user = await Meteor.userAsync()
-    if (!user || !meterOn()) return null
-    const now = Date.now()
-    const settings = await meterSettings()
-    const [usage, global] = await Promise.all([usageFor(user._id, now), globalTotals(now)])
-    return agentAllowanceToday({ person: personOf(user, settings, now), usage, global, settings, now })
+    return agentAllowanceFor(await Meteor.userAsync())
   },
 
   // Admin → AI control → Free agent allowance: its settings in force, where they come from, and today's spend.

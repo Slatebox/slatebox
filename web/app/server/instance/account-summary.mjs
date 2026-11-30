@@ -4,7 +4,9 @@
 //
 // Slatebox is free; only AI and calls on Slatebox's own providers are metered (Slatebox Cloud).
 // `ai.included` is the meter's own summary of this month (null on a server with no meter);
-// `ai.pro` is the person's Slatebox Pro (null without one). Both are read-only: Pro and top-ups
+// `ai.pro` is the person's Slatebox Pro (null without one). `ai.agentAllowance` is the free agent allowance
+// left today and when it starts again (null with no meter, or for anyone with the included amount). All are
+// read-only: Pro and top-ups
 // are bought by a person in the profile, never through a token (`links.pay` and `links.topUp` open
 // the in-app pay sheet there).
 
@@ -24,6 +26,17 @@ const payAction = (pro) => {
   return pro?.active ? 'manage' : 'pro'
 }
 
+// The allowance counts by UTC day: it starts again at the next UTC midnight (resetsAt).
+const nextUtcMidnight = (at) => {
+  const d = new Date(at)
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)).toISOString()
+}
+const allowanceOf = (allowance, at) => {
+  if (!allowance || typeof allowance !== 'object') return null
+  const { tier, perDay, left, low, words, paused, reason, network } = allowance
+  return { tier, perDay, left, low: Boolean(low), words, ...(paused && { paused: true, reason }), ...(network && { network: true }), resetsAt: nextUtcMidnight(at) }
+}
+
 export function createAccounts({
   settings,
   origin,
@@ -35,10 +48,13 @@ export function createAccounts({
   includedThisMonth = async () => null,
   // This person's Slatebox Pro (pro-billing.mjs proSummary), or null.
   proSummary = () => null,
+  // The free agent allowance today (metering/meteor.js agentAllowanceFor), or null.
+  agentAllowance = async () => null,
   // Whether the meter runs here: the meter's own answer (metering/meteor.js meterOn), which is true
   // only on Slatebox Cloud by its Cloud key (cloud-lock.mjs). A self-hosted server whose settings
   // say metering.enabled has no meter, so no credits, pay or top-up links. Tests may leave it out.
   meterOn = () => settings.metering?.enabled === true,
+  now = Date.now,
 }) {
   const selfHosted = settings.public?.env === 'selfhost'
   const link = (path) => origin.replace(/\/$/, '') + path
@@ -48,10 +64,11 @@ export function createAccounts({
     const user = await findUser(principal.userId)
     if (!user || user.isAnonymous) return null
     const org = user.orgId ? await findOrganization(user.orgId) : null
-    const [canDraft, claims, included] = await Promise.all([
+    const [canDraft, claims, included, allowance] = await Promise.all([
       canGenerate(user),
       org ? listClaims(user._id) : [],
       metered ? includedThisMonth(user) : null,
+      metered ? agentAllowance(user) : null,
     ])
     const pro = metered ? proSummary(user) ?? null : null
     return {
@@ -61,7 +78,7 @@ export function createAccounts({
       emailVerified: Boolean(user.emails?.[0]?.verified),
       team: org ? { id: org._id, name: org.name ?? '', owner: Boolean(user.isOrgOwner), claims } : null,
       education: selfHosted ? null : educationOf(user),
-      ai: { canDraftWorkshops: Boolean(canDraft), included: included ?? null, pro },
+      ai: { canDraftWorkshops: Boolean(canDraft), included: included ?? null, pro, agentAllowance: allowanceOf(allowance, now()) },
       token: principal.kind === 'agent'
         ? { id: principal.tokenId, name: principal.tokenName, scopes: [...principal.scopes] }
         : null,
