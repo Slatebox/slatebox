@@ -191,7 +191,8 @@ export function slateSvg(slate, { footer = '' } = {}) {
   const maxX = all.length ? Math.max(...all.map((b) => b.x + b.width)) + pad : 400
   const maxY = all.length ? Math.max(...all.map((b) => b.y + b.height)) + pad : 300
   const footerHeight = footer ? 44 : 0
-  const viewW = Math.max(200, maxX - minX)
+  // Wide enough for the footer line under the picture (about 8 units a character at 15).
+  const viewW = Math.max(200, maxX - minX, footer ? Math.min(2400, clean(footer).slice(0, 300).length * 8 + 40) : 0)
   const viewH = Math.max(120, maxY - minY) + footerHeight
   const scale = Math.min(1, MAX_SIDE / Math.max(viewW, viewH))
   const width = Math.round(viewW * scale)

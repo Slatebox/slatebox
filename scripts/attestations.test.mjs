@@ -275,6 +275,9 @@ test('anyone with the id reads the public part; someone who can open the slate r
   assert.ok(html.includes(attestation.contentHash) && html.includes('Ana Lima') && html.includes('nonce="abc123"'))
   assert.ok(!html.includes('Secret review words'))
   assert.match(verifyHeaders('abc123')['Content-Security-Policy'], /script-src 'nonce-abc123'; connect-src 'none'/)
+  // A proxy's script loader (Cloudflare Rocket Loader) must leave the page's own script alone.
+  assert.ok(html.includes('<script nonce="abc123" data-cfasync="false">'))
+  assert.match(verifyHeaders('abc123')['Cache-Control'], /no-transform/)
   // Markup in a note is shown as text.
   const marked = await w.core.attest(person('ana'), { shareId: 'plan', note: '<script>alert(1)</script> fine' })
   assert.ok(!verifyPage({ ...marked.attestation, access: 'full' }, { nonce: 'n' }).includes('<script>alert'))
@@ -371,6 +374,8 @@ test('the server draws the version itself: an SVG with no outside address, a rea
   ] }, { userMessage: 'x', requireMatches: true }).slate
   slate.nodes.push(note('img', '', { image: 'https://tracker.example/pixel.png' }))
   const { svg, width, height } = slateSvg(slate, { footer: 'Signed off by Ana' })
+  const long = 'Signed off by Proof Reviewer on 2026-11-30 · SHA-256 0b838f81fc7e50db… · https://test.slatebox.com/verify/MBSCKMjYZscQg7Dj3YYyncA4'
+  assert.ok(slateSvg({ nodes: [note('x', 'tiny', { width: 40, height: 30 })] }, { footer: long }).width >= long.length * 8, 'the footer line fits')
   assert.ok(svg.includes('Web &lt;app&gt; &amp;') && svg.includes('&quot;API&quot;'), 'text is escaped')
   assert.ok(!svg.includes('<app>'))
   assert.ok(svg.includes('>SQL<'))

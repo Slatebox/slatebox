@@ -2,13 +2,15 @@
 // when, and whether the slate's chain of sign-offs is unbroken; and it checks a file in the
 // browser: the file is hashed on the visitor's computer (never uploaded), as it is and as
 // canonical JSON, and compared with the record. Pure HTML; the page's one script runs under a
-// nonce and reaches no address.
+// nonce and reaches no address. data-cfasync="false": Cloudflare's Rocket Loader would otherwise
+// swap it for its own loader, which the page's policy refuses, and the check would never run.
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
 export function verifyHeaders(nonce) {
   return {
     'Content-Type': 'text/html; charset=utf-8',
-    'Cache-Control': 'no-store',
+    // no-transform: a proxy in front (Cloudflare) must not rewrite the page's script.
+    'Cache-Control': 'no-store, no-transform',
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
@@ -121,7 +123,7 @@ ${files}
 <p id="result" class="result" role="status" aria-live="polite"></p>
 <p class="small">On a computer you can also run <code>shasum -a 256 slate.json</code> (or <code>sha256sum slate.json</code>) and compare the result with the hash above.</p>
 </main>
-<script nonce="${esc(nonce)}">${SCRIPT}</script>
+<script nonce="${esc(nonce)}" data-cfasync="false">${SCRIPT}</script>
 </body>
 </html>`
 }
