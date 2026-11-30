@@ -11,6 +11,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { useAtom } from 'jotai'
 import SlateSettings from './slate/SlateSettings'
 import SlateStyle from './slate/SlateStyle'
+import ImportedFrom from './slate/ImportedFrom'
 import slateProps from '../propTypes/slateProps'
 import {
   whichSlatePanelIsExpanded,
@@ -28,6 +29,7 @@ import {
 export default function SlateDrawer({
   slate,
   updateSlate,
+  importedFrom = null,
 }) {
   const [slateDrawerIsOpen, setSlateDrawerOpen] = useAtom(isSlateDrawerOpen)
   const [expandedPanel, setExpanded] = useAtom(whichSlatePanelIsExpanded)
@@ -85,6 +87,8 @@ export default function SlateDrawer({
         <Typography component="h2" variant="h6">Slate settings</Typography>
         <Tooltip title="Close"><IconButton aria-label="Close slate settings" onClick={handleClose} sx={{ mr: -1 }}><CloseIcon /></IconButton></Tooltip>
       </Box>
+      {/* An imported slate says where it came from; a board from Miro links back to the original. */}
+      <ImportedFrom imported={importedFrom} sx={{ px: 2, pb: 1 }} />
       <Accordion
         expanded={expandedPanel === 'settingsPanel'}
         onChange={handleChange('settingsPanel')}
@@ -131,4 +135,5 @@ export default function SlateDrawer({
 SlateDrawer.propTypes = {
   slate: slateProps,
   updateSlate: PropTypes.func.isRequired,
+  importedFrom: PropTypes.shape({ format: PropTypes.string, fileName: PropTypes.string, sourceUrl: PropTypes.string }),
 }

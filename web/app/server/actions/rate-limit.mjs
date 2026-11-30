@@ -54,3 +54,41 @@ export function createRateLimiter({ collection, now = Date.now, limits = RATE_LI
     },
   }
 }
+
+/**
+ * A per-person allowance over longer windows (an hour, a day), kept in the same collection so
+ * every app process counts the same calls: a feature takes one each time it runs, whoever calls
+ * (the page, the person's agents and their personal tokens all count against the one person).
+ * windows: [{ count, seconds }]; a count that is not a positive integer is no limit. A refused call
+ * is given back, so trying again while refused never pushes the next window further away.
+ * → take(key, windows) → { allowed: true } | { allowed: false, limit, seconds, retryAfter }
+ */
+export function createWindowQuota({ collection, now = Date.now }) {
+  return {
+    async take(key, windows = []) {
+      const at = now()
+      const taken = []
+      let refused = null
+      for (const { count, seconds } of windows) {
+        if (!Number.isSafeInteger(count) || count <= 0 || !Number.isSafeInteger(seconds) || seconds <= 0) continue
+        const ms = seconds * 1000
+        const slot = Math.floor(at / ms)
+        const resetAt = (slot + 1) * ms
+        const id = `quota:${key}:${seconds}:${slot}`
+        const doc = await collection.findOneAndUpdate(
+          { _id: id },
+          { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(resetAt + ms) } },
+          { upsert: true, returnDocument: 'after', includeResultMetadata: false }
+        )
+        taken.push(id)
+        if ((doc?.count ?? 1) > count) {
+          refused = { limit: count, seconds, retryAfter: Math.max(1, Math.ceil((resetAt - at) / 1000)) }
+          break
+        }
+      }
+      if (!refused) return { allowed: true }
+      await Promise.all(taken.map((id) => collection.updateOne({ _id: id }, { $inc: { count: -1 } }).catch(() => {})))
+      return { allowed: false, ...refused }
+    },
+  }
+}

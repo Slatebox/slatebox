@@ -91,7 +91,7 @@ export function verifyPage(record, { nonce, appName = 'Slatebox' } = {}) {
     full && ['Review note', esc(record.note).replace(/\n/g, '<br>')],
     record.selfReview && ['Own change', '<span class="badge warn">The person who signed off also made changes in this version</span>'],
     full && record.sources?.length && ['Sources', record.sources.map((s) => `<a href="${esc(s.url)}" rel="noopener noreferrer nofollow">${esc(s.label ? `${s.label}: ${s.url}` : s.url)}</a>`).join('<br>')],
-    full && record.imported && ['Imported from', `${esc(record.imported.format)} file ${esc(record.imported.fileName)}<br><code>${esc(record.imported.fileSha256)}</code>`],
+    full && record.imported && ['Imported from', `${record.imported.sourceUrl ? `${esc(record.imported.format)} · <a href="${esc(record.imported.sourceUrl)}" rel="noopener noreferrer nofollow">Open original</a> (${esc(record.imported.fileName)})` : `${esc(record.imported.format)} file ${esc(record.imported.fileName)}`}<br><code>${esc(record.imported.fileSha256)}</code>`],
     ['SHA-256', `<code>${esc(record.contentHash)}</code> <button id="copy" type="button">Copy</button>`],
     ['Version', `Revision ${esc(record.revision)}, sign-off ${esc(record.seq)} on this slate`],
     ['Chain', chain],

@@ -21,6 +21,10 @@
 //                (integration-apps.mjs): the secret is then stored encrypted with the vault, those
 //                values win over these, and these stay the fallback. Google is the exception: its
 //                apps are settings only (oauthApps.google, and googleDocs.web for Drive).
+//   miroLimits   Import from Miro's per-person allowance (miro/miro.mjs MIRO_RATE_LIMITS):
+//                { "importsPerHour": 5, "importsPerDay": 20, "listsPerHour": 20, "listsPerDay": 60 };
+//                only these keys, positive integers. The page, the person's agents and their
+//                personal tokens count against the same allowance.
 // The vault's master key is not a setting: it is SLATEBOX_KEY_ENCRYPTION_KEY in the environment
 // (web/app/server/metering/vault.mjs), the same key the app already uses. Without it, servers that
 // need sign-in are not offered.

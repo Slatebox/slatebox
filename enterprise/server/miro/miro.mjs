@@ -11,6 +11,12 @@
 // Slatebox did not ask for is refused and handed back. Until an operator adds the app, nothing
 // shows: status says configured: false and the import dialog draws no Miro row.
 //
+// Miro's Developer Terms, kept here: one board at a time, picked by the person (a per-person allowance
+// over an hour and a day, MIRO_RATE_LIMITS, shared by their page, agents and personal tokens); a daily
+// sweep forgets the tokens and the Miro account row once the grant stops working (the app removed in
+// Miro, a refresh refused, a token revoked) and any sign-in unused for 14 days (MIRO_RETENTION), well
+// inside the 14 business days the terms allow; each new slate keeps a link back to its board.
+//
 // This is not the Miro card in the agents gallery (Miro's MCP server, for chat on a slate).
 import { revokeToken, SCOPE_WRONG, SignInProblem, tokenResult } from '../oauth.mjs'
 
@@ -27,19 +33,43 @@ export const MIRO_SCOPES = Object.freeze(['boards:read'])
 // What one import reads at most: 50 items a page (Miro's largest), and a board past this is refused
 // before anything is drawn (a slate holds 1,000 notes).
 export const MIRO_LIMITS = Object.freeze({ pageSize: 50, itemPages: 60, connectorPages: 100, boards: 50 })
+// How many boards one person may import, and how often they may list their boards, per hour and per
+// day (whoever calls: the page, their agents, their personal tokens). settings.connectors.miroLimits
+// changes them (same keys, positive integers); anything else keeps these.
+export const MIRO_RATE_LIMITS = Object.freeze({ importsPerHour: 5, importsPerDay: 20, listsPerHour: 20, listsPerDay: 60 })
+// A Miro sign-in nobody used (no board listed or imported) for this long is forgotten, its grant ended at Miro.
+export const MIRO_RETENTION = Object.freeze({ unusedDays: 14, sweepHours: 24, orphanMinutes: 60 })
+const DAY = 86400000
+
+/** settings.connectors.miroLimits as limits: only known keys, only positive integers. */
+export function resolveMiroLimits(overrides) {
+  const limits = { ...MIRO_RATE_LIMITS }
+  if (overrides && typeof overrides === 'object')
+    for (const [key, value] of Object.entries(overrides))
+      if (Object.hasOwn(MIRO_RATE_LIMITS, key) && Number.isSafeInteger(value) && value > 0) limits[key] = value
+  return Object.freeze(limits)
+}
+
 const ALLOWED = new Set([...MIRO_SCOPES, 'boards:write', 'identity:read', 'team:read'])
 const TOO_WIDE = new Set(['boards:write', 'team:write', 'organizations:read', 'organizations:teams:write', 'auditlogs:read', 'projects:write', 'microphone:listen', 'screen:record', 'webcam:record'])
 const BOARD = /^[A-Za-z0-9_\-=]{6,64}$/
 
 export class MiroRefused extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, extra = undefined) {
     super(message)
     this.status = status
     this.code = code
+    if (extra) this.extra = extra
   }
 }
-const refuse = (status, code, message) => {
-  throw new MiroRefused(status, code, message)
+const refuse = (status, code, message, extra) => {
+  throw new MiroRefused(status, code, message, extra)
+}
+const waitWords = (seconds) => {
+  const minutes = Math.ceil(seconds / 60)
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'}`
+  const hours = Math.ceil(minutes / 60)
+  return `${hours} hour${hours === 1 ? '' : 's'}`
 }
 const failSignIn = (code, message) => {
   throw new SignInProblem(code, message)
@@ -69,13 +99,29 @@ export function miroAuthorizeUrl({ clientId, state, redirectUri, endpoints = MIR
 }
 
 /**
- * deps: { vault, accounts { get(userId), put(doc), remove(userId) }, signIn (signin.mjs), fetch
+ * deps: { vault, accounts { get(userId), put(doc), remove(userId), all() }, signIn (signin.mjs), fetch
  *         (miroOnlyFetch over the guarded fetch), fetchImage(url, { maxBytes, timeoutMs }) → { bytes }
  *         (the app's SSRF-safe image fetch, for a board's pictures), apps() → { miro: { clientId, clientSecret } },
- *         enabled() → bool, endpoints, audit, now }
+ *         enabled() → bool, quota { take(key, windows) } (rate-limit.mjs createWindowQuota; none: no
+ *         allowance), limits (resolveMiroLimits), endpoints, audit, now }
  */
-export function createMiroService({ vault, accounts, signIn, fetch, fetchImage = null, apps, enabled = async () => true, endpoints = MIRO_ENDPOINTS, audit = () => {}, now = Date.now, log = console }) {
+export function createMiroService({ vault, accounts, signIn, fetch, fetchImage = null, apps, enabled = async () => true, quota = null, limits = MIRO_RATE_LIMITS, endpoints = MIRO_ENDPOINTS, audit = () => {}, now = Date.now, log = console }) {
   const appOf = async () => ((await apps()) || {}).miro || null
+
+  // One person's allowance (the page, their agents and their tokens count as one): refused with 429 and
+  // when to try again.
+  async function allow(userId, kind) {
+    if (!quota) return
+    const [perHour, perDay] = kind === 'import' ? [limits.importsPerHour, limits.importsPerDay] : [limits.listsPerHour, limits.listsPerDay]
+    const taken = await quota.take(`miro.${kind}:${userId}`, [{ count: perHour, seconds: 3600 }, { count: perDay, seconds: 86400 }])
+    if (taken.allowed) return
+    const window = taken.seconds === 3600 ? 'an hour' : 'a day'
+    const said = kind === 'import'
+      ? `Slatebox imports up to ${taken.limit} Miro board${taken.limit === 1 ? '' : 's'} ${window}, one at a time. Try again in ${waitWords(taken.retryAfter)}.`
+      : `Slatebox lists your Miro boards up to ${taken.limit} times ${window}. Try again in ${waitWords(taken.retryAfter)}, or paste a board link.`
+    audit({ action: 'miro.limited', userId, kind, limit: taken.limit, seconds: taken.seconds })
+    refuse(429, 'miro_limit', said, { retryAfter: taken.retryAfter })
+  }
 
   function requirePerson(principal) {
     if (!principal?.userId || principal.kind === 'guest' || principal.kind === 'visitor') refuse(401, 'sign_in', 'Save your account to connect Miro.')
@@ -206,7 +252,10 @@ export function createMiroService({ vault, accounts, signIn, fetch, fetchImage =
       let token
       try {
         token = await vault.tokenFor(userId, MIRO_ADDRESS, { force })
-      } catch {
+      } catch (error) {
+        // A renewal that failed for a moment (Miro unreachable, another process renewing) is not an
+        // ended grant: try again. Only a grant Miro refused asks the person to connect again.
+        if (error?.code !== 'needs_sign_in') refuse(503, 'miro_busy', 'Couldn\'t renew the Miro connection just now. Try again in a minute.')
         await accounts.put({ ...((await accounts.get(userId)) || { _id: userId, ownerId: userId }), status: 'needs_sign_in', updatedAt: new Date(now()) }).catch(() => {})
         refuse(401, 'needs_sign_in', 'Connect Miro again to import boards.')
       }
@@ -229,19 +278,25 @@ export function createMiroService({ vault, accounts, signIn, fetch, fetchImage =
     const row = await accounts.get(principal.userId)
     if (!row) refuse(401, 'not_connected', 'Connect Miro first.')
     if (row.status !== 'active') refuse(401, 'needs_sign_in', 'Connect Miro again to import boards.')
+    return row
   }
+
+  // A board listed or imported: the sign-in is in use (the 14-day clock starts again).
+  const used = (row) => accounts.put({ ...row, lastUsedAt: new Date(now()) }).catch(() => {})
 
   /** The person's boards, most recently changed first (for the picker): [{ id, name, modifiedAt, url }]. */
   async function boards(principal, { query } = {}) {
-    await requireConnected(principal)
+    const row = await requireConnected(principal)
+    await allow(principal.userId, 'list')
     const params = new URLSearchParams({ limit: String(MIRO_LIMITS.boards), sort: 'last_modified' })
     if (typeof query === 'string' && query.trim()) params.set('query', query.trim().slice(0, 60))
     const json = await get(principal.userId, `/v2/boards?${params}`)
+    await used(row)
     const list = Array.isArray(json.data) ? json.data : []
     return {
       boards: list
         .filter((b) => b && BOARD.test(String(b.id || '')))
-        .map((b) => ({ id: String(b.id), name: String(b.name || 'Untitled board').slice(0, 200), modifiedAt: typeof b.modifiedAt === 'string' ? b.modifiedAt : null, url: `https://miro.com/app/board/${b.id}/` })),
+        .map((b) => ({ id: String(b.id), name: String(b.name || 'Untitled board').slice(0, 200), modifiedAt: typeof b.modifiedAt === 'string' ? b.modifiedAt : null, url: miroBoardUrl(b.id) })),
     }
   }
 
@@ -262,14 +317,16 @@ export function createMiroService({ vault, accounts, signIn, fetch, fetchImage =
 
   /** A board as Miro's API gives it: { board, items, connectors }. */
   async function readBoard(principal, boardId) {
-    await requireConnected(principal)
+    const row = await requireConnected(principal)
     if (!BOARD.test(String(boardId || ''))) refuse(400, 'invalid_request', 'Paste a Miro board link: it looks like https://miro.com/app/board/uXjV…=/')
+    await allow(principal.userId, 'import')
     const id = encodeURIComponent(boardId)
     const board = await get(principal.userId, `/v2/boards/${id}`)
     const items = await every(principal.userId, `/v2/boards/${id}/items`, MIRO_LIMITS.itemPages, 'The board holds more than 3,000 items; a slate holds up to 1,000 notes. Copy a frame to a smaller board and import that.')
     const connectors = await every(principal.userId, `/v2/boards/${id}/connectors`, MIRO_LIMITS.connectorPages, 'The board holds more than 5,000 connectors; a slate holds up to 5,000 lines.')
+    await used(row)
     audit({ action: 'miro.board_read', userId: principal.userId, items: items.length, connectors: connectors.length })
-    return { board: { id: String(board.id || boardId), name: String(board.name || '') }, items, connectors }
+    return { board: { id: String(board.id || boardId), name: String(board.name || '') }, items, connectors, url: miroBoardUrl(board.id || boardId) }
   }
 
   /**
@@ -293,5 +350,65 @@ export function createMiroService({ vault, accounts, signIn, fetch, fetchImage =
     return fetchImage(where.url, { maxBytes, timeoutMs })
   }
 
-  return { status, connect, finishInstall, disconnect, forgetPerson, boards, readBoard, pictureOf }
+  // Whether a person's grant has stopped working: the vault could not renew it (Miro refused the refresh
+  // token: the app was removed in Miro, or the grant revoked), or Miro refuses the token even after a
+  // renewal. A failure that may pass (Miro unreachable, a renewal under way) keeps it: never on doubt.
+  async function grantEnded(userId) {
+    const sealed = await vault.describe?.(userId, MIRO_ADDRESS)
+    if (!sealed) return true
+    if (sealed.status === 'needs_sign_in') return true
+    const probe = async (force) => {
+      const token = await vault.tokenFor(userId, MIRO_ADDRESS, { force })
+      if (!token) return 'ended'
+      const response = await fetch(`${endpoints.api}/v1/oauth-token`, { method: 'GET', headers: { authorization: `Bearer ${token}`, accept: 'application/json' } })
+      return response.status === 401 ? 'refused' : 'ok'
+    }
+    try {
+      let answer = await probe(false)
+      if (answer === 'refused') answer = await probe(true)
+      return answer !== 'ok'
+    } catch (error) {
+      return error?.code === 'needs_sign_in'
+    }
+  }
+
+  /**
+   * The daily sweep (Miro's Developer Terms: an uninstalled app's data is deleted within 14 business
+   * days). Forgotten here, tokens and the Miro account row both: a grant that stopped working (ended
+   * at Miro already: nothing is sent), and a sign-in unused for MIRO_RETENTION.unusedDays (its grant
+   * ended at Miro first). Sealed Miro tokens with no account row (a connect that never finished) go too.
+   * credentialRows() → [{ ownerId, createdAt }] of the vault's miro://account rows.
+   * → { forgotten, unused, ended, orphans }
+   */
+  async function sweep({ credentialRows = async () => [] } = {}) {
+    const out = { forgotten: 0, unused: 0, ended: 0, orphans: 0 }
+    // Without the key-encryption key nothing can be checked: nothing is forgotten on doubt.
+    if (!vault?.available?.()) return out
+    const at = now()
+    for (const row of await accounts.all()) {
+      const userId = row.ownerId || row._id
+      if (!userId) continue
+      const last = Math.max(...[row.lastUsedAt, row.connectedAt].map((d) => (d ? new Date(d).getTime() : 0)).filter(Number.isFinite), 0)
+      const reason = at - last > MIRO_RETENTION.unusedDays * DAY ? 'unused' : (await grantEnded(userId)) ? 'ended' : null
+      if (!reason) continue
+      await vault.remove(userId, MIRO_ADDRESS, { revoke: reason === 'unused' }).catch(() => {})
+      await accounts.remove(userId).catch(() => {})
+      out.forgotten += 1
+      out[reason] += 1
+      audit({ action: 'miro.forgotten', userId, reason })
+    }
+    for (const cred of await credentialRows()) {
+      if (!cred?.ownerId || at - new Date(cred.createdAt || 0).getTime() < MIRO_RETENTION.orphanMinutes * 60000) continue
+      if (await accounts.get(cred.ownerId)) continue
+      await vault.remove(cred.ownerId, MIRO_ADDRESS).catch(() => {})
+      out.orphans += 1
+      audit({ action: 'miro.forgotten', userId: cred.ownerId, reason: 'orphan' })
+    }
+    return out
+  }
+
+  return { status, connect, finishInstall, disconnect, forgetPerson, boards, readBoard, pictureOf, sweep }
 }
+
+/** The board on Miro, for the slate's link back to it ("Open original"). */
+export const miroBoardUrl = (boardId) => `https://miro.com/app/board/${encodeURIComponent(String(boardId)).replace(/%3D/g, '=')}/`

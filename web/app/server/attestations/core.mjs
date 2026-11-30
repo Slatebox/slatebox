@@ -353,7 +353,7 @@ export function createAttestations(deps) {
         sources,
         selfReview: changedBy.some((p) => p.userId === user._id),
         changedBy,
-        ...(slate.importedFrom && { imported: { format: slate.importedFrom.format, fileName: slate.importedFrom.fileName, fileSha256: slate.importedFrom.sha256 } }),
+        ...(slate.importedFrom && { imported: { format: slate.importedFrom.format, fileName: slate.importedFrom.fileName, fileSha256: slate.importedFrom.sha256, ...(slate.importedFrom.sourceUrl && { sourceUrl: slate.importedFrom.sourceUrl }) } }),
         previous: last?.chain ?? GENESIS,
         ...(last && { previousExpiresAt: last.expiresAt ? new Date(last.expiresAt) : null }),
         publicAtSignOff: slate.options?.isPublic === true,

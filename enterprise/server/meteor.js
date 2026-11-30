@@ -15,7 +15,7 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Accounts } from 'meteor/accounts-base'
 import { createAppRegistry } from '/server/actions/index.mjs'
-import { deps, idempotency, limiter } from '/server/actions/mount'
+import { deps, idempotency, limiter, quota } from '/server/actions/mount'
 import { sessionAuthorization } from '/server/exec/conversation.mjs'
 // Imported before the registry is built: it puts the suggestion store on deps (deps.suggestions),
 // so the agent's saves become live suggestions like every other agent's.
@@ -42,7 +42,7 @@ import { communityCard, liveGallery } from './gallery-admin.mjs'
 import { CLOUD_LIBRARY_LIMITS, CLOUD_ORIGIN, cloudLibraryOn, createCloudCatalog } from './cloud-library.mjs'
 import { createVault } from './credentials.mjs'
 import { vendorAccountSeen } from './vendor-accounts.mjs'
-import { credentialInUse } from './credential-users.mjs'
+import { addCredentialUser, credentialInUse } from './credential-users.mjs'
 import { createSignIn, probe } from './signin.mjs'
 import { migrateIntegrations, resumeLapsedIntegrations, retireSlackMcp } from './integrations-migrate.mjs'
 import { itemsFromLayout } from './translate.mjs'
@@ -50,11 +50,12 @@ import { createGoogleService, googleConfiguration, googleSettings, GOOGLE_ADDRES
 import { createSlackService, slackOnlyFetch, slackSettings, SLACK_ADDRESS } from './slack/slack.mjs'
 import { setRecipeConnectors } from './recipes/vendors/connectors-hand-off.mjs'
 import { createLinearService, linearOnlyFetch } from './linear/linear.mjs'
-import { createMiroService, miroOnlyFetch } from './miro/miro.mjs'
+import { createMiroService, miroOnlyFetch, resolveMiroLimits, MIRO_ADDRESS, MIRO_RETENTION } from './miro/miro.mjs'
 import { fetchPublicImage } from '/server/common/safe-fetch.mjs'
 import { createVantaService, vantaOnlyFetch } from './vanta/vanta.mjs'
 import { audit as activityLog } from '/server/audit/recorder.mjs'
 import { INVITE_CARDS, NATIVE_CARDS } from '../common/gallery.mjs'
+import { miroCallbackRefusal } from '../common/miro-words.mjs'
 import { randomBytes } from 'node:crypto'
 import sharp from 'sharp'
 import { deleteStoredFile, storedFileBase, storeImage, storedFileKey } from '/server/common/fileStore'
@@ -258,6 +259,7 @@ const miroAccountsStore = {
   get: (userId) => MiroAccounts.findOneAsync({ _id: userId }),
   put: ({ _id, ...doc }) => MiroAccounts.upsertAsync({ _id }, { $set: doc }),
   remove: (userId) => MiroAccounts.removeAsync({ _id: userId }),
+  all: () => MiroAccounts.find({}, { limit: 20000 }).fetchAsync(),
 }
 const vantaAccountsStore = {
   get: (userId) => VantaAccounts.findOneAsync({ _id: userId }),
@@ -408,6 +410,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   const natives = {}
   const claims = {}
   const drops = {}
+  const refusals = {}
   const signIn = createSignIn({
     flows: flowsStore,
     clients: clientsStore,
@@ -420,6 +423,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     natives,
     claims,
     drops,
+    refusals,
   })
   // Google tells the connector service when it is connected again (set once the service exists).
   let resumeGoogle = async () => {}
@@ -499,6 +503,9 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     // A board's pictures, from where Miro keeps them: the app's SSRF-safe image fetch, never the token.
     fetchImage: (url, { maxBytes, timeoutMs }) => fetchPublicImage(url, { maxBytes, timeoutMs: Math.min(timeoutMs, 10000) }),
     apps: () => integrationApps.apps(),
+    // One board at a time: a per-person allowance an hour and a day (settings.connectors.miroLimits).
+    quota,
+    limits: resolveMiroLimits(Meteor.settings.connectors?.miroLimits),
     audit: (entry) => console.log('[miro]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
   natives.miro = (flow, code) => miroService.finishInstall(flow, code)
@@ -517,6 +524,24 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     record: (entry) => activityLog.record(entry),
   })
   natives.vanta = (flow, code) => vantaService.finishInstall(flow, code)
+  // Miro answered the sign-in with an error (installs turned off by a team admin, an Enterprise allowlist,
+  // or Cancel): plain words naming where the admin allows the app; Miro's error code goes to the log only.
+  refusals.miro = (query) => {
+    const refusal = miroCallbackRefusal(query)
+    if (refusal) console.log('[miro]', JSON.stringify({ action: 'miro.connect_refused', miroError: refusal.miroError, at: new Date().toISOString() }))
+    return refusal
+  }
+  // A Miro sign-in has no integration row: the hourly sweep below keeps it while its Miro account row
+  // does, and the Miro sweep (daily) decides when it goes.
+  addCredentialUser(async (row) => row.address === MIRO_ADDRESS && Boolean(await miroAccountsStore.get(row.ownerId)))
+  // Daily, whether or not enterprise code is unlocked (a privacy promise, as an account's removal is):
+  // a Miro grant that stopped working (the app removed in Miro, a revoked token) and any sign-in
+  // unused for 14 days are forgotten, tokens and the Miro account row both (Miro's Developer Terms).
+  const sweepMiro = () => miroService.sweep({ credentialRows: () => McpCredentials.find({ address: MIRO_ADDRESS }, { fields: { ownerId: 1, createdAt: 1 } }).fetchAsync() })
+    .then((out) => out.forgotten + out.orphans > 0 && console.log('[miro]', JSON.stringify({ kind: 'sweep', ...out })))
+    .catch((error) => console.warn('[miro] sweep failed', error?.message))
+  Meteor.setTimeout(sweepMiro, 5 * 60000)
+  Meteor.setInterval(sweepMiro, MIRO_RETENTION.sweepHours * 3600000)
   // The Drive and Slack agents are native sessions beside the MCP one: the same service asks them all.
   const nativeSession = (address) => (address === GOOGLE_ADDRESS ? googleService.driveSession : address === SLACK_ADDRESS ? slackService.slackSession : null)
   const session = {

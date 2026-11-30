@@ -1574,7 +1574,7 @@ export default function Canvas() {
                 // Plain notes: "these notes" and "this note" are the ones selected (capped, chat-selection.mjs).
                 return noteSelection(selectedOwnNotes().map((n) => n.options?.id))
               }} /></React.Suspense>}</div>}
-        {slate.current && <SlateDrawer updateSlate={onSlateUpdate} slate={slate.current} />}
+        {slate.current && <SlateDrawer updateSlate={onSlateUpdate} slate={slate.current} importedFrom={nativeBoard?.importedFrom ?? null} />}
         {/* A builder or review slate of the shared library: its build bar or review panel (nothing on any other slate). */}
         {!asEmbed && <LibrarySlot slate={nativeBoard} />}
         {/* On a phone the tool dock folds into "+ Add", first in the bar under the canvas. */}

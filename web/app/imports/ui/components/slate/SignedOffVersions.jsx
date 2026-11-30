@@ -10,6 +10,7 @@ import { Alert, Box, Button, Chip, CircularProgress, Link, Stack, Tooltip, Typog
 import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined'
 import ContentCopy from '@mui/icons-material/ContentCopy'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
+import ImportedFrom from './ImportedFrom'
 
 const when = (iso) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -93,9 +94,7 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
                 Changed since the last sign-off by {item.changedBy.map((p) => (p.agent ? `${p.name}'s agent` : p.name)).join(', ')}.
               </Typography>
             )}
-            {item.imported && (
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Imported from the {item.imported.format} file {item.imported.fileName}.</Typography>
-            )}
+            <ImportedFrom imported={item.imported} sx={{ mt: 0.5 }} />
             {item.sources?.length > 0 && (
               <Box sx={{ mt: 0.5 }}>
                 {item.sources.map((s) => (

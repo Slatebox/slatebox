@@ -18,7 +18,7 @@ import { MiroRefused } from './miro.mjs'
 const obj = (properties) => ({ type: 'object', properties })
 const NONE = { type: 'object', properties: {}, additionalProperties: false }
 
-const asProblem = (error) => (error instanceof MiroRefused ? problem(error.status, error.code, error.message) : importProblem(error))
+const asProblem = (error) => (error instanceof MiroRefused ? problem(error.status, error.code, error.message, error.extra) : importProblem(error))
 
 // A person's Miro boards are read by them or their own agents and tokens, never by an app connected
 // to Slatebox (OAuth): granting an app slates:read or slates:write never lets it reach into Miro.
@@ -85,7 +85,7 @@ export function miroActions(service) {
     defineAction({
       id: 'miro.boards',
       title: 'Miro boards',
-      description: 'Your Miro boards, most recently changed first (up to 50), optionally matching query: their ids, names and links, to pick one to import.',
+      description: 'Your Miro boards, most recently changed first (up to 50), optionally matching query: their ids, names and links, to pick one to import. Listed up to 20 times an hour and 60 a day per person (your page, agents and tokens together; 429 miro_limit with retryAfter past that).',
       toolset: 'connectors',
       kind: 'read',
       openWorld: true,
@@ -99,7 +99,7 @@ export function miroActions(service) {
     defineAction({
       id: 'miro.importBoard',
       title: 'Import from Miro',
-      description: 'Draw a Miro board as real notes, lines and frames you can edit: sticky notes, shapes, text and cards where they sit, with their colors; connectors as lines with their captions, ends and dashes; frames as frames. Images come in as photo notes where they sit (read as you from Miro, cleaned and stored as photos are); one that cannot be fetched is left out and named in warnings. board is the board\'s link or id (miro.boards lists yours). With shareId the board is drawn beside what that slate holds; without, it becomes a new private slate named after the board. You need to have connected Miro (miro.connect). mode "preview" says what would be drawn without saving.',
+      description: 'Draw a Miro board as real notes, lines and frames you can edit: sticky notes, shapes, text and cards where they sit, with their colors; connectors as lines with their captions, ends and dashes; frames as frames. Images come in as photo notes where they sit (read as you from Miro, cleaned and stored as photos are); one that cannot be fetched is left out and named in warnings. board is the board\'s link or id (miro.boards lists yours). With shareId the board is drawn beside what that slate holds; without, it becomes a new private slate named after the board that links back to it on Miro. One board at a time: up to 5 boards an hour and 20 a day per person (your page, agents and tokens together; 429 miro_limit with retryAfter past that). You need to have connected Miro (miro.connect). mode "preview" says what would be drawn without saving, and counts as an import.',
       toolset: 'slates',
       kind: 'write',
       openWorld: true,
@@ -139,7 +139,8 @@ export function miroActions(service) {
         const sha256 = createHash('sha256').update(JSON.stringify({ items: read.items, connectors: read.connectors })).digest('hex')
         // An image item's picture is fetched as the person, from Miro (service.pictureOf), never as a plain link.
         const fetchVia = { miro: (url, options) => service().pictureOf(principal, url, options) }
-        return drawImport(principal, input, model, { format: 'miro', label: 'Miro', fileName: read.board.name || `Miro board ${boardId}`, sha256 }, ctx, {}, { fetchVia })
+        // The new slate links back to its board on Miro (importedFrom.sourceUrl: "Open original").
+        return drawImport(principal, input, model, { format: 'miro', label: 'Miro', fileName: read.board.name || `Miro board ${boardId}`, sha256, sourceUrl: read.url }, ctx, {}, { fetchVia })
       },
     }),
   ]

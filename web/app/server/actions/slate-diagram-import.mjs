@@ -15,6 +15,15 @@ import { DiagramImportError, FORMAT_IDS, IMPORT_FORMATS, IMPORT_LIMITS, IMPORT_O
 import { hasPictures, settlePictures } from '../diagram-import/pictures.mjs'
 
 const USER_MESSAGE = 'Import a diagram'
+// Where an imported slate's original lives (a connection's own source, never a file): https only.
+const originalUrl = (value) => {
+  try {
+    const url = new URL(String(value ?? ''))
+    return url.protocol === 'https:' && url.href.length <= 300 ? url.href : null
+  } catch {
+    return null
+  }
+}
 const hash = { type: 'string', pattern: '^[0-9a-f]{64}$' }
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 
@@ -53,7 +62,8 @@ async function storePictures(principal, model, { deps, mode }, fetchVia = {}) {
 
 /**
  * A read diagram drawn on a new slate (input.shareId left out) or beside what input.shareId holds.
- * source: { format, label, fileName?, sha256? } (a new slate remembers it as importedFrom).
+ * source: { format, label, fileName?, sha256?, sourceUrl? } (a new slate remembers it as importedFrom;
+ * sourceUrl: where the original lives, a Miro board's https://miro.com/app/board/<id>/).
  * fetchVia: a connection's own fetcher for its linked pictures ({ miro }).
  * → the action's { status, body }
  */
@@ -104,7 +114,7 @@ async function drawOnto(principal, input, model, source, { deps, mode, now, idem
     throw problem(422, 'diagram_invalid', `The diagram could not be drawn: ${error.message}`)
   }
   if (mode === 'preview') return { status: 200, body: { ...told(drawn), mode, shareId: null, url: null, revision: 0 } }
-  const importedFrom = { format: source.label, ...(source.fileName && { fileName: String(source.fileName).slice(0, 200) }), ...(source.sha256 && { sha256: source.sha256 }), at: new Date(now()) }
+  const importedFrom = { format: source.label, ...(source.fileName && { fileName: String(source.fileName).slice(0, 200) }), ...(source.sha256 && { sha256: source.sha256 }), ...(originalUrl(source.sourceUrl) && { sourceUrl: originalUrl(source.sourceUrl) }), at: new Date(now()) }
   const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'import-diagram', extra: { importedFrom } })
   return { status: 201, body: { ...told(drawn), mode, ...made } }
 }

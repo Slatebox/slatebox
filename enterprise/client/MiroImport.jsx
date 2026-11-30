@@ -15,6 +15,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { followSignIn, openSignInWindow } from './signin'
+import { MIRO_NOT_FINISHED } from '../common/miro-words.mjs'
 
 /** Must be called inside the click: the sign-in window opens at once. → { ok, message? } */
 export async function connectMiro() {
@@ -60,7 +61,9 @@ export default function MiroImport({ onImport, busy = false }) {
     setNote('')
     setWorking(true)
     connectMiro().then((outcome) => {
-      if (!outcome.ok) setNote(outcome.message || 'Miro didn\'t finish connecting. Try again.')
+      // Miro's own refusal comes with its words (miro_not_allowed); a window closed or left (Install &
+      // authorize greyed out by a team admin) says where the admin allows the app.
+      if (!outcome.ok) setNote(outcome.code === 'cancelled' || outcome.code === 'timeout' || !outcome.message ? MIRO_NOT_FINISHED : outcome.message)
       return refresh()
     }).catch((e) => setNote(say(e))).finally(() => setWorking(false))
   }

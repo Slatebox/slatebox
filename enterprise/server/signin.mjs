@@ -82,7 +82,7 @@ export async function probe(address, fetch) {
 // claims: { [kind]: async (flow, userId, held) -> { host, workspace? } }: keeps a held install as the
 //   person's (Slack's keepInstall); drops: { [kind]: async (held) -> void }: gives an unclaimed one back.
 // flows (installs): heldDue(at) -> [flow] (held, not claimed, claimBy passed)
-export function createSignIn({ flows, clients, vault, master, fetch, apps = () => ({}), origin, devOrigins = [], natives = {}, claims = {}, drops = {}, now = Date.now, random = randomBytes }) {
+export function createSignIn({ flows, clients, vault, master, fetch, apps = () => ({}), origin, devOrigins = [], natives = {}, claims = {}, drops = {}, refusals = {}, now = Date.now, random = randomBytes }) {
   const sealed = (owner, text) => seal({ master, owner, plaintext: text })
   const opened = (owner, cipher) => open({ master, owner, cipher })
   const flowOwner = (flow) => ({ ownerType: 'mcp-flow', ownerId: flow.userId, provider: flow._id })
@@ -368,7 +368,16 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
       const binding = bindingFor(flow._id)
       if (!binding || !sameHash(hash(binding), flow.bindingHash)) fail('unverified', 'Sign-in couldn\'t be verified. Finish it in the window Slatebox opened.')
       if (!flow.install && (!flow.openedBy || flow.openedBy !== flow.userId)) fail('unverified', 'Sign-in couldn\'t be verified. Start again from Slatebox.')
-      const { code } = checkCallback(query, flow, now())
+      // A vendor's own words for its refusal (Miro: a team admin who has not allowed the app), in place of
+      // the generic "cancelled" when the vendor answers the callback with an error.
+      let code
+      try {
+        ;({ code } = checkCallback(query, flow, now()))
+      } catch (error) {
+        const own = error instanceof SignInProblem && typeof query.error === 'string' && typeof refusals[flow.kind] === 'function' ? refusals[flow.kind](query) : null
+        if (own) fail(own.code, own.message)
+        throw error
+      }
       // An install from the vendor's side: what it issued is held, sealed, for this browser to claim.
       if (flow.install) {
         if (typeof natives[flow.kind] !== 'function') fail('not_configured', 'That sign-in is not set up on this server.')

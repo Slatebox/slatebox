@@ -284,7 +284,9 @@ export async function attestationPdf(record, { png, width, height }) {
   if (record.selfReview) field('Own change', 'The person who signed off also made changes in this version.')
   if (record.changedBy?.length) field('Changed since the last sign-off by', record.changedBy.map((p) => p.name).join(', '))
   if (record.sources?.length) field('Sources', record.sources.map((s) => `${s.label ? `${s.label}: ` : ''}${s.url}`).join('\n'))
-  if (record.imported) field('Imported from', `${record.imported.format} file ${record.imported.fileName} (SHA-256 ${record.imported.fileSha256})`)
+  if (record.imported) field('Imported from', record.imported.sourceUrl
+    ? `${record.imported.format}: ${record.imported.fileName}, ${record.imported.sourceUrl} (SHA-256 ${record.imported.fileSha256})`
+    : `${record.imported.format} file ${record.imported.fileName} (SHA-256 ${record.imported.fileSha256})`)
   field('Slate version', `Revision ${record.revision}. Sign-off ${record.seq} on this slate.`)
   field('SHA-256 of the slate JSON', record.contentHash, mono)
   field('Check it', record.verifyUrl)

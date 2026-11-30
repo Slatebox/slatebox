@@ -36,7 +36,7 @@ const record = {
     note: { type: 'string' },
     sources: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string', enum: ['commit', 'link'] }, url: { type: 'string' }, sha: { type: 'string' }, label: { type: 'string' } }, required: ['kind', 'url'] } },
     changedBy: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, agent: { type: 'boolean' } }, required: ['name'] } },
-    imported: { type: 'object', properties: { format: { type: 'string' }, fileName: { type: 'string' }, fileSha256: hash } },
+    imported: { type: 'object', properties: { format: { type: 'string' }, fileName: { type: 'string' }, fileSha256: hash, sourceUrl: { type: 'string', description: 'Where the original lives (a Miro board).' } } },
     contentBytes: { type: 'integer' },
     downloads: {
       type: 'object',

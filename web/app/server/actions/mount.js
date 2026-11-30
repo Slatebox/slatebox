@@ -33,7 +33,7 @@ import { createAppRegistry } from './index.mjs'
 import { enterpriseHost } from '../enterprise-loader.mjs'
 import { accounts, describer } from '../instance/meteor'
 import { createIdempotencyStore, ensureIdempotencyIndexes } from './idempotency.mjs'
-import { createRateLimiter } from './rate-limit.mjs'
+import { createRateLimiter, createWindowQuota } from './rate-limit.mjs'
 import { principalFromToken } from './principal.mjs'
 import { apiAudiences, viewerClient } from '../oauth/viewer.mjs'
 import { integrationClients } from '../oauth/integrations-meteor'
@@ -299,6 +299,8 @@ deps.placeSlate = (user, projectId, options) => checkPlacement({ access: project
 deps.attestations = attestations
 
 export const limiter = createRateLimiter({ collection: RateWindows.rawCollection() })
+// Longer allowances per person (an hour, a day: Import from Miro), in the same collection.
+export const quota = createWindowQuota({ collection: RateWindows.rawCollection() })
 export const registry = createAppRegistry({ deps, idempotency, limiter, extraActions: enterpriseHost.actions })
 // exec: the sealed runner and the gate. exec.run reaches it through deps; a local script's
 // calls (Slatebox-Exec-* headers) reach the gate through the gated registry below.
