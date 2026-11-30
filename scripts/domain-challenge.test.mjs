@@ -1,0 +1,60 @@
+// /.well-known/openai-apps-challenge (server/mcp/domain-challenge.mjs): ChatGPT's plugin review fetches
+// the token OpenAI gives the listing, as plain text only. Unset or malformed, it is a 404 JSON, never
+// the app's page (a 200 HTML page would fail the check).
+import assert from "node:assert/strict";
+import express from "express";
+import { test } from "node:test";
+import { challengeToken, DOMAIN_CHALLENGE_PATHS, mountDomainChallenges } from "../web/app/server/mcp/domain-challenge.mjs";
+
+const TOKEN = "oa_chal_0123456789abcdefABCDEF";
+
+async function server(t, settings) {
+  const app = express();
+  mountDomainChallenges(app, { settings: () => settings });
+  // Stands in for the app's own page, which Meteor serves after these routes.
+  app.use((_req, res) => res.type("html").send("<!doctype html><p>app</p>"));
+  const listening = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => listening.once("listening", resolve));
+  t.after(() => new Promise((resolve) => listening.close(resolve)));
+  return `http://127.0.0.1:${listening.address().port}`;
+}
+
+test("the token from settings.mcp.domainChallenges.openai, as plain text and nothing else", async (t) => {
+  const base = await server(t, { mcp: { domainChallenges: { openai: `  ${TOKEN}\n` } } });
+  const response = await fetch(base + DOMAIN_CHALLENGE_PATHS.openai, { redirect: "manual" });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /^text\/plain/);
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(await response.text(), TOKEN);
+  const head = await fetch(base + DOMAIN_CHALLENGE_PATHS.openai, { method: "HEAD" });
+  assert.equal(head.status, 200);
+});
+
+test("unset, malformed or below the path: 404 JSON, never the app's page", async (t) => {
+  for (const settings of [{}, { mcp: {} }, { mcp: { domainChallenges: { openai: "" } } }, { mcp: { domainChallenges: { openai: "<script>x</script>" } } }, { mcp: { domainChallenges: { openai: 42 } } }]) {
+    const base = await server(t, settings);
+    const response = await fetch(base + DOMAIN_CHALLENGE_PATHS.openai);
+    assert.equal(response.status, 404, JSON.stringify(settings));
+    assert.match(response.headers.get("content-type"), /^application\/json/);
+    assert.equal((await response.json()).error, "not_found");
+  }
+  const base = await server(t, { mcp: { domainChallenges: { openai: TOKEN } } });
+  const below = await fetch(base + DOMAIN_CHALLENGE_PATHS.openai + "/more");
+  assert.equal(below.status, 404);
+  assert.doesNotMatch(await below.text(), /<p>app/);
+});
+
+test("only GET and HEAD", async (t) => {
+  const base = await server(t, { mcp: { domainChallenges: { openai: TOKEN } } });
+  const response = await fetch(base + DOMAIN_CHALLENGE_PATHS.openai, { method: "POST" });
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get("allow"), "GET, HEAD");
+});
+
+test("challengeToken refuses spaces, markup and very long values", () => {
+  assert.equal(challengeToken({ mcp: { domainChallenges: { openai: TOKEN } } }, "openai"), TOKEN);
+  assert.equal(challengeToken({ mcp: { domainChallenges: { openai: "two words" } } }, "openai"), null);
+  assert.equal(challengeToken({ mcp: { domainChallenges: { openai: "a".repeat(513) } } }, "openai"), null);
+  assert.equal(challengeToken({ mcp: { domainChallenges: { openai: TOKEN } } }, "other"), null);
+  assert.equal(challengeToken(null, "openai"), null);
+});

@@ -14,6 +14,7 @@ import { mountMcp } from './mcp/meteor'
 import { mountOAuth } from './oauth/meteor'
 import { mountLicenses } from './licenses/meteor'
 import { mountAppLinks } from './mobile/app-links.mjs'
+import { mountDomainChallenges } from './mcp/domain-challenge.mjs'
 import { madeWith } from './made-with/meteor'
 import { MADE_WITH_STRIP_PX, MADE_WITH_STRIP_STYLE, madeWithStripHtml } from '../imports/api/common/made-with.mjs'
 import { mountScimRoutes } from './scim/meteor'
@@ -21,6 +22,9 @@ import { mountScimRoutes } from './scim/meteor'
 // /.well-known/apple-app-site-association and assetlinks.json: links and sign-ins for the Slatebox
 // viewer app (settings.mobile), 404 JSON until it is set up; ahead of the app's page.
 mountAppLinks(app, { settings: () => Meteor.settings })
+// /.well-known/openai-apps-challenge: the domain check of ChatGPT's plugin review
+// (settings.mcp.domainChallenges.openai), 404 JSON until it is set; ahead of the app's page.
+mountDomainChallenges(app, { settings: () => Meteor.settings })
 // Every /api/v1 route, its OpenAPI document and the matching Meteor methods come from the
 // action registry (server/actions).
 mountActions(app)
