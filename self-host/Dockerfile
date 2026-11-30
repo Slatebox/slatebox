@@ -116,10 +116,11 @@ RUN bash $SCRIPTS_FOLDER/build-app-npm-dependencies.sh
 RUN bash $SCRIPTS_FOLDER/build-meteor-bundle.sh
 
 # --- Runtime base: Ubuntu 24.04, the platform MongoDB 8.0 is built for --------
+# libatomic1: Node 26 on arm64 links libatomic.so.1, which ubuntu:24.04 does not carry.
 FROM ubuntu:24.04 AS base
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates fontconfig fonts-liberation libcurl4t64 tini \
+ && apt-get install -y --no-install-recommends ca-certificates fontconfig fonts-liberation libatomic1 libcurl4t64 tini \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 
