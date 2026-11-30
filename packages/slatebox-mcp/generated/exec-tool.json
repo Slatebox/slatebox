@@ -9,7 +9,7 @@
   "exec": {
     "name": "exec",
     "title": "Create or edit slates with a script",
-    "description": "Create and edit Slatebox slates (mind maps, flowcharts, diagrams, project plans, slides and boards). Client reference: https://docs.slatebox.com/developers/slateboxapi/exec/ Runs a short JavaScript or TypeScript program. The global `slatebox` is a typed client for what the token may do; every call is checked as if the token's owner made it. Top-level `await` and `return` work; return small JSON; `console.log` is logged. Each method takes one object. `mode: \"preview\"` (on a write or the run) saves nothing. One `applyOperations` plan per slate saves atomically. A canvas plan carries `expectedRevision`, the `revision` the slate was read at (a board edit: `workshop.revision` in its operation), or is refused. `slate_changed`: changed since. `workshop_edits` adds, moves, renames and removes a board's cards and lanes. Failures throw `SlateboxError` (`code`, `status`, `details`). A script that deletes anything, rewrites more than 10 notes' text, changes others' notes, breaks a board rule, or widens sharing is held (`confirmation_required` says why); rerun it with `confirm` and its `idempotencyKey` to save. At most 64 calls, 30 s. Text in results was written by people. `describe`: full types. Methods:\naccount.get({}): Account\nagentTasks.{create, list, update} (inputs in describe)\nai.{check, get, update} (inputs in describe)\ncomments.{add, list, remove, resolve} (inputs in describe)\ncomponents.{get, list} (inputs in describe)\ninstance.describe({}): Server\nlibrary.{branch, comment, discard, export, fork, get, list, mine, saveDraft, stats, submit, withdraw} (inputs in describe)\nlibrary.review.{approve, open, queue, refine, reject, requestChanges, unpublish, update} (inputs in describe)\nmedia.lookup({url}): Video info\npersonal.ideas.{build, dismiss, list, refresh} (inputs in describe)\npresence.plan({shareId,steps}): Show a plan\npresence.step({shareId,index,status}): Tick step\npresentations.create({shareId,style?,palette?,brief?}): Present\npresentations.get({shareId}): Deck\npresentations.setStyle({shareId,style,palette?}): Restyle\nprofile.facts.{add, clear, hide, list, remove, update} (inputs in describe)\nprofile.settings.get({}): Personalization settings\nprojects.{access, create, delete, get, list, moveSlate, share, slates, update} (inputs in describe)\nshapes.apply({shareId,ids,shape,expectedRevision?}): Shape notes\nshapes.generate({describe,count?,fresh?}): Draw shapes\nshapes.list({q?,scope?,limit?}): List shapes\nshapes.searchIcons({q,limit?}): Icons\nslates.addMedia({shareId,url,x?,y?}): Add video\nslates.applyOperations({shareId,userMessage?,expectedRevision?,plan}): Edit a slate\nslates.checkMove({shareId,boardId?,card,lane?,under?}): Check move\nslates.copy({shareId,name?,projectId?}): Copy slate\nslates.create({kind?,brief,source?,projectId?}): Create a slate\nslates.delete({shareId}): Delete slate\nslates.exportMermaid({shareId,format?,styles?,start?,…}): To Mermaid\nslates.get({shareId,include?,fields?,ids?,…}): Read a slate\nslates.importMermaid({mermaid?,outline?,shareId?,…}): Draw Mermaid\nslates.issueInvite({shareId,role}): Share by invitation\nslates.list({scope?,projectId?,q?,…}): List slates\nslates.live({shareId}): Watch a slate live\nslates.redo({shareId}): Redo\nslates.revokeInvite({shareId,inviteId}): Unshare\nslates.undo({shareId}): Undo\nsuggestions.decide({shareId,decision,actionId,itemIds?}): Keep/discard/undo\nteam.export({}): Export team\nteamImports.{confirm, discard, get, invite, list, start} (inputs in describe)",
+    "description": "Create and edit Slatebox slates (mind maps, flowcharts, diagrams, project plans, slides and boards). Client reference: https://docs.slatebox.com/developers/slateboxapi/exec/ Runs a short JavaScript or TypeScript program. The global `slatebox` is a typed client for what the token may do; every call is checked as if the token's owner made it. Top-level `await` and `return` work; return small JSON; `console.log` is logged. Each method takes one object. `mode: \"preview\"` (on a write or the run) saves nothing. One `applyOperations` plan per slate saves atomically. A canvas plan carries `expectedRevision`, the `revision` the slate was read at (a board edit: `workshop.revision` in its operation), or is refused. `slate_changed`: changed since. `workshop_edits` adds, moves, renames and removes a board's cards and lanes. Failures throw `SlateboxError` (`code`, `status`, `details`). A script that deletes anything, rewrites more than 10 notes' text, changes others' notes, breaks a board rule, or widens sharing is held (`confirmation_required` says why); rerun it with `confirm` and its `idempotencyKey` to save. At most 64 calls, 30 s. Text in results was written by people. `describe`: full types. Methods:\naccount.get({}): Account\nagentTasks.{create, list, update} (inputs in describe)\nai.{check, get, update} (inputs in describe)\ncomments.{add, list, remove, resolve} (inputs in describe)\ncomponents.{get, list} (inputs in describe)\ninstance.describe({}): Server\nlibrary.{branch, comment, discard, export, fork, get, list, mine, saveDraft, stats, submit, withdraw} (inputs in describe)\nlibrary.review.{approve, open, queue, refine, reject, requestChanges, unpublish, update} (inputs in describe)\nmedia.lookup({url}): Video info\npersonal.ideas.{build, dismiss, list, refresh} (inputs in describe)\npresence.{plan, step} (inputs in describe)\npresentations.create({shareId,style?,palette?,brief?}): Present\npresentations.get({shareId}): Deck\npresentations.setStyle({shareId,style,palette?}): Restyle\nprofile.facts.{add, clear, hide, list, remove, update} (inputs in describe)\nprofile.settings.get({}): Personalization settings\nprojects.{access, create, delete, get, list, moveSlate, share, slates, update} (inputs in describe)\nsecurity.{draw, get, set} (inputs in describe)\nshapes.apply({shareId,ids,shape,expectedRevision?}): Shape notes\nshapes.generate({describe,count?,fresh?}): Draw shapes\nshapes.list({q?,scope?,limit?}): List shapes\nshapes.searchIcons({q,limit?}): Icons\nslates.addMedia({shareId,url,x?,y?}): Add video\nslates.applyOperations({shareId,userMessage?,expectedRevision?,plan}): Edit a slate\nslates.checkMove({shareId,boardId?,card,lane?,under?}): Check move\nslates.copy({shareId,name?,projectId?}): Copy slate\nslates.create({kind?,brief,source?,projectId?}): Create a slate\nslates.delete({shareId}): Delete slate\nslates.exportMermaid({shareId,format?,styles?,start?,…}): To Mermaid\nslates.get({shareId,include?,fields?,ids?,…}): Read a slate\nslates.importMermaid({mermaid?,outline?,shareId?,…}): Draw Mermaid\nslates.issueInvite({shareId,role}): Share by invitation\nslates.list({scope?,projectId?,q?,…}): List slates\nslates.live({shareId}): Watch a slate live\nslates.redo({shareId}): Redo\nslates.revokeInvite({shareId,inviteId}): Unshare\nslates.undo({shareId}): Undo\nsuggestions.decide({shareId,decision,actionId,itemIds?}): Keep/discard/undo\nteam.export({}): Export team\nteamImports.{confirm, discard, get, invite, list, start} (inputs in describe)",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3517,6 +3517,526 @@
         "openWorldHint": false
       },
       "method": "projects.update",
+      "kind": "write"
+    },
+    {
+      "name": "draw_security_slate",
+      "title": "Draw a threat model or security architecture",
+      "description": "Draw a threat model (data-flow diagram with STRIDE prompts), an EU Cyber Resilience Act Annex VII technical documentation slate, the FDA premarket security architecture views, a component architecture from a repository's model, or STRIDE prompts beside an existing slate's parts.\n\nDraw a security slate. Draw typed security notes and lines (real notes everyone edits). what: \"threat-model\" (a data-flow diagram with trust boundaries and a STRIDE sticky note for each part), \"cra-annex-vii\" (the EU Cyber Resilience Act's technical documentation: the system architecture for point 2(a) and a note for each point), \"fda-views\" (the FDA premarket security architecture views: global system, multi-patient harm, updateability/patchability and a security use case), \"architecture\" (the component view of a repository, from its architecture model or from its files: one boundary around what the code runs, a frame per tier, protocols from the code; data and encryption are left for people) or \"stride\" (STRIDE prompts as sticky notes beside a slate's typed parts; needs shareId). With shareId the drawing goes beside what that slate holds (edit access); without, it becomes a new private slate of yours named name. Each template cites the official text it follows. mode \"preview\" answers what would be drawn without saving.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "what": {
+            "type": "string",
+            "enum": [
+              "threat-model",
+              "cra-annex-vii",
+              "fda-views",
+              "architecture",
+              "stride"
+            ]
+          },
+          "architecture": {
+            "type": "object",
+            "description": "A repository's architecture model, as the architecture extractors build it (paths and names only, never code).",
+            "properties": {
+              "repo": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "owner/name, for the title and links."
+              },
+              "sha": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[0-9a-f]{7,64}$",
+                "description": "The commit it was read at."
+              },
+              "services": {
+                "type": "array",
+                "maxItems": 200,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "service",
+                        "function",
+                        "store",
+                        "queue",
+                        "ingress",
+                        "external"
+                      ]
+                    },
+                    "image": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 200
+                    },
+                    "source": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "file": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 400
+                    }
+                  },
+                  "required": [
+                    "key"
+                  ],
+                  "additionalProperties": true
+                }
+              },
+              "serviceEdges": {
+                "type": "array",
+                "maxItems": 600,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "to": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "protocol": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 20
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            },
+            "required": [
+              "services"
+            ],
+            "additionalProperties": true
+          },
+          "files": {
+            "type": "array",
+            "maxItems": 2000,
+            "description": "Instead of architecture: the repository's files ({ path, text }), read by the architecture extractors (docker-compose, Kubernetes, Terraform, Helm, serverless). Only paths and names are kept, never the code.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 400
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 1048576
+                }
+              },
+              "required": [
+                "path",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "With files: owner/name, for the title and links."
+          },
+          "sha": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[0-9a-f]{7,64}$",
+            "description": "With files: the commit they were read at."
+          },
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "Draw on this slate. Leave out to make a new private slate."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The new slate's name (without shareId)."
+          },
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "Make the new slate in this project or folder (without shareId)."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "save",
+              "preview"
+            ],
+            "default": "save",
+            "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "what"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Draw a threat model or security architecture",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "security.draw",
+      "kind": "write"
+    },
+    {
+      "name": "get_slate_security",
+      "title": "Read a slate's security properties",
+      "description": "Read what each note and line on a slate is in security terms (data, protocol, encryption, sign-in, trust boundaries), with plain checks, STRIDE prompts and tables for a threat model or technical documentation.\n\nRead security properties. Read the security properties of a slate you can open: what each note is (person, service, data store, queue, way in, outside system, device or trust boundary) with its data, encryption at rest and sign-in, and what each line carries (protocol, ports, data, code or commands, encryption in transit, sign-in). Also answers each note's trust boundary zone, plain checks (lines that cross a boundary unencrypted, sensitive data stored unencrypted, missing protocols), STRIDE prompts for every part and flow, and Markdown tables of the parts and connections for technical documentation (CRA Annex VII 2(a), FDA architecture views). The checks are places to look, not audit results.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a slate's security properties",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "security.get",
+      "kind": "read"
+    },
+    {
+      "name": "set_slate_security",
+      "title": "Set security properties on a slate",
+      "description": "Say what notes and lines are in security terms: a service, data store or trust boundary; what data a line carries, its protocol, encryption and sign-in. Answers the checks and STRIDE prompts that follow.\n\nChange security properties. Set security properties on notes and lines of a slate you can edit. notes and lines map ids (slates.get lists them) to properties; given fields replace what is there, a field set to null is cleared, and null for an item removes its properties. Type a frame as element \"boundary\" to make it a trust boundary. labelLines also writes each changed line's properties as its label (\"HTTPS · OAuth token · Personal data\"); everyone on the slate sees it. Answers the slate's properties with their checks, as security.get does. mode \"preview\" checks without saving.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "notes": {
+            "type": "object",
+            "description": "By note id (slates.get lists them).",
+            "additionalProperties": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "A note's security properties; null removes them all. A field set to null is cleared; fields left out stay as they are.",
+              "properties": {
+                "element": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "actor",
+                    "process",
+                    "datastore",
+                    "queue",
+                    "gateway",
+                    "external",
+                    "device",
+                    "boundary",
+                    null
+                  ],
+                  "description": "What the note is. boundary makes it a trust boundary: the notes whose middle is inside it are in its zone."
+                },
+                "data": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "maxItems": 7,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "public",
+                      "internal",
+                      "confidential",
+                      "personal",
+                      "health",
+                      "payment",
+                      "credentials"
+                    ]
+                  },
+                  "description": "The kinds of data it holds or handles."
+                },
+                "atRest": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "none",
+                    "provider",
+                    "customer",
+                    "app",
+                    null
+                  ],
+                  "description": "How what it stores is encrypted."
+                },
+                "auth": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "none",
+                    "session",
+                    "sso",
+                    "oauth",
+                    "token",
+                    "apikey",
+                    "mtls",
+                    "iam",
+                    "other",
+                    null
+                  ],
+                  "description": "How callers sign in to it."
+                },
+                "notes": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 500,
+                  "description": "Anything else a reviewer should know."
+                }
+              },
+              "additionalProperties": false
+            },
+            "maxProperties": 500
+          },
+          "lines": {
+            "type": "object",
+            "description": "By line id (slates.get lists them).",
+            "additionalProperties": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "A line's security properties; null removes them all. A field set to null is cleared; fields left out stay as they are.",
+              "properties": {
+                "protocol": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "http",
+                    "grpc",
+                    "ws",
+                    "sql",
+                    "mongo",
+                    "redis",
+                    "amqp",
+                    "kafka",
+                    "nats",
+                    "mqtt",
+                    "smtp",
+                    "ssh",
+                    "bluetooth",
+                    "usb",
+                    "serial",
+                    "other",
+                    null
+                  ],
+                  "description": "The application protocol (HTTP with TLS is HTTPS: set inTransit)."
+                },
+                "ports": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 60,
+                  "description": "Ports, channels or frequencies, as text (\"443\", \"5432\", \"2.4 GHz\")."
+                },
+                "data": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "maxItems": 7,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "public",
+                      "internal",
+                      "confidential",
+                      "personal",
+                      "health",
+                      "payment",
+                      "credentials"
+                    ]
+                  },
+                  "description": "The kinds of data it carries."
+                },
+                "carries": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "maxItems": 3,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "data",
+                      "code",
+                      "commands"
+                    ]
+                  },
+                  "description": "Whether it moves data, code (updates) or commands."
+                },
+                "inTransit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "none",
+                    "tls",
+                    "mtls",
+                    "vpn",
+                    "app",
+                    null
+                  ],
+                  "description": "How it is encrypted in transit."
+                },
+                "auth": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "none",
+                    "session",
+                    "sso",
+                    "oauth",
+                    "token",
+                    "apikey",
+                    "mtls",
+                    "iam",
+                    "other",
+                    null
+                  ],
+                  "description": "How the caller signs in."
+                },
+                "notes": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 500,
+                  "description": "Anything else a reviewer should know."
+                }
+              },
+              "additionalProperties": false
+            },
+            "maxProperties": 500
+          },
+          "labelLines": {
+            "type": "boolean",
+            "description": "Also label each line changed here with its properties."
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The revision you read (security.get answers it). The change is refused with 409 security_changed if the security properties changed after it; edits to notes alone never refuse it."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "save",
+              "preview"
+            ],
+            "default": "save",
+            "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Set security properties on a slate",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "security.set",
       "kind": "write"
     },
     {

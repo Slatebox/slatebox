@@ -1,4 +1,5 @@
 import React from 'react'
+import { Meteor } from 'meteor/meteor'
 import { useAtom } from 'jotai'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import EastIcon from '@mui/icons-material/East'
@@ -8,6 +9,7 @@ import { LINE_WIDTHS, lineWidthKey, lineValues, linePackage, lineEnds, lineEndsP
 import { recentColoursBySlate } from '../../jotai/atoms'
 import { BarButton, Pop, Choices, useRoving } from './parts'
 import { CustomColour } from './ColourPanel'
+import SecurityPanel from './SecurityPanel'
 
 const Curved = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M4 18 C 10 18, 14 6, 20 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
 const Elbow = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M5 19 V 12 H 19 V 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -27,6 +29,8 @@ export default function LineBar({ slate, line, mode, sendLine, layer, barRef, no
   const anchors = React.useRef({})
   const v = lineValues(line.association, line.node.options)
   const [label, setLabel] = React.useState(v.label)
+  const [security, setSecurity] = React.useState(false)
+  const signedIn = Boolean(Meteor.userId()) && !Meteor.user()?.isAnonymous && Boolean(slate?.shareId)
   const labelTimer = React.useRef(null)
   const [allRecent, setAllRecent] = useAtom(recentColoursBySlate)
   const slateId = slate?.options?.id
@@ -37,7 +41,7 @@ export default function LineBar({ slate, line, mode, sendLine, layer, barRef, no
   const [bendDraft, setBendDraft] = React.useState(v.curviness)
   React.useEffect(() => { setWidthDraft(v.width) }, [v.width])
   React.useEffect(() => { setBendDraft(v.curviness) }, [v.curviness])
-  React.useEffect(() => { setOpen(null); setLabel(v.label) }, [line.association.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => { setOpen(null); setLabel(v.label); setSecurity(false) }, [line.association.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const send = (prop, val) => sendLine(linePackage(prop, val, line.association))
   // Follow or pinned, for both ends that are on notes. Pinned keeps each end where it is now.
   const ends = lineEnds(line.association)
@@ -182,6 +186,13 @@ export default function LineBar({ slate, line, mode, sendLine, layer, barRef, no
           <Choices label="Effect" value={v.effect || ''}
             options={['', 'dropShadow', 'blur', 'postItNote', 'pencil'].map((id) => ({ key: id, name: effectName(id), text: effectName(id) }))}
             onPick={(key) => send('lineEffect', key)} />
+          {signedIn && (
+            <>
+              <button type="button" className="sb-quiet" aria-expanded={security} style={{ justifySelf: 'start', marginTop: 6, padding: '6px 0' }}
+                onClick={() => setSecurity((on) => !on)}>{security ? 'Hide security' : 'Security: data, encryption, sign-in'}</button>
+              {security && <SecurityPanel slate={slate} kind="line" id={line.association.id} />}
+            </>
+          )}
         </div>
       </Pop>
     </>

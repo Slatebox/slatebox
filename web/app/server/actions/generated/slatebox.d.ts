@@ -2180,6 +2180,167 @@ declare namespace slatebox.projects {
   }) & { mode: "save" }>;
 }
 
+declare namespace slatebox.security {
+  /** Draw a security slate. Draw typed security notes and lines (real notes everyone edits). what: "threat-model" (a data-flow diagram with trust boundaries and a STRIDE sticky note for each part), "cra-annex-vii" (the EU Cyber Resilience Act's technical documentation: the system architecture for point 2(a) and a note for each point), "fda-views" (the FDA premarket security architecture views: global system, multi-patient harm, updateability/patchability and a security use case), "architecture" (the component view of a repository, from its architecture model or from its files: one boundary around what the code runs, a frame per tier, protocols from the code; data and encryption are left for people) or "stride" (STRIDE prompts as sticky notes beside a slate's typed parts; needs shareId). With shareId the drawing goes beside what that slate holds (edit access); without, it becomes a new private slate of yours named name. Each template cites the official text it follows. mode "preview" answers what would be drawn without saving. @scope slates:write @modes save|preview */
+  function draw(input: {
+    what: "threat-model" | "cra-annex-vii" | "fda-views" | "architecture" | "stride";
+    /** A repository's architecture model, as the architecture extractors build it (paths and names only, never code). */
+    architecture?: {
+      /** owner/name, for the title and links. (at most 200 characters) */
+      repo?: string;
+      /** The commit it was read at. (at most 64 characters) */
+      sha?: string;
+      /** (at most 200 items) */
+      services: Array<{
+        /** (1–200 characters) */
+        key: string;
+        /** (at most 200 characters) */
+        label?: string;
+        kind?: "service" | "function" | "store" | "queue" | "ingress" | "external";
+        /** (at most 200 characters) */
+        image?: string | null;
+        /** (at most 40 characters) */
+        source?: string;
+        /** (at most 400 characters) */
+        file?: string | null;
+        [key: string]: unknown;
+      }>;
+      /** (at most 600 items) */
+      serviceEdges?: Array<{
+        /** (at most 200 characters) */
+        from: string;
+        /** (at most 200 characters) */
+        to: string;
+        /** (at most 20 characters) */
+        protocol?: string | null;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    };
+    /** Instead of architecture: the repository's files ({ path, text }), read by the architecture extractors (docker-compose, Kubernetes, Terraform, Helm, serverless). Only paths and names are kept, never the code. (at most 2000 items) */
+    files?: Array<{
+      /** (1–400 characters) */
+      path: string;
+      /** (at most 1048576 characters) */
+      text: string;
+    }>;
+    /** With files: owner/name, for the title and links. (at most 200 characters) */
+    repo?: string;
+    /** With files: the commit they were read at. (at most 64 characters) */
+    sha?: string;
+    /** Draw on this slate. Leave out to make a new private slate. (1–80 characters) */
+    shareId?: string;
+    /** The new slate's name (without shareId). (1–200 characters) */
+    name?: string;
+    /** Make the new slate in this project or folder (without shareId). (1–64 characters) */
+    projectId?: string;
+    /** preview returns what would change and saves nothing. (default "save") */
+    mode?: "save" | "preview";
+  }): Promise<({
+    ok: boolean;
+    mode?: string;
+    shareId: string | null;
+    url?: string | null;
+    /** (at least 0) */
+    revision?: number;
+    notes: number;
+    lines?: number;
+    typed?: number;
+    findings?: Array<Record<string, unknown>>;
+    message: string;
+    [key: string]: unknown;
+  }) & { mode: "save" | "preview" }>;
+}
+
+declare namespace slatebox.security {
+  /** Read security properties. Read the security properties of a slate you can open: what each note is (person, service, data store, queue, way in, outside system, device or trust boundary) with its data, encryption at rest and sign-in, and what each line carries (protocol, ports, data, code or commands, encryption in transit, sign-in). Also answers each note's trust boundary zone, plain checks (lines that cross a boundary unencrypted, sensitive data stored unencrypted, missing protocols), STRIDE prompts for every part and flow, and Markdown tables of the parts and connections for technical documentation (CRA Annex VII 2(a), FDA architecture views). The checks are places to look, not audit results. @scope slates:read */
+  function get(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<{
+    shareId: string;
+    /** (at least 0) */
+    revision: number;
+    /** { v, notes: { id: properties }, lines: { id: properties } } */
+    security: Record<string, unknown>;
+    /** Each note in a trust boundary: note id → boundary note id. */
+    zones?: Record<string, unknown>;
+    /** Each trust boundary: note id → its text. */
+    boundaries?: Record<string, unknown>;
+    /** Plain checks: { key, severity (high, medium, low), target: { type, id }, text }. Places to look, not audit results. */
+    findings: Array<Record<string, unknown>>;
+    /** STRIDE prompts for each typed part and each flow between them: { target, name, element, prompts: [{ letter, category, question }] }. */
+    stride: Array<Record<string, unknown>>;
+    /** The parts and connections as Markdown tables, for technical documentation. */
+    markdown: string;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.security {
+  /** Change security properties. Set security properties on notes and lines of a slate you can edit. notes and lines map ids (slates.get lists them) to properties; given fields replace what is there, a field set to null is cleared, and null for an item removes its properties. Type a frame as element "boundary" to make it a trust boundary. labelLines also writes each changed line's properties as its label ("HTTPS · OAuth token · Personal data"); everyone on the slate sees it. Answers the slate's properties with their checks, as security.get does. mode "preview" checks without saving. @scope slates:write @modes save|preview */
+  function set(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** By note id (slates.get lists them). */
+    notes?: Record<string, {
+      /** What the note is. boundary makes it a trust boundary: the notes whose middle is inside it are in its zone. */
+      element?: "actor" | "process" | "datastore" | "queue" | "gateway" | "external" | "device" | "boundary" | null;
+      /** The kinds of data it holds or handles. (at most 7 items) */
+      data?: Array<"public" | "internal" | "confidential" | "personal" | "health" | "payment" | "credentials"> | null;
+      /** How what it stores is encrypted. */
+      atRest?: "none" | "provider" | "customer" | "app" | null;
+      /** How callers sign in to it. */
+      auth?: "none" | "session" | "sso" | "oauth" | "token" | "apikey" | "mtls" | "iam" | "other" | null;
+      /** Anything else a reviewer should know. (at most 500 characters) */
+      notes?: string | null;
+    } | null>;
+    /** By line id (slates.get lists them). */
+    lines?: Record<string, {
+      /** The application protocol (HTTP with TLS is HTTPS: set inTransit). */
+      protocol?: "http" | "grpc" | "ws" | "sql" | "mongo" | "redis" | "amqp" | "kafka" | "nats" | "mqtt" | "smtp" | "ssh" | "bluetooth" | "usb" | "serial" | "other" | null;
+      /** Ports, channels or frequencies, as text ("443", "5432", "2.4 GHz"). (at most 60 characters) */
+      ports?: string | null;
+      /** The kinds of data it carries. (at most 7 items) */
+      data?: Array<"public" | "internal" | "confidential" | "personal" | "health" | "payment" | "credentials"> | null;
+      /** Whether it moves data, code (updates) or commands. (at most 3 items) */
+      carries?: Array<"data" | "code" | "commands"> | null;
+      /** How it is encrypted in transit. */
+      inTransit?: "none" | "tls" | "mtls" | "vpn" | "app" | null;
+      /** How the caller signs in. */
+      auth?: "none" | "session" | "sso" | "oauth" | "token" | "apikey" | "mtls" | "iam" | "other" | null;
+      /** Anything else a reviewer should know. (at most 500 characters) */
+      notes?: string | null;
+    } | null>;
+    /** Also label each line changed here with its properties. */
+    labelLines?: boolean;
+    /** The revision you read (security.get answers it). The change is refused with 409 security_changed if the security properties changed after it; edits to notes alone never refuse it. (at least 0) */
+    expectedRevision?: number;
+    /** preview returns what would change and saves nothing. (default "save") */
+    mode?: "save" | "preview";
+  }): Promise<({
+    ok: boolean;
+    mode?: string;
+    shareId: string;
+    /** (at least 0) */
+    revision: number;
+    labeled?: number;
+    /** { v, notes: { id: properties }, lines: { id: properties } } */
+    security: Record<string, unknown>;
+    /** Each note in a trust boundary: note id → boundary note id. */
+    zones?: Record<string, unknown>;
+    /** Each trust boundary: note id → its text. */
+    boundaries?: Record<string, unknown>;
+    /** Plain checks: { key, severity (high, medium, low), target: { type, id }, text }. Places to look, not audit results. */
+    findings: Array<Record<string, unknown>>;
+    /** STRIDE prompts for each typed part and each flow between them: { target, name, element, prompts: [{ letter, category, question }] }. */
+    stride?: Array<Record<string, unknown>>;
+    /** The parts and connections as Markdown tables, for technical documentation. */
+    markdown?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" | "preview" }>;
+}
+
 declare namespace slatebox.shapes {
   /** Shape notes. Give notes a shape: a built-in name (ellipse, star), "lib:<id>" or a name from shapes.list, or a candidateId from shapes.generate (saved to your library). Each note keeps its width and takes the shape's proportions. One save; mode "preview" saves nothing. @scope slates:write @modes save|preview */
   function apply(input: {

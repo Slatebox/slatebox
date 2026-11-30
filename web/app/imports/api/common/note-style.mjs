@@ -419,7 +419,7 @@ export function panelsStillShown({ open = null, colourTab = 'fill', moreView = n
 }
 
 /** The rows of More, each with its current value. */
-export function moreRows(nodes, { copiedStyle = null, template = false, phone = false, animations = {} } = {}) {
+export function moreRows(nodes, { copiedStyle = null, template = false, phone = false, animations = {}, security = false } = {}) {
   const list = nodes.map(opts)
   const one = list.length === 1
   const style = selectionStyle(list)
@@ -445,6 +445,8 @@ export function moreRows(nodes, { copiedStyle = null, template = false, phone = 
     rows.push({ key: 'effects', label: 'Effects and animation', value: v.mixed ? 'Mixed' : v.value })
   }
   if (one && !template) rows.push({ key: 'link', label: 'Link', value: list[0].link?.show ? 'Edit' : 'Add' })
+  // What the note is in security terms (a service, a data store, a trust boundary ...): security.get and .set.
+  if (one && !template && security) rows.push({ key: 'security', label: 'Security', value: 'Data, encryption, sign-in' })
   rows.push({ key: 'locked', label: 'Locked', value: style.locked.mixed ? 'Mixed' : style.locked.value ? 'On' : 'Off', toggle: true })
   rows.push({ key: 'order', label: 'Order', value: 'Front, back', divider: true })
   rows.push({ key: 'duplicate', label: 'Duplicate' })

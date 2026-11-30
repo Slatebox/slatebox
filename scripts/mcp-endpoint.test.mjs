@@ -107,11 +107,12 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // Restated (viewer app, 2026-11-26): one more, slates.live, a read-only seat in a slate's live room (it was 79).
 // Restated (projects, 2026-11-27): nine more, projects.list, get, create, update, delete, slates,
 // access, share and moveSlate (it was 80).
-test("the app's server card comes from the action registry: 89 tools, 6 prompts, as generated", async () => {
+// Restated (security architecture, 2026-11-29): three more, security.get, security.set and security.draw (it was 89).
+test("the app's server card comes from the action registry: 92 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 89);
+  assert.equal(card.tools.length, 92);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 2);
   assert.equal(card.resourceTemplates.length, 2);

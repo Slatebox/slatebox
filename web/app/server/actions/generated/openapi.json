@@ -14440,6 +14440,375 @@
         }
       }
     },
+    "/slates/security/draw": {
+      "post": {
+        "operationId": "drawSecuritySlate",
+        "summary": "Draw a security slate",
+        "description": "Draw typed security notes and lines (real notes everyone edits). what: \"threat-model\" (a data-flow diagram with trust boundaries and a STRIDE sticky note for each part), \"cra-annex-vii\" (the EU Cyber Resilience Act's technical documentation: the system architecture for point 2(a) and a note for each point), \"fda-views\" (the FDA premarket security architecture views: global system, multi-patient harm, updateability/patchability and a security use case), \"architecture\" (the component view of a repository, from its architecture model or from its files: one boundary around what the code runs, a frame per tier, protocols from the code; data and encryption are left for people) or \"stride\" (STRIDE prompts as sticky notes beside a slate's typed parts; needs shareId). With shareId the drawing goes beside what that slate holds (edit access); without, it becomes a new private slate of yours named name. Each template cites the official text it follows. mode \"preview\" answers what would be drawn without saving.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "security.draw",
+          "toolset": "slates",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save",
+            "preview"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "what": {
+                    "type": "string",
+                    "enum": [
+                      "threat-model",
+                      "cra-annex-vii",
+                      "fda-views",
+                      "architecture",
+                      "stride"
+                    ]
+                  },
+                  "architecture": {
+                    "type": "object",
+                    "description": "A repository's architecture model, as the architecture extractors build it (paths and names only, never code).",
+                    "properties": {
+                      "repo": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "owner/name, for the title and links."
+                      },
+                      "sha": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[0-9a-f]{7,64}$",
+                        "description": "The commit it was read at."
+                      },
+                      "services": {
+                        "type": "array",
+                        "maxItems": 200,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "label": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "service",
+                                "function",
+                                "store",
+                                "queue",
+                                "ingress",
+                                "external"
+                              ]
+                            },
+                            "image": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 200
+                            },
+                            "source": {
+                              "type": "string",
+                              "maxLength": 40
+                            },
+                            "file": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 400
+                            }
+                          },
+                          "required": [
+                            "key"
+                          ],
+                          "additionalProperties": true
+                        }
+                      },
+                      "serviceEdges": {
+                        "type": "array",
+                        "maxItems": 600,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "to": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "protocol": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 20
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "to"
+                          ],
+                          "additionalProperties": true
+                        }
+                      }
+                    },
+                    "required": [
+                      "services"
+                    ],
+                    "additionalProperties": true
+                  },
+                  "files": {
+                    "type": "array",
+                    "maxItems": 2000,
+                    "description": "Instead of architecture: the repository's files ({ path, text }), read by the architecture extractors (docker-compose, Kubernetes, Terraform, Helm, serverless). Only paths and names are kept, never the code.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 400
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 1048576
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "repo": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "With files: owner/name, for the title and links."
+                  },
+                  "sha": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^[0-9a-f]{7,64}$",
+                    "description": "With files: the commit they were read at."
+                  },
+                  "shareId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "Draw on this slate. Leave out to make a new private slate."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The new slate's name (without shareId)."
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "Make the new slate in this project or folder (without shareId)."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "save",
+                      "preview"
+                    ],
+                    "default": "save",
+                    "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+                  }
+                },
+                "required": [
+                  "what"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "notes": {
+                      "type": "integer"
+                    },
+                    "lines": {
+                      "type": "integer"
+                    },
+                    "typed": {
+                      "type": "integer"
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "notes",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "notes": {
+                      "type": "integer"
+                    },
+                    "lines": {
+                      "type": "integer"
+                    },
+                    "typed": {
+                      "type": "integer"
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "notes",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/slates/{shareId}": {
       "get": {
         "operationId": "getSlate",
@@ -19872,6 +20241,567 @@
                     "shareId",
                     "operations",
                     "left"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slates/{shareId}/security": {
+      "get": {
+        "operationId": "getSlateSecurity",
+        "summary": "Read security properties",
+        "description": "Read the security properties of a slate you can open: what each note is (person, service, data store, queue, way in, outside system, device or trust boundary) with its data, encryption at rest and sign-in, and what each line carries (protocol, ports, data, code or commands, encryption in transit, sign-in). Also answers each note's trust boundary zone, plain checks (lines that cross a boundary unencrypted, sensitive data stored unencrypted, missing protocols), STRIDE prompts for every part and flow, and Markdown tables of the parts and connections for technical documentation (CRA Annex VII 2(a), FDA architecture views). The checks are places to look, not audit results.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "security.get",
+          "toolset": "slates",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "security": {
+                      "type": "object",
+                      "description": "{ v, notes: { id: properties }, lines: { id: properties } }"
+                    },
+                    "zones": {
+                      "type": "object",
+                      "description": "Each note in a trust boundary: note id → boundary note id."
+                    },
+                    "boundaries": {
+                      "type": "object",
+                      "description": "Each trust boundary: note id → its text."
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "Plain checks: { key, severity (high, medium, low), target: { type, id }, text }. Places to look, not audit results."
+                    },
+                    "stride": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "STRIDE prompts for each typed part and each flow between them: { target, name, element, prompts: [{ letter, category, question }] }."
+                    },
+                    "markdown": {
+                      "type": "string",
+                      "description": "The parts and connections as Markdown tables, for technical documentation."
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "revision",
+                    "security",
+                    "findings",
+                    "stride",
+                    "markdown"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "setSlateSecurity",
+        "summary": "Change security properties",
+        "description": "Set security properties on notes and lines of a slate you can edit. notes and lines map ids (slates.get lists them) to properties; given fields replace what is there, a field set to null is cleared, and null for an item removes its properties. Type a frame as element \"boundary\" to make it a trust boundary. labelLines also writes each changed line's properties as its label (\"HTTPS · OAuth token · Personal data\"); everyone on the slate sees it. Answers the slate's properties with their checks, as security.get does. mode \"preview\" checks without saving.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "security.set",
+          "toolset": "slates",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save",
+            "preview"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "notes": {
+                    "type": "object",
+                    "description": "By note id (slates.get lists them).",
+                    "additionalProperties": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "A note's security properties; null removes them all. A field set to null is cleared; fields left out stay as they are.",
+                      "properties": {
+                        "element": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "actor",
+                            "process",
+                            "datastore",
+                            "queue",
+                            "gateway",
+                            "external",
+                            "device",
+                            "boundary",
+                            null
+                          ],
+                          "description": "What the note is. boundary makes it a trust boundary: the notes whose middle is inside it are in its zone."
+                        },
+                        "data": {
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "maxItems": 7,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "public",
+                              "internal",
+                              "confidential",
+                              "personal",
+                              "health",
+                              "payment",
+                              "credentials"
+                            ]
+                          },
+                          "description": "The kinds of data it holds or handles."
+                        },
+                        "atRest": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "none",
+                            "provider",
+                            "customer",
+                            "app",
+                            null
+                          ],
+                          "description": "How what it stores is encrypted."
+                        },
+                        "auth": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "none",
+                            "session",
+                            "sso",
+                            "oauth",
+                            "token",
+                            "apikey",
+                            "mtls",
+                            "iam",
+                            "other",
+                            null
+                          ],
+                          "description": "How callers sign in to it."
+                        },
+                        "notes": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 500,
+                          "description": "Anything else a reviewer should know."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxProperties": 500
+                  },
+                  "lines": {
+                    "type": "object",
+                    "description": "By line id (slates.get lists them).",
+                    "additionalProperties": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "A line's security properties; null removes them all. A field set to null is cleared; fields left out stay as they are.",
+                      "properties": {
+                        "protocol": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "http",
+                            "grpc",
+                            "ws",
+                            "sql",
+                            "mongo",
+                            "redis",
+                            "amqp",
+                            "kafka",
+                            "nats",
+                            "mqtt",
+                            "smtp",
+                            "ssh",
+                            "bluetooth",
+                            "usb",
+                            "serial",
+                            "other",
+                            null
+                          ],
+                          "description": "The application protocol (HTTP with TLS is HTTPS: set inTransit)."
+                        },
+                        "ports": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "description": "Ports, channels or frequencies, as text (\"443\", \"5432\", \"2.4 GHz\")."
+                        },
+                        "data": {
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "maxItems": 7,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "public",
+                              "internal",
+                              "confidential",
+                              "personal",
+                              "health",
+                              "payment",
+                              "credentials"
+                            ]
+                          },
+                          "description": "The kinds of data it carries."
+                        },
+                        "carries": {
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "maxItems": 3,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "data",
+                              "code",
+                              "commands"
+                            ]
+                          },
+                          "description": "Whether it moves data, code (updates) or commands."
+                        },
+                        "inTransit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "none",
+                            "tls",
+                            "mtls",
+                            "vpn",
+                            "app",
+                            null
+                          ],
+                          "description": "How it is encrypted in transit."
+                        },
+                        "auth": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "none",
+                            "session",
+                            "sso",
+                            "oauth",
+                            "token",
+                            "apikey",
+                            "mtls",
+                            "iam",
+                            "other",
+                            null
+                          ],
+                          "description": "How the caller signs in."
+                        },
+                        "notes": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 500,
+                          "description": "Anything else a reviewer should know."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxProperties": 500
+                  },
+                  "labelLines": {
+                    "type": "boolean",
+                    "description": "Also label each line changed here with its properties."
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The revision you read (security.get answers it). The change is refused with 409 security_changed if the security properties changed after it; edits to notes alone never refuse it."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "save",
+                      "preview"
+                    ],
+                    "default": "save",
+                    "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "labeled": {
+                      "type": "integer"
+                    },
+                    "security": {
+                      "type": "object",
+                      "description": "{ v, notes: { id: properties }, lines: { id: properties } }"
+                    },
+                    "zones": {
+                      "type": "object",
+                      "description": "Each note in a trust boundary: note id → boundary note id."
+                    },
+                    "boundaries": {
+                      "type": "object",
+                      "description": "Each trust boundary: note id → its text."
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "Plain checks: { key, severity (high, medium, low), target: { type, id }, text }. Places to look, not audit results."
+                    },
+                    "stride": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "STRIDE prompts for each typed part and each flow between them: { target, name, element, prompts: [{ letter, category, question }] }."
+                    },
+                    "markdown": {
+                      "type": "string",
+                      "description": "The parts and connections as Markdown tables, for technical documentation."
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "revision",
+                    "security",
+                    "findings"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "labeled": {
+                      "type": "integer"
+                    },
+                    "security": {
+                      "type": "object",
+                      "description": "{ v, notes: { id: properties }, lines: { id: properties } }"
+                    },
+                    "zones": {
+                      "type": "object",
+                      "description": "Each note in a trust boundary: note id → boundary note id."
+                    },
+                    "boundaries": {
+                      "type": "object",
+                      "description": "Each trust boundary: note id → its text."
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "Plain checks: { key, severity (high, medium, low), target: { type, id }, text }. Places to look, not audit results."
+                    },
+                    "stride": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "STRIDE prompts for each typed part and each flow between them: { target, name, element, prompts: [{ letter, category, question }] }."
+                    },
+                    "markdown": {
+                      "type": "string",
+                      "description": "The parts and connections as Markdown tables, for technical documentation."
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "revision",
+                    "security",
+                    "findings"
                   ]
                 }
               }

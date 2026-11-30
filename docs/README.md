@@ -14,6 +14,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Recipes](recipes.md), [Projects](projects.md), [Integrations](integrations.md), [Webhooks](webhooks.md)
   - [The architecture GitHub Action](architecture-action.md) (a diagram of each pull request's architecture change, with an optional review check)
   - [Zapier: the server side](zapier.md) (how Zapier signs in, and the API it calls)
+  - [Security architecture on a slate](security-architecture.md) (typed notes and lines, trust boundaries, STRIDE, the threat model, CRA Annex VII and FDA templates)
 - **Flows:** Detailed walkthroughs of specific processes or data flows.
   - [AI Slate Generation](flows/ai-slate-generation.md)
 - **Components:** Documentation for specific UI or backend components.

@@ -7522,6 +7522,616 @@
       }
     },
     {
+      "name": "security.draw",
+      "id": "security.draw",
+      "title": "Draw a security slate",
+      "summary": "Draw typed security notes and lines (real notes everyone edits). what: \"threat-model\" (a data-flow diagram with trust boundaries and a STRIDE sticky note for each part), \"cra-annex-vii\" (the EU Cyber Resilience Act's technical documentation: the system architecture for point 2(a) and a note for each point), \"fda-views\" (the FDA premarket security architecture views: global system, multi-patient harm, updateability/patchability and a security use case), \"architecture\" (the component view of a repository, from its architecture model or from its files: one boundary around what the code runs, a frame per tier, protocols from the code; data and encryption are left for people) or \"stride\" (STRIDE prompts as sticky notes beside a slate's typed parts; needs shareId). With shareId the drawing goes beside what that slate holds (edit access); without, it becomes a new private slate of yours named name. Each template cites the official text it follows. mode \"preview\" answers what would be drawn without saving.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save",
+        "preview"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/security/draw",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "what",
+          "architecture",
+          "files",
+          "repo",
+          "sha",
+          "shareId",
+          "name",
+          "projectId"
+        ]
+      },
+      "index": "security.draw({what,architecture?,files?,repo?,…}): Draw a security slate",
+      "types": [],
+      "dts": "declare namespace slatebox.security {\n  /** Draw a security slate. Draw typed security notes and lines (real notes everyone edits). what: \"threat-model\" (a data-flow diagram with trust boundaries and a STRIDE sticky note for each part), \"cra-annex-vii\" (the EU Cyber Resilience Act's technical documentation: the system architecture for point 2(a) and a note for each point), \"fda-views\" (the FDA premarket security architecture views: global system, multi-patient harm, updateability/patchability and a security use case), \"architecture\" (the component view of a repository, from its architecture model or from its files: one boundary around what the code runs, a frame per tier, protocols from the code; data and encryption are left for people) or \"stride\" (STRIDE prompts as sticky notes beside a slate's typed parts; needs shareId). With shareId the drawing goes beside what that slate holds (edit access); without, it becomes a new private slate of yours named name. Each template cites the official text it follows. mode \"preview\" answers what would be drawn without saving. @scope slates:write @modes save|preview */\n  function draw(input: {\n    what: \"threat-model\" | \"cra-annex-vii\" | \"fda-views\" | \"architecture\" | \"stride\";\n    /** A repository's architecture model, as the architecture extractors build it (paths and names only, never code). */\n    architecture?: {\n      /** owner/name, for the title and links. (at most 200 characters) */\n      repo?: string;\n      /** The commit it was read at. (at most 64 characters) */\n      sha?: string;\n      /** (at most 200 items) */\n      services: Array<{\n        /** (1–200 characters) */\n        key: string;\n        /** (at most 200 characters) */\n        label?: string;\n        kind?: \"service\" | \"function\" | \"store\" | \"queue\" | \"ingress\" | \"external\";\n        /** (at most 200 characters) */\n        image?: string | null;\n        /** (at most 40 characters) */\n        source?: string;\n        /** (at most 400 characters) */\n        file?: string | null;\n        [key: string]: unknown;\n      }>;\n      /** (at most 600 items) */\n      serviceEdges?: Array<{\n        /** (at most 200 characters) */\n        from: string;\n        /** (at most 200 characters) */\n        to: string;\n        /** (at most 20 characters) */\n        protocol?: string | null;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    };\n    /** Instead of architecture: the repository's files ({ path, text }), read by the architecture extractors (docker-compose, Kubernetes, Terraform, Helm, serverless). Only paths and names are kept, never the code. (at most 2000 items) */\n    files?: Array<{\n      /** (1–400 characters) */\n      path: string;\n      /** (at most 1048576 characters) */\n      text: string;\n    }>;\n    /** With files: owner/name, for the title and links. (at most 200 characters) */\n    repo?: string;\n    /** With files: the commit they were read at. (at most 64 characters) */\n    sha?: string;\n    /** Draw on this slate. Leave out to make a new private slate. (1–80 characters) */\n    shareId?: string;\n    /** The new slate's name (without shareId). (1–200 characters) */\n    name?: string;\n    /** Make the new slate in this project or folder (without shareId). (1–64 characters) */\n    projectId?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    ok: boolean;\n    mode?: string;\n    shareId: string | null;\n    url?: string | null;\n    /** (at least 0) */\n    revision?: number;\n    notes: number;\n    lines?: number;\n    typed?: number;\n    findings?: Array<Record<string, unknown>>;\n    message: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "tool": {
+        "name": "draw_security_slate",
+        "title": "Draw a threat model or security architecture",
+        "description": "Draw a threat model (data-flow diagram with STRIDE prompts), an EU Cyber Resilience Act Annex VII technical documentation slate, the FDA premarket security architecture views, a component architecture from a repository's model, or STRIDE prompts beside an existing slate's parts.\n\nDraw a security slate. Draw typed security notes and lines (real notes everyone edits). what: \"threat-model\" (a data-flow diagram with trust boundaries and a STRIDE sticky note for each part), \"cra-annex-vii\" (the EU Cyber Resilience Act's technical documentation: the system architecture for point 2(a) and a note for each point), \"fda-views\" (the FDA premarket security architecture views: global system, multi-patient harm, updateability/patchability and a security use case), \"architecture\" (the component view of a repository, from its architecture model or from its files: one boundary around what the code runs, a frame per tier, protocols from the code; data and encryption are left for people) or \"stride\" (STRIDE prompts as sticky notes beside a slate's typed parts; needs shareId). With shareId the drawing goes beside what that slate holds (edit access); without, it becomes a new private slate of yours named name. Each template cites the official text it follows. mode \"preview\" answers what would be drawn without saving.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "what": {
+              "type": "string",
+              "enum": [
+                "threat-model",
+                "cra-annex-vii",
+                "fda-views",
+                "architecture",
+                "stride"
+              ]
+            },
+            "architecture": {
+              "type": "object",
+              "description": "A repository's architecture model, as the architecture extractors build it (paths and names only, never code).",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "owner/name, for the title and links."
+                },
+                "sha": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[0-9a-f]{7,64}$",
+                  "description": "The commit it was read at."
+                },
+                "services": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "service",
+                          "function",
+                          "store",
+                          "queue",
+                          "ingress",
+                          "external"
+                        ]
+                      },
+                      "image": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 200
+                      },
+                      "source": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "file": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 400
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "additionalProperties": true
+                  }
+                },
+                "serviceEdges": {
+                  "type": "array",
+                  "maxItems": 600,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "to": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "protocol": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 20
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ],
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": [
+                "services"
+              ],
+              "additionalProperties": true
+            },
+            "files": {
+              "type": "array",
+              "maxItems": 2000,
+              "description": "Instead of architecture: the repository's files ({ path, text }), read by the architecture extractors (docker-compose, Kubernetes, Terraform, Helm, serverless). Only paths and names are kept, never the code.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 400
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 1048576
+                  }
+                },
+                "required": [
+                  "path",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "repo": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "With files: owner/name, for the title and links."
+            },
+            "sha": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[0-9a-f]{7,64}$",
+              "description": "With files: the commit they were read at."
+            },
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Draw on this slate. Leave out to make a new private slate."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The new slate's name (without shareId)."
+            },
+            "projectId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Make the new slate in this project or folder (without shareId)."
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "save",
+                "preview"
+              ],
+              "default": "save",
+              "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "what"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Draw a threat model or security architecture",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "security.get",
+      "id": "security.get",
+      "title": "Read security properties",
+      "summary": "Read the security properties of a slate you can open: what each note is (person, service, data store, queue, way in, outside system, device or trust boundary) with its data, encryption at rest and sign-in, and what each line carries (protocol, ports, data, code or commands, encryption in transit, sign-in). Also answers each note's trust boundary zone, plain checks (lines that cross a boundary unencrypted, sensitive data stored unencrypted, missing protocols), STRIDE prompts for every part and flow, and Markdown tables of the parts and connections for technical documentation (CRA Annex VII 2(a), FDA architecture views). The checks are places to look, not audit results.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/slates/{shareId}/security",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "security.get({shareId}): Read security properties",
+      "types": [],
+      "dts": "declare namespace slatebox.security {\n  /** Read security properties. Read the security properties of a slate you can open: what each note is (person, service, data store, queue, way in, outside system, device or trust boundary) with its data, encryption at rest and sign-in, and what each line carries (protocol, ports, data, code or commands, encryption in transit, sign-in). Also answers each note's trust boundary zone, plain checks (lines that cross a boundary unencrypted, sensitive data stored unencrypted, missing protocols), STRIDE prompts for every part and flow, and Markdown tables of the parts and connections for technical documentation (CRA Annex VII 2(a), FDA architecture views). The checks are places to look, not audit results. @scope slates:read */\n  function get(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<{\n    shareId: string;\n    /** (at least 0) */\n    revision: number;\n    /** { v, notes: { id: properties }, lines: { id: properties } } */\n    security: Record<string, unknown>;\n    /** Each note in a trust boundary: note id → boundary note id. */\n    zones?: Record<string, unknown>;\n    /** Each trust boundary: note id → its text. */\n    boundaries?: Record<string, unknown>;\n    /** Plain checks: { key, severity (high, medium, low), target: { type, id }, text }. Places to look, not audit results. */\n    findings: Array<Record<string, unknown>>;\n    /** STRIDE prompts for each typed part and each flow between them: { target, name, element, prompts: [{ letter, category, question }] }. */\n    stride: Array<Record<string, unknown>>;\n    /** The parts and connections as Markdown tables, for technical documentation. */\n    markdown: string;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_slate_security",
+        "title": "Read a slate's security properties",
+        "description": "Read what each note and line on a slate is in security terms (data, protocol, encryption, sign-in, trust boundaries), with plain checks, STRIDE prompts and tables for a threat model or technical documentation.\n\nRead security properties. Read the security properties of a slate you can open: what each note is (person, service, data store, queue, way in, outside system, device or trust boundary) with its data, encryption at rest and sign-in, and what each line carries (protocol, ports, data, code or commands, encryption in transit, sign-in). Also answers each note's trust boundary zone, plain checks (lines that cross a boundary unencrypted, sensitive data stored unencrypted, missing protocols), STRIDE prompts for every part and flow, and Markdown tables of the parts and connections for technical documentation (CRA Annex VII 2(a), FDA architecture views). The checks are places to look, not audit results.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Read a slate's security properties",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "security.set",
+      "id": "security.set",
+      "title": "Change security properties",
+      "summary": "Set security properties on notes and lines of a slate you can edit. notes and lines map ids (slates.get lists them) to properties; given fields replace what is there, a field set to null is cleared, and null for an item removes its properties. Type a frame as element \"boundary\" to make it a trust boundary. labelLines also writes each changed line's properties as its label (\"HTTPS · OAuth token · Personal data\"); everyone on the slate sees it. Answers the slate's properties with their checks, as security.get does. mode \"preview\" checks without saving.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save",
+        "preview"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/security",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "notes",
+          "lines",
+          "labelLines",
+          "expectedRevision"
+        ]
+      },
+      "index": "security.set({shareId,notes?,lines?,labelLines?,expectedRevision?}): Change security properties",
+      "types": [],
+      "dts": "declare namespace slatebox.security {\n  /** Change security properties. Set security properties on notes and lines of a slate you can edit. notes and lines map ids (slates.get lists them) to properties; given fields replace what is there, a field set to null is cleared, and null for an item removes its properties. Type a frame as element \"boundary\" to make it a trust boundary. labelLines also writes each changed line's properties as its label (\"HTTPS · OAuth token · Personal data\"); everyone on the slate sees it. Answers the slate's properties with their checks, as security.get does. mode \"preview\" checks without saving. @scope slates:write @modes save|preview */\n  function set(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** By note id (slates.get lists them). */\n    notes?: Record<string, {\n      /** What the note is. boundary makes it a trust boundary: the notes whose middle is inside it are in its zone. */\n      element?: \"actor\" | \"process\" | \"datastore\" | \"queue\" | \"gateway\" | \"external\" | \"device\" | \"boundary\" | null;\n      /** The kinds of data it holds or handles. (at most 7 items) */\n      data?: Array<\"public\" | \"internal\" | \"confidential\" | \"personal\" | \"health\" | \"payment\" | \"credentials\"> | null;\n      /** How what it stores is encrypted. */\n      atRest?: \"none\" | \"provider\" | \"customer\" | \"app\" | null;\n      /** How callers sign in to it. */\n      auth?: \"none\" | \"session\" | \"sso\" | \"oauth\" | \"token\" | \"apikey\" | \"mtls\" | \"iam\" | \"other\" | null;\n      /** Anything else a reviewer should know. (at most 500 characters) */\n      notes?: string | null;\n    } | null>;\n    /** By line id (slates.get lists them). */\n    lines?: Record<string, {\n      /** The application protocol (HTTP with TLS is HTTPS: set inTransit). */\n      protocol?: \"http\" | \"grpc\" | \"ws\" | \"sql\" | \"mongo\" | \"redis\" | \"amqp\" | \"kafka\" | \"nats\" | \"mqtt\" | \"smtp\" | \"ssh\" | \"bluetooth\" | \"usb\" | \"serial\" | \"other\" | null;\n      /** Ports, channels or frequencies, as text (\"443\", \"5432\", \"2.4 GHz\"). (at most 60 characters) */\n      ports?: string | null;\n      /** The kinds of data it carries. (at most 7 items) */\n      data?: Array<\"public\" | \"internal\" | \"confidential\" | \"personal\" | \"health\" | \"payment\" | \"credentials\"> | null;\n      /** Whether it moves data, code (updates) or commands. (at most 3 items) */\n      carries?: Array<\"data\" | \"code\" | \"commands\"> | null;\n      /** How it is encrypted in transit. */\n      inTransit?: \"none\" | \"tls\" | \"mtls\" | \"vpn\" | \"app\" | null;\n      /** How the caller signs in. */\n      auth?: \"none\" | \"session\" | \"sso\" | \"oauth\" | \"token\" | \"apikey\" | \"mtls\" | \"iam\" | \"other\" | null;\n      /** Anything else a reviewer should know. (at most 500 characters) */\n      notes?: string | null;\n    } | null>;\n    /** Also label each line changed here with its properties. */\n    labelLines?: boolean;\n    /** The revision you read (security.get answers it). The change is refused with 409 security_changed if the security properties changed after it; edits to notes alone never refuse it. (at least 0) */\n    expectedRevision?: number;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    ok: boolean;\n    mode?: string;\n    shareId: string;\n    /** (at least 0) */\n    revision: number;\n    labeled?: number;\n    /** { v, notes: { id: properties }, lines: { id: properties } } */\n    security: Record<string, unknown>;\n    /** Each note in a trust boundary: note id → boundary note id. */\n    zones?: Record<string, unknown>;\n    /** Each trust boundary: note id → its text. */\n    boundaries?: Record<string, unknown>;\n    /** Plain checks: { key, severity (high, medium, low), target: { type, id }, text }. Places to look, not audit results. */\n    findings: Array<Record<string, unknown>>;\n    /** STRIDE prompts for each typed part and each flow between them: { target, name, element, prompts: [{ letter, category, question }] }. */\n    stride?: Array<Record<string, unknown>>;\n    /** The parts and connections as Markdown tables, for technical documentation. */\n    markdown?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "tool": {
+        "name": "set_slate_security",
+        "title": "Set security properties on a slate",
+        "description": "Say what notes and lines are in security terms: a service, data store or trust boundary; what data a line carries, its protocol, encryption and sign-in. Answers the checks and STRIDE prompts that follow.\n\nChange security properties. Set security properties on notes and lines of a slate you can edit. notes and lines map ids (slates.get lists them) to properties; given fields replace what is there, a field set to null is cleared, and null for an item removes its properties. Type a frame as element \"boundary\" to make it a trust boundary. labelLines also writes each changed line's properties as its label (\"HTTPS · OAuth token · Personal data\"); everyone on the slate sees it. Answers the slate's properties with their checks, as security.get does. mode \"preview\" checks without saving.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "notes": {
+              "type": "object",
+              "description": "By note id (slates.get lists them).",
+              "additionalProperties": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "A note's security properties; null removes them all. A field set to null is cleared; fields left out stay as they are.",
+                "properties": {
+                  "element": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "actor",
+                      "process",
+                      "datastore",
+                      "queue",
+                      "gateway",
+                      "external",
+                      "device",
+                      "boundary",
+                      null
+                    ],
+                    "description": "What the note is. boundary makes it a trust boundary: the notes whose middle is inside it are in its zone."
+                  },
+                  "data": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "public",
+                        "internal",
+                        "confidential",
+                        "personal",
+                        "health",
+                        "payment",
+                        "credentials"
+                      ]
+                    },
+                    "description": "The kinds of data it holds or handles."
+                  },
+                  "atRest": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "none",
+                      "provider",
+                      "customer",
+                      "app",
+                      null
+                    ],
+                    "description": "How what it stores is encrypted."
+                  },
+                  "auth": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "none",
+                      "session",
+                      "sso",
+                      "oauth",
+                      "token",
+                      "apikey",
+                      "mtls",
+                      "iam",
+                      "other",
+                      null
+                    ],
+                    "description": "How callers sign in to it."
+                  },
+                  "notes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500,
+                    "description": "Anything else a reviewer should know."
+                  }
+                },
+                "additionalProperties": false
+              },
+              "maxProperties": 500
+            },
+            "lines": {
+              "type": "object",
+              "description": "By line id (slates.get lists them).",
+              "additionalProperties": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "A line's security properties; null removes them all. A field set to null is cleared; fields left out stay as they are.",
+                "properties": {
+                  "protocol": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "http",
+                      "grpc",
+                      "ws",
+                      "sql",
+                      "mongo",
+                      "redis",
+                      "amqp",
+                      "kafka",
+                      "nats",
+                      "mqtt",
+                      "smtp",
+                      "ssh",
+                      "bluetooth",
+                      "usb",
+                      "serial",
+                      "other",
+                      null
+                    ],
+                    "description": "The application protocol (HTTP with TLS is HTTPS: set inTransit)."
+                  },
+                  "ports": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 60,
+                    "description": "Ports, channels or frequencies, as text (\"443\", \"5432\", \"2.4 GHz\")."
+                  },
+                  "data": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "public",
+                        "internal",
+                        "confidential",
+                        "personal",
+                        "health",
+                        "payment",
+                        "credentials"
+                      ]
+                    },
+                    "description": "The kinds of data it carries."
+                  },
+                  "carries": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "maxItems": 3,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "data",
+                        "code",
+                        "commands"
+                      ]
+                    },
+                    "description": "Whether it moves data, code (updates) or commands."
+                  },
+                  "inTransit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "none",
+                      "tls",
+                      "mtls",
+                      "vpn",
+                      "app",
+                      null
+                    ],
+                    "description": "How it is encrypted in transit."
+                  },
+                  "auth": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "none",
+                      "session",
+                      "sso",
+                      "oauth",
+                      "token",
+                      "apikey",
+                      "mtls",
+                      "iam",
+                      "other",
+                      null
+                    ],
+                    "description": "How the caller signs in."
+                  },
+                  "notes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500,
+                    "description": "Anything else a reviewer should know."
+                  }
+                },
+                "additionalProperties": false
+              },
+              "maxProperties": 500
+            },
+            "labelLines": {
+              "type": "boolean",
+              "description": "Also label each line changed here with its properties."
+            },
+            "expectedRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The revision you read (security.get answers it). The change is refused with 409 security_changed if the security properties changed after it; edits to notes alone never refuse it."
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "save",
+                "preview"
+              ],
+              "default": "save",
+              "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Set security properties on a slate",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "shapes.apply",
       "id": "shapes.apply",
       "title": "Shape notes",

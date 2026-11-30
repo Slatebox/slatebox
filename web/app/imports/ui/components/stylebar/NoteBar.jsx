@@ -38,6 +38,7 @@ import { recentColoursBySlate, copiedNoteStyle, globalMessage, registrationDetai
 import { BarButton, Pop, Sheet, Choices, useRoving, focusInto } from './parts'
 import { ColourPanel, CustomColour } from './ColourPanel'
 import { MoreRows, Back, FontPanel, PicturePanel, EffectsPanel, LinkPanel, OrderPanel } from './MoreMenu'
+import SecurityPanel from './SecurityPanel'
 import ShapeMaker, { ShapePreview } from '../shapes/ShapeMaker'
 
 const ALIGN_X = [
@@ -173,7 +174,9 @@ export default function NoteBar({
     Promise.resolve(engine.startLineFrom(nodes[0])).finally(() => setDrawing(false))
   }
   const template = Boolean(slate?.options?.basedOnTemplate)
-  const rows = moreRows(options, { copiedStyle: copied, template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {} })
+  // Security properties are read and saved as the signed-in person (security.get and .set).
+  const security = Boolean(Meteor.userId()) && !Meteor.user()?.isAnonymous && Boolean(slate?.shareId)
+  const rows = moreRows(options, { copiedStyle: copied, template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security })
     .filter((r) => !locked || ['locked', 'copy-picture', 'selection-svg', 'order'].includes(r.key))
     .filter((r) => r.key !== 'line' || canLine)
   const register = (message) => setRegistration({ type: 'registration', registrationOpen: true, registrationMessage: message || 'Want to search pictures? It just takes a second to register.' })
@@ -182,7 +185,7 @@ export default function NoteBar({
   React.useEffect(() => { setOpen(null); setCustom(null); setMoreView(null) }, [nodes.map((n) => n.id).join(',')])
   // A control hidden (by chat, exec or another person) or a lock arriving while its panel is
   // open closes that panel with its button: it cannot keep restyling the note.
-  const allRowKeys = moreRows(options, { template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {} }).map((r) => r.key)
+  const allRowKeys = moreRows(options, { template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security }).map((r) => r.key)
   const shownKey = JSON.stringify([show, allRowKeys, locked])
   React.useEffect(() => {
     const still = panelsStillShown({ open, colourTab, moreView, phoneSheet: mode === 'phone' ? (phoneSheet ?? null) : undefined }, show, allRowKeys, locked)
@@ -286,6 +289,7 @@ export default function NoteBar({
       {moreView === 'border' && <ColourPanel tab="border" onTab={() => {}} style={style} recent={recent} slateColours={slateColours}
         show={{ border: true }} onFill={fill} onBorder={border} onText={text} onCustom={() => setCustom('border')} />}
       {moreView === 'alignment' && <AlignPanel style={style} onAlign={(a) => send([alignPackage(a)])} />}
+      {moreView === 'security' && <SecurityPanel slate={slate} kind="note" id={nodes[0].id} />}
     </div>
   )
 

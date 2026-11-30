@@ -12,6 +12,8 @@ import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { createLibraryCore } from './core.mjs'
 import { seedBuiltins } from './builtins.mjs'
 import { seedShowcase } from './showcase.mjs'
+import { seedSecurityTemplates } from './security-pack.mjs'
+import { applyPlanToJSON } from 'slateboxjs/operations'
 import { LibraryCounters } from './counters'
 import { migrateCommunity } from './migrate.mjs'
 import { createRefineAI } from './refine-ai.mjs'
@@ -121,6 +123,11 @@ export function seedLibraryBuiltins() {
 /** The presentations Slatebox built (the site's six) as published library items, refreshed at every start. */
 export function seedLibraryShowcase() {
   return seedShowcase({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id() })
+}
+
+/** The product-security templates (threat model, CRA Annex VII, FDA views) as published library slates, refreshed at every start. */
+export function seedLibrarySecurity() {
+  return seedSecurityTemplates({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), apply: applyPlanToJSON })
 }
 
 /** Community slates, templates and featured presentations as library items (QUEUE runs it at startup). */
