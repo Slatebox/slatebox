@@ -56,7 +56,9 @@ function ConnectForm({ tool, onDone, onCancel }) {
     setBusy(true)
     setNote('')
     Meteor.callAsync('evidence.connect', { destination: tool.id, fields: values })
-      .then((r) => onDone(r.account ? `${tool.name} is connected (${r.account}).` : `${tool.name} is connected.`))
+      .then((r) => onDone(r.checked === false
+        ? `${tool.name} is connected. ${tool.name} has no way to check a key ahead of time, so your first send checks it.`
+        : r.account ? `${tool.name} is connected (${r.account}).` : `${tool.name} is connected.`))
       .catch((err) => setNote(errorText(err)))
       .finally(() => setBusy(false))
   }
@@ -71,7 +73,9 @@ function ConnectForm({ tool, onDone, onCancel }) {
           value={values[f.id]} helperText={f.help} onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))}
           inputProps={{ spellCheck: false, 'data-compliance-field': f.id }} />
       )))}
-      <Typography variant="caption" color="text.secondary">Slatebox checks it with {tool.name}, then keeps it sealed on the server. It is never shown again.</Typography>
+      <Typography variant="caption" color="text.secondary">
+        {tool.checks ? `Slatebox checks it with ${tool.name}, then keeps it sealed on the server.` : `Slatebox keeps it sealed on the server; ${tool.name} has no way to check it ahead of time, so your first send does.`} It is never shown again.
+      </Typography>
       <Box sx={{ display: 'flex', gap: 1 }}>
         <Button type="submit" variant="contained" disabled={busy || missing} data-compliance-connect-save="">{busy ? 'Checking…' : `Connect ${tool.name}`}</Button>
         <Button onClick={onCancel} disabled={busy}>Cancel</Button>
@@ -104,7 +108,13 @@ function ToolRow({ tool, onChanged }) {
     }).catch((e) => setNote(errorText(e))).finally(() => setBusy(false))
   }
   const disconnect = () => Meteor.callAsync('evidence.disconnect', { destination: tool.id })
-    .then(() => { setNote(`${tool.name} is disconnected. Files already sent stay in ${tool.name}.`); onChanged() })
+    .then((r) => {
+      const where = tool.auth === 'oauth'
+        ? (r?.revoked ? ` Its access at ${tool.name} is ended too.` : ` End Slatebox's access in ${tool.name} too.`)
+        : ` Delete the key in ${tool.name} too.`
+      setNote(`${tool.name} is disconnected.${where} Files already sent stay in ${tool.name}.`)
+      onChanged()
+    })
     .catch((e) => setNote(errorText(e)))
   let state = 'none'
   if (tool.connected) state = 'connected'
@@ -115,6 +125,7 @@ function ToolRow({ tool, onChanged }) {
         <Typography variant="subtitle1" component="h3" sx={{ flex: 1, fontWeight: 600, minWidth: 140 }}>{tool.name}</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ flex: '2 1 200px' }}>
           {tool.connected && (tool.account ? `Connected (${tool.account}).` : 'Connected.')}
+          {tool.connected && tool.checked === false && ' Not checked yet: your first send checks the key.'}
           {needsReconnect && `${tool.name} needs you to connect again.`}
           {!tool.connected && !needsReconnect && `Sends to a ${tool.target.label.toLowerCase()}, as ${tool.formats.map((f) => f.toUpperCase()).join(' or ')}.`}
         </Typography>

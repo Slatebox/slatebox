@@ -9,6 +9,8 @@
 //               variables: { input: { internalControlId, file: null } } }, map { "0": ["variables.input.file"] },
 //             and the file as part "0" with its own type (application/octet-stream is refused)
 //   auth      Authorization: Bearer <API token>
+//   check     POST <address>/api/console/v1/graphql { query: "query { viewer { id } }" } → { data: { viewer: { id } } }
+//             (the console schema's Query.viewer): a good token, and an address that is Probo's
 // The person enters their Probo address (Probo Cloud's or their own) and an internal control's id.
 import { multipart, refuse } from '../http.mjs'
 import { PDF, bearer, hostOf, keyField, originOf } from './common.mjs'
@@ -30,6 +32,14 @@ export const probo = Object.freeze({
   hosts: (config) => (config.address ? [hostOf(config.address)] : []),
   checkConfig: (fields) => ({ address: originOf(fields.address || '', 'The Probo address') }),
   headers: (ctx) => bearer(ctx.secrets.apiKey),
+  async verify(ctx) {
+    const answer = await ctx.call('POST', `${ctx.config.address}/api/console/v1/graphql`, { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: 'query SlateboxCheck { viewer { id } }' }) })
+    const id = answer.json?.data?.viewer?.id
+    if (typeof id === 'string' && id) return {}
+    const said = Array.isArray(answer.json?.errors) ? String(answer.json.errors[0]?.message || '') : ''
+    if (/auth|token|unauthor|forbidden/i.test(said)) refuse(401, 'bad_key', 'Probo did not accept the API token. Make a new one in your Probo profile and connect again.')
+    refuse(400, 'invalid_request', 'That address did not answer like Probo. Check the address you open Probo at.')
+  },
   async upload(ctx, bundle, internalControlId) {
     const form = multipart([
       { name: 'operations', value: JSON.stringify({ query: PROBO_MUTATION, variables: { input: { internalControlId, file: null } } }) },

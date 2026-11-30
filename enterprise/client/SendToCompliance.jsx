@@ -4,7 +4,8 @@
 // Send to compliance tool, beside a signed-off (attested) version: the app renders
 // <EnterpriseSlot name="attestation.sendEvidence" attestationId={id} /> and this fills it. One
 // button; it opens a picker of the connected tools only, then the control (document, test, task)
-// in that tool: a list where the tool has one, else paste its id or link. Sends the version's PDF
+// in that tool: a list where the tool has one (a pasted id or link works there too: lists are
+// capped), else paste its id or link. Sends the version's PDF
 // report (or the full bundle as a ZIP where the tool takes it) and lists where it already went.
 // With no tool connected it links to Integrations; with none offered here it renders nothing.
 import React, { useEffect, useState } from 'react'
@@ -32,7 +33,14 @@ export default function SendToCompliance({ attestationId }) {
   const [open, setOpen] = useState(false)
   const [destination, setDestination] = useState('')
   const [targets, setTargets] = useState(null)
-  const [target, setTarget] = useState('')
+  // The control: one picked from the list (choice), or what the person typed or pasted (typed).
+  const [choice, setChoice] = useState(null)
+  const [typed, setTyped] = useState('')
+  const target = choice && typed === choice.label ? choice.id : typed
+  const clearTarget = () => {
+    setChoice(null)
+    setTyped('')
+  }
   const [format, setFormat] = useState('pdf')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
@@ -47,7 +55,7 @@ export default function SendToCompliance({ attestationId }) {
 
   useEffect(() => {
     setTargets(null)
-    setTarget('')
+    clearTarget()
     setFormat('pdf')
     if (!tool?.target.list) return
     Meteor.callAsync('evidence.targets', { destination: tool.id }).then((r) => setTargets(r.list ? r.targets : null)).catch((e) => setNote(errorText(e)))
@@ -72,7 +80,7 @@ export default function SendToCompliance({ attestationId }) {
     Meteor.callAsync('evidence.send', { destination: tool.id, attestationId, target: target.trim(), ...(tool.formats.length > 1 && { format }) }).then((r) => {
       setNote(`Sent to ${r.destinationName}. Check it there.`)
       setSent((rows) => [{ destination: r.destination, destinationName: r.destinationName, target: r.target, url: r.url, fileName: r.fileName, format: r.format, sentAt: r.sentAt }, ...rows])
-      setTarget('')
+      clearTarget()
     }).catch((e) => setNote(errorText(e))).finally(() => setBusy(false))
   }
   const targetLabel = tool ? tool.target.label : 'Control'
@@ -93,11 +101,14 @@ export default function SendToCompliance({ attestationId }) {
             )}
           </Box>
           {tool && (targets ? (
-            <Autocomplete size="small" options={targets} getOptionLabel={(o) => o.label} isOptionEqualToValue={(o, v) => o.id === v.id}
-              onChange={(_e, value) => setTarget(value?.id || '')} renderInput={(params) => <TextField {...params} label={targetLabel} helperText={tool.target.hint} />}
+            <Autocomplete size="small" freeSolo options={targets} value={choice} inputValue={typed}
+              getOptionLabel={(o) => (typeof o === 'string' ? o : o.label)} isOptionEqualToValue={(o, v) => o.id === v.id}
+              onChange={(_e, value) => setChoice(value && typeof value === 'object' ? value : null)}
+              onInputChange={(_e, value) => setTyped(value || '')}
+              renderInput={(params) => <TextField {...params} label={targetLabel} helperText={tool.target.hint} inputProps={{ ...params.inputProps, spellCheck: false }} />}
               data-send-evidence-target="" />
           ) : (
-            <TextField size="small" label={targetLabel} value={target} onChange={(e) => setTarget(e.target.value)} helperText={tool.target.hint}
+            <TextField size="small" label={targetLabel} value={typed} onChange={(e) => setTyped(e.target.value)} helperText={tool.target.hint}
               inputProps={{ spellCheck: false, 'data-send-evidence-target': '' }} />
           ))}
           <Box sx={{ display: 'flex', gap: 1 }}>

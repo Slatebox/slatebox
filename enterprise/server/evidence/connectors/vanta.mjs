@@ -8,6 +8,7 @@
 //   status(principal)  → vanta.status: shown when enabled and configured; connected or not
 //   send               → vanta.send({ attestationId, document }): the target is the Vanta
 //                        document's link or id (Vanta's API has no call that lists documents)
+//   sent               → vanta.sent: Vanta's own history (vantaDeliveries), so a send is kept once
 // Connecting stays on the Vanta card (Connect Vanta opens Vanta's page in the person's region).
 
 export function vantaDestination(service) {
@@ -31,7 +32,13 @@ export function vantaDestination(service) {
     async send(principal, { attestationId, target }) {
       const vanta = service()
       const out = await vanta.send(principal, { attestationId, document: typeof target === 'string' ? target : '' })
-      return { target: out.documentId, ref: out.uploadId || null, url: out.url || null, fileName: out.fileName, shareId: out.shareId || null }
+      return { target: out.documentId, ref: out.uploadId || null, url: out.url || null, fileName: out.fileName, sentAt: out.sentAt || null, shareId: out.shareId || null }
+    },
+    async sent(principal, attestationId) {
+      const vanta = service()
+      if (!vanta) return []
+      const out = await vanta.sent(principal, { attestationId })
+      return (out?.deliveries || []).map((d) => ({ target: d.documentId, ref: d.uploadId || null, url: d.url || null, fileName: d.fileName, format: 'pdf', sentAt: d.sentAt }))
     },
   })
 }

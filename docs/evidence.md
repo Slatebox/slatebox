@@ -31,11 +31,12 @@ the tool. It never records a key.
 ## Connecting: your key stays on the server
 
 Most tools let a company admin make an API key (or a client id and secret) for Slatebox. You paste
-it once under **Integrations › Compliance tools**. Slatebox checks it with the tool when the tool
-offers a way to, then keeps it encrypted on the server. It is never shown again, and it never
-reaches a browser, an agent or a log. **Disconnect** forgets it; files already sent stay in the tool.
-Give the key only the access the tool lets you narrow it to (adding evidence, and reading controls
-for the list).
+it once under **Integrations › Compliance tools**. Slatebox checks it with the tool, then keeps it
+encrypted on the server (Sprinto has no way to check a key ahead of time: the page shows it as not
+checked until your first send). It is never shown again, and it never reaches a browser, an agent
+or a log. **Disconnect** forgets it here; also delete the key in the tool, where it stays valid
+until you do. Files already sent stay in the tool. Give the key only the access the tool lets you
+narrow it to (adding evidence, and reading controls for the list).
 
 ## Tools Slatebox sends to
 
@@ -45,9 +46,9 @@ for the list).
 | Drata | API key and region | A control (list) | PDF, ZIP | 50 MB |
 | Sprinto | API token | A control or workflow check (paste its PK) | PDF, ZIP | 10 MB |
 | Strike Graph | Client id and secret | An evidence item (paste its API Route) | PDF | 10 MB |
-| Oneleet | Service key and tenant id | A control (list) | PDF | |
+| Oneleet | Service key | A control (list) | PDF | |
 | TrustCloud | API key | A test (list) | PDF | |
-| Comp AI | API key and your user id | A task (paste its id) | PDF | |
+| Comp AI | API key and your user id | A task (list) | PDF | |
 | Probo | Your Probo address and API token | An internal control (paste its id) | PDF | |
 | Hyperproof | Client id, secret and region | A control (list) | PDF, ZIP | |
 | OneTrust | Your OneTrust address, client id and secret | A control implementation (paste its id) | PDF, ZIP | 64 MB |
@@ -103,25 +104,26 @@ sent stay in Vanta.
 
 1. In Oneleet (a Tenant Admin): make a service key with **Write evidence** and **Read controls**. It
    lasts 90 days by default; connect again with a new one when it ends.
-2. In Slatebox: paste the key and your tenant id (the long id in your Oneleet address).
+2. In Slatebox: paste the key. Slatebox reads its workspace and checks it may add evidence (the
+   tenant id is optional).
 3. Pick the control from the list. The file is added as evidence on it.
 
 ### TrustCloud
 
 1. Get an API key from TrustCloud's **API Access** page (or TrustCloud support).
-2. Pick the test from the list. The file is added as its evidence, dated the day the version was
-   signed off.
+2. Pick the test from the list (or paste its id, the long id with dashes, not its short name). The
+   file is added as its evidence, dated the day the version was signed off.
 
 ### Comp AI
 
-1. In Comp AI: **Settings › API keys**. Comp AI records an upload as a person, so also paste your
-   own user id (`usr_…`).
-2. To send, paste the task's id (`tsk_…`) or its address.
+1. In Comp AI: **Settings › API keys**, with evidence create (and task read, for the list). Comp AI
+   records an upload as a person, so also paste your own user id (`usr_…`).
+2. To send, pick the task from the list, or paste its id (`tsk_…`) or its address.
 
 ### Probo
 
 Probo runs as Probo Cloud or on your own server. Paste the address you open Probo at and an API
-token from your profile. To send, paste the internal control's id.
+token from your profile. Slatebox checks both with Probo. To send, paste the internal control's id.
 
 ### Hyperproof, OneTrust and AuditBoard (turned on by your server's admin)
 
@@ -194,7 +196,7 @@ Turning on the tools that need checking, in the server's settings:
       "auditboard": { "tokenPath": "/…", "attachmentsPath": "/…", "attachableType": "Control" },
       "thoropass": {
         "authorizeUrl": "https://…", "tokenUrl": "https://…", "apiBase": "https://…",
-        "uploadPath": "/…/{target}/…", "scopes": ["…"]
+        "uploadPath": "/…/{target}/…", "revocationUrl": "https://…", "scopes": ["…"]
       }
     }
   }
@@ -203,6 +205,7 @@ Turning on the tools that need checking, in the server's settings:
 
 List a tool in `enable` only after sending a test file to a real account. `hyperproof.tokenUrl` is
 optional (Slatebox uses Hyperproof's accounts host for each region). AuditBoard needs the paths
-from its API reference, and Thoropass the Partner API's addresses. Thoropass also needs its app:
+from its API reference, and Thoropass the Partner API's addresses (`revocationUrl`, where Thoropass
+offers one, lets Disconnect end the sign-in at Thoropass too). Thoropass also needs its app:
 **/admin/ai › Integration apps › Thoropass** (client id and secret, from Thoropass's Integration
 Partner Program), with the redirect URL shown there.

@@ -44,13 +44,14 @@ test('Drata: Bearer key in its region, the workspace found at connect, controls 
       const body = JSON.parse(init.body)
       assert.deepEqual(body.controlIds, [1])
       assert.equal(body.renewalScheduleType, 'ONE_YEAR')
-      assert.deepEqual(body.artifacts, [{ fileKey: 'fk_1', filedAt: '2026-11-29' }])
+      // Drata's schema: each artifact requires type and filedAt; S3_FILE for a fileKey from /evidence-files.
+      assert.deepEqual(body.artifacts, [{ type: 'S3_FILE', artifactName: 'slatebox-evidence-att1.zip', fileKey: 'fk_1', filedAt: '2026-11-29' }])
       assert.ok(body.name.startsWith('Slatebox: ') && body.name.length <= 191)
       return reply(201, { id: 555 })
     }
     return reply(404, {})
   })
-  assert.deepEqual(await r.service.connect(PERSON, { destination: 'drata', fields: { apiKey: 'drata_key_1', region: 'eu' } }), { connected: true, destination: 'drata', account: 'Main' })
+  assert.deepEqual(await r.service.connect(PERSON, { destination: 'drata', fields: { apiKey: 'drata_key_1', region: 'eu' } }), { connected: true, destination: 'drata', account: 'Main', checked: true })
   assert.deepEqual(r.accounts.get('u1:drata').config, { region: 'eu', workspaceId: '7' })
   assert.deepEqual((await r.service.targets(PERSON, { destination: 'drata' })).targets, [{ id: '1', label: 'DCF-1 Access' }, { id: '2', label: 'DCF-2 Monitoring' }])
   const out = await r.service.send(PERSON, { destination: 'drata', attestationId: 'att1', target: 'https://app.drata.com/workspaces/7/governance/controls/1/overview', format: 'zip' })
@@ -82,9 +83,10 @@ test('Sprinto: api-token header, multipart monitor_pk and files, its success:fal
     assert.deepEqual(parts[1].bytes, PDF_BYTES)
     return reply(201, { success: true, error: '' })
   })
-  await r.service.connect(PERSON, { destination: 'sprinto', fields: { apiKey: 'spr_tok' } })
+  assert.equal((await r.service.connect(PERSON, { destination: 'sprinto', fields: { apiKey: 'spr_tok' } })).checked, false, 'kept as not checked yet')
   assert.equal(r.calls.length, 0, 'Sprinto documents no call to check a token: nothing is sent at connect')
   assert.equal((await r.service.send(PERSON, { destination: 'sprinto', attestationId: 'att1', target: 'mon_42' })).sent, true)
+  assert.equal(r.accounts.get('u1:sprinto').checked, true, 'the first good send checked it')
   await assert.rejects(r.service.send(PERSON, { destination: 'sprinto', attestationId: 'att1', target: 'missing' }), { status: 400, message: 'Sprinto did not take the file: Monitor with pk missing not found.' })
   assert.equal(sprinto.maxBytes, 10 * 1024 * 1024)
   const big = rig([sprinto], async () => reply(201, { success: true }), { bundle: { bytes: Buffer.alloc(11 * 1024 * 1024) } })
@@ -125,16 +127,26 @@ test('Strike Graph: JSON client-credentials token with its audience, raw bytes w
   keyNeverLeaks(r, 'sg_secret', 'sg_tok')
 })
 
-test('Oneleet: Bearer service key, the tenant checked, controls paged, multipart type=FILE with controlId and upload', async () => {
-  const r = rig([oneleet], async (url, init) => {
-    assert.equal(init.headers.authorization, 'Bearer service_abc_def')
+test('Oneleet: Bearer service key, checked with service-keys/current (no permission needed), the workspace from the key, controls paged, multipart type=FILE', async () => {
+  // A faked Oneleet that enforces each call's scope, as its OpenAPI says.
+  const KEYS = {
+    service_good: { scopes: ['WRITE_EVIDENCE', 'READ_CONTROLS'], tenantId: TENANT, name: 'slatebox' },
+    service_readonly: { scopes: ['READ_CONTROLS'], tenantId: TENANT, name: 'ro' },
+  }
+  const oneleetFake = async (url, init) => {
+    const key = KEYS[(init.headers.authorization || '').replace(/^Bearer /, '')]
+    if (!key) return reply(401, { message: 'unauthorized' })
     const u = new URL(url)
-    if (u.pathname === `/api/v1/tenants/${TENANT}`) return reply(200, { name: 'Acme' })
+    const needs = (scope) => (key.scopes.includes(scope) ? null : reply(403, { message: `missing scope ${scope}` }))
+    if (u.pathname === '/api/v1/service-keys/current') return reply(200, { credentialType: 'SERVICE_KEY', scopes: key.scopes, tenantId: key.tenantId, serviceKey: { name: key.name } })
+    if (u.pathname === `/api/v1/tenants/${TENANT}`) return needs('READ_TENANT') || reply(200, { name: 'Acme' })
     if (u.pathname === `/api/v1/tenants/${TENANT}/controls`) {
       assert.equal(u.searchParams.get('limit'), '200')
-      return reply(200, { rows: [{ id: CONTROL, controlType: { title: 'Access reviews' } }], pagination: {} })
+      return needs('READ_CONTROLS') || reply(200, { rows: [{ id: CONTROL, controlType: { title: 'Access reviews' } }], pagination: {} })
     }
     if (u.pathname === `/api/v1/tenants/${TENANT}/evidence` && init.method === 'POST') {
+      const refused = needs('WRITE_EVIDENCE')
+      if (refused) return refused
       const parts = readMultipart(init)
       assert.deepEqual(parts.map((p) => p.name), ['type', 'name', 'note', 'controlId', 'upload'])
       assert.equal(parts[0].text, 'FILE')
@@ -143,14 +155,27 @@ test('Oneleet: Bearer service key, the tenant checked, controls paged, multipart
       return reply(201, { id: 'ev-uuid' })
     }
     return reply(404, {})
-  })
-  await assert.rejects(r.service.connect(PERSON, { destination: 'oneleet', fields: { apiKey: 'service_abc_def', tenantId: 'not-a-tenant' } }), { code: 'invalid_request' })
-  const out = await r.service.connect(PERSON, { destination: 'oneleet', fields: { apiKey: 'service_abc_def', tenantId: `https://app.oneleet.com/${TENANT}/controls` } })
-  assert.equal(out.account, 'Acme')
+  }
+  const r = rig([oneleet], oneleetFake)
+  await assert.rejects(r.service.connect(PERSON, { destination: 'oneleet', fields: { apiKey: 'service_good', tenantId: 'not-a-tenant' } }), { code: 'invalid_request' })
+  // Exactly the permissions the help text asks for (Write evidence, Read controls), no tenant id: connects.
+  const out = await r.service.connect(PERSON, { destination: 'oneleet', fields: { apiKey: 'service_good' } })
+  assert.deepEqual([out.connected, out.account, out.checked], [true, 'Key slatebox', true])
+  assert.equal(r.accounts.get('u1:oneleet').config.tenantId, TENANT, 'the workspace comes from the key')
   assert.deepEqual((await r.service.targets(PERSON, { destination: 'oneleet' })).targets, [{ id: CONTROL, label: 'Access reviews' }])
   assert.equal((await r.service.send(PERSON, { destination: 'oneleet', attestationId: 'att1', target: CONTROL })).ref, 'ev-uuid')
-  const scope = rig([oneleet], async () => reply(403, {}))
-  await assert.rejects(scope.service.connect(PERSON, { destination: 'oneleet', fields: { apiKey: 'k', tenantId: TENANT } }), { status: 403, message: /Write evidence/ })
+  // A tenant id pasted from the address still works, and must be the key's own.
+  const pasted = rig([oneleet], oneleetFake)
+  await pasted.service.connect(PERSON, { destination: 'oneleet', fields: { apiKey: 'service_good', tenantId: `https://app.oneleet.com/${TENANT}/controls` } })
+  const other = rig([oneleet], oneleetFake)
+  await assert.rejects(other.service.connect(PERSON, { destination: 'oneleet', fields: { apiKey: 'service_good', tenantId: CONTROL } }), { code: 'invalid_request', message: /another workspace/ })
+  // A key that may not add evidence is refused at connect, in words that name the permission.
+  const ro = rig([oneleet], oneleetFake)
+  await assert.rejects(ro.service.connect(PERSON, { destination: 'oneleet', fields: { apiKey: 'service_readonly' } }), { status: 403, message: /Write evidence/ })
+  assert.equal(ro.sealed.size, 0)
+  const wrong = rig([oneleet], oneleetFake)
+  await assert.rejects(wrong.service.connect(PERSON, { destination: 'oneleet', fields: { apiKey: 'service_nope' } }), { status: 401, code: 'bad_key' })
+  keyNeverLeaks(r, 'service_good')
 })
 
 test('TrustCloud: the key alone (Bearer when TrustCloud wants it), its version header, tests listed, multipart file evidence with yyyy/mm/dd', async () => {
@@ -158,8 +183,8 @@ test('TrustCloud: the key alone (Bearer when TrustCloud wants it), its version h
   const r2 = rig([trustcloud], async (url, init) => {
     if (init.headers.authorization === 'tc_key') return reply(401, {})
     const u = new URL(url)
-    if (u.pathname === '/tests') return reply(200, [{ id: 't1', testId: 'TST-1', name: 'Diagram current', control: { name: 'Network' } }])
-    if (u.pathname === '/tests/t1/evidence') {
+    if (u.pathname === '/tests') return reply(200, [{ id: CONTROL, testId: 'TST-1', name: 'Diagram current', control: { name: 'Network' } }])
+    if (u.pathname === `/tests/${CONTROL}/evidence`) {
       const parts = readMultipart(init)
       assert.deepEqual(parts.map((p) => p.name), ['type', 'description', 'evidenceDate', 'file'])
       assert.equal(parts[0].text, 'file')
@@ -171,8 +196,12 @@ test('TrustCloud: the key alone (Bearer when TrustCloud wants it), its version h
   await r2.service.connect(PERSON, { destination: 'trustcloud', fields: { apiKey: 'tc_key' } })
   assert.deepEqual(r2.calls.slice(0, 2).map((c) => [c.init.headers.authorization, c.init.headers['x-trustcloud-api-version']]), [['tc_key', '1'], ['Bearer tc_key', '1']])
   assert.equal(r2.accounts.get('u1:trustcloud').config.bearer, true)
-  assert.deepEqual((await r2.service.targets(PERSON, { destination: 'trustcloud' })).targets, [{ id: 't1', label: 'TST-1 Diagram current (Network)' }])
-  assert.equal((await r2.service.send(PERSON, { destination: 'trustcloud', attestationId: 'att1', target: 't1' })).ref, 'tce1')
+  assert.deepEqual((await r2.service.targets(PERSON, { destination: 'trustcloud' })).targets, [{ id: CONTROL, label: 'TST-1 Diagram current (Network)' }])
+  assert.equal((await r2.service.send(PERSON, { destination: 'trustcloud', attestationId: 'att1', target: CONTROL })).ref, 'tce1')
+  // The address needs the test's id (a UUID), not its slug: a pasted slug is refused before any call.
+  const before = r2.calls.length
+  await assert.rejects(r2.service.send(PERSON, { destination: 'trustcloud', attestationId: 'att1', target: 'change-management' }), { code: 'invalid_request' })
+  assert.equal(r2.calls.length, before)
   assert.equal(r2.calls.at(-1).init.headers.authorization, 'Bearer tc_key')
   // A key TrustCloud takes alone stays alone.
   const r3 = rig([trustcloud], async (url, init) => {
@@ -180,14 +209,16 @@ test('TrustCloud: the key alone (Bearer when TrustCloud wants it), its version h
     return new URL(url).pathname === '/tests' ? reply(200, []) : reply(201, { id: 'x' })
   })
   await r3.service.connect(PERSON, { destination: 'trustcloud', fields: { apiKey: 'tc_key' } })
-  await r3.service.send(PERSON, { destination: 'trustcloud', attestationId: 'att1', target: 't1' })
+  await r3.service.send(PERSON, { destination: 'trustcloud', attestationId: 'att1', target: CONTROL })
   assert.equal(r3.accounts.get('u1:trustcloud').config.bearer, undefined)
 })
 
 test('Comp AI: X-API-Key, JSON with base64 fileData, fileType, userId and a description of at most 500 characters', async () => {
   const r = rig([compai], async (url, init) => {
-    assert.equal(url, 'https://api.trycomp.ai/v1/tasks/tsk_abc123/attachments')
+    if (init.headers['x-api-key'] === 'wrong') return reply(401, { message: 'Unauthorized' })
     assert.equal(init.headers['x-api-key'], 'comp_key')
+    if (url === 'https://api.trycomp.ai/v1/tasks' && init.method === 'GET') return reply(200, { data: [{ id: 'tsk_abc123', title: 'Network diagram', status: 'todo' }, { id: 'not-a-task', title: 'x' }] })
+    assert.equal(url, 'https://api.trycomp.ai/v1/tasks/tsk_abc123/attachments')
     const body = JSON.parse(init.body)
     assert.deepEqual(Object.keys(body).sort(), ['description', 'fileData', 'fileName', 'fileType', 'userId'])
     assert.equal(body.fileType, 'application/pdf')
@@ -197,7 +228,12 @@ test('Comp AI: X-API-Key, JSON with base64 fileData, fileType, userId and a desc
     return reply(201, { id: 'att_9', name: body.fileName })
   })
   await assert.rejects(r.service.connect(PERSON, { destination: 'compai', fields: { apiKey: 'comp_key', userId: 'bad user' } }), { code: 'invalid_request' })
-  await r.service.connect(PERSON, { destination: 'compai', fields: { apiKey: 'comp_key', userId: 'usr_1' } })
+  assert.equal((await r.service.connect(PERSON, { destination: 'compai', fields: { apiKey: 'comp_key', userId: 'usr_1' } })).checked, true, 'checked against the task list')
+  assert.deepEqual((await r.service.targets(PERSON, { destination: 'compai' })).targets, [{ id: 'tsk_abc123', label: 'Network diagram (todo)' }])
+  await assert.rejects(r.service.connect(PERSON, { destination: 'compai', fields: { apiKey: 'wrong', userId: 'usr_1' } }), { status: 401, code: 'bad_key' })
+  // A good key without task read can still upload: kept, and the person pastes the task.
+  const noRead = rig([compai], async (url) => (url.endsWith('/v1/tasks') ? reply(403, { message: 'Forbidden' }) : reply(201, { id: 'att_1' })))
+  assert.equal((await noRead.service.connect(PERSON, { destination: 'compai', fields: { apiKey: 'comp_key', userId: 'usr_1' } })).connected, true)
   assert.equal((await r.service.send(PERSON, { destination: 'compai', attestationId: 'att1', target: 'https://app.trycomp.ai/org_1/tasks/tsk_abc123' })).ref, 'att_9')
   await assert.rejects(r.service.send(PERSON, { destination: 'compai', attestationId: 'att1', target: 'task 1' }), { code: 'invalid_request', message: /tsk_/ })
 })
@@ -205,6 +241,12 @@ test('Comp AI: X-API-Key, JSON with base64 fileData, fileType, userId and a desc
 test('Probo: the person\'s own Probo address, Bearer token, a GraphQL multipart upload (operations, map, part 0), GraphQL errors in its words', async () => {
   const r = rig([probo], async (url, init) => {
     assert.equal(url, 'https://probo.acme.example/api/console/v1/graphql')
+    if (init.headers['content-type'] === 'application/json') {
+      // The check at connect: the console schema's Query.viewer.
+      assert.match(JSON.parse(init.body).query, /viewer \{ id \}/)
+      if (init.headers.authorization !== 'Bearer probo_tok') return reply(200, { errors: [{ message: 'authentication required' }], data: null })
+      return reply(200, { data: { viewer: { id: 'usr_1' } } })
+    }
     assert.equal(init.headers.authorization, 'Bearer probo_tok')
     const parts = readMultipart(init)
     assert.deepEqual(parts.map((p) => p.name), ['operations', 'map', '0'])
@@ -219,6 +261,12 @@ test('Probo: the person\'s own Probo address, Bearer token, a GraphQL multipart 
   await assert.rejects(r.service.connect(PERSON, { destination: 'probo', fields: { address: 'http://probo.acme.example', apiKey: 'probo_tok' } }), { message: /https address/ })
   await r.service.connect(PERSON, { destination: 'probo', fields: { address: 'probo.acme.example/', apiKey: 'probo_tok' } })
   assert.deepEqual(r.accounts.get('u1:probo').config, { address: 'https://probo.acme.example' })
+  assert.equal(r.accounts.get('u1:probo').checked, true)
+  await assert.rejects(r.service.connect(PERSON, { destination: 'probo', fields: { address: 'probo.acme.example', apiKey: 'typo' } }), { status: 401, code: 'bad_key' })
+  // An address that is not Probo's: nothing kept.
+  const notProbo = rig([probo], async () => reply(200, '<html>hello</html>', { 'content-type': 'text/html' }))
+  await assert.rejects(notProbo.service.connect(PERSON, { destination: 'probo', fields: { address: 'www.example.com', apiKey: 'probo_tok' } }), { code: 'invalid_request', message: /did not answer like Probo/ })
+  assert.equal(notProbo.sealed.size, 0)
   assert.equal((await r.service.send(PERSON, { destination: 'probo', attestationId: 'att1', target: 'ic_1234' })).ref, 'evd_1')
   await assert.rejects(r.service.send(PERSON, { destination: 'probo', attestationId: 'att1', target: 'ic_bad' }), { status: 400, message: 'Probo did not take the file: internal control not found' })
 })

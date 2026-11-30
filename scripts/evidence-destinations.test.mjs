@@ -85,13 +85,15 @@ test('what a browser sees of a connector: no function, no secret, which fields a
   assert.deepEqual(shape.fields.map((f) => [f.id, f.secret, f.mask]), [['apiKey', true, true], ['region', false, false]])
   assert.deepEqual(shape.formats, ['pdf', 'zip'])
   assert.deepEqual(shape.target, { label: 'Control', list: true, hint: 'Paste the control id.' })
+  assert.equal(shape.checks, true, 'the key is checked at connect')
+  assert.equal(publicShape(fake({ verify: undefined })).checks, false, 'no call to check it with: the page says the first send does')
   assert.equal(JSON.stringify(shape).includes('function'), false)
 })
 
 test('connect checks the key with the tool, seals it, keeps only the non-secret fields; never a key anywhere else', async () => {
   const r = rig([fake()], tool())
   const out = await r.service.connect(PERSON, { destination: 'faketool', fields: { apiKey: 'sk_live_SECRET', region: 'eu' } })
-  assert.deepEqual(out, { connected: true, destination: 'faketool', account: 'Acme' })
+  assert.deepEqual(out, { connected: true, destination: 'faketool', account: 'Acme', checked: true })
   assert.equal(r.calls[0].url, 'https://api.fake.test/me')
   assert.equal(r.calls[0].init.headers.authorization, 'Bearer sk_live_SECRET')
   const vaulted = r.sealed.get('u1|evidence://faketool')
@@ -244,7 +246,7 @@ test('disconnect forgets the key and the row; forgetPerson removes everything a 
   const r = rig([fake()], tool())
   await r.service.connect(PERSON, { destination: 'faketool', fields: { apiKey: 'sk_1', region: 'us' } })
   await r.service.send(PERSON, { destination: 'faketool', attestationId: 'att1', target: 'c1' })
-  assert.deepEqual(await r.service.disconnect(PERSON, { destination: 'faketool' }), { disconnected: true, destination: 'faketool' })
+  assert.deepEqual(await r.service.disconnect(PERSON, { destination: 'faketool' }), { disconnected: true, destination: 'faketool', revoked: false })
   assert.equal(r.sealed.size, 0)
   assert.equal(r.accounts.size, 0)
   await assert.rejects(r.service.send(PERSON, { destination: 'faketool', attestationId: 'att1', target: 'c1' }), { code: 'not_connected' })
@@ -319,11 +321,17 @@ test('Thoropass: one-click Connect with PKCE, the code traded with the verifier,
   assert.equal(out.ref, 'f1')
 })
 
-test('Vanta plugs in over its own service: listed when Vanta is set up, sends through vanta.send, absent without it', async () => {
+test('Vanta plugs in over its own service: listed when Vanta is set up, sends through vanta.send, its history kept once (Vanta\'s), absent without it', async () => {
   const sends = []
+  const vantaRows = []
   const vanta = {
     status: async () => ({ enabled: true, configured: true, connected: true, region: 'us', connectedAt: null }),
-    send: async (principal, input) => { sends.push(input); return { sent: true, documentId: 'access-requests', uploadId: 'up1', url: 'https://app.vanta.com/documents/access-requests', fileName: 'slatebox-report-att1.pdf' } },
+    send: async (principal, input) => {
+      sends.push(input)
+      vantaRows.unshift({ documentId: 'access-requests', uploadId: 'up1', url: 'https://app.vanta.com/documents/access-requests', fileName: 'slatebox-report-att1.pdf', sentAt: '2026-11-30T12:00:00.000Z' })
+      return { sent: true, documentId: 'access-requests', uploadId: 'up1', url: 'https://app.vanta.com/documents/access-requests', fileName: 'slatebox-report-att1.pdf', sentAt: '2026-11-30T12:00:00.000Z' }
+    },
+    sent: async (_principal, { attestationId }) => ({ deliveries: attestationId === 'att1' ? vantaRows : [] }),
   }
   const r = rig(evidenceConnectors({ vanta: () => vanta }), tool())
   const listed = await r.service.list(PERSON)
@@ -331,8 +339,15 @@ test('Vanta plugs in over its own service: listed when Vanta is set up, sends th
   assert.deepEqual(await r.service.connect(PERSON, { destination: 'vanta' }), { delegate: 'vanta' })
   const out = await r.service.send(PERSON, { destination: 'vanta', attestationId: 'att1', target: 'https://app.vanta.com/documents/access-requests' })
   assert.deepEqual(sends, [{ attestationId: 'att1', document: 'https://app.vanta.com/documents/access-requests' }])
-  assert.deepEqual([out.destination, out.target, out.ref, out.format], ['vanta', 'access-requests', 'up1', 'pdf'])
-  assert.equal((await r.service.sent(PERSON, { attestationId: 'att1' })).deliveries[0].destinationName, 'Vanta')
+  assert.deepEqual([out.destination, out.target, out.ref, out.format, out.sentAt], ['vanta', 'access-requests', 'up1', 'pdf', '2026-11-30T12:00:00.000Z'])
+  // One send, one history row (Vanta's own vantaDeliveries) and no second server log line.
+  assert.equal(r.deliveries.length, 0, 'not recorded twice')
+  assert.equal(r.audits.some((a) => a.action === 'evidence.sent'), false)
+  const sentRows = (await r.service.sent(PERSON, { attestationId: 'att1' })).deliveries
+  assert.deepEqual(sentRows.map((d) => [d.destination, d.destinationName, d.target, d.url, d.format]), [['vanta', 'Vanta', 'access-requests', 'https://app.vanta.com/documents/access-requests', 'pdf']])
+  // A link that is not https is not handed to the page.
+  const plain = rig(evidenceConnectors({ vanta: () => ({ ...vanta, send: async () => ({ documentId: 'd1', url: 'http://app.vanta.com/x', fileName: 'r.pdf' }) }) }), tool())
+  assert.equal((await plain.service.send(PERSON, { destination: 'vanta', attestationId: 'att1', target: 'd1' })).url, null)
   const off = rig(evidenceConnectors({ vanta: () => null }), tool())
   assert.equal((await off.service.list(PERSON)).destinations.some((d) => d.id === 'vanta'), false)
   const unset = rig(evidenceConnectors({ vanta: () => ({ ...vanta, status: async () => ({ enabled: true, configured: false }) }) }), tool())
@@ -426,4 +441,74 @@ test('native sign-in with PKCE (signin.mjs startNative pkce): the challenge goes
   // Without pkce, nothing changes for the other native sign-ins.
   const plain = await signIn.startNative({ userId: 'u1', kind: 'thoropass', issuer: 'https://app.thoropass.example', authorize: (state, _r, challenge) => { assert.equal(challenge, undefined); return `https://app.thoropass.example/oauth/authorize?state=${state}` } })
   assert.equal(rows.get(plain.flowId).verifier, undefined)
+})
+
+test('a key the tool has no call to check is kept as not checked, and the first good send checks it', async () => {
+  const r = rig([fake({ verify: undefined })], tool())
+  const out = await r.service.connect(PERSON, { destination: 'faketool', fields: { apiKey: 'sk_1', region: 'us' } })
+  assert.equal(out.checked, false)
+  assert.equal(r.calls.length, 0)
+  assert.equal((await r.service.list(PERSON)).destinations[0].checked, false)
+  await r.service.send(PERSON, { destination: 'faketool', attestationId: 'att1', target: 'c1' })
+  assert.equal((await r.service.list(PERSON)).destinations[0].checked, true)
+})
+
+test('a tool that echoes the key back in a refusal: the key never reaches the person\'s answer', async () => {
+  const r = rig([fake()], tool({ 'POST /controls/c1/evidence': (_u, init) => reply(400, { message: `bad header ${init.headers.authorization}` }) }))
+  await r.service.connect(PERSON, { destination: 'faketool', fields: { apiKey: 'sk_live_ECHOED', region: 'us' } })
+  const error = await r.service.send(PERSON, { destination: 'faketool', attestationId: 'att1', target: 'c1' }).catch((e) => e)
+  assert.equal(error.code, 'refused')
+  assert.equal(error.message.includes('sk_live_ECHOED'), false, error.message)
+  assert.match(error.message, /bad header Bearer …/)
+})
+
+test('a tool that is down is said in its own words with its status, not as this server\'s failure', async () => {
+  const { ActionError, toActionError } = await import('../web/app/server/actions/errors.mjs')
+  const actions = evidenceActions(() => ({ send: async () => { throw new DestinationRefused(502, 'unreachable', 'Couldn\'t reach Drata. Try again in a minute.') }, list: async () => { throw new Error('db down') } }))
+  const send = actions.find((a) => a.id === 'evidence.send')
+  const error = await send.handler(PERSON, {}).catch((e) => e)
+  assert.ok(error instanceof ActionError)
+  assert.deepEqual([error.status, error.code, error.message], [502, 'unreachable', 'Couldn\'t reach Drata. Try again in a minute.'])
+  assert.equal(toActionError(error), error, 'the registry passes it through: no stack logged for a vendor outage')
+  // A real failure of this server stays one.
+  const list = actions.find((a) => a.id === 'evidence.destinations')
+  const internal = await list.handler(PERSON, {}).catch((e) => e)
+  assert.equal(internal instanceof ActionError, false)
+  assert.equal(toActionError(internal).code, 'internal_error')
+})
+
+test('Thoropass: Disconnect ends the grant at Thoropass when its revocation address is entered; a 401 renews the token once; settings removed mid sign-in are refused', async () => {
+  const thoro = { authorizeUrl: 'https://app.thoropass.example/oauth/authorize', tokenUrl: 'https://api.thoropass.example/oauth/token', apiBase: 'https://api.thoropass.example', uploadPath: '/v1/evidence-requests/{target}/files', revocationUrl: 'https://api.thoropass.example/oauth/revoke', scopes: [] }
+  const settings = { enable: ['thoropass'], thoropass: thoro }
+  let uploads = 0
+  const r = rig(KEY_CONNECTORS, async (url, init) => {
+    if (url === thoro.tokenUrl) return reply(200, { access_token: 'tp_access', token_type: 'Bearer', expires_in: 3600, refresh_token: 'tp_refresh' })
+    if (url === 'https://api.thoropass.example/v1/evidence-requests/er_1/files') {
+      uploads += 1
+      return init.headers.authorization === 'Bearer tp_renewed' ? reply(201, { id: 'f2' }) : reply(401, {})
+    }
+    return reply(404, {})
+  }, { settings, apps: { thoropass: { clientId: 'tp', clientSecret: 'tps' } } })
+  assert.equal(thoropassConfig(thoro).revocationUrl, thoro.revocationUrl)
+  assert.equal(thoropassConfig({ ...thoro, revocationUrl: 'http://insecure' }).revocationUrl, null)
+  await r.service.finishInstall({ kind: 'thoropass', userId: 'u1', redirectUri: 'https://app.example/cb' }, 'code1', { verifier: 'v1' })
+  assert.equal(r.sealed.get('u1|evidence://thoropass').server.revocationEndpoint, thoro.revocationUrl)
+  // The vault renews the grant when asked to (force), as credentials.mjs does under its lease.
+  const forced = []
+  const tokenFor = r.vault.tokenFor
+  r.vault.tokenFor = async (userId, address, opts = {}) => {
+    if (opts.force) { forced.push(address); return 'tp_renewed' }
+    return tokenFor(userId, address)
+  }
+  const out = await r.service.send(PERSON, { destination: 'thoropass', attestationId: 'att1', target: 'er_1' })
+  assert.deepEqual([out.ref, uploads, forced], ['f2', 2, ['evidence://thoropass']])
+  assert.equal(r.accounts.get('u1:thoropass').status, 'active', 'an early-ended token is not a lost connection')
+  // Disconnect: the vault revokes at the address stored with the grant, and the answer says so.
+  r.vault.remove = async (userId, address) => ({ removed: r.sealed.delete(`${userId}|${address}`), revoked: true })
+  assert.deepEqual(await r.service.disconnect(PERSON, { destination: 'thoropass' }), { disconnected: true, destination: 'thoropass', revoked: true })
+  // An operator removes Thoropass's settings while someone is signing in: refused in words, nothing kept.
+  const gone = rig(KEY_CONNECTORS, async () => reply(200, { access_token: 'x' }), { settings: { enable: ['thoropass'] }, apps: { thoropass: { clientId: 'tp', clientSecret: 'tps' } } })
+  await assert.rejects(gone.service.finishInstall({ kind: 'thoropass', userId: 'u1', redirectUri: 'https://app.example/cb' }, 'code1', {}), { status: 400, code: 'not_configured' })
+  assert.equal(gone.sealed.size, 0)
+  assert.equal(gone.calls.length, 0)
 })

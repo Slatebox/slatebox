@@ -8,11 +8,10 @@
 //   headers   Authorization: <API key> (most of TrustCloud's examples send the key alone, some with
 //             Bearer: a 401 is tried once with Bearer), x-trustcloud-api-version: 1
 // The key comes from TrustCloud's API Access page (or its support).
-import { multipart, idFrom } from '../http.mjs'
+import { UUID, multipart, idFrom } from '../http.mjs'
 import { PDF, describe, keyField } from './common.mjs'
 
 const API = 'https://api.trustcloud.ai'
-const TEST_ID = /^[A-Za-z0-9_-]{1,64}$/
 const day = (at) => new Date(at).toISOString().slice(0, 10).replace(/-/g, '/')
 
 export const trustcloud = Object.freeze({
@@ -22,7 +21,8 @@ export const trustcloud = Object.freeze({
   fields: [keyField('API key', 'In TrustCloud: Settings › API Access (or ask TrustCloud support for one).')],
   accept: [PDF],
   maxBytes: null,
-  target: { label: 'Test', hint: 'Pick a test in TrustCloud, or paste its id.', parse: (raw) => idFrom(raw, TEST_ID, { hosts: ['trustcloud.ai'], after: 'tests' }) },
+  // The test's id (a UUID), not its slug (testId, such as change-management): the address needs the id.
+  target: { label: 'Test', hint: 'Pick a test in TrustCloud, or paste its id (a long id with dashes).', parse: (raw) => idFrom(raw, UUID, { hosts: ['trustcloud.ai'], after: 'tests' }) },
   hosts: () => ['api.trustcloud.ai'],
   // ctx.config.bearer: TrustCloud took the key with Bearer when connecting (its docs show both).
   headers: (ctx) => ({ authorization: ctx.config.bearer ? `Bearer ${ctx.secrets.apiKey}` : ctx.secrets.apiKey, 'x-trustcloud-api-version': '1' }),

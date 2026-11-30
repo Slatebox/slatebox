@@ -8,7 +8,8 @@
 //   auth      api-token: <token> (Settings › Developer API; an Admin's token)
 //   limits    10 MB a file; PDF, ZIP and more. A workflow check must be active with no reviewer.
 // Sprinto documents no REST call that lists monitors, so the person pastes the PK (from the
-// monitor's address or details in Sprinto); nothing checks the token before the first send.
+// monitor's address or details in Sprinto). Sprinto documents no read call either, so nothing can
+// check the token before the first send: the connection shows as not checked until then.
 import { idFrom, multipart, refuse } from '../http.mjs'
 import { MB, PDF, ZIP, keyField } from './common.mjs'
 

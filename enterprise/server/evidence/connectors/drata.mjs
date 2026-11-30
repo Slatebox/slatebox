@@ -10,7 +10,8 @@
 //   controls  GET  /workspaces/{ws}/controls?size=500&cursor=…      → { data: [{ id, code, name }], pagination: { cursor } }
 //   file      POST /workspaces/{ws}/evidence-files  multipart file  → { fileKey }
 //   evidence  POST /workspaces/{ws}/evidence  JSON { name, description, controlIds, renewalScheduleType,
-//             artifacts: [{ fileKey, filedAt }] }                   → { id }
+//             artifacts: [{ type: 'S3_FILE', artifactName, fileKey, filedAt }] } (type and filedAt are
+//             required; S3_FILE is the type for a fileKey from /evidence-files)   → { id }
 //   limits    50 MB a file (PDF, ZIP and more); 500 requests a minute per address.
 import { idFrom, isoDay, multipart, refuse } from '../http.mjs'
 import { MB, PDF, ZIP, bearer, describe, keyField, titleOf } from './common.mjs'
@@ -76,7 +77,7 @@ export const drata = Object.freeze({
       description: describe(bundle, 30000),
       controlIds: [Number(controlId)],
       renewalScheduleType: 'ONE_YEAR',
-      artifacts: [{ fileKey, filedAt: isoDay(bundle.effectiveAt || ctx.now()) }],
+      artifacts: [{ type: 'S3_FILE', artifactName: bundle.fileName.slice(0, 191), fileKey, filedAt: isoDay(bundle.effectiveAt || ctx.now()) }],
     }
     const made = await ctx.call('POST', `${base(ctx.config)}/workspaces/${ws}/evidence`, { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     return { ref: made.json?.id ?? made.json?.data?.id ?? null }

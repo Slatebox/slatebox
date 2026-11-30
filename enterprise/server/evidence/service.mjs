@@ -23,7 +23,9 @@
 //   checkConfig(fields)       the non-secret fields, tidied (throws DestinationRefused 400)
 //   token?(ctx)               clientCredentials: → { accessToken, expiresIn }
 //   headers(ctx, token)       the auth headers for one call
-//   verify?(ctx)              at connect: → { account? } (a name to show), throws when the key is wrong
+//   verify?(ctx)              at connect: → { account? } (a name to show), throws when the key is wrong.
+//                             A tool with no call to check a key with is connected as unchecked
+//                             (checked: false): the page says its first send checks it.
 //   listTargets?(ctx, input)  → [{ id, label }]
 //   upload(ctx, bundle, id)   → { ref?, url? }
 //   errors?                   { [status]: words } the tool's own copy for an answer
@@ -31,6 +33,8 @@
 //                             an operator turns it on (settings.connectors.evidence.enable) after
 //                             checking it against a real account
 //   configure?(settings)      endpoints an operator enters (Thoropass, AuditBoard): null → hidden
+//   revocationUrl?(operator)  oauth: where Disconnect ends the grant at the tool (RFC 7009)
+//   sent?(principal, id)      delegate: the tool's own history of one version (Vanta keeps its own)
 //
 // What Slatebox keeps per person and tool: the non-secret fields, a name for the account, when
 // connected and the status (evidenceAccounts), and one row per file sent (evidenceDeliveries).
@@ -58,6 +62,7 @@ export function publicShape(c) {
     formats: (c.accept || []).map((t) => FORMAT_OF[t]).filter(Boolean),
     maxBytes: c.maxBytes || null,
     target: { label: c.target?.label || 'Control', list: Boolean(c.listTargets), hint: c.target?.hint || '' },
+    checks: c.auth !== 'apiKey' && c.auth !== 'clientCredentials' ? true : Boolean(c.verify),
     ...(c.setup && { setup: c.setup }),
   }
 }
@@ -147,6 +152,11 @@ export function createEvidenceDestinations({
         return { status: response.status, ok: response.ok, json, headers: response.headers }
       },
       token: async ({ force = false } = {}) => {
+        if (c.auth === 'oauth') {
+          // The vault renews the grant (under its lease); force: a 401 said the token ended early.
+          if (force) ctx.secrets = { accessToken: await oauthToken(row, c, { force: true }) }
+          return ctx.secrets?.accessToken || null
+        }
         if (c.auth !== 'clientCredentials') return null
         const key = tokenKey(row.ownerId, c.id)
         const held = tokens.get(key)
@@ -177,15 +187,15 @@ export function createEvidenceDestinations({
         }
         let answer = await go(false)
         // A token that ended early: one new one, then the call again.
-        if (answer.status === 401 && c.auth === 'clientCredentials') answer = await go(true)
+        if (answer.status === 401 && (c.auth === 'clientCredentials' || c.auth === 'oauth')) answer = await go(true)
         if (answer.ok || allow.includes(answer.status)) return answer
-        throw failure(c, answer)
+        throw failure(c, answer, ctx.secrets)
       },
     }
     return ctx
   }
 
-  function words(c, status, json) {
+  function words(c, status, json, secrets) {
     const own = c.errors?.[status]
     if (typeof own === 'string') return own
     const target = (c.target?.label || 'control').toLowerCase()
@@ -197,18 +207,39 @@ export function createEvidenceDestinations({
     if (status === 415) return `${c.name} does not take this type of file.`
     if (status === 429) return `${c.name} is busy. Try again in a minute.`
     if (status === 400 || status === 422) {
-      const said = vendorWords(json)
+      const said = scrub(vendorWords(json), secrets)
       return said ? `${c.name} did not take the file: ${said}` : `${c.name} did not take the file.`
     }
     return `${c.name} didn't take the file. Try again in a minute.`
   }
 
-  function failure(c, answer) {
+  // A tool that echoes the request back in its error: the person's own key never shows in an answer.
+  function scrub(text, secrets) {
+    let out = text
+    for (const v of Object.values(secrets || {})) if (typeof v === 'string' && v.length >= 6) out = out.split(v).join('…')
+    return out
+  }
+
+  function failure(c, answer, secrets) {
     const { status } = answer
     const code = { 401: 'bad_key', 403: 'forbidden', 404: 'no_target', 412: 'terms', 413: 'too_large', 415: 'wrong_type', 429: 'rate_limited' }[status] || (status === 400 || status === 422 ? 'refused' : 'vendor_failed')
     const retry = Number.parseInt(answer.headers?.get?.('retry-after'), 10)
     const out = status >= 400 && status < 500 ? status : 502
-    return new DestinationRefused(out, code, words(c, status, answer.json), { ...(status === 429 && Number.isFinite(retry) && { retryAfter: retry }) })
+    return new DestinationRefused(out, code, words(c, status, answer.json, secrets), { ...(status === 429 && Number.isFinite(retry) && { retryAfter: retry }) })
+  }
+
+  async function oauthToken(row, c, { force = false } = {}) {
+    let token
+    try {
+      token = await vault.tokenFor(row.ownerId, addressOf(c.id), { force })
+    } catch {
+      token = null
+    }
+    if (!token) {
+      await accounts.put({ ...row, status: 'needs_reconnect', updatedAt: new Date(now()) }).catch(() => {})
+      refuse(401, 'needs_reconnect', `${c.name} needs you to connect again.`)
+    }
+    return token
   }
 
   async function secretsOf(userId, c, row) {
@@ -259,7 +290,7 @@ export function createEvidenceDestinations({
         continue
       }
       const row = rows.get(c.id)
-      out.push({ ...publicShape(c), connected: Boolean(row && row.status === 'active'), status: row?.status || 'none', account: row?.account || null, connectedAt: row?.connectedAt || null })
+      out.push({ ...publicShape(c), connected: Boolean(row && row.status === 'active'), status: row?.status || 'none', account: row?.account || null, connectedAt: row?.connectedAt || null, ...(row && { checked: row.checked !== false }) })
     }
     return { enabled: on, ready: Boolean(ready()), vault: Boolean(vault?.available?.()), destinations: out }
   }
@@ -310,20 +341,25 @@ export function createEvidenceDestinations({
     const at = new Date(now())
     const before = await accounts.get(principal.userId, c.id)
     const account = typeof found.account === 'string' ? found.account.slice(0, 120) : null
-    await accounts.put({ ...row, config: { ...config, ...(found.config || {}) }, account, connectedAt: before?.connectedAt || at, updatedAt: at })
+    const checked = Boolean(c.verify)
+    await accounts.put({ ...row, config: { ...config, ...(found.config || {}) }, account, checked, connectedAt: before?.connectedAt || at, updatedAt: at })
     audit({ action: 'evidence.connected', userId: principal.userId, destination: c.id })
-    return { connected: true, destination: c.id, account }
+    return { connected: true, destination: c.id, account, checked }
   }
 
   /** The oauth sign-in's callback (signin.mjs finish, flows of a connector's kind). */
   async function finishInstall(flow, code, extra = {}) {
     const c = byId.get(flow.kind)
     if (!c || c.auth !== 'oauth') refuse(400, 'not_configured', 'That sign-in is not set up on this server.')
+    // Settings can change while a sign-in is underway: the tool must still be shown here.
+    if (!(await visible(c))) refuse(400, 'not_configured', `${c.name} is not set up on this server any more.`)
     const app = ((await apps()) || {})[c.needsApp]
     const operator = await operatorConfig(c)
+    if (!operator || !app?.clientId) refuse(400, 'not_configured', `${c.name} is not set up on this server any more.`)
+    const revocationEndpoint = c.revocationUrl?.(operator) || null
     const scoped = restrict(fetch, c.hosts({ operator }), c.name)
     const tokensGot = await c.exchange({ fetch: scoped, app, code, verifier: extra.verifier, redirectUri: flow.redirectUri, operator, now })
-    await vault.save({ userId: flow.userId, address: addressOf(c.id), resource: null, issuer: c.issuer(operator), kind: 'oauth', registration: { kind: 'preregistered', provider: c.needsApp, clientId: app.clientId }, server: { issuer: c.issuer(operator), tokenEndpoint: operator.tokenUrl, noResource: true }, tokens: tokensGot })
+    await vault.save({ userId: flow.userId, address: addressOf(c.id), resource: null, issuer: c.issuer(operator), kind: 'oauth', registration: { kind: 'preregistered', provider: c.needsApp, clientId: app.clientId }, server: { issuer: c.issuer(operator), tokenEndpoint: operator.tokenUrl, noResource: true, ...(revocationEndpoint && { revocationEndpoint }) }, tokens: tokensGot })
     const at = new Date(now())
     const before = await accounts.get(flow.userId, c.id)
     await accounts.put({ _id: `${flow.userId}:${c.id}`, ownerId: flow.userId, destination: c.id, config: {}, status: 'active', account: null, connectedAt: before?.connectedAt || at, updatedAt: at })
@@ -336,11 +372,13 @@ export function createEvidenceDestinations({
     requirePerson(principal)
     const c = byId.get(input?.destination)
     if (!c || c.auth === 'delegate') refuse(404, 'no_destination', 'That compliance tool is not available here.')
-    await vault.remove(principal.userId, addressOf(c.id)).catch(() => null)
+    const removed = await vault.remove(principal.userId, addressOf(c.id)).catch(() => null)
     await accounts.remove(principal.userId, c.id)
     tokens.delete(tokenKey(principal.userId, c.id))
     audit({ action: 'evidence.disconnected', userId: principal.userId, destination: c.id })
-    return { disconnected: true, destination: c.id }
+    // revoked: a one-click sign-in ended at the tool too. A key stays valid there until it is
+    // deleted in the tool (the page says so).
+    return { disconnected: true, destination: c.id, revoked: Boolean(removed?.revoked) }
   }
 
   /** The controls (documents, tests, tasks) one tool offers, for the picker. */
@@ -375,10 +413,12 @@ export function createEvidenceDestinations({
     if (typeof input?.attestationId !== 'string' || !ATTESTATION.test(input.attestationId)) refuse(400, 'invalid_request', 'Pick a signed-off version to send.')
     if (!(await enabled())) refuse(403, 'disabled', 'Compliance tools are turned off on this server.')
     if (c.auth === 'delegate') {
+      // The tool's own service keeps its history and its server log line (Vanta: vantaDeliveries);
+      // sent() reads it from there, so nothing is recorded twice. The activity log gets this
+      // action's export.evidence entry only.
       const out = await c.send(principal, { attestationId: input.attestationId, target: input.target })
-      const at = new Date(now())
-      await recordSent(principal, c, input.attestationId, { target: out.target, ref: out.ref || null, url: out.url || null, fileName: out.fileName, format: 'pdf', shareId: out.shareId || null }, at)
-      return { sent: true, destination: c.id, destinationName: c.name, target: out.target, ref: out.ref || null, url: out.url || null, fileName: out.fileName, format: 'pdf', sentAt: at.toISOString(), ...(out.shareId && { shareId: out.shareId }) }
+      const at = out.sentAt ? new Date(out.sentAt) : new Date(now())
+      return { sent: true, destination: c.id, destinationName: c.name, target: String(out.target || '').slice(0, 200), ref: out.ref || null, url: httpsOnly(out.url), fileName: out.fileName, format: 'pdf', sentAt: at.toISOString(), ...(out.shareId && { shareId: out.shareId }) }
     }
     const targetId = c.target.parse(input?.target)
     if (!targetId) refuse(400, 'invalid_request', c.target.hint || `Pick a ${(c.target.label || 'control').toLowerCase()} in ${c.name}.`)
@@ -405,14 +445,22 @@ export function createEvidenceDestinations({
     }
     const at = new Date(now())
     const ref = typeof done.ref === 'string' || typeof done.ref === 'number' ? String(done.ref).slice(0, 120) : null
-    let url = null
-    try {
-      const link = new URL(String(done.url || ''))
-      if (link.protocol === 'https:') url = link.href.slice(0, 500)
-    } catch {}
+    const url = httpsOnly(done.url)
+    // A key no call could check at connect (Sprinto): this send checked it.
+    if (row.checked === false) await accounts.put({ ...row, checked: true, updatedAt: new Date(now()) }).catch(() => {})
     const format = FORMAT_OF[bundle.mimeType]
     await recordSent(principal, c, input.attestationId, { target: targetId, ref, url, fileName: bundle.fileName, format, shareId: bundle.shareId || null }, at)
     return { sent: true, destination: c.id, destinationName: c.name, target: targetId, ref, url, fileName: bundle.fileName, format, sentAt: at.toISOString(), ...(bundle.shareId && { shareId: bundle.shareId }) }
+  }
+
+  function httpsOnly(raw) {
+    if (!raw) return null
+    try {
+      const link = new URL(String(raw))
+      return link.protocol === 'https:' ? link.href.slice(0, 500) : null
+    } catch {
+      return null
+    }
   }
 
   async function recordSent(principal, c, attestationId, d, at) {
@@ -429,19 +477,24 @@ export function createEvidenceDestinations({
   async function sent(principal, input = {}) {
     requirePerson(principal)
     if (typeof input?.attestationId !== 'string' || !ATTESTATION.test(input.attestationId)) refuse(400, 'invalid_request', 'Pick a signed-off version.')
-    const rows = (await deliveries.forAttestation(principal.userId, input.attestationId)) || []
-    return {
-      deliveries: rows.slice(0, limits.sentRows).map((d) => ({
-        destination: d.destination,
-        destinationName: byId.get(d.destination)?.name || d.destination,
-        target: d.target || '',
-        ref: d.ref || null,
-        url: d.url || null,
-        fileName: d.fileName,
-        format: d.format || 'pdf',
-        sentAt: new Date(d.sentAt).toISOString(),
-      })),
+    const rows = ((await deliveries.forAttestation(principal.userId, input.attestationId)) || []).map((d) => ({
+      destination: d.destination,
+      destinationName: byId.get(d.destination)?.name || d.destination,
+      target: d.target || '',
+      ref: d.ref || null,
+      url: d.url || null,
+      fileName: d.fileName,
+      format: d.format || 'pdf',
+      sentAt: new Date(d.sentAt).toISOString(),
+    }))
+    // A tool with its own service keeps its own history (Vanta): read it from there.
+    for (const c of connectors) {
+      if (c.auth !== 'delegate' || !c.sent) continue
+      const theirs = await Promise.resolve(c.sent(principal, input.attestationId)).catch(() => [])
+      for (const d of theirs || []) rows.push({ destination: c.id, destinationName: c.name, target: String(d.target || ''), ref: d.ref || null, url: httpsOnly(d.url), fileName: d.fileName, format: d.format || 'pdf', sentAt: new Date(d.sentAt).toISOString() })
     }
+    rows.sort((a, b) => (a.sentAt < b.sentAt ? 1 : a.sentAt > b.sentAt ? -1 : 0))
+    return { deliveries: rows.slice(0, limits.sentRows) }
   }
 
   /** A removed account: every key forgotten and its rows gone. */

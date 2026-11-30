@@ -47,7 +47,7 @@ export function rig(connectors, handler, { settings = {}, apps = {}, bundle = {}
   const vault = {
     available: () => true,
     save: async (doc) => sealed.set(`${doc.userId}|${doc.address}`, { ...doc }),
-    tokenFor: async (userId, address) => sealed.get(`${userId}|${address}`)?.tokens?.accessToken || null,
+    tokenFor: async (userId, address, _opts) => sealed.get(`${userId}|${address}`)?.tokens?.accessToken || null,
     remove: async (userId, address) => ({ removed: sealed.delete(`${userId}|${address}`) }),
   }
   const accountStore = {
@@ -93,7 +93,8 @@ export function rig(connectors, handler, { settings = {}, apps = {}, bundle = {}
     now,
     log: { warn: (line) => logs.push(line) },
   })
-  return { service, calls, sealed, accounts, deliveries, audits, logs, asked, signIn }
+  // vault: the same object the service holds, so a test can stand in a renewal or a revocation.
+  return { service, calls, sealed, accounts, deliveries, audits, logs, asked, signIn, vault }
 }
 
 /** Every header value and body text a rig saw, for "the key never shows up" checks. */

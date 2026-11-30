@@ -6,6 +6,7 @@
 // compliance tool, and where a signed-off version already went. People only for everything that
 // touches a key or sends a file; listing is open to a person's agent too (never a key).
 import { defineAction } from '/server/actions/registry.mjs'
+import { ActionError } from '/server/actions/errors.mjs'
 
 const obj = (properties) => ({ type: 'object', properties })
 const NONE = { type: 'object', properties: {}, additionalProperties: false }
@@ -15,7 +16,18 @@ const TOOL = (input, output) => ({ type: 'integration', name: output?.destinatio
 
 /** The actions, over a getter for the running service (set at server start). */
 export function evidenceActions(service) {
-  const run = (name) => async (principal, input) => ({ status: 200, body: await service()[name](principal, input) })
+  // A tool that is down or failed (a 5xx refusal: "Couldn't reach Drata") is said in the tool's own
+  // words with its status, not as this server's failure: an expected vendor outage, no stack logged.
+  const run = (name) => async (principal, input) => {
+    try {
+      return { status: 200, body: await service()[name](principal, input) }
+    } catch (error) {
+      if (Number.isInteger(error?.status) && error.status >= 500 && error.status < 600 && typeof error.code === 'string' && !(error instanceof ActionError)) {
+        throw new ActionError(error.status, error.code, error.message, { ...(error.retryAfter !== undefined && { retryAfter: error.retryAfter }) })
+      }
+      throw error
+    }
+  }
   return [
     defineAction({
       id: 'evidence.destinations',
@@ -33,7 +45,7 @@ export function evidenceActions(service) {
     defineAction({
       id: 'evidence.connect',
       title: 'Connect a compliance tool',
-      description: 'Connects a compliance tool with the key (or client id and secret) you made in it, checked with the tool before it is kept; for a one-click tool, starts its sign-in. The key is sealed on the server and never shown again. People only.',
+      description: 'Connects a compliance tool with the key (or client id and secret) you made in it. Where the tool offers a call to check it with, it is checked before it is kept; otherwise (Sprinto) checked: false and the first send checks it. For a one-click tool, starts its sign-in. The key is sealed on the server and never shown again. People only.',
       toolset: 'connectors',
       kind: 'write',
       idempotency: 'optional',
@@ -43,14 +55,14 @@ export function evidenceActions(service) {
       principals: ['person'],
       mounts: { ddp: true },
       input: { type: 'object', properties: { destination: DESTINATION, fields: { type: 'object', additionalProperties: { type: 'string', maxLength: 2000 }, description: 'What the tool asks for, by field id (evidence.destinations lists them).' } }, required: ['destination'], additionalProperties: false },
-      output: obj({ connected: { type: 'boolean' }, destination: { type: 'string' }, account: { type: ['string', 'null'] }, flowId: { type: 'string' }, authHost: { type: 'string' }, delegate: { type: 'string' } }),
+      output: obj({ connected: { type: 'boolean' }, destination: { type: 'string' }, account: { type: ['string', 'null'] }, checked: { type: 'boolean' }, flowId: { type: 'string' }, authHost: { type: 'string' }, delegate: { type: 'string' } }),
       audit: { action: 'integration.changed', target: TOOL, details: () => ({ actionId: 'evidence.connect' }) },
       handler: run('connect'),
     }),
     defineAction({
       id: 'evidence.disconnect',
       title: 'Disconnect a compliance tool',
-      description: 'Forgets your key for a compliance tool. Files already sent stay there. People only.',
+      description: 'Forgets your key for a compliance tool (delete it in the tool too). A one-click sign-in is also ended at the tool where it offers that (revoked). Files already sent stay there. People only.',
       toolset: 'connectors',
       kind: 'write',
       idempotency: 'optional',
@@ -59,7 +71,7 @@ export function evidenceActions(service) {
       principals: ['person'],
       mounts: { ddp: true },
       input: { type: 'object', properties: { destination: DESTINATION }, required: ['destination'], additionalProperties: false },
-      output: obj({ disconnected: { type: 'boolean' }, destination: { type: 'string' } }),
+      output: obj({ disconnected: { type: 'boolean' }, destination: { type: 'string' }, revoked: { type: 'boolean' } }),
       audit: { action: 'integration.changed', target: TOOL, details: () => ({ actionId: 'evidence.disconnect' }) },
       handler: run('disconnect'),
     }),
