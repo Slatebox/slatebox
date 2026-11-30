@@ -76,26 +76,3 @@ export const FLOW_WORDS = Object.freeze({
   failed: 'Stopped',
   cancelled: 'Canceled',
 })
-
-// Path 1, "upgrade" in place (owner, 2026-11-30): pair this server with a Slatebox Cloud team through
-// Slatebox Cloud Connect (connect-protocol.mjs) and keep it self-hosted. The card shows only where the
-// install's flag is on (settings.public.selfhost.cloudConnect), to this server's administrator, and
-// only once this server is paired and Cloud offers the agent models to its team (connect:
-// cloudConnect.status's view): no card promises what Cloud does not give yet. It leads to the admin
-// page; the move above stays the other path.
-export const CONNECT_CARD = Object.freeze({
-  title: 'Keep this server, add Slatebox Cloud',
-  lines: Object.freeze([
-    'Live listening and agent models with no keys to manage, through your Slatebox Cloud team',
-    'Connect vendor accounts through Slatebox\'s own reviewed apps',
-    'Your own apps and keys stay free and keep working',
-  ]),
-  action: 'Set up Slatebox Cloud Connect',
-  to: '/admin/cloud-connect',
-})
-
-/** Whether the Path 1 card shows: the flag on, an administrator, paired, and the models service live for its team. */
-export function connectCardOffer({ settings, serverAdmin, connect }) {
-  if (editionOf(settings) === 'cloud' || settings?.public?.selfhost?.cloudConnect !== true || serverAdmin !== true) return { show: false }
-  return { show: connect?.state === 'paired' && connect.offered?.models === true }
-}

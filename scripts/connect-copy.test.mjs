@@ -6,8 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CONNECT_DATA_FLOWS, CONNECT_NEVER_SENT, CONNECT_VENDORS, connectHubFlags, vendorEligible } from '../web/app/imports/api/common/connect-protocol.mjs'
-import { CONNECT_WORDS, HUB_WORDS, REFUSAL_WORDS } from '../web/app/imports/api/common/connect-words.mjs'
-import { CONNECT_CARD, connectCardOffer } from '../web/app/imports/api/common/selfhost-options.mjs'
+import { CONNECT_CARD, CONNECT_WORDS, HUB_WORDS, REFUSAL_WORDS, connectCardOffer } from '../web/app/imports/api/common/connect-words.mjs'
 import { DEVICE_CLIENTS } from '../web/app/server/oauth/device.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -22,6 +21,10 @@ test('no prices in anything a self-hosted server shows', () => {
   const shown = page.split('\n').filter((line) => !line.trim().startsWith('//')).join('\n')
   assert.doesNotMatch(shown.replace(/PLANS_URL|plans/gi, ''), /\$\s?\d|\bUSD\b|\bprice/i)
   assert.match(page, /PLANS_URL/, 'prices live on slatebox.com')
+})
+
+test('nothing asks anyone to upgrade or unlock a feature', () => {
+  for (const line of ALL) assert.doesNotMatch(line, /\bupgrade\b|\bunlock\b/i, line)
 })
 
 test('"agent", not "AI"; US spelling', () => {

@@ -2,6 +2,7 @@
 // servers card, /device and the refusals. "Agent", not "AI"; US spelling; no prices anywhere (a
 // self-hosted page links to slatebox.com for them). Checked by scripts/connect-copy.test.mjs.
 import { CONNECT_NAME, CONNECT_VENDORS } from './connect-protocol.mjs'
+import { editionOf } from './edition.mjs'
 
 export const PLANS_URL = 'https://slatebox.com/plans/'
 export const PLANS_LABEL = 'See plans on slatebox.com'
@@ -82,3 +83,26 @@ export const REFUSAL_WORDS = Object.freeze({
 export const refusalWords = (code, fallback = 'Slatebox Cloud refused the request.') => REFUSAL_WORDS[code] || fallback
 
 export const vendorName = (id) => CONNECT_VENDORS[id]?.name || id
+
+// Path 1 (owner, 2026-11-30): pair this server with a Slatebox Cloud team through
+// Slatebox Cloud Connect (connect-protocol.mjs) and keep it self-hosted. The card shows only where the
+// install's flag is on (settings.public.selfhost.cloudConnect), to this server's administrator, and
+// only once this server is paired and Cloud offers the agent models to its team (connect:
+// cloudConnect.status's view): no card promises what Cloud does not give yet. It leads to the admin
+// page; Move to Cloud (selfhost-options.mjs) stays the other path.
+export const CONNECT_CARD = Object.freeze({
+  title: 'Keep this server, add Slatebox Cloud',
+  lines: Object.freeze([
+    'Live listening and agent models with no keys to manage, through your Slatebox Cloud team',
+    'Connect vendor accounts through Slatebox\'s own reviewed apps',
+    'Your own apps and keys stay free and keep working',
+  ]),
+  action: 'Set up Slatebox Cloud Connect',
+  to: '/admin/cloud-connect',
+})
+
+/** Whether the Path 1 card shows: the flag on, an administrator, paired, and the models service live for its team. */
+export function connectCardOffer({ settings, serverAdmin, connect }) {
+  if (editionOf(settings) === 'cloud' || settings?.public?.selfhost?.cloudConnect !== true || serverAdmin !== true) return { show: false }
+  return { show: connect?.state === 'paired' && connect.offered?.models === true }
+}

@@ -9,7 +9,7 @@
 // Before each request (or listening minute) the most it may spend is held, in this order:
 //   1. the caps: the team's daily ceiling (set by its admin), this server's share of it, and Cloud's
 //      own daily ceiling for all of Connect (cloudMicrosPerDay); any one full → connect_cap
-//   2. the team's Slatebox Business pool this month (org:<team>:<month>, pool.mjs), else
+//   2. the team's shared pool this month (org:<team>:<month>, web/app/server/metering/pool.mjs), else
 //   3. the team's balance (wallet org:<team>, with the balance margin), else
 //   → plan_required
 // After it, the real cost is recorded once (a MeterEvent, route 'connect', with the server, the
