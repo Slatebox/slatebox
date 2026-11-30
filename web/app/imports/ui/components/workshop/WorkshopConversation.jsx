@@ -558,6 +558,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     else browse(library.start ?? {})
   }, [library?.nonce])
   const composer = <ConversationComposer inputRef={input} value={request} onChange={setRequest} onSubmit={submit} hold={hold}
+    // Few of today's free agent requests left (or none): pinned above the box, never scrolled out of sight.
+    notice={agentLeft && !payRefusal ? <Typography variant="body2" color="text.secondary" role="status" data-agent-left="">{agentLeft}</Typography> : null}
     voice={{ surface: 'voice.chat', shareId, run: voiceRun }}
     canSubmit={Boolean(request.trim()) && !busy && !locked && access !== null} maxLength={1000} error={error}
     placeholder={focus ? focusPlaceholder(model, actor) : starters[0]?.text ?? (map ? 'First step → Next step' : 'Add a card called New idea')}
@@ -631,7 +633,6 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       })}
       {busy && !preview && !drawing && <ChatThinking />}
     </Box>
-    {agentLeft && !payRefusal && <Typography variant="body2" color="text.secondary" role="status" data-agent-left="" sx={{ my: 1 }}>{agentLeft}</Typography>}
     {moves && <Suspense fallback={null}><BoardMoves moves={moves} onSay={text => suggest({ text })} /></Suspense>}
     {drawing ? <Box aria-label="Review proposed drawing" aria-live="polite" sx={{ my: 1 }}>
       <ChatTurn who="you" as="div">{drawing.message}</ChatTurn>

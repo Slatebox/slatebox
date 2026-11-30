@@ -78,17 +78,24 @@ Each is kept with one conditional database update, so requests at the same momen
     theirs).
   - the shared budget paused: "Free agent requests are paused for now while Slatebox's shared budget
     recovers."
-  - a network address used up: "Today's free agent requests for your network are used up. They come back
-    tomorrow."
+  - a network address used up: "Free agent requests from this network are used up for today. They come
+    back tomorrow."
   - a person's spend backstop reached: "Today's free agent use has reached its daily limit. It comes back
     tomorrow."
   - a request of theirs still running holds what is left: "Your last agent request is still running. Try
     again in a moment."
 - During the shared budget's smaller-drafts stage the "N more" is worked out at that stage's numbers.
 - When a request leaves 2 or fewer, the conversation says "You have N free agent requests left today."
-  (Ask Slatebox, the lane and map conversations, and the slate's chat).
+  (Ask Slatebox, the lane and map conversations, and the slate's chat). In Ask Slatebox and the lane and
+  map conversations the line sits just above the message box, so it is always in sight.
+- The count is the smallest that every limit leaves: the person's own, their network address's, the part
+  of Cloud's day for guests and new accounts, and Cloud's day. When the network's count is the smaller,
+  the line says so: "You have 1 free agent request left today on this network."
 - Profile → Credits shows "Free every day: 15 agent requests on Slatebox's own models. You have N free
   agent requests left today." The method `meter.agentAllowance` returns the same for anyone, guests too.
+- `openai.welcome` (the first turn on a slate) throws a refusal as an error, so scripts and agents can
+  tell it from an answer: `error` is the meter's code (`guest`, `pro`, …), `reason` the words above, and
+  `details.pay` the way on. The slate's chat shows the same words.
 
 ## Settings
 

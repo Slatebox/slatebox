@@ -117,6 +117,10 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const [replyingTo,setReplyingToState]=useState(null)
   // Few of today's free agent requests left (or none): said under the conversation after the agent answers.
   const [agentLeft,checkAgentLeft]=useAgentLeft()
+  // A refusal (today's free agent requests used up, the network's too) is the newest thing said: brought into
+  // sight in the conversation, even one read from the top (the empty slate's board cards above it).
+  const refusalRef=useRef(null)
+  useEffect(() => { if(refusal && !busy) refusalRef.current?.scrollIntoView?.({block:'nearest'}) }, [refusal, busy])
   const setReplyingTo=agentId => setReplyingToState(agentId || null)
   const replying=replyingTo ? agents.find(a=>a.agentId===replyingTo && a.canAsk) ?? null : null
   // "Ask in chat" on an agent's chip: replying to it, the box ready to type.
@@ -397,6 +401,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   }
   const composer = <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={setText} onSubmit={()=>ask(text)}
     voice={{surface:'voice.chat',shareId,run:voiceRun}}
+    // Few of today's free agent requests left (or none): pinned above the box, never scrolled out of sight.
+    notice={agentLeft && !refusal ? <Typography variant="body2" color="text.secondary" role="status" data-agent-left="">{agentLeft}</Typography> : null}
     hold={hold} canSubmit={Boolean(text.trim())} placeholder={replying ? `Reply to ${replying.name}, or @Slatebox` : empty ? (board.library?.mode==='build' ? 'Describe the board, or pick a shape' : 'What are you working on?') : agents.some(a=>a.canAsk) ? `Ask anything, or @${agents.find(a=>a.canAsk).name}` : 'Ask anything'} maxLength={1200} error={error}
     extra={!hold && <>
       {/* Who the next message goes to, after "@name": × hands the conversation back to Slatebox. */}
@@ -455,12 +461,11 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       </Box>)}
     </Box>}
     {/* The refused request and the refusal, with Pro or a balance as buttons in the message (the same pay sheet); it runs again once paid. */}
-    {refusal && !busy && <Box aria-label="Refused request" sx={{my:1}}>
+    {refusal && !busy && <Box ref={refusalRef} aria-label="Refused request" data-refused-request="" sx={{my:1}}>
       <ChatTurn who="you" as="div">{refusal.message}</ChatTurn>
       <ChatTurn who="slatebox" as="div">{isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.reason} />
         : <PayNotice refusal={refusal} from="draft" retry={() => ask(refusal.message)} inline ownKey />}</ChatTurn>
     </Box>}
-    {agentLeft && !refusal && <Typography variant="body2" color="text.secondary" role="status" data-agent-left="" sx={{my:1}}>{agentLeft}</Typography>}
     {draft && <Box aria-label="Review the preview" aria-live="polite" sx={{my:1}}>
       <ChatTurn who="you" as="div">{draft.message}</ChatTurn>
       <ChatTurn who="slatebox" as="div"><Box sx={{typography:'body2','& ul':{my:.5,pl:2.5}}}>

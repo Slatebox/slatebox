@@ -254,12 +254,24 @@ export default function SlateAIRunner({
         setOutstandingAIRequests(true)
         setRequestStatus('Understanding your request…')
 
-        const resp = await Meteor.callAsync(CONSTANTS.methods.openai.welcome, {
-          templateId: slate.options.basedOnTemplate,
-          shareId: slate.shareId,
-          initialPrompt: usePrompt,
-          currentSlate: summarizeSlateForAI(slate),
-        })
+        let resp
+        try {
+          resp = await Meteor.callAsync(CONSTANTS.methods.openai.welcome, {
+            templateId: slate.options.basedOnTemplate,
+            shareId: slate.shareId,
+            initialPrompt: usePrompt,
+            currentSlate: summarizeSlateForAI(slate),
+          })
+        } catch (refused) {
+          // The welcome turn throws a refusal (its code, its words, the pay sheet's action): the slate's
+          // chat already says it; here it is said once more with its way on (save your work, Pro, a balance).
+          setOutstandingAIRequests(false)
+          setRequestStatus(null)
+          const text = refused?.reason || 'Slatebox could not start this request. Try again from Ask Slatebox.'
+          setProblem(text)
+          setProblemAction(refused?.details?.pay ? payAction({ code: refused.error, pay: refused.details.pay }, { from: 'draft', reason: text }) : null)
+          return
+        }
 
         setOutstandingAIRequests(false)
         // setInitialPromptValue(null)

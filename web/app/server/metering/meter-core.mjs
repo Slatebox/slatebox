@@ -76,7 +76,7 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         action.ceilingMicros = Math.min(action.ceilingMicros, hold.holdMicros)
         if (hold.counted) {
           // how many are left after this one (a slate's conversation says so when few are left: openai.js)
-          action.agentAllowance = { tier, perDay, left: hold.left }
+          action.agentAllowance = { tier, perDay, left: hold.left, ...(hold.network && { network: true }) }
           try { await onAgentAllowance({ userId, tier, left: hold.left, feature: opts.feature }) } catch { /* never stops the request */ }
         }
       } else if (decision.route === 'allowance') {
@@ -148,7 +148,7 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       if (!hold?.agent || hold.counted) return true
       const counted = await countAgentUse(io, hold, now())
       if (!counted.ok) return false
-      action.agentAllowance = { tier: hold.tier, perDay: hold.perDay, left: counted.left }
+      action.agentAllowance = { tier: hold.tier, perDay: hold.perDay, left: counted.left, ...(counted.network && { network: true }) }
       try { await onAgentAllowance({ userId: action.userId, tier: hold.tier, left: counted.left, feature: action.feature }) } catch { /* never stops the request */ }
       return true
     },

@@ -194,10 +194,13 @@ export function agentAllowanceCheck({ kind, feature, person, usage = {}, setting
 const PRO_MONTH = proPriceWords('month').label
 const requests = n => `${n} free agent ${n === 1 ? 'request' : 'requests'}`
 
-/** "You have N free agent requests left today." (0: none left) */
-export function agentLeftWords(left) {
-  if (left <= 0) return "You have no free agent requests left today. They come back tomorrow."
-  return `You have ${requests(left)} left today.`
+/**
+ * "You have N free agent requests left today." (0: none left). network: the count is what is left for
+ * everyone on the person's network (its address's count is smaller than their own), so it says so.
+ */
+export function agentLeftWords(left, { network = false } = {}) {
+  if (left <= 0) return network ? agentPausedWords('address') : "You have no free agent requests left today. They come back tomorrow."
+  return `You have ${requests(left)} left today${network ? ' on this network' : ''}.`
 }
 
 /**
@@ -232,7 +235,7 @@ export function agentUsedUpWords(tier, perDay, settings, level = 0) {
  * and nothing promised that would not come (saving keeps the same day; a paused month lasts past today).
  */
 export function agentPausedWords(reason, tier = 'member') {
-  if (reason === 'address') return "Today's free agent requests for your network are used up. They come back tomorrow."
+  if (reason === 'address') return 'Free agent requests from this network are used up for today. They come back tomorrow.'
   if (reason === 'cloud') return 'Free agent requests are paused for the rest of today (UTC).'
   if (reason === 'guest-cloud') {
     return tier === 'guest'
@@ -324,9 +327,11 @@ export async function holdAgentAllowance(io, {
       ])
       && await step(keys.global, { heldMicros: hold }, [{ sum: { freeMicros: 1, heldMicros: 1 }, max: globalCap - hold }])
     if (ok) {
+      // what is left after this one: the person's, or their address's when that is smaller (agentLeft)
+      const { left, network } = agentLeft({ person: perDay - usedToday - take, address: keys.address ? perAddress - (place[field] || 0) - take : null })
       return {
         ok: true, route: 'allowance', agent: true, tier, field, counted: take === 1, keys, holdMicros: hold, leftMicros: hold, used: false,
-        left: Math.max(0, perDay - usedToday - take), perDay, perAddress, guestShare,
+        left, ...(network && { network }), perDay, perAddress, guestShare,
       }
     }
     for (const [key, inc] of done.reverse()) await io.add('counters', key, negate(inc), now)
@@ -352,9 +357,11 @@ export async function countAgentUse(io, hold, now) {
   // Cloud's day counts it as a use, by tier (the admin page), as record.mjs does for a request counted at its start
   await io.add('counters', hold.keys.globalDay, { agentUses: 1, [`agentUsesBy.${hold.tier}`]: 1 }, now)
   hold.usesRecorded = true
-  const day = await io.get('counters', hold.keys.day)
-  hold.left = Math.max(0, hold.perDay - (day?.[field] || 0))
-  return { ok: true, left: hold.left }
+  const [day, place] = await Promise.all([io.get('counters', hold.keys.day), hold.keys.address ? io.get('counters', hold.keys.address) : null])
+  const { left, network } = agentLeft({ person: hold.perDay - (day?.[field] || 0), address: hold.keys.address ? hold.perAddress - (place?.[field] || 0) : null })
+  hold.left = left
+  if (network) hold.network = true
+  return { ok: true, left, ...(network && { network }) }
 }
 
 /**
@@ -377,20 +384,61 @@ export async function releaseAgentAllowance(io, hold, { ok }, now) {
 }
 
 /**
- * What the person sees about their allowance today (meter.agentAllowance, Profile → Credits):
- * { tier, perDay, left, low, words }. Paused or stopped: no count, the reason's words (paused: true).
+ * What is left of two counts: the person's own, and their address's (null: not known or not counted).
+ * → { left, network } where network is true when the address's count is the smaller: what is left is
+ * shared with everyone on that network, and the words say so.
  */
-export function agentAllowanceSummary({ person, usage = {}, settings, level = 0 }) {
+export function agentLeft({ person, address = null }) {
+  const own = Math.max(0, person)
+  if (address === null || address === undefined) return { left: own, network: false }
+  const shared = Math.max(0, address)
+  return shared < own ? { left: shared, network: true } : { left: own, network: false }
+}
+
+/**
+ * What the person sees about their allowance today (meter.agentAllowance, Profile → Credits):
+ * { tier, perDay, left, low, words, network? }. left is the smallest of what every bound in force leaves,
+ * checked in the order the hold checks them (agentAllowanceCheck, holdAgentAllowance), so a count shown is
+ * a count that will be served: the person's uses; their address's uses (and, for guests and unconfirmed
+ * members, the address's spend); the guests' and unconfirmed members' part of Cloud's day; Cloud's day.
+ * Spend is turned into requests at needMicros a request (a typical request's cost). Paused, stopped or a
+ * bound other than the person's own uses reached: no count, that bound's words (paused: true, reason).
+ *   place: the address's row today ({ uses, micros }: agentUsage of `address:agent(-guest):<bucket>:<day>`),
+ *     or null when no address is counted; noAddress: the caller's address is not known (a guest or an
+ *     unconfirmed member then gets none, as meter-core.mjs decides); cloudDay: Cloud's day row
+ *     ({ micros, guestMicros }, spent and held), or null.
+ */
+export function agentAllowanceSummary({ person, usage = {}, settings, level = 0, place = null, noAddress = false, cloudDay = null, needMicros = 1 }) {
   if (!person || !withoutIncluded(person)) return null
   const tier = agentTier(person)
   const perDay = agentPerDay(tier, settings, level)
   if (!perDay) return null
   const allowance = settings?.agentAllowance || DEFAULT_AGENT_ALLOWANCE
-  const stopped = person.freeStopped === true ? 'stopped' : level >= settings.budget.pauseAiAt ? 'paused' : null
-  if (stopped) return { tier, perDay, left: 0, low: true, paused: true, words: agentPausedWords(stopped, tier) }
-  const left = Math.max(0, perDay - (usage.agentToday?.uses || 0))
-  if (left > 0 && (usage.agentToday?.spentMicros || 0) >= allowance.personMicrosPerDay) {
-    return { tier, perDay, left: 0, low: true, paused: true, words: agentPausedWords('person', tier) }
-  }
-  return { tier, perDay, left, low: left <= AGENT_LOW_NOTICE, words: left > 0 ? agentLeftWords(left) : agentUsedUpWords(tier, perDay, settings, level) }
+  const guestShare = sharesGuestCount(tier)
+  const none = reason => ({ tier, perDay, left: 0, low: true, paused: true, reason, words: agentPausedWords(reason, tier) })
+  if (person.freeStopped === true) return none('stopped')
+  if (guestShare && noAddress) return none('no-address')
+  if (level >= settings.budget.pauseAiAt) return none('paused')
+  // the person's own uses first, as the refusal says them ("You've used today's N")
+  const own = perDay - (usage.agentToday?.uses || 0)
+  if (own <= 0) return { tier, perDay, left: 0, low: true, words: agentUsedUpWords(tier, perDay, settings, level) }
+  const perAddress = agentPerAddress(tier, settings)
+  if (guestShare && !(perAddress > 0)) return none('address')
+  const placeUses = place ? perAddress - (place.uses || 0) : null
+  if (placeUses !== null && placeUses <= 0) return none('address')
+  if ((usage.agentToday?.spentMicros || 0) >= allowance.personMicrosPerDay) return none('person')
+  const need = Math.max(1, needMicros)
+  const requestsIn = micros => Math.floor(Math.max(0, micros) / need)
+  // Cloud's day, then inside it the part for guests and unconfirmed members, then their address's spend
+  const pools = [
+    ...(cloudDay ? [[requestsIn(allowance.cloudMicrosPerDay - (cloudDay.micros || 0)), 'cloud']] : []),
+    ...(cloudDay && guestShare ? [[requestsIn(allowance.guestCloudMicrosPerDay - (cloudDay.guestMicros || 0)), 'guest-cloud']] : []),
+    ...(place && guestShare ? [[requestsIn(allowance.guestMicrosPerAddressPerDay - (place.micros || 0)), 'address']] : []),
+  ]
+  for (const [n, reason] of pools) if (n <= 0) return none(reason)
+  const address = place ? Math.min(placeUses, ...pools.filter(([, r]) => r === 'address').map(([n]) => n)) : null
+  const counted = agentLeft({ person: own, address })
+  const left = Math.min(counted.left, ...pools.filter(([, r]) => r !== 'address').map(([n]) => n))
+  const network = counted.network && left === counted.left
+  return { tier, perDay, left, low: left <= AGENT_LOW_NOTICE, ...(network && { network: true }), words: agentLeftWords(left, { network }) }
 }

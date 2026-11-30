@@ -21,13 +21,13 @@ import { emptyWallet, spendableMicros } from './ledger.mjs'
 import { createMeter } from './meter-core.mjs'
 import { debitWithRelease, guardFilter } from './holds.mjs'
 import { METER_RATE_LIMITS, ddpRule } from './limits.mjs'
-import { isProxyAddress, resolveClientAddress } from './client-address.mjs'
+import { addressBucket, isProxyAddress, resolveClientAddress } from './client-address.mjs'
 import { assertPublicHost, checkOwnEndpoint, ownEndpointAgent } from './own-endpoint.mjs'
 import { NOT_AVAILABLE, describeKey, keyDocument, loadMasterKey, open as openKey, PROVIDERS } from './vault.mjs'
 import { minutesLeftFor, roomRequest, tick, transcriptionAllowed } from './calls.mjs'
 import { runM1, runM2, runM4 } from './migrations.mjs'
 import { GUEST_FEATURES, allowanceUsage } from './allowance.mjs'
-import { AGENT_FEATURES, agentAllowanceSummary, agentUsage, checkAgentAllowance } from './agent-allowance.mjs'
+import { AGENT_FEATURES, AGENT_FIELD, agentAddressKey, agentAllowanceSummary, agentTier, agentUsage, checkAgentAllowance } from './agent-allowance.mjs'
 import { growthStep } from '../growth/meteor.js'
 import { aiSettings, auxCredential } from '../methods/ai/ai-settings'
 import { dailyClient } from '../methods/huddle-provider.mjs'
@@ -596,7 +596,7 @@ Meteor.methods({
       metered: true,
       ...allowanceSummary({ person: personOf(user, settings, now, pool), usage, wallets: { personal, team }, global, settings: pool ? creditsForPool(settings, pool) : settings, now, teamId: user.orgId, keys: { ai: label('ai'), daily: label('daily') } }),
       // the free agent allowance today (agent-allowance.mjs): null for anyone with the included amount
-      agentAllowance: agentAllowanceSummary({ person: personOf(user, settings, now, pool), usage, settings, level: budgetLevel({ ...global, budget: settings.budget }).level }),
+      agentAllowance: await agentAllowanceToday({ person: personOf(user, settings, now, pool), usage, global, settings, now }),
       firstTopUp: !personal.firstTopUpAt,
       refundableCents: refundableCents(personal),
       ...(team && { teamFirstTopUp: !team.firstTopUpAt, teamAdmin: await isTeamAdmin(user), teamRefundableCents: refundableCents(team) }),
@@ -702,7 +702,7 @@ Meteor.methods({
     const now = Date.now()
     const settings = await meterSettings()
     const [usage, global] = await Promise.all([usageFor(user._id, now), globalTotals(now)])
-    return agentAllowanceSummary({ person: personOf(user, settings, now), usage, settings, level: budgetLevel({ ...global, budget: settings.budget }).level })
+    return agentAllowanceToday({ person: personOf(user, settings, now), usage, global, settings, now })
   },
 
   // Admin → AI control → Free agent allowance: its settings in force, where they come from, and today's spend.
@@ -786,6 +786,31 @@ Meteor.methods({
     return true
   },
 })
+
+// The free agent allowance a person has left today, as the meter will serve it (agent-allowance.mjs
+// agentAllowanceSummary): their own uses, and the caller's address's count and spend, Cloud's day and its
+// part for guests and unconfirmed members, read the way meter-core.mjs takes a request. A guest or an
+// unconfirmed member whose address is not known is told so (the meter gives them none). Spend is counted
+// in requests at a draft's estimate.
+async function agentAllowanceToday({ person, usage, global, settings, now }) {
+  const level = budgetLevel({ ...global, budget: settings.budget }).level
+  // nothing to read for anyone the allowance is not for
+  if (!agentAllowanceSummary({ person, usage, settings, level })) return null
+  const day = dayKey(now)
+  const address = callerAddress()
+  const placeKey = agentAddressKey(agentTier(person), address ? addressBucket(address) : null, day)
+  const fields = { [AGENT_FIELD]: 1, agentMicros: 1, agentHeldMicros: 1, agentGuestMicros: 1, agentGuestHeldMicros: 1 }
+  const [placeRow, cloudRow] = await Promise.all([
+    placeKey ? MeterTotals.findOneAsync({ _id: placeKey }, { fields }) : null,
+    MeterTotals.findOneAsync({ _id: `global:${day}` }, { fields }),
+  ])
+  const place = placeKey ? agentUsage(placeRow || {}) : null
+  return agentAllowanceSummary({
+    person, usage, settings, level, noAddress: !placeKey, needMicros: ESTIMATES.generation,
+    place: place && { uses: place.uses, micros: place.micros },
+    cloudDay: { micros: (cloudRow?.agentMicros || 0) + (cloudRow?.agentHeldMicros || 0), guestMicros: (cloudRow?.agentGuestMicros || 0) + (cloudRow?.agentGuestHeldMicros || 0) },
+  })
+}
 
 // Today's free agent allowance on Cloud (the global day row): spend, held, uses by tier, and the day's cap.
 async function agentToday(now) {

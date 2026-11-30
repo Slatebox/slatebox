@@ -223,7 +223,7 @@ test('abuse caps: one network address gets 20 a day for all its guests and uncon
   assert.equal(members.filter(h => h.ok).length, 75)
   // the route words for a place whose share is used up
   const place = decide(guestPerson, { allowanceTaken: 'address' })
-  assert.deepEqual([place.code, place.message], ['guest', "Today's free agent requests for your network are used up. They come back tomorrow. Save your work to keep your slate."])
+  assert.deepEqual([place.code, place.message], ['guest', 'Free agent requests from this network are used up for today. They come back tomorrow. Save your work to keep your slate.'])
   // and guest accounts are rate-limited per address when they are made (limits.mjs)
   assert.match(read('web/app/server/metering/limits.mjs'), /method: 'users\.createAnonymous', per: 'address'/)
 })

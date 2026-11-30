@@ -62,7 +62,10 @@ import {
 // the request is not sent and the person sees why: in the answer (abortMessage) always, and in
 // the slate's chat only when they may change that slate. The meter refuses before the handler's
 // own access checks run, so the chat row is checked here (refusal-notice.mjs).
-function metered(options, handler) {
+// refusalAsError: the method throws the refusal (Meteor.Error: its code, its message and details.pay)
+// after the chat row is posted, instead of answering with it, so a caller that is not the app (a script
+// over DDP, an agent) can tell a refusal from an answer (openai.welcome).
+function metered({ refusalAsError = false, ...options }, handler) {
   return async (args, ...rest) => {
     try {
       return await runAIAction(options, async (action) => {
@@ -82,6 +85,7 @@ function metered(options, handler) {
           ...row,
         })
       }
+      if (refusalAsError) throw error
       return answer
     }
   }
@@ -97,7 +101,9 @@ async function agentLeftNotice(action, shareId) {
     if (!await mayPostRefusal({ userId: Meteor.userId(), shareId, findSlate, canEditSlate })) return
     await Messages.insertAsync({
       author: 'Slatebox', timestamp: Date.now(), slateShareId: shareId, userId: 'ai', type: CONSTANTS.messageTypes.chat,
-      text: left > 0 ? agentLeftWords(left) : agentUsedUpWords(action.agentAllowance.tier, action.agentAllowance.perDay, await meterSettings()),
+      // the address's count is the smaller one: the words say what is left is this network's (agentLeftWords)
+      text: left > 0 || action.agentAllowance.network ? agentLeftWords(left, { network: action.agentAllowance.network === true })
+        : agentUsedUpWords(action.agentAllowance.tier, action.agentAllowance.perDay, await meterSettings()),
     })
   } catch (error) {
     console.warn('free agent allowance notice not posted', error.message)
@@ -696,7 +702,8 @@ async function invokeTool({
 }
 
 let templates = null
-method[CONSTANTS.methods.openai.welcome] = metered({ feature: 'welcome' }, async ({
+// A refusal is thrown (refusalAsError): the slate's chat still shows it, and the app shows it again with its way on (SlateAIRunner).
+method[CONSTANTS.methods.openai.welcome] = metered({ feature: 'welcome', refusalAsError: true }, async ({
   slateAid,
   shareId,
   content,

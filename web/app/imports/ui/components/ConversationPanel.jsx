@@ -113,9 +113,13 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
  * goes through `run({ text, confirm })`, the surface's own submit (Preview and Keep as when typed),
  * and what it answers is what the agent says. It stays while the box is held, so a preview can be
  * kept by saying yes.
+ *
+ * `notice`: a short line pinned just above the box, in sight whatever the conversation holds or where it
+ * is scrolled (few of today's free agent requests left, or none): it never lands out of view under a long
+ * reply, a preview or the board cards.
  */
 export function ConversationComposer({ shareId, inputRef, value, onChange, onSubmit, hold, canSubmit, submitLabel = 'Preview changes',
-  placeholder, helperText, maxLength, prompt, starters, error, extra, voice = null }) {
+  placeholder, helperText, maxLength, prompt, starters, error, extra, notice = null, voice = null }) {
   const reasonId = useId()
   const { available: voiceOn, status: voiceStatus } = useVoiceAvailable(voice?.surface ?? null)
   const isShort = useMediaQuery(short.slice('@media '.length))
@@ -183,6 +187,7 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
     {/* 12px between what sits above the box ("Add to this slate", the selected object) and the box,
         whose label rises about 8px above it (boards S1). */}
     {extra && <Box data-composer-extra sx={{ mb: 1.5 }}>{extra}</Box>}
+    {notice && <Box data-composer-notice="" sx={{ mb: 1.5 }}>{notice}</Box>}
     <TextField inputRef={inputRef} label="Message Slatebox" multiline minRows={isShort ? 1 : 2} maxRows={6} fullWidth size="small" value={value}
       // On a short screen the box is left out while it is off, so the reason and Keep and Discard fit.
       sx={held ? {[short]:{display:'none'}} : undefined}
