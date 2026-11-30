@@ -218,7 +218,7 @@ async function instance(t) {
         lanes: [{ id: "applied", label: "Applied" }, { id: "screen", label: "Phone screen" }, { id: "onsite", label: "Onsite", capacity: 5 }, { id: "offer", label: "Offer" }],
         cards: ["Priya Raman", "Tom Becker", "Ana Ruiz", "Lee Park", "Sam Ortiz", "Jo Kim"].map((label, i) => ({ id: `c${i}`, label, laneId: "applied" })),
         rules: [{ kind: "one-step" }] }),
-      library: { buildDrafted: (principal, input) => library.library.buildDrafted(principal, input) },
+      library: { canBuildDrafted: (principal) => library.library.canBuildDrafted(principal), buildDrafted: (principal, input) => library.library.buildDrafted(principal, input) },
     }),
     listSlates: async ({ userId, limit }) => slates.rows.filter((row) => row.userId === userId).slice(0, limit),
     deleteSlate: async (slate) => { deletedSlates.push(slate.shareId); return { deleted: true }; },
