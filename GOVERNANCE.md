@@ -41,6 +41,25 @@ the ship script's checks are the gate, and the full suite runs after each ship. 
 fixed forward by whoever caused it; a rollback is a deliberate maintainer decision. GitHub Actions
 results on pull requests are informational.
 
+### Landing a community pull request
+
+A maintainer who accepts a pull request:
+
+1. Fetches it into a fresh worktree off the current `main`
+   (`git fetch https://github.com/Slatebox/slatebox.git pull/<n>/head:pr-<n>`), rebases it on `main` (never merges `main` into it),
+   and checks that every commit is signed off (DCO).
+2. Keeps the contributor as the author: a rebase keeps authorship as it is; a squash uses
+   `git commit --author="Name <email>"` with the contributor's `Signed-off-by` line, and adds a
+   `Co-authored-by:` line for anyone else whose work is in it. The subject stays a Conventional
+   Commit.
+3. Runs the targeted checks and lands it with `ship`, like any other change.
+4. If GitHub did not mark the pull request as merged, closes it with a comment such as:
+
+   > Thank you! This landed in <commit link> (rebased onto main, with you as the author) and will
+   > be in the next release's notes.
+
+The merge button stays unused: it would update `main` without the ship script's checks.
+
 ## Releases
 
 Each released artifact (the app and self-host image, the `slatebox` npm package and the

@@ -1,0 +1,29 @@
+# Labels a pull request gets from the paths it changes (.github/workflows/triage.yml).
+# The labels themselves are defined in .github/labels.yml.
+"area: app":
+  - changed-files:
+      - any-glob-to-any-file: ["web/**"]
+"area: self-host":
+  - changed-files:
+      - any-glob-to-any-file: ["self-host/**", "scripts/sso*.mjs", "scripts/self-host-setup*.mjs"]
+"area: installer":
+  - changed-files:
+      - any-glob-to-any-file: ["packages/slatebox/**", "packages/create-slatebox/**"]
+"area: mcp":
+  - changed-files:
+      - any-glob-to-any-file: ["packages/slatebox-mcp/**"]
+"area: integrations":
+  - changed-files:
+      - any-glob-to-any-file: ["packages/n8n-nodes-slatebox/**"]
+"area: docs":
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**"]
+"area: enterprise":
+  - changed-files:
+      - any-glob-to-any-file: ["enterprise/**"]
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**", "*.md", ".github/*.md", ".github/ISSUE_TEMPLATE/**"]
+github-actions:
+  - changed-files:
+      - any-glob-to-any-file: [".github/workflows/**"]

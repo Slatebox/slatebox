@@ -3,6 +3,7 @@ Thanks for contributing! A few things that help this land quickly (CONTRIBUTING.
 - The title is a Conventional Commit: feat(scope): ..., fix(scope): ..., docs: ...
   It becomes the commit subject and the changelog line.
 - Rebase on main rather than merging main in.
+- Sign off every commit (git commit -s): it says you agree to the Developer Certificate of Origin.
 - Security fixes go through a private advisory first (SECURITY.md), not a public pull request.
 -->
 
@@ -12,12 +13,17 @@ Thanks for contributing! A few things that help this land quickly (CONTRIBUTING.
 
 ## How it was tested
 
-<!-- The tests you ran (for example `npm run test:installer`), and what you checked by hand.
-     Screenshots or a short clip for anything visible. -->
+<!-- The tests you ran (for example `npm run test:installer`), and what you checked by hand. -->
+
+## Screenshots
+
+<!-- For anything people will see: before and after screenshots, or a short clip. Delete this
+     section if nothing visible changes. -->
 
 ## Checklist
 
 - [ ] The title follows Conventional Commits (`type(scope): summary`); a breaking change says so with `!` or a `BREAKING CHANGE:` footer.
+- [ ] Every commit is signed off (`git commit -s`) under the [Developer Certificate of Origin](https://developercertificate.org); for `enterprise/`, that includes section 3 of `enterprise/LICENSE`.
 - [ ] Tests for the changed code pass locally; new behavior has a test.
 - [ ] Docs, READMEs or the `[Unreleased]` notes in the changelog are updated if people will notice the change.
 - [ ] MIT code does not import from `enterprise/`.

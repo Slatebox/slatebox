@@ -1,0 +1,52 @@
+# Triage for pull requests and issues: labels a pull request by the paths it changes and
+# welcomes people opening their first issue or pull request here.
+#
+# Safe with pull requests from forks: pull_request_target runs this workflow from the default
+# branch with a token that can label and comment, so it never checks out, builds or runs the
+# pull request's code. actions/labeler reads .github/labeler.yml from the default branch
+# through the API; actions/first-interaction only posts a comment. Do not add a checkout of
+# the pull request's head here.
+name: Triage
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  label:
+    name: Label by path
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          configuration-path: .github/labeler.yml
+          sync-labels: false
+
+  welcome:
+    name: Welcome first-time contributors
+    if: github.event.action == 'opened' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d # v3.1.0
+        with:
+          issue_message: |
+            Thanks for opening your first issue in Slatebox. A maintainer will look at it, usually within a few working days, and label it.
+
+            If it is a question or an idea rather than a bug, [Discussions](https://github.com/Slatebox/slatebox/discussions) (support.slatebox.com) is the best place for it. Security problems go through a [private report](https://github.com/Slatebox/slatebox/security/advisories/new), never an issue.
+          pr_message: |
+            Thanks for your first pull request to Slatebox.
+
+            - A maintainer will review it, usually within a few working days. CI on pull requests is informational; a red check does not mean we won't take the change.
+            - Please sign off every commit (`git commit -s`, or `git rebase --signoff main` for commits you already made). The sign-off says you agree to the [Developer Certificate of Origin](https://developercertificate.org); see [CONTRIBUTING.md](https://github.com/Slatebox/slatebox/blob/main/CONTRIBUTING.md#sign-your-commits).
+            - Maintainers land changes through the project's ship script rather than the merge button, so an accepted pull request may be closed with a link to the commit that landed it, with you as its author. [CONTRIBUTING.md](https://github.com/Slatebox/slatebox/blob/main/CONTRIBUTING.md#how-changes-ship) explains how.

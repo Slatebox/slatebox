@@ -47,6 +47,12 @@
 - name: "area: docs"
   color: c5def5
   description: docs.slatebox.com and the guides in docs/
+- name: "area: engine"
+  color: c5def5
+  description: The canvas engine, SlateboxJS (fixed in Slatebox/slateboxjs)
+- name: "area: integrations"
+  color: c5def5
+  description: Integrations and their packages (for example packages/n8n-nodes-slatebox)
 - name: "area: enterprise"
   color: c5def5
   description: Code under enterprise/ (Slatebox Enterprise License)
@@ -58,6 +64,9 @@
 - name: needs-repro
   color: ededed
   description: Needs steps that reproduce it
+- name: needs-info
+  color: ededed
+  description: Waiting on the reporter for more information
 - name: good first issue
   color: 7057ff
   description: Good for newcomers

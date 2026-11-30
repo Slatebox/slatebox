@@ -9,6 +9,7 @@ fix, guide and idea. This page covers how to set up, how to write a change, and 
 - [Development setup](#development-setup)
 - [Tests](#tests)
 - [Commit messages: Conventional Commits](#commit-messages-conventional-commits)
+- [Sign your commits](#sign-your-commits)
 - [Pull requests](#pull-requests)
 - [How changes ship](#how-changes-ship)
 - [Licensing of contributions](#licensing-of-contributions)
@@ -142,17 +143,39 @@ written for the people who use Slatebox:
   footer. It moves the next release up a major version.
 - `chore(release): ...` commits are made by the release script only.
 
+## Sign your commits
+
+Every commit in a pull request carries a `Signed-off-by` line with your name and the email of the
+commit's author. It says you agree to the [Developer Certificate of Origin](https://developercertificate.org)
+(DCO 1.1): that you wrote the change, or otherwise have the right to submit it under the project's
+license. Git adds the line for you:
+
+```sh
+git commit -s -m "fix(boards): ..."
+git rebase --signoff main   # signs off commits you already made, then push with --force-with-lease
+```
+
+The `Sign-off (DCO)` job in CI checks each commit. Like the rest of CI it is not a required check,
+but a maintainer will ask for the sign-off before landing a change. There is no separate agreement
+(CLA) to sign. Pull requests from Dependabot are exempt.
+
 ## Pull requests
 
 - Branch from the latest `main` and keep your branch rebased on it (no merge commits from `main`).
 - Keep a pull request to one change. Small pull requests land faster.
+- Sign off every commit ([above](#sign-your-commits)).
 - The title is a Conventional Commit; it becomes the commit subject when a pull request is squashed.
 - Fill in the template: what changes, why, and how you tested it. Screenshots help for anything
   visible.
 - Update docs, READMEs, or the `[Unreleased]` notes in the relevant changelog when people will
   notice the change. Hand-written `[Unreleased]` notes become the release's highlights.
-- [CI](.github/workflows/ci.yml) runs secret scanning, workflow lint and the tests for the parts you
-  touched. It is informational: a maintainer reads it, but it is not a required check (see below).
+- [CI](.github/workflows/ci.yml) runs secret scanning, workflow lint, the sign-off check and the
+  tests for the parts you touched. It is informational: a maintainer reads it, but it is not a
+  required check (see below). Some suites need the app and the engine installed, so CI runs only the
+  parts that do not; maintainers run the rest before landing.
+- Pull requests are labeled by the paths they change. A maintainer replies to new issues and pull
+  requests within a few working days; if you have heard nothing after a week, a comment on the pull
+  request is welcome.
 
 ## How changes ship
 
@@ -165,9 +188,12 @@ queue and no required check on GitHub. The script is the gate:
    and the app image, checks the image's pages and the self-host image built from the same tree,
    fast-forwards and pushes `main`, deploys, and checks the live app in a browser. If any step
    before the push fails, nothing reaches `main`.
-2. If your commits land unchanged, GitHub marks the pull request as merged. If they were rebased
-   or squashed on the way, the maintainer closes the pull request with a link to the commit that
-   landed.
+2. Your authorship is kept. The maintainer rebases your commits onto `main` (or squashes them
+   when that reads better), keeping you as the commit author and your `Signed-off-by` line; a
+   squash of several people's work adds a `Co-authored-by:` line for each of them. If your commits
+   land unchanged, GitHub marks the pull request as merged. If they were rebased or squashed on the
+   way, the maintainer closes the pull request with a thank-you and a link to the commit that
+   landed, and the change shows up in the next release's notes.
 3. After the ship, the full test suite runs against the new `main`. If it turns red, the fix goes
    forward through the same path; changes are not rolled back by default.
 4. Releases are a step of the same script (`ship --release <artifact>:<bump>`); see
@@ -189,10 +215,8 @@ is under the [Slatebox Enterprise License](enterprise/LICENSE).
   app only through the loader (`web/app/server/enterprise-loader.mjs`,
   `web/app/imports/api/client/enterprise-slots.mjs`), and only where the build carries it.
 
-**No CLA, and no DCO sign-off.** A CLA would ask contributors to sign a separate agreement, and the
-MIT core does not need one. We considered the Developer Certificate of Origin (`git commit -s`) and
-chose not to require it: the license grant above already covers MIT contributions, and
-`enterprise/` has its own written terms; enforcing sign-offs would need a required check, which
-our shipping policy does not have; and a missing sign-off is the most common reason a first
-contribution stalls. By opening a pull request you confirm that you have the right to submit the
-work under these terms.
+**DCO sign-off, no CLA.** Your `Signed-off-by` line ([Sign your commits](#sign-your-commits))
+certifies, under the Developer Certificate of Origin, that you have the right to submit the change
+under these terms. For a change to `enterprise/`, the sign-off also confirms that you accept the
+grant in section 3 of [enterprise/LICENSE](enterprise/LICENSE). There is no separate contributor
+license agreement.

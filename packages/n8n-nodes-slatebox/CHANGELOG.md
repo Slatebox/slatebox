@@ -8,12 +8,15 @@
 
 ## 0.1.2
 
-- Published from GitHub with npm provenance. 0.1.1 was tagged but never reached npm: its lock file
-  was written without peer dependencies, which the publish workflow's `npm ci` refuses.
+- Tagged, but never reached npm: `npm test` failed in the publish workflow (fixed in 0.1.3). It fixed
+  0.1.1's lock file, which was written without peer dependencies, so the workflow's `npm ci`
+  refused it.
 
 ## 0.1.1
 
-- Published from GitHub with npm provenance.
+- Tagged, but never reached npm: the lock file was written without peer dependencies, which the
+  publish workflow's `npm ci` refuses (fixed in 0.1.2). The first version meant to be published
+  from GitHub with npm provenance.
 
 ## 0.1.0
 

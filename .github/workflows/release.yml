@@ -5,6 +5,8 @@
 #   vX.Y.Z               Slatebox (app and self-host image)   notes from CHANGELOG.md
 #   slatebox@X.Y.Z       npm slatebox (installer and CLI)      packages/slatebox/CHANGELOG.md
 #   slatebox-mcp@X.Y.Z   npm slatebox-mcp (MCP server)         packages/slatebox-mcp/CHANGELOG.md
+#   n8n-nodes-slatebox@X.Y.Z  npm n8n-nodes-slatebox (n8n nodes, published by
+#                        n8n-nodes-slatebox-publish.yml)       packages/n8n-nodes-slatebox/CHANGELOG.md
 #
 # Run it by hand (workflow_dispatch) to refresh a release's notes, for example once the
 # self-host image for an app version has been published and its digest can be recorded.
@@ -18,10 +20,11 @@ on:
       - 'v[0-9]+.[0-9]+.[0-9]+*'
       - 'slatebox@[0-9]+.[0-9]+.[0-9]+*'
       - 'slatebox-mcp@[0-9]+.[0-9]+.[0-9]+*'
+      - 'n8n-nodes-slatebox@[0-9]+.[0-9]+.[0-9]+*'
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag (vX.Y.Z, slatebox@X.Y.Z or slatebox-mcp@X.Y.Z)
+        description: Existing release tag (vX.Y.Z, slatebox@X.Y.Z, slatebox-mcp@X.Y.Z or n8n-nodes-slatebox@X.Y.Z)
         required: true
         type: string
   workflow_call:
@@ -64,7 +67,14 @@ jobs:
       - name: Notes from the changelog
         run: |
           git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "::error::No tag $TAG"; exit 1; }
-          node scripts/release.mjs notes "$TAG" > "$RUNNER_TEMP/notes.md"
+          case "$TAG" in
+            # The n8n package keeps a plain "## X.Y.Z" changelog and is released by its own workflow.
+            n8n-nodes-slatebox@*)
+              version="${TAG#n8n-nodes-slatebox@}"
+              awk -v v="$version" '/^## /{p=($2==v); next} p' packages/n8n-nodes-slatebox/CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+              grep -q . "$RUNNER_TEMP/notes.md" || { echo "::error::No changelog section for $version"; exit 1; } ;;
+            *) node scripts/release.mjs notes "$TAG" > "$RUNNER_TEMP/notes.md" ;;
+          esac
 
       - name: Self-host image digest (app releases)
         if: startsWith(env.TAG, 'v')
@@ -98,6 +108,7 @@ jobs:
         run: |
           case "$TAG" in
             slatebox-mcp@*) title="slatebox-mcp ${TAG#slatebox-mcp@}" ;;
+            n8n-nodes-slatebox@*) title="n8n-nodes-slatebox ${TAG#n8n-nodes-slatebox@} (n8n nodes)" ;;
             slatebox@*)     title="slatebox ${TAG#slatebox@} (installer and CLI)" ;;
             v*)             title="Slatebox ${TAG#v}" ;;
           esac
