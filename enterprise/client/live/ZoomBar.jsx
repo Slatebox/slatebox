@@ -3,8 +3,10 @@
 //
 // The slate inside Zoom's side panel (canvas.live, when the panel opened this slate: zoom-panel-model
 // readPanel): Start listening, then the Listening bar, driven by live.zoom.state (the stream runs on
-// the server that Zoom streams to, not in this page). Start runs live.zoom.prepare, then Zoom's
-// startRTMS (Zoom asks the host where it must), then posts the notice in the meeting chat. Pause and
+// the server that Zoom streams to, not in this page). Start runs live.zoom.prepare, then posts the
+// notice in the meeting chat, then Zoom's startRTMS (Zoom asks the host where it must): never
+// unannounced. Where the chat refuses the notice nothing starts: the person copies it into the chat
+// and presses "I posted it: start listening". Pause and
 // Stop ask the server and Zoom's stopRTMS; Resume is Start again (the call carries on). Undo, Undo
 // everything, Opt out, Tell the agent and Catch up are the same actions as in the browser.
 import React, { useCallback, useEffect, useState } from 'react'
@@ -65,16 +67,16 @@ export default function ZoomBar({ slate, canEdit, meetingUuid }) {
   }, [load])
 
   const call = (method, input) => Meteor.callAsync(method, input)
-  async function start() {
+  async function start(told = false) {
     if (busy) return
     setBusy(true)
     setProblem(null)
     setNotice(null)
     try {
       const { sdk } = await zoomClient()
-      const out = await startListening({ sdk, call, meetingUuid, shareId, origin: window.location.origin, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
-      if (!out.ok) setProblem(out.message)
-      else if (!out.told) setNotice(out.notice)
+      const out = await startListening({ sdk, call, meetingUuid, shareId, origin: window.location.origin, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, told: told === true })
+      if (!out.ok && out.step === 'tell') setNotice(out.notice)
+      else if (!out.ok) setProblem(out.message)
       load()
     } catch {
       setProblem(ZOOM_WORDS.notInMeeting)
@@ -99,7 +101,7 @@ export default function ZoomBar({ slate, canEdit, meetingUuid }) {
     return (
       <Box data-live="" data-live-zoom="">
         <ListeningBar bar={view.bar} cloud={cloud} notice=""
-          onPause={() => stop(true)} onResume={start} onStop={() => stop(false)}
+          onPause={() => stop(true)} onResume={() => start()} onStop={() => stop(false)}
           onUndo={() => run('live.undo')()} onUndoAll={() => run('live.undoAll')()}
           onOptOut={(speaker) => run('live.optOut')({ speaker })} onInstruct={(text) => run('live.instruct')({ text })}
           onCatchUp={() => run('live.catchUp')()} onClose={() => {}} />
@@ -118,7 +120,7 @@ export default function ZoomBar({ slate, canEdit, meetingUuid }) {
       )}
       {unavailable && (gate ? <GateNotice gate={gate} openUrl={openUrl} /> : <Typography variant="body2" role="alert">{unavailable}</Typography>)}
       {!unavailable && view.kind !== 'waiting' && (
-        <Button variant="contained" size="small" onClick={start} disabled={busy || !status} sx={{ justifySelf: 'start' }} data-live-zoom-start="">
+        <Button variant="contained" size="small" onClick={() => start()} disabled={busy || !status} sx={{ justifySelf: 'start' }} data-live-zoom-start="">
           {busy ? ZOOM_WORDS.starting : words.start}
         </Button>
       )}
@@ -127,6 +129,7 @@ export default function ZoomBar({ slate, canEdit, meetingUuid }) {
         <>
           <Typography variant="caption">{ZOOM_WORDS.chatFailed}</Typography>
           <TextField size="small" value={notice} multiline slotProps={{ input: { readOnly: true } }} onFocus={(e) => e.target.select()} />
+          <Button size="small" variant="outlined" onClick={() => start(true)} disabled={busy} sx={{ justifySelf: 'start' }} data-live-zoom-told="">{ZOOM_WORDS.chatToldAction}</Button>
         </>
       )}
       <Typography variant="caption" color="text.secondary">{words.privacy}</Typography>

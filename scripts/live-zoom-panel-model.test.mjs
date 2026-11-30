@@ -57,14 +57,14 @@ function fakes({ prepareFails = false, startFails = false, chatFails = false, ru
   return { sdk, call, order }
 }
 
-test('Start runs prepare, then startRTMS, then the chat notice', async () => {
+test('Start runs prepare, then the chat notice, then startRTMS: listening never starts unannounced', async () => {
   const f = fakes()
   const out = await startListening({ sdk: f.sdk, call: f.call, meetingUuid: 'm1', shareId: 'share1', origin: 'https://slatebox.com', timeZone: 'America/Chicago' })
   assert.equal(out.ok, true)
   assert.equal(out.told, true)
-  assert.deepEqual(f.order.map((x) => (Array.isArray(x) ? x[0] : x)), ['getAppContext', 'live.zoom.prepare', 'startRTMS', 'chat'])
+  assert.deepEqual(f.order.map((x) => (Array.isArray(x) ? x[0] : x)), ['getAppContext', 'live.zoom.prepare', 'chat', 'startRTMS'])
   assert.deepEqual(f.order[1][1], { shareId: 'share1', meetingUuid: 'm1', appContext: 'sealed-context', timeZone: 'America/Chicago' })
-  assert.equal(f.order[3][1], 'Slatebox agent is building a slate from this call, started by Priya: https://slatebox.com/live/notice https://slatebox.com/canvas/share1. Say "Slatebox stop" or "Slatebox opt out".')
+  assert.equal(f.order[2][1], 'Slatebox agent is building a slate from this call, started by Priya: https://slatebox.com/live/notice https://slatebox.com/canvas/share1. Say "Slatebox stop" or "Slatebox opt out".')
   // refused by prepare: Zoom is never asked to share the audio
   const refused = fakes({ prepareFails: true })
   const no = await startListening({ sdk: refused.sdk, call: refused.call, meetingUuid: 'm1', shareId: 'share1' })
@@ -75,12 +75,21 @@ test('Start runs prepare, then startRTMS, then the chat notice', async () => {
   const failed = await startListening({ sdk: startFails.sdk, call: startFails.call, meetingUuid: 'm1', shareId: 'share1' })
   assert.equal(failed.step, 'start')
   assert.deepEqual(startFails.order.at(-1), ['live.zoom.stop', { meetingUuid: 'm1' }])
-  // the chat did not take the notice: the person is given it to paste
+  // the chat did not take the notice: nothing starts (Zoom is never asked to share the audio, the
+  // waiting row is let go), and the person is given it to paste
   const chat = fakes({ chatFails: true })
   const quiet = await startListening({ sdk: chat.sdk, call: chat.call, meetingUuid: 'm1', shareId: 'share1', origin: 'https://slatebox.com' })
-  assert.equal(quiet.ok, true)
-  assert.equal(quiet.told, false)
+  assert.equal(quiet.ok, false)
+  assert.equal(quiet.step, 'tell')
+  assert.equal(quiet.message, ZOOM_WORDS.chatFailed)
   assert.match(quiet.notice, /Slatebox opt out/)
+  assert.ok(!chat.order.includes('startRTMS'))
+  assert.deepEqual(chat.order.at(-1), ['live.zoom.stop', { meetingUuid: 'm1' }])
+  // they posted it themselves: Start again with told true starts without sending it again
+  const posted = fakes({ chatFails: true })
+  const after = await startListening({ sdk: posted.sdk, call: posted.call, meetingUuid: 'm1', shareId: 'share1', told: true })
+  assert.equal(after.ok, true)
+  assert.deepEqual(posted.order.map((x) => (Array.isArray(x) ? x[0] : x)), ['getAppContext', 'live.zoom.prepare', 'startRTMS'])
   // already streaming (another tab of the panel): no second startRTMS
   const already = fakes({ running: true })
   await startListening({ sdk: already.sdk, call: already.call, meetingUuid: 'm1', shareId: 'share1' })

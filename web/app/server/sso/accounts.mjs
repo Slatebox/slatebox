@@ -110,8 +110,18 @@ export function revokedModifier(now = Date.now()) {
   }
 }
 
+// Other ways in that a revocation ends too, registered by code this file cannot import (enterprise
+// Slatebox Live's Zoom sign-in pairings): fn(userId). A hook that fails never stops the revocation.
+const revokedHooks = new Set()
+/** → off() */
+export function onCredentialsRevoked(fn) {
+  revokedHooks.add(fn)
+  return () => revokedHooks.delete(fn)
+}
+
 /**
- * Revoke the account's API tokens and remove its one-time sign-in links and its passkeys.
+ * Revoke the account's API tokens and remove its one-time sign-in links and its passkeys, and
+ * whatever onCredentialsRevoked registered.
  * keepPasskeys: a break-glass account keeps its passkeys (its way in while the provider is down).
  */
 export async function revokeCredentials({ apiTokens, loginLinks, apiLinks, passkeys }, userId, now = Date.now(), { keepPasskeys = false } = {}) {
@@ -119,6 +129,9 @@ export async function revokeCredentials({ apiTokens, loginLinks, apiLinks, passk
   await loginLinks.removeAsync({ userId })
   await apiLinks.removeAsync({ userId })
   if (passkeys && !keepPasskeys) await passkeys.removeAsync({ userId })
+  for (const hook of revokedHooks) {
+    try { await hook(userId) } catch { /* the revocation itself stands */ }
+  }
 }
 
 /**

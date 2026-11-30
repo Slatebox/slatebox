@@ -16,6 +16,8 @@ import { createLiveUsageIo } from '../enterprise/server/live/store.mjs'
 import { liveConfig } from '../enterprise/live/config.mjs'
 import { LIVE_WORDS, liveMessage } from '../enterprise/common/live/words.mjs'
 import { createRegistry } from '../web/app/server/actions/registry.mjs'
+// the scopes live.zoom.pairings and live.zoom.unpair need (an agent may list and remove Zoom sign-ins)
+const LIVE_SCOPES = ['profile:read', 'profile:write']
 import { audit } from '../web/app/server/audit/recorder.mjs'
 import { buildEntry } from '../web/app/server/audit/events.mjs'
 import { createMemoryCollection } from './fakes/mongo-memory.mjs'
@@ -124,7 +126,7 @@ test('each change reaches the activity log as live.settings.changed with its ret
   const written = []
   audit.configure(async (entry) => { written.push(entry) })
   try {
-    const registry = createRegistry({ actions: liveActions(() => ({ team: w.team })), scopes: [], logFailure: () => {} })
+    const registry = createRegistry({ actions: liveActions(() => ({ team: w.team })), scopes: LIVE_SCOPES, logFailure: () => {} })
     const out = await registry.run(person('owner'), 'live.team.set', { orgId: 'team1', retentionDays: 0 })
     assert.equal(out.body.retentionDays, 0)
     await assert.rejects(registry.run(person('member'), 'live.team.set', { orgId: 'team1', retentionDays: 3 }), { status: 403, code: 'forbidden' })

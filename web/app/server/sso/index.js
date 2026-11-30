@@ -499,7 +499,7 @@ async function requiredConnectionFor(user) {
 }
 
 /** Whether this account signs in only with a team connection's single sign-on (sessions from elsewhere do not count). */
-async function teamSsoOnly(user) {
+export async function teamSsoOnly(user) {
   if (!user || user.isAnonymous) return false
   const linkedId = user.services?.sso?.connectionId
   if (linkedId && linkedId !== MANAGED_KEYCLOAK_ID) {

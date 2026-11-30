@@ -12,7 +12,7 @@
 // Words are enterprise/common/live/words.mjs; nothing here names a price, and minutes show only on
 // Slatebox Cloud (gate-model.mjs minutesLine).
 import { LIVE_PATH } from '../../common/live/protocol.mjs'
-import { CLOSING_WORDS, NOTICE_WORDS, UI_WORDS, ZOOM_WORDS, liveWords, roomNotice } from '../../common/live/words.mjs'
+import { CLOSING_WORDS, NOTICE_WORDS, SETTINGS_WORDS, UI_WORDS, ZOOM_WORDS, liveWords, roomNotice } from '../../common/live/words.mjs'
 import { NOTICE_PATH } from '../../live/notice-page.mjs'
 import { liveGate, minutesLine } from './gate-model.mjs'
 
@@ -327,4 +327,14 @@ export function takeCarry(storage, { shareId }, now = Date.now()) {
   const carry = peekCarry(storage, { shareId }, now)
   try { storage?.removeItem(CARRY_KEY) } catch { /* off */ }
   return carry
+}
+
+/** live.zoom.pairings as Profile's lines: [{ id, text }] (dates as the person's locale says them). */
+export function pairingLines(rows = [], { locale = undefined } = {}) {
+  const day = (iso) => {
+    const at = iso ? new Date(iso) : null
+    return at && Number.isFinite(at.getTime()) ? at.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' }) : null
+  }
+  return (Array.isArray(rows) ? rows : []).filter((row) => typeof row?.id === 'string' && row.id)
+    .map((row) => ({ id: row.id, text: SETTINGS_WORDS.zoomPairingLine(day(row.pairedAt), day(row.until)) }))
 }

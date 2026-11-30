@@ -206,7 +206,7 @@ test('the receiver takes a pilot row\'s stream while it is off for everyone, and
 
 // ---------- signing in inside Zoom ----------
 
-function signInRig({ ssoOnly = false, panelOn = true, users = { owner1: owner, other1: other } } = {}) {
+function signInRig({ ssoOnly = false, panelOn = true, users = { owner1: owner, other1: other }, teamSso = async () => false } = {}) {
   let now = NOW
   const links = createZoomLinks(createMemoryCollection('liveZoomLinks'), { now: () => now })
   const codes = createZoomCodes(createMemoryCollection('liveZoomCodes'), { now: () => now })
@@ -217,11 +217,19 @@ function signInRig({ ssoOnly = false, panelOn = true, users = { owner1: owner, o
     links, codes,
     user: async (id) => users[id] || null,
     ssoOnly: () => ssoOnly,
+    teamSso,
     now: () => now,
     // a fixed, different code each time
     random: (max) => (n++ * 7) % max,
   })
-  return { service, links, codes, tick: (ms) => { now += ms }, at: () => now }
+  // what the panel does with a code: Continue (confirm), then, once the sign-in was allowed
+  // (Accounts.onLogin in meteor.js), the pairing is kept
+  const pair = async (input) => {
+    const out = await service.signIn({ ...input, confirm: true })
+    await service.paired(out)
+    return out
+  }
+  return { service, links, codes, pair, tick: (ms) => { now += ms }, at: () => now }
 }
 
 test('a code from the person\'s own browser signs them in inside Zoom once, and pairs that Zoom user with that account', async () => {
@@ -232,11 +240,11 @@ test('a code from the person\'s own browser signs them in inside Zoom once, and 
   assert.equal(normalCode(code.toLowerCase()), code.replace('-', ''))
   // not paired yet: no sign-in by Zoom's app context alone
   await refusal(r.service.signIn({ appContext: context() }), 'not-paired')
-  assert.deepEqual(await r.service.signIn({ appContext: context(), code: code.toLowerCase() }), { userId: 'owner1', paired: true })
+  assert.deepEqual(await r.pair({ appContext: context(), code: code.toLowerCase() }), { userId: 'owner1', pair: { zoomUserId: 'zoomOwner', accountId: null } })
   // used once
-  await refusal(r.service.signIn({ appContext: context(), code }), 'bad-code')
+  await refusal(r.service.signIn({ appContext: context(), code, confirm: true }), 'bad-code')
   // paired: Zoom's app context alone signs the same Zoom user in again, for 90 days
-  assert.deepEqual(await r.service.signIn({ appContext: context({}, r.at()) }), { userId: 'owner1', paired: false })
+  assert.deepEqual(await r.service.signIn({ appContext: context({}, r.at()) }), { userId: 'owner1', pair: null })
   r.tick(STREAM_TTL.signInDays * 86400_000 + 1)
   await refusal(r.service.signIn({ appContext: context({}, r.at()) }), 'not-paired')
 })
@@ -246,16 +254,16 @@ test('a code pairs only the Zoom user who typed it with the account that made it
   const theirs = await r.service.signInCode(person('other1'))
   // the owner types the code someone else showed them: the owner's Zoom user is signed in as that
   // someone (their own choice to share it), never the other way round
-  assert.equal((await r.service.signIn({ appContext: context(), code: theirs.code })).userId, 'other1')
+  assert.equal((await r.pair({ appContext: context(), code: theirs.code })).userId, 'other1')
   assert.deepEqual(await r.links.signInUsers('zoomOwner'), ['other1'])
   assert.deepEqual(await r.links.signInUsers('zoomOther'), [])
   const mine = await r.service.signInCode(person('owner1'))
-  await r.service.signIn({ appContext: context(), code: mine.code })
+  await r.pair({ appContext: context(), code: mine.code })
   await refusal(r.service.signIn({ appContext: context() }), 'not-paired')
   // a new code replaces the account's last one
   const first = await r.service.signInCode(person('owner1'))
   await r.service.signInCode(person('owner1'))
-  await refusal(r.service.signIn({ appContext: context(), code: first.code }), 'bad-code')
+  await refusal(r.service.signIn({ appContext: context(), code: first.code, confirm: true }), 'bad-code')
   // a link from the Zoom card or the panel itself never signs in
   await r.links.link('zoomThird', 'owner1', null)
   await refusal(r.service.signIn({ appContext: context({ uid: 'zoomThird' }) }), 'not-paired')
@@ -266,11 +274,13 @@ test('signing in inside Zoom refuses: an app context that does not open or ran o
   await refusal(r.service.signIn({ appContext: sealAppContext({ uid: 'zoomOwner', exp: NOW + 60_000 }, 'another-secret') }), 'not-in-zoom')
   await refusal(r.service.signIn({ appContext: context({ exp: NOW - 1 }) }), 'not-in-zoom')
   const { code } = await r.service.signInCode(person('owner1'))
-  for (let i = 0; i < SIGN_IN_LIMITS.failures; i += 1) await refusal(r.service.signIn({ appContext: context(), code: 'AAAA-AAAA' }), 'bad-code')
+  // wrong codes count whether only asked about (no confirm) or used
+  for (let i = 0; i < SIGN_IN_LIMITS.failures; i += 1) await refusal(r.service.signIn({ appContext: context(), code: 'AAAA-AAAA', confirm: i % 2 === 0 }), 'bad-code')
   // locked out, even with the right code, until it passes
   await refusal(r.service.signIn({ appContext: context(), code }), 'too-many')
+  await refusal(r.service.signIn({ appContext: context(), code, confirm: true }), 'too-many')
   r.tick(SIGN_IN_LIMITS.codeMs + 1)
-  await refusal(r.service.signIn({ appContext: context({}, r.at()), code }), 'bad-code', 'the code ran out too')
+  await refusal(r.service.signIn({ appContext: context({}, r.at()), code, confirm: true }), 'bad-code', 'the code ran out too')
   assert.equal(normalCode('AAAA-AAA0'), null, 'not in the alphabet')
 
   await refusal(signInRig({ ssoOnly: true }).service.signInCode(person('owner1')), 'sso-only')
@@ -284,21 +294,21 @@ test('signing in inside Zoom refuses: an app context that does not open or ran o
   const r2 = signInRig({ users: late })
   const c2 = await r2.service.signInCode(person('owner1'))
   late.owner1.isDisabled = true
-  await refusal(r2.service.signIn({ appContext: context(), code: c2.code }), 'needs-account')
+  await refusal(r2.service.signIn({ appContext: context(), code: c2.code, confirm: true }), 'needs-account')
 })
 
 test('single sign-on taking the account\'s sessions away after it paired ends the pairing; a password reset forgets it', async () => {
   const users = { owner1: { ...owner } }
   const r = signInRig({ users })
   const { code } = await r.service.signInCode(person('owner1'))
-  await r.service.signIn({ appContext: context(), code })
+  await r.pair({ appContext: context(), code })
   r.tick(1000)
   users.owner1.services = { sso: { revokedAt: new Date(r.at()) } }
   await refusal(r.service.signIn({ appContext: context({}, r.at()) }), 'not-paired')
   // paired again after that: fine
   r.tick(1000)
   const again = await r.service.signInCode(person('owner1'))
-  await r.service.signIn({ appContext: context({}, r.at()), code: again.code })
+  await r.pair({ appContext: context({}, r.at()), code: again.code })
   assert.equal((await r.service.signIn({ appContext: context({}, r.at()) })).userId, 'owner1')
   await r.links.forgetSignIn('owner1')
   await refusal(r.service.signIn({ appContext: context({}, r.at()) }), 'not-paired')

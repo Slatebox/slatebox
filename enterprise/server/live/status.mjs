@@ -45,7 +45,11 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
       }
       let zoom = zoomOf(null)
       const say = (code, extra = {}) => ({ available: false, code, message: liveMessage(code, { cloud, plan: extra.plan ?? null, lapsed: Boolean(extra.lapsed) }), zoom, minutesLeft: null, minutesPerMonth: null, plan: null, ...extra })
-      if (!cfg.enabled || cfg.on === false) return say('turned-off')
+      // listening is off on this server: so is every Zoom piece, and inviting Slatebox is off, not waiting
+      if (!cfg.enabled || cfg.on === false) {
+        zoom = { rtms: false, panel: false, import: false, invite: 'off', installUrl: null }
+        return say('turned-off')
+      }
       const { access, user, org } = await accessOf(principal, at)
       zoom = zoomOf(user)
       if (!access.on) {

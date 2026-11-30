@@ -156,10 +156,30 @@ export function createZoomLinks(collection, { now = Date.now } = {}) {
       return (await collection.find({ zoomUserId, signInUntil: { $gt: new Date(now()) } }, { projection: { userId: 1, signInAt: 1 } }).toArray())
         .map((row) => ({ userId: row.userId, signInAt: row.signInAt instanceof Date ? row.signInAt : null }))
     },
-    /** Signing in inside Zoom forgotten for this account (a password reset ends every session, this too). */
+    /**
+     * Signing in inside Zoom forgotten for this account: a password reset or change, single sign-on
+     * taking its sessions away (revokeCredentials), or the person removing every pairing.
+     */
     async forgetSignIn(userId) {
       if (typeof userId !== 'string' || !userId) return
       await collection.updateMany({ userId }, { $unset: { signInUntil: '', signInAt: '' } })
+    },
+    /** Signing in inside Zoom forgotten for this Zoom user, whichever accounts it paired (Not you? in the panel). */
+    async forgetZoomSignIn(zoomUserId) {
+      if (typeof zoomUserId !== 'string' || !zoomUserId) return
+      await collection.updateMany({ zoomUserId }, { $unset: { signInUntil: '', signInAt: '' } })
+    },
+    /** This account's pairings that still sign in inside Zoom: [{ zoomUserId, accountId, signInAt, signInUntil }] */
+    async pairsOf(userId) {
+      if (typeof userId !== 'string' || !userId) return []
+      return (await collection.find({ userId, signInUntil: { $gt: new Date(now()) } }, { projection: { zoomUserId: 1, accountId: 1, signInAt: 1, signInUntil: 1 } }).toArray())
+        .map((row) => ({ zoomUserId: row.zoomUserId, accountId: row.accountId ?? null, signInAt: row.signInAt ?? null, signInUntil: row.signInUntil ?? null }))
+    },
+    /** One pairing of this account forgotten (its Zoom link itself stays). */
+    async forgetPair(userId, zoomUserId) {
+      if (typeof userId !== 'string' || !userId || typeof zoomUserId !== 'string' || !zoomUserId) return 0
+      const out = await collection.updateMany({ userId, zoomUserId }, { $unset: { signInUntil: '', signInAt: '' } })
+      return out?.modifiedCount ?? out?.matchedCount ?? 0
     },
     async usersOf(zoomUserId) {
       if (typeof zoomUserId !== 'string' || !zoomUserId) return []

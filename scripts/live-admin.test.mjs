@@ -14,6 +14,8 @@ import { liveConfig } from '../enterprise/live/config.mjs'
 import { adminFields, dollars, microsOf, zoomLine } from '../enterprise/client/live/controls-model.mjs'
 import { SETTINGS_WORDS } from '../enterprise/common/live/words.mjs'
 import { createRegistry } from '../web/app/server/actions/registry.mjs'
+// the scopes live.zoom.pairings and live.zoom.unpair need (an agent may list and remove Zoom sign-ins)
+const LIVE_SCOPES = ['profile:read', 'profile:write']
 import { audit } from '../web/app/server/audit/recorder.mjs'
 import { createMemoryCollection } from './fakes/mongo-memory.mjs'
 
@@ -64,7 +66,7 @@ test('server administrators only: anyone else is refused, reading or changing', 
   assert.equal(view.provider.link, AI_CONTROL_LINK)
   assert.deepEqual(view.today, { minutes: 42, sessions: 3 })
   // through the registry: a person only, and the same refusal
-  const registry = createRegistry({ actions: liveActions(() => ({ admin })), scopes: [], logFailure: () => {} })
+  const registry = createRegistry({ actions: liveActions(() => ({ admin })), scopes: LIVE_SCOPES, logFailure: () => {} })
   await assert.rejects(registry.run(person('ana'), 'live.admin.get', {}), { status: 403, code: 'forbidden' })
 })
 
@@ -147,7 +149,7 @@ test('every change is recorded live.settings.changed in the server\'s log', asyn
   const written = []
   audit.configure(async (entry) => { written.push(entry) })
   try {
-    const registry = createRegistry({ actions: liveActions(() => ({ admin: s.admin })), scopes: [], logFailure: () => {} })
+    const registry = createRegistry({ actions: liveActions(() => ({ admin: s.admin })), scopes: LIVE_SCOPES, logFailure: () => {} })
     await registry.run(person('root'), 'live.admin.set', { hold: 'new-sessions', retentionDays: 14 })
   } finally {
     audit.configure(null)

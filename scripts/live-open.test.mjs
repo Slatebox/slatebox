@@ -12,6 +12,8 @@ import { takeMinute, usageKeys } from '../enterprise/server/live/allowance.mjs'
 import { liveConfig } from '../enterprise/live/config.mjs'
 import { CLOSING_REASONS } from '../enterprise/common/live/protocol.mjs'
 import { createRegistry } from '../web/app/server/actions/registry.mjs'
+// the scopes live.zoom.pairings and live.zoom.unpair need (an agent may list and remove Zoom sign-ins)
+const LIVE_SCOPES = ['profile:read', 'profile:write']
 import { createMemoryCollection } from './fakes/mongo-memory.mjs'
 
 const NOW = Date.parse('2026-11-29T12:00:00Z')
@@ -93,7 +95,7 @@ test('a person who may edit the slate gets a single-use ticket for /live/ws, bou
 
 test('guests and tokens are refused: by the registry, and by the service itself', async () => {
   const { live } = setup()
-  const registry = createRegistry({ actions: liveActions(() => ({ open: live.open })), scopes: ['slates:read', 'slates:write'], logFailure: () => {} })
+  const registry = createRegistry({ actions: liveActions(() => ({ open: live.open })), scopes: ['slates:read', 'slates:write', ...LIVE_SCOPES], logFailure: () => {} })
   await assert.rejects(registry.run(person('guest', 'guest'), 'live.open', { shareId: 'share-1', source: 'device', toldAt: TOLD }), { status: 403, code: 'registration_required' })
   await assert.rejects(registry.run({ kind: 'agent', userId: 'ana', tokenId: 't1', tokenName: 'A token', scopes: ['slates:read', 'slates:write'] }, 'live.open', { shareId: 'share-1', source: 'device', toldAt: TOLD }), { status: 403, code: 'session_required' })
   const ok = await registry.run(person('ana'), 'live.open', { shareId: 'share-1', source: 'device', toldAt: TOLD })

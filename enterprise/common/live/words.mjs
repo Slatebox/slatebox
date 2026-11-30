@@ -343,6 +343,11 @@ export const SETTINGS_WORDS = Object.freeze({
   onlyAdmins: 'Only the team\'s owner and admins can change these.',
   personSwitch: 'Let the agent listen in my calls',
   personHint: 'Off, no one can start the agent listening as you. In a call someone else starts, say "Slatebox opt out" to keep your words out.',
+  zoomPairings: 'Signed in inside Zoom',
+  zoomPairingsHint: 'Zoom accounts that sign in to Slatebox as you inside Zoom, without asking. Remove any you do not recognize.',
+  zoomPairingLine: (pairedAt, until) => `A Zoom account, paired ${pairedAt || 'earlier'}${until ? `, until ${until}` : ''}`,
+  zoomPairingRemove: 'Remove',
+  zoomPairingsRemoveAll: 'Remove all',
   sessions: 'Recent calls the agent listened to',
   noSessions: 'The agent has not listened to a call yet.',
   sessionLine: (who, minutes, source) => `${who}, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} (${source})`,
@@ -429,7 +434,8 @@ export const ZOOM_WORDS = Object.freeze({
   paused: 'Paused. The agent hears nothing until you resume.',
   stopped: 'The agent stopped listening and added its recap. The slate is the record.',
   dropped: 'The stream from Zoom dropped, so the agent stopped hearing the meeting. Start listening again to carry on: the slate goes on where it left off.',
-  chatFailed: 'Zoom did not post the notice in the meeting chat. Tell the room yourself: copy the notice below into the chat.',
+  chatFailed: 'Zoom did not post the notice in the meeting chat, so the agent did not start. Copy the notice below into the chat yourself, then start.',
+  chatToldAction: 'I posted it: start listening',
   chatNotice: ({ starter, noticeLink = null, slateLink = null } = {}) => {
     const who = typeof starter === 'string' && starter.trim() ? starter.trim().split(/\s+/)[0].slice(0, 40) : 'someone in this call'
     const links = [noticeLink, slateLink].filter((x) => typeof x === 'string' && x).join(' ')
@@ -457,12 +463,19 @@ export const ZOOM_WORDS = Object.freeze({
   signInNotPaired: 'Sign in to Slatebox to continue.',
   signInNeedsAccount: 'Sign in with a Slatebox account first.',
   signInSsoOnly: 'This server signs in with single sign-on only. Use Sign in here.',
+  signInTeamSso: 'Your team signs in with single sign-on. Use Sign in here.',
+  signInConfirm: (email) => (email ? `This signs Zoom in as ${email}. Continue?` : 'This signs Zoom in to the account that made the code. Continue?'),
+  signInConfirmAction: 'Continue',
+  signInConfirmCancel: 'Cancel',
+  signedInAs: (email) => (email ? `Signed in as ${email}` : 'Signed in'),
+  notYou: 'Not you? Sign out and forget this Zoom',
+  pairingGone: 'That Zoom sign-in is already removed.',
   // "Invite Slatebox to a Zoom meeting": the + menu and Listen to a call
   inviteTitle: 'Invite Slatebox to a Zoom meeting',
-  inviteReady: 'In your Zoom meeting, open Apps, choose Slatebox and pick this slate. Slatebox posts a notice in the meeting chat, and everyone sees it build the slate.',
+  inviteReady: 'In your Zoom meeting, open Apps, choose Slatebox and pick a slate. Slatebox posts a notice in the meeting chat, and everyone sees it build the slate.',
   inviteInstall: 'Add Slatebox to Zoom',
   inviteFallback: 'Join the Zoom call in your browser, then listen from this slate',
-  inviteFallbackHint: 'Works today with Zoom, Google Meet and Microsoft Teams in a browser tab.',
+  inviteFallbackHint: 'Works today with Zoom, Google Meet and Microsoft Teams calls open in a Chrome or Edge tab on a computer.',
   // the after-call import (Listen to a call, and the + menu)
   importTitle: 'Turn a past Zoom meeting into a slate',
   importHint: 'Pick a meeting. The agent reads its transcript, or Zoom\'s summary of it, through your Zoom connection and builds the slate: a mind map, decisions, actions, open questions and a recap.',

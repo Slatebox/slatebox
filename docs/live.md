@@ -40,11 +40,13 @@ things stand for that person (`live.status` `zoom.invite`):
   shows where `zoom.installUrl` is set.
 - **waiting** (Slatebox Cloud, while Zoom reviews the Slatebox app) or **off** (a self-hosted server
   that has not set Zoom up): one sentence, and **Join the Zoom call in your browser, then listen from
-  this slate**, which switches the dialog to a call tab. That works today with Zoom, Google Meet and
-  Microsoft Teams in a browser tab.
+  this slate**, which switches the dialog to a call tab. That works today with a Zoom, Google Meet or
+  Microsoft Teams call open in a Chrome or Edge tab on a computer (the tab's audio is shared; a call
+  held in the Zoom desktop app cannot be heard this way).
 
-The entry shows only where the person can listen or sees the upgrade notice; never a control that
-does nothing.
+The entry shows only where the person can listen or sees the upgrade notice, and only from the
+medium screen size up (where Listen to a call shows); never a control that does nothing. While
+listening is off on the server, `zoom.invite` is `off`.
 
 ### Signing in inside Zoom
 
@@ -54,21 +56,37 @@ sign anyone in. The panel offers three ways (`zoom/sign-in.mjs`):
 1. **Sign in here**: the normal sign-in (email and password, passkeys), back to the panel after.
 2. **A code from your browser**: **Open Slatebox in my browser** opens `/zoom/panel` in the person's
    own browser (Zoom's `openUrl`). Signed in there, **Get a code for Zoom** (`live.zoom.signInCode`)
-   shows a code (8 characters, 10 minutes, used once, kept only as a hash). Typed into the panel, the
-   `zoomPanel` login handler opens Zoom's app context with the app's client secret (who in Zoom is
-   asking), signs that account in and pairs the Zoom user with it for 90 days (`live.zoom.paired` in
-   the activity log).
+   shows a code (8 characters, 10 minutes, used once, kept only as a hash). Typed into the panel,
+   the `zoomPanel` login handler opens Zoom's app context with the app's client secret (who in Zoom
+   is asking) and first answers which account the code belongs to: the panel asks **This signs Zoom
+   in as <email>. Continue?** Nothing is used or saved until Continue. Then it signs that account
+   in, and once Meteor allowed the sign-in (every sign-in rule ran, the team's single sign-on among
+   them) pairs the Zoom user with it for 90 days (`live.zoom.paired` in the activity log).
 3. **Paired before**: the panel signs the person in by Zoom's app context alone, where exactly one
    account was paired by that Zoom user and the pairing has not run out.
 
-A code only ever pairs the Zoom user who types it with the account that made it, so a code someone
-else shows you never signs them in as you. Ten wrong codes from one Zoom user lock it out for ten
-minutes. A disabled or guest account is never signed in, and a server that signs in with single
-sign-on only refuses both the code and the pairing. Removing the Slatebox app from Zoom, or the
-account, deletes the pairing; a password reset, or single sign-on taking the account's sessions
-away, ends it. An account covered by a team's single sign-on (linked to it, or under the team's
-**Require single sign-on**) keeps signing in with single sign-on inside Zoom too: the server's sign-in
-rules refuse every other way for it (`server/sso/policy.mjs`), this one included.
+The panel always shows **Signed in as <email>**, and inside Zoom **Not you? Sign out and forget this
+Zoom** (`live.zoom.forget`), which ends that Zoom user's pairing and signs out.
+
+The risk to know: a code pairs the Zoom user who types it with the account that made it. A code
+someone else gives you (or that someone types into your Zoom) ties your Zoom to their account, and
+what the agent hears there would land in their slates. That is why the panel names the account
+before Continue and keeps saying who is signed in. Never type a code you did not get yourself.
+
+Ending a pairing: **Profile › Listening to calls › Signed in inside Zoom** lists each one with
+**Remove** (`live.zoom.pairings`, `live.zoom.unpair`; agents too, over `/api/v1/live/zoom/pairings`
+with the `profile:read` and `profile:write` scopes, in exec, MCP and the CLI; nothing but a person
+typing a code in Zoom ever makes one, and `live.zoom.signInCode` stays a browser-session action).
+A password reset or change, single sign-on taking the account's sessions away (or linking it), and
+removing the Slatebox app from Zoom or the account end every pairing for good; a later single sign-on
+brings none back.
+
+Ten wrong codes from one Zoom user lock it out for ten minutes. A disabled or guest account is never
+signed in, and a server that signs in with single sign-on only refuses both the code and the
+pairing. An account covered by a team's single sign-on (linked to it and not break-glass, or under
+the team's **Require single sign-on**) is never offered a code (`team-sso`) and keeps signing in with
+single sign-on inside Zoom: the server's sign-in rules refuse every other way for it
+(`server/sso/policy.mjs`), this one included.
 
 ### Trying it before Zoom approves (`zoom.pilot`)
 
@@ -86,7 +104,9 @@ accepts, and the webhook receiver takes their stream (the pending row carries `p
    started it, a link to the notice page (`/live/notice`) and how to opt out. **Start listening**
    stays off until they do, and the server refuses a ticket without a recent Tell the room
    (`open.mjs`, within two hours). Listening never starts unannounced. Inside Zoom, the side panel
-   posts the notice in the meeting chat itself.
+   posts the notice in the meeting chat before Zoom shares any audio; if the chat refuses it,
+   nothing starts and the person copies the notice into the chat, then presses **I posted it: start
+   listening**.
 3. `live.open` checks everything (`open.mjs`) and hands out a single-use ticket for the
    listen-only socket at `/live/ws`. Every check runs again at hello and every minute: Live is on,
    the account is a real one, the plan includes it, the person may edit the slate, the person's,
@@ -287,8 +307,10 @@ Zoom card on Integrations) with its read scopes only: `meeting:read:search`, `me
 are Zoom's `search_meetings` (the list), `get_recording_resource` (the transcript) and
 `get_meeting_assets` (the summary). The list is never kept. The meeting's words are kept only where
 the team keeps transcripts, as for a live call. A summary's points are said by "Zoom summary" on
-the agent's notes. The same is available to scripts as `live.zoom.meetings` and `live.zoom.import`
-(`uuid`, `prefer: "transcript" | "summary"`).
+the agent's notes. The browser calls it as `live.zoom.meetings` and `live.zoom.import` (`uuid`,
+`prefer: "transcript" | "summary"`). These two are browser-session actions for now, not on
+`/api/v1`, MCP or the CLI: opening them to tokens is a separate decision (an agent would import a
+meeting into a slate it can edit, through the person's Zoom connection).
 
 The RTMS stream is read over Zoom's WebSocket protocol directly (`zoom/rtms.mjs`, no native SDK):
 audio only, L16 16 kHz mono, the mixed stream, with the speaker Zoom names in each packet. A dropped

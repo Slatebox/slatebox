@@ -2,7 +2,8 @@
 // Not MIT: see enterprise/README.md.
 //
 // Profile (slot profile.live): 'Let the agent listen in my calls' (live.me.get, live.me.set), and the
-// calls the agent listened to as you, with their transcripts while they are kept.
+// calls the agent listened to as you, with their transcripts while they are kept, and the Zoom
+// accounts signed in as you inside Zoom (ZoomPairings).
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -12,6 +13,7 @@ import Switch from '@mui/material/Switch'
 import Typography from '@mui/material/Typography'
 import { SETTINGS_WORDS } from '../../common/live/words.mjs'
 import LiveCalls from './LiveCalls'
+import ZoomPairings from './ZoomPairings'
 
 export default function LiveProfile() {
   const signedIn = useTracker(() => Boolean(Meteor.user() && !Meteor.user().isAnonymous), [])
@@ -32,6 +34,7 @@ export default function LiveProfile() {
       <FormControlLabel control={<Switch checked={on} onChange={(e) => change(e.target.checked)} />} label={SETTINGS_WORDS.personSwitch} />
       <Typography variant="body2" color="text.secondary">{SETTINGS_WORDS.personHint}</Typography>
       {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
+      <ZoomPairings />
       <LiveCalls />
     </Box>
   )

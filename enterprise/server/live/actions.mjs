@@ -26,6 +26,7 @@ import { MESSAGE_CODES } from '../../common/live/words.mjs'
 import { BROWSER_SOURCES, LIMITS, LIVE_PATH, STEER_INTENT_NAMES } from '../../common/live/protocol.mjs'
 import { LIVE_PLANS } from './entitlement.mjs'
 import { LiveError } from './open.mjs'
+import { liveEntries } from './audit.mjs'
 
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false })
 const open = (properties) => ({ type: 'object', properties, additionalProperties: true })
@@ -319,6 +320,49 @@ export function liveActions(service) {
       output: obj({ code: { type: 'string' }, expiresAt: { type: 'string' } }, ['code', 'expiresAt']),
       audit: { inside: 'using the code inside Zoom records live.zoom.paired (enterprise/server/live/meteor.js, the zoomPanel sign-in); the code itself is never kept, only its hash' },
       handler: call(guarded((s, p) => s.zoom.signInCode(p))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.zoom.forget',
+      title: 'Listening to calls: sign out and forget this Zoom',
+      description: 'Inside Zoom ("Not you? Sign out and forget this Zoom"): this Zoom user no longer signs in to Slatebox by itself, whichever accounts it was paired with. Needs Zoom\'s app context, so only Slatebox inside Zoom calls it; to remove a pairing from anywhere else use live.zoom.unpair.',
+      kind: 'write',
+      changesNoSlate: true,
+      input: obj({ appContext: { type: 'string', minLength: 1, maxLength: 8000 } }, ['appContext']),
+      output: obj({ forgotten: { type: 'boolean' } }, ['forgotten']),
+      audit: { action: 'live.zoom.unpaired', target: () => liveEntries.zoomUnpaired({}).target, details: () => liveEntries.zoomUnpaired({ count: 1 }).details },
+      handler: call(guarded((s, p, i) => s.zoom.forget(p, i))),
+    }),
+    defineAction({
+      ...people,
+      principals: ['person', 'agent'],
+      mounts: { ddp: true, http: { method: 'GET', path: '/live/zoom/pairings', operationId: 'listZoomPairings' } },
+      scope: 'profile:read',
+      id: 'live.zoom.pairings',
+      title: 'Listening to calls: where you are signed in inside Zoom',
+      description: 'The Zoom accounts that sign in to Slatebox as you inside Zoom without asking (each paired by a code from your browser, for 90 days): an id, when it was paired and until when. Never the Zoom account\'s own id. Remove any you do not recognize with live.zoom.unpair. There is no way to make a pairing here: only a person typing a code inside Zoom does.',
+      kind: 'read',
+      input: obj({}),
+      output: obj({ pairings: { type: 'array', items: obj({ id: { type: 'string' }, pairedAt: { type: ['string', 'null'] }, until: { type: ['string', 'null'] } }, ['id', 'pairedAt', 'until']) } }, ['pairings']),
+      handler: call(guarded((s, p) => s.zoom.pairings(p))),
+    }),
+    defineAction({
+      ...people,
+      principals: ['person', 'agent'],
+      mounts: { ddp: true, http: { method: 'POST', path: '/live/zoom/pairings/remove', operationId: 'removeZoomPairing' } },
+      scope: 'profile:write',
+      id: 'live.zoom.unpair',
+      title: 'Listening to calls: remove a Zoom sign-in',
+      description: 'Stops a Zoom account signing in to Slatebox as you inside Zoom: one pairing by its id from live.zoom.pairings, or every one with all true. That Zoom account then needs a new code from your browser. Recorded in the activity log.',
+      kind: 'write',
+      changesNoSlate: true,
+      input: obj({ id: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[a-f0-9]+$' }, all: { type: 'boolean' } }),
+      output: obj({ removed: { type: 'integer', minimum: 0 } }, ['removed']),
+      audit: { action: 'live.zoom.unpaired', target: () => liveEntries.zoomUnpaired({}).target, details: (_input, output) => liveEntries.zoomUnpaired({ count: Number.isInteger(output?.removed) ? output.removed : 0 }).details },
+      handler: call(guarded((s, p, i) => {
+        if (!i.all && !i.id) throw new LiveError('invalid', 'Name the pairing to remove by its id, or say all.', 400)
+        return s.zoom.unpair(p, { id: i.id ?? null, all: i.all === true })
+      })),
     }),
     // ---------- privacy and switches ----------
     defineAction({

@@ -86,10 +86,12 @@ import { ZOOM_COLLECTIONS, createZoomEvents, createZoomLinks, createZoomStreams 
 import { createZoomReceiver } from './zoom/receiver.mjs'
 import { createZoomPanel } from './zoom/panel.mjs'
 import { createZoomImport, IMPORT_SOURCE } from './zoom/import.mjs'
-import { createZoomCodes, createZoomSignIn } from './zoom/sign-in.mjs'
+import { createPendingPairs, createZoomCodes, createZoomSignIn, wrapChangePassword } from './zoom/sign-in.mjs'
 import { LiveError } from './open.mjs'
 import { confirmedEmails, zoomFor } from '../../live/config.mjs'
 import { ssoSettings } from '/server/sso/policy.mjs'
+import { onCredentialsRevoked } from '/server/sso/accounts.mjs'
+import { teamSsoOnly } from '/server/sso/index.js'
 
 const collections = Object.fromEntries([...Object.values(LIVE_COLLECTIONS), ...Object.values(ZOOM_COLLECTIONS)].map((name) => [name, new Mongo.Collection(name)]))
 export const liveStore = createLiveStore((name) => collections[name].rawCollection())
@@ -97,24 +99,35 @@ export const liveStore = createLiveStore((name) => collections[name].rawCollecti
 const REFRESH_MS = 60_000
 
 // Signing in to Slatebox inside Zoom (zoom/sign-in.mjs): Accounts.callLoginMethod({ methodArguments:
-// [{ zoomPanel: { appContext, code? } }] }). Registered once this file loads (Live is on); answers
-// "starting" until startLiveGating has built it.
+// [{ zoomPanel: { appContext, code?, confirm? } }] }). Registered once this file loads (Live is on);
+// answers "starting" until startLiveGating has built it. A code's pairing is kept, and logged, only in
+// Accounts.onLogin below: after every validateLoginAttempt (the team's single sign-on rules among
+// them) allowed the sign-in. Until then it waits on the connection (a failed attempt drops it).
 let zoomSignIn = null
 let zoomSignedIn = null
+const pendingPairs = createPendingPairs()
 Accounts.registerLoginHandler('zoomPanel', async function zoomPanelLogin(options) {
   if (!options || typeof options.zoomPanel !== 'object' || options.zoomPanel === null) return undefined
-  const { appContext, code = null } = options.zoomPanel
-  if (typeof appContext !== 'string' || (code !== null && typeof code !== 'string')) return { error: new Meteor.Error('invalid', 'Open Slatebox from the Apps panel in Zoom.') }
+  const { appContext, code = null, confirm = false } = options.zoomPanel
+  if (typeof appContext !== 'string' || (code !== null && typeof code !== 'string') || typeof confirm !== 'boolean') return { error: new Meteor.Error('invalid', 'Open Slatebox from the Apps panel in Zoom.') }
   if (!zoomSignIn) return { error: new Meteor.Error('starting', 'Listening to calls is starting. Try again in a moment.') }
   try {
-    const { userId, paired } = await zoomSignIn.signIn({ appContext, code })
-    if (paired) zoomSignedIn?.(userId)
+    const { userId, pair } = await zoomSignIn.signIn({ appContext, code, confirm })
+    if (pair) pendingPairs.hold(this?.connection, { userId, pair })
     return { userId }
   } catch (error) {
-    if (error instanceof LiveError) return { error: new Meteor.Error(error.code, error.message) }
+    if (error instanceof LiveError) return { error: new Meteor.Error(error.code, error.message, error.details ?? undefined) }
     throw error
   }
 })
+Accounts.onLogin(async (attempt) => {
+  const waiting = pendingPairs.allowed(attempt)
+  if (!waiting || !zoomSignIn) return
+  try {
+    if (await zoomSignIn.paired(waiting)) zoomSignedIn?.(waiting.userId)
+  } catch { /* signed in; Zoom asks for a code again next time */ }
+})
+Accounts.onLoginFailure((attempt) => pendingPairs.refused(attempt))
 const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, isOrgOwner: 1, pro: 1, profile: 1, liveListenOff: 1 }
 const DAY_MS = 86400_000
 
@@ -437,13 +450,21 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     zoomOn,
     links: zoomLinks,
     codes: zoomCodes,
-    user: (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, orgId: 1, 'services.sso.revokedAt': 1 } }),
+    user: (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1, emails: 1, isAnonymous: 1, isDisabled: 1, orgId: 1, isOrgOwner: 1, 'services.sso': 1 } }),
     ssoOnly: () => ssoOnly,
+    // the team's single sign-on covers this account (Require single sign-on, or linked and not break-glass)
+    teamSso: (user) => teamSsoOnly(user).catch(() => true),
   })
   // a password reset ends every session: signing in inside Zoom by the pairing too
   Accounts.onLogin((attempt) => {
     if (attempt?.methodName === 'resetPassword' && attempt.user?._id) Promise.resolve(zoomLinks.forgetSignIn(attempt.user._id)).catch(() => {})
   })
+  // so does a password change (Meteor's changePassword keeps only the session that changed it)
+  if (!wrapChangePassword(Meteor.server?.method_handlers, (userId) => zoomLinks.forgetSignIn(userId)) && !Meteor.server?.method_handlers?.changePassword?.forgetsZoom) {
+    log.warn?.('[live] no changePassword method: a password change will not end Zoom sign-in pairings')
+  }
+  // and single sign-on taking the account's sessions away, or linking it (revokeCredentials)
+  onCredentialsRevoked((userId) => zoomLinks.forgetSignIn(userId))
   zoomSignedIn = (userId) => {
     Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } })
       .then((user) => audit?.zoomPaired?.({ orgId: user?.orgId ?? null, actor: { kind: 'person', userId } }))
@@ -549,7 +570,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
       team,
       admin,
       transcripts,
-      zoom: { prepare: zoomPanel.prepare, state: zoomPanel.state, stop: zoomPanel.stop, signInCode: zoomSignIn.signInCode, importMeeting: zoomImport.importMeeting, meetings: zoomImport.meetings, importReady: zoomImport.importReady,
+      zoom: { prepare: zoomPanel.prepare, state: zoomPanel.state, stop: zoomPanel.stop, signInCode: zoomSignIn.signInCode, forget: zoomSignIn.forgetZoom, pairings: zoomSignIn.pairings, unpair: zoomSignIn.unpair, importMeeting: zoomImport.importMeeting, meetings: zoomImport.meetings, importReady: zoomImport.importReady,
         async slates(principal) {
           const user = await Meteor.users.findOneAsync({ _id: principal.userId }, { fields: { orgId: 1 } })
           const rows = await actionDeps.listSlates({ userId: principal.userId, orgId: user?.orgId || null, scope: 'mine', limit: 10 })

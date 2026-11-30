@@ -7,7 +7,9 @@
 //                 listening inside meetings on (live.status zoom.panel and .rtms), outside Zoom, on a
 //                 Zoom older than 6.5.5, outside a meeting; then sign in, then pick the slate
 //   startListening  live.zoom.prepare first (every check, and the meeting bound by Zoom's app
-//                 context), then zoomSdk.startRTMS(), then the meeting chat's notice (sendMessageToChat)
+//                 context), then the meeting chat's notice (sendMessageToChat), then zoomSdk.startRTMS():
+//                 listening never starts unannounced. Where the chat refuses the notice nothing starts;
+//                 the person posts it themselves and starts with told true
 //   stopListening live.zoom.stop (pause or stop), then zoomSdk.stopRTMS()
 //   zoomBar       live.zoom.state as the Listening bar's shape (ListeningBar.jsx)
 // Pure.
@@ -65,10 +67,13 @@ export function chatNotice({ starterName = null, origin = '', shareId = null } =
 const messageOf = (error) => String(error?.reason || error?.message || ZOOM_WORDS.notSetUp)
 
 /**
- * Start listening: prepare (every check) → startRTMS (Zoom asks the host where it must) → the chat notice.
- * sdk: zoomSdk; call(method, input) → Meteor.callAsync. → { ok: true, prepared, told } | { ok: false, step, message }
+ * Start listening: prepare (every check) → the chat notice → startRTMS (Zoom asks the host where it must).
+ * told: the person posted the notice in the chat themselves (after step 'tell'): it is not sent again.
+ * sdk: zoomSdk; call(method, input) → Meteor.callAsync.
+ * → { ok: true, prepared, told, notice } | { ok: false, step, message, notice? } (step 'tell': the chat
+ * refused the notice, nothing started, notice is the text to post)
  */
-export async function startListening({ sdk, call, meetingUuid, shareId, origin = '', timeZone = null }) {
+export async function startListening({ sdk, call, meetingUuid, shareId, origin = '', timeZone = null, told = false }) {
   let appContext
   try {
     appContext = (await sdk.getAppContext())?.context
@@ -81,22 +86,24 @@ export async function startListening({ sdk, call, meetingUuid, shareId, origin =
   } catch (error) {
     return { ok: false, step: 'prepare', message: messageOf(error) }
   }
-  if (prepared.state !== 'running') {
+  const notice = chatNotice({ starterName: prepared.starterName, origin, shareId: prepared.shareId || shareId })
+  // already streaming (another tab of the panel, or a resume): the room was told when it started
+  if (prepared.state === 'running') return { ok: true, prepared, told: true, notice }
+  if (!told) {
     try {
-      await sdk.startRTMS()
-    } catch (error) {
+      await sdk.sendMessageToChat({ message: notice })
+    } catch {
       await call('live.zoom.stop', { meetingUuid }).catch(() => {})
-      return { ok: false, step: 'start', message: String(error?.message || ZOOM_WORDS.notThisMeeting) }
+      return { ok: false, step: 'tell', message: ZOOM_WORDS.chatFailed, notice }
     }
   }
-  const notice = chatNotice({ starterName: prepared.starterName, origin, shareId: prepared.shareId || shareId })
-  let told = true
   try {
-    await sdk.sendMessageToChat({ message: notice })
-  } catch {
-    told = false
+    await sdk.startRTMS()
+  } catch (error) {
+    await call('live.zoom.stop', { meetingUuid }).catch(() => {})
+    return { ok: false, step: 'start', message: String(error?.message || ZOOM_WORDS.notThisMeeting) }
   }
-  return { ok: true, prepared, told, notice }
+  return { ok: true, prepared, told: true, notice }
 }
 
 /** Pause (pause true) or Stop: the server first, then Zoom stops sharing the audio. → { ok } */
@@ -165,9 +172,11 @@ export function savePanel(storage, { meetingUuid }, now = Date.now()) {
 /**
  * Sign in inside Zoom by Zoom's app context: with a code from the person's browser (it pairs), or
  * without (a Zoom user who paired before). login(options) → Accounts.callLoginMethod's promise.
- * → { ok: true } | { ok: false, code, message }
+ * A code without confirm uses nothing: it answers code 'confirm-account' with the account's email
+ * (the panel asks "This signs Zoom in as <email>. Continue?"); with confirm true it signs in.
+ * → { ok: true } | { ok: false, code, message, email? }
  */
-export async function zoomSignIn({ sdk, login, code = null }) {
+export async function zoomSignIn({ sdk, login, code = null, confirm = false }) {
   let appContext
   try {
     appContext = (await sdk.getAppContext())?.context
@@ -176,9 +185,24 @@ export async function zoomSignIn({ sdk, login, code = null }) {
   }
   if (typeof appContext !== 'string' || !appContext) return { ok: false, code: 'not-in-zoom', message: ZOOM_WORDS.notInZoom }
   try {
-    await login({ zoomPanel: { appContext, ...(code && { code: String(code).trim() }) } })
+    await login({ zoomPanel: { appContext, ...(code && { code: String(code).trim(), ...(confirm && { confirm: true }) }) } })
     return { ok: true }
   } catch (error) {
-    return { ok: false, code: String(error?.error || 'failed'), message: String(error?.reason || error?.message || ZOOM_WORDS.signInBadCode) }
+    const email = typeof error?.details?.email === 'string' ? error.details.email : null
+    return { ok: false, code: String(error?.error || 'failed'), message: String(error?.reason || error?.message || ZOOM_WORDS.signInBadCode), ...(email && { email }) }
   }
+}
+
+/** "Not you? Sign out and forget this Zoom": live.zoom.forget by Zoom's app context, then sign out. → { ok } */
+export async function forgetThisZoom({ sdk, call, logout }) {
+  let ok = true
+  try {
+    const appContext = (await sdk.getAppContext())?.context
+    await call('live.zoom.forget', { appContext })
+  } catch {
+    ok = false
+  }
+  // signed out either way: the person said it is not them
+  await Promise.resolve(logout()).catch(() => {})
+  return { ok }
 }

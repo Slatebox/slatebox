@@ -154,6 +154,7 @@ test('the activity log: one entry per session start and end, settings, deletion,
     undone: liveEntries.undone({ slate, count: 12 }),
     zoomDeauthorized: liveEntries.zoomDeauthorized({ orgId: 'team1' }),
     zoomPaired: liveEntries.zoomPaired({ orgId: 'team1' }),
+    zoomUnpaired: liveEntries.zoomUnpaired({ orgId: 'team1', count: 2 }),
     optOut: liveEntries.optOut({ slate, source: 'zoom.rtms' }),
   }
   const ids = Object.values(entries).map((e) => e.action)
@@ -166,6 +167,7 @@ test('the activity log: one entry per session start and end, settings, deletion,
   }
   assert.equal(describeEntry(buildEntry({ ...base, ...entries.sessionStarted })), 'started the agent listening to a call on Spring launch (device)')
   assert.equal(describeEntry(buildEntry({ ...base, ...entries.sessionEnded })), 'stopped the agent listening to a call on Spring launch after 42 minutes and 180 updates')
+  assert.equal(describeEntry(buildEntry({ ...base, ...entries.zoomUnpaired })), 'removed 2 Zoom sign-in pairing(s) from their account')
   assert.equal(liveEntries.sessionStarted({ slate, source: 'a made-up source' }).details.source, 'device')
   // recorded through the host's audit, as given
   const recorded = []
