@@ -693,10 +693,12 @@ test('routes: the client document, the start (HttpOnly cookie, then the server\'
   const { signIn } = makeSignIn()
   const routes = signInRoutes({ signIn: () => signIn, origin: () => 'https://app.example', userFor: userFromToken })
   const byPath = Object.fromEntries(routes.map((r) => [r.path, r]))
-  // the claim of an install begun at a vendor is a POST; with no installers there is no GET that starts anything
+  // the claim of an install begun at a vendor is a POST; its GET only previews which workspace the
+  // held install is (so the page asks before it claims). With no installers no GET starts anything.
   assert.deepEqual(Object.keys(byPath).sort(), ['/connectors/oauth/callback', '/connectors/oauth/claim', '/connectors/oauth/start', '/oauth/mcp-client.json'])
-  assert.deepEqual(routes.filter((r) => r.method === 'GET').map((r) => r.path).sort(), ['/connectors/oauth/callback', '/oauth/mcp-client.json'])
-  assert.equal(byPath['/connectors/oauth/claim'].method, 'POST')
+  assert.deepEqual(routes.filter((r) => r.method === 'GET').map((r) => r.path).sort(), ['/connectors/oauth/callback', '/connectors/oauth/claim', '/oauth/mcp-client.json'])
+  assert.deepEqual(routes.filter((r) => r.path === '/connectors/oauth/claim').map((r) => r.method).sort(), ['GET', 'POST'])
+  assert.equal(routes.some((r) => r.path.startsWith('/connectors/oauth/install/')), false, 'no installers: no GET that starts an install')
   const doc = fakeRes()
   byPath['/oauth/mcp-client.json'].handler({}, doc)
   assert.equal(doc.body.client_id, 'https://app.example/oauth/mcp-client.json')
