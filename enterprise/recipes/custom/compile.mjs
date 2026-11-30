@@ -41,6 +41,8 @@ export class SpecError extends Error {
   }
 }
 
+const sentenceCase = (words) => words.charAt(0).toUpperCase() + words.slice(1)
+
 /** The settings form a spec's slots make: one picker per slot, required unless it is optional; the time zone. */
 export function configSchemaFor(spec) {
   const properties = {}
@@ -49,7 +51,7 @@ export function configSchemaFor(spec) {
     const max = slot.max || 10
     properties[name] = {
       type: 'array', minItems: slot.optional ? 0 : 1, maxItems: max, uniqueItems: true, items: { ...VALUE[slot.picker] },
-      title: slot.label || PICKERS[slot.picker].many, description: `Pick ${max === 1 ? `the ${PICKERS[slot.picker].what}` : `up to ${max} ${PICKERS[slot.picker].many}`}.`,
+      title: slot.label || sentenceCase(PICKERS[slot.picker].many), description: `Pick ${max === 1 ? `the ${PICKERS[slot.picker].what}` : `up to ${max} ${PICKERS[slot.picker].many}`}.`,
       'x-slatebox-picker': FORM_PICKER[slot.picker],
     }
     if (!slot.optional) required.push(name)

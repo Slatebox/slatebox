@@ -247,3 +247,15 @@ test('a run that never asks its agent needs no agent allowance: recipes are free
   await assert.rejects(withAI({ recipeId: 'slack-digest', ownerId: 'ana' }, async () => 'ran'), /Slatebox Pro/)
   assert.deepEqual(metered, ['recipes', 'recipes'])
 })
+
+// Seen on test.slatebox.com (2026-11-30): the install sheet labelled the time zone "Tz" and a slot "slates in this project".
+test('the settings form names its fields in words: Time zone, and a slot in sentence case unless it has its own label', async () => {
+  const { configSchemaFor } = await import('../enterprise/recipes/custom/compile.mjs')
+  const { tzSchema } = await import('../enterprise/recipes/_slack-ledger/config.mjs')
+  const spec = { ...triage(), slots: { ...triage().slots, notes: { picker: 'slatemaps' }, board: { picker: 'slatemaps', label: 'Board to watch' } } }
+  const schema = configSchemaFor(spec)
+  assert.equal(schema.properties.tz.title, 'Time zone')
+  assert.equal(schema.properties.notes.title, 'Slates in this project')
+  assert.equal(schema.properties.board.title, 'Board to watch')
+  assert.equal(tzSchema.title, 'Time zone', 'the Slack recipes share this time zone field')
+})
