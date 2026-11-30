@@ -197,7 +197,8 @@ export function createLiveOpen(deps) {
    * → { slate, plan, starterName, allowance, user, org } or throws LiveError
    */
   async function vet(principal, { slateId = null, shareId = null, meetingLink = null, listen = true } = {}) {
-    const userId = principal?.kind === 'person' ? principal.userId : null
+    // a person, or their agent's token (live.zoom.import): the same checks, never more
+    const userId = ['person', 'agent'].includes(principal?.kind) ? principal.userId : null
     if (!userId) throw refuse('needs-account')
     if (!limiter.take(userId)) throw new LiveError('rate', 'Too many tries to start listening. Wait a minute and try again.', 429)
     const slate = await findSlate(slateId !== null ? { slateId } : { shareId })

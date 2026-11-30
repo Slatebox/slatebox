@@ -439,6 +439,11 @@ const refusal = (code) => {
  * }
  * → { importMeeting(principal, { uuid?, meetingId?, query?, prefer?, slateId? | shareId? }), meetings(principal, { query? }), importReady(principal) }
  */
+// who brought the meeting in, as the activity log names them: the person, or their agent's token
+const actorOf = (principal) => (principal.kind === 'agent'
+  ? { kind: 'agent', userId: principal.userId, ...(principal.tokenId && { tokenId: principal.tokenId }), ...(principal.tokenName && { tokenName: principal.tokenName }) }
+  : { kind: 'person', userId: principal.userId })
+
 export function createZoomImport(deps) {
   const { config, cloud = false, vet, readOwnTools, pipeline, sessions, io, links, retentionFor = null, transcriptFor = null, hasRef = null, forget = null, statusOf = null, audit = null, newId, now = Date.now } = deps
 
@@ -491,13 +496,13 @@ export function createZoomImport(deps) {
       days = retentionFor ? Number(await retentionFor({ user: vetted.user, org: vetted.org, slate })) : 0
       const writer = transcriptFor && Number.isInteger(days) && days > 0 ? transcriptFor({ sessionId: id, slateId: slate._id, orgId, retentionDays: days, runId: run }) : null
       if (writer) for (const seg of segments) await writer.add(seg).catch(() => false)
-      await Promise.resolve(audit?.sessionStarted?.({ slate: { _id: slate.shareId ?? slate._id, name: slate.name }, orgId, source: IMPORT_SOURCE, provider: 'zoom', actor: { kind: 'person', userId: principal.userId } })).catch(() => {})
+      await Promise.resolve(audit?.sessionStarted?.({ slate: { _id: slate.shareId ?? slate._id, name: slate.name }, orgId, source: IMPORT_SOURCE, provider: 'zoom', actor: actorOf(principal) })).catch(() => {})
       out = await pipeline.importCall({ session: { id, starterId: principal.userId, slateId: slate._id, shareId: slate.shareId ?? null, orgId }, segments })
     } finally {
       // nothing saved (it failed, found nothing, agents are paused, the slate went): the minutes come back
       if (!out?.ok) await refund().catch(() => {})
       await sessions.end(id, run, { state: 'ended', endedAt: new Date(now()), reason: 'ended', windows: out?.windows ?? 0 }, { minutes }).catch(() => {})
-      await Promise.resolve(audit?.sessionEnded?.({ slate: { _id: slate.shareId ?? slate._id, name: slate.name }, orgId, source: IMPORT_SOURCE, provider: 'zoom', minutes, windows: out?.windows ?? 0, actor: { kind: 'person', userId: principal.userId } })).catch(() => {})
+      await Promise.resolve(audit?.sessionEnded?.({ slate: { _id: slate.shareId ?? slate._id, name: slate.name }, orgId, source: IMPORT_SOURCE, provider: 'zoom', minutes, windows: out?.windows ?? 0, actor: actorOf(principal) })).catch(() => {})
       // kept with no transcript: nothing of what was said outlives the import (the receipts' undo stays)
       if (!(Number.isInteger(days) && days > 0) && forget) await Promise.resolve(forget(id)).catch(() => {})
     }
@@ -517,7 +522,7 @@ export function createZoomImport(deps) {
    */
   async function meetings(principal, { query = null } = {}) {
     if (!config().zoom.import) throw new LiveError('import-off', ZOOM_WORDS.importOff, 409)
-    if (!principal?.userId || principal.kind !== 'person') throw new LiveError('sign-in', 'Sign in to pick a Zoom meeting.', 401)
+    if (!principal?.userId || !['person', 'agent'].includes(principal.kind)) throw new LiveError('sign-in', 'Sign in to pick a Zoom meeting.', 401)
     if (typeof readOwnTools !== 'function') throw refusal('not_connected')
     let read
     try {

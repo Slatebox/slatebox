@@ -22,11 +22,13 @@ export const API_TOKEN_SCOPES = [
   'projects:read', 'projects:write', 'projects:share',
   // recipes (enterprise/server/recipes): read a project's recipes, change them, run them
   'recipes:read', 'recipes:write', 'recipes:run',
+  // Slatebox Live (enterprise/server/live): the person's listening status, minutes and calls; bring a past Zoom meeting in
+  'live:read', 'live:write',
 ]
 // The scopes only enterprise actions check (recipes.*, enterprise/server/recipes/actions.mjs): a
 // registry built without enterprise code needs none of them (scripts/recipe-actions.test.mjs checks
 // the enterprise registry needs every one).
-export const ENTERPRISE_ONLY_SCOPES = Object.freeze(['recipes:read', 'recipes:write', 'recipes:run'])
+export const ENTERPRISE_ONLY_SCOPES = Object.freeze(['recipes:read', 'recipes:write', 'recipes:run', 'live:read', 'live:write'])
 export const ACTIVE_TOKEN_LIMIT = 10
 
 export function hashApiToken(token) {

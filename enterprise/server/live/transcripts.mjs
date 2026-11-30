@@ -80,7 +80,8 @@ const source = (value) => (value === 'daily' ? 'huddle' : value || 'device')
  */
 export function createTranscriptService({ transcripts, sessions, person, isTeamAdmin, slateOf = async () => null, nameOf = async () => null, audit = async () => {} }) {
   async function caller(principal) {
-    const userId = principal?.kind === 'person' ? principal.userId : null
+    // a person, or their agent's token with live:read: what the person may see, never more
+    const userId = ['person', 'agent'].includes(principal?.kind) ? principal.userId : null
     const { user = null } = (userId && (await person(userId))) || {}
     if (!user) throw new LiveError('needs-account', 'Sign in to see the calls the agent listened to.', 403)
     return user

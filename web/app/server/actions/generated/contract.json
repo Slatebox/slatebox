@@ -22,7 +22,9 @@
     "projects:share",
     "recipes:read",
     "recipes:write",
-    "recipes:run"
+    "recipes:run",
+    "live:read",
+    "live:write"
   ],
   "errors": {
     "shape": "{\"error\":{\"code\",\"message\",\"details\"?,\"retryAfter\"?}} with the HTTP status",
