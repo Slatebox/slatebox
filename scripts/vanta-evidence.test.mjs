@@ -17,7 +17,7 @@ import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
 import { clientIdProblem, SECRET_IN_ID } from '../web/app/imports/api/common/integration-client-ids.mjs'
 import { checkBundle, evidenceBundleFor, registerEvidenceBundles, evidenceBundlesReady } from '../web/app/server/evidence/bundles.mjs'
 import { specProblem } from '../web/app/server/audit/action-specs.mjs'
-import { AUDIT_ACTIONS } from '../web/app/server/audit/events.mjs'
+import { AUDIT_ACTIONS, buildEntry, describeEntry } from '../web/app/server/audit/events.mjs'
 
 const ORIGIN = 'https://app.example'
 const APP = { clientId: 'vci_test_client', clientSecret: 'vcs_test_secret' }
@@ -92,7 +92,7 @@ function fakeVanta({ grantScope = undefined, uploadStatus = 201, firstUploadStat
   return { fetch, calls }
 }
 
-function rig({ vanta = fakeVanta(), app = APP, bundle = { fileName: 'slatebox-evidence-att1.pdf', mimeType: 'application/pdf', bytes: PDF, description: 'Signed off by Ana on 2026-11-29 (commit abc1234, sha256 0f0f…)', effectiveAt: '2026-11-29T11:00:00.000Z' }, clock = { now: T0 } } = {}) {
+function rig({ vanta = fakeVanta(), app = APP, bundle = { fileName: 'slatebox-evidence-att1.pdf', mimeType: 'application/pdf', bytes: PDF, description: 'Signed off by Ana on 2026-11-29 (commit abc1234, sha256 0f0f…)', effectiveAt: '2026-11-29T11:00:00.000Z' }, clock = { now: T0 }, log = { warn: () => {} } } = {}) {
   const master = loadMasterKey({ SLATEBOX_KEY_ENCRYPTION_KEY: randomBytes(32).toString('base64') })
   const credentials = memory()
   const apps = async () => ({ vanta: app })
@@ -102,14 +102,16 @@ function rig({ vanta = fakeVanta(), app = APP, bundle = { fileName: 'slatebox-ev
   const signIn = createSignIn({ flows: flowMemory(), clients: { get: async () => null, put: async () => {} }, vault, master, fetch: async () => { throw new Error('no fetch') }, origin: () => ORIGIN, natives, now })
   const accounts = memory()
   const sent = []
-  const deliveries = { insert: async (doc) => void sent.push(doc), forAttestation: async (owner, id) => sent.filter((d) => d.ownerId === owner && d.attestationId === id).reverse(), removeFor: async () => {} }
+  let insertFails = false
+  const deliveries = { insert: async (doc) => { if (insertFails) throw new Error('write failed'); sent.push(doc) }, forAttestation: async (owner, id) => sent.filter((d) => d.ownerId === owner && d.attestationId === id).reverse(), removeFor: async () => {} }
   const asked = []
   const bundles = (principal, id, options) => {
     asked.push({ principal, id, options })
     return evidenceBundleFor(principal, id, { ...options, from: async (p, a) => (a === 'att1' && p.userId === 'u1' ? bundle : null) })
   }
   const audits = []
-  const service = createVantaService({ vault, accounts, deliveries, signIn, fetch: vanta.fetch, apps, bundles, audit: (e) => audits.push(e), now, log: { warn: () => {} } })
+  const recorded = []
+  const service = createVantaService({ vault, accounts, deliveries, signIn, fetch: vanta.fetch, apps, bundles, ready: () => true, audit: (e) => audits.push(e), record: async (e) => recorded.push(e), now, log })
   natives.vanta = (flow, code) => service.finishInstall(flow, code)
   const person = { kind: 'person', userId: 'u1' }
   async function connectAndAllow({ region = 'us', code = 'vac_good' } = {}) {
@@ -118,7 +120,7 @@ function rig({ vanta = fakeVanta(), app = APP, bundle = { fileName: 'slatebox-ev
     const done = await signIn.finish({ query: { state: new URL(authorizeUrl).searchParams.get('state'), code }, bindingFor: () => binding })
     return { started, authorizeUrl: new URL(authorizeUrl), done }
   }
-  return { service, vanta, credentials, accounts, sent, audits, asked, person, connectAndAllow, clock }
+  return { service, vanta, credentials, accounts, sent, audits, recorded, asked, person, connectAndAllow, clock, failInsert: () => { insertFails = true } }
 }
 
 const multipartOf = (call) => {
@@ -146,7 +148,7 @@ test('Vanta is a native app an admin enters in Integration apps; its client id h
 
 test('the sign-in goes to the person\'s own region\'s Vanta page, asks to upload documents only, and names the Slatebox account', async () => {
   const { connectAndAllow } = rig()
-  for (const [region, host] of [['us', 'app.vanta.com'], ['eu', 'app.eu.vanta.com'], ['aus', 'app.aus.vanta.com'], ['gov', 'app.vanta-gov.com']]) {
+  for (const [region, host] of [['us', 'app.vanta.com'], ['eu', 'app.eu.vanta.com'], ['aus', 'app.aus.vanta.com']]) {
     const url = new URL(vantaAuthorizeUrl({ clientId: 'vci_x', state: 's', redirectUri: `${ORIGIN}/connectors/oauth/callback`, region, sourceId: 'slatebox-u1' }))
     assert.equal(url.host, host)
     assert.equal(url.pathname, '/oauth/authorize')
@@ -185,12 +187,40 @@ test('Allow on Vanta: the code is exchanged in JSON with source_id at api.vanta.
   assert.ok(!JSON.stringify(status).includes('vat_'))
 })
 
-test('Vanta Gov uses its own API host for tokens and uploads', async () => {
-  const { connectAndAllow, vanta, service, person } = rig()
-  await connectAndAllow({ region: 'gov' })
-  assert.ok(vanta.calls.some((c) => c.url === 'https://api.vanta-gov.com/oauth/token'))
-  await service.send(person, { attestationId: 'att1', document: 'access-requests' })
-  assert.ok(vanta.calls.some((c) => c.url === 'https://api.vanta-gov.com/v1/documents/access-requests/uploads'))
+test('Vanta Gov is not offered: it is a separate deployment with its own client ids', async () => {
+  const { service, person } = rig()
+  await assert.rejects(service.connect(person, { region: 'gov' }), { code: 'invalid_request' })
+  assert.deepEqual((await service.status(person)).regions.map((r) => r.id), ['us', 'eu', 'aus'])
+  assert.deepEqual(vantaActions(() => ({})).find((a) => a.id === 'vanta.connect').input.properties.region.enum, ['us', 'eu', 'aus'])
+  assert.equal(documentIdOf('https://app.vanta-gov.com/documents/arch/overview'), null)
+})
+
+test('a grant that also carries self:read-document is suspended: only what was asked for is kept', async () => {
+  const { connectAndAllow, vanta, accounts } = rig({ vanta: fakeVanta({ grantScope: 'self:write-document self:read-document' }) })
+  const { done } = await connectAndAllow()
+  assert.equal(done.code, 'scope_wrong')
+  assert.ok(vanta.calls.some((c) => c.url === 'https://api.vanta.com/v1/oauth/token/suspend'))
+  assert.equal(await accounts.get('u1'), null)
+})
+
+test('the activity log: a connect is recorded when Vanta\'s Allow finishes, never when it only starts', async () => {
+  const { service, person, recorded, connectAndAllow } = rig()
+  await service.connect(person, { region: 'us' })
+  assert.equal(recorded.length, 0, 'an abandoned connect changed nothing')
+  await connectAndAllow()
+  assert.deepEqual(recorded.map((e) => [e.action, e.actor, e.details]), [['integration.changed', { kind: 'person', userId: 'u1' }, { actionId: 'vanta.connect' }]])
+  assert.match(vantaActions(() => ({})).find((a) => a.id === 'vanta.connect').audit.inside, /finishInstall/)
+})
+
+test('a send Vanta took is a success even when its history row fails to save (no second upload)', async () => {
+  const warned = []
+  const r = rig({ log: { warn: (...a) => warned.push(a) } })
+  await r.connectAndAllow()
+  r.failInsert()
+  const out = await r.service.send(r.person, { attestationId: 'att1', document: 'access-requests' })
+  assert.equal(out.sent, true)
+  assert.equal(r.vanta.calls.filter((c) => c.url.endsWith('/uploads')).length, 1)
+  assert.deepEqual(warned[0], ['[vanta] delivery_record_failed', 'u1'])
 })
 
 test('a grant wider than documents is suspended at Vanta and not kept', async () => {
@@ -310,7 +340,6 @@ test('documentIdOf takes an id or a link on any Vanta region, nothing else', () 
   assert.equal(documentIdOf('access-requests'), 'access-requests')
   assert.equal(documentIdOf('6596e2a8f62c73fb64960581'), '6596e2a8f62c73fb64960581')
   assert.equal(documentIdOf(' https://app.eu.vanta.com/documents/network-diagram '), 'network-diagram')
-  assert.equal(documentIdOf('https://app.vanta-gov.com/documents/arch/overview'), 'arch')
   assert.equal(documentIdOf('http://app.vanta.com/documents/x'), null)
   assert.equal(documentIdOf('https://app.vanta.com.evil.example/documents/x'), null)
   assert.equal(documentIdOf('https://app.vanta.com/controls/x'), null)
@@ -322,11 +351,11 @@ test('the server reaches Vanta\'s API hosts only', async () => {
   const seen = []
   const f = vantaOnlyFetch(async (url) => { seen.push(url); return new Response('{}') })
   await f('https://api.vanta.com/oauth/token', {})
-  await f('https://api.vanta-gov.com/oauth/token', {})
+  assert.throws(() => f('https://api.vanta-gov.com/oauth/token', {}), { code: 'blocked' })
   assert.throws(() => f('https://app.vanta.com/oauth/token', {}), { code: 'blocked' })
   assert.throws(() => f('http://api.vanta.com/oauth/token', {}), { code: 'blocked' })
   assert.throws(() => f('https://api.vanta.com.evil.example/', {}), { code: 'blocked' })
-  assert.equal(seen.length, 2)
+  assert.equal(seen.length, 1)
 })
 
 test('the shared OAuth helpers: JSON token bodies and Vanta\'s suspend only where asked; forms stay forms', async () => {
@@ -377,8 +406,13 @@ test('every Vanta write says what the activity log keeps, in its vocabulary', ()
   assert.deepEqual(writes.map((a) => a.id).sort(), ['vanta.connect', 'vanta.disconnect', 'vanta.send'])
   for (const action of writes) {
     assert.equal(specProblem(action.audit), null, action.id)
-    assert.ok(AUDIT_ACTIONS[action.audit.action], `${action.audit.action} is in the log's vocabulary`)
+    if (!action.audit.inside) assert.ok(AUDIT_ACTIONS[action.audit.action], `${action.audit.action} is in the log's vocabulary`)
     assert.deepEqual(action.principals, ['person'])
   }
-  assert.deepEqual(actions.find((a) => a.id === 'vanta.send').audit.details({}, { documentId: 'access-requests' }), { format: 'document access-requests' })
+  // A send names the slate, the signed-off version and the Vanta document; format is the file's.
+  const send = actions.find((a) => a.id === 'vanta.send').audit
+  assert.deepEqual(send.target({ attestationId: 'att1' }, { shareId: 'plan' }), { type: 'slate', id: 'plan' })
+  assert.deepEqual(send.details({ attestationId: 'att1' }, { documentId: 'access-requests' }), { format: 'PDF', attestationId: 'att1', documentId: 'access-requests' })
+  const built = buildEntry({ action: 'export.vanta', scope: 'org', at: new Date(), actor: { kind: 'person', userId: 'u1' }, via: 'app', target: { type: 'slate', id: 'plan', name: 'Payments' }, details: send.details({ attestationId: 'att1' }, { documentId: 'access-requests' }) })
+  assert.equal(describeEntry(built), 'sent a signed-off version of Payments to Vanta (PDF, document access-requests)')
 })

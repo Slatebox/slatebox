@@ -9,6 +9,7 @@ import { Meteor } from 'meteor/meteor'
 import { Alert, Box, Button, Chip, CircularProgress, Link, Stack, Tooltip, Typography } from '@mui/material'
 import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined'
 import ContentCopy from '@mui/icons-material/ContentCopy'
+import EnterpriseSlot from '../../common/EnterpriseSlot'
 
 const when = (iso) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -120,6 +121,8 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
               )}
               {canRestore && !item.slateDeleted && <Button size="small" onClick={() => restore(item.attestationId)}>Restore</Button>}
             </Stack>
+            {/* Send to Vanta (an enterprise connector; nothing shows until an admin sets it up) */}
+            {item.downloads && <EnterpriseSlot name="attestation.sendToVanta" attestationId={item.attestationId} />}
           </Box>
         ))}
       </Stack>

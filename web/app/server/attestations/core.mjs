@@ -504,6 +504,35 @@ export function createAttestations(deps) {
     }
   }
 
+  /**
+   * The evidence a connector sends (server/evidence/bundles.mjs registerEvidenceBundles): the first
+   * file in accept this version has: its PDF report, or the evidence bundle zip. null when there is
+   * no such version or this person may not have its files (evidenceBundleFor answers not found).
+   * A stored version that no longer matches its hash is refused as such.
+   * → { fileName, mimeType, bytes, description, effectiveAt, shareId } | null
+   */
+  async function evidenceFor(principal, attestationId, { accept = [] } = {}) {
+    const wanted = accept.find((type) => type === 'application/pdf' || type === 'application/zip')
+    if (!wanted) return null
+    let row
+    try {
+      row = await rowWithFiles(principal, attestationId)
+    } catch (error) {
+      if (error?.status === 404 || error?.status === 403) return null
+      throw error
+    }
+    const file = wanted === 'application/pdf' ? 'report.pdf' : 'evidence.zip'
+    const bytes = await fileBytes(row, file)
+    return {
+      fileName: fileName(row, file),
+      mimeType: wanted,
+      bytes,
+      description: `"${row.name || 'Untitled slate'}" signed off by ${row.reviewer?.name || 'Someone'} on ${new Date(row.reviewedAt).toISOString().slice(0, 10)}. SHA-256 ${row.contentHash}. Check it at ${verifyUrl(row._id)}`,
+      effectiveAt: new Date(row.reviewedAt).toISOString(),
+      shareId: row.shareId,
+    }
+  }
+
   /** The frozen JSON of a version, for someone who may have its files (Versions › Restore). */
   async function content(principal, attestationId) {
     const row = await rowWithFiles(principal, attestationId)
@@ -518,7 +547,7 @@ export function createAttestations(deps) {
     return { json: row.content, shareId: row.shareId, contentHash: row.contentHash }
   }
 
-  return { attest, list, get, download, bundleFor, content, contentFor, view, verifyUrl, checkSignature, fileName, chainFor }
+  return { attest, list, get, download, bundleFor, evidenceFor, content, contentFor, view, verifyUrl, checkSignature, fileName, chainFor }
 }
 
 export const fileSha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')

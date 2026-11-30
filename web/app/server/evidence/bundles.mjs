@@ -9,6 +9,7 @@
 //   bytes        Uint8Array or Buffer, at most EVIDENCE_LIMITS.maxBytes
 //   description  one line saying what it is (who signed off, when, which version)
 //   effectiveAt  when the signed-off version took effect (ISO date or Date)
+//   shareId      the slate it is a version of (the activity log names it)
 // The provider answers null when there is no such attestation or the person may not see it.
 // accept: the file types the asker takes, best first (Vanta: a PDF); the provider gives the first it
 // can make, and a bundle of another type is refused here.
@@ -56,7 +57,8 @@ export function checkBundle(bundle, { accept = EVIDENCE_TYPES } = {}) {
     const at = new Date(bundle.effectiveAt)
     if (!Number.isNaN(at.getTime())) effectiveAt = at.toISOString()
   }
-  return { fileName: bundle.fileName, mimeType: bundle.mimeType, bytes, description, effectiveAt }
+  const shareId = typeof bundle.shareId === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(bundle.shareId) ? bundle.shareId : null
+  return { fileName: bundle.fileName, mimeType: bundle.mimeType, bytes, description, effectiveAt, ...(shareId && { shareId }) }
 }
 
 /** The bundle for one attestation, as this person may see it. → checked bundle, or throws EvidenceRefused. */

@@ -53,6 +53,7 @@ import { createLinearService, linearOnlyFetch } from './linear/linear.mjs'
 import { createMiroService, miroOnlyFetch } from './miro/miro.mjs'
 import { fetchPublicImage } from '/server/common/safe-fetch.mjs'
 import { createVantaService, vantaOnlyFetch } from './vanta/vanta.mjs'
+import { audit as activityLog } from '/server/audit/recorder.mjs'
 import { INVITE_CARDS, NATIVE_CARDS } from '../common/gallery.mjs'
 import { randomBytes } from 'node:crypto'
 import sharp from 'sharp'
@@ -512,6 +513,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     fetch: vantaFetch,
     apps: () => integrationApps.apps(),
     audit: (entry) => console.log('[vanta]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
+    // The activity log (hash-chained), as the registry's actions write it.
+    record: (entry) => activityLog.record(entry),
   })
   natives.vanta = (flow, code) => vantaService.finishInstall(flow, code)
   // The Drive and Slack agents are native sessions beside the MCP one: the same service asks them all.

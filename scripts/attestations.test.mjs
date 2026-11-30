@@ -21,6 +21,7 @@ import { verifyPage, verifyHeaders } from '../web/app/server/attestations/verify
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { buildEntry } from '../web/app/server/audit/events.mjs'
 import { principalFromVisitor } from '../web/app/server/actions/principal.mjs'
+import { evidenceBundleFor } from '../web/app/server/evidence/bundles.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { reviewRetention, SETTINGS } from '../self-host/rootfs/opt/slatebox/lib/settings.mjs'
 
@@ -815,4 +816,24 @@ test('importing makes a private slate that remembers the file and its hash, and 
   w.slates.get('plan').importedFrom = made[0].importedFrom
   const { attestation } = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Imported and checked.' })
   assert.deepEqual(attestation.imported, { format: 'draw.io', fileName: 'pay.drawio', fileSha256: sha(file) })
+})
+
+test('the evidence a connector sends is the real version\'s PDF, through the evidence registry, for someone who may have its files', async () => {
+  const w = makeWorld()
+  const { attestation } = await w.core.attest(person('ben'), { shareId: 'plan', note: 'For the auditors.' })
+  const pdf = await evidenceBundleFor(person('ben'), attestation.attestationId, { from: w.core.evidenceFor, accept: ['application/pdf'] })
+  assert.equal(pdf.mimeType, 'application/pdf')
+  assert.equal(pdf.fileName, 'payments-data-flow-signed-off-2026-11-30-report.pdf')
+  assert.equal(pdf.bytes.toString(), `%PDF ${attestation.contentHash}`)
+  assert.equal(pdf.shareId, 'plan')
+  assert.equal(pdf.effectiveAt, attestation.reviewedAt)
+  assert.match(pdf.description, /signed off by Ben Ode on 2026-11-30\. SHA-256 [0-9a-f]{64}/)
+  // The zip when that is what is asked for.
+  assert.equal((await evidenceBundleFor(person('ben'), attestation.attestationId, { from: w.core.evidenceFor, accept: ['application/zip'] })).mimeType, 'application/zip')
+  // Someone who cannot open the slate, or an unknown id: not found, never another person's file.
+  await assert.rejects(evidenceBundleFor(person('nobody'), attestation.attestationId, { from: w.core.evidenceFor, accept: ['application/pdf'] }), { code: 'not_found' })
+  await assert.rejects(evidenceBundleFor(person('ben'), 'att99999999999999999999', { from: w.core.evidenceFor, accept: ['application/pdf'] }), { code: 'not_found' })
+  // A reader outside the team, once the slate changed: an older version's file is not theirs to send.
+  w.slates.get('plan').nodes.push(note('z', 'Later'))
+  await assert.rejects(evidenceBundleFor(person('cy'), attestation.attestationId, { from: w.core.evidenceFor, accept: ['application/pdf'] }), { code: 'not_found' })
 })

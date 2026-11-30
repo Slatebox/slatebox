@@ -48,7 +48,8 @@ export default function VantaIntegration() {
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
   useEffect(() => { if (status?.region) setRegion(status.region) }, [status?.region])
-  if (!status?.enabled || !status.configured) return null
+  // Nothing until Vanta is set up here and this server can send signed-off versions.
+  if (!status?.enabled || !status.configured || !status.sendable) return null
   const needsSignIn = status.status === 'needs_sign_in'
   const regionName = (status.regions || []).find((r) => r.id === status.region)?.name
   const connect = () => {

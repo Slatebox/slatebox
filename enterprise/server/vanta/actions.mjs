@@ -6,6 +6,7 @@
 // Vanta finishes it (the callback, signin.mjs finish → vanta.mjs finishInstall). vanta.send puts a
 // signed-off version's evidence file into a Vanta document the person picked.
 import { defineAction } from '/server/actions/registry.mjs'
+import { slateTarget } from '/server/audit/action-specs.mjs'
 
 const obj = (properties) => ({ type: 'object', properties })
 const NONE = { type: 'object', properties: {}, additionalProperties: false }
@@ -26,7 +27,7 @@ export function vantaActions(service) {
       principals: ['person', 'agent'],
       mounts: { ddp: true },
       input: NONE,
-      output: obj({ enabled: { type: 'boolean' }, configured: { type: 'boolean' }, connected: { type: 'boolean' }, status: { type: 'string' }, region: { type: 'string' }, connectedAt: {}, regions: { type: 'array', items: obj({ id: { type: 'string' }, name: { type: 'string' } }) }, scopes: { type: 'array', items: { type: 'string' } } }),
+      output: obj({ enabled: { type: 'boolean' }, configured: { type: 'boolean' }, connected: { type: 'boolean' }, sendable: { type: 'boolean', description: 'Whether a signed-off version can be sent from this server.' }, status: { type: 'string' }, region: { type: 'string' }, connectedAt: {}, regions: { type: 'array', items: obj({ id: { type: 'string' }, name: { type: 'string' } }) }, scopes: { type: 'array', items: { type: 'string' } } }),
       handler: run('status'),
     }),
     defineAction({
@@ -41,9 +42,10 @@ export function vantaActions(service) {
       scope: 'slates:write',
       principals: ['person'],
       mounts: { ddp: true },
-      input: { type: 'object', properties: { region: { type: 'string', enum: ['us', 'eu', 'aus', 'gov'] } }, additionalProperties: false },
+      input: { type: 'object', properties: { region: { type: 'string', enum: ['us', 'eu', 'aus'] } }, additionalProperties: false },
       output: obj({ flowId: { type: 'string' }, authHost: { type: 'string' } }),
-      audit: { action: 'integration.changed', target: VANTA, details: () => ({ actionId: 'vanta.connect' }) },
+      // Starting a sign-in changes nothing; the entry is written when Vanta's Allow finishes.
+      audit: { inside: 'vanta.mjs finishInstall records integration.changed once Vanta\'s Allow finishes' },
       handler: run('connect'),
     }),
     defineAction({
@@ -76,8 +78,9 @@ export function vantaActions(service) {
       principals: ['person'],
       mounts: { ddp: true },
       input: { type: 'object', properties: { attestationId: ATTESTATION, document: { type: 'string', minLength: 1, maxLength: 500, description: 'The Vanta document: its link, or its id.' } }, required: ['attestationId', 'document'], additionalProperties: false },
-      output: obj({ sent: { type: 'boolean' }, documentId: { type: 'string' }, uploadId: { type: ['string', 'null'] }, fileName: { type: 'string' }, url: { type: ['string', 'null'] }, sentAt: { type: 'string' } }),
-      audit: { action: 'export.vanta', target: VANTA, details: (_input, output) => ({ format: `document ${output?.documentId || ''}`.trim() }) },
+      output: obj({ sent: { type: 'boolean' }, documentId: { type: 'string' }, uploadId: { type: ['string', 'null'] }, fileName: { type: 'string' }, url: { type: ['string', 'null'] }, sentAt: { type: 'string' }, shareId: { type: 'string', description: 'The slate the signed-off version is of.' } }),
+      // The slate whose signed-off version went, which version, and where in Vanta.
+      audit: { action: 'export.vanta', target: slateTarget, details: (input, output) => ({ format: 'PDF', attestationId: input.attestationId, ...(output?.documentId && { documentId: output.documentId }) }) },
       handler: run('send'),
     }),
     defineAction({

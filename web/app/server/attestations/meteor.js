@@ -21,6 +21,7 @@ import { createAttestationStore, ensureAttestationIndexes, lastAttestedFrom, sla
 import { attestationPdf, slateSvg } from './render.mjs'
 import { writeZip } from '../diagram-import/zip.mjs'
 import { mountAttestationRoutes as mountRoutes } from './routes.mjs'
+import { EvidenceRefused, registerEvidenceBundles } from '../evidence/bundles.mjs'
 
 const SlateAttestations = new Mongo.Collection('slateAttestations')
 const AttestationKeys = new Mongo.Collection('attestationKeys')
@@ -65,6 +66,18 @@ export const attestations = createAttestations({
     if (!signingKey) throw new Error('The download signing key is not loaded yet.')
     return signingKey
   },
+})
+
+// Signed-off versions as evidence files for the connectors that send them (Send to Vanta): the
+// version's PDF, for someone who may have its files. A stored version that no longer matches its
+// hash is refused in plain words.
+registerEvidenceBundles(async (principal, attestationId, { accept }) => {
+  try {
+    return await attestations.evidenceFor(principal, attestationId, { accept })
+  } catch (error) {
+    if (error?.code === 'content_mismatch' || error?.code === 'gone') throw new EvidenceRefused(error.status, error.code, error.message)
+    throw error
+  }
 })
 
 // A deleted slate's records stay (their hash can still be checked) without the frozen JSON.

@@ -2,8 +2,9 @@
 
 A signed-off (attested) diagram version records who reviewed it, when, the source commit and a
 content hash. This page says how that record reaches the compliance tool your auditor reads.
-**Send to Vanta** shows on a signed-off version once your server has signed-off versions and its
-admin has set up Vanta.
+**Send to Vanta** shows on a signed-off version once your server's admin has set up Vanta. It shows
+on the versions whose files you may download: every version for people who can edit the slate or are
+in its team, and the current version for other readers.
 
 ## Vanta
 
@@ -17,7 +18,8 @@ you send one. It reads nothing else there and changes nothing else.
 
 1. Open **Integrations** and find **Vanta evidence**. It shows once your server's admin has set up
    Vanta (on Slatebox Cloud, Slatebox does this).
-2. Pick the region your Vanta account is in: United States, Europe, Australia or Vanta Gov.
+2. Pick the region your Vanta account is in: United States, Europe or Australia. Vanta Gov is a
+   separate deployment and is not offered.
 3. Click **Connect Vanta**, then **Allow** on Vanta's page.
 
 ### Send a signed-off version
@@ -43,24 +45,25 @@ Setup steps are in [integrations.md](integrations.md#self-hosting-setting-up-van
 - Sign-in is Vanta's authorization code grant on your region's Vanta page. The token is sealed with
   `SLATEBOX_KEY_ENCRYPTION_KEY`. It never reaches a browser, an agent or a log. It lasts an hour and
   is renewed under a lease, so two server processes never spend one refresh token.
-- Uploads go to `POST https://api.vanta.com/v1/documents/{id}/uploads` (Vanta Gov:
-  `api.vanta-gov.com`) as multipart, with the file, a description and the date it took effect.
-  The server calls only Vanta's API hosts.
+- Uploads go to `POST https://api.vanta.com/v1/documents/{id}/uploads` as multipart, with the file,
+  a description and the date it took effect. The server calls only Vanta's API host.
+- A version whose stored file no longer matches its hash is not sent.
 - Disconnect calls Vanta's Suspend API.
-- Connect, disconnect and each send are in the activity log.
+- The activity log records a connect when Vanta's Allow finishes (a connect you start and leave is
+  not recorded), each disconnect, and each send: the slate, the signed-off version, the Vanta
+  document and the file type.
 
 ## Hyperproof
 
-Hyperproof's Zapier app has two actions for this: **Upload Proof to Control** and **Upload Proof to
-Label**. Pair one with a Slatebox step in the Slatebox app for Zapier ([zapier.md](zapier.md)):
+Slatebox has no Hyperproof step of its own. Two ways work today:
 
-1. In Zapier, make a Zap. Pick the Slatebox step that gives you the signed-off version's PDF.
-2. Add **Hyperproof › Upload Proof to Control** (or **to Label**). Map the PDF to the proof file, and
-   pick the control, such as your system description or network diagram control.
-3. Turn the Zap on. Each new signed-off version then lands in Hyperproof as proof.
-
-The Slatebox app for Zapier is not listed on Zapier yet, and its signed-off version step comes with
-it. Until then, download the PDF from the signed-off version and upload it in Hyperproof.
+- **By hand:** in Slatebox, open **Versions**, download the signed-off version's **PDF**, and upload
+  it in Hyperproof as proof on the control (for example your system description or network diagram
+  control).
+- **From a folder, with Zapier:** save the PDF to a Google Drive, Dropbox or Box folder. In Zapier,
+  use a ready-made "new file in folder → **Hyperproof › Upload Proof to Control**" Zap: pick the
+  folder, map the file to the proof, and pick the control. Each PDF you save there then lands in
+  Hyperproof.
 
 ## Sprinto and Drata
 

@@ -39,7 +39,8 @@ export default function SendToVanta({ attestationId }) {
   const [sent, setSent] = useState([])
   const loadSent = () => Meteor.callAsync('vanta.sent', { attestationId }).then((r) => setSent(r.deliveries || [])).catch(() => setSent([]))
   useEffect(() => { if (status?.connected && attestationId) loadSent() }, [status?.connected, attestationId])
-  if (!status?.enabled || !status.configured || !attestationId) return null
+  // Nothing until Vanta is set up here and this server can send signed-off versions.
+  if (!status?.enabled || !status.configured || !status.sendable || !attestationId) return null
   const connect = () => {
     setNote('')
     setBusy(true)

@@ -10,7 +10,8 @@
 // Only what Vanta documents (read 2026-11-29):
 //   sign-in   GET  <region app host>/oauth/authorize  client_id, scope, state, redirect_uri,
 //                  source_id, response_type=code. The app host is the customer's region's
-//                  (app.vanta.com, app.eu.vanta.com, app.aus.vanta.com; Vanta Gov app.vanta-gov.com).
+//                  (app.vanta.com, app.eu.vanta.com, app.aus.vanta.com). Vanta Gov is a separate
+//                  deployment with its own Developer Console and client ids: not offered here.
 //   tokens    POST <api>/oauth/token, JSON only: authorization_code (within 30 seconds, with
 //                  source_id), then refresh_token. Tokens last an hour; each refresh rotates the
 //                  refresh token (the old one stays good 3 hours). One live token per source_id,
@@ -18,7 +19,7 @@
 //   upload    POST <api>/v1/documents/{documentId}/uploads, multipart/form-data: file,
 //                  description, effectiveAtDate. 201 with the uploaded file (id, fileName, url).
 //   end       POST <api>/v1/oauth/token/suspend, JSON { token, client_id, client_secret }.
-// <api> is https://api.vanta.com for every region but Vanta Gov (https://api.vanta-gov.com).
+// <api> is https://api.vanta.com for every region.
 // Scope: self:write-document only (upload file-based evidence). Nothing that reads or changes
 // anything else in the customer's Vanta. Vanta's public API has no call that lists a customer's
 // documents, so the person pastes the document's link (or id) from its page in Vanta.
@@ -29,20 +30,19 @@
 import { randomBytes } from 'node:crypto'
 import { SignInProblem, tokenResult } from '../oauth.mjs'
 import { SignInNeeded } from '../credentials.mjs'
-import { EvidenceRefused, evidenceBundleFor } from '/server/evidence/bundles.mjs'
+import { EvidenceRefused, evidenceBundleFor, evidenceBundlesReady } from '/server/evidence/bundles.mjs'
 
 export const VANTA_ADDRESS = 'vanta://documents'
 export const VANTA_SCOPES = Object.freeze(['self:write-document'])
-// Scopes a grant may carry: what was asked for, and Vanta's read of the same documents.
-const ALLOWED_SCOPES = new Set(['self:write-document', 'self:read-document'])
+// Scopes a grant may carry: exactly what was asked for. A wider grant is refused and suspended.
+const ALLOWED_SCOPES = new Set(VANTA_SCOPES)
 export const VANTA_REGIONS = Object.freeze({
   us: Object.freeze({ name: 'United States', app: 'https://app.vanta.com', api: 'https://api.vanta.com' }),
   eu: Object.freeze({ name: 'Europe', app: 'https://app.eu.vanta.com', api: 'https://api.vanta.com' }),
   aus: Object.freeze({ name: 'Australia', app: 'https://app.aus.vanta.com', api: 'https://api.vanta.com' }),
-  gov: Object.freeze({ name: 'Vanta Gov', app: 'https://app.vanta-gov.com', api: 'https://api.vanta-gov.com' }),
 })
 // The only hosts Slatebox's server calls (API and tokens); the app hosts are only where the person is sent.
-export const VANTA_API_HOSTS = Object.freeze(['api.vanta.com', 'api.vanta-gov.com'])
+export const VANTA_API_HOSTS = Object.freeze(['api.vanta.com'])
 const APP_HOSTS = Object.values(VANTA_REGIONS).map((r) => new URL(r.app).hostname)
 // The evidence file types Vanta takes on a document (its upload guide: pdf, docx, jpg, png, xlsx):
 // a signed-off version goes as its PDF (the bundle's zip is not one of them).
@@ -149,9 +149,11 @@ async function readJson(response, max = 64 * 1024) {
  * deps: { vault, accounts { get(userId), put(doc), remove(userId) }, deliveries { insert(doc),
  *         forAttestation(userId, attestationId), removeFor(userId) }, signIn (signin.mjs), fetch
  *         (vantaOnlyFetch over the guarded fetch), apps() → { vanta: { clientId, clientSecret } },
- *         bundles(principal, attestationId) (evidenceBundleFor), enabled() → bool, audit, now }
+ *         bundles(principal, attestationId) (evidenceBundleFor), ready() → whether signed-off
+ *         versions can be sent (evidenceBundlesReady), enabled() → bool, audit (the server log),
+ *         record (the activity log: audit.record), now }
  */
-export function createVantaService({ vault, accounts, deliveries, signIn, fetch, apps, bundles = evidenceBundleFor, enabled = async () => true, audit = () => {}, now = Date.now, log = console }) {
+export function createVantaService({ vault, accounts, deliveries, signIn, fetch, apps, bundles = evidenceBundleFor, ready = evidenceBundlesReady, enabled = async () => true, audit = () => {}, record = async () => {}, now = Date.now, log = console }) {
   const appOf = async () => ((await apps()) || {}).vanta || null
   const configuredApp = (app) => Boolean(app?.clientId && app?.clientSecret)
 
@@ -179,6 +181,8 @@ export function createVantaService({ vault, accounts, deliveries, signIn, fetch,
       enabled: await enabled(),
       configured: configuredApp(app) && Boolean(vault?.available?.()),
       connected: Boolean(row && row.status === 'active'),
+      // Whether a signed-off version can be sent from this server (the attestation code is here).
+      sendable: Boolean(ready()),
       ...(row && { status: row.status, region: row.region || 'us', connectedAt: row.connectedAt || null }),
       regions: Object.entries(VANTA_REGIONS).map(([id, r]) => ({ id, name: r.name })),
       scopes: [...VANTA_SCOPES],
@@ -244,6 +248,9 @@ export function createVantaService({ vault, accounts, deliveries, signIn, fetch,
     const before = await accounts.get(flow.userId)
     await accounts.put({ _id: flow.userId, ownerId: flow.userId, region, sourceId: sourceIdOf(flow.userId), scopes, status: 'active', connectedAt: before?.connectedAt || at, updatedAt: at })
     audit({ action: 'vanta.connected', userId: flow.userId, region })
+    // The activity log's entry for the connect: written once Vanta's Allow finished, not when the
+    // sign-in started (an abandoned connect changed nothing).
+    await Promise.resolve(record({ action: 'integration.changed', target: { type: 'integration', name: 'Vanta' }, actor: { kind: 'person', userId: flow.userId }, via: 'app', details: { actionId: 'vanta.connect' } })).catch(() => {})
     return { host: new URL(VANTA_REGIONS[region].app).host }
   }
 
@@ -337,9 +344,12 @@ export function createVantaService({ vault, accounts, deliveries, signIn, fetch,
       if (link.protocol === 'https:' && APP_HOSTS.includes(link.hostname)) url = link.href
     } catch {}
     const at = new Date(now())
-    await deliveries?.insert?.({ _id: `vd_${randomBytes(9).toString('hex')}`, ownerId: principal.userId, attestationId: input.attestationId, documentId, uploadId, url, fileName: bundle.fileName, region: row.region || 'us', sentAt: at })
+    // Vanta has the file now: a history row that fails to save is logged, never answered as a
+    // failure (a second Send would put the same file in Vanta twice).
+    await Promise.resolve(deliveries?.insert?.({ _id: `vd_${randomBytes(9).toString('hex')}`, ownerId: principal.userId, attestationId: input.attestationId, documentId, uploadId, url, fileName: bundle.fileName, region: row.region || 'us', sentAt: at }))
+      .catch(() => log.warn?.('[vanta] delivery_record_failed', principal.userId))
     audit({ action: 'vanta.evidence.sent', userId: principal.userId, attestationId: input.attestationId, documentId, uploadId })
-    return { sent: true, documentId, uploadId, fileName: bundle.fileName, url, sentAt: at.toISOString() }
+    return { sent: true, documentId, uploadId, fileName: bundle.fileName, url, sentAt: at.toISOString(), ...(bundle.shareId && { shareId: bundle.shareId }) }
   }
 
   /** Where this person sent one signed-off version: Vanta documents and when (newest first). */
