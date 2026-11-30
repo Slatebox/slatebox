@@ -174,8 +174,8 @@ but a maintainer will ask for the sign-off before landing a change. There is no 
   required check (see below). Some suites need the app and the engine installed, so CI runs only the
   parts that do not; maintainers run the rest before landing.
 - Pull requests are labeled by the paths they change. A maintainer replies to new issues and pull
-  requests within a few working days; if you have heard nothing after a week, a comment on the pull
-  request is welcome.
+  requests within a week; if you have heard nothing by then, a comment on the pull request is
+  welcome.
 
 ## How changes ship
 

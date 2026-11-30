@@ -41,12 +41,12 @@ jobs:
       - uses: actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d # v3.1.0
         with:
           issue_message: |
-            Thanks for opening your first issue in Slatebox. A maintainer will look at it, usually within a few working days, and label it.
+            Thanks for opening your first issue in Slatebox. A maintainer will look at it, usually within a week, and label it.
 
             If it is a question or an idea rather than a bug, [Discussions](https://github.com/Slatebox/slatebox/discussions) (support.slatebox.com) is the best place for it. Security problems go through a [private report](https://github.com/Slatebox/slatebox/security/advisories/new), never an issue.
           pr_message: |
             Thanks for your first pull request to Slatebox.
 
-            - A maintainer will review it, usually within a few working days. CI on pull requests is informational; a red check does not mean we won't take the change.
+            - A maintainer will review it, usually within a week. CI on pull requests is informational; a red check does not mean we won't take the change.
             - Please sign off every commit (`git commit -s`, or `git rebase --signoff main` for commits you already made). The sign-off says you agree to the [Developer Certificate of Origin](https://developercertificate.org); see [CONTRIBUTING.md](https://github.com/Slatebox/slatebox/blob/main/CONTRIBUTING.md#sign-your-commits).
             - Maintainers land changes through the project's ship script rather than the merge button, so an accepted pull request may be closed with a link to the commit that landed it, with you as its author. [CONTRIBUTING.md](https://github.com/Slatebox/slatebox/blob/main/CONTRIBUTING.md#how-changes-ship) explains how.
