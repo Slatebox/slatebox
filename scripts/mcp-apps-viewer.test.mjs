@@ -108,6 +108,9 @@ window.addEventListener("message", (e) => {
   assert.equal(await frame.textContent("#name"), "Launch plan");
   const words = await frame.$$eval("#world text", (nodes) => nodes.map((n) => n.textContent));
   assert.ok(words.includes("Welcome!") && words.includes("then"), words.join("|"));
+  // No font is loaded: a note's font falls back to the system sans-serif, never the browser's serif.
+  const fonts = await frame.$$eval("#world .note text", (nodes) => nodes.map((n) => n.getAttribute("font-family")));
+  assert.ok(fonts.length && fonts.every((f) => /sans-serif$/.test(f)), fonts.join("|"));
 
   // Refreshed from /mcp/view with the token in the header, never the address; Live once it answers.
   await frame.waitForFunction(() => document.getElementById("statusText").textContent === "Live");

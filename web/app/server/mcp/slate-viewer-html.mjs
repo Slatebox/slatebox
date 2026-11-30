@@ -108,6 +108,8 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
   var SVG_NS = "http://www.w3.org/2000/svg";
   var META_KEY = "com.slatebox/view";
   var POLL_MS = 5000;
+  // The view loads no fonts: a note's own font is used when the device has it, else the system sans-serif.
+  var SANS = "system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif";
   var $ = function (id) { return document.getElementById(id); };
   var world = $("world");
   var svg = $("canvas");
@@ -383,7 +385,7 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
     var block = lines.length * lineHeight;
     var top = node.alignY === "top" ? node.y + pad : node.alignY === "bottom" ? node.y + node.h - pad - block : node.y + (node.h - block) / 2;
     var t = el("text", { x: tx, y: top, "text-anchor": anchor, "font-size": size, fill: node.color || "#1f2328",
-      "font-family": node.fontFamily || null, "font-weight": node.bold ? "700" : null, "font-style": node.italic ? "italic" : null }, g);
+      "font-family": (node.fontFamily ? node.fontFamily + ", " : "") + SANS, "font-weight": node.bold ? "700" : null, "font-style": node.italic ? "italic" : null }, g);
     for (var i = 0; i < lines.length; i++) {
       var span = el("tspan", { x: tx, dy: i === 0 ? size : lineHeight }, t);
       span.textContent = lines[i];
