@@ -32,9 +32,10 @@ export const hubSettings = (overrides = {}) => ({
  * @param {string} options.origin
  * @param {object} options.device     the device flow (its resourceFor)
  * @param {object} options.tokens     createApiTokenService (authenticateApiRequest)
+ * @param {object} options.apiTokens  the token rows (consume: a device token used up)
  * @param {object} options.account    the one Cloud account (approves /device)
  */
-export function mountFakeConnectHub({ app, origin, device, tokens, account, now = Date.now }) {
+export function mountFakeConnectHub({ app, origin, device, tokens, apiTokens, account, now = Date.now }) {
   const state = { settings: hubSettings(), on: true, team: { ...TEAM, isAdmin: true, ownerConfirmed: true, pairedBy: account.firstName } }
   const io = memoryMeterIo()
   // the team's balance (wallet org:<team>), with nothing in it until a test adds some
@@ -105,15 +106,20 @@ export function mountFakeConnectHub({ app, origin, device, tokens, account, now 
     oauth,
     fetch: globalThis.fetch,
     callbackPath: oauth.CALLBACK_PATH,
-    async complete({ surface, request, stream, write }) {
+    // Cloud's binding: the real upstream (relay/upstream.mjs) over a stand-in provider when model.upstream
+    // is set (scripts/connect-relay-meter.test.mjs), else a canned answer
+    async complete(call) {
+      const { surface, request, stream, write } = call
       model.requests.push({ surface, request })
+      if (model.upstream) return model.upstream.complete(call)
       if (model.fail) throw Object.assign(new Error('down'), { code: 'upstream' })
       if (stream) {
         write('data: {"choices":[{"delta":{"content":"Hi"}}]}\n\n')
         write('data: [DONE]\n\n')
       }
-      return { model: 'cloud-model-1', inputTokens: 120, outputTokens: 30, costMicros: 1500, response: { id: 'c1', object: 'chat.completion', model: `slatebox:${surface}`, choices: [{ index: 0, message: { role: 'assistant', content: 'Hello from Cloud' }, finish_reason: 'stop' }] } }
+      return { model: 'cloud-model-1', inputTokens: 120, outputTokens: 30, costMicros: 1500, usageKnown: true, response: { id: 'c1', object: 'chat.completion', model: `slatebox:${surface}`, choices: [{ index: 0, message: { role: 'assistant', content: 'Hello from Cloud' }, finish_reason: 'stop' }] } }
     },
+    estimate: async (call) => (model.upstream ? model.upstream.estimate(call) : 0),
     priceOf: () => ({ estimateMicros: 1000, ceilingMicros: 5000 }),
     telemetry: (row) => telemetry.push(structuredClone(row)),
     toolNames: () => new Set(['emit_board']),
@@ -127,10 +133,17 @@ export function mountFakeConnectHub({ app, origin, device, tokens, account, now 
     on: () => state.on,
     settings: () => state.settings,
     origin: () => origin,
+    // as meteor.js authenticateDevice: the binding /device showed, and consume() using the token up
     async authenticateDevice(req) {
       const found = await tokens.authenticateApiRequest(req, { audience: device.resourceFor('slatebox-server', 'connect') })
       if (!found || !found.token.scopes?.includes('connect:pair')) return null
-      return { userId: found.account._id, done: () => {} }
+      const userId = found.account._id
+      return {
+        userId,
+        binding: found.token.binding || null,
+        consume: async () => (await apiTokens.updateAsync({ _id: found.token._id, userId, revokedAt: null }, { $set: { revokedAt: now() } })) === 1,
+        done: () => {},
+      }
     },
     teamFor: async (userId) => (userId === account._id ? state.team : null),
     log: (entry) => routeLog.push(entry),
@@ -176,10 +189,13 @@ export async function startConnectCloud({ now = Date.now, account = { _id: 'clou
   const origin = `http://127.0.0.1:${server.address().port}`
   const db = memoryDb()
   await db.users.insertOne({ _id: account._id, emails: [{ address: account.email, verified: true }], profile: { firstName: account.firstName } })
-  const device = createDeviceFlow({ grants: view(memoryCollection('grants')), apiTokens: view(db.apiTokens), users: view(db.users), origin, counter: memoryWindowCounter({ now }), enabled: () => true, now })
+  const device = createDeviceFlow({
+    grants: view(memoryCollection('grants')), apiTokens: view(db.apiTokens), users: view(db.users), origin, counter: memoryWindowCounter({ now }), enabled: () => true, now,
+    context: async (purpose, user) => (purpose === 'connect' && user._id === account._id ? { team: TEAM.name, teamAdmin: true } : null),
+  })
   const tokens = createApiTokenService({ apiTokens: view(db.apiTokens), users: view(db.users), slates: view(db.slates), slateAccess: view(db.slateAccess), now })
   mountDeviceFlow(app, { express, device })
-  const connect = mountFakeConnectHub({ app, origin, device, tokens, account, now })
+  const connect = mountFakeConnectHub({ app, origin, device, tokens, apiTokens: view(db.apiTokens), account, now })
   return {
     origin,
     account,

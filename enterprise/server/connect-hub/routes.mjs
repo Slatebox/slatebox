@@ -2,7 +2,8 @@
 // Not MIT: see enterprise/README.md.
 //
 // Slatebox Cloud Connect's addresses on Cloud (Express handlers, registered through api.addRoute):
-//   POST   /connect/v1/installs               register a server's public keys (its device token, once)
+//   POST   /connect/v1/installs               register a server's public keys (its device token, used up
+//                                             at once; only the key and address /device showed)
 //   DELETE /connect/v1/installs/self          the server disconnects itself
 //   POST   /connect/v1/installs/self/keys     new keys, signed with the old ones
 //   GET    /connect/v1/status                 what this server gets now (no prices)
@@ -11,15 +12,17 @@
 //   POST   /connect/v1/oauth/handoff
 //   POST   /connect/v1/grants/:id/refresh     renew with the grant's key
 //   POST   /connect/v1/grants/:id/revoke      end with the grant's key
+//   POST   /connect/v1/grants/:id/forget      forget it with no key (the install lost it, or gave up)
 //   DELETE /connect/v1/subjects/:subject      a person left the server
 //   POST   /connect/v1/relay/chat/completions the model relay (relay/models.mjs)
-//   GET    /connect/consent                   the browser's stop on the way to the vendor
+//   GET    /connect/consent                   the browser's stop on the way to the vendor: the page
+//   POST   /connect/consent                   its Continue (a nonce from the page and its cookie)
 // Every address answers 404 while Connect is off (settings.cloudConnect.enabled, Cloud's key) or not
 // started. Each request but the registration is signed by the server's own key (assertion.mjs); the
 // bodies are read raw here (web/app/server/raw-body-paths.mjs) so the signature covers the exact
 // bytes. Logs keep the route template, the status and the time only: never a body or a header.
 import { Buffer } from 'node:buffer'
-import { CONNECT_LIMITS, CONNECT_PATHS, CONNECT_VENDORS, connectHubFlags } from '/imports/api/common/connect-protocol.mjs'
+import { CONNECT_LIMITS, CONNECT_PATHS, CONNECT_VENDORS, cleanOrigin, connectHubFlags } from '/imports/api/common/connect-protocol.mjs'
 import { CONNECT_WORDS, PLANS_URL } from '/imports/api/common/connect-words.mjs'
 import { HubError } from './store.mjs'
 
@@ -58,6 +61,16 @@ export function readRaw(req, limit = 64 * 1024) {
     req.on('error', reject)
   })
 }
+const parseCookies = (header) => Object.fromEntries(String(header || '').split(';').map((part) => {
+  const at = part.indexOf('=')
+  return at > 0 ? [part.slice(0, at).trim(), part.slice(at + 1).trim()] : ['', '']
+}).filter(([key]) => key))
+// The consent form's fields (urlencoded), whether a body parser already read them or not.
+async function readForm(req) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body) && Object.keys(req.body).length) return Object.fromEntries(Object.entries(req.body).map(([k, v]) => [k, String(v)]))
+  const raw = await readRaw(req, 4 * 1024)
+  return Object.fromEntries(new URLSearchParams(raw.toString('utf8')))
+}
 const parse = (raw) => {
   if (!raw?.length) return {}
   try {
@@ -75,10 +88,13 @@ const parse = (raw) => {
  * @param {() => boolean} deps.on               Cloud's key and settings.cloudConnect.enabled
  * @param {() => object} deps.settings          server settings (flags)
  * @param {() => string} deps.origin
- * @param {(req) => Promise<{ userId: string } | null>} deps.authenticateDevice  the device token (scope connect:pair)
+ * @param {(req) => Promise<{ userId: string, binding: { signingKey, origin } | null, consume: () => Promise<boolean>, done? } | null>} deps.authenticateDevice
+ *   the device token (scope connect:pair), with the key and address its /device approval named, and
+ *   consume() using the token up (true for the one request that did)
  * @param {(userId: string) => Promise<{ orgId, name, isAdmin, ownerConfirmed, pairedBy } | null>} deps.teamFor
+ * @param {(req) => string|null} [deps.address]   the caller's address (bad signatures are counted by it)
  */
-export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice, teamFor, log = () => {} }) {
+export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice, teamFor, address = (req) => req.socket?.remoteAddress || null, log = () => {} }) {
   const absent = (res) => json(res, 404, { error: { code: 'not_found', message: 'Nothing is published at this address.' } })
   const urlOf = (req) => origin() + (req.originalUrl || req.url || '').split('?')[0]
 
@@ -93,7 +109,7 @@ export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice
       let status = 200
       try {
         const raw = await readRaw(req, limit)
-        const { install } = await h.verifier.verify({ authorization: req.headers?.authorization, method, url: urlOf(req), rawBody: raw, bodyOptional })
+        const { install } = await h.verifier.verify({ authorization: req.headers?.authorization, method, url: urlOf(req), rawBody: raw, bodyOptional, address: address(req) })
         if (service && !h.serviceOn(service, install.orgId)) throw new HubError(403, 'service_off', 'Slatebox Cloud does not offer that to this server yet.')
         await h.installs.touch(install._id)
         const out = await run({ h, install, req, res, raw, body: bodyOptional ? null : parse(raw) })
@@ -105,6 +121,39 @@ export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice
         else if (!res.writableEnded) res.end()
       }
       log({ kind: 'request', route: template, status, ms: Date.now() - started })
+    },
+  })
+
+  // The consent page and its Continue: a page of Slatebox's own, framed by nobody, telling nobody
+  // where it came from; its form may post only here, and lead only to the vendor it names.
+  const consentRoute = (method) => ({
+    method,
+    path: CONNECT_PATHS.consent,
+    async handler(req, res) {
+      const h = on() ? hub() : null
+      if (!h) return absent(res)
+      try {
+        const cookies = parseCookies(req.headers?.cookie)
+        const out = method === 'GET'
+          ? await h.broker.consent({ state: req.query?.state })
+          : await h.broker.proceed({ form: await readForm(req), cookies })
+        res.setHeader('Cache-Control', 'no-store')
+        res.setHeader('Referrer-Policy', 'no-referrer')
+        res.setHeader('X-Frame-Options', 'DENY')
+        res.setHeader('Content-Security-Policy', `default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'${out.formTarget ? ` ${out.formTarget}` : ''}`)
+        if (out.setCookie) res.setHeader('Set-Cookie', out.setCookie)
+        if (out.location) {
+          res.setHeader('Location', out.location)
+          res.statusCode = 303
+          return res.end()
+        }
+        res.statusCode = out.status
+        res.setHeader('Content-Type', 'text/html; charset=utf-8')
+        return res.end(out.html)
+      } catch (error) {
+        log({ kind: 'error', route: CONNECT_PATHS.consent, error: error?.message })
+        if (!res.headersSent) fail(res, error)
+      }
     },
   })
 
@@ -123,6 +172,12 @@ export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice
           if (!team.ownerConfirmed) throw new HubError(403, 'email_unconfirmed', 'The team owner\'s email on Slatebox Cloud must be confirmed first.')
           if (!h.orgAllowed(team.orgId)) throw new HubError(403, 'service_off', 'Slatebox Cloud Connect is not open to this team yet.')
           const body = parse(await readRaw(req, 8 * 1024))
+          // Only the server the admin approved: the signing key and the address /device showed them.
+          const bound = caller.binding
+          if (!bound?.signingKey || !bound.origin || body.signJwk?.x !== bound.signingKey || cleanOrigin(body.origin) !== bound.origin)
+            throw new HubError(403, 'binding_mismatch', 'This is not the server that was approved on Slatebox Cloud. Start pairing again on the server.')
+          // The device token pairs one server, once: used up before anything is registered.
+          if (!(await caller.consume())) throw new HubError(401, 'unauthorized', 'This approval was already used. Start pairing again on the server.')
           const doc = await h.installs.register({ orgId: team.orgId, pairedBy: team.pairedBy, label: body.label, origin: body.origin, version: body.version, signJwk: body.signJwk, boxJwk: body.boxJwk, maxInstalls: await h.maxInstalls(team.orgId) })
           await caller.done?.({ ok: true, message: `Paired ${doc.label} with ${team.name || 'your team'}.` })
           log({ kind: 'request', route: CONNECT_PATHS.installs, status: 200 })
@@ -158,6 +213,7 @@ export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice
     signed('POST', CONNECT_PATHS.handoff, async ({ h, install, body }) => h.broker.redeem(install, body.code), { service: 'broker' }),
     signed('POST', `${CONNECT_PATHS.grants}/:id/refresh`, async ({ h, install, req, body }) => h.broker.refresh(install, req.params?.id, body.grantKey)),
     signed('POST', `${CONNECT_PATHS.grants}/:id/revoke`, async ({ h, install, req, body }) => h.broker.revoke(install, req.params?.id, body.grantKey, body.reason === 'person_removed' ? 'person_removed' : 'disconnected')),
+    signed('POST', `${CONNECT_PATHS.grants}/:id/forget`, async ({ h, install, req }) => h.broker.forget(install, req.params?.id)),
     signed('DELETE', `${CONNECT_PATHS.subjects}/:subject`, async ({ h, install, req }) => ({ forgotten: await h.broker.forgetSubject(install, req.params?.subject) })),
     signed('POST', CONNECT_PATHS.relayModels, async ({ h, install, res, raw }) => {
       await h.relay.handle({
@@ -178,28 +234,7 @@ export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice
         },
       })
     }, { limit: CONNECT_LIMITS.maxRequestBytes, bodyOptional: true, service: 'models' }),
-    {
-      method: 'GET',
-      path: CONNECT_PATHS.consent,
-      async handler(req, res) {
-        const h = on() ? hub() : null
-        if (!h) return absent(res)
-        res.setHeader('Cache-Control', 'no-store')
-        res.setHeader('Referrer-Policy', 'no-referrer')
-        res.setHeader('X-Frame-Options', 'DENY')
-        res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
-        const cookies = Object.fromEntries(String(req.headers?.cookie || '').split(';').map((p) => p.trim().split('=')).filter(([k]) => k))
-        const out = await h.broker.consent({ state: req.query?.state, go: req.query?.go, cookies })
-        if (out.setCookie) res.setHeader('Set-Cookie', out.setCookie)
-        if (out.location) {
-          res.setHeader('Location', out.location)
-          res.statusCode = 302
-          return res.end()
-        }
-        res.statusCode = out.status
-        res.setHeader('Content-Type', 'text/html; charset=utf-8')
-        return res.end(out.html)
-      },
-    },
+    consentRoute('GET'),
+    consentRoute('POST'),
   ]
 }

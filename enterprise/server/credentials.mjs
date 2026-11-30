@@ -16,13 +16,14 @@
 // needed and stops: no retry loop.
 //
 // A sign-in made through Slatebox Cloud Connect (via 'connect', enterprise/server/connect) holds an
-// access token only: its refresh token stays on Cloud, sealed with a key only this server holds
-// (grantKey, sealed here like any field). Renewing and revoking it go through Cloud (connect.refresh,
+// access token only: its refresh token stays on Cloud, sealed with a key this server keeps
+// (grantKey, sealed here like any field, and sent to Cloud with each renewal and revoke). Renewing and revoking it go through Cloud (connect.refresh,
 // connect.revoke); when Cloud can't be reached the sign-in is renewing, never needs_sign_in, and is
 // tried again with backoff.
 import { randomBytes, createHash } from 'node:crypto'
 import { open, seal } from '/server/metering/vault.mjs'
 import { refreshTokens, revocationOf, revokesAccessOnly, revokeToken } from './oauth.mjs'
+import { CONNECT_LIMITS } from '/imports/api/common/connect-protocol.mjs'
 
 export const VAULT_LIMITS = Object.freeze({ refreshAheadMs: 60000, leaseMs: 30000, waitStepMs: 200 })
 
@@ -45,6 +46,8 @@ const hostOf = (url) => {
 
 export const credentialId = (userId, address) => 'k' + createHash('sha256').update(`${userId}\n${address}`).digest('hex').slice(0, 32)
 
+// A revoke kept for later is sealed to its grant alone (it outlives the sign-in's row).
+const pendingOwner = (grantId) => ({ ownerType: 'connect-revoke', ownerId: grantId, provider: 'grantKey' })
 const ownerOf = (doc, field) => ({ ownerType: 'mcp', ownerId: doc.ownerId, provider: `${doc.address}|${doc.issuer}|${field}` })
 
 /**
@@ -56,11 +59,19 @@ const ownerOf = (doc, field) => ({ ownerType: 'mcp', ownerId: doc.ownerId, provi
  * log: (entry) -> void, told when a server did not confirm a revocation: hosts and a reason only,
  *   never a token, a secret or the server's words
  */
-// connect: { refresh({ grantId, grantKey }) → { accessToken, expiresAt, scopes }, revoke({ grantId, grantKey }) → boolean }
-//   Slatebox Cloud Connect's hand-off (enterprise/server/connect/refresh.mjs), or null where it is off
+// connect: { refresh({ grantId, grantKey }) → { accessToken, expiresAt, scopes }, revoke({ grantId, grantKey }) → boolean,
+//   forget({ grantId }) → boolean }: Slatebox Cloud Connect's hand-off (enterprise/server/connect/refresh.mjs), or null where it is off
+// pendingRevokes: { put(doc), list(), remove(id), update(id, set) }: a connection made through Cloud
+//   and removed here while Cloud could not be reached keeps its grantKey (sealed) there, and the
+//   revoke is tried again (retryConnectRevokes); after pendingRevokeDays Cloud is told to forget it.
 export const CONNECT_RENEW_BACKOFF_MS = Object.freeze([30_000, 60_000, 120_000, 300_000, 600_000])
+// Cloud's answers that end a renewal for good: sign in again (the vendor refused, the grant is gone,
+// this server was removed, the key or the hand-off does not open, the vendor is no longer offered).
+const CONNECT_SIGN_IN_AGAIN = new Set(['invalid_grant', 'grant_not_found', 'install_revoked', 'bad_grant_key', 'bad_handoff', 'vendor_not_eligible'])
+// Cloud's answers that end a revoke for good: nothing left there to end.
+const CONNECT_REVOKE_DONE = new Set(['grant_not_found', 'install_revoked', 'not_paired'])
 
-export function createVault({ store, master, fetch, secretFor = () => null, log = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), leaseMs = VAULT_LIMITS.leaseMs, connect = null }) {
+export function createVault({ store, master, fetch, secretFor = () => null, log = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), leaseMs = VAULT_LIMITS.leaseMs, connect = null, pendingRevokes = null }) {
   const available = () => Boolean(master)
   const sealField = (doc, field, value) => (value ? seal({ master, owner: ownerOf(doc, field), plaintext: value }) : null)
   // A value sealed under another master key, or moved to another row, does not open: sign in again.
@@ -144,7 +155,7 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
     } catch (error) {
       // the vendor refused, the grant is gone on Cloud, or this server was removed: sign in again.
       // Anything else (Cloud unreachable, Connect paused) is tried again with backoff.
-      if (['invalid_grant', 'grant_not_found', 'install_revoked', 'bad_grant_key'].includes(error?.code)) return needsSignIn(doc)
+      if (CONNECT_SIGN_IN_AGAIN.has(error?.code)) return needsSignIn(doc)
       const attempts = (doc.renewAttempts || 0) + 1
       const wait = CONNECT_RENEW_BACKOFF_MS[Math.min(attempts, CONNECT_RENEW_BACKOFF_MS.length) - 1]
       await store.update(doc._id, { status: 'renewing', renewAttempts: attempts, renewAt: new Date(now() + wait), updatedAt: new Date(now()) })
@@ -242,12 +253,24 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
     let failed = false
     // Made through Slatebox Cloud: Cloud ends it at the vendor (it holds the refresh token, sealed
     // with this server's grantKey) and forgets it.
+    // Cloud not reached: the grantKey is kept (sealed) and the revoke tried again later.
     if (revoke && doc.via === 'connect') {
+      const grantKey = master ? openQuietly(doc, 'grantKey') : null
+      let pending = false
       try {
-        revoked = Boolean(await connect?.revoke({ grantId: doc.grantId, grantKey: openField(doc, 'grantKey') }))
-      } catch {}
+        revoked = Boolean(await connect?.revoke({ grantId: doc.grantId, grantKey }))
+      } catch (error) {
+        pending = Boolean(grantKey && pendingRevokes && !CONNECT_REVOKE_DONE.has(error?.code))
+      }
+      if (pending) {
+        await pendingRevokes.put({
+          _id: doc.grantId, grantId: doc.grantId, vendor: doc.vendor || null, attempts: 0, since: new Date(now()),
+          grantKey: seal({ master, owner: pendingOwner(doc.grantId), plaintext: grantKey }),
+        })
+        log({ kind: 'connect_revoke_pending', vendor: doc.vendor || null })
+      }
       await store.remove(doc._id)
-      return { removed: true, revoked, ...(!revoked && { revokeFailed: true }) }
+      return { removed: true, revoked, ...(!revoked && { revokeFailed: true }), ...(pending && { revokePending: true }) }
     }
     // Telling the server to end the sign-in is best effort: a refusal, a timeout or a broken
     // client never keeps the sign-in here.
@@ -281,6 +304,55 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
     return { removed: true, revoked, ...(failed && { revokeFailed: true }) }
   }
 
+  /**
+   * The revokes Cloud did not hear, tried again: ended at the vendor through Cloud, or, after
+   * pendingRevokeDays, forgotten on Cloud (a signed forget: no key, so nothing ends at the vendor, but
+   * the sealed refresh token goes and is never used again). → { done, left }
+   */
+  async function retryConnectRevokes() {
+    if (!pendingRevokes || !connect || !master) return { done: 0, left: 0 }
+    let done = 0
+    let left = 0
+    for (const row of await pendingRevokes.list()) {
+      const finished = async () => {
+        await pendingRevokes.remove(row._id)
+        done += 1
+      }
+      let grantKey = null
+      try {
+        grantKey = open({ master, owner: pendingOwner(row.grantId), cipher: row.grantKey })
+      } catch {}
+      try {
+        if (grantKey) {
+          await connect.revoke({ grantId: row.grantId, grantKey })
+          await finished()
+          continue
+        }
+      } catch (error) {
+        if (CONNECT_REVOKE_DONE.has(error?.code)) {
+          await finished()
+          continue
+        }
+      }
+      const tooOld = new Date(row.since).getTime() + CONNECT_LIMITS.pendingRevokeDays * 86_400_000 <= now()
+      if (tooOld || !grantKey) {
+        try {
+          await connect.forget({ grantId: row.grantId })
+          await finished()
+          continue
+        } catch (error) {
+          if (CONNECT_REVOKE_DONE.has(error?.code)) {
+            await finished()
+            continue
+          }
+        }
+      }
+      await pendingRevokes.update(row._id, { attempts: (row.attempts || 0) + 1, lastTriedAt: new Date(now()) })
+      left += 1
+    }
+    return { done, left }
+  }
+
   /** The sign-ins made through Slatebox Cloud Connect (store.list needed): who and where, never a token. */
   async function listConnect() {
     if (typeof store.list !== 'function') return []
@@ -302,5 +374,5 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
     return docs.length
   }
 
-  return { available, save, describe, tokenFor, remove, listConnect, wipeConnect }
+  return { available, save, describe, tokenFor, remove, listConnect, wipeConnect, retryConnectRevokes }
 }

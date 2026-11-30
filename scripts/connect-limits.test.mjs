@@ -17,7 +17,9 @@ test('the limits are the spec\'s', () => {
   assert.equal(LIMIT_RULES.modelsSubject.count, 10)
   assert.equal(CONNECT_LIMITS.handoffMs, 120_000)
   assert.equal(CONNECT_LIMITS.assertionSeconds, 60)
-  assert.equal(CONNECT_LIMITS.lockoutMs, 300_000)
+  assert.equal(CONNECT_LIMITS.badSignaturesPerMinutePerAddress, 20)
+  assert.equal(CONNECT_LIMITS.teamMicrosPerDayDefault, 10_000_000)
+  assert.ok(CONNECT_LIMITS.teamMicrosPerDayDefault < CONNECT_LIMITS.cloudMicrosPerDayDefault, 'one team can\'t fill Cloud\'s day')
   assert.equal(CONNECT_LIMITS.maxRequestBytes, 2 * 1024 * 1024)
   assert.equal(CONNECT_LIMITS.streamsPerInstall, 2)
   assert.equal(CONNECT_LIMITS.streamsPerTeam, 4)
@@ -49,4 +51,22 @@ test('grants per vendor: at most twice the people seen this month; streams per s
   assert.equal(streamFits({ install: 2, team: 2 }), false)
   assert.equal(streamFits({ install: 0, team: 4 }), false)
   assert.equal(streamFits({ install: 2, team: 2, limits: { streamsPerInstall: 3 } }), true, 'staff may raise it')
+})
+
+test('the vendor app cache stays bounded however many resources are asked for', async () => {
+  const { createVendorApps } = await import('../enterprise/server/connect-hub/vendor-apps.mjs')
+  let discovered = 0
+  const vendorApp = createVendorApps({
+    apps: async () => ({}),
+    discover: async () => {
+      discovered += 1
+      return { issuer: 'https://i', server: {}, scopes: [] }
+    },
+    maxEntries: 4,
+  })
+  for (let i = 0; i < 20; i += 1) await vendorApp('hubspot', `https://mcp.hubspot.com/p${i}`).catch(() => {})
+  await vendorApp('hubspot', 'https://mcp.hubspot.com/p19').catch(() => {})
+  assert.equal(discovered, 20, 'the most recent is still cached')
+  await vendorApp('hubspot', 'https://mcp.hubspot.com/p0').catch(() => {})
+  assert.equal(discovered, 21, 'the oldest was dropped')
 })

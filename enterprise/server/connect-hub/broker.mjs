@@ -8,8 +8,11 @@
 //      vendor's flag and eligibility and the limits; the scopes are the vendor's own (KNOWN_PROVIDERS
 //      and LEAST_SCOPES through vendorApp), so Connect can never widen them. Cloud keeps the state, the
 //      PKCE verifier and the install it belongs to for 10 minutes.
-//   2. the browser goes through /connect/consent (the first time per browser and server: whose server
-//      the sign-in is passed to, and that the data goes straight there), then to the vendor
+//   2. the browser goes through /connect/consent, every time: the Cloud team the server is paired with
+//      (Cloud's own record, not the server's word), who paired it, its key fingerprint, its address
+//      (marked confirmed only when Cloud checked it, installs.mjs verifyOrigin), and that the data goes
+//      straight there. Continue is a POST carrying a nonce from that page and a cookie the page set, so a
+//      link can never skip the page and lead a person straight to the vendor.
 //   3. the vendor comes back to the one registered callback (/connectors/oauth/callback), which hands
 //      a state of ours to callback(): the iss check, the code for tokens with Cloud's client secret, a
 //      grant wider than asked handed back (revoked) and refused, a token living longer than the
@@ -18,13 +21,19 @@
 //   4. the browser returns to <origin><returnPath>?handoff=…&installState=… (a code, never a token),
 //      and the install redeems the code with a signed request (redeem)
 // Renewals and revocations come back here with the grant's key (refresh, revoke).
-import { CONNECT_LIMITS, CONNECT_VENDORS, vendorEligible } from '/imports/api/common/connect-protocol.mjs'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { CONNECT_LIMITS, CONNECT_PATHS, CONNECT_VENDORS, vendorEligible } from '/imports/api/common/connect-protocol.mjs'
 import { CONNECT_WORDS, vendorName } from '/imports/api/common/connect-words.mjs'
 import { HubError } from './store.mjs'
 import { grantFits } from './limits.mjs'
 import { sealForInstall } from './seal-to-install.mjs'
+import { isGrantId } from './grants.mjs'
 
-export const CONSENT_COOKIE = 'sb_connect_ok_'
+// The consent page's cookie: one per sign-in, named by a hash of its state (never the server's id).
+export const CONSENT_COOKIE = 'sb_cc_'
+const sha256 = (text) => createHash('sha256').update(String(text)).digest('base64url')
+export const consentCookieName = (state) => CONSENT_COOKIE + sha256(`consent:${state}`).slice(0, 22)
+const sameText = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 const SUBJECT = /^[A-Za-z0-9_-]{8,64}$/
 const INSTALL_STATE = /^[A-Za-z0-9_-]{16,128}$/
 const STATE = /^[A-Za-z0-9_-]{20,128}$/
@@ -38,12 +47,24 @@ export function cleanReturnPath(path) {
 
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
-/** The consent page (Slatebox's own words; label and origin escaped). */
-export function consentPage({ label, origin, vendor, continueUrl }) {
+/**
+ * The consent page (Slatebox's own words; everything the server chose is escaped). team and pairedBy
+ * are Cloud's own records; label and origin are the server's, the origin marked unless Cloud confirmed it.
+ */
+export function consentPage({ team, pairedBy, label, origin, originVerified, fingerprint, vendor, state, nonce, action }) {
+  const facts = [
+    [CONNECT_WORDS.consentTeam, team || CONNECT_WORDS.consentNoTeam],
+    [CONNECT_WORDS.consentPairedBy, pairedBy || CONNECT_WORDS.consentNoTeam],
+    [CONNECT_WORDS.consentServer, label],
+    [CONNECT_WORDS.consentAddress, `${origin} (${originVerified ? CONNECT_WORDS.consentAddressConfirmed : CONNECT_WORDS.consentAddressUnconfirmed})`],
+    [CONNECT_WORDS.fingerprint, fingerprint],
+  ]
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Slatebox Cloud Connect</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:4rem auto;padding:0 1rem;color:#1f2933}a.button{display:inline-block;background:#1f6feb;color:#fff;padding:.6rem 1.1rem;border-radius:6px;text-decoration:none}</style>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:4rem auto;padding:0 1rem;color:#1f2933}dt{font-weight:600}dd{margin:0 0 .5rem}button{background:#1f6feb;color:#fff;padding:.6rem 1.1rem;border:0;border-radius:6px;font:inherit;cursor:pointer}</style>
 <h1>Connect ${escapeHtml(vendorName(vendor))}</h1><p>${escapeHtml(CONNECT_WORDS.consent(label, origin, vendorName(vendor)))}</p>
-<p><a class="button" href="${escapeHtml(continueUrl)}">${escapeHtml(CONNECT_WORDS.consentContinue)}</a></p></html>`
+<dl>${facts.map(([term, value]) => `<dt>${escapeHtml(term)}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>
+<p>${escapeHtml(CONNECT_WORDS.consentWarning)}</p>
+<form method="post" action="${escapeHtml(action)}"><input type="hidden" name="state" value="${escapeHtml(state)}"><input type="hidden" name="nonce" value="${escapeHtml(nonce)}"><button type="submit">${escapeHtml(CONNECT_WORDS.consentContinue)}</button></form></html>`
 }
 
 const backTo = (install, returnPath, params) => {
@@ -68,7 +89,7 @@ const backTo = (install, returnPath, params) => {
  * @param {() => string} deps.origin   Cloud's origin
  * @param {string} deps.callbackPath   the registered callback (oauth.mjs CALLBACK_PATH)
  */
-export function createBroker({ installs, grants, handoffs, states, vendorOn, vendorApp, oauth, limits, activeSubjects = async () => 1, origin, callbackPath, fetch, audit = () => {}, now = Date.now }) {
+export function createBroker({ installs, grants, handoffs, states, vendorOn, vendorApp, oauth, limits, activeSubjects = async () => 1, teamName = async () => '', origin, callbackPath, fetch, audit = () => {}, now = Date.now, random = randomBytes }) {
   async function start(install, { vendor, resource, subject, installState, returnPath }) {
     if (!vendorEligible(vendor) || CONNECT_VENDORS[vendor].custody !== 'install' || !vendorOn(vendor, install.orgId))
       throw new HubError(403, 'vendor_not_eligible', 'That vendor is not offered through Slatebox Cloud.')
@@ -91,17 +112,50 @@ export function createBroker({ installs, grants, handoffs, states, vendorOn, ven
     return { authorizeUrl: `${origin()}/connect/consent?state=${encodeURIComponent(state)}` }
   }
 
-  /** GET /connect/consent: → { status, location?, html?, setCookie? } */
-  async function consent({ state, go, cookies = {} }) {
+  const liveState = async (state) => {
     const doc = typeof state === 'string' && STATE.test(state) ? await states.get(state) : null
-    if (!doc || new Date(doc.expiresAt).getTime() <= now()) return { status: 400, html: consentExpired() }
+    if (!doc || new Date(doc.expiresAt).getTime() <= now()) return null
     const install = await installs.get(doc.installId)
-    if (!install || install.status !== 'active') return { status: 400, html: consentExpired() }
-    const cookie = CONSENT_COOKIE + install._id.replace(/[^A-Za-z0-9_]/g, '')
-    if (go === '1' || cookies[cookie] === '1') {
-      return { status: 302, location: doc.authorizeUrl, setCookie: `${cookie}=1; Max-Age=${180 * 86400}; Path=/connect; HttpOnly; Secure; SameSite=Lax` }
+    return install && install.status === 'active' ? { doc, install } : null
+  }
+
+  /**
+   * GET /connect/consent?state=…: the page, every time (nothing skips it). A fresh nonce is kept
+   * (hashed) on the state and set as a cookie for this sign-in; Continue posts it back with the form.
+   * → { status, html, setCookie?, formTarget? }
+   */
+  async function consent({ state }) {
+    const live = await liveState(state)
+    if (!live) return { status: 400, html: consentExpired() }
+    const { doc, install } = live
+    const nonce = random(24).toString('base64url')
+    await states.set(state, { consentNonce: sha256(nonce) })
+    const ttl = Math.max(1, Math.floor((new Date(doc.expiresAt).getTime() - now()) / 1000))
+    return {
+      status: 200,
+      setCookie: `${consentCookieName(state)}=${nonce}; Max-Age=${ttl}; Path=${CONNECT_PATHS.consent}; HttpOnly; Secure; SameSite=Strict`,
+      html: consentPage({
+        team: await teamName(install.orgId), pairedBy: install.pairedBy || null, label: install.label, origin: install.origin,
+        originVerified: Boolean(install.originVerifiedAt), fingerprint: install.fingerprint, vendor: doc.vendor, state, nonce, action: origin() + CONNECT_PATHS.consent,
+      }),
     }
-    return { status: 200, html: consentPage({ label: install.label, origin: install.origin, vendor: doc.vendor, continueUrl: `${origin()}/connect/consent?state=${encodeURIComponent(state)}&go=1` }) }
+  }
+
+  /**
+   * POST /connect/consent { state, nonce } with the page's cookie: on to the vendor, once. A link, a
+   * page elsewhere or a second post all land on the expired page.
+   * → { status, location?, html?, setCookie? }
+   */
+  async function proceed({ form = {}, cookies = {} }) {
+    const state = typeof form.state === 'string' ? form.state : null
+    const live = state ? await liveState(state) : null
+    const nonce = typeof form.nonce === 'string' ? form.nonce : null
+    const clear = state ? `${consentCookieName(state)}=; Max-Age=0; Path=${CONNECT_PATHS.consent}; HttpOnly; Secure; SameSite=Strict` : undefined
+    if (!live || !nonce || !live.doc.consentNonce || !sameText(cookies[consentCookieName(state)], nonce) || !sameText(sha256(nonce), live.doc.consentNonce))
+      return { status: 400, html: consentExpired(), setCookie: clear }
+    // used once: the nonce goes before the browser does
+    if (!(await states.set(state, { consentNonce: null, consentedAt: now() }, { consentNonce: live.doc.consentNonce }))) return { status: 400, html: consentExpired(), setCookie: clear }
+    return { status: 303, location: live.doc.authorizeUrl, setCookie: clear, formTarget: new URL(live.doc.authorizeUrl).origin }
   }
 
   /**
@@ -115,6 +169,8 @@ export function createBroker({ installs, grants, handoffs, states, vendorOn, ven
     const install = await installs.get(doc.installId)
     if (!install || install.status !== 'active') return { status: 400, html: consentExpired() }
     const fail = (code) => ({ location: backTo(install, doc.returnPath, { connectError: code, installState: doc.installState }) })
+    // only a sign-in a person continued on the consent page
+    if (!doc.consentedAt) return fail('unverified')
     let code
     try {
       code = oauth.checkCallback(query, { issuer: doc.issuer, metadataIssuer: doc.metadataIssuer, issParameter: doc.issParameter, expiresAt: doc.expiresAt }, now()).code
@@ -166,6 +222,8 @@ export function createBroker({ installs, grants, handoffs, states, vendorOn, ven
   async function refresh(install, grantId, grantKey) {
     await limits.refresh(grantId)
     const { doc, refreshToken } = await grants.open({ grantId, installId: install._id, grantKey })
+    // a vendor (or the broker) switched off stops renewals too; revoking stays open
+    if (!vendorEligible(doc.vendor) || !vendorOn(doc.vendor, install.orgId)) throw new HubError(403, 'vendor_not_eligible', `${vendorName(doc.vendor)} is no longer offered through Slatebox Cloud. Connect it with this server's own app.`)
     const app = await vendorApp(doc.vendor, doc.resource)
     const result = await oauth.refreshTokens({ server: app.server, client: app.client, refreshToken, resource: doc.resource, fetch, accept: app.server.tokenAccept })
     if (result.error === 'invalid_grant') {
@@ -184,7 +242,9 @@ export function createBroker({ installs, grants, handoffs, states, vendorOn, ven
       opened = await grants.open({ grantId, installId: install._id, grantKey })
     } catch (error) {
       if (error?.code === 'grant_not_found') return { revoked: false }
-      if (error?.code !== 'invalid_grant') throw error
+      // a grant that needs sign-in, or a key that does not open it: forgotten all the same (the
+      // install signed the request, and it is its own grant), with nothing to revoke at the vendor
+      if (error?.code !== 'invalid_grant' && error?.code !== 'bad_grant_key') throw error
     }
     let revoked = false
     if (opened) {
@@ -197,10 +257,25 @@ export function createBroker({ installs, grants, handoffs, states, vendorOn, ven
     return { revoked: Boolean(revoked) }
   }
 
+  /**
+   * POST /connect/v1/grants/:id/forget: the install no longer has the grant's key (it removed the
+   * connection while Cloud could not be reached, and gave up retrying). Forgotten here, with nothing
+   * revoked at the vendor (that needs the key); the sealed refresh token goes, so it is never used again.
+   */
+  async function forget(install, grantId) {
+    if (!isGrantId(grantId)) throw new HubError(404, 'grant_not_found', 'There is no such connection.')
+    const doc = await grants.get(grantId)
+    if (!doc || doc.installId !== install._id) throw new HubError(404, 'grant_not_found', 'There is no such connection.')
+    if (doc.status === 'revoked') return { forgotten: false }
+    await grants.forget(grantId, 'forgotten')
+    audit({ action: 'connectGrant.revoked', orgId: install.orgId, installId: install._id, label: install.label, vendor: doc.vendor || null, reason: 'forgotten' })
+    return { forgotten: true }
+  }
+
   /** DELETE /connect/v1/subjects/:subject: a person left the install; their grants are forgotten. */
   const forgetSubject = (install, subject) => (SUBJECT.test(String(subject)) ? grants.wipeSubject(install._id, subject) : 0)
 
-  return { start, consent, callback, redeem, refresh, revoke, forgetSubject }
+  return { start, consent, proceed, callback, redeem, refresh, revoke, forget, forgetSubject }
 }
 
 function consentExpired() {

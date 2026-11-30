@@ -131,7 +131,8 @@ export function createCloudClient({ origin, fetch: fetchImpl = globalThis.fetch,
     origin: base,
     // Any request to Cloud with these errors and words (Cloud Connect signs its own: cloud-connect/client.mjs).
     send,
-    deviceAuthorize: ({ clientId = SERVER_CLIENT, scope, label }) => send('/oauth/device_authorization', { form: { client_id: clientId, scope, ...(label && { device_label: label }) } }).then((r) => r.data),
+    // binding: Cloud Connect's pairing is bound to this server's signing key and address
+    deviceAuthorize: ({ clientId = SERVER_CLIENT, scope, label, binding = null }) => send('/oauth/device_authorization', { form: { client_id: clientId, scope, ...(label && { device_label: label }), ...(binding && { device_signing_key: binding.signingKey, device_origin: binding.origin }) } }).then((r) => r.data),
     deviceToken: ({ clientId = SERVER_CLIENT, deviceCode }) => send('/oauth/token', { form: { grant_type: DEVICE_GRANT, device_code: deviceCode, client_id: clientId } }).then((r) => r.data),
     startMove: (token, key) => action('POST', '/team/moves', token, {}, { key }),
     listMoves: (token) => action('GET', '/team/moves', token),

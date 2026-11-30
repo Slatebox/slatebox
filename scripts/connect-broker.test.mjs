@@ -5,11 +5,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { CONNECT_PATHS, vendorEligible, CONNECT_VENDORS } from '../web/app/imports/api/common/connect-protocol.mjs'
+import { CONNECT_PATHS, vendorEligible, vendorTermsClear, connectHubFlags, CONNECT_VENDORS } from '../web/app/imports/api/common/connect-protocol.mjs'
+import { hubSettings } from './fake-connect-hub.mjs'
 import { cleanReturnPath } from '../enterprise/server/connect-hub/broker.mjs'
 import { createHandoffs } from '../enterprise/server/connect-hub/seal-to-install.mjs'
 import { memoryTable } from '../enterprise/server/connect-hub/store.mjs'
-import { ADMIN, PERSON, cloudWithInstall, connectVendor, installBroker, pair } from './connect-test-kit.mjs'
+import { ADMIN, PERSON, cloudWithInstall, connectVendor, installBroker, openConsent, pair, postConsent } from './connect-test-kit.mjs'
 
 async function ready(t) {
   const { cloud, install, hub } = await cloudWithInstall()
@@ -25,13 +26,22 @@ test('a vendor sign-in through Cloud: consent, callback, a sealed hand-off used 
   // the consent page, before Continue: whose server, its address, and that the data goes straight there
   const first = await broker.start({ userId: PERSON, vendor: 'hubspot', resource: 'https://mcp.hubspot.com', returnPath: '/connectors/connect/return' })
   assert.ok(first.authorizeUrl.startsWith(cloud.origin + CONNECT_PATHS.consent), 'the browser goes through Cloud\'s consent page first')
-  const page = await (await fetch(first.authorizeUrl)).text()
+  const opened = await openConsent(first.authorizeUrl)
+  const page = opened.html
   assert.match(page, /Acme intranet \(https:\/\/slatebox\.acme\.internal\)/)
   assert.match(page, /straight to that server/)
+  // Cloud's own records: the team, who paired it and the key's fingerprint; the address marked unconfirmed
+  assert.match(page, /<dt>Slatebox Cloud team<\/dt><dd>Acme<\/dd>/)
+  assert.match(page, /<dt>Paired by<\/dt><dd>Alice<\/dd>/)
+  assert.match(page, new RegExp(`<dd>${install.state.peek().identity.fingerprint}</dd>`))
+  assert.match(page, /not confirmed: Slatebox Cloud could not check it/)
   assert.ok(!page.includes('<script'), 'no script on the consent page')
+  assert.match(opened.page.headers.get('content-security-policy'), /form-action 'self'/)
+  assert.match(opened.cookie, /^sb_cc_[A-Za-z0-9_-]{22}=/, 'a cookie for this sign-in, named by a hash of its state')
+  assert.ok(!opened.page.headers.get('set-cookie').includes(install.state.peek().installId), 'never the server\'s id')
+  assert.match(opened.page.headers.get('set-cookie'), /HttpOnly; Secure; SameSite=Strict/)
   const flow = await connectVendor({ cloud, install, broker, userId: PERSON })
-  assert.equal(flow.consent.status, 302)
-  assert.match(flow.consent.headers.get('set-cookie'), /HttpOnly; Secure; SameSite=Lax/)
+  assert.equal(flow.consent.status, 303)
   assert.ok(flow.authorize.startsWith(hub.issuer + '/authorize'))
   assert.equal(new URL(flow.authorize).searchParams.get('scope'), 'crm.read', 'the vendor\'s own scopes, never wider')
   assert.equal(new URL(flow.authorize).searchParams.get('code_challenge_method'), 'S256')
@@ -127,17 +137,68 @@ test('hand-offs: single use, 2 minutes, their own install only', async () => {
   assert.equal(await handoffs.take(late, 'ci_one'), null, 'expired')
 })
 
-test('vendor flags and eligibility: off unless set; Box off until its terms are read; limits on starts', async (t) => {
+test('the consent page can\'t be skipped: no link, no other page, no second post, no callback without it', async (t) => {
+  const { cloud, hub, broker } = await ready(t)
+  const started = await broker.start({ userId: PERSON, vendor: 'hubspot', resource: 'https://mcp.hubspot.com', returnPath: '/connectors/connect/return' })
+  // the old shortcut: a link with go=1 only shows the page
+  const link = await fetch(started.authorizeUrl + '&go=1', { redirect: 'manual' })
+  assert.equal(link.status, 200, 'a link never leads straight to the vendor')
+  const opened = await openConsent(started.authorizeUrl)
+  // a form posted from elsewhere: no cookie (another site can't set Cloud's), or the nonce of another page load
+  assert.equal((await postConsent({ ...opened, cookie: null })).status, 400)
+  const other = await openConsent(started.authorizeUrl)
+  assert.equal((await postConsent({ ...opened, form: { ...opened.form, nonce: other.form.nonce } })).status, 400, 'a nonce that does not match its cookie')
+  assert.equal((await postConsent(opened)).status, 400, 'the earlier page load was replaced')
+  const ok = await postConsent(other)
+  assert.equal(ok.status, 303)
+  assert.ok(ok.headers.get('location').startsWith(hub.issuer + '/authorize'))
+  assert.match(ok.headers.get('content-security-policy'), new RegExp(`form-action 'self' ${hub.issuer.replace(/\/__vendor$/, '').replace(/[.]/g, '\\.')}`))
+  assert.equal((await postConsent(other)).status, 400, 'Continue works once')
+  // a sign-in nobody continued: the vendor's code is refused at the callback
+  const skipped = await broker.start({ userId: 'personEve0000001', vendor: 'hubspot', resource: 'https://mcp.hubspot.com', returnPath: '/connectors/connect/return' })
+  const state = new URL(skipped.authorizeUrl).searchParams.get('state')
+  const doc = await hub.tables.states.get(state)
+  const callback = await fetch(hub.vendor.allow(doc.authorizeUrl), { redirect: 'manual' })
+  assert.equal(new URL(callback.headers.get('location')).searchParams.get('connectError'), 'unverified')
+  assert.ok(cloud.origin)
+})
+
+test('a public address is confirmed only when the server there answers with its key', async () => {
+  const { verifyOrigin } = await import('../enterprise/server/connect-hub/installs.mjs')
+  const key = 'k'.repeat(43)
+  const answering = (body, status = 200) => async (url, init) => {
+    assert.equal(new URL(url).pathname, CONNECT_PATHS.wellKnown)
+    assert.equal(init.redirect, 'manual')
+    return new Response(JSON.stringify(body), { status })
+  }
+  assert.equal(await verifyOrigin({ origin: 'https://slatebox.example.com', signX: key, fetch: answering({ signingKeys: [key] }) }), true)
+  assert.equal(await verifyOrigin({ origin: 'https://slatebox.example.com', signX: key, fetch: answering({ signingKeys: ['x'.repeat(43)] }) }), false, 'another server')
+  assert.equal(await verifyOrigin({ origin: 'https://slatebox.example.com', signX: key, fetch: answering({}, 302) }), false, 'a redirect is not an answer')
+  assert.equal(await verifyOrigin({ origin: 'https://slatebox.example.com', signX: key, fetch: async () => { throw new Error('down') } }), false)
+  let asked = false
+  assert.equal(await verifyOrigin({ origin: 'https://slatebox.acme.internal', signX: key, fetch: async () => { asked = true } }), false)
+  assert.equal(asked, false, 'a private address is never fetched')
+})
+
+test('vendor flags and eligibility: off unless set; Box off until its terms are read; Dropbox until it confirms; limits on starts', async (t) => {
   for (const id of Object.keys(CONNECT_VENDORS)) assert.equal(vendorEligible(id), true, id)
   assert.equal(vendorEligible('google'), false)
+  // a vendor that must confirm in writing stays off until it has, whatever the flag says
+  assert.equal(vendorTermsClear('dropbox'), false)
+  assert.equal(vendorTermsClear('box'), false)
+  assert.equal(vendorTermsClear('hubspot'), true)
+  assert.equal(vendorTermsClear('dropbox', { dropbox: { termsCheckedOn: '2026-11-30', needsPartnerConfirmation: true, partnerConfirmedOn: '2026-12-01' } }), true)
+  assert.equal(connectHubFlags(hubSettings()).vendors.dropbox, false)
   const { install, hub, broker } = await ready(t)
   hub.state.settings = { cloudConnect: { ...hub.state.settings.cloudConnect, vendors: { hubspot: false, dropbox: true, box: true } } }
   await assert.rejects(broker.start({ userId: PERSON, vendor: 'hubspot', resource: 'https://mcp.hubspot.com' }), { code: 'vendor_not_eligible' })
   await assert.rejects(broker.start({ userId: PERSON, vendor: 'box', resource: 'https://mcp.box.com' }), { code: 'vendor_not_eligible' }, 'Box: terms not read yet')
+  await assert.rejects(broker.start({ userId: PERSON, vendor: 'dropbox', resource: 'https://mcp.dropbox.com' }), { code: 'vendor_not_eligible' }, 'Dropbox: not confirmed yet')
   // 5 starts an hour per person
-  for (let i = 0; i < 5; i += 1) await broker.start({ userId: PERSON, vendor: 'dropbox', resource: 'https://mcp.dropbox.com' })
-  await assert.rejects(broker.start({ userId: PERSON, vendor: 'dropbox', resource: 'https://mcp.dropbox.com' }), { code: 'rate_limited' })
+  hub.state.settings = hubSettings()
+  for (let i = 0; i < 5; i += 1) await broker.start({ userId: PERSON, vendor: 'hubspot', resource: 'https://mcp.hubspot.com' })
+  await assert.rejects(broker.start({ userId: PERSON, vendor: 'hubspot', resource: 'https://mcp.hubspot.com' }), { code: 'rate_limited' })
   // the broker switched off on the install: nothing starts
   await install.pairing.setServices(ADMIN, { broker: false })
-  await assert.rejects(broker.start({ userId: 'personEve0000001', vendor: 'dropbox', resource: 'https://mcp.dropbox.com' }), { code: 'not_offered' })
+  await assert.rejects(broker.start({ userId: 'personEve0000001', vendor: 'hubspot', resource: 'https://mcp.hubspot.com' }), { code: 'not_offered' })
 })

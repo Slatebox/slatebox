@@ -155,6 +155,86 @@ test('a person removed on the install: Cloud forgets their grants', async (t) =>
   assert.equal((await hub.tables.grants.get(grant._id)).status, 'revoked')
 })
 
+test('one connection disconnected while Cloud is unreachable: removed here, its revoke retried, forgotten after 7 days', async (t) => {
+  const { install, hub, vault, store, grant, pendingRevokes, vaultClock } = await connected(t)
+  install.net.down = true
+  const out = await vault.remove(PERSON, RESOURCE)
+  assert.deepEqual({ removed: out.removed, revokePending: out.revokePending }, { removed: true, revokePending: true })
+  assert.equal(store.rows.size, 0, 'gone here at once')
+  const [kept] = pendingRevokes.rows.values()
+  assert.equal(kept.grantId, grant._id)
+  assert.ok(kept.grantKey?.data && !JSON.stringify(kept).includes('vrt_'), 'only the grantKey, sealed')
+  assert.equal((await hub.tables.grants.get(grant._id)).status, 'active', 'Cloud has not heard yet')
+  // still down: tried again, kept
+  assert.deepEqual(await vault.retryConnectRevokes(), { done: 0, left: 1 })
+  // Cloud back: ended at the vendor through Cloud, and forgotten there
+  install.net.down = false
+  const revokedBefore = hub.vendor.revoked.length
+  assert.deepEqual(await vault.retryConnectRevokes(), { done: 1, left: 0 })
+  assert.equal((await hub.tables.grants.get(grant._id)).status, 'revoked')
+  assert.equal(hub.vendor.revoked.length, revokedBefore + 1, 'the refresh token ended at the vendor')
+  assert.equal(pendingRevokes.rows.size, 0)
+  // a revoke that never got through: after 7 days Cloud is told to forget it (no key needed)
+  await pendingRevokes.put({ ...kept, _id: 'cg_lost', grantId: grant._id, grantKey: { v: 1, keyId: 'gone', iv: '', tag: '', data: '' } })
+  await hub.tables.grants.set(grant._id, { status: 'active', sealedRefresh: { v: 1 } })
+  install.net.down = true
+  assert.deepEqual(await vault.retryConnectRevokes(), { done: 0, left: 1 })
+  install.net.down = false
+  vaultClock.advance(8 * 86_400_000)
+  assert.deepEqual(await vault.retryConnectRevokes(), { done: 1, left: 0 })
+  const forgotten = await hub.tables.grants.get(grant._id)
+  assert.equal(forgotten.status, 'revoked')
+  assert.equal(forgotten.reason, 'forgotten')
+  assert.equal(forgotten.sealedRefresh, undefined)
+})
+
+test('Cloud forgets a grant its install signs for, with no key or a key that does not open it; never another install\'s', async (t) => {
+  const { install, hub, grant } = await connected(t)
+  // another install can't forget it
+  const stranger = await hub.hub.broker.forget({ _id: 'ci_someoneelse0000000000', orgId: 'x' }, grant._id).catch((error) => error)
+  assert.equal(stranger.code, 'grant_not_found')
+  // a revoke with a key that does not open it: forgotten all the same
+  const wrong = await install.pairing.client.post(`${CONNECT_PATHS.grants}/${grant._id}/revoke`, { grantKey: 'x'.repeat(43) })
+  assert.equal(wrong.revoked, false)
+  assert.equal((await hub.tables.grants.get(grant._id)).status, 'revoked')
+})
+
+test('a vendor switched off on Cloud stops renewals too (sign in again with your own app); revoking still works', async (t) => {
+  const { install, hub, vault, store, grant } = await connected(t)
+  hub.state.settings = { cloudConnect: { ...hub.state.settings.cloudConnect, vendors: { hubspot: false, dropbox: false, box: false } } }
+  await assert.rejects(vault.tokenFor(PERSON, RESOURCE, { force: true }), { code: 'needs_sign_in' })
+  assert.equal([...store.rows.values()][0].status, 'needs_sign_in', 'no retry loop')
+  // the broker switched off entirely: renewals stop as well, revoke still ends it
+  hub.state.settings = { cloudConnect: { ...hub.state.settings.cloudConnect, services: { models: true, listen: true, broker: false }, vendors: { hubspot: true } } }
+  const refused = await install.pairing.client.post(`${CONNECT_PATHS.grants}/${grant._id}/refresh`, { grantKey: 'x'.repeat(43) }).catch((error) => error)
+  assert.ok(['vendor_not_eligible', 'bad_grant_key'].includes(refused.code), refused.code)
+  const out = await vault.remove(PERSON, RESOURCE)
+  assert.equal(out.removed, true)
+  assert.equal((await hub.tables.grants.get(grant._id)).status, 'revoked')
+})
+
+test('a hand-off that does not open asks for a new sign-in, never retries forever', async () => {
+  const { createVault } = await import('../enterprise/server/credentials.mjs')
+  const { memoryCredentials, testMaster } = await import('./connect-test-kit.mjs')
+  const store = memoryCredentials()
+  const master = testMaster()
+  const vault = createVault({ store, master, fetch, connect: { refresh: async () => { throw Object.assign(new Error('x'), { code: 'bad_handoff' }) }, revoke: async () => true } })
+  await vault.save({ userId: PERSON, address: RESOURCE, resource: RESOURCE, issuer: 'https://i', kind: 'oauth', tokens: { accessToken: 'a', expiresAt: Date.now() - 1 }, via: { kind: 'connect', grantId: 'cg_' + 'a'.repeat(24), grantKey: 'k'.repeat(43), vendor: 'hubspot' } })
+  await assert.rejects(vault.tokenFor(PERSON, RESOURCE), { code: 'needs_sign_in' })
+})
+
+test('a person removed while Cloud is unreachable: forgotten on Cloud once it is back', async (t) => {
+  const { install, hub, grant } = await connected(t)
+  install.net.down = true
+  assert.equal(await install.pairing.forgetPerson(PERSON), false)
+  assert.equal(install.state.peek().pendingForget.length, 1)
+  assert.ok(!install.state.peek().pendingForget.includes(PERSON), 'the pseudonymous id, not the account id')
+  install.net.down = false
+  await install.pairing.status(ADMIN)
+  assert.deepEqual(install.state.peek().pendingForget, [])
+  assert.equal((await hub.tables.grants.get(grant._id)).status, 'revoked')
+})
+
 test('a server not seen for 90 days expires: keys and sealed refresh tokens deleted', async (t) => {
   const { install, hub, grant } = await connected(t)
   const installId = install.state.peek().installId

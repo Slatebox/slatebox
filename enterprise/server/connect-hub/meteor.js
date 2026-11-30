@@ -10,13 +10,13 @@
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
-import { AIAudit, Organizations, Permissions } from '/imports/api/common/models'
+import { AIAudit, Organizations, Permissions, SlateApiTokens } from '/imports/api/common/models'
 import CONSTANTS from '/imports/api/common/constants'
-import { businessActive } from '/imports/api/business/membership.mjs'
-import { CONNECT_SCOPE, connectHubFlags } from '/imports/api/common/connect-protocol.mjs'
+import { CONNECT_LIMITS, CONNECT_SCOPE, connectHubFlags } from '/imports/api/common/connect-protocol.mjs'
 import { cloudOn } from '/server/cloud-lock-meteor'
 import { loadMasterKey } from '/server/metering/vault.mjs'
-import { alert, meterIo, meterSettings } from '/server/metering/meteor.js'
+import { alert, meterIo, meterSettings, poolFor as personPoolFor } from '/server/metering/meteor.js'
+import { creditsForPool } from '/server/metering/pool.mjs'
 import { actionCeilingMicros, actionEstimateMicros, aiCostMicros } from '/server/metering/prices.mjs'
 import { audit } from '/server/audit/recorder.mjs'
 import apiTokenService from '/server/api-token-auth.mjs'
@@ -28,6 +28,7 @@ import { mongoTable } from './store.mjs'
 import { createConnectHub } from './hub.mjs'
 import { createHubAdmin } from './admin.mjs'
 import { createVendorApps } from './vendor-apps.mjs'
+import { createUpstream } from './relay/upstream.mjs'
 
 const raw = (name) => new Mongo.Collection(name).rawCollection()
 const tables = {
@@ -43,43 +44,30 @@ export const hubOn = () => cloudOn() && connectHubFlags(Meteor.settings).enabled
 
 const isTeamAdmin = async (userId, orgId) => Boolean(userId && orgId && (await Permissions.findOneAsync({ userId, orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })))
 
-// Cloud's own binding for the surface: an OpenAI-compatible provider in AI control, its key opened per request.
-async function complete({ surface, request, stream, write }) {
-  const bound = await aiControl.bind({ surface })
-  const route = bound?.route
-  if (!bound?.enabled || !route || route.error || route.protocol !== 'openai-chat') throw Object.assign(new Error('no binding'), { code: 'no_binding' })
-  const key = await aiKeys.keyFor(route.provider)
-  if (!key?.apiKey) throw Object.assign(new Error('no key'), { code: 'no_key' })
-  const response = await fetch(`${String(route.baseUrl).replace(/\/+$/, '')}/chat/completions`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${key.apiKey}` },
-    body: JSON.stringify({ ...request, model: route.model }),
-    signal: AbortSignal.timeout(120_000),
-  })
-  if (!response.ok) throw Object.assign(new Error('upstream'), { code: `http_${response.status}` })
-  let usage = {}
-  let answer = null
-  if (stream) {
-    const decoder = new TextDecoder()
-    let buffered = ''
-    for await (const chunk of response.body) {
-      const text = decoder.decode(chunk, { stream: true })
-      write(text)
-      buffered = (buffered + text).slice(-8192)
-      const match = /"usage"\s*:\s*(\{[^{}]*\})/.exec(buffered)
-      if (match) {
-        try {
-          usage = JSON.parse(match[1])
-        } catch {}
-      }
-    }
-  } else {
-    answer = await response.json()
-    usage = answer?.usage || {}
-  }
-  const tokens = { inputTokens: usage.prompt_tokens || 0, outputTokens: usage.completion_tokens || 0 }
-  const { costMicros } = aiCostMicros({ model: route.model, usage: tokens, connection: `server:${route.provider}`, provider: route.provider })
-  return { model: route.model, ...tokens, costMicros, response: answer && { ...answer, model: `slatebox:${surface}` } }
+// Cloud's own binding for the surface: an OpenAI-compatible provider in AI control, its key opened per
+// request; the call, the stream reading and the cost in relay/upstream.mjs.
+const upstream = createUpstream({
+  async bind(surface) {
+    const bound = await aiControl.bind({ surface })
+    const route = bound?.route
+    return bound?.enabled && route && !route.error && route.protocol === 'openai-chat' ? { model: route.model, baseUrl: route.baseUrl, provider: route.provider } : null
+  },
+  keyFor: async (provider) => (await aiKeys.keyFor(provider))?.apiKey || null,
+  costOf: ({ model, provider, inputTokens, outputTokens }) => aiCostMicros({ model, usage: { inputTokens, outputTokens }, connection: `server:${provider}`, provider }).costMicros,
+})
+
+// The Cloud team's Business pool this month, as a member's (metering/meteor.js poolFor: the members it
+// pays for, else its billable members): its agent micros and its voice minutes.
+async function teamPoolFor(orgId) {
+  const pool = await personPoolFor({ _id: `connect:${orgId}`, orgId })
+  if (!pool) return null
+  const { free } = creditsForPool(await meterSettings(), pool)
+  return { aiMicrosPerMonth: free.aiMicrosPerMonth || 0, voiceMinutesPerMonth: free.voiceMinutesPerMonth || 0 }
+}
+
+const ALERTS = {
+  connect_bad_signatures: ({ address }) => `Slatebox Cloud Connect: one address (${address}) sent bad signatures past the limit three times in an hour.`,
+  connect_cloud_day: ({ text }) => text,
 }
 
 let hub = null
@@ -101,16 +89,15 @@ export function startHub({ connectors }) {
     io: meterIo,
     settings: () => Meteor.settings,
     origin: () => new URL(Meteor.absoluteUrl()).origin,
-    async poolFor(orgId) {
-      const org = await Organizations.findOneAsync({ _id: orgId }, { fields: { business: 1 } })
-      if (!org || !businessActive(org, Date.now())) return null
-      const members = Number.isInteger(org.business?.members) && org.business.members > 0 ? org.business.members : 1
-      return { aiMicrosPerMonth: ((await meterSettings()).free?.aiMicrosPerMonth || 0) * members }
-    },
+    poolFor: teamPoolFor,
     async policy() {
       const settings = await meterSettings()
-      const day = Meteor.settings.cloudConnect?.cloudMicrosPerDay
-      return { cloudMicrosPerDay: Number.isInteger(day) && day >= 0 ? day : 50_000_000, marginPercent: settings.marginPercent || 0 }
+      const own = (value, fallback) => (Number.isInteger(value) && value >= 0 ? value : fallback)
+      return {
+        cloudMicrosPerDay: own(Meteor.settings.cloudConnect?.cloudMicrosPerDay, CONNECT_LIMITS.cloudMicrosPerDayDefault),
+        teamMicrosPerDay: own(Meteor.settings.cloudConnect?.teamMicrosPerDay, CONNECT_LIMITS.teamMicrosPerDayDefault),
+        marginPercent: settings.marginPercent || 0,
+      }
     },
     async teamDailyMicros(orgId) {
       const org = await Organizations.findOneAsync({ _id: orgId }, { fields: { cloudConnect: 1 } })
@@ -121,7 +108,8 @@ export function startHub({ connectors }) {
     oauth,
     fetch: (...args) => (connectors()?.signInFetch || fetch)(...args),
     callbackPath: oauth.CALLBACK_PATH,
-    complete,
+    complete: upstream.complete,
+    estimate: upstream.estimate,
     priceOf: (surface) => ({ estimateMicros: actionEstimateMicros(surface) || 5000, ceilingMicros: actionCeilingMicros(surface) }),
     // telemetry only: never a message, a prompt or an answer (relay/models.mjs TELEMETRY_FIELDS)
     telemetry: (row) => AIAudit.rawCollection().insertOne({ _id: Random.id(), kind: 'connect', ...row, created: new Date(row.created) }).catch(() => {}),
@@ -130,10 +118,11 @@ export function startHub({ connectors }) {
       target: { type: 'server', id: installId, name: label },
       details: { ...(Number.isInteger(count) && { count }), ...(reason && { reason }), ...(vendor && { vendor }) },
     }),
-    alert: ({ installId }) => alert(`Slatebox Cloud Connect: server ${installId} was locked out three times in an hour.`),
+    alert: (entry) => alert((ALERTS[entry?.kind] || (() => `Slatebox Cloud Connect: ${entry?.kind || 'alert'}`))(entry || {})),
   })
   admin = createHubAdmin({ hub, isTeamAdmin })
-  Promise.all([
+  // nothing is written while Connect is off, not even its indexes
+  if (hubOn()) Promise.all([
     raw('connectHandoffs').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     raw('connectOAuthStates').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     raw('connectSeen').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
@@ -152,14 +141,26 @@ export function startHub({ connectors }) {
 export const currentHub = () => (hubOn() ? hub : null)
 export const hubAdmin = () => (hubOn() ? admin : null)
 
-/** The device token a server's admin approved on /device (client slatebox-server, scope connect:pair). */
+/**
+ * The device token a server's admin approved on /device (client slatebox-server, scope connect:pair),
+ * with the signing key and address that approval named, and consume(): the token used up, true for
+ * the one request that did it.
+ */
 export async function authenticateDevice(req) {
   const found = await apiTokenService.authenticateApiRequest(req, { audience: device.resourceFor('slatebox-server', 'connect') })
   if (!found || !found.token.scopes?.includes(CONNECT_SCOPE)) return null
   const userId = found.account._id
+  const tokenId = found.token._id
   const grantId = found.token.deviceGrantId ?? null
-  return { userId, done: (outcome) => (grantId ? device.report({ grantId, userId, ...outcome }) : undefined) }
+  return {
+    userId,
+    binding: found.token.binding || null,
+    consume: async () => (await SlateApiTokens.updateAsync({ _id: tokenId, userId, revokedAt: null }, { $set: { revokedAt: Date.now() } })) === 1,
+    done: (outcome) => (grantId ? device.report({ grantId, userId, ...outcome }) : undefined),
+  }
 }
+
+const nameOf = (profile = {}) => String(profile?.name || [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || '').trim().slice(0, 80) || 'A team admin'
 
 /** The approver's team: they must be its admin; their email confirmed. */
 export async function teamFor(userId) {
@@ -171,7 +172,8 @@ export async function teamFor(userId) {
     name: org?.name || '',
     isAdmin: await isTeamAdmin(userId, user.orgId),
     ownerConfirmed: Boolean(user.emails?.[0]?.verified),
-    pairedBy: user.profile?.name || user.emails?.[0]?.address || null,
+    // the approver's name, never their email address (the server is told it)
+    pairedBy: nameOf(user.profile),
   }
 }
 

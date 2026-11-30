@@ -20,14 +20,20 @@ const originOf = (address) => {
  * @param {{ apps: () => Promise<object>, discover: (address: string) => Promise<object>, cacheMs?: number }} deps
  *   apps: Integration apps on Cloud (integration-apps.mjs apps()); discover: oauth.mjs discoverSignIn bound to Cloud's fetch
  */
-export function createVendorApps({ apps, discover, cacheMs = 10 * 60_000, now = Date.now }) {
+// The cache holds at most maxEntries resources, the least recently discovered dropped first, so no
+// caller can grow it.
+export function createVendorApps({ apps, discover, cacheMs = 10 * 60_000, maxEntries = 64, now = Date.now }) {
   const cache = new Map()
   return async function vendorApp(vendor, resource) {
-    if (!KNOWN_PROVIDERS[vendor] || !resourcesOf(vendor, {}).includes(originOf(resource))) throw new HubError(400, 'vendor_not_eligible', 'That address is not the vendor\'s.')
-    let found = cache.get(resource)
+    const base = originOf(resource)
+    if (!KNOWN_PROVIDERS[vendor] || !resourcesOf(vendor, {}).includes(base)) throw new HubError(400, 'vendor_not_eligible', 'That address is not the vendor\'s.')
+    const key = `${vendor} ${resource}`
+    let found = cache.get(key)
     if (!found || found.until < now()) {
       found = { value: await discover(resource), until: now() + cacheMs }
-      cache.set(resource, found)
+      cache.delete(key)
+      cache.set(key, found)
+      while (cache.size > maxEntries) cache.delete(cache.keys().next().value)
     }
     const meta = found.value
     const app = appFor(meta.issuer, await apps(), resource)

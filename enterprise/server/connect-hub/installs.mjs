@@ -7,29 +7,35 @@
 //   status  active | suspended (staff or the team, reversible) | revoked (removed: keys deleted) |
 //           expired (not seen for 90 days: keys deleted)
 // Removing a server deletes its public keys and every sealed refresh token at once (grants.wipeInstall),
-// so nothing it holds can be renewed again. origin is what the install says it is, not proven, on
-// purpose (intranet installs work): it is only ever used as the one base a hand-off may return to.
+// so nothing it holds can be renewed again.
+// origin is the one base a hand-off may return to, and the address the admin approved on /device (the
+// pairing is bound to it and to the signing key). A public address is also checked once, at pairing:
+// Cloud asks <origin>/.well-known/slatebox-connect (through its guarded fetch) for the server's keys, and
+// marks the address confirmed when they include the key being registered (originVerifiedAt). A private address
+// can't be checked from the internet, and works unconfirmed (the consent page says so either way).
 import { randomBytes } from 'node:crypto'
-import { CONNECT_LIMITS } from '/imports/api/common/connect-protocol.mjs'
+import { CONNECT_LIMITS, CONNECT_PATHS, cleanOrigin, privateHost } from '/imports/api/common/connect-protocol.mjs'
 import { isPublicJwk, fingerprint } from '/server/cloud-connect/crypto.mjs'
 import { HubError } from './store.mjs'
 
+export { cleanOrigin }
 export const newInstallId = (random = randomBytes) => 'ci_' + random(18).toString('base64url').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, '0')
 
-const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
-
-/** The base a hand-off returns to: an http(s) origin with no user, path or query. */
-export function cleanOrigin(raw) {
-  let url
+/**
+ * Whether the server at a public origin answers with this signing key: → true | false. Never throws;
+ * a private address is not checked (false). fetch is Cloud's guarded fetch (no private addresses).
+ */
+export async function verifyOrigin({ origin, signX, fetch, timeoutMs = 5000 }) {
+  if (!fetch || !origin || privateHost(new URL(origin).hostname)) return false
   try {
-    url = new URL(String(raw))
+    const response = await fetch(origin + CONNECT_PATHS.wellKnown, { redirect: 'manual', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) })
+    if (response.status !== 200) return false
+    const text = (await response.text()).slice(0, 2048)
+    const body = JSON.parse(text)
+    return Array.isArray(body?.signingKeys) && body.signingKeys.includes(signX)
   } catch {
-    return null
+    return false
   }
-  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null
-  // plain http only for an address that is not on the public internet (an intranet name or this computer)
-  if (url.protocol === 'http:' && !(LOOPBACK.has(url.hostname) || !url.hostname.includes('.') || /\.(local|internal|lan|corp|home\.arpa)$/i.test(url.hostname) || /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(url.hostname))) return null
-  return url.origin
 }
 
 export const cleanLabel = (label) => (typeof label === 'string' ? label.replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim().slice(0, 64) : '') || 'Self-hosted Slatebox'
@@ -41,7 +47,7 @@ const cleanVersion = (version) => (typeof version === 'string' && /^[\w.+-]{1,40
  * @param {{ wipeInstall: (installId: string) => Promise<number> }} deps.grants
  * @param {(entry: object) => void} [deps.audit]   the team's activity log
  */
-export function createInstalls({ rows, grants, audit = () => {}, now = Date.now, newId = () => newInstallId() }) {
+export function createInstalls({ rows, grants, audit = () => {}, onEnd = () => {}, fetch = null, now = Date.now, newId = () => newInstallId() }) {
   const active = (orgId) => rows.count({ orgId, status: ['active', 'suspended'] })
 
   async function register({ orgId, pairedBy, label, origin, signJwk, boxJwk, version, maxInstalls = CONNECT_LIMITS.installsPerTeam }) {
@@ -49,11 +55,13 @@ export function createInstalls({ rows, grants, audit = () => {}, now = Date.now,
     const base = cleanOrigin(origin)
     if (!base) throw new HubError(400, 'invalid_request', 'The server\'s address must be https (or http on a private network).')
     if ((await active(orgId)) >= maxInstalls) throw new HubError(409, 'connect_cap', `This team already has ${maxInstalls} servers paired. Remove one first, or ask Slatebox for more.`)
+    const verified = await verifyOrigin({ origin: base, signX: signJwk.x, fetch })
     const doc = {
       _id: newId(),
       orgId,
       label: cleanLabel(label),
       origin: base,
+      originVerifiedAt: verified ? now() : null,
       signJwk: { kty: 'OKP', crv: 'Ed25519', x: signJwk.x },
       boxJwk: { kty: 'OKP', crv: 'X25519', x: boxJwk.x },
       fingerprint: fingerprint(signJwk),
@@ -78,6 +86,7 @@ export function createInstalls({ rows, grants, audit = () => {}, now = Date.now,
     await rows.set(id, { status, removedAt: now(), removedBy: by, reason })
     await rows.unset(id, ['signJwk', 'boxJwk'])
     const wiped = await grants.wipeInstall(id)
+    await Promise.resolve(onEnd(id, status)).catch(() => {})
     audit({ action: status === 'expired' ? 'connectInstall.expired' : 'connectInstall.removed', orgId: doc.orgId, installId: id, label: doc.label, count: wiped, reason })
     return true
   }
@@ -87,6 +96,7 @@ export function createInstalls({ rows, grants, audit = () => {}, now = Date.now,
     const doc = await rows.get(id)
     if (!doc || doc.status !== 'active') return false
     await rows.set(id, { status: 'suspended', suspendedAt: now(), reason })
+    await Promise.resolve(onEnd(id, 'suspended')).catch(() => {})
     audit({ action: 'connectInstall.suspended', orgId: doc.orgId, installId: id, label: doc.label, reason })
     return true
   }
@@ -103,7 +113,9 @@ export function createInstalls({ rows, grants, audit = () => {}, now = Date.now,
     if (!isPublicJwk(signJwk, 'Ed25519') || !isPublicJwk(boxJwk, 'X25519')) throw new HubError(400, 'invalid_request', 'Send the new public keys.')
     const doc = await rows.get(id)
     if (!doc || doc.status !== 'active') throw new HubError(401, 'install_revoked', 'This server was removed from Slatebox Cloud.')
-    await rows.set(id, { signJwk: { kty: 'OKP', crv: 'Ed25519', x: signJwk.x }, boxJwk: { kty: 'OKP', crv: 'X25519', x: boxJwk.x }, fingerprint: fingerprint(signJwk), keysRotatedAt: now() })
+    // the address is confirmed again for the new key (the old answer named the old one)
+    const verified = await verifyOrigin({ origin: doc.origin, signX: signJwk.x, fetch })
+    await rows.set(id, { signJwk: { kty: 'OKP', crv: 'Ed25519', x: signJwk.x }, boxJwk: { kty: 'OKP', crv: 'X25519', x: boxJwk.x }, fingerprint: fingerprint(signJwk), originVerifiedAt: verified ? now() : null, keysRotatedAt: now() })
     audit({ action: 'connectInstall.keysRotated', orgId: doc.orgId, installId: id, label: doc.label })
     return true
   }

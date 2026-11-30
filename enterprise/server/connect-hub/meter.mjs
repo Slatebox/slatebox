@@ -7,14 +7,21 @@
 // io the holds use (holds.mjs, record.mjs).
 //
 // Before each request (or listening minute) the most it may spend is held, in this order:
-//   1. the caps: the team's daily ceiling (set by its admin), this server's share of it, and Cloud's
-//      own daily ceiling for all of Connect (cloudMicrosPerDay); any one full → connect_cap
-//   2. the team's shared pool this month (org:<team>:<month>, web/app/server/metering/pool.mjs), else
+//   1. the caps: the team's daily ceiling (set by its admin, else teamMicrosPerDay: no team goes
+//      without one), this server's share of it, and Cloud's own daily ceiling for all of Connect
+//      (cloudMicrosPerDay); any one full → connect_cap. Staff hear once a day when Cloud's own day
+//      passes cloudDayAlertPercent.
+//   2. the team's shared pool this month (org:<team>:<month>, web/app/server/metering/pool.mjs): agent
+//      requests from its agent allowance (aiMicros), listening minutes from its voice minutes
+//      (voiceMinutes), the same fields record.mjs uses, else
 //   3. the team's balance (wallet org:<team>, with the balance margin), else
 //   → plan_required
-// After it, the real cost is recorded once (a MeterEvent, route 'connect', with the server, the
-// pseudonymous person and the surface; never a prompt) and whatever was not spent is released.
+// After it, the cost is recorded once (a MeterEvent, route 'connect', with the server, the
+// pseudonymous person and the surface; never a prompt) and whatever was not spent is released. The
+// hold is the most one request or minute can cost: a cost above it is recorded at the hold, so no cap
+// is ever passed (the relay sizes the hold from the request, relay/models.mjs).
 // Distinct people a month are counted, not invoiced (owner, 2026-11-30: seats or usage is undecided).
+import { CONNECT_LIMITS } from '/imports/api/common/connect-protocol.mjs'
 import { holdWallet } from '/server/metering/holds.mjs'
 import { dayKey, monthKey } from '/server/metering/policy.mjs'
 import { meterAmounts } from '/server/metering/prices.mjs'
@@ -25,18 +32,22 @@ export const installDayKey = (installId, now) => `connect:install:${installId}:$
 export const globalDayKey = (now) => `connect:global:${dayKey(now)}`
 export const installMonthKey = (installId, now) => `connect:install:${installId}:${monthKey(now)}`
 export const poolKey = (orgId, now) => `org:${orgId}:${monthKey(now)}`
+export const globalAlertKey = (now) => `connect:global-alert:${dayKey(now)}`
 
 /**
  * @param {object} deps
  * @param {object} deps.io   the meter's io: get, incIf, add, insertEvent, debitWallet (metering/meteor.js usageIo)
- * @param {(orgId: string) => Promise<{ aiMicrosPerMonth: number } | null>} deps.poolFor  the team's Business pool this month
- * @param {() => Promise<{ cloudMicrosPerDay: number, marginPercent: number }>} deps.policy
+ * @param {(orgId: string) => Promise<{ aiMicrosPerMonth: number, voiceMinutesPerMonth?: number } | null>} deps.poolFor  the team's Business pool this month
+ * @param {() => Promise<{ cloudMicrosPerDay: number, teamMicrosPerDay?: number, marginPercent: number }>} deps.policy
+ *   teamMicrosPerDay: the ceiling for a team that has not set its own (CONNECT_LIMITS.teamMicrosPerDayDefault)
  * @param {(orgId: string) => Promise<number|null>} deps.teamDailyMicros   the team admin's daily ceiling (null: none)
+ * @param {(text: string) => void} [deps.alert]   staff
  */
-export function createConnectMeter({ io, poolFor, policy, teamDailyMicros = async () => null, now = Date.now }) {
+export function createConnectMeter({ io, poolFor, policy, teamDailyMicros = async () => null, alert = () => {}, now = Date.now }) {
   async function capSteps(orgId, install, amount, at) {
-    const { cloudMicrosPerDay } = await policy()
-    const team = await teamDailyMicros(orgId)
+    const { cloudMicrosPerDay, teamMicrosPerDay = CONNECT_LIMITS.teamMicrosPerDayDefault } = await policy()
+    const own = await teamDailyMicros(orgId)
+    const team = own !== null ? own : Number.isFinite(teamMicrosPerDay) ? teamMicrosPerDay : null
     const share = install.limits?.sharePercent
     const installCap = Number.isInteger(install.limits?.dailyMicros) ? install.limits.dailyMicros : team !== null && Number.isInteger(share) ? Math.floor((team * share) / 100) : null
     const steps = []
@@ -61,30 +72,50 @@ export function createConnectMeter({ io, poolFor, policy, teamDailyMicros = asyn
     return done
   }
 
+  // Staff hear once a day when Cloud's own day for Connect is cloudDayAlertPercent full.
+  async function watchCloudDay(at) {
+    const { cloudMicrosPerDay } = await policy()
+    if (!Number.isFinite(cloudMicrosPerDay) || cloudMicrosPerDay <= 0) return
+    const day = (await io.get('counters', globalDayKey(at))) || {}
+    if ((day.micros || 0) + (day.heldMicros || 0) < (cloudMicrosPerDay * CONNECT_LIMITS.cloudDayAlertPercent) / 100) return
+    if (await io.incIf('counters', globalAlertKey(at), { sent: 1 }, [{ absent: 'sent' }], at))
+      alert(`Slatebox Cloud Connect has used ${CONNECT_LIMITS.cloudDayAlertPercent}% of Cloud's own day (${cloudMicrosPerDay} micros) for all teams.`)
+  }
+
   /**
-   * Holds up to ceilingMicros for one request or one minute.
+   * Holds up to ceilingMicros for one request (kind 'ai') or one listening minute (kind 'listen').
    * → { ok: true, route: 'pool'|'balance', orgId, installId, holdMicros, caps, ... } | { ok: false, code: 'connect_cap'|'plan_required' }
    */
-  async function hold({ orgId, install, estimateMicros, ceilingMicros }) {
+  async function hold({ orgId, install, estimateMicros, ceilingMicros, kind = 'ai' }) {
     const at = now()
     const amount = Math.max(1, Math.ceil(ceilingMicros))
     const caps = await applyAll(await capSteps(orgId, install, amount, at), at)
     if (!caps) return refuse('connect_cap')
+    await watchCloudDay(at).catch(() => {})
     const undoCaps = async () => {
       for (const [s, k, i] of caps) await io.add(s, k, { heldMicros: -i.heldMicros }, at)
     }
     const pool = await poolFor(orgId)
-    if (pool && Number.isFinite(pool.aiMicrosPerMonth) && pool.aiMicrosPerMonth > 0) {
-      const key = poolKey(orgId, at)
-      if (await io.incIf('counters', key, { heldAiMicros: amount }, [{ sum: { aiMicros: 1, heldAiMicros: 1 }, max: pool.aiMicrosPerMonth - amount }], at))
-        return { ok: true, route: 'pool', orgId, installId: install._id, holdMicros: amount, leftMicros: amount, poolKey: key, caps, at }
+    const key = poolKey(orgId, at)
+    if (kind === 'listen') {
+      // a minute from the team's voice minutes
+      if (pool && Number.isFinite(pool.voiceMinutesPerMonth) && pool.voiceMinutesPerMonth > 0
+        && (await io.incIf('counters', key, { heldVoiceMinutes: 1 }, [{ sum: { voiceMinutes: 1, heldVoiceMinutes: 1 }, max: pool.voiceMinutesPerMonth - 1 }], at)))
+        return { ok: true, route: 'pool', kind, orgId, installId: install._id, holdMicros: amount, leftMicros: amount, poolKey: key, poolField: 'voiceMinutes', caps, at }
+    } else if (pool && Number.isFinite(pool.aiMicrosPerMonth) && pool.aiMicrosPerMonth > 0
+      && (await io.incIf('counters', key, { heldAiMicros: amount }, [{ sum: { aiMicros: 1, heldAiMicros: 1 }, max: pool.aiMicrosPerMonth - amount }], at))) {
+      return { ok: true, route: 'pool', kind, orgId, installId: install._id, holdMicros: amount, leftMicros: amount, poolKey: key, poolField: 'aiMicros', caps, at }
     }
     const { marginPercent } = await policy()
     const wallet = await holdWallet(io, { walletId: `org:${orgId}`, estimateMicros: Math.max(1, estimateMicros), ceilingMicros: amount, marginPercent, now: at })
-    if (wallet.ok) return { ok: true, route: 'balance', orgId, installId: install._id, holdMicros: amount, leftMicros: amount, wallet, caps, at }
+    if (wallet.ok) return { ok: true, route: 'balance', kind, orgId, installId: install._id, holdMicros: amount, leftMicros: amount, wallet, caps, at }
     await undoCaps()
     return refuse('plan_required')
   }
+
+  // What a pool hold gives back, and what it records as used.
+  const poolRelease = (held) => (held.poolField === 'voiceMinutes' ? { heldVoiceMinutes: -1 } : { heldAiMicros: -held.holdMicros })
+  const poolUse = (held, spent, units) => (held.poolField === 'voiceMinutes' ? { voiceMinutes: units ?? 1, heldVoiceMinutes: -1 } : { aiMicros: spent, heldAiMicros: -held.holdMicros })
 
   /**
    * Records what one request or minute cost and releases the rest of its hold (once).
@@ -96,7 +127,8 @@ export function createConnectMeter({ io, poolFor, policy, teamDailyMicros = asyn
     const at = now()
     const { marginPercent } = await policy()
     const route = held.route === 'balance' ? 'balance' : 'plan'
-    const amounts = meterAmounts({ costMicros: Math.max(0, Math.ceil(usage.costMicros || 0)), route, marginPercent })
+    // never more than was held: the hold is the most it may cost, so no cap is ever passed
+    const amounts = meterAmounts({ costMicros: Math.min(held.holdMicros, Math.max(0, Math.ceil(usage.costMicros || 0))), route, marginPercent })
     const event = {
       ref: usage.ref, payerType: 'team', payerId: held.orgId, actorId: null, kind: usage.kind, route: 'connect', via: held.route,
       feature: usage.surface, model: usage.model ?? null, units: usage.units ?? 1,
@@ -107,7 +139,7 @@ export function createConnectMeter({ io, poolFor, policy, teamDailyMicros = asyn
     const spent = fresh ? amounts.costMicros : 0
     const fromHold = Math.min(spent, held.holdMicros)
     for (const [, key] of held.caps) await io.add('counters', key, { micros: spent, heldMicros: -held.holdMicros }, at)
-    if (held.route === 'pool') await io.add('counters', held.poolKey, { aiMicros: spent, heldAiMicros: -held.holdMicros }, at)
+    if (held.route === 'pool') await io.add('counters', held.poolKey, fresh ? poolUse(held, spent, usage.units) : poolRelease(held), at)
     else {
       const release = held.wallet.holdChargeMicros
       if (fresh) await io.debitWallet(held.wallet.walletId, amounts.chargeMicros, event, release)
@@ -124,7 +156,7 @@ export function createConnectMeter({ io, poolFor, policy, teamDailyMicros = asyn
     if (!held?.ok || held.settled) return
     held.settled = true
     for (const [, key] of held.caps) await io.add('counters', key, { heldMicros: -held.holdMicros }, held.at)
-    if (held.route === 'pool') await io.add('counters', held.poolKey, { heldAiMicros: -held.holdMicros }, held.at)
+    if (held.route === 'pool') await io.add('counters', held.poolKey, poolRelease(held), held.at)
     else await io.add('wallets', held.wallet.walletId, { heldMicros: -held.wallet.holdChargeMicros }, held.at)
   }
 

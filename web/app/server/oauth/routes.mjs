@@ -40,7 +40,7 @@ export function mountDeviceFlow(app, { express, device, address = (req) => req.s
     res.setHeader('Cache-Control', 'no-store')
     try {
       const body = req.body || {}
-      res.json(await device.authorize({ clientId: body.client_id, scope: body.scope, label: body.device_label, ip: address(req), region: regionFrom(req.headers) }))
+      res.json(await device.authorize({ clientId: body.client_id, scope: body.scope, label: body.device_label, ip: address(req), region: regionFrom(req.headers), binding: { signingKey: body.device_signing_key, origin: body.device_origin } }))
     } catch (error) {
       answer(res, error)
     }

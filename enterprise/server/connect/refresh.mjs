@@ -30,7 +30,14 @@ export function connectRefresher({ pairing }) {
     const out = await running.client.post(grantPath(grantId, 'revoke'), { grantKey })
     return Boolean(out?.revoked)
   }
-  return { refresh, revoke }
+  // with no key: Cloud forgets the grant (its sealed refresh token goes), nothing ends at the vendor
+  async function forget({ grantId }) {
+    const running = pairing()
+    if (!running || !(await running.current())) throw NOT_PAIRED()
+    const out = await running.client.post(grantPath(grantId, 'forget'), {})
+    return Boolean(out?.forgotten)
+  }
+  return { refresh, revoke, forget }
 }
 
 // Vendors whose revocation takes an access token alone (no client secret): ended from here when Cloud

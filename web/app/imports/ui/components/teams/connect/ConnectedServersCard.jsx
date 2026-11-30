@@ -8,7 +8,7 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { HUB_WORDS } from '../../../../api/common/connect-words.mjs'
+import { CONNECT_WORDS, HUB_WORDS } from '../../../../api/common/connect-words.mjs'
 import { CONNECT_DATA_FLOWS } from '../../../../api/common/connect-protocol.mjs'
 
 const when = (d) => (d ? new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '–')
@@ -41,7 +41,7 @@ export default function ConnectedServersCard() {
       {!servers.length && <Typography>{HUB_WORDS.none}</Typography>}
       {servers.map((server) => (
         <Box key={server.id} sx={{ py: 1.25, borderTop: '1px solid', borderColor: 'divider' }} data-connect-server={server.id} data-connect-status={server.status}>
-          <Typography sx={{ fontWeight: 600 }}>{server.label} <Typography component="span" color="text.secondary">{server.origin}</Typography></Typography>
+          <Typography sx={{ fontWeight: 600 }}>{server.label} <Typography component="span" color="text.secondary">{server.origin} ({server.originVerified ? CONNECT_WORDS.consentAddressConfirmed : CONNECT_WORDS.consentAddressUnconfirmed})</Typography></Typography>
           <Typography color="text.secondary" variant="body2">
             {`Key ${server.fingerprint} · version ${server.version || '–'} · last seen ${when(server.lastSeenAt)} · ${server.usage?.people ?? 0} people this month · ${server.usage?.requests ?? 0} agent requests, ${server.usage?.minutes ?? 0} listening minutes`}
           </Typography>

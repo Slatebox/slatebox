@@ -30,6 +30,7 @@ export function createConnectHub({
   vendorApp = async () => { throw new Error('No vendor apps.') },
   oauth, fetch, callbackPath,
   complete = async () => { throw new Error('No model binding.') },
+  estimate = async () => 0,
   priceOf = () => ({ estimateMicros: 5000, ceilingMicros: 50_000 }),
   openStt = null,
   minuteMicros = () => 10_000,
@@ -40,18 +41,20 @@ export function createConnectHub({
   now = Date.now,
 }) {
   const grants = createGrants({ rows: tables.grants, kek, now })
-  const installs = createInstalls({ rows: tables.installs, grants, audit, now })
+  let listen = null
+  // a server removed or paused: its listening streams close at once (relay/listen.mjs)
+  const installs = createInstalls({ rows: tables.installs, grants, audit, fetch, now, onEnd: (installId, status) => listen?.closeInstall(installId, status === 'suspended' ? 'paused' : 'removed') })
   const handoffs = createHandoffs({ rows: tables.handoffs, now })
   const limits = createConnectLimits({ counter })
-  const meter = createConnectMeter({ io, poolFor, policy, teamDailyMicros, now })
+  const meter = createConnectMeter({ io, poolFor, policy, teamDailyMicros, alert: (text) => alert({ kind: 'connect_cloud_day', text }), now })
   const verifier = createAssertionVerifier({ installs, seen: tables.seen, counter, origin, alert, now })
   const vendorOn = (vendor, orgId) => hubVendorOn(settings(), vendor, orgId)
   const broker = createBroker({
-    installs, grants, handoffs, states: tables.states, vendorOn, vendorApp, oauth, limits, origin, callbackPath, fetch, audit, now,
+    installs, grants, handoffs, states: tables.states, vendorOn, vendorApp, oauth, limits, origin, callbackPath, fetch, audit, teamName, now,
     activeSubjects: async (installId) => (await meter.usage(installId)).people,
   })
-  const relay = createModelRelay({ meter, limits, complete, priceOf, telemetry, toolNames, now })
-  const listen = openStt ? createListenRelay({ meter, openStt, minuteMicros, now }) : null
+  const relay = createModelRelay({ meter, limits, complete, estimate, priceOf, telemetry, toolNames, now })
+  listen = openStt ? createListenRelay({ meter, openStt, minuteMicros, stillActive: async (installId) => (await installs.get(installId))?.status === 'active' }) : null
   const servicesFor = (orgId) => Object.fromEntries(['models', 'listen', 'broker'].map((s) => [s, hubServiceOn(settings(), s, orgId)]))
   return {
     verifier, installs, grants, handoffs, limits, meter, broker, relay, listen,

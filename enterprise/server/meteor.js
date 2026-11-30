@@ -43,6 +43,7 @@ import { CLOUD_LIBRARY_LIMITS, CLOUD_ORIGIN, cloudLibraryOn, createCloudCatalog 
 import { createVault } from './credentials.mjs'
 import { connectGrantHooks, connectRefresher } from './connect/refresh.mjs'
 import { connectHost } from '/server/cloud-connect/host.mjs'
+import { installConnectOn } from '/imports/api/common/connect-protocol.mjs'
 import { vendorAccountSeen } from './vendor-accounts.mjs'
 import { addCredentialUser, credentialInUse } from './credential-users.mjs'
 import { createSignIn, probe } from './signin.mjs'
@@ -71,6 +72,8 @@ const McpCredentials = new Mongo.Collection('mcpCredentials')
 const McpSignins = new Mongo.Collection('mcpSignins')
 // Slatebox Cloud Connect's sign-ins under way on a self-hosted install (./connect/broker-client.mjs): 10 minutes each
 const ConnectSignins = new Mongo.Collection('connectSignins')
+// Its revokes Cloud did not hear (a sealed grantKey each, tried again; credentials.mjs pendingRevokes)
+const ConnectPendingRevokes = new Mongo.Collection('connectPendingRevokes')
 const McpClients = new Mongo.Collection('mcpClients')
 // Each person's connected agent servers, apart from any slate (never published: the Integrations
 // page reads them through integrations.list), and each slate owner's outsideAgents choice.
@@ -433,12 +436,25 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     // Sign-ins made through Slatebox Cloud Connect renew and revoke through Cloud (./connect/refresh.mjs);
     // with no pairing running (Connect off: the default) there is none to renew.
     connect: connectRefresher({ pairing: connectHost.pairing }),
+    pendingRevokes: {
+      put: (doc) => ConnectPendingRevokes.rawCollection().replaceOne({ _id: doc._id }, doc, { upsert: true }),
+      list: () => ConnectPendingRevokes.rawCollection().find({}).limit(500).toArray(),
+      remove: (id) => ConnectPendingRevokes.rawCollection().deleteOne({ _id: id }),
+      update: (id, set) => ConnectPendingRevokes.rawCollection().updateOne({ _id: id }, { $set: set }),
+    },
   })
   const connectFlows = {
     insert: (doc) => ConnectSignins.insertAsync(doc),
     take: (id) => ConnectSignins.rawCollection().findOneAndDelete({ _id: id }, { includeResultMetadata: false }),
   }
-  ConnectSignins.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch(() => {})
+  // Nothing of Connect's is written, not even an index, while it is off on this server.
+  if (installConnectOn(Meteor.settings)) {
+    ConnectSignins.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch(() => {})
+    // revokes Cloud did not hear, tried again every ten minutes while a pairing runs
+    Meteor.setInterval(() => {
+      if (connectHost.pairing()) vault.retryConnectRevokes().catch((error) => console.warn('[cloud-connect] revoke retry', error?.code || 'error'))
+    }, 10 * 60_000)
+  }
   // Disconnect and a removal on Cloud end every sign-in made through Cloud (web/app/server/cloud-connect).
   connectHost.setGrantHooks(connectGrantHooks({
     vault,
@@ -699,6 +715,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
         await miroService.forgetPerson(id)
         await vantaService.forgetPerson(id)
         await evidenceService.forgetPerson(id)
+        // Slatebox Cloud Connect forgets the person's pseudonymous id and grants (tried again later when Cloud can't be reached)
+        await connectHost.pairing()?.forgetPerson(id)
       },
     }),
   })

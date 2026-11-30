@@ -79,12 +79,13 @@ export function createPairing({ cloud, state, master, isServerAdmin, install, au
 
   /** What the admin page may see: never a sealed key, never a token. */
   const view = (doc) => {
-    if (!doc) return { state: 'unpaired' }
-    const { identity, pendingDelete, _id, ...rest } = doc
+    if (!doc) return { state: 'unpaired', origin: install.origin }
+    const { identity, pendingDelete, pendingForget: _pendingForget, nextIdentity: _nextIdentity, _id, ...rest } = doc
     return {
       ...rest,
       services: { ...OFF_SERVICES, ...(doc.services || {}) },
       ...(identity && { fingerprint: identity.fingerprint }),
+      origin: install.origin,
       ...(pendingDelete && { pendingDelete: true }),
     }
   }
@@ -111,6 +112,7 @@ export function createPairing({ cloud, state, master, isServerAdmin, install, au
   async function status(userId) {
     await admin(userId)
     await retryPendingDelete().catch(() => {})
+    await retryPendingForget().catch(() => {})
     return view(await read())
   }
 
@@ -123,7 +125,9 @@ export function createPairing({ cloud, state, master, isServerAdmin, install, au
     const identity = newIdentity({ master })
     let grant
     try {
-      grant = await cloud.deviceAuthorize({ clientId: SERVER_CLIENT, scope: CONNECT_SCOPE, label: install.label })
+      // bound to this server: Cloud shows the approver this key's fingerprint and this address, and
+      // registers no other
+      grant = await cloud.deviceAuthorize({ clientId: SERVER_CLIENT, scope: CONNECT_SCOPE, label: install.label, binding: { signingKey: identity.signJwk.x, origin: install.origin } })
     } catch (error) {
       if (notOffered(error)) throw new ConnectError('not_offered', 'Slatebox Cloud does not offer Cloud Connect to servers yet.', 409)
       throw new ConnectError(error.code || 'unreachable', error.message, 502)
@@ -347,7 +351,10 @@ export function createPairing({ cloud, state, master, isServerAdmin, install, au
     return Boolean(doc?.state === 'paired' && !doc.suspended && doc.services?.[name] && doc.offered?.[name] !== false)
   }
 
-  /** New keys for this server: asked for with the old ones (signed), then kept here. */
+  /**
+   * New keys for this server: asked for with the old ones (signed), then kept here. The new signing
+   * key is served at /.well-known/slatebox-connect (wellKnown) while Cloud checks the address again.
+   */
   async function rotateKeys(userId) {
     await admin(userId)
     const doc = await read()
@@ -355,17 +362,62 @@ export function createPairing({ cloud, state, master, isServerAdmin, install, au
     const fresh = newIdentity({ master })
     // the salt stays: Cloud knows people by the same pseudonymous ids after a rotation
     fresh.sealed.salt = doc.identity.sealed.salt
-    await client.post(CONNECT_PATHS.keys, { signJwk: fresh.signJwk, boxJwk: fresh.boxJwk })
-    await write({ ...doc, identity: fresh, keysRotatedAt: now() })
-    return view({ ...doc, identity: fresh })
+    await write({ ...doc, nextIdentity: { signJwk: fresh.signJwk } })
+    try {
+      await client.post(CONNECT_PATHS.keys, { signJwk: fresh.signJwk, boxJwk: fresh.boxJwk })
+    } catch (error) {
+      const { nextIdentity: _n, ...back } = await read()
+      await write(back)
+      throw error
+    }
+    const { nextIdentity: _next, ...rest } = await read()
+    await write({ ...rest, identity: fresh, keysRotatedAt: now() })
+    return view({ ...rest, identity: fresh })
   }
 
-  /** A person left this server: Cloud forgets their pseudonymous id and their grants. */
+  /**
+   * What this server answers at /.well-known/slatebox-connect, so Cloud can confirm a public address is
+   * this server's: its public signing keys (and the next one during a rotation). Nothing secret.
+   */
+  async function wellKnown() {
+    const doc = await state.get()
+    if (!doc?.identity?.signJwk || !['signing_in', 'paired'].includes(doc.state)) return null
+    return { signingKeys: [doc.identity.signJwk.x, ...(doc.nextIdentity?.signJwk?.x ? [doc.nextIdentity.signJwk.x] : [])] }
+  }
+
+  /**
+   * A person left this server: Cloud forgets their pseudonymous id and their grants. Cloud not
+   * reached: kept (the pseudonymous id only) and tried again with the pending delete.
+   */
   async function forgetPerson(userId) {
     const paired = await current()
     if (!paired) return false
-    await client.del(`${CONNECT_PATHS.subjects}/${encodeURIComponent(paired.identity.subjectFor(userId))}`).catch(() => {})
-    return true
+    const subject = paired.identity.subjectFor(userId)
+    try {
+      await client.del(`${CONNECT_PATHS.subjects}/${encodeURIComponent(subject)}`)
+      return true
+    } catch (error) {
+      if (error?.code === CONNECT_ERRORS.install_revoked) return true
+      const doc = await read()
+      await write({ ...doc, pendingForget: [...new Set([...(doc.pendingForget || []), subject])].slice(-500) })
+      return false
+    }
+  }
+
+  async function retryPendingForget() {
+    const doc = await state.get()
+    if (!doc?.pendingForget?.length || doc.state !== 'paired') return 0
+    const left = []
+    for (const subject of doc.pendingForget) {
+      try {
+        await client.del(`${CONNECT_PATHS.subjects}/${encodeURIComponent(subject)}`)
+      } catch (error) {
+        if (error?.code !== CONNECT_ERRORS.install_revoked) left.push(subject)
+      }
+    }
+    const fresh = await read()
+    await write({ ...fresh, pendingForget: left })
+    return doc.pendingForget.length - left.length
   }
 
   /** The vendor's source: 'connect' only while paired, the broker on, and no app of this server's own registered. */
@@ -375,5 +427,5 @@ export function createPairing({ cloud, state, master, isServerAdmin, install, au
     return doc?.sources?.[vendor] === 'connect' && (await serviceOn('broker')) ? 'connect' : 'own'
   }
 
-  return { status, start, follow, cancel, disconnect, rotateKeys, setServices, setVendorSource, vendorSource, bindRelay, remote, serviceOn, current, client, forgetPerson, retryPendingDelete, removedByCloud, view: async () => view(await read()) }
+  return { status, start, follow, cancel, disconnect, rotateKeys, setServices, setVendorSource, vendorSource, bindRelay, remote, serviceOn, current, client, forgetPerson, retryPendingDelete, retryPendingForget, removedByCloud, wellKnown, view: async () => view(await read()) }
 }

@@ -165,6 +165,17 @@ export default function DeviceSignIn() {
           <Typography key={grant} variant="body1">{grant[0].toUpperCase() + grant.slice(1)}.</Typography>
         ))}
         <Typography variant="body2">{request.cannot}</Typography>
+        {request.server && (
+          <Box component="dl" sx={{ m: 0 }} data-testid="device-server">
+            <Typography component="dt" variant="subtitle2">Your team on Slatebox Cloud</Typography>
+            <Typography component="dd" variant="body2" sx={{ ml: 0, mb: 1 }}>{request.approver?.team || 'You are not in a team on Slatebox Cloud.'}{request.approver?.team && !request.approver.teamAdmin ? ' (only a team owner or admin can pair a server)' : ''}</Typography>
+            <Typography component="dt" variant="subtitle2">Server address (not yet confirmed)</Typography>
+            <Typography component="dd" variant="body2" sx={{ ml: 0, mb: 1 }}>{request.server.origin}</Typography>
+            <Typography component="dt" variant="subtitle2">Key fingerprint</Typography>
+            <Typography component="dd" variant="body2" sx={{ ml: 0, mb: 1, fontFamily: 'monospace' }}>{request.server.fingerprint}</Typography>
+            <FinePrint>The address and the fingerprint must match what the server's admin page shows. Only that server, with that key, can be paired with this approval.</FinePrint>
+          </Box>
+        )}
         {request.shows?.dataFlows && (
           <Box component="ul" sx={{ m: 0, pl: 3 }} data-testid="device-data-flows">
             {request.shows.dataFlows.map((row) => (

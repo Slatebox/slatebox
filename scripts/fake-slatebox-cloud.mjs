@@ -185,7 +185,7 @@ export async function startFakeCloud({ port = 0, signer = testSigner(), trialDay
     },
   })
 
-  const connect = withConnect ? (await import('./fake-connect-hub.mjs')).mountFakeConnectHub({ app, origin, device, tokens, account, now }) : null
+  const connect = withConnect ? (await import('./fake-connect-hub.mjs')).mountFakeConnectHub({ app, origin, device, tokens, apiTokens, account, now }) : null
 
   mountTeamTransfer(app, transfer, { express })
   const moveResource = origin + MOVE_RESOURCE_PATH

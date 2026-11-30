@@ -21,7 +21,7 @@ function fakeTimers() {
   }
 }
 
-function setup({ balance = 0, pool = null } = {}) {
+function setup({ balance = 0, pool = null, openStt = null, stillActive } = {}) {
   const io = memoryMeterIo()
   io.wallets.set('org:teamA', { _id: 'org:teamA', balanceMicros: balance, heldMicros: 0 })
   const meter = createConnectMeter({ io, poolFor: async () => pool, policy: async () => ({ cloudMicrosPerDay: Infinity, marginPercent: 0 }) })
@@ -31,13 +31,18 @@ function setup({ balance = 0, pool = null } = {}) {
     meter,
     minuteMicros: () => 4300,
     timers,
-    openStt: (onEvent) => {
+    ...(stillActive && { stillActive }),
+    openStt: openStt || ((onEvent) => {
       stt.emit = onEvent
       return { audio: (frame) => stt.frames.push(frame), finish: () => { stt.finished += 1 }, close: () => {} }
-    },
+    }),
   })
-  return { io, relay, stt, timers }
+  return { io, relay, stt, timers, meter }
 }
+const held = (io) => ({
+  wallet: io.wallets.get('org:teamA')?.heldMicros || 0,
+  counters: [...io.counters.values()].reduce((sum, c) => sum + (c.heldMicros || 0) + (c.heldVoiceMinutes || 0) + (c.heldAiMicros || 0), 0),
+})
 const install = (id = 'ci_one', orgId = 'teamA') => ({ _id: id, orgId, limits: {} })
 
 test('a stream holds its first minute before it opens, and is refused when it can\'t', async () => {
@@ -90,4 +95,66 @@ test('2 streams per server, 4 per team; a closed stream frees its place', async 
   await a1.end()
   await open('ci_c')
   assert.equal(MINUTE_MS, 60_000)
+})
+
+test('a stream ended while its next minute is being held gives that hold back; minutes count only what was recorded', async () => {
+  const { io, relay, timers, meter } = setup({ balance: 100_000 })
+  const stream = await relay.start({ install: install(), send: () => {}, close: () => {} })
+  // the next hold waits until we let it go
+  const realHold = meter.hold
+  let letGo
+  meter.hold = (args) => new Promise((resolve) => {
+    letGo = () => resolve(realHold(args))
+  })
+  // the tick: charges minute 1, then waits on the hold for minute 2
+  await timers.tick()
+  const ending = stream.end()
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  letGo()
+  const done = await stream.done
+  await ending
+  meter.hold = realHold
+  assert.equal(done.minutes, 1, 'one minute was recorded')
+  assert.equal(io.events.length, 1)
+  assert.deepEqual(held(io), { wallet: 0, counters: 0 }, 'nothing left held')
+})
+
+test('a speech provider that fails to open gives back the hold and the stream\'s place', async () => {
+  const { io, relay } = setup({ balance: 100_000, openStt: () => { throw new Error('deepgram down') } })
+  for (let i = 0; i < 3; i += 1) await assert.rejects(relay.start({ install: install(), send: () => {}, close: () => {} }), { code: 'upstream' })
+  assert.equal(relay.openCount({}), 0, 'no place is kept')
+  assert.deepEqual(held(io), { wallet: 0, counters: 0 })
+})
+
+test('streams started together can\'t pass the caps', async () => {
+  const { relay } = setup({ balance: 10_000_000 })
+  const results = await Promise.allSettled([1, 2, 3, 4].map(() => relay.start({ install: install('ci_a'), send: () => {}, close: () => {} })))
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 2)
+})
+
+test('listening minutes come from the team\'s voice minutes, not its agent allowance', async () => {
+  const { io, relay, timers } = setup({ balance: 0, pool: { aiMicrosPerMonth: 1_000_000, voiceMinutesPerMonth: 2 } })
+  const stream = await relay.start({ install: install(), send: () => {}, close: () => {} })
+  await timers.tick()
+  await stream.end()
+  const month = [...io.counters.values()].find((c) => c._id.startsWith('org:teamA:'))
+  assert.equal(month.voiceMinutes, 2)
+  assert.equal(month.heldVoiceMinutes, 0)
+  assert.equal(month.aiMicros || 0, 0, 'the agent allowance is untouched')
+  // the voice minutes used up, and no balance: refused
+  await assert.rejects(relay.start({ install: install(), send: () => {}, close: () => {} }), { code: 'plan_required' })
+})
+
+test('removing or pausing a server closes its streams, here at once and elsewhere on the next tick', async () => {
+  let active = true
+  const { relay, timers } = setup({ balance: 10_000_000, stillActive: async () => active })
+  const sent = []
+  const a = await relay.start({ install: install('ci_a'), send: (e) => sent.push(['a', e]), close: () => {} })
+  await relay.start({ install: install('ci_b'), send: () => {}, close: () => {} })
+  assert.equal(await relay.closeInstall('ci_a', 'removed'), 1)
+  assert.deepEqual(sent.at(-1), ['a', { type: 'closing', reason: 'removed' }])
+  assert.equal((await a.done).minutes, 1)
+  active = false
+  await timers.tick()
+  assert.equal(relay.openCount({}), 0, 'ci_b learned on its tick')
 })

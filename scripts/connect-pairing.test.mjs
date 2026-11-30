@@ -1,7 +1,8 @@
 // Slatebox Cloud Connect: pairing a self-hosted install with a Cloud team (docs/cloud-connect.md §3).
 // The device purpose and its scope isolation, registration with the device token, the per-request
-// assertion (signature, audience, method and URL, body hash, lifetime, single use, lockout and staff
-// alert), key rotation, the team's server cap, and that nothing answers with the flag off.
+// assertion (signature, audience, method and URL, body hash, lifetime, single use, bad signatures
+// counted by address and staff alerted), the binding of a pairing to one key and address, key rotation,
+// the team's server cap, and that nothing answers with the flag off.
 // Real code on both sides over HTTP on this computer (scripts/connect-test-kit.mjs).
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -10,6 +11,8 @@ import { memoryCollection, memoryDb } from './team-export-store.mjs'
 import { CONNECT_PATHS, CONNECT_SCOPE, connectHubFlags, installConnectOn } from '../web/app/imports/api/common/connect-protocol.mjs'
 import { openIdentity } from '../web/app/server/cloud-connect/identity.mjs'
 import { ADMIN, PERSON, cloudWithInstall, pair, startInstall, testMaster } from './connect-test-kit.mjs'
+
+const KEY = 'k'.repeat(43)
 
 test('the device purpose: its own scope, resource and words; never mixed with another purpose; off unless enabled', async () => {
   const purpose = DEVICE_CLIENTS['slatebox-server'].purposes.connect
@@ -24,8 +27,46 @@ test('the device purpose: its own scope, resource and words; never mixed with an
   await assert.rejects(flow((p) => p !== 'connect').authorize({ clientId: 'slatebox-server', scope: CONNECT_SCOPE, ip: '1.2.3.4' }), { error: 'invalid_scope' })
   await assert.rejects(flow(() => true).authorize({ clientId: 'slatebox-server', scope: `${CONNECT_SCOPE} team:export`, ip: '1.2.3.4' }), { error: 'invalid_scope' })
   await assert.rejects(flow(() => true).authorize({ clientId: 'slatebox-cli', scope: CONNECT_SCOPE, ip: '1.2.3.4' }), { error: 'invalid_scope' }, 'the installer client never pairs')
-  const granted = await flow(() => true).authorize({ clientId: 'slatebox-server', scope: CONNECT_SCOPE, ip: '1.2.3.4' })
+  // bound to one server: its signing key and its address, or no sign-in at all
+  await assert.rejects(flow(() => true).authorize({ clientId: 'slatebox-server', scope: CONNECT_SCOPE, ip: '1.2.3.4' }), { error: 'invalid_request' }, 'no key, no address')
+  await assert.rejects(flow(() => true).authorize({ clientId: 'slatebox-server', scope: CONNECT_SCOPE, ip: '1.2.3.4', binding: { signingKey: KEY, origin: 'http://slatebox.example.com' } }), { error: 'invalid_request' }, 'plain http on a public address')
+  const granted = await flow(() => true).authorize({ clientId: 'slatebox-server', scope: CONNECT_SCOPE, ip: '1.2.3.4', binding: { signingKey: KEY, origin: 'https://slatebox.example.com/path?x=1' } })
   assert.match(granted.user_code, /^[A-Z]{4}-[A-Z]{4}$/)
+})
+
+test('/device shows the server it pairs: the key\'s fingerprint, the address, and the approver\'s team', async (t) => {
+  const { cloud, install } = await cloudWithInstall()
+  t.after(() => cloud.close())
+  const started = await install.pairing.start(ADMIN)
+  assert.equal(started.origin, 'https://slatebox.acme.internal', 'the server\'s page shows its address to compare')
+  const shown = await cloud.device.describe({ userCode: started.signIn.userCode, user: { _id: cloud.account._id } })
+  assert.deepEqual(shown.server, { origin: 'https://slatebox.acme.internal', fingerprint: started.fingerprint })
+  assert.deepEqual(shown.approver, { team: 'Acme', teamAdmin: true })
+})
+
+test('one approval pairs one server: only the approved key at the approved address, and only once', async (t) => {
+  const { cloud, install, hub } = await cloudWithInstall()
+  t.after(() => cloud.close())
+  await install.pairing.start(ADMIN)
+  const { createCloudClient } = await import('../web/app/server/selfhost-options/cloud-client.mjs')
+  const { newIdentity } = await import('../web/app/server/cloud-connect/identity.mjs')
+  const other = newIdentity({ master: testMaster() })
+  // a sign-in approved for this server's key and address, its token then used by whoever holds it
+  const attacker = createCloudClient({ origin: cloud.origin })
+  const grant = await attacker.deviceAuthorize({ scope: CONNECT_SCOPE, label: 'Acme intranet', binding: { signingKey: install.state.peek().identity.signJwk.x, origin: 'https://slatebox.acme.internal' } })
+  await cloud.approve(grant.user_code)
+  const token = await attacker.deviceToken({ deviceCode: grant.device_code })
+  const register = (body) => attacker.send(CONNECT_PATHS.installs, { method: 'POST', bearer: token.access_token, json: body }).then((r) => r.data, (error) => error)
+  const theirs = await register({ label: 'Acme intranet', origin: 'https://slatebox.acme.internal', signJwk: other.signJwk, boxJwk: other.boxJwk })
+  assert.equal(theirs.code, 'binding_mismatch', 'another key')
+  const elsewhere = await register({ label: 'Acme intranet', origin: 'https://evil.example.com', signJwk: install.state.peek().identity.signJwk, boxJwk: install.state.peek().identity.boxJwk })
+  assert.equal(elsewhere.code, 'binding_mismatch', 'another address')
+  // the approved key and address: once
+  const first = await register({ label: 'Acme intranet', origin: 'https://slatebox.acme.internal', signJwk: install.state.peek().identity.signJwk, boxJwk: install.state.peek().identity.boxJwk })
+  assert.match(first.installId, /^ci_/)
+  const again = await register({ label: 'Acme intranet', origin: 'https://slatebox.acme.internal', signJwk: install.state.peek().identity.signJwk, boxJwk: install.state.peek().identity.boxJwk })
+  assert.equal(again.code, 'unauthorized', 'the token was used up')
+  assert.equal((await hub.tables.installs.list({})).length, 1)
 })
 
 test('flags: everything off by default, on Cloud and on the install', () => {
@@ -79,7 +120,7 @@ async function signedFetch({ cloud, install, method = 'GET', path, body, mutate 
   return { status: response.status, json: await response.json().catch(() => null), token }
 }
 
-test('assertions: signature, audience, method, URL, body, lifetime, single use; lockouts tell staff', async (t) => {
+test('assertions: signature, audience, method, URL, body, lifetime, single use; bad signatures counted by address', async (t) => {
   const { cloud, install, hub } = await cloudWithInstall()
   t.after(() => cloud.close())
   await pair(install, cloud)
@@ -102,22 +143,29 @@ test('assertions: signature, audience, method, URL, body, lifetime, single use; 
   const old = openIdentity({ master: install.master, stored: install.state.peek().identity, now: () => Date.now() - 600_000 })
   assert.equal((await signedFetch({ cloud, install, path: CONNECT_PATHS.status, tokenOverride: old.mint({ installId: paired.installId, htm: 'GET', htu: cloud.origin + CONNECT_PATHS.status, body: '', audience: cloud.origin }) })).status, 401)
 
-  // used once: the same assertion again is a replay, and the server is locked out for 5 minutes
+  // used once: the same assertion again is refused, and locks nothing out (a retry signs afresh)
   const once = mint({})
   assert.equal((await signedFetch({ cloud, install, path: CONNECT_PATHS.status, tokenOverride: once })).status, 200)
   const replay = await signedFetch({ cloud, install, path: CONNECT_PATHS.status, tokenOverride: once })
-  assert.equal(replay.status, 429)
+  assert.equal(replay.status, 401)
   assert.equal(replay.json.error.code, 'replay')
-  assert.equal((await signedFetch({ cloud, install, path: CONNECT_PATHS.status })).json.error.code, 'rate_limited', 'locked out')
-  assert.deepEqual(hub.alerts, [])
-  // a bad signature locks out too; three lockouts in an hour tell staff
-  await hub.tables.seen.remove(`lock:${paired.installId}`)
+  assert.equal((await signedFetch({ cloud, install, path: CONNECT_PATHS.status })).status, 200, 'not locked out')
+  // forged signatures naming this server: counted against the address they come from, never the
+  // server; past the limit that address waits, and three times in an hour tell staff
   const forged = (token) => token.slice(0, -4) + (token.endsWith('AAAA') ? 'BBBB' : 'AAAA')
-  assert.equal((await signedFetch({ cloud, install, path: CONNECT_PATHS.status, mutate: forged })).status, 429)
-  await hub.tables.seen.remove(`lock:${paired.installId}`)
+  for (let i = 0; i < 20; i += 1) assert.equal((await signedFetch({ cloud, install, path: CONNECT_PATHS.status, mutate: forged })).status, 401)
+  const limited = await signedFetch({ cloud, install, path: CONNECT_PATHS.status, mutate: forged })
+  assert.equal(limited.status, 429)
+  assert.equal(limited.json.error.code, 'rate_limited')
+  assert.deepEqual(hub.alerts, [])
+  await signedFetch({ cloud, install, path: CONNECT_PATHS.status, mutate: forged })
   await signedFetch({ cloud, install, path: CONNECT_PATHS.status, mutate: forged })
   assert.equal(hub.alerts.length, 1)
-  assert.equal(hub.alerts[0].installId, paired.installId)
+  assert.equal(hub.alerts[0].kind, 'connect_bad_signatures')
+  assert.ok(!JSON.stringify(hub.alerts).includes('127.0.0.1'), 'a hash of the address, not the address')
+  // the server they named is not locked out: a request it really signed goes through
+  const real = await install.pairing.client.get(CONNECT_PATHS.status).catch((error) => error)
+  assert.equal(real.status, 'active', 'its own requests still work (they come from the same test address, but sign properly)')
   // the logs keep the route template and the status, never a body or a header
   assert.ok(hub.routeLog.every((entry) => Object.keys(entry).every((k) => ['kind', 'route', 'status', 'ms', 'error'].includes(k))))
   assert.ok(!JSON.stringify(hub.routeLog).includes('Bearer'))
@@ -133,7 +181,9 @@ test('key rotation: signed with the old key; the old key stops working; people k
   const rotated = await install.pairing.rotateKeys(ADMIN)
   assert.notEqual(rotated.fingerprint, before.identity.fingerprint)
   assert.equal((await signedFetch({ cloud, install, path: CONNECT_PATHS.status })).status, 200, 'the new key works')
-  assert.equal((await signedFetch({ cloud, install, path: CONNECT_PATHS.status, tokenOverride: oldToken })).status, 429, 'the old key no longer checks out')
+  assert.equal((await signedFetch({ cloud, install, path: CONNECT_PATHS.status, tokenOverride: oldToken })).status, 401, 'the old key no longer checks out')
+  assert.equal(install.state.peek().nextIdentity, undefined, 'the next key is served only during the rotation')
+  assert.deepEqual(await install.pairing.wellKnown(), { signingKeys: [install.state.peek().identity.signJwk.x] })
   assert.equal((await install.pairing.current()).identity.subjectFor(PERSON), subject)
   assert.ok(hub.audits.some((a) => a.action === 'connectInstall.keysRotated'))
 })

@@ -7,13 +7,22 @@
 //     that surface picks the real model (complete())
 //   - text only: image, audio and file parts are refused, and so are modalities and audio options
 //   - tools only by Slatebox's own names (toolNames), as plain functions
-//   - 2 MB per request; 60 requests a minute per server, 10 per person (limits.mjs)
-//   - the team pays (meter.mjs): held before the call, recorded and released after
+//   - 2 MB per request; 60 requests a minute per server, 10 per person (limits.mjs); a request with
+//     no person (user) counts as one person, "none", so leaving it out never lifts the limit
+//   - the answer is bounded: max_tokens and max_completion_tokens are clamped to the surface's
+//     RELAY_OUTPUT_TOKENS, and set to it when missing
+//   - the team pays (meter.mjs): the hold covers the request's input (from its size) and its most
+//     output at the bound model's price; after the call the cost is recorded and the rest released.
+//     No usage from the provider: the hold is charged. A failure after the answer started streaming:
+//     what was streamed is charged (upstream.mjs partial), else the hold. Released only when nothing
+//     was sent back.
 // Prompts and completions pass through in memory only. What is kept is telemetry: the model, the
-// surface, token counts, the status, the duration and the cost; never a message, a prompt or an answer.
+// surface, token counts, the status, the duration and the cost; never a message, a prompt or an
+// answer, and no person id (the billing record keeps the pseudonymous one).
 import { randomBytes } from 'node:crypto'
-import { CONNECT_LIMITS, surfaceOfModel } from '/imports/api/common/connect-protocol.mjs'
+import { CONNECT_LIMITS, RELAY_OUTPUT_TOKENS, surfaceOfModel } from '/imports/api/common/connect-protocol.mjs'
 import { HubError } from '../store.mjs'
+import { inputTokensOfBytes } from './upstream.mjs'
 
 const ROLES = new Set(['system', 'developer', 'user', 'assistant', 'tool'])
 const ALLOWED_KEYS = new Set(['model', 'messages', 'tools', 'tool_choice', 'temperature', 'top_p', 'max_tokens', 'max_completion_tokens', 'stream', 'stream_options', 'response_format', 'user', 'stop', 'seed', 'parallel_tool_calls', 'n'])
@@ -51,23 +60,32 @@ export function checkRelayRequest(body, { toolNames = new Set() } = {}) {
       if (tool?.type !== 'function' || typeof name !== 'string' || !TOOL_NAME.test(name) || !toolNames.has(name)) throw refuse('Only Slatebox\'s own tools go through the relay.')
     }
   }
+  for (const key of ['max_tokens', 'max_completion_tokens']) if (body[key] !== undefined && !(Number.isInteger(body[key]) && body[key] > 0)) throw refuse(`${key} is a whole number above 0.`)
   const subject = typeof body.user === 'string' && SUBJECT.test(body.user) ? body.user : null
   const { model: _model, user: _user, ...rest } = body
   const stream = body.stream === true
-  return { surface, subject, stream, request: { ...rest, ...(stream && { stream_options: { include_usage: true } }) } }
+  // the most it may answer: what the caller asked, never past the surface's bound
+  const outputTokens = RELAY_OUTPUT_TOKENS[surface]
+  const limit = body.max_completion_tokens !== undefined
+    ? { max_completion_tokens: Math.min(body.max_completion_tokens, outputTokens), ...(body.max_tokens !== undefined && { max_tokens: Math.min(body.max_tokens, outputTokens) }) }
+    : { max_tokens: Math.min(body.max_tokens ?? outputTokens, outputTokens) }
+  return { surface, subject, stream, outputTokens: Math.min(outputTokens, ...Object.values(limit)), request: { ...rest, ...limit, ...(stream && { stream_options: { include_usage: true } }) } }
 }
 
 /**
  * @param {object} deps
  * @param {ReturnType<import('../meter.mjs').createConnectMeter>} deps.meter
  * @param {ReturnType<import('../limits.mjs').createConnectLimits>} deps.limits
- * @param {(call: { surface, request, stream, write }) => Promise<{ model, inputTokens, outputTokens, costMicros, response? }>} deps.complete
- *   Cloud's own binding for the surface: sends request, streams chunks through write(sseText) when stream
- * @param {(surface: string) => { estimateMicros: number, ceilingMicros: number }} deps.priceOf
+ * @param {(call: { surface, request, stream, write, inputBytes }) => Promise<{ model, inputTokens, outputTokens, costMicros, usageKnown, response? }>} deps.complete
+ *   Cloud's own binding for the surface (upstream.mjs): sends request, streams chunks through
+ *   write(sseText) when stream; a failure after streaming began carries partial: { costMicros }
+ * @param {(surface: string) => { estimateMicros: number, ceilingMicros: number }} deps.priceOf   the surface's floor
+ * @param {(call: { surface, inputTokens, outputTokens }) => Promise<number>} [deps.estimate]
+ *   what that many tokens cost at the bound model's price (upstream.mjs estimate)
  * @param {(row: object) => void} deps.telemetry   AIAudit-style row: counts only
  * @param {() => Set<string>} [deps.toolNames]
  */
-export function createModelRelay({ meter, limits, complete, priceOf, telemetry = () => {}, toolNames = () => new Set(), now = Date.now, newRef = () => 'cr_' + randomBytes(12).toString('hex') }) {
+export function createModelRelay({ meter, limits, complete, priceOf, estimate = async () => 0, telemetry = () => {}, toolNames = () => new Set(), now = Date.now, newRef = () => 'cr_' + randomBytes(12).toString('hex') }) {
   /**
    * One request. respond: { json(status, body), sse: { start(), write(text), end() } }.
    */
@@ -81,21 +99,37 @@ export function createModelRelay({ meter, limits, complete, priceOf, telemetry =
     } catch {
       throw refuse('The request body is not JSON.')
     }
-    const { surface, subject, stream, request } = checkRelayRequest(body, { toolNames: toolNames() })
-    await limits.modelRequest(install._id, subject)
+    const { surface, subject, stream, outputTokens, request } = checkRelayRequest(body, { toolNames: toolNames() })
+    await limits.modelRequest(install._id, subject || 'none')
     const price = priceOf(surface)
-    const held = await meter.hold({ orgId: install.orgId, install, estimateMicros: price.estimateMicros, ceilingMicros: price.ceilingMicros })
+    const most = await estimate({ surface, inputTokens: inputTokensOfBytes(size), outputTokens }).catch(() => 0)
+    const ceilingMicros = Math.max(price.ceilingMicros, Math.ceil(Number(most) || 0))
+    const held = await meter.hold({ orgId: install.orgId, install, estimateMicros: Math.min(price.estimateMicros, ceilingMicros), ceilingMicros })
     if (!held.ok) throw new HubError(402, held.code, held.code === 'connect_cap' ? 'This server reached its daily limit on Slatebox Cloud.' : 'Your Slatebox Cloud team\'s allowance is used up.')
     const ref = newRef()
-    const row = { ref, route: 'connect', orgId: install.orgId, installId: install._id, subject, surface, model: null, inputTokens: 0, outputTokens: 0, status: 'error', durationMs: 0, costMicros: 0, created: started }
+    const row = { ref, route: 'connect', orgId: install.orgId, installId: install._id, surface, model: null, inputTokens: 0, outputTokens: 0, status: 'error', durationMs: 0, costMicros: 0, created: started }
+    const charge = (costMicros, model = null) => meter.settle(held, { ref, kind: 'ai', surface, subject, units: 1, costMicros, model })
+    let wrote = 0
     let result
     try {
       if (stream) respond.sse.start()
-      result = await complete({ surface, request, stream, write: stream ? (text) => respond.sse.write(text) : () => {} })
+      result = await complete({
+        surface, request, stream, inputBytes: size,
+        write: stream ? (text) => {
+          wrote += 1
+          respond.sse.write(text)
+        } : () => {},
+      })
     } catch (error) {
-      await meter.release(held)
       row.durationMs = now() - started
       row.status = error?.code || 'error'
+      // the provider answered (part of it reached the install, or it ran and sent nothing readable):
+      // charged, from what was seen or else the hold; never given away
+      if (wrote > 0 || error?.partial) {
+        const partial = Number(error?.partial?.costMicros)
+        const settled = await charge(Number.isFinite(partial) && partial > 0 ? partial : held.holdMicros)
+        row.costMicros = settled?.costMicros || 0
+      } else await meter.release(held)
       telemetry(row)
       if (stream) {
         respond.sse.write(`data: ${JSON.stringify({ error: { code: 'upstream', message: 'The agent model did not answer. Try again.' } })}\n\n`)
@@ -103,7 +137,8 @@ export function createModelRelay({ meter, limits, complete, priceOf, telemetry =
       }
       throw new HubError(502, 'upstream', 'The agent model did not answer. Try again.')
     }
-    const settled = await meter.settle(held, { ref, kind: 'ai', surface, subject, units: 1, costMicros: result.costMicros || 0, model: result.model })
+    // no token counts from the provider: the hold is charged, never nothing
+    const settled = await charge(result.usageKnown === false || !(result.costMicros > 0) ? held.holdMicros : result.costMicros, result.model)
     Object.assign(row, { model: result.model || null, inputTokens: result.inputTokens || 0, outputTokens: result.outputTokens || 0, status: 'ok', durationMs: now() - started, costMicros: settled?.costMicros || 0 })
     telemetry(row)
     if (stream) return respond.sse.end()
@@ -113,4 +148,4 @@ export function createModelRelay({ meter, limits, complete, priceOf, telemetry =
 }
 
 /** What the relay keeps of a request: telemetry only (a test asserts nothing else is in it). */
-export const TELEMETRY_FIELDS = Object.freeze(['ref', 'route', 'orgId', 'installId', 'subject', 'surface', 'model', 'inputTokens', 'outputTokens', 'status', 'durationMs', 'costMicros', 'created'])
+export const TELEMETRY_FIELDS = Object.freeze(['ref', 'route', 'orgId', 'installId', 'surface', 'model', 'inputTokens', 'outputTokens', 'status', 'durationMs', 'costMicros', 'created'])

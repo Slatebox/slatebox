@@ -5,8 +5,8 @@
 // through Slatebox's registered app. Split key: the vendor's refresh token is sealed with
 // AES-256-GCM under HKDF(Cloud's key, salt = grantKey, info = grantId), where grantKey is 32 random
 // bytes handed to the install (sealed to its box key) and never stored here. Cloud alone cannot open
-// a grant; the install alone holds no refresh token. Each renewal and revocation carries the grantKey,
-// which is dropped when the request ends. No access token is ever kept here.
+// a grant at rest; the install alone holds no refresh token. Each renewal and revocation carries the
+// grantKey, which is dropped when the request ends (so Cloud sees the refresh token during that request). No access token is ever kept here.
 //   status  active | needs_sign_in (the vendor refused a renewal) | revoked
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import { HubError } from './store.mjs'

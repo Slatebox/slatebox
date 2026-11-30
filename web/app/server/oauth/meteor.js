@@ -8,7 +8,7 @@ import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { SlateApiTokens } from '../../imports/api/common/models'
+import { Organizations, Permissions, SlateApiTokens } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
 import { clientAddress } from '../actions/http.mjs'
 import { registry } from '../actions/mount'
@@ -69,6 +69,16 @@ export const device = createDeviceFlow({
   // connect: Slatebox Cloud Connect, only while settings.cloudConnect.enabled (off by default)
   enabled: (purpose) => cloudOn() && (purpose === 'move' || (purpose === 'connect' ? connectHubFlags(Meteor.settings).enabled : purpose === 'license' ? licenseIssuerConfigured(Meteor.settings) : teamClaimsConfigured(Meteor.settings))),
   pepper: Meteor.settings.cloudflare?.teamClaims?.auditPepper || 'slatebox-device',
+  // Cloud Connect's /device names the team the server will be paired with, and whether the person
+  // approving can pair it (a team owner or admin), before they approve
+  async context(purpose, user) {
+    if (purpose !== 'connect') return null
+    const account = await Meteor.users.findOneAsync(user._id, { fields: { orgId: 1 } })
+    if (!account?.orgId) return { team: null, teamAdmin: false }
+    const org = await Organizations.findOneAsync({ _id: account.orgId }, { fields: { name: 1 } })
+    const admin = await Permissions.findOneAsync({ userId: user._id, orgId: account.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })
+    return { team: org?.name || null, teamAdmin: Boolean(admin) }
+  },
 })
 
 export function mountOAuth(app) {

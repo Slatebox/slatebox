@@ -12,9 +12,10 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
+import { WebApp } from 'meteor/webapp'
 import { Permissions } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
-import { CONNECT_SERVICES, CONNECT_SURFACES, CONNECT_VENDORS, installConnectOn } from '../../imports/api/common/connect-protocol.mjs'
+import { CONNECT_PATHS, CONNECT_SERVICES, CONNECT_SURFACES, CONNECT_VENDORS, installConnectOn } from '../../imports/api/common/connect-protocol.mjs'
 import { CLOUD_ORIGIN } from '../../imports/api/common/selfhost-options.mjs'
 import { installHost } from '../enterprise-license.mjs'
 import { loadMasterKey } from '../metering/vault.mjs'
@@ -116,5 +117,17 @@ DDPRateLimiter.addRule({ type: 'method', name: (name) => typeof name === 'string
 Meteor.startup(() => {
   if (!on()) return
   pairingNow()
+  // This server's public signing keys, so Slatebox Cloud can confirm a public address is this server's
+  // (only while pairing or paired; nothing secret, and nothing at all while Connect is off).
+  WebApp.connectHandlers.use(CONNECT_PATHS.wellKnown, (req, res) => {
+    const answer = (status, body) => {
+      res.statusCode = status
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      res.setHeader('Cache-Control', 'no-store')
+      res.end(JSON.stringify(body))
+    }
+    if (req.method !== 'GET' || !on()) return answer(404, { error: 'not_found' })
+    pairingNow().wellKnown().then((keys) => answer(keys ? 200 : 404, keys || { error: 'not_found' }), () => answer(404, { error: 'not_found' }))
+  })
   console.log('[cloud-connect] Slatebox Cloud Connect is on for this server (pairing is up to its administrator)')
 })

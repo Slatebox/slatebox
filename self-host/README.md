@@ -222,8 +222,10 @@ apps, and use Live listening and the agent's models with no keys to manage,
 through that team. Your own apps and keys stay free and keep working. It is
 off unless `settings.public.selfhost.cloudConnect` is `true`; then an
 administrator pairs the server in **Admin › Slatebox Cloud Connect**. It needs
-`SLATEBOX_KEY_ENCRYPTION_KEY` and outbound https to `app.slatebox.com`;
-Slatebox Cloud never connects to this server. What passes through Slatebox
+`SLATEBOX_KEY_ENCRYPTION_KEY` and outbound https to `app.slatebox.com`; it works
+behind NAT. The only request Slatebox Cloud makes to this server is a one-time
+check of a public address (`/.well-known/slatebox-connect`), and nothing
+depends on it. What passes through Slatebox
 Cloud, and how to end it from either side: [docs/cloud-connect.md](../docs/cloud-connect.md).
 
 ## Everyday commands

@@ -23,7 +23,8 @@ export function relayPreset(cloudOrigin) {
 }
 
 /**
- * The key hook: → { apiKey } (a fresh assertion for one relay request) or { error } with the words the
+ * The key hook, called for every attempt, retries included (an assertion is used once: Cloud refuses
+ * a repeated one): → { apiKey } (a fresh assertion for one relay request) or { error } with the words the
  * agent feature shows, and fallback: true so the binding's fallback provider answers instead.
  */
 export function relayKeyHook({ pairing }) {

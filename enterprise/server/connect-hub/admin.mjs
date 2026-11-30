@@ -11,6 +11,7 @@ const publicServer = (doc, usage, grants) => ({
   id: doc._id,
   label: doc.label,
   origin: doc.origin,
+  originVerified: Boolean(doc.originVerifiedAt),
   fingerprint: doc.fingerprint,
   version: doc.version,
   status: doc.status,

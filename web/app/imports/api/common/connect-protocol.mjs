@@ -30,6 +30,8 @@ export const CONNECT_PATHS = Object.freeze({
   handoff: V1 + '/oauth/handoff',
   grants: V1 + '/grants',
   subjects: V1 + '/subjects',
+  // what the install serves so Cloud can confirm a public address is its own (installs.mjs verifyOrigin)
+  wellKnown: '/.well-known/slatebox-connect',
   relayModels: V1 + '/relay/chat/completions',
   relayBase: V1 + '/relay',
   // Enterprise sockets live under /live/ (server/enterprise-loader.mjs SOCKET_PREFIX).
@@ -47,6 +49,7 @@ export const CONNECT_ERRORS = Object.freeze({
   connect_cap: 'connect_cap',
   vendor_not_eligible: 'vendor_not_eligible',
   bad_assertion: 'bad_assertion',
+  binding_mismatch: 'binding_mismatch',
   replay: 'replay',
   rate_limited: 'rate_limited',
   not_found: 'not_found',
@@ -55,11 +58,13 @@ export const CONNECT_ERRORS = Object.freeze({
 })
 
 export const CONNECT_LIMITS = Object.freeze({
-  // assertions
+  // assertions: a bad signature is counted against the address it came from, never the server it
+  // names (anyone can name a server); past the limit that address waits, and three times in an hour
+  // tells staff. A reused jti is refused (401) and locks nothing out.
   assertionSeconds: 60,
   clockSkewSeconds: 30,
   jtiTtlMs: 2 * 60_000,
-  lockoutMs: 5 * 60_000,
+  badSignaturesPerMinutePerAddress: 20,
   alertAfterLockouts: 3,
   // pairing
   installsPerTeam: 3,
@@ -76,6 +81,18 @@ export const CONNECT_LIMITS = Object.freeze({
   modelRequestsPerMinutePerInstall: 60,
   modelRequestsPerMinutePerSubject: 10,
   maxRequestBytes: 2 * 1024 * 1024,
+  // the hold for a request: its input estimated from its size (a token is about 4 characters) and
+  // the most it may answer (RELAY_OUTPUT_TOKENS)
+  bytesPerInputToken: 3,
+  // the upstream model: the answer must start within relayConnectMs, and stream with no gap longer
+  // than relayIdleMs; nothing caps a long answer that keeps streaming but the output tokens
+  relayConnectMs: 30_000,
+  relayIdleMs: 60_000,
+  // spending: a team with no ceiling of its own gets this one (staff may change it), below Cloud's
+  // own day for all of Connect; staff hear when Cloud's day is this full
+  teamMicrosPerDayDefault: 10_000_000,
+  cloudMicrosPerDayDefault: 50_000_000,
+  cloudDayAlertPercent: 80,
   // the listen relay
   streamsPerInstall: 2,
   streamsPerTeam: 4,
@@ -87,6 +104,21 @@ export const CONNECT_LIMITS = Object.freeze({
   renewBackoffMs: Object.freeze([30_000, 60_000, 120_000, 300_000, 600_000]),
   // a Disconnect Cloud did not hear is retried for this long, then given up (the keys are gone anyway)
   pendingDeleteDays: 7,
+  // a vendor connection removed here while Cloud could not be reached: its revoke is retried for this
+  // long, then Cloud is told to forget it (a signed forget, which needs no grantKey)
+  pendingRevokeDays: 7,
+})
+
+// The most a relay request may answer, per agent feature (max_tokens and max_completion_tokens are
+// clamped to it, and set to it when missing), so its hold covers it.
+export const RELAY_OUTPUT_TOKENS = Object.freeze({
+  generation: 8000,
+  workshop: 4000,
+  'lane-chat': 2000,
+  'map-chat': 2000,
+  shape: 2000,
+  welcome: 1000,
+  'live.build': 4000,
 })
 
 // The agent features the model relay takes (`model: "slatebox:<surface>"`). Cloud's own binding for
@@ -104,11 +136,19 @@ export const surfaceOfModel = (model) => {
 // leaves Cloud and the install calls a narrow relay (later phases: Zoom, Vanta, maybe Slack).
 // maxAccessTtlSec: the longest access token the vendor issues (its documentation, read on termsCheckedOn).
 // termsCheckedOn null: the vendor's terms are not yet read, and its flag must stay off.
+// needsPartnerConfirmation: the vendor must confirm in writing that its app may serve other
+// organizations' servers; until partnerConfirmedOn is set, its flag stays off too.
 export const CONNECT_VENDORS = Object.freeze({
-  hubspot: Object.freeze({ id: 'hubspot', name: 'HubSpot', custody: 'install', maxAccessTtlSec: 30 * 60, termsCheckedOn: '2026-11-30', needsPartnerConfirmation: false }),
-  dropbox: Object.freeze({ id: 'dropbox', name: 'Dropbox', custody: 'install', maxAccessTtlSec: 4 * 60 * 60, termsCheckedOn: '2026-11-30', needsPartnerConfirmation: true }),
-  box: Object.freeze({ id: 'box', name: 'Box', custody: 'install', maxAccessTtlSec: 60 * 60, termsCheckedOn: null, needsPartnerConfirmation: false }),
+  hubspot: Object.freeze({ id: 'hubspot', name: 'HubSpot', custody: 'install', maxAccessTtlSec: 30 * 60, termsCheckedOn: '2026-11-30', needsPartnerConfirmation: false, partnerConfirmedOn: null }),
+  dropbox: Object.freeze({ id: 'dropbox', name: 'Dropbox', custody: 'install', maxAccessTtlSec: 4 * 60 * 60, termsCheckedOn: '2026-11-30', needsPartnerConfirmation: true, partnerConfirmedOn: null }),
+  box: Object.freeze({ id: 'box', name: 'Box', custody: 'install', maxAccessTtlSec: 60 * 60, termsCheckedOn: null, needsPartnerConfirmation: false, partnerConfirmedOn: null }),
 })
+
+/** Whether a vendor's terms allow offering it: read, and confirmed by the vendor where it must be. */
+export const vendorTermsClear = (id, vendors = CONNECT_VENDORS) => {
+  const vendor = Object.hasOwn(vendors, id) ? vendors[id] : null
+  return Boolean(vendor?.termsCheckedOn) && (!vendor.needsPartnerConfirmation || Boolean(vendor.partnerConfirmedOn))
+}
 
 /**
  * Whether a vendor may be offered through Connect at all: known, and for custody 'install' its access
@@ -123,14 +163,16 @@ export function vendorEligible(id) {
 }
 
 // What passes through Slatebox Cloud (shown on both admin pages, on /device and in docs/cloud-connect.md).
+// Exact on purpose: Cloud sees refresh tokens and the key that opens them during a renewal, and every
+// renewed access token as it is sealed to the server; a test pins the words that say so.
 export const CONNECT_DATA_FLOWS = Object.freeze([
-  Object.freeze({ id: 'pairing', flow: 'Pairing', sees: 'The server name, its address, its public keys, its version and the Slatebox Cloud admin who approves it', stores: 'The server record' }),
+  Object.freeze({ id: 'pairing', flow: 'Pairing', sees: 'The server name, its address, its public keys and their fingerprint, its version, and the Slatebox Cloud admin who approves it', stores: 'The server record. Your server is told the approver\'s name, never their email address.' }),
   Object.freeze({ id: 'requests', flow: 'Every request', sees: 'The server id, a pseudonymous person id, the route, the status, the size and the duration', stores: 'The time it was last seen and counters. Logs keep the route only, never bodies or headers.' }),
-  Object.freeze({ id: 'oauth', flow: 'Connecting a vendor account', sees: 'The vendor, the scopes, the vendor account id, and the tokens while they are exchanged', stores: 'A record that the connection exists, and the refresh token encrypted with a key only your server holds. No access token is kept.' }),
-  Object.freeze({ id: 'refresh', flow: 'Renewing and revoking', sees: 'The refresh token while the request runs', stores: 'The renewed refresh token, encrypted the same way' }),
+  Object.freeze({ id: 'oauth', flow: 'Connecting a vendor account', sees: 'The vendor, the scopes, the vendor account id, and the access and refresh tokens while they are exchanged', stores: 'A record that the connection exists, and the refresh token, encrypted. Opening it takes a key your server keeps; your server sends that key with each renewal or disconnect, and Slatebox Cloud drops it when the request ends. No access token is kept.' }),
+  Object.freeze({ id: 'refresh', flow: 'Renewing and revoking', sees: 'The refresh token, the key that opens it and the new access token, while the request runs', stores: 'The renewed refresh token, encrypted the same way' }),
   Object.freeze({ id: 'vendor', flow: 'Vendor API calls (HubSpot, Dropbox, Box)', sees: 'Nothing. They go straight from your server to the vendor.', stores: 'Nothing' }),
-  Object.freeze({ id: 'models', flow: 'Agent models (only if you turn them on)', sees: 'Prompts and answers, in memory only', stores: 'Counts and cost' }),
-  Object.freeze({ id: 'listen', flow: 'Live listening (only if you turn it on)', sees: 'Call audio and transcripts, in memory only', stores: 'Minutes' }),
+  Object.freeze({ id: 'models', flow: 'Agent models (only if you turn them on)', sees: 'Prompts and answers, in memory only, and the pseudonymous person id', stores: 'Billing records (the server, the pseudonymous person id, the agent feature and the cost) and request counts with no person id. Never a prompt or an answer.' }),
+  Object.freeze({ id: 'listen', flow: 'Live listening (only if you turn it on)', sees: 'Call audio and transcripts, in memory only', stores: 'Minutes, in the same billing records' }),
 ])
 export const CONNECT_NEVER_SENT = Object.freeze([
   'Email addresses and names',
@@ -140,6 +182,36 @@ export const CONNECT_NEVER_SENT = Object.freeze([
 ])
 
 export const CONNECT_SERVICES = Object.freeze(['models', 'listen', 'broker'])
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
+const PRIVATE_NAME = /\.(local|internal|lan|corp|home\.arpa)$/i
+const PRIVATE_IP = /^(10|127|192\.168|172\.(1[6-9]|2\d|3[01]))\./
+
+/** Whether an address is on a private network or this computer (not reachable from the internet). */
+export function privateHost(hostname) {
+  const host = String(hostname || '').toLowerCase()
+  return LOOPBACK.has(host) || !host.includes('.') || PRIVATE_NAME.test(host) || PRIVATE_IP.test(host)
+}
+
+/**
+ * The server's address as Cloud keeps it and /device shows it: an http(s) origin with no user, path
+ * or query; plain http only on a private network or this computer. null for anything else.
+ */
+export function cleanOrigin(raw) {
+  let url
+  try {
+    url = new URL(String(raw))
+  } catch {
+    return null
+  }
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null
+  if (url.protocol === 'http:' && !privateHost(url.hostname)) return null
+  return url.origin
+}
+
+// The public signing key (Ed25519 x, base64url) a pairing is bound to: sent with the device sign-in,
+// shown on /device as its fingerprint, and the only key POST /connect/v1/installs then takes.
+export const SIGNING_KEY = /^[A-Za-z0-9_-]{43}$/
 
 const bool = (value) => value === true
 
@@ -159,7 +231,7 @@ export function connectHubFlags(settings) {
     enabled,
     orgs: Object.freeze(orgs),
     services: Object.freeze(Object.fromEntries(CONNECT_SERVICES.map((s) => [s, enabled && bool(raw?.services?.[s])]))),
-    vendors: Object.freeze(Object.fromEntries(Object.keys(CONNECT_VENDORS).map((v) => [v, enabled && bool(raw?.vendors?.[v]) && vendorEligible(v) && Boolean(CONNECT_VENDORS[v].termsCheckedOn)]))),
+    vendors: Object.freeze(Object.fromEntries(Object.keys(CONNECT_VENDORS).map((v) => [v, enabled && bool(raw?.vendors?.[v]) && vendorEligible(v) && vendorTermsClear(v)]))),
   })
 }
 export const hubOrgAllowed = (settings, orgId) => {

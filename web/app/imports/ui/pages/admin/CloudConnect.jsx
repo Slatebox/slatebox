@@ -102,6 +102,8 @@ export default function CloudConnect() {
               <Typography>Open <Link href={view.signIn.verificationUriComplete || view.signIn.verificationUri} target="_blank" rel="noreferrer noopener">{view.signIn.verificationUri}</Link> and enter</Typography>
               <Typography sx={{ fontFamily: MONO, fontSize: 28, my: 1 }} data-connect-code="">{view.signIn.userCode}</Typography>
               <Typography color="text.secondary">{CONNECT_WORDS.fingerprint}: <Box component="span" sx={{ fontFamily: MONO }} data-connect-fingerprint="">{view.fingerprint}</Box></Typography>
+              {view.origin && <Typography color="text.secondary">{CONNECT_WORDS.address}: <Box component="span" sx={{ fontFamily: MONO }} data-connect-origin="">{view.origin}</Box></Typography>}
+              <Typography color="text.secondary">{CONNECT_WORDS.compareOnCloud}</Typography>
               <Typography sx={{ mt: 1 }}>{CONNECT_WORDS.waiting}</Typography>
               <Button sx={{ mt: 2 }} onClick={() => act('cloudConnect.cancel')} disabled={busy}>Cancel</Button>
             </AccountSection>

@@ -23,8 +23,9 @@
 import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto'
 import { hashApiToken } from '../api-token-core.mjs'
 import { CONNECTED_APP_LIMIT } from './core.mjs'
-import { CONNECT_DATA_FLOWS, CONNECT_PATHS, CONNECT_SCOPE } from '../../imports/api/common/connect-protocol.mjs'
+import { CONNECT_DATA_FLOWS, CONNECT_PATHS, CONNECT_SCOPE, SIGNING_KEY, cleanOrigin } from '../../imports/api/common/connect-protocol.mjs'
 import { HUB_WORDS } from '../../imports/api/common/connect-words.mjs'
+import { fingerprint } from '../cloud-connect/crypto.mjs'
 
 export const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
 // RFC 8628 §6.1: twenty consonants, no vowels (no words), no look-alikes.
@@ -55,7 +56,17 @@ export const LICENSE_RESOURCE_PATH = '/licenses'
 // server pairs with the approver's Cloud team. Its token registers the server's public keys once
 // (POST /connect/v1/installs) and is then thrown away; the server signs everything after with its own
 // key. /device shows what passes through Cloud and the Connect terms beside the approval.
+// The sign-in is bound to one server: it must send its public signing key (device_signing_key) and its
+// address (device_origin); /device shows the key's fingerprint, the address and the approver's team,
+// and the token then registers only that key at that address (connect-hub/routes.mjs).
 export const CONNECT_RESOURCE_PATH = CONNECT_PATHS.installs
+/** The binding a purpose that binds takes: { signingKey, origin } or null when either is missing or bad. */
+export function deviceBinding({ signingKey, origin } = {}) {
+  const base = cleanOrigin(origin)
+  return typeof signingKey === 'string' && SIGNING_KEY.test(signingKey) && base ? { signingKey, origin: base } : null
+}
+/** The fingerprint /device shows for a signing key: the one the server's admin page shows. */
+export const signingKeyFingerprint = (x) => fingerprint({ crv: 'Ed25519', x })
 const CONNECT_PURPOSE = Object.freeze({
   title: 'Pair your server with Slatebox Cloud',
   scopes: Object.freeze([CONNECT_SCOPE]),
@@ -64,6 +75,7 @@ const CONNECT_PURPOSE = Object.freeze({
   grants: Object.freeze({ [CONNECT_SCOPE]: 'pair that server with your team on Slatebox Cloud, so its people can use Slatebox\'s apps, Live listening and agent models through your team' }),
   cannot: 'It will not be able to read or change your slates on Slatebox Cloud, and you or another team admin can remove the server at any time.',
   reportsOutcome: true,
+  binds: true,
   shows: Object.freeze({ dataFlows: CONNECT_DATA_FLOWS, terms: HUB_WORDS.deviceTerms }),
 })
 
@@ -231,6 +243,8 @@ export function createDeviceFlow({
   enabled = () => true,
   clients = DEVICE_CLIENTS,
   pepper = 'slatebox-device',
+  // what /device adds for the person approving, by purpose (Cloud Connect: their team's name)
+  context = async () => null,
   now = Date.now,
   randomBytesImpl = randomBytes,
   randomIntImpl = randomInt,
@@ -262,7 +276,7 @@ export function createDeviceFlow({
   }
 
   // POST /oauth/device_authorization
-  async function authorize({ clientId, scope, label, ip, region }) {
+  async function authorize({ clientId, scope, label, ip, region, binding = null }) {
     assertEnabled()
     const client = clientFor(clientId)
     if (!client) throw new DeviceError('invalid_client', 'Unknown client.', 401)
@@ -270,6 +284,9 @@ export function createDeviceFlow({
     const found = purposeForScopes(client, asked)
     if (!found) throw new DeviceError('invalid_scope', `This client may ask for ${purposesOf(client).map(([, purpose]) => purpose.scopes.join(' ')).join(', or ')} only, one purpose at a time.`)
     if (!offered(found[0])) throw new DeviceError('invalid_scope', `This server does not offer ${asked.join(' ')} sign-ins.`)
+    // a purpose that binds its sign-in to one server: its signing key and address, or nothing
+    const bound = found[1].binds ? deviceBinding(binding || {}) : null
+    if (found[1].binds && !bound) throw new DeviceError('invalid_request', 'Send this server\'s public signing key (device_signing_key) and its address (device_origin).')
     const key = `device:${ipHash(ip) || 'unknown'}`
     for (const [limit, windowMs] of [[10, 60_000], [50, 86_400_000]]) {
       const taken = await counter.take(key, limit, windowMs)
@@ -289,6 +306,7 @@ export function createDeviceFlow({
       scopes: asked,
       label: sanitizeLabel(label),
       region: region || null,
+      ...(bound && { binding: bound }),
       ipHash: ipHash(ip),
       createdAt: created,
       expiresAt: created + DEVICE_SECONDS * 1000,
@@ -350,6 +368,7 @@ export function createDeviceFlow({
       grantedScopes: grant.scopes,
       resource: at + purpose.resourcePath,
       deviceGrantId: grant._id,
+      ...(grant.binding && { binding: grant.binding }),
       createdAt: t,
       expiresAt,
       // No refresh token: the connection ends with the access token.
@@ -398,6 +417,8 @@ export function createDeviceFlow({
       grants: grant.scopes.map((scope) => purpose.grants[scope] || scope),
       cannot: purpose.cannot,
       ...(purpose.shows && { shows: purpose.shows }),
+      ...(grant.binding && { server: { origin: grant.binding.origin, fingerprint: signingKeyFingerprint(grant.binding.signingKey) } }),
+      ...(purpose.binds && { approver: await context(grant.purpose, user) }),
       expiresAt: grant.expiresAt,
     }
   }

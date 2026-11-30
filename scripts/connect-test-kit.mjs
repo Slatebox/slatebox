@@ -94,7 +94,16 @@ export async function installBroker(install, { vendorFetch = fetch } = {}) {
   const store = memoryCredentials()
   // the vault's own clock (its backoffs): the install's assertions keep real time, as Cloud checks them
   const vaultClock = testClock()
-  const vault = createVault({ store, master: install.master, fetch, connect: connectRefresher({ pairing: () => install.pairing }), now: vaultClock.now })
+  // the revokes Cloud did not hear (credentials.mjs pendingRevokes)
+  const pending = new Map()
+  const pendingRevokes = {
+    rows: pending,
+    put: async (doc) => pending.set(doc._id, structuredClone(doc)),
+    list: async () => [...pending.values()].map((doc) => structuredClone(doc)),
+    remove: async (id) => pending.delete(id),
+    update: async (id, set) => pending.has(id) && pending.set(id, { ...pending.get(id), ...structuredClone(set) }),
+  }
+  const vault = createVault({ store, master: install.master, fetch, connect: connectRefresher({ pairing: () => install.pairing }), pendingRevokes, now: vaultClock.now })
   const flows = new Map()
   const audits = []
   const broker = createBrokerClient({
@@ -106,13 +115,31 @@ export async function installBroker(install, { vendorFetch = fetch } = {}) {
   })
   const hooks = connectGrantHooks({ vault, fetch: vendorFetch, audit: (entry) => audits.push(entry) })
   Object.assign(install.grants, hooks)
-  return { store, vault, broker, hooks, audits, vaultClock }
+  return { store, vault, broker, hooks, audits, vaultClock, pendingRevokes }
 }
+
+/** The consent page as a browser gets it: the page, its form's fields and the cookie it set. */
+export async function openConsent(authorizeUrl) {
+  const page = await fetch(authorizeUrl, { redirect: 'manual' })
+  const html = await page.text()
+  const field = (name) => new RegExp(`name="${name}" value="([^"]*)"`).exec(html)?.[1] ?? null
+  const cookie = (page.headers.get('set-cookie') || '').split(';')[0]
+  return { page, html, form: { state: field('state'), nonce: field('nonce') }, cookie, action: /<form method="post" action="([^"]+)"/.exec(html)?.[1] ?? null }
+}
+
+/** Continue on the consent page: its form posted with its cookie. */
+export const postConsent = ({ action, form, cookie }) => fetch(action, {
+  method: 'POST',
+  redirect: 'manual',
+  headers: { 'content-type': 'application/x-www-form-urlencoded', ...(cookie && { cookie }) },
+  body: new URLSearchParams(form).toString(),
+})
 
 /** One vendor sign-in through Cloud, as a browser does it: consent, the vendor's yes, the callback, back here. */
 export async function connectVendor({ cloud, broker, userId, vendor = 'hubspot', resource = 'https://mcp.hubspot.com' }) {
   const started = await broker.start({ userId, vendor, resource, returnPath: '/connectors/connect/return' })
-  const consent = await fetch(started.authorizeUrl + '&go=1', { redirect: 'manual' })
+  const opened = await openConsent(started.authorizeUrl)
+  const consent = await postConsent(opened)
   const authorize = consent.headers.get('location')
   const callback = await fetch(cloud.connect.vendor.allow(authorize), { redirect: 'manual' })
   const back = new URL(callback.headers.get('location'))

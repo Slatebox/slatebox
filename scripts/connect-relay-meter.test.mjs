@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { CONNECT_PATHS } from '../web/app/imports/api/common/connect-protocol.mjs'
 import { checkRelayRequest, TELEMETRY_FIELDS } from '../enterprise/server/connect-hub/relay/models.mjs'
 import { createConnectMeter, memoryMeterIo } from '../enterprise/server/connect-hub/meter.mjs'
+import { createUpstream, sseUsageReader, tokensOf } from '../enterprise/server/connect-hub/relay/upstream.mjs'
 import { chooseRoute, relayKeyHook, relayPreset, RELAY_PRESET_ID } from '../web/app/server/cloud-connect/relay-provider.mjs'
 import { ADMIN, PERSON, cloudWithInstall, pair } from './connect-test-kit.mjs'
 
@@ -26,6 +27,7 @@ test('the relay takes only slatebox:<surface>, text, and Slatebox\'s own tools',
   assert.equal(ok.request.model, undefined, 'Cloud\'s binding sets the model')
   assert.equal(ok.request.user, undefined)
   assert.deepEqual(ok.request.stream_options, { include_usage: true })
+  assert.equal(ok.request.max_tokens, 4000, 'the answer is bounded by default')
 })
 
 async function relayReady(t, { models = true } = {}) {
@@ -178,4 +180,174 @@ test('the meter alone: a hold that fits nowhere takes nothing', async () => {
   assert.deepEqual(held, { ok: false, code: 'plan_required' })
   for (const counter of io.counters.values()) assert.equal(counter.heldMicros || 0, 0)
   assert.equal(PERSON.length > 0, true)
+})
+
+// ---- What a request costs: the real upstream (relay/upstream.mjs) over a stand-in provider ----
+
+const OPENAI_STREAM = [
+  'data: {"id":"c","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}],"usage":null}\n\n',
+  'data: {"id":"c","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}],"usage":null}\n\n',
+  'data: {"id":"c","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":null}\n\n',
+  'data: {"id":"c","object":"chat.completion.chunk","choices":[],"usage":{"prompt_tokens":120,"completion_tokens":30,"total_tokens":150,"prompt_tokens_details":{"cached_tokens":0,"audio_tokens":0},"completion_tokens_details":{"reasoning_tokens":0,"audio_tokens":0,"accepted_prediction_tokens":0,"rejected_prediction_tokens":0}}}\n\n',
+  'data: [DONE]\n\n',
+]
+// 10 micros an input token, 30 an output token
+const costOf = ({ inputTokens, outputTokens }) => inputTokens * 10 + outputTokens * 30
+
+/** A stand-in OpenAI-compatible provider: chunks (strings) streamed, then { fail } or { stall } after them. */
+function provider({ chunks = OPENAI_STREAM, json = null, fail = false, stall = false } = {}) {
+  const seen = []
+  const fetchImpl = async (url, init) => {
+    seen.push(JSON.parse(init.body))
+    if (json) return new Response(JSON.stringify(json), { status: 200, headers: { 'content-type': 'application/json' } })
+    const encoder = new TextEncoder()
+    // as fetch does: an aborted request errors its body
+    const body = new ReadableStream({
+      async start(controller) {
+        init.signal?.addEventListener('abort', () => {
+          try {
+            controller.error(new Error('aborted'))
+          } catch {}
+        })
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk))
+        // the chunks are read first (an error drops what is still queued)
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        if (fail) return controller.error(new Error('connection reset'))
+        if (stall) return
+        controller.close()
+      },
+    })
+    return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+  }
+  return { fetch: fetchImpl, seen }
+}
+
+async function billed(t, options = {}, upstreamOptions = {}) {
+  const ready = await relayReady(t)
+  const stand = provider(options)
+  ready.hub.model.upstream = createUpstream({ bind: async () => ({ model: 'cloud-model-1', baseUrl: 'https://provider.test/v1', provider: 'p' }), keyFor: async () => 'pk', costOf, fetch: stand.fetch, ...upstreamOptions })
+  ready.hub.io.wallets.get('org:teamAcme0000001').balanceMicros = 100_000_000
+  return { ...ready, stand }
+}
+
+test('a stream\'s usage is read line by line, nested details and all, however the chunks are cut', () => {
+  const whole = OPENAI_STREAM.join('')
+  for (const size of [1, 7, 64, whole.length]) {
+    const reader = sseUsageReader()
+    for (let i = 0; i < whole.length; i += size) reader.push(whole.slice(i, i + size))
+    reader.end()
+    assert.deepEqual(tokensOf(reader.usage()), { inputTokens: 120, outputTokens: 30 }, `cut every ${size}`)
+    assert.equal(reader.chars(), 5)
+  }
+  const none = sseUsageReader()
+  none.push(OPENAI_STREAM.slice(0, 3).join('') + 'data: [DONE]\n\n')
+  none.end()
+  assert.equal(tokensOf(none.usage()), null, 'usage:null chunks are no usage')
+})
+
+test('a streamed request is charged what it cost, never nothing', async (t) => {
+  const { hub, send } = await billed(t)
+  const streamed = await send({ ...msg('hi'), stream: true, user: 'subjectAbcdefgh1' })
+  assert.equal(streamed.status, 200)
+  assert.match(streamed.text, /"content":"Hello"/)
+  const [event] = hub.io.events
+  assert.equal(event.costMicros, 120 * 10 + 30 * 30, 'the provider\'s own counts')
+  assert.ok(event.costMicros > 0)
+  const wallet = hub.io.wallets.get('org:teamAcme0000001')
+  assert.equal(wallet.balanceMicros, 100_000_000 - Math.ceil(2100 * 1.1))
+  assert.equal(wallet.heldMicros, 0)
+})
+
+test('no token counts from the provider: the hold is charged', async (t) => {
+  const { hub, send, stand } = await billed(t, { chunks: OPENAI_STREAM.slice(0, 3).concat('data: [DONE]\n\n') })
+  await send({ ...msg('hi'), stream: true })
+  const [event] = hub.io.events
+  const outputCap = stand.seen[0].max_tokens
+  assert.equal(outputCap, 4000, 'workshop answers at most 4000 tokens')
+  assert.ok(event.costMicros >= outputCap * 30, `the hold covers the most it may answer (${event.costMicros})`)
+  // the same without streaming
+  const plain = await billed(t, { json: { id: 'x', object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }] } })
+  assert.equal((await plain.send(msg('hi'))).status, 200)
+  assert.ok(plain.hub.io.events[0].costMicros >= 4000 * 30)
+})
+
+test('a stream that fails partway, or goes quiet, is charged for what it sent; the hold never leaks', async (t) => {
+  const failing = await billed(t, { chunks: OPENAI_STREAM.slice(0, 2), fail: true })
+  const out = await failing.send({ ...msg('hi'), stream: true })
+  assert.match(out.text, /"content":"Hello"/, 'the install got part of the answer')
+  assert.match(out.text, /"code":"upstream"/)
+  const [event] = failing.hub.io.events
+  assert.ok(event.costMicros > 0, 'charged, from the input\'s size and what was streamed')
+  assert.equal(failing.hub.io.wallets.get('org:teamAcme0000001').heldMicros, 0)
+  assert.equal(failing.hub.telemetry.at(-1).status, 'upstream_stream')
+  // quiet past the idle limit: cut off and charged, not held open or given away
+  const quiet = await billed(t, { chunks: OPENAI_STREAM.slice(0, 2), stall: true }, { idleMs: 50 })
+  await quiet.send({ ...msg('hi'), stream: true })
+  assert.ok(quiet.hub.io.events[0].costMicros > 0)
+  assert.equal(quiet.hub.io.wallets.get('org:teamAcme0000001').heldMicros, 0)
+  // nothing streamed at all (the provider refused): released, nothing charged
+  const refused = await billed(t)
+  refused.hub.model.upstream = createUpstream({ bind: async () => ({ model: 'm', baseUrl: 'https://p.test', provider: 'p' }), keyFor: async () => 'k', costOf, fetch: async () => new Response('no', { status: 500 }) })
+  await refused.send({ ...msg('hi'), stream: true })
+  assert.equal(refused.hub.io.events.length, 0)
+  assert.equal(refused.hub.io.wallets.get('org:teamAcme0000001').heldMicros, 0)
+})
+
+test('the answer is bounded: max_tokens clamped or set; the hold covers the request\'s size; nothing passes a cap', async (t) => {
+  const { hub, send, stand } = await billed(t)
+  await send({ ...msg('hi'), max_tokens: 1_000_000 })
+  await send({ ...msg('hi'), max_completion_tokens: 10 })
+  await send(msg('hi'))
+  assert.equal(stand.seen[0].max_tokens, 4000)
+  assert.equal(stand.seen[1].max_completion_tokens, 10)
+  assert.equal(stand.seen[1].max_tokens, undefined)
+  assert.equal(stand.seen[2].max_tokens, 4000)
+  assert.equal((await send({ ...msg('hi'), max_tokens: -5 })).status, 400)
+  // a large prompt holds more: its input at 3 bytes a token
+  const big = 'x'.repeat(600_000)
+  const holds = []
+  const hold = hub.hub.meter.hold
+  hub.hub.meter.hold = async (args) => {
+    holds.push(args.ceilingMicros)
+    return hold(args)
+  }
+  await send(msg('hi'))
+  await send(msg(big))
+  assert.ok(holds[1] >= Math.floor(600_000 / 3) * 10 + 4000 * 30, `a 600 KB prompt holds its input and the most output (${holds})`)
+  assert.ok(holds[1] > holds[0] * 10)
+  hub.hub.meter.hold = hold
+  // a provider that reports more than was held: recorded at the hold, so the team's ceiling holds
+  const counters = () => [...hub.io.counters.values()].filter((c) => c._id.startsWith('connect:org:'))
+  const spentSoFar = Math.max(...counters().map((c) => c.micros || 0))
+  const ceiling = spentSoFar + 500_000
+  hub.state.teamDailyMicros = ceiling
+  hub.model.upstream = createUpstream({ bind: async () => ({ model: 'm', baseUrl: 'https://p.test', provider: 'p' }), keyFor: async () => 'k', costOf: ({ inputTokens }) => (inputTokens === 120 ? 50_000_000 : 300_000), fetch: provider().fetch })
+  assert.equal((await send({ ...msg('hi'), stream: true })).status, 200)
+  for (const counter of counters()) assert.ok((counter.micros || 0) <= ceiling, `${counter._id}: ${counter.micros}`)
+  assert.ok(hub.io.events.at(-1).costMicros < 50_000_000, 'recorded at the hold')
+})
+
+test('a request with no person counts as one person: leaving user out never lifts the limit', async (t) => {
+  const { hub, send } = await relayReady(t)
+  hub.io.wallets.get('org:teamAcme0000001').balanceMicros = 1_000_000
+  for (let i = 0; i < 10; i += 1) assert.equal((await send(msg('hi'))).status, 200)
+  assert.equal((await send(msg('hi'))).status, 429)
+})
+
+test('every team has a daily ceiling: one team can\'t use up Cloud\'s day; staff hear at 80%', async () => {
+  const io = memoryMeterIo()
+  io.wallets.set('org:teamA', { _id: 'org:teamA', balanceMicros: 1e12, heldMicros: 0 })
+  io.wallets.set('org:teamB', { _id: 'org:teamB', balanceMicros: 1e12, heldMicros: 0 })
+  const alerts = []
+  const meter = createConnectMeter({ io, poolFor: async () => null, policy: async () => ({ cloudMicrosPerDay: 50_000, teamMicrosPerDay: 20_000, marginPercent: 0 }), alert: (text) => alerts.push(text) })
+  const spend = async (orgId) => {
+    const held = await meter.hold({ orgId, install: { _id: `ci_${orgId}`, limits: {} }, estimateMicros: 10_000, ceilingMicros: 10_000 })
+    if (held.ok) await meter.settle(held, { ref: `${orgId}-${Math.random()}`, kind: 'ai', surface: 'workshop', costMicros: 10_000 })
+    return held.ok ? 'ok' : held.code
+  }
+  assert.deepEqual([await spend('teamA'), await spend('teamA'), await spend('teamA')], ['ok', 'ok', 'connect_cap'], 'team A stops at its own 20,000')
+  assert.deepEqual([await spend('teamB'), await spend('teamB')], ['ok', 'ok'], 'team B is unaffected')
+  assert.equal(alerts.length, 1, 'Cloud\'s day passed 80% once, and staff heard once')
+  await spend('teamC')
+  assert.equal(alerts.length, 1)
 })

@@ -57,9 +57,22 @@ test('the vendors offered are the eligible ones; Box waits for its terms; Dropbo
   }
   assert.equal(CONNECT_VENDORS.box.termsCheckedOn, null)
   assert.equal(CONNECT_VENDORS.dropbox.needsPartnerConfirmation, true)
+  // Dropbox stays off until its partner manager confirms in writing (partnerConfirmedOn)
+  assert.equal(CONNECT_VENDORS.dropbox.partnerConfirmedOn, null)
   const on = connectHubFlags({ cloudConnect: { enabled: true, vendors: { hubspot: true, dropbox: true, box: true } } })
-  assert.deepEqual({ ...on.vendors }, { hubspot: true, dropbox: true, box: false })
+  assert.deepEqual({ ...on.vendors }, { hubspot: true, dropbox: false, box: false })
   for (const leftOut of ['google', 'microsoft', 'slack', 'zoom', 'vanta', 'lovable']) assert.equal(vendorEligible(leftOut), false, leftOut)
+})
+
+test('the data table says exactly what Cloud sees: tokens, the key during a renewal, never the approver\'s email', () => {
+  const row = (id) => CONNECT_DATA_FLOWS.find((r) => r.id === id)
+  assert.match(row('oauth').sees, /access and refresh tokens/)
+  assert.doesNotMatch(row('oauth').stores, /only your server holds/, 'Cloud receives the key with each renewal')
+  assert.match(row('oauth').stores, /sends that key with each renewal or disconnect/)
+  assert.match(row('refresh').sees, /the key that opens it and the new access token/)
+  assert.match(row('pairing').stores, /never their email address/)
+  assert.match(row('models').stores, /pseudonymous person id/)
+  assert.doesNotMatch(CONNECT_WORDS.consent('A', 'https://a.internal', 'HubSpot'), /keeps only a record/)
 })
 
 test('the Path 1 card: only for an administrator, with the flag on, paired, and the models live', () => {
