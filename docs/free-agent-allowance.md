@@ -1,0 +1,107 @@
+# The free agent allowance (Slatebox Cloud)
+
+On Slatebox Cloud everyone who has no Pro credits, guests included, gets a few agent requests a day for
+free. Slatebox pays for them on its own models. Past them, people keep going with Slatebox Pro, a balance,
+or their own key, as before. (Owner decision, 2026-11-30: "yes free agent allowance for everyone".)
+
+A self-hosted Slatebox has no meter, so none of this applies there: the agent runs on the administrator's
+or the person's own AI with no limits.
+
+## What is free
+
+| Who | Agent requests a day (UTC) | Setting |
+|---|---|---|
+| A guest (no saved account yet) | 5 | `guestPerDay` |
+| A member who saved their work but has not confirmed their email | 8 | `unconfirmedPerDay` |
+| A member with a confirmed email | 15 | `memberPerDay` |
+
+The count is one per person per day, whatever the account becomes during the day. A guest who used their 5
+and saves their work gets 3 more at once, so the request they saved their work for runs. A member who
+confirms their email gets the rest of their 15. The count starts again at midnight UTC.
+
+An agent request is one ask of the agent on Slatebox's own models:
+
+- the conversation on a slate and its drafts and edits (`welcome`, `generation`; routing a message counts
+  no request, but needs one left),
+- drawing on the canvas, the agent on a note and board drafts (`workshop`),
+- the lane and map board conversations (`lane-chat`, `map-chat`),
+- custom shapes (`shape`).
+
+It never covers talking by voice, image search or image generation, presentations (they have their own free
+plan), library review, outside agents, recipes, or Slatebox Live (listening to calls and building a slate
+from them, a paid plan's own feature). A request a person's own key serves never uses it. People with Pro
+credits use their credits.
+
+## Caps
+
+Each is kept with one conditional database update, so requests at the same moment can't pass it.
+
+| Cap | Default | Setting |
+|---|---|---|
+| All guests and unconfirmed members behind one network address, a day | 20 | `guestPerAddressPerDay` |
+| All confirmed members behind one network address, a day | 75 | `memberPerAddressPerDay` |
+| What one person's free agent requests may cost Slatebox a day | $0.15 | `personMicrosPerDay` (micro-dollars) |
+| What all free agent requests on Cloud may cost a day | $20 | `cloudMicrosPerDay` (micro-dollars) |
+
+- Making more guest accounts from one place gets no more: they share the address's count, and guest
+  accounts are rate-limited per address when they are made. When no caller's address is known (only a
+  Cloudflare edge's or the cluster's own is seen), a guest or an unconfirmed member gets none.
+- Each request is held at its most possible cost while it runs, so a burst can't spend past a person's
+  daily amount or Cloud's.
+- The allowance counts inside the shared monthly budget: its AI pause stops it, and its smaller-drafts
+  stage shrinks it in proportion. An administrator can stop one account's free use (`freeStopped`).
+- A request that fails before anything was spent gives its use back.
+
+## What people see
+
+- Past the allowance, the refusal says what was free and the way on, for example:
+  - a guest: "You've used today's 5 free agent requests. Save your work to get 3 more today, or come back
+    tomorrow."
+  - saved, not confirmed: "You've used today's 8 free agent requests. Confirm your email to get 7 more
+    today. Past those, keep going with Slatebox Pro, $5 a month, or a balance, or your own key."
+  - a member: "You've used today's 15 free agent requests. They come back tomorrow, or keep going now with
+    Slatebox Pro, $5 a month, or a balance, or your own key."
+  - "or your own key" shows only where own keys are on.
+- When the Cloud-wide amount is used up: "Free agent requests are paused for the rest of today (UTC)."
+  When a network address's count is used up: "Today's free agent requests for your network are used up.
+  They come back tomorrow." Then the way on.
+- When a request leaves 2 or fewer, the slate's conversation says "You have N free agent requests left
+  today."
+- Profile → Credits shows "Free every day: 15 agent requests on Slatebox's own models. You have N free
+  agent requests left today." The method `meter.agentAllowance` returns the same for anyone, guests too.
+
+## Settings
+
+Deploy settings (`settings.json`, checked at start; a wrong value stops the server):
+
+```json
+"metering": {
+  "agentAllowance": {
+    "guestPerDay": 5, "unconfirmedPerDay": 8, "memberPerDay": 15,
+    "guestPerAddressPerDay": 20, "memberPerAddressPerDay": 75,
+    "personMicrosPerDay": 150000, "cloudMicrosPerDay": 20000000
+  }
+}
+```
+
+**Admin → AI control → Free agent allowance** (shown only where the meter runs) changes any of them without
+a deploy; what is saved there wins over the deploy settings, and "Reset to the deploy settings" removes it.
+Every change is written to the audit log (`agent-allowance-changed`). 0 turns a part off: with a tier at 0,
+those people are refused as they were before the allowance.
+
+## Where to see it
+
+- **Admin → AI control → Free agent allowance**: today's free agent requests (by guest, unconfirmed and
+  member), today's spend and what requests running now hold, against the daily cap.
+- **Admin → Budget and Pro**: the same line beside the shared budget; the allowance's spend is inside the
+  month's total and its top spenders.
+- **Admin → Growth → Free agent requests**: accounts that asked the agent for free and accounts that used up
+  a day's free requests (each counted once per account), beside signups and payments.
+
+## How it works
+
+The rules are in `web/app/server/metering/agent-allowance.mjs`; `policy.mjs route` decides it after an own
+key and the personalization allowance, before Pro credits and a balance; `meter-core.mjs` holds it;
+`record.mjs` counts it on the person's day (`allowance_agent`, `agentMicros`), Cloud's day
+(`global:<day>`: `agentMicros`, `agentUses`, `agentUsesBy.<tier>`) and the shared budget's month. Tests:
+`scripts/meter-agent-allowance.test.mjs` (in `npm run test:billing`).

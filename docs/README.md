@@ -10,6 +10,7 @@ Welcome! This documentation provides technical details, architectural insights, 
 
 - **Architecture:** High-level concepts, patterns, decisions.
 - **Features:** End-to-end descriptions of user-facing features.
+  - [The free agent allowance on Slatebox Cloud](free-agent-allowance.md) (a few agent requests a day for everyone, guests included: how many, the caps, the words people see, the admin settings)
   - [Slatebox Live: the agent that builds a slate from a call](live.md) (listening to calls, Zoom, privacy, settings)
   - [Recipes](recipes.md) (and [building your own](recipes.md#build-your-own-recipe)), [The library](library.md), [Projects](projects.md), [Integrations](integrations.md), [Webhooks](webhooks.md)
   - [The architecture GitHub Action](architecture-action.md) (a diagram of each pull request's architecture change, with an optional review check)
