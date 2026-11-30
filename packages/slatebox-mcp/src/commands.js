@@ -6,7 +6,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { apiOrigin, createClient, DEFAULT_ORIGIN, SlateboxError, UsageError } from "./client/index.js";
 import { runLocal, runRemote, summaryLine, withoutViewTokens } from "./exec/index.js";
-import { ExecInputError } from "./exec/result.js";
+import { ExecInputError, validateExecInput } from "./exec/result.js";
 import { describe } from "./describe.js";
 import { defaultGenerated, generatedFor } from "./generated.js";
 
@@ -22,8 +22,9 @@ exec runs a JavaScript or TypeScript script. The global \`slatebox\` is a typed 
 what your token may do: slatebox.slates.get({ shareId }), and so on. Top-level await and
 return work; the returned value is printed as JSON. Use - to read the script from standard
 input, or -e to pass it inline. describe lists the methods; describe --method NAME prints
-a method's TypeScript declaration. With SLATEBOX_API_TOKEN set, both use the methods your
-Slatebox serves (GET /api/v1/client.json): recipes, integrations and Live where it runs them.
+a method's TypeScript declaration (this release's; nothing is sent). A script run here
+uses the methods your Slatebox serves (GET /api/v1/client.json): recipes, integrations and
+Live where it runs them.
 
 The script runs here, on your machine, with your rights: there is no sandbox. Each call it
 makes through slatebox is checked by your Slatebox exactly as if you made it yourself, and
@@ -120,12 +121,10 @@ async function ask(io, question) {
 async function main(argv, io) {
   const args = parse(argv);
   if (args.command === "help") { io.stdout.write(help); return 0; }
-  // The Slatebox you talk to says what it serves (generatedFor): with a token, describe and exec use its methods,
-  // so a newer server's, and its recipes, integrations and Live, are there too. Without one, this release's.
-  const origin = apiOrigin((args.command === "exec" ? args.baseUrl : undefined) ?? io.env.SLATEBOX_BASE_URL ?? DEFAULT_ORIGIN);
-  const generated = io.env.SLATEBOX_API_TOKEN ? await generatedFor(origin, { fetchImpl: io.fetch ?? fetch }) : defaultGenerated();
+  // help and describe stay offline: describe lists this release's methods (the MCP server's describe tool, and
+  // exec run against a server, use the server's own). Nothing is asked of a server before the usage is checked.
   if (args.command === "describe") {
-    const out = await describe({ query: args.query, methods: args.methods }, { generated });
+    const out = await describe({ query: args.query, methods: args.methods }, { generated: defaultGenerated() });
     if (args.json) io.stdout.write(JSON.stringify(out, null, 2) + "\n");
     else if (out.methods.some((m) => m.dts)) io.stdout.write(out.methods.map((m) => m.dts).join("\n\n") + "\n\n" + out.types + "\n");
     else io.stdout.write(out.methods.map((m) => `${m.name.padEnd(28)} ${m.title}`).join("\n") + "\n");
@@ -136,6 +135,11 @@ async function main(argv, io) {
   const baseUrl = apiOrigin(args.baseUrl ?? io.env.SLATEBOX_BASE_URL ?? DEFAULT_ORIGIN);
   const code = readCode(args.source);
   const intent = args.intent ?? `slatebox exec ${args.source.inline !== undefined ? "-e" : args.source.file}`.slice(0, 200);
+  // A script run here uses the methods the Slatebox it talks to serves (GET /api/v1/client.json: its recipes,
+  // integrations and Live where it runs them), or this release's when it does not answer. --remote runs on the
+  // server, which has its own: nothing is asked first.
+  validateExecInput({ code, intent, mode: args.mode ?? "save", confirm: args.confirm, idempotencyKey: args.idempotencyKey });
+  const generated = args.remote ? defaultGenerated() : await generatedFor(baseUrl, { fetchImpl: io.fetch ?? fetch });
   const run = (extra = {}) => {
     const input = { code, intent, mode: args.mode, confirm: args.confirm, idempotencyKey: args.idempotencyKey, baseUrl, token, ...extra };
     return args.remote ? runRemote(input) : runLocal({ ...input, generated });

@@ -38,9 +38,18 @@ function run(args, { origin, input = "", credential = token, bin = command } = {
 
 async function fakeSlatebox(t, reply) {
   const received = [];
+  // Since 0.6.0 a script run here first asks which methods the server serves (GET /api/v1/client.json); this fake
+  // serves none of its own (404), so the package's are used. Counted apart: help, describe, bad usage and --remote never ask.
+  const served = [];
   const server = createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
+    if (req.url === "/api/v1/client.json") {
+      served.push(req.headers.authorization ?? null);
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { code: "not_found", message: "Not here." } }));
+      return;
+    }
     // The fake is a Slatebox that runs exec: the runner asks /api/v1/instance before sending anything.
     if (req.url === "/api/v1/instance") {
       res.writeHead(200, { "content-type": "application/json" });
@@ -55,7 +64,7 @@ async function fakeSlatebox(t, reply) {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
-  return { received, origin: "http://127.0.0.1:" + server.address().port };
+  return { received, served, origin: "http://127.0.0.1:" + server.address().port };
 }
 
 // As the server's exec gate does: a run in preview mode previews every write.
@@ -160,7 +169,7 @@ test("each exit code 0 to 7 is produced, and the token never reaches the termina
 });
 
 test("--remote sends the script to POST /api/v1/exec and prints the server's result", async (t) => {
-  const { received, origin } = await fakeSlatebox(t, (request) => [200, { execId: "e", status: "completed", mode: request.body.mode,
+  const { received, served, origin } = await fakeSlatebox(t, (request) => [200, { execId: "e", status: "completed", mode: request.body.mode,
     idempotencyKey: request.body.idempotencyKey ?? "e", result: { sealed: true }, logs: [], calls: [], usage: { calls: 0, maxCalls: 64 } }]);
   const result = await run(["exec", "-e", "return 1", "--remote", "--preview", "--idempotency-key", "r1"], { origin });
   assert.equal(result.code, 0, result.err);
@@ -168,10 +177,11 @@ test("--remote sends the script to POST /api/v1/exec and prints the server's res
   assert.deepEqual(received.map((r) => [r.method, r.url]), [["POST", "/api/v1/exec"]]);
   assert.deepEqual(received[0].body, { intent: "slatebox exec -e", code: "return 1", mode: "preview", idempotencyKey: "r1" });
   assert.equal(received[0].headers["idempotency-key"], undefined);
+  assert.deepEqual(served, [], "--remote runs on the server: the client list is not asked for");
 });
 
 test("help and describe work without credentials; bad usage fails locally and sends nothing", async (t) => {
-  const { received, origin } = await fakeSlatebox(t, reader);
+  const { received, served, origin } = await fakeSlatebox(t, reader);
   // `slatebox --help` is the whole command's help; exec's own is `slatebox exec --help`.
   const help = await run(["exec", "--help"], { credential: "" });
   assert.equal(help.code, 0);
@@ -198,6 +208,14 @@ test("help and describe work without credentials; bad usage fails locally and se
   assert.equal(unsigned.code, 2);
   assert.match(unsigned.err, /SLATEBOX_API_TOKEN/);
   assert.equal(received.length, 0);
+  // describe with a token and a server that answers: still this release's list, still nothing sent
+  const offline = await run(["describe"], { origin });
+  assert.equal(offline.code, 0, offline.err);
+  assert.match(offline.out, /^slates\.get\s+Read a slate$/m);
+  assert.deepEqual(served, [], "help, describe and bad usage never ask the server, not even for its client list");
+  // a script run here asks once before it runs, without the token (the list is public data)
+  await run(["exec", "-e", "return 1"], { origin });
+  assert.deepEqual(served, [null]);
 });
 
 test("slatebox-mcp exec and describe are the same commands, named for slatebox-mcp", async (t) => {

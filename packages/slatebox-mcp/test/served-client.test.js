@@ -69,16 +69,16 @@ test("generatedFor asks GET /api/v1/client.json on that origin, without the toke
   assert.equal(await generatedFor("https://slatebox.example", { fetchImpl: async () => new Response("not json") }), base);
 });
 
-test("slatebox describe uses the server's methods with a token, and this release's without one (no request)", async () => {
+// Restated (train 23, 2026-11-30): describe stays offline, with a token or without: help, describe and usage mistakes
+// send nothing. A script run here is what asks for the server's methods (shell.integration.test.js counts it).
+test("slatebox describe lists this release's methods and sends nothing, with a token or without", async () => {
   const out = () => { let text = ""; return { write: (chunk) => { text += chunk; }, get text() { return text; } }; };
   const asked = [];
   const fetchStub = async (url) => { asked.push(String(url)); return new Response(JSON.stringify(served)); };
-  const withToken = out();
-  assert.equal(await run(["describe", "recipes"], { env: { SLATEBOX_API_TOKEN: "sbx_t", SLATEBOX_BASE_URL: "https://slatebox.example" }, fetch: fetchStub, stdout: withToken, stderr: out() }), 0);
-  assert.match(withToken.text, /recipes\.create/);
-  assert.deepEqual(asked, ["https://slatebox.example/api/v1/client.json"]);
-  const offline = out();
-  assert.equal(await run(["describe", "recipes"], { env: {}, fetch: fetchStub, stdout: offline, stderr: out() }), 0);
-  assert.doesNotMatch(offline.text, /recipes\.create/);
-  assert.equal(asked.length, 1, "no request without a token");
+  for (const env of [{ SLATEBOX_API_TOKEN: "sbx_t", SLATEBOX_BASE_URL: "https://slatebox.example" }, {}]) {
+    const listing = out();
+    assert.equal(await run(["describe", "recipes"], { env, fetch: fetchStub, stdout: listing, stderr: out() }), 0);
+    assert.doesNotMatch(listing.text, /recipes\.create/, "this release's methods");
+  }
+  assert.deepEqual(asked, [], "no request");
 });

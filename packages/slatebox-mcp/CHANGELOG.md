@@ -13,7 +13,7 @@ release's highlights.
 
 ## [Unreleased]
 
-With a token set, the server and `slatebox exec` / `slatebox describe` read which methods your Slatebox serves (`GET /api/v1/client.json`) when they start, so recipes, integrations, board imports, sign-offs and Slatebox Live reach your agent wherever your Slatebox runs them. If your Slatebox doesn't answer, the package uses its own list. New typed tools: `draft_smart_component` (a custom smart component from plain words), `list_signed_off_versions` and `get_signed_off_version`. Release this as a minor (0.6.0), and `slatebox` as a patch that runs it.
+With a token set, the server (when it starts) and `slatebox exec` (before a script runs on your machine) read which methods your Slatebox serves (`GET /api/v1/client.json`), so recipes, integrations, board imports, sign-offs and Slatebox Live reach your agent wherever your Slatebox runs them. If your Slatebox doesn't answer, the package uses its own list. `slatebox describe`, help and a command with a usage mistake send nothing; `--remote` runs on the server with its own methods. New typed tools: `draft_smart_component` (a custom smart component from plain words), `list_signed_off_versions` and `get_signed_off_version`. Release this as a minor (0.6.0), and `slatebox` as a patch that runs it.
 
 ## [0.5.3] - 2026-11-30
 
