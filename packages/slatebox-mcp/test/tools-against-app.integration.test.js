@@ -776,7 +776,7 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   assert.equal((await confirmed(`return slatebox.projects.moveSlate({ shareId: "s-m1", projectId: null })`, ["widens_access"])).projectId, null);
   // Folders (2026-11-30): move slates between a project's folders (not held: who can open them does not
   // change), keep a view, and Auto-organize: propose (an agent request; nothing moves), read it, keep it
-  // (held for a person's yes: it moves slates), undo it.
+  // (held for a person's yes: it moves slates), undo it (held too: it moves them back).
   // (a teammate's slates: the drive's owner tidies anyone's, and deleting the drive gives them back)
   await projectsWorld.slate("m2", "ben", drive.projectId);
   await projectsWorld.slate("m3", "ben", drive.projectId);
@@ -788,7 +788,7 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   assert.equal((await ok(P(`return slatebox.projects.organize.get({ projectId: DRIVE })`))).proposals[0].proposalId, proposal.proposalId);
   const keptTree = await confirmed(`return slatebox.projects.organize.apply({ proposalId: ${JSON.stringify(proposal.proposalId)}, accept: "all" })`, ["widens_access"]);
   assert.deepEqual([keptTree.status, keptTree.applied.moved, keptTree.applied.foldersMade], ["applied", 2, 1]);
-  const undoneTree = await ok(`return slatebox.projects.organize.undo({ proposalId: ${JSON.stringify(proposal.proposalId)} })`);
+  const undoneTree = await confirmed(`return slatebox.projects.organize.undo({ proposalId: ${JSON.stringify(proposal.proposalId)} })`, ["widens_access"]);
   assert.deepEqual([undoneTree.status, undoneTree.undone.restored], ["undone", 2]);
   const unknownDrive = await exec(`return slatebox.projects.get({ projectId: "nope" })`);
   assert.equal(unknownDrive.error?.status, 404);

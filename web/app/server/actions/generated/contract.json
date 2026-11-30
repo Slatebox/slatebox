@@ -26891,7 +26891,7 @@
     {
       "id": "projects.organize.propose",
       "title": "Propose organization",
-      "description": "Ask the agent to propose folders and moves for a project's slates. It moves nothing: a person keeps it with projects.organize.apply. It organizes projectId (a project or folder) and its folders (includeSubfolders false: only its own slates), following instructions when given. It makes folders and moves slates only; it never deletes or renames. Slates you may not move come back with movable false. One agent request (your daily agent requests, then Pro credits or your own key); repeating it with the same Idempotency-Key answers the same proposal at no cost. An editor of the project may.",
+      "description": "Ask the agent to propose folders and moves for a project's slates. It moves nothing: a person keeps it with projects.organize.apply. It organizes projectId (a project or folder) and its folders (includeSubfolders false: only its own slates), following instructions when given. It makes folders and moves slates only; it never deletes or renames. Slates you may not move come back with movable false. One agent request (your daily agent requests, then Pro credits or your own key), sized to the project: a large one is read with less of each slate (read says how much; projects.organize.get with estimate says it first). Repeating it with the same Idempotency-Key answers the same at no cost, an answer that was paid for but proposed nothing included. An editor of the project may.",
       "action": "projects.organize.propose",
       "toolset": "organize",
       "readOnly": false,
@@ -26971,6 +26971,29 @@
               "discarded",
               "expired"
             ]
+          },
+          "read": {
+            "type": "object",
+            "description": "What the agent read: every slate in full, or for a large project less of each (short: 3 note titles; names: names only), and how many of the slates (the most recently saved).",
+            "properties": {
+              "detail": {
+                "type": "string",
+                "enum": [
+                  "full",
+                  "short",
+                  "names"
+                ]
+              },
+              "considered": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "units": {
+                "type": "integer"
+              }
+            }
           },
           "instructions": {
             "type": "string"
@@ -27105,6 +27128,10 @@
               "foldersRemoved": {
                 "type": "integer"
               },
+              "foldersLeft": {
+                "type": "integer",
+                "description": "Empty folders it made that stay: renamed since, or only a manager can delete folders."
+              },
               "skipped": {
                 "type": "array",
                 "items": {
@@ -27143,7 +27170,7 @@
     {
       "id": "projects.organize.get",
       "title": "Get organize proposals",
-      "description": "Read a project's Auto-organize proposals, or one by proposalId. Newest first (the last 20): what each proposed, what keeping it did, and whether it can still be undone.",
+      "description": "Read a project's Auto-organize proposals, or one by proposalId. Newest first (the last 20): what each proposed, what keeping it did, and whether it can still be undone. estimate true: also what proposing for projectId (and its folders) would read and cost, before anything runs.",
       "action": "projects.organize.get",
       "toolset": "organize",
       "readOnly": true,
@@ -27163,7 +27190,8 @@
           "projectId"
         ],
         "queryParams": [
-          "proposalId"
+          "proposalId",
+          "estimate"
         ],
         "bodyParams": [],
         "idempotencyKey": "none"
@@ -27184,6 +27212,10 @@
             "maxLength": 64,
             "pattern": "^[A-Za-z0-9_-]+$",
             "description": "A proposal (projects.organize.propose answers it)."
+          },
+          "estimate": {
+            "type": "boolean",
+            "default": false
           }
         },
         "required": [
@@ -27221,6 +27253,29 @@
                     "discarded",
                     "expired"
                   ]
+                },
+                "read": {
+                  "type": "object",
+                  "description": "What the agent read: every slate in full, or for a large project less of each (short: 3 note titles; names: names only), and how many of the slates (the most recently saved).",
+                  "properties": {
+                    "detail": {
+                      "type": "string",
+                      "enum": [
+                        "full",
+                        "short",
+                        "names"
+                      ]
+                    },
+                    "considered": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "units": {
+                      "type": "integer"
+                    }
+                  }
                 },
                 "instructions": {
                   "type": "string"
@@ -27355,6 +27410,10 @@
                     "foldersRemoved": {
                       "type": "integer"
                     },
+                    "foldersLeft": {
+                      "type": "integer",
+                      "description": "Empty folders it made that stay: renamed since, or only a manager can delete folders."
+                    },
                     "skipped": {
                       "type": "array",
                       "items": {
@@ -27377,6 +27436,32 @@
                 "folders",
                 "moves"
               ]
+            }
+          },
+          "estimate": {
+            "type": "object",
+            "description": "What proposing would read and cost: the slates there, how many it reads and how much of each, and its estimate in millionths of a dollar (none where nothing is metered). It is one agent request.",
+            "properties": {
+              "slates": {
+                "type": "integer"
+              },
+              "considered": {
+                "type": "integer"
+              },
+              "detail": {
+                "type": "string",
+                "enum": [
+                  "full",
+                  "short",
+                  "names"
+                ]
+              },
+              "units": {
+                "type": "integer"
+              },
+              "estimateMicros": {
+                "type": "integer"
+              }
             }
           }
         },
@@ -27499,6 +27584,29 @@
               "expired"
             ]
           },
+          "read": {
+            "type": "object",
+            "description": "What the agent read: every slate in full, or for a large project less of each (short: 3 note titles; names: names only), and how many of the slates (the most recently saved).",
+            "properties": {
+              "detail": {
+                "type": "string",
+                "enum": [
+                  "full",
+                  "short",
+                  "names"
+                ]
+              },
+              "considered": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "units": {
+                "type": "integer"
+              }
+            }
+          },
           "instructions": {
             "type": "string"
           },
@@ -27632,6 +27740,10 @@
               "foldersRemoved": {
                 "type": "integer"
               },
+              "foldersLeft": {
+                "type": "integer",
+                "description": "Empty folders it made that stay: renamed since, or only a manager can delete folders."
+              },
               "skipped": {
                 "type": "array",
                 "items": {
@@ -27670,14 +27782,14 @@
     {
       "id": "projects.organize.undo",
       "title": "Undo organization",
-      "description": "Undo a kept Auto-organize proposal within 30 days, putting slates back. Each slate still where it was put goes back, and each folder it made goes if it is empty now. A slate someone moved since stays where they put it (undone.skipped).",
+      "description": "Undo a kept Auto-organize proposal within 30 days, putting slates back. Each slate still where it was put goes back, and each folder it made goes if it is empty now and still has its name (a manager may delete folders; undone.foldersLeft counts the rest). A slate someone moved since stays where they put it (undone.skipped). A script or agent waits for a person's yes.",
       "action": "projects.organize.undo",
       "toolset": "organize",
       "readOnly": false,
       "destructive": false,
       "idempotent": false,
       "openWorld": false,
-      "confirm": false,
+      "confirm": true,
       "principals": [
         "person",
         "agent"
@@ -27739,6 +27851,29 @@
               "expired"
             ]
           },
+          "read": {
+            "type": "object",
+            "description": "What the agent read: every slate in full, or for a large project less of each (short: 3 note titles; names: names only), and how many of the slates (the most recently saved).",
+            "properties": {
+              "detail": {
+                "type": "string",
+                "enum": [
+                  "full",
+                  "short",
+                  "names"
+                ]
+              },
+              "considered": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "units": {
+                "type": "integer"
+              }
+            }
+          },
           "instructions": {
             "type": "string"
           },
@@ -27872,6 +28007,10 @@
               "foldersRemoved": {
                 "type": "integer"
               },
+              "foldersLeft": {
+                "type": "integer",
+                "description": "Empty folders it made that stay: renamed since, or only a manager can delete folders."
+              },
               "skipped": {
                 "type": "array",
                 "items": {
@@ -27898,7 +28037,7 @@
       "tool": {
         "name": "undo_project_organization",
         "title": "Undo an Auto-organize",
-        "description": "Put back the slates a kept Auto-organize moved, within 30 days, and remove the folders it made if empty.",
+        "description": "Put back the slates a kept Auto-organize moved, within 30 days, and remove the folders it made if empty. Waits for the person's yes.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": true,

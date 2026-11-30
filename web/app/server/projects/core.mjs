@@ -45,6 +45,40 @@ export const PROJECT_SORTS = Object.freeze(['updated', 'name', 'created', 'owner
 export const DEFAULT_PROJECT_VIEW = Object.freeze({ view: 'grid', sort: 'updated', dir: 'desc', tree: true, nested: false })
 // A sort's field on a slate, and its direction when none is given.
 export const SLATE_SORT_FIELDS = Object.freeze({ updated: 'lastSaved', name: 'options.name', created: 'created', owner: 'userId' })
+// A person's name as lists show it: first and last name, else the start of their address.
+export const personName = (user) => `${user?.profile?.firstName || ''} ${user?.profile?.lastName || ''}`.trim() || user?.emails?.[0]?.address?.split('@')[0] || ''
+
+/**
+ * Slates sorted by their owner's name (A to Z, or Z to A), each owner's newest first: the "Owner" sort.
+ * Owner ids are not names, so the owners in the selection are ranked by name and the slates sorted by
+ * that rank (one aggregation where the store has one, else in memory).
+ *   stores  { slates, users }   raw collections
+ * → the page of slates (skip, limit), with projection's fields
+ */
+export async function slatesByOwnerName({ slates, users }, selector, { dir = 'asc', skip = 0, limit = 50, projection } = {}) {
+  const owners = typeof slates.distinct === 'function'
+    ? await slates.distinct('userId', selector)
+    : [...new Set((await slates.find(selector, { projection: { userId: 1 } }).toArray()).map((row) => row.userId))]
+  const people = await users.find({ _id: { $in: owners } }, { projection: { profile: 1, emails: 1 } }).toArray()
+  const nameOf = new Map(people.map((user) => [user._id, personName(user).toLowerCase()]))
+  const ranked = [...owners].sort((a, b) => (nameOf.get(a) || '\uffff').localeCompare(nameOf.get(b) || '\uffff') || String(a).localeCompare(String(b)))
+  if (dir === 'desc') ranked.reverse()
+  if (typeof slates.aggregate === 'function') {
+    return slates.aggregate([
+      { $match: selector },
+      { $addFields: { ownerRank: { $indexOfArray: [ranked, '$userId'] } } },
+      { $sort: { ownerRank: 1, lastSaved: -1, _id: 1 } },
+      { $skip: skip },
+      { $limit: limit },
+      { $project: projection ? { ...projection } : { ownerRank: 0 } },
+    ]).toArray()
+  }
+  const rank = new Map(ranked.map((id, i) => [id, i]))
+  const rows = await slates.find(selector, { projection }).toArray()
+  rows.sort((a, b) => rank.get(a.userId) - rank.get(b.userId) || new Date(b.lastSaved || 0) - new Date(a.lastSaved || 0) || String(a._id).localeCompare(String(b._id)))
+  return rows.slice(skip, skip + limit)
+}
+
 export function slateSort(sort = 'updated', dir) {
   const key = PROJECT_SORTS.includes(sort) ? sort : 'updated'
   const way = dir === 'asc' || dir === 'desc' ? dir : key === 'name' || key === 'owner' ? 'asc' : 'desc'
@@ -244,11 +278,11 @@ export function createProjectsCore({
   async function nameOf(userId) {
     const user = userId && await users.findOne({ _id: userId }, { projection: { profile: 1, emails: 1 } })
     if (!user) return ''
-    const full = `${user.profile?.firstName || ''} ${user.profile?.lastName || ''}`.trim()
-    return full || user.emails?.[0]?.address?.split('@')[0] || ''
+    return personName(user)
   }
 
-  async function create(principal, input = {}) {
+  // managedBy (code only, never an action's input): a folder a recipe keeps, marked as it is made.
+  async function create(principal, input = {}, { managedBy = null } = {}) {
     const who = await caller(principal)
     registered(who)
     const name = cleanName(input.name, input.parentId ? 'folder' : 'project')
@@ -263,6 +297,7 @@ export function createProjectsCore({
       const folder = {
         _id: newId(), ownerId: drive.ownerId, orgId: drive.orgId ?? null, rootId: drive._id, parentId: parent._id, depth,
         name, description, color, created: at, lastSaved: at, sharingRevision: 0, recipesPaused: false,
+        ...(managedBy && { managedBy }),
       }
       await projects.insertOne(folder)
       await record({ action: 'project.folder_created', target: target(folder), ...orgOf(drive), details: { projectId: drive._id } })
@@ -402,7 +437,8 @@ export function createProjectsCore({
     return { deletedSlates: own.length, returnedSlates: others.length }
   }
 
-  async function remove(principal, projectId, { moveContentsTo = null, preview = false } = {}) {
+  // onlyIfEmpty: delete a folder only while it is empty, else refuse (never move its contents).
+  async function remove(principal, projectId, { moveContentsTo = null, preview = false, onlyIfEmpty = false } = {}) {
     const who = await caller(principal)
     const project = await loadProject(projectId)
     if (isDrive(project)) {
@@ -420,6 +456,7 @@ export function createProjectsCore({
     const childFolders = tree.filter((row) => row.parentId === project._id)
     const childSlates = await slates.countDocuments({ projectId: project._id })
     const empty = !childFolders.length && !childSlates
+    if (onlyIfEmpty && !empty) throw problem(409, 'folder_not_empty', 'That folder holds slates or folders now.')
     await withRole(who, projectId, empty ? 'deleteEmptyFolder' : 'deleteFolderWithContents')
     let destination = project.parentId
     if (!empty && moveContentsTo) {
@@ -449,6 +486,14 @@ export function createProjectsCore({
       })
     } else {
       await projects.deleteOne({ _id: project._id })
+      // Something put into it between the count and the delete goes to its parent, never nowhere: a
+      // slate whose folder is gone would drop out of every list.
+      await slates.updateMany({ projectId: project._id }, { $set: { projectId: project.parentId } })
+      const late = await projects.find({ parentId: project._id }, { projection: { _id: 1 } }).toArray()
+      for (const child of late) {
+        for (const id of descendantsOf(await driveTree(project.rootId), child._id)) await projects.updateOne({ _id: id }, { $inc: { depth: -1 } })
+        await projects.updateOne({ _id: child._id }, { $set: { parentId: project.parentId } })
+      }
     }
     await record({ action: 'project.folder_deleted', target: target(project), ...orgOf(project), details: { projectId: project.rootId, count: childSlates } })
     return { projectId, deleted: true, folders: childFolders.length, deletedSlates: 0, returnedSlates: 0, movedSlates: childSlates }
@@ -464,8 +509,10 @@ export function createProjectsCore({
     const selector = { projectId: { $in: ids } }
     if (q) selector['options.name'] = { $regex: escapeRegex(q), $options: 'i' }
     const order = slateSort(sort, dir)
+    const projection = { _id: 1, shareId: 1, userId: 1, lastSaved: 1, created: 1, projectId: 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isUnlisted': 1 }
+    if (order.key === 'owner') return slatesByOwnerName({ slates, users }, selector, { dir: order.dir, limit: Math.min(Math.max(limit, 1), 100), projection })
     const rows = await slates.find(selector, {
-      projection: { _id: 1, shareId: 1, userId: 1, lastSaved: 1, created: 1, projectId: 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isUnlisted': 1 },
+      projection,
       sort: order.sort,
       ...(order.key === 'name' && { collation: { locale: 'en', strength: 2 } }),
       limit: Math.min(Math.max(limit, 1), 100),
@@ -761,9 +808,18 @@ export function createProjectsCore({
       await withRole(who, existing._id, 'open')
       return existing
     }
-    const made = await create(principal, { name, parentId })
-    await projects.updateOne({ _id: made.projectId }, { $set: { managedBy: { key, instanceId } } })
-    return projects.findOne({ _id: made.projectId })
+    // Marked as it is made (no moment without its key), and the index on { rootId, managedBy.key } is
+    // unique: two runs at once make one folder, and the second finds the first's.
+    try {
+      const made = await create(principal, { name, parentId }, { managedBy: { key, instanceId } })
+      return projects.findOne({ _id: made.projectId })
+    } catch (error) {
+      if (error?.code !== 11000) throw error
+      const first = await projects.findOne({ rootId: parent.rootId, 'managedBy.key': key })
+      if (!first) throw error
+      await withRole(who, first._id, 'open')
+      return first
+    }
   }
 
   // How this person lists a drive's slates: its own setting, else the last one they chose anywhere.

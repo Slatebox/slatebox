@@ -68,12 +68,13 @@ test('what widens access is held for a yes; deleting is destructive; every write
   assert.equal(registry.get('projects.share').confirm, true)
   assert.equal(registry.get('projects.moveSlate').confirm, true)
   assert.equal(registry.get('projects.delete').destructive, true)
-  // keeping an Auto-organize moves slates: held for a person's yes; proposing and undoing are not.
-  // Proposing costs an agent request and keeping and undoing change many slates: each needs its key,
-  // so a retry or a confirmed script never charges or moves twice. Moving slates between folders of
-  // one project changes no one's access: not held.
-  assert.equal(registry.get('projects.organize.apply').confirm, true)
-  for (const id of ['projects.organize.propose', 'projects.organize.undo', 'projects.organize.moveSlates', 'projects.view.set']) assert.equal(registry.get(id).confirm, false, id)
+  // keeping an Auto-organize, and undoing one, move many slates at once: each is held for a person's
+  // yes (review of train 25: an agent undoing a person's reorganize is as silent as keeping one);
+  // proposing moves nothing. Proposing costs an agent request and keeping and undoing change many
+  // slates: each needs its key, so a retry or a confirmed script never charges or moves twice. Moving
+  // slates between folders of one project changes no one's access: not held.
+  for (const id of ['projects.organize.apply', 'projects.organize.undo']) assert.equal(registry.get(id).confirm, true, id)
+  for (const id of ['projects.organize.propose', 'projects.organize.moveSlates', 'projects.view.set']) assert.equal(registry.get(id).confirm, false, id)
   for (const id of ['projects.organize.propose', 'projects.organize.apply', 'projects.organize.undo']) assert.equal(registry.get(id).idempotency, 'required', id)
   for (const id of ['projects.organize.moveSlates', 'projects.view.set']) assert.equal(registry.get(id).idempotency, 'optional', id)
   assert.deepEqual(registry.get('projects.delete').modes, ['save', 'preview'])

@@ -2355,6 +2355,14 @@ declare namespace slatebox.projects.organize {
     /** The folder (or the project) it organizes. */
     scopeId?: string;
     status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+    /** What the agent read: every slate in full, or for a large project less of each (short: 3 note titles; names: names only), and how many of the slates (the most recently saved). */
+    read?: {
+      detail?: "full" | "short" | "names";
+      considered?: number;
+      total?: number;
+      units?: number;
+      [key: string]: unknown;
+    };
     instructions?: string;
     created?: string;
     /** Keep it before then (24 hours). */
@@ -2403,6 +2411,8 @@ declare namespace slatebox.projects.organize {
       at?: string;
       restored?: number;
       foldersRemoved?: number;
+      /** Empty folders it made that stay: renamed since, or only a manager can delete folders. */
+      foldersLeft?: number;
       skipped?: Array<Record<string, unknown>>;
       [key: string]: unknown;
     };
@@ -2413,12 +2423,14 @@ declare namespace slatebox.projects.organize {
 }
 
 declare namespace slatebox.projects.organize {
-  /** Get organize proposals. Read a project's Auto-organize proposals, or one by proposalId. Newest first (the last 20): what each proposed, what keeping it did, and whether it can still be undone. @scope projects:read */
+  /** Get organize proposals. Read a project's Auto-organize proposals, or one by proposalId. Newest first (the last 20): what each proposed, what keeping it did, and whether it can still be undone. estimate true: also what proposing for projectId (and its folders) would read and cost, before anything runs. @scope projects:read */
   function get(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
     /** A proposal (projects.organize.propose answers it). (1–64 characters) */
     proposalId?: string;
+    /** (default false) */
+    estimate?: boolean;
   }): Promise<{
     proposals: Array<{
       proposalId: string;
@@ -2427,6 +2439,14 @@ declare namespace slatebox.projects.organize {
       /** The folder (or the project) it organizes. */
       scopeId?: string;
       status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+      /** What the agent read: every slate in full, or for a large project less of each (short: 3 note titles; names: names only), and how many of the slates (the most recently saved). */
+      read?: {
+        detail?: "full" | "short" | "names";
+        considered?: number;
+        total?: number;
+        units?: number;
+        [key: string]: unknown;
+      };
       instructions?: string;
       created?: string;
       /** Keep it before then (24 hours). */
@@ -2475,6 +2495,8 @@ declare namespace slatebox.projects.organize {
         at?: string;
         restored?: number;
         foldersRemoved?: number;
+        /** Empty folders it made that stay: renamed since, or only a manager can delete folders. */
+        foldersLeft?: number;
         skipped?: Array<Record<string, unknown>>;
         [key: string]: unknown;
       };
@@ -2482,6 +2504,15 @@ declare namespace slatebox.projects.organize {
       undoUntil?: string;
       [key: string]: unknown;
     }>;
+    /** What proposing would read and cost: the slates there, how many it reads and how much of each, and its estimate in millionths of a dollar (none where nothing is metered). It is one agent request. */
+    estimate?: {
+      slates?: number;
+      considered?: number;
+      detail?: "full" | "short" | "names";
+      units?: number;
+      estimateMicros?: number;
+      [key: string]: unknown;
+    };
     [key: string]: unknown;
   }>;
 }
@@ -2517,7 +2548,7 @@ declare namespace slatebox.projects.organize {
 }
 
 declare namespace slatebox.projects.organize {
-  /** Propose organization. Ask the agent to propose folders and moves for a project's slates. It moves nothing: a person keeps it with projects.organize.apply. It organizes projectId (a project or folder) and its folders (includeSubfolders false: only its own slates), following instructions when given. It makes folders and moves slates only; it never deletes or renames. Slates you may not move come back with movable false. One agent request (your daily agent requests, then Pro credits or your own key); repeating it with the same Idempotency-Key answers the same proposal at no cost. An editor of the project may. @scope projects:write */
+  /** Propose organization. Ask the agent to propose folders and moves for a project's slates. It moves nothing: a person keeps it with projects.organize.apply. It organizes projectId (a project or folder) and its folders (includeSubfolders false: only its own slates), following instructions when given. It makes folders and moves slates only; it never deletes or renames. Slates you may not move come back with movable false. One agent request (your daily agent requests, then Pro credits or your own key), sized to the project: a large one is read with less of each slate (read says how much; projects.organize.get with estimate says it first). Repeating it with the same Idempotency-Key answers the same at no cost, an answer that was paid for but proposed nothing included. An editor of the project may. @scope projects:write */
   function propose(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
@@ -2532,6 +2563,14 @@ declare namespace slatebox.projects.organize {
     /** The folder (or the project) it organizes. */
     scopeId?: string;
     status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+    /** What the agent read: every slate in full, or for a large project less of each (short: 3 note titles; names: names only), and how many of the slates (the most recently saved). */
+    read?: {
+      detail?: "full" | "short" | "names";
+      considered?: number;
+      total?: number;
+      units?: number;
+      [key: string]: unknown;
+    };
     instructions?: string;
     created?: string;
     /** Keep it before then (24 hours). */
@@ -2580,6 +2619,8 @@ declare namespace slatebox.projects.organize {
       at?: string;
       restored?: number;
       foldersRemoved?: number;
+      /** Empty folders it made that stay: renamed since, or only a manager can delete folders. */
+      foldersLeft?: number;
       skipped?: Array<Record<string, unknown>>;
       [key: string]: unknown;
     };
@@ -2590,7 +2631,7 @@ declare namespace slatebox.projects.organize {
 }
 
 declare namespace slatebox.projects.organize {
-  /** Undo organization. Undo a kept Auto-organize proposal within 30 days, putting slates back. Each slate still where it was put goes back, and each folder it made goes if it is empty now. A slate someone moved since stays where they put it (undone.skipped). @scope projects:write */
+  /** Undo organization. Undo a kept Auto-organize proposal within 30 days, putting slates back. Each slate still where it was put goes back, and each folder it made goes if it is empty now and still has its name (a manager may delete folders; undone.foldersLeft counts the rest). A slate someone moved since stays where they put it (undone.skipped). A script or agent waits for a person's yes. @scope projects:write @confirm */
   function undo(input: {
     /** A proposal (projects.organize.propose answers it). (1–64 characters) */
     proposalId: string;
@@ -2601,6 +2642,14 @@ declare namespace slatebox.projects.organize {
     /** The folder (or the project) it organizes. */
     scopeId?: string;
     status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+    /** What the agent read: every slate in full, or for a large project less of each (short: 3 note titles; names: names only), and how many of the slates (the most recently saved). */
+    read?: {
+      detail?: "full" | "short" | "names";
+      considered?: number;
+      total?: number;
+      units?: number;
+      [key: string]: unknown;
+    };
     instructions?: string;
     created?: string;
     /** Keep it before then (24 hours). */
@@ -2649,6 +2698,8 @@ declare namespace slatebox.projects.organize {
       at?: string;
       restored?: number;
       foldersRemoved?: number;
+      /** Empty folders it made that stay: renamed since, or only a manager can delete folders. */
+      foldersLeft?: number;
       skipped?: Array<Record<string, unknown>>;
       [key: string]: unknown;
     };

@@ -35,7 +35,7 @@ import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { projectAccess, slateProjectRoleOf } from '../projects/access-meteor'
 import { checkPlacement } from '../projects/place.mjs'
-import { slateSort } from '../projects/core.mjs'
+import { slateSort, slatesByOwnerName } from '../projects/core.mjs'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { withAuthorNames } from '../common/slate-authors.mjs'
 
@@ -232,15 +232,18 @@ export async function getSlatesForUser(opts, user) {
     const cnt = await rawMongoSearch(Slates, { $and: queryable }, 'count')
     // A project page sorts as its person chose (projects.view.set): updated, name, created or owner.
     const order = opts.type === 'project' ? slateSort(opts.sort, opts.dir) : null
-    const slates = await rawMongoSearch(
-      Slates,
-      { $and: queryable },
-      'toArray',
-      order ? order.sort : 'lastSaved',
-      opts.skip,
-      opts.limit,
-      { collation: order?.key === 'name' ? { locale: 'en', strength: 2 } : null }
-    )
+    // Owner: by the owner's name, not their id (slatesByOwnerName)
+    const slates = order?.key === 'owner'
+      ? await slatesByOwnerName({ slates: Slates.rawCollection(), users: Meteor.users.rawCollection() }, { $and: queryable }, { dir: order.dir, skip: opts.skip || 0, limit: opts.limit || Number.MAX_SAFE_INTEGER })
+      : await rawMongoSearch(
+        Slates,
+        { $and: queryable },
+        'toArray',
+        order ? order.sort : 'lastSaved',
+        opts.skip,
+        opts.limit,
+        { collation: order?.key === 'name' ? { locale: 'en', strength: 2 } : null }
+      )
     // console.log('duration to get both', (new Date().valueOf() - start) / 1000)
     // Each card names the slate's owner, not the viewer (a shared project lists other people's slates).
     const named = await withAuthorNames(slates, {

@@ -7,7 +7,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { projectWorld, fakeCollection } from './project-test-stores.mjs'
-import { ORGANIZE_LIMITS, ORGANIZE_TOOL, createProjectOrganizer, readPlan, slateBrief, validatePlan } from '../web/app/server/projects/organize.mjs'
+import { ORGANIZE_INPUT, ORGANIZE_LIMITS, ORGANIZE_STALE_MINUTES, ORGANIZE_TOOL, createProjectOrganizer, fitBriefs, readPlan, slateBrief, validatePlan } from '../web/app/server/projects/organize.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mjs'
 import { memoryDriverCollection } from './action-test-stores.mjs'
@@ -106,7 +106,7 @@ test('it is an agent request: the allowance pays for it, the catalogue meters it
 })
 
 // A project with messy slates, the organizer on it, and a model that answers with `plan`.
-async function organizeWorld({ plan, abort = null } = {}) {
+async function organizeWorld({ plan, abort = null, withTransaction, estimateMicros, runs = [] } = {}) {
   const w = projectWorld()
   const reorgs = fakeCollection()
   let clock = new Date('2026-11-30T12:00:00Z')
@@ -120,7 +120,9 @@ async function organizeWorld({ plan, abort = null } = {}) {
       if (abort) return abort
       return { json: { content: [{ type: 'tool_use', name: 'propose_organization', input: typeof plan === 'function' ? plan(w) : plan } ] } }
     },
-    run: (fn) => fn({ route: 'allowance', spentMicros: 4200.4 }),
+    run: (fn, principal, options) => { runs.push(options); return fn({ route: 'allowance', spentMicros: 4200.4 }) },
+    ...(withTransaction && { withTransaction: (fn) => withTransaction(fn, w) }),
+    ...(estimateMicros && { estimateMicros }),
     audit: { record: async (entry) => w.recorded.push(entry) },
     newId: () => `r${(n += 1)}`,
     now: () => clock,
@@ -134,7 +136,7 @@ async function organizeWorld({ plan, abort = null } = {}) {
   await w.slate('a3', 'ana', old.projectId, { options: { name: 'Auth service' } })
   await w.slate('b1', 'ben', drive.projectId, { options: { name: 'Login sequence' } })
   const tick = (ms) => { clock = new Date(clock.getTime() + ms) }
-  return { w, reorgs, organizer, drive, old, calls, tick }
+  return { w, reorgs, organizer, drive, old, calls, tick, runs }
 }
 
 const messy = (driveId, oldId) => ({
@@ -151,9 +153,9 @@ const messy = (driveId, oldId) => ({
   ],
 })
 
-async function proposed() {
+async function proposed(options = {}) {
   let ids = {}
-  const world = await organizeWorld({ plan: () => messy(ids.drive, ids.old) })
+  const world = await organizeWorld({ plan: () => messy(ids.drive, ids.old), ...options })
   ids = { drive: world.drive.projectId, old: world.old.projectId }
   return world
 }
@@ -303,4 +305,193 @@ test('through the registry: propose needs a key, and a retry with it is answered
   const undone = await built.run(token('ana'), 'projects.organize.undo', { proposalId: first.body.proposalId }, { idempotencyKey: 'undo-1' })
   assert.equal(undone.body.status, 'undone')
   await assert.rejects(built.run(token('ana'), 'projects.organize.apply', { proposalId: first.body.proposalId, accept: 'some' }, { idempotencyKey: 'keep-2' }), { status: 400 })
+})
+
+// Review of train 25 (2026-11-30): what a large project costs, a paid answer that proposed nothing,
+// a keep or undo that fails or stops part way, the driver running a transaction again, folders a
+// keep made going only by the role rules, and a manager keeping an editor's proposal.
+
+test('a large project is read within the input budget, less of each slate first, and the estimate grows with it', () => {
+  const slate = (i, { description = 'd'.repeat(400), notes = 20 } = {}) => ({
+    shareId: `s${i}`, projectId: 'd', userId: 'ana', options: { name: `Slate ${i} `.padEnd(60, 'x'), description },
+    nodes: Array.from({ length: notes }, (_, j) => ({ options: { text: `Note ${j} `.padEnd(70, 'y') } })),
+  })
+  const small = fitBriefs(Array.from({ length: 10 }, (_, i) => slate(i)), { userId: 'ana' })
+  assert.deepEqual([small.detail, small.considered, small.total, small.units], ['full', 10, 10, 1])
+  assert.equal(small.briefs[0].notes.length, ORGANIZE_LIMITS.noteTitles)
+  const mid = fitBriefs(Array.from({ length: 120 }, (_, i) => slate(i)), { userId: 'ana' })
+  assert.equal(mid.detail, 'short')
+  assert.ok(mid.briefs.every((b) => b.notes.length <= 3 && b.description.length <= 120))
+  const big = fitBriefs(Array.from({ length: 500 }, (_, i) => slate(i)), { userId: 'ana', total: 1400 })
+  assert.equal(big.detail, 'names')
+  assert.ok(big.briefs.every((b) => !b.notes && !b.description))
+  for (const fitted of [small, mid, big]) {
+    assert.ok(JSON.stringify(fitted.briefs).length <= ORGANIZE_INPUT.maxChars, fitted.detail)
+    assert.ok(fitted.units >= 1 && fitted.units <= ORGANIZE_INPUT.maxChars / ORGANIZE_INPUT.charsPerUnit, fitted.detail)
+  }
+  assert.equal(big.total, 1400, 'it says how many the project holds')
+  // names only and still too long: the most recently saved that fit
+  const tight = fitBriefs(Array.from({ length: 500 }, (_, i) => slate(i)), { userId: 'ana', maxChars: 6000 })
+  assert.ok(tight.considered < 500 && tight.considered > 0)
+  assert.deepEqual(tight.briefs.map((b) => b.shareId), Array.from({ length: tight.considered }, (_, i) => `s${i}`))
+  assert.ok(JSON.stringify(tight.briefs).length <= 6000)
+})
+
+test('propose sends the fitted briefs and its size to the meter; get with estimate says it first', async () => {
+  const { w, organizer, drive, calls, runs } = await proposed({ estimateMicros: (units) => 6000 * units })
+  for (let i = 0; i < 150; i += 1) {
+    await w.slate(`x${i}`, 'ana', drive.projectId, { lastSaved: 100 + i, options: { name: `Service ${i}`, description: 'z'.repeat(400) }, nodes: Array.from({ length: 12 }, (_, j) => ({ options: { text: `Component ${j} of service ${i}` } })) })
+  }
+  const { estimate } = await organizer.get(w.person('ana'), drive.projectId, { estimate: true })
+  assert.equal(estimate.slates, 154)
+  assert.equal(estimate.detail, 'short')
+  assert.equal(estimate.estimateMicros, 6000 * estimate.units)
+  assert.ok(estimate.units >= 2, 'a larger request is estimated as one')
+  const proposal = await organizer.propose(w.person('ana'), drive.projectId, {})
+  assert.deepEqual(runs.at(-1), { units: estimate.units })
+  assert.deepEqual(proposal.read, { detail: 'short', considered: 154, total: 154, units: estimate.units })
+  assert.ok(JSON.stringify(calls[0].options.prompts).length < ORGANIZE_INPUT.maxChars + 8000)
+  // where nothing is metered there is no price
+  const free = await proposed()
+  const plain = await free.organizer.get(free.w.person('ana'), free.drive.projectId, { estimate: true })
+  assert.equal('estimateMicros' in plain.estimate, false)
+  // a viewer may read the estimate (they may open it), nobody else learns the project exists
+  await refuses(organizer.get(w.person('eve'), drive.projectId, { estimate: true }), 404)
+})
+
+test('a paid answer that proposed nothing is kept under its key: the retry answers the same at no cost', async () => {
+  const world = await organizeWorld({ plan: { folders: [], moves: [] } })
+  const { w, organizer, drive, calls } = world
+  const built = createAppRegistry({
+    deps: { projects: w.core, projectOrganizer: organizer, appOrigin: () => 'https://app.example', loadUser: (userId) => w.users.findOne({ _id: userId }) },
+    idempotency: createIdempotencyStore({ collection: memoryDriverCollection(), now: () => Date.now() }),
+  })
+  const token = { kind: 'agent', userId: 'ana', tokenId: 'tok-ana', tokenName: 't', scopes: ['projects:read', 'projects:write'] }
+  await assert.rejects(built.run(token, 'projects.organize.propose', { projectId: drive.projectId }, { idempotencyKey: 'empty-1' }), { status: 422, code: 'no_plan' })
+  assert.equal(calls.length, 1)
+  await assert.rejects(built.run(token, 'projects.organize.propose', { projectId: drive.projectId }, { idempotencyKey: 'empty-1' }), { status: 422, code: 'no_plan' })
+  assert.equal(calls.length, 1, 'the retry is not asked again, so not charged again')
+  // the same key for a different request is refused; a new key asks again
+  await assert.rejects(built.run(token, 'projects.organize.propose', { projectId: drive.projectId, instructions: 'by team' }, { idempotencyKey: 'empty-1' }), { status: 409, code: 'idempotency_conflict' })
+  assert.equal(calls.length, 1)
+  await assert.rejects(built.run(token, 'projects.organize.propose', { projectId: drive.projectId }, { idempotencyKey: 'empty-2' }), { status: 422, code: 'no_plan' })
+  assert.equal(calls.length, 2)
+  // a refusal before the agent was asked (the meter's) is not kept: a retry may succeed
+  const refused = await organizeWorld({ abort: { abort: true, status: 402, code: 'agent_allowance', abortMessage: 'No requests left.' } })
+  await refuses(refused.organizer.propose(refused.w.person('ana'), refused.drive.projectId, { requestKey: 'k' }), 402)
+  assert.equal(await refused.reorgs.findOne({ requestKey: 'k' }), null)
+})
+
+test('a keep that fails part way leaves no stray folders and makes no second set when tried again', async () => {
+  let fail = true
+  const { w, organizer, drive, reorgs } = await proposed({
+    withTransaction: async (fn) => {
+      if (fail) { fail = false; throw Object.assign(new Error('write conflict'), { code: 112 }) }
+      return fn(undefined)
+    },
+  })
+  const proposal = await organizer.propose(w.person('ana'), drive.projectId, {})
+  await assert.rejects(organizer.apply(w.person('ana'), proposal.proposalId, {}), /write conflict/)
+  assert.equal((await reorgs.findOne({ _id: proposal.proposalId })).status, 'proposed')
+  assert.deepEqual(w.projects.docs().map((p) => p.name).sort(), ['Architecture', 'Old'], 'the folders it made went (the owner may delete them)')
+  const kept = await organizer.apply(w.person('ana'), proposal.proposalId, {})
+  assert.equal(kept.applied.moved, 4)
+  assert.deepEqual(w.projects.docs().map((p) => p.name).sort(), ['Architecture', 'Identity', 'Old', 'Payments', 'Refunds'], 'one set of folders')
+  const undone = await organizer.undo(w.person('ana'), proposal.proposalId)
+  assert.equal(undone.undone.foldersRemoved, 3)
+  assert.deepEqual(w.projects.docs().map((p) => p.name).sort(), ['Architecture', 'Old'])
+})
+
+test('an editor\'s failed keep keeps the folders it may not delete on the proposal and uses them again', async () => {
+  let fail = true
+  const world = await organizeWorld({
+    plan: (w) => ({ folders: [{ ref: 'new:mine', name: 'Mine', parent: w.projects.docs().find((p) => p.name === 'Architecture')._id }], moves: [{ shareId: 's-b1', to: 'new:mine', reason: 'Ben\'s' }, { shareId: 's-a1', to: 'new:mine', reason: 'Ana\'s' }] }),
+    withTransaction: async (fn) => {
+      if (fail) { fail = false; throw new Error('stopped') }
+      return fn(undefined)
+    },
+  })
+  const { w, organizer, drive } = world
+  const proposal = await organizer.propose(w.person('ben'), drive.projectId, {})
+  await assert.rejects(organizer.apply(w.person('ben'), proposal.proposalId, {}), /stopped/)
+  assert.equal(w.projects.docs().filter((p) => p.name === 'Mine').length, 1, 'an editor may not delete folders: it stays')
+  const kept = await organizer.apply(w.person('ben'), proposal.proposalId, {})
+  assert.equal(kept.applied.moved, 1)
+  assert.equal(w.projects.docs().filter((p) => p.name === 'Mine').length, 1, 'used again, not made twice')
+  // ben's undo puts his slate back; the empty folder stays (only a manager deletes folders) and says so
+  const undone = await organizer.undo(w.person('ben'), proposal.proposalId)
+  assert.deepEqual([undone.undone.restored, undone.undone.foldersRemoved, undone.undone.foldersLeft], [1, 0, 1])
+  assert.ok(!w.recorded.some((e) => e.action === 'project.folder_deleted'))
+})
+
+test('the driver running a transaction again counts each move once', async () => {
+  // a passing error: the first try's writes are rolled back and the callback runs again
+  const { w, organizer, drive } = await proposed({
+    withTransaction: async (fn, world) => {
+      const before = world.slates.docs()
+      await fn(undefined)
+      for (const doc of before) await world.slates.updateOne({ _id: doc._id }, { $set: { projectId: doc.projectId, sharingRevision: doc.sharingRevision ?? 0 } })
+      return fn(undefined)
+    },
+  })
+  const proposal = await organizer.propose(w.person('ana'), drive.projectId, {})
+  const kept = await organizer.apply(w.person('ana'), proposal.proposalId, {})
+  assert.equal(kept.applied.moved, 4)
+  assert.deepEqual(kept.applied.skipped, [])
+  const undone = await organizer.undo(w.person('ana'), proposal.proposalId)
+  assert.equal(undone.undone.restored, 4)
+  assert.deepEqual(undone.undone.skipped, [])
+})
+
+test('a keep or undo left part way by a stopped server is settled from where the slates are', async () => {
+  const { w, reorgs, organizer, drive, tick } = await proposed()
+  const proposal = await organizer.propose(w.person('ana'), drive.projectId, {})
+  // the server stops after the moves were saved, before the proposal said so
+  const updateOne = reorgs.updateOne
+  reorgs.updateOne = async (selector, update, options) => {
+    if (update?.$set?.status === 'applied' && update.$set.applied) throw new Error('server stopped')
+    return updateOne(selector, update, options)
+  }
+  await assert.rejects(organizer.apply(w.person('ana'), proposal.proposalId, {}), /server stopped/)
+  reorgs.updateOne = updateOne
+  assert.equal((await reorgs.findOne({ _id: proposal.proposalId })).status, 'applying')
+  // while it may still be running it is shown as such and cannot be kept twice
+  assert.equal((await organizer.get(w.person('ana'), drive.projectId)).proposals[0].status, 'applying')
+  await refuses(organizer.apply(w.person('ana'), proposal.proposalId, {}), 409, 'proposal_busy')
+  tick((ORGANIZE_STALE_MINUTES + 1) * 60 * 1000)
+  const settled = (await organizer.get(w.person('ana'), drive.projectId)).proposals[0]
+  assert.equal(settled.status, 'applied')
+  assert.equal(settled.applied.moved, 4)
+  assert.equal(settled.applied.foldersMade, 3)
+  assert.equal(settled.undoable, true, 'it can be undone')
+  const undone = await organizer.undo(w.person('ana'), proposal.proposalId)
+  assert.deepEqual([undone.undone.restored, undone.undone.foldersRemoved], [4, 3])
+  // a keep that stopped before anything moved is a proposal again
+  const second = await organizer.propose(w.person('ana'), drive.projectId, {})
+  await reorgs.updateOne({ _id: second.proposalId }, { $set: { status: 'applying', busy: { since: new Date('2026-11-30T12:00:00Z') } } })
+  assert.equal((await organizer.get(w.person('ana'), drive.projectId, { proposalId: second.proposalId })).proposals[0].status, 'proposed')
+})
+
+test('undo leaves a folder someone renamed since; a manager keeping an editor\'s proposal may move every slate', async () => {
+  const { w, organizer, drive } = await proposed()
+  const proposal = await organizer.propose(w.person('ben'), drive.projectId, {})
+  assert.deepEqual(proposal.moves.map((m) => m.movable), [false, false, false, true], 'for ben, only his own')
+  const forAna = (await organizer.get(w.person('ana'), drive.projectId, { proposalId: proposal.proposalId })).proposals[0]
+  assert.ok(forAna.moves.every((m) => m.movable && !m.why), 'for the owner, every slate')
+  const kept = await organizer.apply(w.person('ana'), proposal.proposalId, { accept: 'all' })
+  assert.equal(kept.applied.moved, 4)
+  await w.core.update(w.person('ana'), kept.applied.folderIds['new:auth'], { name: 'Identity (keep)' })
+  const undone = await organizer.undo(w.person('ana'), proposal.proposalId)
+  assert.deepEqual([undone.undone.restored, undone.undone.foldersRemoved, undone.undone.foldersLeft], [4, 2, 1])
+  assert.ok(w.projects.docs().some((p) => p.name === 'Identity (keep)'), 'renamed: kept on purpose')
+})
+
+test('undo waits for a person\'s yes like keeping does', async () => {
+  const world = await organizeWorld({ plan: { folders: [], moves: [] } })
+  const built = createAppRegistry({
+    deps: { projects: world.w.core, projectOrganizer: world.organizer, appOrigin: () => 'https://app.example', loadUser: (userId) => world.w.users.findOne({ _id: userId }) },
+    idempotency: createIdempotencyStore({ collection: memoryDriverCollection(), now: () => Date.now() }),
+  })
+  assert.equal(built.get('projects.organize.apply').confirm, true)
+  assert.equal(built.get('projects.organize.undo').confirm, true)
 })

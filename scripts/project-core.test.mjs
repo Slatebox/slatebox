@@ -4,6 +4,7 @@
 // rotating it), team grants, a removed member, invitations claimed at sign-in, and the activity log.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { projectWorld } from './project-test-stores.mjs'
 import { accessIds } from '../web/app/server/projects/core.mjs'
 import { createProjectsApi } from '../web/app/server/projects/api.mjs'
@@ -528,4 +529,71 @@ test('ensureManagedFolder finds a recipe\'s folder by key, even renamed, and mak
   const remade = await w.core.ensureManagedFolder(w.token('ana'), drive.projectId, { key: 'repo:acme/api', name: 'api', known: made._id })
   assert.notEqual(remade._id, made._id)
   await assert.rejects(w.core.ensureManagedFolder(w.token('eve'), drive.projectId, { key: 'repo:x/y', name: 'y' }), { status: 404 })
+})
+
+test('review of train 25: an empty folder\'s delete never strands a slate dropped in meanwhile; onlyIfEmpty refuses a full one', async () => {
+  const { w, drive, a, b } = await tidyWorld()
+  const empty = await w.core.create(w.person('ana'), { name: 'Empty', parentId: a.projectId })
+  // someone drops a slate (and makes a folder) in it between the emptiness check and the delete
+  const deleteOne = w.projects.deleteOne
+  w.projects.deleteOne = async (selector, options) => {
+    if (selector._id === empty.projectId) {
+      await w.slate('late', 'ana', empty.projectId)
+      await w.projects.insertOne({ _id: 'late-folder', rootId: drive.projectId, parentId: empty.projectId, depth: 3, name: 'Late' })
+    }
+    return deleteOne(selector, options)
+  }
+  const out = await w.core.remove(w.person('ana'), empty.projectId)
+  w.projects.deleteOne = deleteOne
+  assert.equal(out.deleted, true)
+  assert.equal((await w.slates.findOne({ _id: 'late' })).projectId, a.projectId, 'the late slate goes to the parent, never nowhere')
+  const late = await w.projects.findOne({ _id: 'late-folder' })
+  assert.deepEqual([late.parentId, late.depth], [a.projectId, 2])
+  // onlyIfEmpty (Auto-organize's undo) never moves contents, even for the owner
+  await assert.rejects(w.core.remove(w.person('ana'), b.projectId, { onlyIfEmpty: true }), { status: 409, code: 'folder_not_empty' })
+  assert.ok(await w.projects.findOne({ _id: b.projectId }))
+})
+
+test('review of train 25: Owner sorts by the owner\'s name, not their id', async () => {
+  const { slatesByOwnerName } = await import('../web/app/server/projects/core.mjs')
+  const { fakeCollection } = await import('./project-test-stores.mjs')
+  const users = fakeCollection([
+    { _id: 'aaa', profile: { firstName: 'Zoe' } },
+    { _id: 'zzz', profile: { firstName: 'Adam' } },
+    { _id: 'mmm', emails: [{ address: 'maya@example.com' }] },
+  ])
+  const slates = fakeCollection([
+    { _id: '1', userId: 'aaa', projectId: 'p', lastSaved: 1 },
+    { _id: '2', userId: 'zzz', projectId: 'p', lastSaved: 2 },
+    { _id: '3', userId: 'mmm', projectId: 'p', lastSaved: 3 },
+    { _id: '4', userId: 'zzz', projectId: 'p', lastSaved: 9 },
+    { _id: '5', userId: 'zzz', projectId: 'q', lastSaved: 9 },
+  ])
+  const ids = async (dir, extra = {}) => (await slatesByOwnerName({ slates, users }, { projectId: 'p' }, { dir, ...extra })).map((s) => s._id)
+  assert.deepEqual(await ids('asc'), ['4', '2', '3', '1'], 'Adam, maya, Zoe; each owner\'s newest first')
+  assert.deepEqual(await ids('desc'), ['1', '3', '4', '2'])
+  assert.deepEqual(await ids('asc', { skip: 1, limit: 2 }), ['2', '3'])
+})
+
+test('review of train 25: a recipe\'s folder is marked as it is made, and two runs at once make one', async () => {
+  const { w, drive } = await tidyWorld()
+  // another run makes the same key's folder between this run's look and its insert (the unique index refuses the second)
+  const insertOne = w.projects.insertOne
+  let raced = false
+  w.projects.insertOne = async (doc) => {
+    if (doc.managedBy && !raced) {
+      raced = true
+      await insertOne({ ...doc, _id: 'first-run' })
+      throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 })
+    }
+    return insertOne(doc)
+  }
+  const got = await w.core.ensureManagedFolder(w.token('ana'), drive.projectId, { key: 'repo:acme/web', name: 'web', instanceId: 'i1' })
+  w.projects.insertOne = insertOne
+  assert.equal(got._id, 'first-run', 'the second finds the first\'s folder')
+  assert.equal(w.projects.docs().filter((p) => p.managedBy?.key === 'repo:acme/web').length, 1)
+  const made = await w.core.ensureManagedFolder(w.token('ana'), drive.projectId, { key: 'repo:acme/api', name: 'api', instanceId: 'i1' })
+  assert.deepEqual((await w.projects.findOne({ _id: made._id })).managedBy, { key: 'repo:acme/api', instanceId: 'i1' })
+  const startup = readFileSync(new URL('../web/app/server/startup.js', import.meta.url), 'utf8')
+  assert.match(startup, /createIndex\(\{ rootId: 1, 'managedBy\.key': 1 \}, \{ unique: true, name: 'one_managed_folder_per_key'/)
 })

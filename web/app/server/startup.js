@@ -467,7 +467,10 @@ Meteor.startup(async () => {
     Projects.rawCollection().createIndex({ rootId: 1 }),
     // a folder by its place and name, and a recipe's folder by its key (projects.ensureManagedFolder)
     Projects.rawCollection().createIndex({ rootId: 1, parentId: 1, name: 1 }),
-    Projects.rawCollection().createIndex({ rootId: 1, 'managedBy.key': 1 }, { partialFilterExpression: { 'managedBy.key': { $type: 'string' } } }),
+    // unique, so two recipe runs at once make one folder (ensureManagedFolder); its first build was
+    // not unique and had the default name: that one goes first (once; later starts find none)
+    Projects.rawCollection().dropIndex('rootId_1_managedBy.key_1').catch(() => null)
+      .then(() => Projects.rawCollection().createIndex({ rootId: 1, 'managedBy.key': 1 }, { unique: true, name: 'one_managed_folder_per_key', partialFilterExpression: { 'managedBy.key': { $type: 'string' } } })),
     // Auto-organize: a project's proposals newest first; one drafted at a time per project; gone
     // after purgeAt (7 days discarded or expired, 90 days applied or undone)
     ProjectReorgs.rawCollection().createIndex({ driveId: 1, created: -1 }),

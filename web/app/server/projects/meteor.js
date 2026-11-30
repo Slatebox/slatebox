@@ -11,7 +11,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProjectAccess, ProjectReorgs, Projects, ProjectViewPrefs, Slates } from '../../imports/api/common/models'
 import req from '../methods/ai/req'
 import { runAIAction } from '../metering/context.mjs'
-import { actionEstimateMicros } from '../metering/prices.mjs'
+import { actionCeilingMicros, actionEstimateMicros } from '../metering/prices.mjs'
 import { ORGANIZE_FEATURE, createProjectOrganizer } from './organize.mjs'
 import { problem } from '../actions/errors.mjs'
 import { audit } from '../audit/recorder.mjs'
@@ -58,15 +58,20 @@ const inTransaction = (action) =>
 // Auto-organize with the agent (organize.mjs): one forced tool call on the feature project-organize,
 // its model chosen in Admin → AI control (surface projects.organize), never named here; metered as an
 // agent request. The person is named explicitly: agents, exec and HTTP calls run outside any method.
+const organizeEstimateMicros = (units) => Math.min(actionCeilingMicros(ORGANIZE_FEATURE), actionEstimateMicros(ORGANIZE_FEATURE) * Math.max(1, Math.round(units) || 1))
+
 export const projectOrganizer = createProjectOrganizer({
   core: projectsCore,
   stores: { reorgs: ProjectReorgs.rawCollection(), projects: Projects.rawCollection(), slates: Slates.rawCollection() },
   request: (options, principal) => req({ feature: ORGANIZE_FEATURE, ...options, allowPlainText: true, userId: principal?.userId, maxTokens: 12000 }),
+  // The estimate grows with what the agent reads (organize.mjs fitBriefs: one unit per 24k characters of
+  // slates, at most 4), within the feature's ceiling; self-host has no meter and shows no price.
+  estimateMicros: (units) => (Meteor.settings.public?.metered === true ? organizeEstimateMicros(units) : null),
   // The meter's refusal (no free agent requests left, no credits) keeps its code and words, as a 402 every
   // surface shows as it is ("You've used today's 15 free agent requests. ...").
-  run: async (fn, principal) => {
+  run: async (fn, principal, { units = 1 } = {}) => {
     try {
-      return await runAIAction({ feature: ORGANIZE_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros(ORGANIZE_FEATURE), userId: principal.userId }, fn)
+      return await runAIAction({ feature: ORGANIZE_FEATURE, kind: 'ai', estimateMicros: organizeEstimateMicros(units), userId: principal.userId }, fn)
     } catch (error) {
       if (error instanceof Meteor.Error && typeof error.error === 'string' && !Number.isInteger(error.status))
         throw problem(402, error.error, error.reason || 'The agent could not organize this project just now.')
