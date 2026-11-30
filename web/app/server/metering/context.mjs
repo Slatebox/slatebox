@@ -6,6 +6,8 @@ import { ownKeyCovers } from './policy.mjs'
 
 export const UNMETERED_MESSAGE = 'This AI request is not counted, so it was not sent.'
 export const CEILING_MESSAGE = 'This request grew too large. Try a shorter brief.'
+// A request paid by the free agent allowance stops at its share of the day (agent-allowance.mjs holdShare).
+export const AGENT_SHARE_MESSAGE = 'This request grew larger than one free agent request allows. Try a shorter brief.'
 
 const storage = new AsyncLocalStorage()
 let meter = null
@@ -73,6 +75,15 @@ export async function runAIAction(opts, fn) {
   }
 }
 
+// The running request turned out to be an agent request (routing a conversation message chose an edit):
+// on the free agent allowance it takes one of today's uses now (meter-core.mjs countAgentUse).
+// true: counted, or nothing to count; false: none is left today, so the edit is not made.
+export async function countAgentRequest() {
+  const action = currentAIAction()
+  if (!meterOn() || !action || action.finished || typeof meter.countAgentUse !== 'function') return true
+  return meter.countAgentUse(action)
+}
+
 // Called by req.js before it resolves a key or builds a request. A request whose action has
 // already ended is not counted, so it is refused too.
 export function aiRequestGate() {
@@ -95,7 +106,7 @@ export async function chargeProviderCall(entry) {
   action.spentMicros = (action.spentMicros || 0) + costMicros
   // An own key has no ceiling: the person pays their provider.
   if (action.route !== 'byok' && action.spentMicros >= action.ceilingMicros) {
-    return { stop: true, abortMessage: CEILING_MESSAGE }
+    return { stop: true, abortMessage: action.agentShare ? AGENT_SHARE_MESSAGE : CEILING_MESSAGE }
   }
   return { stop: false }
 }

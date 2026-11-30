@@ -20,6 +20,7 @@ import {agentChatReply,agentErrorReply,agentOfTurn,routeMessage,sameAgentName} f
 import {openAgentAtom} from './AgentPresenceListener'
 import {ANSWER,previewAnswer,replyAnswer} from '../../api/common/voice-answers.mjs'
 import RecipeCardSlot from './recipes/RecipeCardSlot'
+import useAgentLeft from './billing/useAgentLeft'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -110,6 +111,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // ("Replying to GitHub ×") or names someone else ("@Slatebox", "@Linear"). For this visit only: a
   // reload starts with Slatebox, so a message is never sent to an agent the person can't see chosen.
   const [replyingTo,setReplyingToState]=useState(null)
+  // Few of today's free agent requests left (or none): said under the conversation after the agent answers.
+  const [agentLeft,checkAgentLeft]=useAgentLeft()
   const setReplyingTo=agentId => setReplyingToState(agentId || null)
   const replying=replyingTo ? agents.find(a=>a.agentId===replyingTo && a.canAsk) ?? null : null
   // "Ask in chat" on an agent's chip: replying to it, the box ready to type.
@@ -224,6 +227,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       const selection=via==='canvasConversation' ? (readSelection?.() ?? null) : null
       const res=await Meteor.callAsync(via+'.preview',shareId,message,aiHistory(),...(selection ? [selection] : []))
       if(turn!==asked.current) return
+      if(res.provider==='ai' || res.reply) checkAgentLeft()
       if(res.reply) {
         // A question answered in words: nothing to keep, so it joins the conversation.
         remember({id,message,reply:res.reply})
@@ -432,6 +436,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       <ChatTurn who="slatebox" as="div">{isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.reason} />
         : <PayNotice refusal={refusal} from="draft" retry={() => ask(refusal.message)} inline ownKey />}</ChatTurn>
     </Box>}
+    {agentLeft && !refusal && <Typography variant="body2" color="text.secondary" role="status" data-agent-left="" sx={{my:1}}>{agentLeft}</Typography>}
     {draft && <Box aria-label="Review the preview" aria-live="polite" sx={{my:1}}>
       <ChatTurn who="you" as="div">{draft.message}</ChatTurn>
       <ChatTurn who="slatebox" as="div"><Box sx={{typography:'body2','& ul':{my:.5,pl:2.5}}}>

@@ -521,23 +521,27 @@ export function route(input) {
 
 // The meter's refusal for a person whose free agent requests are used up (or not given today): what
 // was free and why it is not now, then the way on (save your work, confirm your email, Pro, a balance,
-// an own key). The meter's own code and pay sheet action stay.
+// an own key). "You've used today's N" only when the day's uses are; any other reason says itself with
+// no count (agent-allowance.mjs agentPausedWords). The meter's own code and pay sheet action stay.
 function agentRefusal(agent, decision, settings) {
-  const paused = agentPausedWords(agent.reason)
+  const paused = agentPausedWords(agent.reason, agent.tier)
   if (agent.tier === 'guest') {
     // a guest has no other way to pay: the pay sheet asks them to save their work (code guest)
-    if (agent.usedUp) return { ...decision, message: agentUsedUpWords('guest', agent.perDay, settings), allowance: 'used-up' }
-    return paused ? { ...decision, message: `${paused} Save your work to keep your slate.` } : decision
+    if (agent.usedUp) return { ...decision, message: agentUsedUpWords('guest', agent.perDay, settings, agent.level), allowance: 'used-up' }
+    if (!paused) return decision
+    // saving their work brings a member's requests only where the reason is the guests' own part of the day
+    return { ...decision, message: agent.reason === 'guest-cloud' || agent.reason === 'busy' ? paused : `${paused} Save your work to keep your slate.` }
   }
   if (agent.usedUp) {
     const bases = [messageFor('pro', null, settings), copyFor(settings).getProUnverified]
     const base = decision.code === 'pro' ? bases.find(b => decision.message.startsWith(b)) : null
-    const words = agentUsedUpWords(agent.tier, agent.perDay, settings)
+    const words = agentUsedUpWords(agent.tier, agent.perDay, settings, agent.level)
     const message = base !== null && base !== undefined
       ? words + decision.message.slice(base.length)
       : `You've used today's free agent requests. ${decision.message}`
     return { ...decision, message, allowance: 'used-up' }
   }
+  if (agent.reason === 'busy') return { ...decision, message: paused }
   return paused ? { ...decision, message: `${paused} ${decision.message}` } : decision
 }
 

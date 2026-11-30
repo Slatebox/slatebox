@@ -19,7 +19,7 @@ import { Random } from 'meteor/random'
 import CONSTANTS from '../../imports/api/common/constants'
 import processConversation from './ai/processConversation'
 import req from './ai/req'
-import { keepActionOpen, pinnedEngine, runAIAction } from '../metering/context.mjs'
+import { countAgentRequest, keepActionOpen, pinnedEngine, runAIAction } from '../metering/context.mjs'
 import { refusalAnswer } from '../metering/refusal-pay.mjs'
 import { mayPostRefusal } from '../metering/refusal-notice.mjs'
 import { AGENT_LOW_NOTICE, agentLeftWords, agentUsedUpWords } from '../metering/agent-allowance.mjs'
@@ -96,7 +96,7 @@ async function agentLeftNotice(action, shareId) {
   try {
     if (!await mayPostRefusal({ userId: Meteor.userId(), shareId, findSlate, canEditSlate })) return
     await Messages.insertAsync({
-      author: 'Slatebox AI', timestamp: Date.now(), slateShareId: shareId, userId: 'ai', type: CONSTANTS.messageTypes.chat,
+      author: 'Slatebox', timestamp: Date.now(), slateShareId: shareId, userId: 'ai', type: CONSTANTS.messageTypes.chat,
       text: left > 0 ? agentLeftWords(left) : agentUsedUpWords(action.agentAllowance.tier, action.agentAllowance.perDay, await meterSettings()),
     })
   } catch (error) {
@@ -1176,6 +1176,12 @@ method[CONSTANTS.methods.openai.routeSlateMessage] = metered({ feature: 'welcome
   })
   const extracted = extractToolAndMessage(response)
   if (extracted.anyToolUsed?.name !== 'applySlateOperations') {
+    return { delegated: true }
+  }
+  // An edit of the slate is an agent request: on the free agent allowance it takes one of today's uses
+  // now (routing alone took none). With none left the edit is not made; the conversation's own request
+  // then says so in the allowance's words.
+  if (!await countAgentRequest()) {
     return { delegated: true }
   }
   return invokeTool({

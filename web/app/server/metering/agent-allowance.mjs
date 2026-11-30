@@ -12,16 +12,26 @@
 // own features, policy.mjs PLAN_PAID_FEATURES). Self-host has no meter, so none of this runs there.
 //
 // Bounds, each kept with one conditional update so requests at the same moment cannot pass them:
-// - uses a day per person (by tier), on the person's day row (`allowance_agent`, UTC day);
+// - uses a day per person (by tier), on the person's day row (`allowance_agent`, UTC day). Every agent
+//   request a person makes counts once: a draft when it starts, and a conversation message routed to an
+//   edit of the slate when the edit is chosen (countAgentUse), so routing alone is never a free way round;
 // - uses a day per network address: guests and unconfirmed members share one count per address
 //   (`address:agent-guest:<bucket>:<day>`), confirmed members another (`address:agent:<bucket>:<day>`),
 //   so making more guest or throwaway accounts in one place gets no more; with no caller's address
-//   known, a guest or an unconfirmed member gets none (guest accounts cost nothing to make);
+//   known, a guest or an unconfirmed member gets none (guest accounts cost nothing to make). A request
+//   that takes no use (routing a message) still needs one left at the address;
+// - what all guests and unconfirmed members behind one address may cost a day (`guestMicrosPerAddressPerDay`),
+//   on that address's row (`agentMicros` spent, `agentHeldMicros` held), whatever kind of request;
 // - what one person's free agent requests may cost a day (`personMicrosPerDay`, the meter's own unit:
-//   micro-dollars of provider cost), on the person's day row (`agentMicros` spent, `agentHeldMicros` held);
+//   micro-dollars of provider cost), on the person's day row (the same fields): a backstop, sized so
+//   the day's requests fit; each request sets aside only its share of it (holdShare), not all of it;
 // - what all free agent requests on Slatebox Cloud may cost a day (`cloudMicrosPerDay`), on the global
-//   day row (`global:<day>`, the same fields): the safety valve;
+//   day row (`global:<day>`, the same fields): the safety valve; and inside it what guests and unconfirmed
+//   members together may cost (`guestCloudMicrosPerDay`, `agentGuestMicros`/`agentGuestHeldMicros`), so
+//   accounts that cost nothing to make can never use up the day for confirmed members;
 // - and the shared budget's month, as every free use (its AI pause stops it).
+// A request needs its whole share left under the address and Cloud caps, so many at once can pass a cap
+// by at most one provider call each (the meter stops a request at its share after each call).
 //
 // Pure apart from the injected io (holds.mjs's: get, incIf, add); tested with an in-memory store
 // (scripts/meter-agent-allowance.test.mjs).
@@ -47,8 +57,15 @@ export const DEFAULT_AGENT_ALLOWANCE = Object.freeze({
   guestPerAddressPerDay: 20,
   // all confirmed members behind one network address together, a day (five people's worth)
   memberPerAddressPerDay: 75,
-  // the most one person's free agent requests may cost Slatebox a day: $0.15
-  personMicrosPerDay: 150_000,
+  // the most all guests and unconfirmed members behind one network address may cost Slatebox a day: $1
+  // (20 requests at about $0.05)
+  guestMicrosPerAddressPerDay: 1_000_000,
+  // the most one person's free agent requests may cost Slatebox a day: $0.60, a backstop that fits a
+  // member's 15 drafts at their usual cost (catalogue estimate $0.03) with room to spare
+  personMicrosPerDay: 600_000,
+  // the most all free agent requests from guests and unconfirmed members may cost a day: $7, about a third
+  // of Cloud's day, so confirmed members always keep the rest
+  guestCloudMicrosPerDay: 7_000_000,
   // the most all free agent requests on Slatebox Cloud may cost a day: $20 (about $600 a month at most,
   // inside the shared budget's $1,000)
   cloudMicrosPerDay: 20_000_000,
@@ -56,8 +73,12 @@ export const DEFAULT_AGENT_ALLOWANCE = Object.freeze({
 
 const LIMITS = Object.freeze({
   guestPerDay: 1000, unconfirmedPerDay: 1000, memberPerDay: 1000, guestPerAddressPerDay: 100_000, memberPerAddressPerDay: 100_000,
-  personMicrosPerDay: 100_000_000, cloudMicrosPerDay: 100_000_000_000,
+  guestMicrosPerAddressPerDay: 1_000_000_000, personMicrosPerDay: 100_000_000, guestCloudMicrosPerDay: 100_000_000_000, cloudMicrosPerDay: 100_000_000_000,
 })
+
+// A request sets aside at most its share of the person's day: its estimate times this, or the person's
+// money left spread over their uses left, whichever is more, and never more than its own ceiling.
+export const HOLD_ESTIMATES = 5
 
 // The counter field on the person's day and the address's day: no dots, one count for every agent feature.
 export const AGENT_FIELD = 'allowance_agent'
@@ -131,16 +152,20 @@ export const agentPerAddress = (tier, settings) => {
 export const agentAddressKey = (tier, bucket, day) => (bucket ? `address:${sharesGuestCount(tier) ? 'agent-guest' : 'agent'}:${bucket}:${day}` : null)
 
 /** Today's agent allowance on a person's day row (MeterTotals `user:<id>:<UTC day>`). */
-export const agentUsage = (day = {}) => ({ uses: day[AGENT_FIELD] || 0, micros: (day.agentMicros || 0) + (day.agentHeldMicros || 0) })
+export const agentUsage = (day = {}) => ({
+  uses: day[AGENT_FIELD] || 0, micros: (day.agentMicros || 0) + (day.agentHeldMicros || 0),
+  spentMicros: day.agentMicros || 0, heldMicros: day.agentHeldMicros || 0,
+})
 
 /**
  * Whether the agent allowance is about this request, and if so whether it serves it.
  * Only for an AI request of an agent feature, from a guest, a person without the included amount
  * (no Pro where Pro is needed: person.included === false) or with an unconfirmed email (withoutIncluded). An own key that serves it is decided before
  * this (policy.mjs route). taken: why the hold was refused (meter-core.mjs): 'used-up', 'address',
- * 'person', 'cloud', 'paused' or 'no-address'.
+ * 'person', 'busy', 'cloud', 'guest-cloud', 'paused' or 'no-address'.
  * → null | { ok: true, tier, perDay, perAddress, left, counts }
- *   | { ok: false, tier, perDay, usedUp?: true, reason?: 'address' | 'cloud' | 'paused' | 'stopped' | 'no-address' | 'person' }
+ *   | { ok: false, tier, perDay, level, usedUp?: true, reason?: 'address' | 'cloud' | 'guest-cloud' | 'paused' | 'stopped' | 'no-address' | 'person' | 'busy' }
+ * usedUp is only ever the day's uses, so "You've used today's N" is said only when they were.
  */
 export function agentAllowanceCheck({ kind, feature, person, usage = {}, settings, level = 0, taken = null, countsAsDraft = true }) {
   if (kind !== 'ai' || !person || !AGENT_FEATURES.includes(feature) || !withoutIncluded(person)) return null
@@ -148,16 +173,20 @@ export function agentAllowanceCheck({ kind, feature, person, usage = {}, setting
   const perDay = agentPerDay(tier, settings, level)
   // turned off for this tier: the meter decides as it did before the allowance
   if (!perDay) return null
+  const allowance = settings?.agentAllowance || DEFAULT_AGENT_ALLOWANCE
   const perAddress = agentPerAddress(tier, settings)
   const used = usage.agentToday?.uses || 0
-  const base = { ok: false, tier, perDay }
+  const base = { ok: false, tier, perDay, level }
   if (person.freeStopped === true) return { ...base, reason: 'stopped' }
   if (taken === 'no-address') return { ...base, reason: 'no-address' }
   if (level >= settings.budget.pauseAiAt || taken === 'paused') return { ...base, reason: 'paused' }
   if (taken === 'cloud') return { ...base, reason: 'cloud' }
+  if (taken === 'guest-cloud') return { ...base, reason: 'guest-cloud' }
   if (taken === 'address' || (sharesGuestCount(tier) && !(perAddress > 0))) return { ...base, reason: 'address' }
-  if (taken === 'person') return { ...base, usedUp: true, reason: 'person' }
   if (taken === 'used-up' || used >= perDay) return { ...base, usedUp: true }
+  // the person's spend: a request still running holds their share, or today's free spend is reached
+  if (taken === 'busy') return { ...base, reason: 'busy' }
+  if (taken === 'person' || (usage.agentToday?.spentMicros || 0) >= allowance.personMicrosPerDay) return { ...base, reason: 'person' }
   return { ok: true, tier, perDay, perAddress, left: perDay - used, counts: countsAsDraft !== false }
 }
 
@@ -171,35 +200,50 @@ export function agentLeftWords(left) {
   return `You have ${requests(left)} left today.`
 }
 
-/** The way on past the allowance, by tier: what is free next, then Pro, a balance or an own key (where own keys are on). */
-function wayOn(tier, settings) {
-  const own = settings?.ownKeys === true
-  const allowance = settings?.agentAllowance || DEFAULT_AGENT_ALLOWANCE
+/**
+ * The way on past the allowance, by tier: what is free next, then Pro, a balance or an own key (where own
+ * keys are on). The "N more" is worked out at the shared budget's stage now (level), as the allowance is.
+ */
+function wayOn(tier, settings, level = 0) {
   if (tier === 'guest') {
-    const more = (allowance.unconfirmedPerDay || 0) - (allowance.guestPerDay || 0)
+    const more = agentPerDay('unconfirmed', settings, level) - agentPerDay('guest', settings, level)
     return more > 0
       ? `Save your work to get ${more} more today, or come back tomorrow.`
       : 'They come back tomorrow. Save your work to keep your slate.'
   }
-  const pay = `Slatebox Pro, ${PRO_MONTH}, or a balance${own ? ', or your own key' : ''}`
+  const pay = payWords(settings)
   if (tier === 'unconfirmed') {
-    const more = (allowance.memberPerDay || 0) - (allowance.unconfirmedPerDay || 0)
+    const more = agentPerDay('member', settings, level) - agentPerDay('unconfirmed', settings, level)
     return more > 0
       ? `Confirm your email to get ${more} more today. Past those, keep going with ${pay}.`
       : `They come back tomorrow, or keep going now with ${pay}.`
   }
   return `They come back tomorrow, or keep going now with ${pay}.`
 }
+const payWords = settings => `Slatebox Pro, ${PRO_MONTH}, or a balance${settings?.ownKeys === true ? ', or your own key' : ''}`
 
 /** What a person reads when today's free agent requests are used up (by tier). */
-export function agentUsedUpWords(tier, perDay, settings) {
-  return `You've used today's ${requests(perDay)}. ${wayOn(tier, settings)}`
+export function agentUsedUpWords(tier, perDay, settings, level = 0) {
+  return `You've used today's ${requests(perDay)}. ${wayOn(tier, settings, level)}`
 }
 
-/** What a person reads when the allowance is not given for a reason that is not their own use. */
-export function agentPausedWords(reason) {
+/**
+ * What a person reads when the allowance is not given for a reason that is not their day's uses: no count,
+ * and nothing promised that would not come (saving keeps the same day; a paused month lasts past today).
+ */
+export function agentPausedWords(reason, tier = 'member') {
   if (reason === 'address') return "Today's free agent requests for your network are used up. They come back tomorrow."
-  if (reason === 'cloud' || reason === 'paused') return 'Free agent requests are paused for the rest of today (UTC).'
+  if (reason === 'cloud') return 'Free agent requests are paused for the rest of today (UTC).'
+  if (reason === 'guest-cloud') {
+    return tier === 'guest'
+      ? 'Free agent requests for new accounts are paused for the rest of today (UTC). Members who confirmed their email still have theirs.'
+      : 'Free agent requests for new accounts are paused for the rest of today (UTC). Confirm your email to use a member\'s.'
+  }
+  if (reason === 'paused') return "Free agent requests are paused for now while Slatebox's shared budget recovers."
+  if (reason === 'stopped') return 'Free agent requests are not available on this account.'
+  if (reason === 'no-address') return "Free agent requests aren't available on this connection just now."
+  if (reason === 'busy') return 'Your last agent request is still running. Try again in a moment.'
+  if (reason === 'person') return "Today's free agent use has reached its daily limit. It comes back tomorrow."
   return null
 }
 
@@ -208,47 +252,109 @@ const refuse = code => ({ ok: false, code })
 const negate = fields => Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, -v]))
 
 /**
- * Takes one of today's uses (the person's, and their address's count when known) and sets the
- * request's most possible spend aside on the person's day, Cloud's day and the shared budget's month,
- * each with one conditional update. counts false (a request that is not a draft, e.g. the routing of
- * a conversation message) takes no use but needs one left.
- * keys: { day, global, globalDay, address? }
- * → { ok: true, route: 'allowance', agent: true, tier, field, counted, keys, holdMicros, leftMicros, used: false, left }
- *   | { ok: false, code: 'used-up' | 'address' | 'person' | 'cloud' | 'paused' }
+ * What one request sets aside of the person's day: its estimate times HOLD_ESTIMATES, or the person's money
+ * left spread over their uses left (this one included), whichever is more, within the request's ceiling.
+ * The person's cap is a backstop: one request never holds all of it, so a second request (the next message
+ * while a draft runs) still fits.
  */
-export async function holdAgentAllowance(io, { tier, perDay, perAddress, counts = true, keys, ceilingMicros, estimateMicros, globalCap, personMicrosPerDay, cloudMicrosPerDay, now }) {
+export function holdShare({ ceilingMicros, estimateMicros, personLeft, usesLeft }) {
+  const need = Math.max(1, estimateMicros)
+  return Math.max(need, Math.min(ceilingMicros, Math.max(need * HOLD_ESTIMATES, Math.floor(Math.max(0, personLeft) / Math.max(1, usesLeft)))))
+}
+
+/**
+ * Takes one of today's uses (the person's, and their address's count when known) and sets the
+ * request's share (holdShare) aside on the person's day, Cloud's day (and its part for guests and
+ * unconfirmed members), the guests' address and the shared budget's month, each with one conditional
+ * update. counts false (a request that is not a draft, e.g. the routing of a conversation message)
+ * takes no use but needs one left, the person's and the address's; countAgentUse takes it later if
+ * the request turns out to be an edit.
+ * keys: { day, global, globalDay, address? }
+ * → { ok: true, route: 'allowance', agent: true, tier, field, counted, keys, holdMicros, leftMicros, used: false, left, perDay, perAddress, guestShare }
+ *   | { ok: false, code: 'used-up' | 'address' | 'person' | 'busy' | 'cloud' | 'guest-cloud' | 'paused' }
+ */
+export async function holdAgentAllowance(io, {
+  tier, perDay, perAddress, counts = true, keys, ceilingMicros, estimateMicros, globalCap,
+  personMicrosPerDay, cloudMicrosPerDay, guestCloudMicrosPerDay = DEFAULT_AGENT_ALLOWANCE.guestCloudMicrosPerDay,
+  guestMicrosPerAddressPerDay = DEFAULT_AGENT_ALLOWANCE.guestMicrosPerAddressPerDay, now,
+}) {
   const field = AGENT_FIELD
   const need = Math.max(1, estimateMicros)
   const take = counts ? 1 : 0
+  // guests and unconfirmed members: their address's spend and their part of Cloud's day are bounded too
+  const guestShare = sharesGuestCount(tier)
   for (let attempt = 0; attempt < 5; attempt++) {
     const [day, global, globalDay, place] = (await Promise.all([io.get('counters', keys.day), io.get('counters', keys.global), io.get('counters', keys.globalDay),
       keys.address ? io.get('counters', keys.address) : null])).map(d => d || {})
-    if ((day[field] || 0) >= perDay) return refuse('used-up')
-    if (keys.address && counts && (place[field] || 0) >= perAddress) return refuse('address')
+    const usedToday = day[field] || 0
+    if (usedToday >= perDay) return refuse('used-up')
+    // one left at the address, whether or not this request takes it
+    if (keys.address && (place[field] || 0) >= perAddress) return refuse('address')
     const globalLeft = globalCap - (global.freeMicros || 0) - (global.heldMicros || 0)
     if (globalLeft < need) return refuse('paused')
+    const personSpentLeft = personMicrosPerDay - (day.agentMicros || 0)
+    const personLeft = personSpentLeft - (day.agentHeldMicros || 0)
+    if (personSpentLeft < need) return refuse('person')
+    if (personLeft < need) return refuse('busy')
+    const want = Math.min(personLeft, holdShare({ ceilingMicros, estimateMicros, personLeft, usesLeft: perDay - usedToday }))
     const cloudLeft = cloudMicrosPerDay - (globalDay.agentMicros || 0) - (globalDay.agentHeldMicros || 0)
-    if (cloudLeft < need) return refuse('cloud')
-    const personLeft = personMicrosPerDay - (day.agentMicros || 0) - (day.agentHeldMicros || 0)
-    if (personLeft < need) return refuse('person')
-    const hold = Math.max(1, Math.min(ceilingMicros, globalLeft, cloudLeft, personLeft))
+    if (cloudLeft < want) return refuse('cloud')
+    if (guestShare) {
+      const guestCloudLeft = guestCloudMicrosPerDay - (globalDay.agentGuestMicros || 0) - (globalDay.agentGuestHeldMicros || 0)
+      if (guestCloudLeft < want) return refuse('guest-cloud')
+      const placeLeft = guestMicrosPerAddressPerDay - (place.agentMicros || 0) - (place.agentHeldMicros || 0)
+      if (keys.address && placeLeft < want) return refuse('address')
+    }
+    const hold = Math.max(1, Math.min(want, globalLeft))
     const done = []
     const step = async (key, inc, guards) => {
       if (!await io.incIf('counters', key, inc, guards, now)) return false
       done.push([key, inc])
       return true
     }
+    const money = { sum: { agentMicros: 1, agentHeldMicros: 1 } }
     const ok = await step(keys.day, { ...(take && { [field]: take }), agentHeldMicros: hold }, [
-      { sum: { [field]: 1 }, max: perDay - 1 }, { sum: { agentMicros: 1, agentHeldMicros: 1 }, max: personMicrosPerDay - hold },
-    ]) && (!keys.address || !take || await step(keys.address, { [field]: 1 }, [{ sum: { [field]: 1 }, max: perAddress - 1 }]))
-      && await step(keys.globalDay, { agentHeldMicros: hold }, [{ sum: { agentMicros: 1, agentHeldMicros: 1 }, max: cloudMicrosPerDay - hold }])
+      { sum: { [field]: 1 }, max: perDay - 1 }, { ...money, max: personMicrosPerDay - hold },
+    ]) && (!keys.address || (guestShare
+      ? await step(keys.address, { ...(take && { [field]: take }), agentHeldMicros: hold }, [{ sum: { [field]: 1 }, max: perAddress - 1 }, { ...money, max: guestMicrosPerAddressPerDay - hold }])
+      : !take || await step(keys.address, { [field]: 1 }, [{ sum: { [field]: 1 }, max: perAddress - 1 }])))
+      && await step(keys.globalDay, { agentHeldMicros: hold, ...(guestShare && { agentGuestHeldMicros: hold }) }, [
+        { ...money, max: cloudMicrosPerDay - hold },
+        ...(guestShare ? [{ sum: { agentGuestMicros: 1, agentGuestHeldMicros: 1 }, max: guestCloudMicrosPerDay - hold }] : []),
+      ])
       && await step(keys.global, { heldMicros: hold }, [{ sum: { freeMicros: 1, heldMicros: 1 }, max: globalCap - hold }])
     if (ok) {
-      return { ok: true, route: 'allowance', agent: true, tier, field, counted: take === 1, keys, holdMicros: hold, leftMicros: hold, used: false, left: Math.max(0, perDay - (day[field] || 0) - take) }
+      return {
+        ok: true, route: 'allowance', agent: true, tier, field, counted: take === 1, keys, holdMicros: hold, leftMicros: hold, used: false,
+        left: Math.max(0, perDay - usedToday - take), perDay, perAddress, guestShare,
+      }
     }
     for (const [key, inc] of done.reverse()) await io.add('counters', key, negate(inc), now)
   }
   return refuse('used-up')
+}
+
+/**
+ * A request that took no use when it started (the routing of a conversation message) turned out to be
+ * an agent request after all (an edit of the slate): it takes its use now, the person's and the address's,
+ * with the same bounds. → { ok: true, left } (left after it), or { ok: false } when none is left.
+ */
+export async function countAgentUse(io, hold, now) {
+  if (!hold?.agent) return { ok: true, left: null }
+  if (hold.counted) return { ok: true, left: hold.left }
+  const field = hold.field
+  if (!await io.incIf('counters', hold.keys.day, { [field]: 1 }, [{ sum: { [field]: 1 }, max: hold.perDay - 1 }], now)) return { ok: false }
+  if (hold.keys.address && !await io.incIf('counters', hold.keys.address, { [field]: 1 }, [{ sum: { [field]: 1 }, max: hold.perAddress - 1 }], now)) {
+    await io.add('counters', hold.keys.day, { [field]: -1 }, now)
+    return { ok: false }
+  }
+  hold.counted = true
+  // Cloud's day counts it as a use, by tier (the admin page), as record.mjs does for a request counted at its start
+  await io.add('counters', hold.keys.globalDay, { agentUses: 1, [`agentUsesBy.${hold.tier}`]: 1 }, now)
+  hold.usesRecorded = true
+  const day = await io.get('counters', hold.keys.day)
+  hold.left = Math.max(0, hold.perDay - (day?.[field] || 0))
+  return { ok: true, left: hold.left }
 }
 
 /**
@@ -261,7 +367,8 @@ export async function releaseAgentAllowance(io, hold, { ok }, now) {
   if (left) {
     await io.add('counters', hold.keys.global, { heldMicros: -left }, now)
     await io.add('counters', hold.keys.day, { agentHeldMicros: -left }, now)
-    await io.add('counters', hold.keys.globalDay, { agentHeldMicros: -left }, now)
+    await io.add('counters', hold.keys.globalDay, { agentHeldMicros: -left, ...(hold.guestShare && { agentGuestHeldMicros: -left }) }, now)
+    if (hold.guestShare && hold.keys.address) await io.add('counters', hold.keys.address, { agentHeldMicros: -left }, now)
   }
   if (hold.counted && !hold.used && (!ok || hold.ownServed === true)) {
     await io.add('counters', hold.keys.day, { [hold.field]: -1 }, now)
@@ -269,13 +376,21 @@ export async function releaseAgentAllowance(io, hold, { ok }, now) {
   }
 }
 
-/** What the person sees about their allowance today (meter.agentAllowance, Profile → Credits). */
+/**
+ * What the person sees about their allowance today (meter.agentAllowance, Profile → Credits):
+ * { tier, perDay, left, low, words }. Paused or stopped: no count, the reason's words (paused: true).
+ */
 export function agentAllowanceSummary({ person, usage = {}, settings, level = 0 }) {
   if (!person || !withoutIncluded(person)) return null
   const tier = agentTier(person)
   const perDay = agentPerDay(tier, settings, level)
   if (!perDay) return null
-  const stopped = person.freeStopped === true || level >= settings.budget.pauseAiAt
-  const left = stopped ? 0 : Math.max(0, perDay - (usage.agentToday?.uses || 0))
-  return { tier, perDay, left, words: left > 0 ? agentLeftWords(left) : agentUsedUpWords(tier, perDay, settings) }
+  const allowance = settings?.agentAllowance || DEFAULT_AGENT_ALLOWANCE
+  const stopped = person.freeStopped === true ? 'stopped' : level >= settings.budget.pauseAiAt ? 'paused' : null
+  if (stopped) return { tier, perDay, left: 0, low: true, paused: true, words: agentPausedWords(stopped, tier) }
+  const left = Math.max(0, perDay - (usage.agentToday?.uses || 0))
+  if (left > 0 && (usage.agentToday?.spentMicros || 0) >= allowance.personMicrosPerDay) {
+    return { tier, perDay, left: 0, low: true, paused: true, words: agentPausedWords('person', tier) }
+  }
+  return { tier, perDay, left, low: left <= AGENT_LOW_NOTICE, words: left > 0 ? agentLeftWords(left) : agentUsedUpWords(tier, perDay, settings, level) }
 }

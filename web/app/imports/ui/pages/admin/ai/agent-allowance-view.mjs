@@ -8,7 +8,9 @@ export const AGENT_ALLOWANCE_FIELDS = Object.freeze([
   { key: 'memberPerDay', label: 'Requests a day: confirmed member', help: 'Confirming gives the difference at once.' },
   { key: 'guestPerAddressPerDay', label: 'Requests a day: guests and unconfirmed, per network address', help: 'Shared by all of them in one place.' },
   { key: 'memberPerAddressPerDay', label: 'Requests a day: confirmed members, per network address', help: 'Shared by all of them in one place.' },
-  { key: 'personMicrosPerDay', label: 'Most one person may cost a day ($)', help: 'Provider cost of their free requests.', dollars: true },
+  { key: 'guestMicrosPerAddressPerDay', label: 'Most guests and unconfirmed may cost a day, per network address ($)', help: 'Provider cost of all their free requests in one place.', dollars: true },
+  { key: 'personMicrosPerDay', label: 'Most one person may cost a day ($)', help: 'A backstop: each request sets aside only its share.', dollars: true },
+  { key: 'guestCloudMicrosPerDay', label: 'Most guests and unconfirmed may cost a day, all of Cloud ($)', help: 'Inside the Cloud cap, so confirmed members always keep the rest.', dollars: true },
   { key: 'cloudMicrosPerDay', label: 'Most all of Cloud may cost a day ($)', help: 'The safety valve: free requests pause until midnight UTC.', dollars: true },
 ])
 

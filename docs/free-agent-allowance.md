@@ -21,8 +21,8 @@ confirms their email gets the rest of their 15. The count starts again at midnig
 
 An agent request is one ask of the agent on Slatebox's own models:
 
-- the conversation on a slate and its drafts and edits (`welcome`, `generation`; routing a message counts
-  no request, but needs one left),
+- the conversation on a slate and its drafts and edits (`welcome`, `generation`; routing a message takes
+  no request on its own, but needs one left, and a message routed to an edit of the slate counts one),
 - drawing on the canvas, the agent on a note and board drafts (`workshop`),
 - the lane and map board conversations (`lane-chat`, `map-chat`),
 - custom shapes (`shape`).
@@ -40,14 +40,22 @@ Each is kept with one conditional database update, so requests at the same momen
 |---|---|---|
 | All guests and unconfirmed members behind one network address, a day | 20 | `guestPerAddressPerDay` |
 | All confirmed members behind one network address, a day | 75 | `memberPerAddressPerDay` |
-| What one person's free agent requests may cost Slatebox a day | $0.15 | `personMicrosPerDay` (micro-dollars) |
+| What all guests and unconfirmed members behind one network address may cost Slatebox a day | $1 | `guestMicrosPerAddressPerDay` (micro-dollars) |
+| What one person's free agent requests may cost Slatebox a day (a backstop) | $0.60 | `personMicrosPerDay` (micro-dollars) |
+| What all guests and unconfirmed members on Cloud may cost a day, inside the next cap | $7 | `guestCloudMicrosPerDay` (micro-dollars) |
 | What all free agent requests on Cloud may cost a day | $20 | `cloudMicrosPerDay` (micro-dollars) |
 
 - Making more guest accounts from one place gets no more: they share the address's count, and guest
   accounts are rate-limited per address when they are made. When no caller's address is known (only a
   Cloudflare edge's or the cluster's own is seen), a guest or an unconfirmed member gets none.
-- Each request is held at its most possible cost while it runs, so a burst can't spend past a person's
-  daily amount or Cloud's.
+- Each request sets aside its share while it runs: five times its usual cost, or the person's money left
+  spread over their requests left, whichever is more, within the request's own ceiling. So a burst can't
+  spend past a person's daily amount, and one running draft never blocks the next message. A request needs
+  its whole share left under the address and Cloud caps, so many at once can pass a cap by at most one
+  provider call each.
+- Guests and unconfirmed members (accounts that cost nothing to make) have their own part of Cloud's day,
+  so they can never use up the day for confirmed members.
+- Requests over the API, exec and MCP count against the caller's network address too.
 - The allowance counts inside the shared monthly budget: its AI pause stops it, and its smaller-drafts
   stage shrinks it in proportion. An administrator can stop one account's free use (`freeStopped`).
 - A request that fails before anything was spent gives its use back.
@@ -62,11 +70,23 @@ Each is kept with one conditional database update, so requests at the same momen
   - a member: "You've used today's 15 free agent requests. They come back tomorrow, or keep going now with
     Slatebox Pro, $5 a month, or a balance, or your own key."
   - "or your own key" shows only where own keys are on.
-- When the Cloud-wide amount is used up: "Free agent requests are paused for the rest of today (UTC)."
-  When a network address's count is used up: "Today's free agent requests for your network are used up.
-  They come back tomorrow." Then the way on.
-- When a request leaves 2 or fewer, the slate's conversation says "You have N free agent requests left
-  today."
+- "You've used today's N" is said only when the day's requests are used. Any other reason says itself,
+  with no count, then the way on:
+  - Cloud's day used up: "Free agent requests are paused for the rest of today (UTC)."
+  - the new accounts' part of it used up: "Free agent requests for new accounts are paused for the rest of
+    today (UTC)." (then "Confirm your email to use a member's", or for a guest that members still have
+    theirs).
+  - the shared budget paused: "Free agent requests are paused for now while Slatebox's shared budget
+    recovers."
+  - a network address used up: "Today's free agent requests for your network are used up. They come back
+    tomorrow."
+  - a person's spend backstop reached: "Today's free agent use has reached its daily limit. It comes back
+    tomorrow."
+  - a request of theirs still running holds what is left: "Your last agent request is still running. Try
+    again in a moment."
+- During the shared budget's smaller-drafts stage the "N more" is worked out at that stage's numbers.
+- When a request leaves 2 or fewer, the conversation says "You have N free agent requests left today."
+  (Ask Slatebox, the lane and map conversations, and the slate's chat).
 - Profile → Credits shows "Free every day: 15 agent requests on Slatebox's own models. You have N free
   agent requests left today." The method `meter.agentAllowance` returns the same for anyone, guests too.
 
@@ -79,7 +99,8 @@ Deploy settings (`settings.json`, checked at start; a wrong value stops the serv
   "agentAllowance": {
     "guestPerDay": 5, "unconfirmedPerDay": 8, "memberPerDay": 15,
     "guestPerAddressPerDay": 20, "memberPerAddressPerDay": 75,
-    "personMicrosPerDay": 150000, "cloudMicrosPerDay": 20000000
+    "guestMicrosPerAddressPerDay": 1000000, "personMicrosPerDay": 600000,
+    "guestCloudMicrosPerDay": 7000000, "cloudMicrosPerDay": 20000000
   }
 }
 ```

@@ -50,8 +50,11 @@ export async function recordUsage(io, { ref, payer, actorId, kind, route, featur
     // the free agent allowance (agent-allowance.mjs) also counts on its own fields: the person's day and
     // Cloud's day (spent, and out of what is held), and its uses on Cloud's day (by tier) for the admin page
     const agent = hold?.agent === true
-    const firstUse = agent && hold.counted && !hold.used
+    const firstUse = agent && hold.counted && !hold.used && !hold.usesRecorded
     if (hold) hold.used = true
+    if (firstUse) hold.usesRecorded = true
+    // guests and unconfirmed members: their address's spend and their part of Cloud's day (agent-allowance.mjs guestShare)
+    const guestShare = agent && hold.guestShare === true
     const keys = hold?.keys || { day: `user:${payer.id}:${day}`, global: `global:${month}` }
     const byFeature = `allowanceByFeature.${String(feature).replace(/[^A-Za-z0-9]/g, '_')}`
     await io.inc(keys.day, { allowanceMicros: amounts.costMicros, ...(agent && { agentMicros: amounts.costMicros, ...(released && { agentHeldMicros: -released }) }) })
@@ -59,7 +62,9 @@ export async function recordUsage(io, { ref, payer, actorId, kind, route, featur
     await io.inc(keys.globalDay || `global:${day}`, {
       freeMicros: amounts.costMicros, allowanceMicros: amounts.costMicros,
       ...(agent && { agentMicros: amounts.costMicros, ...(released && { agentHeldMicros: -released }), ...(firstUse && { agentUses: 1, [`agentUsesBy.${hold.tier}`]: 1 }) }),
+      ...(guestShare && { agentGuestMicros: amounts.costMicros, ...(released && { agentGuestHeldMicros: -released }) }),
     })
+    if (guestShare && keys.address) await io.inc(keys.address, { agentMicros: amounts.costMicros, ...(released && { agentHeldMicros: -released }) })
   }
   // A paid plan's own feature (policy.mjs PLAN_PAID_FEATURES, Slatebox Live): Slatebox pays and the
   // person is charged nothing, on nothing of theirs. It counts in the shared budget (freeMicros and

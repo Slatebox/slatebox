@@ -8,11 +8,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { meterWorld, NOW } from './fixtures/meter-world.mjs'
-import { chargeFixed, chargeProviderCall, installMeter, runAIAction } from '../web/app/server/metering/context.mjs'
+import { AGENT_SHARE_MESSAGE, chargeFixed, chargeProviderCall, countAgentRequest, installMeter, runAIAction } from '../web/app/server/metering/context.mjs'
 import { COPY, DEFAULT_METERING, OWN_KEY_COPY, PLAN_PAID_FEATURES, VOICE_METER_FEATURES, dayKey, meteringEnabled, monthKey, resolveMetering, route } from '../web/app/server/metering/policy.mjs'
 import {
   AGENT_FEATURES, AGENT_FIELD, AGENT_LOW_NOTICE, DEFAULT_AGENT_ALLOWANCE, agentAllowanceCheck, agentAllowanceSummary, agentLeftWords, agentPerDay,
-  agentPausedWords, agentTier, agentUsedUpWords, holdAgentAllowance, releaseAgentAllowance, resolveAgentAllowance,
+  agentPausedWords, agentTier, agentUsedUpWords, countAgentUse, holdAgentAllowance, holdShare, HOLD_ESTIMATES, releaseAgentAllowance, resolveAgentAllowance,
 } from '../web/app/server/metering/agent-allowance.mjs'
 import { guardsPass } from '../web/app/server/metering/holds.mjs'
 import { GUEST_AGENT_REASON } from '../web/app/imports/api/common/guest-save.mjs'
@@ -46,7 +46,7 @@ test.afterEach(() => installMeter(null))
 test('the defaults live in one place, in the meter\'s own units, and settings.example.json says the same', () => {
   assert.deepEqual({ ...DEFAULT_AGENT_ALLOWANCE }, {
     guestPerDay: 5, unconfirmedPerDay: 8, memberPerDay: 15, guestPerAddressPerDay: 20, memberPerAddressPerDay: 75,
-    personMicrosPerDay: 150_000, cloudMicrosPerDay: 20_000_000,
+    guestMicrosPerAddressPerDay: 1_000_000, personMicrosPerDay: 600_000, guestCloudMicrosPerDay: 7_000_000, cloudMicrosPerDay: 20_000_000,
   })
   assert.equal(DEFAULT_METERING.agentAllowance, DEFAULT_AGENT_ALLOWANCE)
   assert.deepEqual(resolveMetering().agentAllowance, { ...DEFAULT_AGENT_ALLOWANCE })
@@ -57,6 +57,12 @@ test('the defaults live in one place, in the meter\'s own units, and settings.ex
   assert.ok(d.guestPerAddressPerDay >= d.unconfirmedPerDay && d.memberPerAddressPerDay >= d.memberPerDay)
   assert.ok(d.cloudMicrosPerDay * 31 < DEFAULT_METERING.budget.monthlyMicros)
   assert.ok(d.cloudMicrosPerDay < DEFAULT_METERING.budget.monthlyMicros / DEFAULT_METERING.budget.dailyCeilingDivisor)
+  // guests and unconfirmed members (accounts that cost nothing to make) may use at most about a third of Cloud's day
+  assert.ok(d.guestCloudMicrosPerDay * 2 < d.cloudMicrosPerDay)
+  // the person's cap is a backstop: a member's day of drafts at the catalogue's estimate ($0.03) fits inside it,
+  // and so does one place's guests' day of them
+  assert.ok(d.memberPerDay * 30_000 <= d.personMicrosPerDay)
+  assert.ok(d.guestPerAddressPerDay * 30_000 <= d.guestMicrosPerAddressPerDay)
   const example = JSON.parse(read('web/app/settings.example.json'))
   assert.deepEqual(example.metering.agentAllowance, { ...DEFAULT_AGENT_ALLOWANCE })
   assert.match(example.metering['//agentAllowance'], /Slatebox Cloud only/)
@@ -166,12 +172,18 @@ test('a guest: 5 a day; saving their work gives 3 more at once (the request they
 })
 
 test('a guest or an unconfirmed member whose network address is not known gets none (accounts like theirs cost nothing to make); a confirmed member does', async () => {
+  // in plain words, never "save your work to ask the agent" (saving would not bring any here either)
+  const none = "Free agent requests aren't available on this connection just now."
   for (const proxy of [null, '10.0.0.5', '104.16.0.1']) {
     await meterWorld({ person: guestPerson, settings: cloud(), address: proxy })
-    await assert.rejects(ask(), error => error.error === 'guest' && error.reason === GUEST_AGENT_REASON, String(proxy))
+    await assert.rejects(ask(), error => error.error === 'guest' && error.reason === `${none} Save your work to keep your slate.` && error.reason !== GUEST_AGENT_REASON, String(proxy))
     await meterWorld({ person: unconfirmed, settings: cloud(), address: proxy })
-    await assert.rejects(ask(), error => error.error === 'pro' && error.reason === OWN_KEY_COPY.getProUnverified, String(proxy))
+    await assert.rejects(ask(), error => error.error === 'pro' && error.reason === `${none} ${OWN_KEY_COPY.getProUnverified}`, String(proxy))
   }
+  // the pre-check that offers drafting at all sees the same (meteor.js precheck)
+  assert.match(read('web/app/server/metering/meteor.js'), /if \(agent && first\.decision\.allowance\.tier !== 'member' && !callerAddress\(\)\) return routeFor\(\{ user, kind: 'ai', feature, estimateMicros, allowanceTaken: 'no-address' \}\)/)
+  // outside a method (API, exec, MCP over HTTP) the request's own address counts (its audit context)
+  assert.match(read('web/app/server/metering/meteor.js'), /connection\?\.clientAddress \|\| auditContext\(\)\?\.address \|\| null/)
   const w = await meterWorld({ person: member, settings: cloud(), address: null })
   assert.equal(await ask(), 'allowance')
   assert.equal(dayRow(w)[AGENT_FIELD], 1)
@@ -212,31 +224,79 @@ test('abuse caps: one network address gets 20 a day for all its guests and uncon
   assert.match(read('web/app/server/metering/limits.mjs'), /method: 'users\.createAnonymous', per: 'address'/)
 })
 
-test('a person\'s spend cap: their free agent requests may cost Slatebox at most $0.15 a day; past it they are used up for the day', async () => {
+test('a person\'s spend cap is a backstop: each request holds only its share; reaching it says so plainly, never "used today\'s N"', async () => {
   const w = await meterWorld({ person: member, settings: withAgent({ personMicrosPerDay: 60_000 }), address: ADDRESS })
-  // each request is held at its ceiling and then spends 25,000
+  // each request holds its share (here 5 x the 2,000 estimate) and then spends 25,000 (stopped at its share after the call)
   assert.equal(await ask('welcome', 25_000), 'allowance')
   assert.equal(await ask('welcome', 25_000), 'allowance')
   // 10,000 left: a request's estimate (2,000) still fits, held at what is left
   assert.equal(await ask('welcome', 9_000), 'allowance')
   assert.equal(dayRow(w).agentMicros, 59_000)
-  await assert.rejects(ask('welcome', 2000), error => error.error === 'pro' && /^You've used today's 15 free agent requests\./.test(error.reason))
+  const limit = "Today's free agent use has reached its daily limit. It comes back tomorrow."
+  await assert.rejects(ask('welcome', 2000), error => error.error === 'pro' && error.reason.startsWith(`${limit} `) && !/used today's/.test(error.reason) && error.reason.includes('Slatebox Pro'))
   assert.equal(dayRow(w)[AGENT_FIELD], 3, 'the refused request took no use')
   assert.equal(dayRow(w).agentHeldMicros, 0)
+  // a guest is not promised more for saving their work: saving keeps the same day
+  const guest = decide(guestPerson, { allowanceTaken: 'person' })
+  assert.deepEqual([guest.code, guest.message], ['guest', `${limit} Save your work to keep your slate.`])
+  // the summary says the same, with no count
+  const summary = agentAllowanceSummary({ person: { ...member }, usage: { agentToday: { uses: 3, spentMicros: 600_000 } }, settings: cloud() })
+  assert.deepEqual([summary.left, summary.paused, summary.words], [0, true, limit])
+})
+
+test('one running draft never blocks the next message: a request holds its share, not the person\'s whole day', async () => {
+  // a member's first draft: generation's estimate is 30,000, so its share is 150,000 of the $0.60
+  assert.equal(holdShare({ ceilingMicros: 200_000, estimateMicros: 30_000, personLeft: 600_000, usesLeft: 15 }), 150_000)
+  assert.equal(HOLD_ESTIMATES, 5)
+  // a guest's: 600,000 over 5 uses
+  assert.equal(holdShare({ ceilingMicros: 200_000, estimateMicros: 30_000, personLeft: 600_000, usesLeft: 5 }), 120_000 + 30_000)
+  // never past the feature's ceiling, never below its estimate
+  assert.equal(holdShare({ ceilingMicros: 50_000, estimateMicros: 2000, personLeft: 10_000_000, usesLeft: 1 }), 50_000)
+  assert.equal(holdShare({ ceilingMicros: 50_000, estimateMicros: 2000, personLeft: 0, usesLeft: 1 }), 10_000)
+  assert.equal(holdShare({ ceilingMicros: 1000, estimateMicros: 2000, personLeft: 0, usesLeft: 1 }), 2000)
+  const w = await meterWorld({ person: member, settings: cloud(), address: ADDRESS })
+  let release
+  const running = runAIAction({ feature: 'generation' }, () => new Promise(resolve => { release = resolve }))
+  await new Promise(r => setTimeout(r, 20))
+  assert.equal(dayRow(w).agentHeldMicros, 150_000)
+  // the next message (routing) and a drawing still run while the draft holds its share
+  assert.equal(await ask('welcome', 2000, { countsAsDraft: false }), 'allowance')
+  assert.equal(await ask('workshop', 3000), 'allowance')
+  release()
+  await running
+  assert.equal(dayRow(w).agentHeldMicros, 0)
+  // a request stopped at its share says so in the allowance's words
+  await meterWorld({ person: member, settings: cloud(), address: ADDRESS })
+  const stopped = await runAIAction({ feature: 'welcome' }, () => chargeProviderCall({ ref: 'big-' + refs++, provider: 'p', model: 'm', usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 }, costMicros: 45_000 }))
+  assert.deepEqual(stopped, { stop: true, abortMessage: AGENT_SHARE_MESSAGE })
+  // while its own requests hold all that is left, a person is told to wait, never that the day is used
+  assert.deepEqual([decide(member, { allowanceTaken: 'busy' }).message], ['Your last agent request is still running. Try again in a moment.'])
 })
 
 test('Cloud-wide cap: when all free agent requests have cost $20 today, they pause until midnight UTC, for everyone, in plain words', async () => {
-  const w = await meterWorld({ person: member, settings: withAgent({ cloudMicrosPerDay: 30_000 }), address: ADDRESS })
-  assert.equal(await ask('welcome', 25_000), 'allowance')
-  assert.equal(await ask('welcome', 4_000), 'allowance')
+  const w = await meterWorld({ person: member, settings: withAgent({ cloudMicrosPerDay: 50_000 }), address: ADDRESS })
+  // a request needs its whole share (here 40,000 of a member's $0.60 over 15, within welcome's 50,000 ceiling) left under
+  // Cloud's day, so Cloud's cap is passed by at most one provider call
+  assert.equal(await ask('welcome', 15_000), 'allowance')
   await assert.rejects(ask('welcome', 2000), error => error.error === 'pro' && error.reason.startsWith('Free agent requests are paused for the rest of today (UTC). ') && error.reason.includes('Slatebox Pro'))
-  assert.equal(counter(w, `global:${dayKey(NOW)}`).agentMicros, 29_000)
+  assert.equal(counter(w, `global:${dayKey(NOW)}`).agentMicros, 15_000)
+  // the same with a smaller share: 30,000 a day spread so each request needs only 10,000 (personMicrosPerDay 150,000)
+  const s = await meterWorld({ person: member, settings: withAgent({ cloudMicrosPerDay: 30_000, personMicrosPerDay: 150_000 }), address: ADDRESS })
+  assert.equal(await ask('welcome', 15_000), 'allowance')
+  assert.equal(await ask('welcome', 4_000), 'allowance')
+  // 11,000 left: one more fits its 10,000 share; then 9,000 left does not
+  assert.equal(await ask('welcome', 2_000), 'allowance')
+  await assert.rejects(ask('welcome', 2000), error => error.reason.startsWith('Free agent requests are paused for the rest of today (UTC). '))
+  assert.equal(counter(s, `global:${dayKey(NOW)}`).agentMicros, 21_000)
   // a guest is told the same, and to save their work
   const guestWords = decide(guestPerson, { allowanceTaken: 'cloud' })
   assert.deepEqual([guestWords.code, guestWords.message], ['guest', 'Free agent requests are paused for the rest of today (UTC). Save your work to keep your slate.'])
-  // the shared budget's AI pause stops it too, and its smaller-drafts stage shrinks it
+  // the shared budget's AI pause stops it too (words for the month, not "today"), and its smaller-drafts stage shrinks it
   const budget = DEFAULT_METERING.budget
-  assert.equal(decide(member, { global: { monthFreeMicros: budget.monthlyMicros * 1.1 } }).ok, false)
+  const paused = decide(member, { global: { monthFreeMicros: budget.monthlyMicros * 1.1 } })
+  assert.equal(paused.ok, false)
+  assert.ok(paused.message.startsWith("Free agent requests are paused for now while Slatebox's shared budget recovers. "), paused.message)
+  assert.doesNotMatch(paused.message, /rest of today/)
   assert.equal(agentPerDay('member', cloud(), budget.smallerAiAt), Math.floor(15 * budget.reducedAiActionsPerDay / DEFAULT_METERING.free.aiActionsPerDay))
   // a balance still pays where the allowance is paused
   await meterWorld({ person: member, wallet: { balanceMicros: 5_000_000, refundableMicros: 5_000_000 }, settings: withAgent({ cloudMicrosPerDay: 1 }), address: ADDRESS })
@@ -251,9 +311,9 @@ test('race safety: requests at the same moment cannot pass a cap; 25 at once fro
   assert.equal(dayRow(w)[AGENT_FIELD], 15)
   assert.equal(dayRow(w).agentHeldMicros, 0)
   assert.equal(counter(w, `global:${dayKey(NOW)}`).agentHeldMicros, 0)
-  // the spend: each request is held at its ceiling (welcome: 50,000) until it ends, so at most $0.15 is ever
-  // set aside for one person at once, and the requests that did not fit are refused, never sent
-  const s = await meterWorld({ person: member, settings: cloud(), address: ADDRESS })
+  // the spend: each request holds its share (here 10,000: 5 x welcome's 2,000 estimate) until it ends, so the
+  // person's backstop (100,000) is never passed, and the requests that did not fit are refused, never sent
+  const s = await meterWorld({ person: member, settings: withAgent({ personMicrosPerDay: 100_000 }), address: ADDRESS })
   let running = 0, most = 0
   const slow = () => runAIAction({ feature: 'welcome' }, async () => {
     running++; most = Math.max(most, running)
@@ -261,11 +321,13 @@ test('race safety: requests at the same moment cannot pass a cap; 25 at once fro
     await chargeProviderCall({ ref: 'slow-' + refs++, provider: 'p', model: 'm', usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 }, costMicros: 2000 })
     running--
   })
-  const burst = await Promise.allSettled(Array.from({ length: 10 }, slow))
-  assert.equal(burst.filter(r => r.status === 'fulfilled').length, 3)
-  assert.equal(most, 3)
+  const burst = await Promise.allSettled(Array.from({ length: 14 }, slow))
+  assert.equal(burst.filter(r => r.status === 'fulfilled').length, 10)
+  assert.equal(most, 10)
+  // the refused ones are told a request of theirs is still running, not that the day is used
+  assert.ok(burst.filter(r => r.status === 'rejected').every(r => r.reason.reason === 'Your last agent request is still running. Try again in a moment.'))
   assert.equal(dayRow(s).agentHeldMicros, 0)
-  assert.ok((dayRow(s).agentMicros || 0) <= DEFAULT_AGENT_ALLOWANCE.personMicrosPerDay)
+  assert.ok((dayRow(s).agentMicros || 0) <= 100_000)
 })
 
 test('refund: a request that fails before any usage gives its use back; one that spent keeps it; one on the person\'s own connection gives it back', async () => {
@@ -287,14 +349,111 @@ test('refund: a request that fails before any usage gives its use back; one that
   assert.deepEqual(Object.fromEntries(rows), { g: { heldMicros: -500 }, d: { agentHeldMicros: -500, [AGENT_FIELD]: -1 }, gd: { agentHeldMicros: -500 }, a: { [AGENT_FIELD]: -1 } })
 })
 
-test('a request that is not a draft (routing a conversation message) takes no use, but needs one left', async () => {
+test('a request that is not a draft (routing a conversation message) takes no use, but needs one left; routed to an edit, it takes one', async () => {
   const w = await meterWorld({ person: member, settings: cloud(), address: ADDRESS })
   assert.equal(await ask('welcome', 500, { countsAsDraft: false }), 'allowance')
   assert.equal(dayRow(w)[AGENT_FIELD] || 0, 0)
   assert.equal(dayRow(w).agentMicros, 500, 'its cost still counts on the person\'s and Cloud\'s day')
-  for (let i = 0; i < 15; i++) await ask()
+  // routed to an edit of the slate (openai.js routeSlateMessage): one of today's uses, the address's too
+  const edit = await runAIAction({ feature: 'welcome', countsAsDraft: false }, async action => {
+    await chargeProviderCall({ ref: 'route-' + refs++, provider: 'p', model: 'm', usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 }, costMicros: 500 })
+    const counted = await countAgentRequest()
+    return [counted, action.agentAllowance]
+  })
+  assert.deepEqual(edit, [true, { tier: 'member', perDay: 15, left: 14 }])
+  assert.equal(dayRow(w)[AGENT_FIELD], 1)
+  assert.equal(counter(w, `address:agent:${ADDRESS}:${dayKey(NOW)}`)[AGENT_FIELD], 1)
+  assert.equal(counter(w, `global:${dayKey(NOW)}`).agentUses, 1)
+  assert.match(read('web/app/server/methods/openai.js'), /if \(!await countAgentRequest\(\)\) \{\n\s*return \{ delegated: true \}/)
+  for (let i = 0; i < 14; i++) await ask()
   await assert.rejects(ask('welcome', 500, { countsAsDraft: false }), error => error.error === 'pro')
   assert.equal(counter(w, `global:${dayKey(NOW)}`).agentUses, 15)
+})
+
+test('abuse: many guests on one address making only routing calls (no use taken) are bounded by the address\'s count and spend', async () => {
+  const rows = new Map()
+  const io = {
+    async get(_, key) { return rows.get(key) ? { ...rows.get(key) } : null },
+    async incIf(_, key, inc, guards) { const row = rows.get(key) || {}; if (!guardsPass(row, guards)) return false; for (const [k, v] of Object.entries(inc)) row[k] = (row[k] || 0) + v; rows.set(key, row); return true },
+    async add(_, key, fields) { const row = rows.get(key) || {}; for (const [k, v] of Object.entries(fields)) row[k] = (row[k] || 0) + v; rows.set(key, row) },
+  }
+  const d = DEFAULT_AGENT_ALLOWANCE
+  const address = 'address:agent-guest:198.51.100.7:d'
+  const route = (who, counts = false) => holdAgentAllowance(io, {
+    tier: 'guest', perDay: 5, perAddress: 20, counts, keys: { day: `user:${who}:d`, global: 'g', globalDay: 'gd', address }, ceilingMicros: 50_000, estimateMicros: 2000,
+    globalCap: 1e12, personMicrosPerDay: d.personMicrosPerDay, cloudMicrosPerDay: d.cloudMicrosPerDay, guestCloudMicrosPerDay: d.guestCloudMicrosPerDay,
+    guestMicrosPerAddressPerDay: d.guestMicrosPerAddressPerDay, now: NOW,
+  })
+  // 500 fresh guests, each routing until refused, spending all it holds (the worst case): never past the address's $1
+  let served = 0
+  for (let g = 0; g < 500; g++) {
+    const hold = await route('g' + g)
+    if (!hold.ok) { assert.equal(hold.code, 'address'); continue }
+    served++
+    // the request spends all it held (record.mjs moves it from held to spent on the address's row too)
+    for (const key of [`user:g${g}:d`, 'gd', address]) await io.add('counters', key, { agentMicros: hold.holdMicros, agentHeldMicros: -hold.holdMicros })
+    await io.add('counters', 'gd', { agentGuestMicros: hold.holdMicros, agentGuestHeldMicros: -hold.holdMicros })
+  }
+  assert.ok(served > 0)
+  assert.ok(rows.get(address).agentMicros <= d.guestMicrosPerAddressPerDay, String(rows.get(address).agentMicros))
+  assert.ok(rows.get('gd').agentMicros <= d.guestMicrosPerAddressPerDay)
+  // a counted request from there is refused too
+  assert.equal((await route('late', true)).code, 'address')
+  // and a guest at an address whose count is used up may not route either (one left at the address is needed)
+  rows.set('address:agent-guest:192.0.2.9:d', { [AGENT_FIELD]: 20 })
+  const used = await holdAgentAllowance(io, { tier: 'guest', perDay: 5, perAddress: 20, counts: false, keys: { day: 'user:x:d', global: 'g', globalDay: 'gd2', address: 'address:agent-guest:192.0.2.9:d' },
+    ceilingMicros: 50_000, estimateMicros: 2000, globalCap: 1e12, personMicrosPerDay: d.personMicrosPerDay, cloudMicrosPerDay: d.cloudMicrosPerDay, now: NOW })
+  assert.equal(used.code, 'address')
+})
+
+test('abuse: guests and unconfirmed members have their own part of Cloud\'s day, so they can never lock out confirmed members', async () => {
+  const rows = new Map()
+  const io = {
+    async get(_, key) { return rows.get(key) ? { ...rows.get(key) } : null },
+    async incIf(_, key, inc, guards) { const row = rows.get(key) || {}; if (!guardsPass(row, guards)) return false; for (const [k, v] of Object.entries(inc)) row[k] = (row[k] || 0) + v; rows.set(key, row); return true },
+    async add(_, key, fields) { const row = rows.get(key) || {}; for (const [k, v] of Object.entries(fields)) row[k] = (row[k] || 0) + v; rows.set(key, row) },
+  }
+  const caps = { globalCap: 1e12, personMicrosPerDay: 600_000, cloudMicrosPerDay: 200_000, guestCloudMicrosPerDay: 70_000, guestMicrosPerAddressPerDay: 1e9, now: NOW }
+  // guests from many addresses: they take at most their 70,000 part, then are told so
+  const guests = []
+  for (let g = 0; g < 40; g++) {
+    guests.push(await holdAgentAllowance(io, { tier: g % 2 ? 'guest' : 'unconfirmed', perDay: 5, perAddress: 20, keys: { day: `user:g${g}:d`, global: 'g', globalDay: 'gd', address: `address:agent-guest:10.${g}:d` },
+      ceilingMicros: 50_000, estimateMicros: 2000, ...caps }))
+  }
+  assert.ok(rows.get('gd').agentGuestHeldMicros <= 70_000)
+  assert.equal(guests.at(-1).code, 'guest-cloud')
+  // a confirmed member still has the rest of the day
+  const memberHold = await holdAgentAllowance(io, { tier: 'member', perDay: 15, perAddress: 75, keys: { day: 'user:m:d', global: 'g', globalDay: 'gd', address: 'address:agent:10.0:d' }, ceilingMicros: 50_000, estimateMicros: 2000, ...caps })
+  assert.equal(memberHold.ok, true)
+  // the words: no count; a guest hears members still have theirs, an unconfirmed member to confirm their email
+  assert.equal(decide(guestPerson, { allowanceTaken: 'guest-cloud' }).message, 'Free agent requests for new accounts are paused for the rest of today (UTC). Members who confirmed their email still have theirs.')
+  assert.ok(decide(unconfirmed, { allowanceTaken: 'guest-cloud' }).message.startsWith("Free agent requests for new accounts are paused for the rest of today (UTC). Confirm your email to use a member's. "))
+  // the release gives back the guests' part too
+  const hold = guests.find(h => h.ok)
+  const before = rows.get('gd').agentGuestHeldMicros
+  await releaseAgentAllowance(io, hold, { ok: false }, NOW)
+  assert.equal(rows.get('gd').agentGuestHeldMicros, before - hold.holdMicros)
+})
+
+test('countAgentUse: a routed request takes its use only once, within the person\'s and the address\'s count', async () => {
+  const rows = new Map([['d', { [AGENT_FIELD]: 4 }], ['a', { [AGENT_FIELD]: 0 }]])
+  const io = {
+    async get(_, key) { return rows.get(key) ? { ...rows.get(key) } : null },
+    async incIf(_, key, inc, guards) { const row = rows.get(key) || {}; if (!guardsPass(row, guards)) return false; for (const [k, v] of Object.entries(inc)) row[k] = (row[k] || 0) + v; rows.set(key, row); return true },
+    async add(_, key, fields) { const row = rows.get(key) || {}; for (const [k, v] of Object.entries(fields)) row[k] = (row[k] || 0) + v; rows.set(key, row) },
+  }
+  const hold = { agent: true, counted: false, field: AGENT_FIELD, tier: 'guest', perDay: 5, perAddress: 20, keys: { day: 'd', address: 'a', globalDay: 'gd' } }
+  assert.deepEqual(await countAgentUse(io, hold, NOW), { ok: true, left: 0 })
+  assert.deepEqual(await countAgentUse(io, hold, NOW), { ok: true, left: 0 }, 'once')
+  assert.deepEqual([rows.get('d')[AGENT_FIELD], rows.get('a')[AGENT_FIELD], rows.get('gd').agentUses, rows.get('gd')['agentUsesBy.guest']], [5, 1, 1, 1])
+  // none left: not counted, nothing changed
+  const other = { ...hold, counted: false }
+  assert.deepEqual(await countAgentUse(io, other, NOW), { ok: false })
+  assert.equal(rows.get('d')[AGENT_FIELD], 5)
+  // the address's count full: the person's use is given back
+  rows.set('d2', { [AGENT_FIELD]: 0 }); rows.set('a2', { [AGENT_FIELD]: 20 })
+  assert.deepEqual(await countAgentUse(io, { ...hold, counted: false, keys: { day: 'd2', address: 'a2', globalDay: 'gd' } }, NOW), { ok: false })
+  assert.equal(rows.get('d2')[AGENT_FIELD], 0)
 })
 
 test('image search inside a free agent request is its own use (Pro or a balance), never the allowance', async () => {
@@ -323,7 +482,21 @@ test('messages per state: what was free, what is left, then the way on; "agent",
   assert.equal(frozen.code, 'frozen')
   assert.ok(frozen.message.startsWith("You've used today's free agent requests. "))
   // the summary a person (or a guest) reads
-  assert.deepEqual(agentAllowanceSummary({ person: { ...member }, usage: { agentToday: { uses: 4 } }, settings: own }), { tier: 'member', perDay: 15, left: 11, words: 'You have 11 free agent requests left today.' })
+  assert.deepEqual(agentAllowanceSummary({ person: { ...member }, usage: { agentToday: { uses: 4 } }, settings: own }), { tier: 'member', perDay: 15, left: 11, low: false, words: 'You have 11 free agent requests left today.' })
+  assert.deepEqual(agentAllowanceSummary({ person: { ...member }, usage: { agentToday: { uses: 13 } }, settings: own }), { tier: 'member', perDay: 15, left: 2, low: true, words: 'You have 2 free agent requests left today.' })
+  // paused or stopped: the reason, never "You've used today's N" to someone who used none
+  const budget = DEFAULT_METERING.budget
+  const pausedSummary = agentAllowanceSummary({ person: { ...member }, settings: own, level: budget.pauseAiAt })
+  assert.deepEqual([pausedSummary.left, pausedSummary.paused, pausedSummary.words], [0, true, "Free agent requests are paused for now while Slatebox's shared budget recovers."])
+  assert.equal(agentAllowanceSummary({ person: { ...member, freeStopped: true }, settings: own }).words, 'Free agent requests are not available on this account.')
+  // at the shared budget's smaller-drafts stage, the "N more" is that stage's
+  const level = budget.smallerAiAt
+  const g = agentPerDay('guest', own, level), u = agentPerDay('unconfirmed', own, level), m = agentPerDay('member', own, level)
+  assert.ok(g < 5 && u < 8 && m < 15)
+  assert.equal(agentUsedUpWords('guest', g, own, level), `You've used today's ${g} free agent ${g === 1 ? 'request' : 'requests'}. ${u - g > 0 ? `Save your work to get ${u - g} more today, or come back tomorrow.` : 'They come back tomorrow. Save your work to keep your slate.'}`)
+  assert.ok(agentUsedUpWords('unconfirmed', u, own, level).includes(m - u > 0 ? `Confirm your email to get ${m - u} more today.` : 'They come back tomorrow'))
+  assert.ok(!agentUsedUpWords('guest', g, own, level).includes('get 3 more'))
+  assert.equal(decide(member, { usage: { agentToday: { uses: m } }, global: { monthFreeMicros: budget.monthlyMicros * budget.smallerAiAt / 100 } }).message.startsWith(`You've used today's ${m} free agent requests.`), true)
   assert.equal(agentAllowanceSummary({ person: { ...guestPerson }, usage: { agentToday: { uses: 5 } }, settings: own }).words, agentUsedUpWords('guest', 5, own))
   assert.equal(agentAllowanceSummary({ person: { ...member, freeStopped: true }, settings: own }).left, 0)
   assert.equal(agentAllowanceSummary({ person: { ...withPro }, settings: own }), null)
@@ -335,7 +508,19 @@ test('messages per state: what was free, what is left, then the way on; "agent",
   // copy rules: agent, not AI; US spelling
   const said = [0, 1, 4].map(agentLeftWords)
   for (const tier of ['guest', 'unconfirmed', 'member']) for (const settings of [own, noOwn]) said.push(agentUsedUpWords(tier, 5, settings))
-  said.push(...['address', 'cloud', 'paused'].map(agentPausedWords), agentAllowanceSummary({ person: { ...guestPerson }, settings: own }).words)
+  said.push(...['address', 'cloud', 'paused', 'person', 'busy', 'stopped', 'no-address'].map(r => agentPausedWords(r)), agentPausedWords('guest-cloud', 'guest'), agentPausedWords('guest-cloud', 'unconfirmed'),
+    agentAllowanceSummary({ person: { ...guestPerson }, settings: own }).words, AGENT_SHARE_MESSAGE)
+  // only the 'cloud' reason (Cloud's day) says "rest of today"; the month's pause never does
+  assert.doesNotMatch(agentPausedWords('paused'), /today/)
+  // the slate's chat notice is posted as Slatebox, not "Slatebox AI"
+  assert.match(openai, /author: 'Slatebox', timestamp: Date\.now\(\), slateShareId: shareId, userId: 'ai'/)
+  // Ask Slatebox and the lane and map conversations show the line too (useAgentLeft)
+  for (const file of ['web/app/imports/ui/components/NativeCanvasConversation.jsx', 'web/app/imports/ui/components/workshop/WorkshopConversation.jsx']) {
+    const ui = read(file)
+    assert.match(ui, /useAgentLeft\(\)/, file)
+    assert.match(ui, /data-agent-left=""/, file)
+  }
+  assert.match(read('web/app/imports/ui/components/billing/useAgentLeft.js'), /summary\?\.low \? summary\.words : null/)
   for (const words of said) {
     assert.doesNotMatch(words, /\bAI\b/, words)
     assert.doesNotMatch(words, /colour|organis|licence|cancelled|favour|upgrade|unlock/i, words)
@@ -372,12 +557,12 @@ test('the methods: a person\'s (or guest\'s) own allowance today, and the admin\
   for (const name of ['meter.agentAllowance', 'meter.agentAllowanceAdmin', 'meter.setAgentAllowance']) assert.ok(constants.includes(`'${name}'`), name)
   // the admin form: only what changed, dollars to micro-dollars, wrong input in words
   const form = agentAllowanceForm(DEFAULT_AGENT_ALLOWANCE)
-  assert.deepEqual([form.guestPerDay, form.personMicrosPerDay, form.cloudMicrosPerDay], ['5', '0.15', '20'])
+  assert.deepEqual([form.guestPerDay, form.guestMicrosPerAddressPerDay, form.personMicrosPerDay, form.guestCloudMicrosPerDay, form.cloudMicrosPerDay], ['5', '1', '0.6', '7', '20'])
   assert.deepEqual(agentAllowanceInput({ ...form, guestPerDay: '3', cloudMicrosPerDay: '25' }, DEFAULT_AGENT_ALLOWANCE), { guestPerDay: 3, cloudMicrosPerDay: 25_000_000 })
   assert.throws(() => agentAllowanceInput({ guestPerDay: 'many' }, DEFAULT_AGENT_ALLOWANCE), /enter a number/)
   assert.throws(() => agentAllowanceInput({ guestPerDay: '2.5' }, DEFAULT_AGENT_ALLOWANCE), /whole number/)
   // the stale-hold sweep releases this allowance's holds too
-  assert.match(meter, /agentHeldMicros: 0, updated: now/)
+  assert.match(meter, /agentHeldMicros: 0, agentGuestHeldMicros: 0, updated: now/)
   // the workshop entry points let a guest in within it
   assert.match(read('web/app/server/methods/workshops.js'), /async function guestRefused\(user, feature\)/)
 })

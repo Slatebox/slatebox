@@ -12,6 +12,7 @@ import {
   AIAudit, Audit, HuddleCalls, MeterEvents, MeterTotals, Messages, Organizations, Permissions, ProviderKeys, SystemSettings, WalletLedger, Wallets,
 } from '../../imports/api/common/models'
 import { currentAIAction, installMeter } from './context.mjs'
+import { auditContext } from '../audit/recorder.mjs'
 import { COPY, HOLDS, allowanceSummary, budgetLevel, creditsForShare, dayKey, fullUseMicros, meteringEnabled, monthKey, proNeeded, proSwitchValue, refundableCents, resolveMetering, route } from './policy.mjs'
 import { proCreditShare, proExempt, proIncluded, proOnSale, proPastDue, proSummary } from '../pro-billing.mjs'
 import { ESTIMATES, callCostMicros, configurePrices } from './prices.mjs'
@@ -387,9 +388,11 @@ export async function checkAlerts(now) {
 // The calling connection's real address (set by onConnection below), for the guest route's
 // count per address. A Cloudflare edge stands for many people, and the cluster's own address (the
 // ingress, when no forwarded address is read) for everyone, so neither is counted (limits.mjs).
+// Outside a method (the API, exec and MCP over HTTP), the request's own address from its audit context
+// (actions/http.mjs, mcp/endpoint.mjs), so the free agent allowance's count per address holds there too.
 function callerAddress() {
   // eslint-disable-next-line no-underscore-dangle
-  const address = DDP._CurrentMethodInvocation.get()?.connection?.clientAddress
+  const address = DDP._CurrentMethodInvocation.get()?.connection?.clientAddress || auditContext()?.address || null
   return address && !isProxyAddress(address) ? address : null
 }
 
@@ -443,8 +446,18 @@ export async function canStartAI(user, feature = 'workshop') {
   }
   // inside a running action the route is already decided
   if (currentAIAction()) return true
-  const { decision } = await routeFor({ user, kind: 'ai', feature, estimateMicros: ESTIMATES[feature] ?? ESTIMATES.workshop })
+  const { decision } = await precheck(user, feature)
   return decision.ok
+}
+
+// The route before a request starts, as the meter will take it: the free agent allowance is not given to a
+// guest or an unconfirmed member whose network address is not known (meter-core.mjs), so it is not offered.
+async function precheck(user, feature) {
+  const estimateMicros = ESTIMATES[feature] ?? ESTIMATES.workshop
+  const first = await routeFor({ user, kind: 'ai', feature, estimateMicros })
+  const agent = first.decision.ok && first.decision.route === 'allowance' && first.decision.allowance?.agent === true
+  if (agent && first.decision.allowance.tier !== 'member' && !callerAddress()) return routeFor({ user, kind: 'ai', feature, estimateMicros, allowanceTaken: 'no-address' })
+  return first
 }
 
 // Why this person cannot start an AI request now, in the meter's own words ({ code, message }),
@@ -453,7 +466,7 @@ export async function aiRefusal(user, feature = 'workshop') {
   if (await canStartAI(user, feature)) return null
   if (!user || (user.isAnonymous && (!guestMayAsk(feature) || !meterOn()))) return { code: 'guest', message: COPY.guestAI }
   if (!meterOn()) return null
-  const { decision } = await routeFor({ user, kind: 'ai', feature, estimateMicros: ESTIMATES[feature] ?? ESTIMATES.workshop })
+  const { decision } = await precheck(user, feature)
   return decision.ok ? null : { code: decision.code, message: decision.message, pay: await payFor(user, decision.code) }
 }
 
@@ -776,12 +789,14 @@ Meteor.methods({
 
 // Today's free agent allowance on Cloud (the global day row): spend, held, uses by tier, and the day's cap.
 async function agentToday(now) {
-  const row = await MeterTotals.findOneAsync({ _id: `global:${dayKey(now)}` }, { fields: { agentMicros: 1, agentHeldMicros: 1, agentUses: 1, agentUsesBy: 1 } }) || {}
+  const row = await MeterTotals.findOneAsync({ _id: `global:${dayKey(now)}` }, { fields: { agentMicros: 1, agentHeldMicros: 1, agentGuestMicros: 1, agentGuestHeldMicros: 1, agentUses: 1, agentUsesBy: 1 } }) || {}
   const settings = await meterSettings()
   return {
     day: dayKey(now), spentMicros: row.agentMicros || 0, heldMicros: row.agentHeldMicros || 0, uses: row.agentUses || 0,
     usesBy: { guest: row.agentUsesBy?.guest || 0, unconfirmed: row.agentUsesBy?.unconfirmed || 0, member: row.agentUsesBy?.member || 0 },
     capMicros: settings.agentAllowance.cloudMicrosPerDay,
+    // guests and unconfirmed members together, inside the day's cap
+    guestSpentMicros: row.agentGuestMicros || 0, guestHeldMicros: row.agentGuestHeldMicros || 0, guestCapMicros: settings.agentAllowance.guestCloudMicrosPerDay,
   }
 }
 
@@ -862,8 +877,8 @@ const STALE_HOLD_MS = 15 * 60_000
 async function sweepStaleHolds(now) {
   const before = now - STALE_HOLD_MS
   await MeterTotals.rawCollection().updateMany(
-    { heldAt: { $lt: before }, $or: [{ heldMicros: { $ne: 0, $exists: true } }, { heldAiMicros: { $ne: 0, $exists: true } }, { agentHeldMicros: { $ne: 0, $exists: true } }] },
-    { $set: { heldMicros: 0, heldAiMicros: 0, agentHeldMicros: 0, updated: now } },
+    { heldAt: { $lt: before }, $or: [{ heldMicros: { $ne: 0, $exists: true } }, { heldAiMicros: { $ne: 0, $exists: true } }, { agentHeldMicros: { $ne: 0, $exists: true } }, { agentGuestHeldMicros: { $ne: 0, $exists: true } }] },
+    { $set: { heldMicros: 0, heldAiMicros: 0, agentHeldMicros: 0, agentGuestHeldMicros: 0, updated: now } },
   )
   await Wallets.rawCollection().updateMany({ heldAt: { $lt: before }, heldMicros: { $gt: 0 } }, { $set: { heldMicros: 0, updated: now } })
   // a refund lock from a server that stopped mid-refund

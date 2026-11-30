@@ -6,6 +6,7 @@ import { installMeter } from '../../web/app/server/metering/context.mjs'
 import { DEFAULT_METERING, route, dayKey, monthKey } from '../../web/app/server/metering/policy.mjs'
 import { emptyWallet } from '../../web/app/server/metering/ledger.mjs'
 import { allowanceUsage } from '../../web/app/server/metering/allowance.mjs'
+import { agentUsage } from '../../web/app/server/metering/agent-allowance.mjs'
 
 export const NOW = Date.UTC(2026, 10, 19, 12)
 const tick = () => new Promise(resolve => setImmediate(resolve))
@@ -54,6 +55,8 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
       aiMicrosMonth: (m.aiMicros || 0) + (m.heldAiMicros || 0), voiceMinutesMonth: m.voiceMinutes || 0, videoMinutesMonth: m.videoMinutes || 0,
       // as meteor.js usageFor reads it
       allowanceToday: allowanceUsage(d),
+      // the free agent allowance today (agent-allowance.mjs agentUsage)
+      agentToday: agentUsage(d),
     }
   }
   const spent = () => {

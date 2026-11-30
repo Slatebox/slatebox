@@ -68,6 +68,9 @@ export default function AgentAllowance() {
         <Typography>
           Spent {usd(today.spentMicros || 0)}{today.heldMicros ? ` (and ${usd(today.heldMicros)} held by requests running now)` : ''} of the {usd(today.capMicros || 0)} daily cap for all of Cloud.
         </Typography>
+        <Typography>
+          Guests and unconfirmed members: {usd(today.guestSpentMicros || 0)}{today.guestHeldMicros ? ` (and ${usd(today.guestHeldMicros)} held)` : ''} of their {usd(today.guestCapMicros || 0)} part of it.
+        </Typography>
       </Box>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
         {AGENT_ALLOWANCE_FIELDS.map((field) => (

@@ -8,7 +8,7 @@ import { holdFree, holdPlan, holdWallet, releaseHold } from './holds.mjs'
 import { addressBucket, isProxyAddress } from './client-address.mjs'
 import { creditsForPool, poolMonthKey } from './pool.mjs'
 import { holdAllowance } from './allowance.mjs'
-import { DEFAULT_AGENT_ALLOWANCE, agentAddressKey, holdAgentAllowance } from './agent-allowance.mjs'
+import { DEFAULT_AGENT_ALLOWANCE, agentAddressKey, countAgentUse, holdAgentAllowance } from './agent-allowance.mjs'
 
 const defaultError = (code, message) => Object.assign(new Error(message), { error: code, reason: message })
 
@@ -66,10 +66,13 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
           tier, perDay, perAddress, counts,
           keys: { day: `user:${decision.payer.id}:${dayKey(at)}`, global: `global:${monthKey(at)}`, globalDay: `global:${dayKey(at)}`, ...(place && { address: agentAddressKey(tier, place, dayKey(at)) }) },
           ceilingMicros: action.ceilingMicros, estimateMicros, globalCap: Math.floor(budget.monthlyMicros * budget.pauseAiAt / 100),
-          personMicrosPerDay: agentAllowance.personMicrosPerDay, cloudMicrosPerDay: agentAllowance.cloudMicrosPerDay, now: at,
+          personMicrosPerDay: agentAllowance.personMicrosPerDay, cloudMicrosPerDay: agentAllowance.cloudMicrosPerDay,
+          guestCloudMicrosPerDay: agentAllowance.guestCloudMicrosPerDay, guestMicrosPerAddressPerDay: agentAllowance.guestMicrosPerAddressPerDay, now: at,
         })
         if (!hold.ok) return meter.begin({ ...opts, allowanceTaken: hold.code })
         action.hold = hold
+        // a request stopped at its share, below the feature's own ceiling, says so in the allowance's words (context.mjs)
+        if (hold.holdMicros < action.ceilingMicros) action.agentShare = true
         action.ceilingMicros = Math.min(action.ceilingMicros, hold.holdMicros)
         if (hold.counted) {
           // how many are left after this one (a slate's conversation says so when few are left: openai.js)
@@ -137,6 +140,17 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       if (out.duplicate) return { costMicros: 0 }
       await onSpend({ costMicros, route: action.route, kind, now: at })
       return { costMicros }
+    },
+    // A request that took no use when it started (routing a conversation message) is an agent request after
+    // all (it edits the slate): it takes its use now (agent-allowance.mjs countAgentUse). false: none is left.
+    async countAgentUse(action) {
+      const hold = action?.hold
+      if (!hold?.agent || hold.counted) return true
+      const counted = await countAgentUse(io, hold, now())
+      if (!counted.ok) return false
+      action.agentAllowance = { tier: hold.tier, perDay: hold.perDay, left: counted.left }
+      try { await onAgentAllowance({ userId: action.userId, tier: hold.tier, left: counted.left, feature: action.feature }) } catch { /* never stops the request */ }
+      return true
     },
     async finish(action, { ok }) {
       action.finished = true

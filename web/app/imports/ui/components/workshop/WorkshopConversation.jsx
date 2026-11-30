@@ -24,6 +24,7 @@ import BoardRules from './BoardRules'
 import { drawingHeading, previewKeepSentence } from '../../../api/common/conversation-preview.mjs'
 import { ANSWER, previewAnswer, replyAnswer } from '../../../api/common/voice-answers.mjs'
 import { reloadPage } from '../../voice/voiceReload'
+import useAgentLeft from '../billing/useAgentLeft'
 
 const LibraryView = lazy(loadLibrary)
 const LibraryCards = lazy(() => loadLibrary().then(m => ({ default: m.LibraryCards })))
@@ -95,6 +96,10 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const [request, setRequest] = useState('')
   const [access, setAccess] = useState(null)
   const [error, setError] = useState('')
+  // Few of today's free agent requests left (or none): said under the conversation after the agent answers.
+  const [agentLeft, checkAgentLeft] = useAgentLeft()
+  const askedAgent = useRef(false)
+  const callAgent = (...args) => { askedAgent.current = true; return Meteor.callAsync(...args) }
   const [busy, setBusy] = useState(false)
   // A drawing proposal from the slate's own conversation: notes or steps to add beside the workshop.
   const [drawing, setDrawing] = useState(null)
@@ -193,7 +198,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     const via = nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
     let before
     try { before = readNodes?.() } catch { /* Checked again on Keep by the server. */ }
-    const draft = await Meteor.callAsync(via + '.preview', shareId, message, turns.slice(-6),
+    const draft = await callAgent(via + '.preview', shareId, message, turns.slice(-6),
       selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' ? { kind: 'board', label: model.title.slice(0, 120) } : null)
     // A question answered in words: nothing to keep.
     if (draft.reply) return { reply: draft.reply }
@@ -212,7 +217,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       }
       try { return { ...proposeDirectMapEdit(model, message, context ?? undefined), revision } } catch (err) {
         if (err.code !== 'not-understood') throw err
-        if (access) return Meteor.callAsync('workshops.mapChat', { shareId, revision, message, history: spoken(history), ...(context && { selection: context }), ...boardOf(board) })
+        if (access) return callAgent('workshops.mapChat', { shareId, revision, message, history: spoken(history), ...(context && { selection: context }), ...boardOf(board) })
         return drawOnSlate(message)
       }
     }
@@ -243,7 +248,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       const better = focus && lib?.catalogSuggest(message, model)
       if (better) { const turn = lib.recommendTurn(model, better); return { reply: turn.content, catalog: turn.catalog, adds: turn.adds } }
       if (!access) return drawOnSlate(message)
-      const answer = await Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context, message, history: spoken(history), ...boardOf(board) })
+      const answer = await callAgent('workshops.laneChat', { shareId, revision, selection: context, message, history: spoken(history), ...boardOf(board) })
       const named = answer?.recommend && lib?.catalogEntry(answer.recommend.component)
       if (named && !answer.workshop) return { reply: answer.reply, catalog: [named.id], adds: named.addSay[0] }
       return answer
@@ -257,7 +262,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     if (otherMap) {
       try { return { ...proposeDirectMapEdit(other, message, at ?? undefined), revision: target.revision } } catch (err) {
         if (err.code !== 'not-understood') throw err
-        if (access) return Meteor.callAsync('workshops.mapChat', { shareId, revision: target.revision, message, history: spoken(history), ...(at && { selection: at }), ...boardOf(target) })
+        if (access) return callAgent('workshops.mapChat', { shareId, revision: target.revision, message, history: spoken(history), ...(at && { selection: at }), ...boardOf(target) })
         return drawOnSlate(message)
       }
     }
@@ -266,7 +271,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (err.code === 'drawing') return drawOnSlate(message)
       if (err.code !== 'not-understood') throw err
       if (!access) return drawOnSlate(message)
-      return Meteor.callAsync('workshops.laneChat', { shareId, revision: target.revision, selection: at, message, history: spoken(history), ...boardOf(target) })
+      return callAgent('workshops.laneChat', { shareId, revision: target.revision, selection: at, message, history: spoken(history), ...boardOf(target) })
     }
   }
   // The AI turn names a further board (b2…); the first board's turn is as it always was.
@@ -301,9 +306,11 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     setBusy(true)
     setError('')
     setPayRefusal(null)
+    askedAgent.current = false
     try {
       const proposal = onSlate ? await drawOnSlate(said) : await propose(message, target)
       if (!mounted.current || turn !== asked.current) return undefined
+      if (askedAgent.current) checkAgentLeft()
       setRequest('')
       if (proposal.drawing) { setDrawing(proposal.drawing); return spokenDrawing(proposal.drawing) }
       if (proposal.moves || proposal.catalog || proposal.opens || proposal.adds) {
@@ -593,6 +600,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       })}
       {busy && !preview && !drawing && <ChatThinking />}
     </Box>
+    {agentLeft && !payRefusal && <Typography variant="body2" color="text.secondary" role="status" data-agent-left="" sx={{ my: 1 }}>{agentLeft}</Typography>}
     {moves && <Suspense fallback={null}><BoardMoves moves={moves} onSay={text => suggest({ text })} /></Suspense>}
     {drawing ? <Box aria-label="Review proposed drawing" aria-live="polite" sx={{ my: 1 }}>
       <ChatTurn who="you" as="div">{drawing.message}</ChatTurn>
