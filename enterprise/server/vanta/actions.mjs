@@ -25,7 +25,7 @@ export function vantaActions(service) {
       kind: 'read',
       scope: 'slates:read',
       principals: ['person', 'agent'],
-      mounts: { ddp: true },
+      mounts: { ddp: true, http: { method: 'GET', path: '/vanta/status', operationId: 'getVantaStatus' } },
       input: NONE,
       output: obj({ enabled: { type: 'boolean' }, configured: { type: 'boolean' }, connected: { type: 'boolean' }, sendable: { type: 'boolean', description: 'Whether a signed-off version can be sent from this server.' }, status: { type: 'string' }, region: { type: 'string' }, connectedAt: {}, regions: { type: 'array', items: obj({ id: { type: 'string' }, name: { type: 'string' } }) }, scopes: { type: 'array', items: { type: 'string' } } }),
       handler: run('status'),

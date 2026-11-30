@@ -21,7 +21,7 @@ export function slackActions(service) {
       kind: 'read',
       scope: 'slates:read',
       principals: ['person', 'agent'],
-      mounts: { ddp: true },
+      mounts: { ddp: true, http: { method: 'GET', path: '/slack/status', operationId: 'getSlackStatus' } },
       input: { type: 'object', properties: {}, additionalProperties: false },
       output: obj({ enabled: { type: 'boolean' }, configured: { type: 'boolean' }, connected: { type: 'boolean' }, status: { type: 'string' }, workspace: { type: ['string', 'null'] }, scopes: { type: 'array', items: { type: 'string' } } }),
       handler: run('status'),

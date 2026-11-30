@@ -367,7 +367,7 @@ export function integrationAppActions(store) {
       kind: 'read',
       scope: 'ai:admin:read',
       principals: ['person', 'agent'],
-      mounts: { ddp: true },
+      mounts: { ddp: true, http: { method: 'GET', path: '/ai/control/integration-apps/slack-manifest', operationId: 'getSlackAppManifest' } },
       input: { type: 'object', properties: {}, additionalProperties: false },
       output: { type: 'object', properties: { manifest: { type: 'object' }, redirectUrl: { type: 'string' } } },
       handler: async (principal, _input, { deps }) => {

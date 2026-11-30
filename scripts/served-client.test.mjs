@@ -12,6 +12,14 @@ import { recipeActions } from '../enterprise/server/recipes/actions.mjs'
 import { githubAppActions } from '../enterprise/server/recipes/vendors/github/actions.mjs'
 import { connectorActions, integrationActions } from '../enterprise/server/actions.mjs'
 import { googleActions } from '../enterprise/server/google/actions.mjs'
+import { slackActions } from '../enterprise/server/slack/actions.mjs'
+import { linearActions } from '../enterprise/server/linear/actions.mjs'
+import { miroActions } from '../enterprise/server/miro/actions.mjs'
+import { vantaActions } from '../enterprise/server/vanta/actions.mjs'
+import { evidenceActions } from '../enterprise/server/evidence/actions.mjs'
+import { galleryActions } from '../enterprise/server/gallery-admin.mjs'
+import { integrationAppActions } from '../enterprise/server/integration-apps.mjs'
+import { liveActions } from '../enterprise/server/live/actions.mjs'
 import { serve } from './action-test-stores.mjs'
 import { defaultGenerated, withServedClient } from '../packages/slatebox-mcp/src/generated.js'
 import { createClient } from '../packages/slatebox-mcp/src/client/index.js'
@@ -41,4 +49,41 @@ test('a server serves its own exec client: every bound action, enterprise ones t
   // a server without enterprise code serves the app's own: no recipes
   const plain = await serve(t, createAppRegistry(), async () => null)
   assert.equal((await plain('/api/v1/client.json')).body.methods.some((method) => method.name.startsWith('recipes.')), false)
+})
+
+// Every action the server runs, as enterprise/server/index.js and its recipes and Live add them.
+const everything = () => [...enterprise(), ...slackActions(none), ...linearActions(none), ...miroActions(none), ...vantaActions(none), ...evidenceActions(none),
+  ...galleryActions(none, none, none), ...integrationAppActions(none), ...liveActions(none)]
+
+test('an action that names agents among its callers has a route a token reaches (no dead agent principal)', () => {
+  const registry = createAppRegistry({ extraActions: everything() })
+  const dead = registry.list().filter((action) => action.principals.includes('agent') && !action.mounts.http).map((action) => action.id)
+  assert.deepEqual(dead, [])
+  // the ones that had none: Miro import (status, boards, a board), the vendors' connection status, the compliance tools, the Slack app manifest
+  for (const id of ['miro.status', 'miro.boards', 'miro.importBoard', 'slack.status', 'linear.status', 'vanta.status', 'evidence.destinations', 'connectors.apps.slackManifest'])
+    assert.ok(registry.get(id).mounts.http, id)
+  assert.deepEqual(registry.get('miro.importBoard').mounts.http, { method: 'POST', path: '/slates/miro', operationId: 'importMiroBoard' })
+  // a person's own steps stay theirs: connecting, sending, attesting
+  for (const id of ['miro.connect', 'slack.connect', 'vanta.send', 'evidence.send', 'evidence.connect'])
+    assert.equal(registry.get(id).principals.includes('agent'), false, id)
+})
+
+test('an agent imports a Miro board over HTTP as the app does; a connected app (OAuth) never reaches Miro', async (t) => {
+  const calls = []
+  const service = { status: async (principal) => { calls.push(['status', principal.kind]); return { enabled: true, configured: true, connected: true, status: 'connected', team: 'Acme', scopes: ['boards:read'] } } }
+  const registry = createAppRegistry({ extraActions: miroActions(() => service) })
+  const agent = { kind: 'agent', userId: 'ana', tokenId: 't1', scopes: ['slates:read'] }
+  const call = await serve(t, registry, async () => agent)
+  const answer = await call('/api/v1/miro/status', { token: 'sbx_x' })
+  assert.equal(answer.status, 200)
+  assert.equal(answer.body.connected, true)
+  assert.deepEqual(calls, [['status', 'agent']])
+  const app = await serve(t, registry, async () => ({ ...agent, oauth: { clientId: 'c1' } }))
+  const refused = await app('/api/v1/miro/status', { token: 'sbx_x' })
+  assert.equal(refused.status, 403)
+  assert.equal(refused.body.error.code, 'connected_app_refused')
+  // slates:write to import, refused before Miro is asked
+  const denied = await call('/api/v1/slates/miro', { token: 'sbx_x', method: 'POST', body: { board: 'uXjVOab12cd=' } })
+  assert.equal(denied.status, 403)
+  assert.equal(denied.body.error.code, 'insufficient_scope')
 })

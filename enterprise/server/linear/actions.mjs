@@ -22,7 +22,7 @@ export function linearActions(service) {
       kind: 'read',
       scope: 'slates:read',
       principals: ['person', 'agent'],
-      mounts: { ddp: true },
+      mounts: { ddp: true, http: { method: 'GET', path: '/linear/status', operationId: 'getLinearStatus' } },
       input: NONE,
       output: obj({ enabled: { type: 'boolean' }, configured: { type: 'boolean' }, connected: { type: 'boolean' }, status: { type: 'string' }, workspace: { type: ['string', 'null'] }, scopes: { type: 'array', items: { type: 'string' } }, projectDates: { type: 'boolean' } }),
       handler: run('status'),

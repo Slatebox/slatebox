@@ -37,7 +37,7 @@ export function evidenceActions(service) {
       kind: 'read',
       scope: 'slates:read',
       principals: ['person', 'agent'],
-      mounts: { ddp: true },
+      mounts: { ddp: true, http: { method: 'GET', path: '/evidence/destinations', operationId: 'listEvidenceDestinations' } },
       input: NONE,
       output: obj({ enabled: { type: 'boolean' }, ready: { type: 'boolean' }, vault: { type: 'boolean' }, destinations: { type: 'array', items: { type: 'object' } } }),
       handler: run('list'),
