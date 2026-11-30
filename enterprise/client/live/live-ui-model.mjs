@@ -12,7 +12,7 @@
 // Words are enterprise/common/live/words.mjs; nothing here names a price, and minutes show only on
 // Slatebox Cloud (gate-model.mjs minutesLine).
 import { LIVE_PATH } from '../../common/live/protocol.mjs'
-import { CLOSING_WORDS, NOTICE_WORDS, UI_WORDS, liveWords, roomNotice } from '../../common/live/words.mjs'
+import { CLOSING_WORDS, NOTICE_WORDS, UI_WORDS, ZOOM_WORDS, liveWords, roomNotice } from '../../common/live/words.mjs'
 import { NOTICE_PATH } from '../../live/notice-page.mjs'
 import { liveGate, minutesLine } from './gate-model.mjs'
 
@@ -56,7 +56,7 @@ export const onMac = (userAgent = '', platform = '') => /Mac/i.test(platform) ||
  *   meetingLink  what the person typed (optional)
  *   cloud        Slatebox Cloud: Zoom's side panel waits on Zoom's review of the Slatebox app; a
  *                self-hosted server's is off in its settings file until its administrator sets it up
- * → { canStart, hint, sources: [{ id, label, hint }], withMic, zoomLine, macNote, linkProblem }
+ * → { canStart, hint, sources: [{ id, label, hint }], withMic, zoomLine, invite, macNote, linkProblem }
  */
 export function dialogState({ source = 'tab', told = false, starting = false, zoom = {}, tabSupported = true, mac = false, meetingLink = '', cloud = false } = {}) {
   const linkProblem = meetingLinkProblem(meetingLink)
@@ -75,9 +75,30 @@ export function dialogState({ source = 'tab', told = false, starting = false, zo
   else if (starting) hint = UI_WORDS.starting
   return {
     canStart, hint, sources, zoomLine,
+    invite: inviteState({ zoom, cloud, tabSupported }),
     withMic: source === 'tab',
     macNote: mac && source !== 'mic' ? UI_WORDS.macZoom : null,
     linkProblem,
+  }
+}
+
+/**
+ * "Invite Slatebox to a Zoom meeting": live.status's zoom for this person.
+ *   ready    the steps inside Zoom, and Add Slatebox to Zoom where the server names the app's page
+ *   waiting  one honest sentence (Zoom's review on Cloud, not set up on a self-hosted server) and
+ *            the way that works today: listen from this slate to Zoom in a browser tab
+ * → { kind: 'ready', title, text, installUrl } | { kind: 'waiting', title, text, fallback: { source, label, hint } }
+ */
+export function inviteState({ zoom = {}, cloud = false, tabSupported = true } = {}) {
+  const title = ZOOM_WORDS.inviteTitle
+  const ready = zoom?.invite ? zoom.invite === 'ready' : Boolean(zoom?.panel && zoom?.rtms)
+  if (ready) {
+    const url = typeof zoom.installUrl === 'string' && /^https:\/\/([a-z0-9-]+\.)*zoom\.us(\/|$)/i.test(zoom.installUrl) ? zoom.installUrl : null
+    return { kind: 'ready', title, text: ZOOM_WORDS.inviteReady, installUrl: url }
+  }
+  return {
+    kind: 'waiting', title, text: cloud ? UI_WORDS.zoomWaiting : UI_WORDS.zoomOffHere,
+    fallback: { source: tabSupported ? 'tab' : 'mic', label: ZOOM_WORDS.inviteFallback, hint: ZOOM_WORDS.inviteFallbackHint },
   }
 }
 

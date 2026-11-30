@@ -17,6 +17,7 @@
 import { liveAccess } from './entitlement.mjs'
 import { admitSession, allowanceFor, monthUsage } from './allowance.mjs'
 import { liveMessage } from '../../common/live/words.mjs'
+import { confirmedEmails, zoomFor } from '../../live/config.mjs'
 import { monthKey } from '/server/metering/policy.mjs'
 
 export function createLiveStatus({ config, cloud, settings = {}, person, io, listenReady = async () => true, canEdit = async () => true, gateOf = null, switches = async () => null, findSlate = async () => null, now = () => Date.now() }) {
@@ -28,17 +29,25 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
 
   return {
     /**
-     * → { available, plan, minutesLeft, minutesPerMonth, pool?, code?, message?, lapsed?, gate?, zoom: { rtms, panel, import } }
+     * → { available, plan, minutesLeft, minutesPerMonth, pool?, code?, message?, lapsed?, gate?, zoom: { rtms, panel, import, invite, installUrl } }
+     * zoom is for this person (zoom.pilot turns rtms and panel on for some accounts first); invite says
+     * whether they can invite Slatebox into a Zoom meeting: 'ready', 'waiting' (on Zoom's review of the
+     * Slatebox app, Cloud) or 'off' (a self-hosted server that has not set Zoom up).
      * gate (Cloud, needs-plan): { manager, onTeam, proOnSale }, for the upgrade notice's action.
      * minutesLeft and minutesPerMonth are null where minutes are not counted (a self-hosted server).
      */
     async status(principal, { shareId = null } = {}, ctx = {}) {
       const at = now()
       const cfg = config()
-      const zoom = { rtms: cfg.zoom.rtms, panel: cfg.zoom.panel, import: cfg.zoom.import }
+      const zoomOf = (user) => {
+        const on = zoomFor(cfg, { userId: user?._id ?? null, emails: confirmedEmails(user) })
+        return { rtms: on.rtms, panel: on.panel, import: on.import, invite: on.rtms && on.panel ? 'ready' : cloud ? 'waiting' : 'off', installUrl: cfg.zoomInstallUrl ?? null }
+      }
+      let zoom = zoomOf(null)
       const say = (code, extra = {}) => ({ available: false, code, message: liveMessage(code, { cloud, plan: extra.plan ?? null, lapsed: Boolean(extra.lapsed) }), zoom, minutesLeft: null, minutesPerMonth: null, plan: null, ...extra })
       if (!cfg.enabled || cfg.on === false) return say('turned-off')
       const { access, user, org } = await accessOf(principal, at)
+      zoom = zoomOf(user)
       if (!access.on) {
         // the upgrade notice's one action (Cloud only: a self-hosted server never names a plan)
         const gate = cloud && access.code === 'needs-plan' && gateOf ? await Promise.resolve(gateOf({ user, org })).catch(() => null) : null

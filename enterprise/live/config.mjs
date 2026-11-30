@@ -10,6 +10,12 @@
 //   zoom.rtms          Zoom's live meeting audio (off until Zoom turns RTMS on for the Slatebox app)
 //   zoom.panel         the in-meeting side panel (off until Zoom approves the app's Meetings surface)
 //   zoom.import        a past meeting's transcript into a slate (the Zoom scopes held today)
+//   zoom.pilot         accounts (email addresses or account ids, at most 50) for whom zoom.rtms and
+//                      zoom.panel are on before they are on for everyone: the owner proves the whole
+//                      path in their own Zoom account while Zoom reviews the app. An administrator's
+//                      stored list replaces the file's; a stored rtms or panel false turns it off too.
+//   zoom.installUrl    where "Add Slatebox to Zoom" goes (an https address on zoom.us: the app's
+//                      Marketplace page once Zoom published it); none: no such button
 //   limits             sessionMinutes, idleMinutes, perPod, perPerson
 //   allowances         Slatebox Cloud's paid plans: proMinutesPerMonth, businessMinutesPerSeatPerMonth,
 //                      afterCallWeight (what an imported minute counts as)
@@ -98,13 +104,64 @@ function windowOf(raw, problems) {
   return Object.freeze({ minSeconds, maxSeconds, pauseMs })
 }
 
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{1,63}$/
+const ACCOUNT_ID = /^[A-Za-z0-9_-]{6,64}$/
+export const ZOOM_PILOT_MAX = 50
+
+// zoom.pilot: email addresses (lowercase) and account ids; anything else is left out and said once
+function pilotOf(value, where, problems) {
+  if (value === undefined || value === null) return null
+  if (!Array.isArray(value) || value.length > ZOOM_PILOT_MAX) {
+    problems.push(`${where}: zoom.pilot is a list of at most ${ZOOM_PILOT_MAX} email addresses or account ids; none is used`)
+    return null
+  }
+  const out = []
+  for (const entry of value) {
+    const text = typeof entry === 'string' ? entry.trim() : ''
+    if (EMAIL.test(text)) out.push(text.toLowerCase())
+    else if (ACCOUNT_ID.test(text)) out.push(text)
+    else problems.push(`${where}: zoom.pilot has an entry that is not an email address or an account id; it is left out`)
+  }
+  return [...new Set(out)]
+}
+
+// zoom.installUrl: an https address on zoom.us, or none
+function installUrlOf(value, where, problems) {
+  if (value === undefined || value === null || value === '') return null
+  try {
+    const url = new URL(String(value))
+    if (url.protocol === 'https:' && /(^|\.)zoom\.us$/i.test(url.hostname) && String(value).length <= 500) return url.toString()
+  } catch { /* said below */ }
+  problems.push(`${where}: zoom.installUrl is an https address on zoom.us; none is used`)
+  return null
+}
+
+/**
+ * Which Zoom pieces are on for one person: on for everyone, or for the pilot's accounts (by id or
+ * by a confirmed email address). → { rtms, panel, import, pilot } (pilot: on only through the pilot)
+ */
+export function zoomFor(cfg, { userId = null, emails = [] } = {}) {
+  const zoom = cfg?.zoom || {}
+  const pilot = cfg?.zoomPilot || { list: [], rtms: false, panel: false }
+  const listed = Boolean(pilot.list?.length) && ((userId && pilot.list.includes(userId)) || emails.some((e) => typeof e === 'string' && pilot.list.includes(e.toLowerCase())))
+  const rtms = Boolean(zoom.rtms) || (listed && pilot.rtms)
+  const panel = Boolean(zoom.panel) || (listed && pilot.panel)
+  return { rtms, panel, import: Boolean(zoom.import), pilot: Boolean(rtms && panel && !(zoom.rtms && zoom.panel)) }
+}
+
+/** Whether any Zoom stream may be taken here at all (for everyone, or for the pilot's accounts). */
+export const zoomStreamsAllowed = (cfg) => Boolean(cfg?.zoom?.rtms) || Boolean(cfg?.zoomPilot?.list?.length && cfg.zoomPilot.rtms)
+
+/** The confirmed email addresses of a user document (the pilot matches only these). */
+export const confirmedEmails = (user) => (Array.isArray(user?.emails) ? user.emails.filter((e) => e && e.verified === true && typeof e.address === 'string').map((e) => e.address.toLowerCase()) : [])
+
 // what an administrator may store over the settings file (Admin › Listening to calls)
 export const STORED_KEYS = Object.freeze(['allowances', 'limits', 'dailyBudgetMicros', 'hold', 'retentionDays', 'on', 'zoom'])
 export const ZOOM_FLAGS = Object.freeze(['rtms', 'panel', 'import'])
 
 /**
  * settings: Meteor.settings; stored: the administrator's overrides (SystemSettings 'live', or null).
- * → { enabled, on, zoom, zoomFile, limits, allowances, dailyBudgetMicros, hold, retentionDays, window,
+ * → { enabled, on, zoom, zoomFile, zoomPilot, zoomInstallUrl, limits, allowances, dailyBudgetMicros, hold, retentionDays, window,
  * problems: [sentence] } (problems: what was not taken, said once at start; zoomFile: the settings
  * file's Zoom flags, which the administrator's can only turn off)
  */
@@ -137,11 +194,25 @@ export function liveConfig(settings = {}, stored = null) {
     problems.push(...storedProblems.map((line) => line.replace('settings live:', 'stored live:')))
     return [name, zoomFile[name] && stored]
   })))
+  // the pilot: the stored list replaces the file's; the administrator's rtms or panel false turns it off
+  const filePilot = pilotOf(zoomIn.pilot, 'settings live', problems)
+  const storedPilotProblems = []
+  const storedPilot = pilotOf(zoomOver.pilot, 'stored live', storedPilotProblems)
+  problems.push(...storedPilotProblems)
+  const storedFlag = (name) => zoomOver[name] !== false
+  const zoomPilot = Object.freeze({ list: Object.freeze(storedPilot ?? filePilot ?? []), rtms: storedFlag('rtms'), panel: storedFlag('panel') })
+  const fileUrl = installUrlOf(zoomIn.installUrl, 'settings live', problems)
+  const storedUrlProblems = []
+  const storedUrl = zoomOver.installUrl === undefined ? undefined : installUrlOf(zoomOver.installUrl, 'stored live', storedUrlProblems)
+  problems.push(...storedUrlProblems)
+  const zoomInstallUrl = storedUrl === undefined || (storedUrl === null && storedUrlProblems.length) ? fileUrl : storedUrl
   const out = {
     enabled: flag(raw.enabled, 'enabled', d.enabled, problems),
     on: top('on', (value, fallback, list) => flag(value, 'on', fallback, list)),
     zoom,
     zoomFile,
+    zoomPilot,
+    zoomInstallUrl,
     limits: Object.freeze(Object.fromEntries(Object.entries(d.limits).map(([name, fallback]) => [name, layered('limits', name, fallback)]))),
     allowances: Object.freeze(Object.fromEntries(Object.entries(d.allowances).map(([name, fallback]) => [name, layered('allowances', name, fallback)]))),
     dailyBudgetMicros: top('dailyBudgetMicros', (value, fallback, list) => number(value, 'dailyBudgetMicros', fallback, list)),

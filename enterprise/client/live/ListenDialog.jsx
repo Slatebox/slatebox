@@ -3,8 +3,10 @@
 //
 // Listen to a call: where the call is (another tab, the microphone, or Zoom), the microphone mixed
 // in with a tab, an optional meeting link, Tell the room, then Start. Start stays off until Tell
-// the room was clicked (dialogState). Zoom shows the side panel's way in only once Zoom turned it
-// on (status.zoom.panel); until then one sentence, not a disabled button. Under Zoom too: turn a
+// the room was clicked (dialogState). Zoom is "Invite Slatebox to a Zoom meeting" (inviteState):
+// the steps inside Zoom once Zoom turned it on for this person (status.zoom.invite ready); until
+// then one sentence and the way that works today (a call tab), never a disabled button. The + menu
+// opens the dialog on Zoom (initialSource). Under Zoom too: turn a
 // past Zoom meeting into the slate (PastMeetingImport.jsx). From a huddle (huddle
 // true) the sound is the huddle's, so there is no source to pick.
 import React, { useMemo, useState } from 'react'
@@ -23,16 +25,16 @@ import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { UI_WORDS, liveWords } from '../../common/live/words.mjs'
+import { UI_WORDS, ZOOM_WORDS, liveWords } from '../../common/live/words.mjs'
 import { dialogState, onMac, tellTheRoomText } from './live-ui-model.mjs'
 import { tabCaptureSupported } from './capture.js'
 import TellTheRoom from './TellTheRoom'
 import { PastMeetingSection } from './PastMeetingImport'
 
-export default function ListenDialog({ open, onClose, onStart, shareId, status, cloud, huddle = false, minutes = null, starting = false }) {
+export default function ListenDialog({ open, onClose, onStart, shareId, status, cloud, huddle = false, minutes = null, starting = false, initialSource = null }) {
   const words = liveWords({ cloud })
   const user = useTracker(() => Meteor.user(), [])
-  const [source, setSource] = useState(tabCaptureSupported() ? 'tab' : 'mic')
+  const [source, setSource] = useState(initialSource === 'zoom' && !huddle ? 'zoom' : tabCaptureSupported() ? 'tab' : 'mic')
   const [withMic, setWithMic] = useState(true)
   const [toldAt, setToldAt] = useState(null)
   const [meetingLink, setMeetingLink] = useState('')
@@ -69,14 +71,26 @@ export default function ListenDialog({ open, onClose, onStart, shareId, status, 
               </Box>
             )}
             {source === 'zoom' && (
-              view.zoomLine.kind === 'action'
-                ? (
-                  <Box sx={{ ml: 4, display: 'grid', gap: 0.5 }}>
-                    <Typography variant="body2" fontWeight="bold" data-live-zoom-panel="">{view.zoomLine.text}</Typography>
-                    <Typography variant="caption" color="text.secondary">{view.zoomLine.hint}</Typography>
-                  </Box>
-                )
-                : <Typography variant="body2" sx={{ ml: 4 }} data-live-zoom-waiting="">{view.zoomLine.text}</Typography>
+              <Box sx={{ ml: 4, display: 'grid', gap: 0.75 }} data-live-zoom-invite={view.invite.kind}>
+                <Typography variant="subtitle2" component="h3">{view.invite.title}</Typography>
+                {view.invite.kind === 'ready'
+                  ? (
+                    <>
+                      <Typography variant="body2" fontWeight="bold" data-live-zoom-panel="">{view.zoomLine.text}</Typography>
+                      <Typography variant="body2">{view.invite.text}</Typography>
+                      {view.invite.installUrl && (
+                        <Button variant="outlined" size="small" href={view.invite.installUrl} target="_blank" rel="noopener noreferrer" sx={{ justifySelf: 'start' }} data-live-zoom-install="">{ZOOM_WORDS.inviteInstall}</Button>
+                      )}
+                    </>
+                  )
+                  : (
+                    <>
+                      <Typography variant="body2" data-live-zoom-waiting="">{view.invite.text}</Typography>
+                      <Button variant="outlined" size="small" onClick={() => setSource(view.invite.fallback.source)} sx={{ justifySelf: 'start' }} data-live-zoom-fallback="">{view.invite.fallback.label}</Button>
+                      <Typography variant="caption" color="text.secondary">{view.invite.fallback.hint}</Typography>
+                    </>
+                  )}
+              </Box>
             )}
             {source === 'zoom' && <Box sx={{ ml: 4, mt: 1.5 }}><PastMeetingSection shareId={shareId} /></Box>}
             {view.macNote && source === 'tab' && <Typography variant="body2" sx={{ mt: 1 }}>{view.macNote}</Typography>}
@@ -113,4 +127,5 @@ ListenDialog.propTypes = {
   huddle: PropTypes.bool,
   minutes: PropTypes.string,
   starting: PropTypes.bool,
+  initialSource: PropTypes.oneOf(['tab', 'mic', 'zoom', null]),
 }

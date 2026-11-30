@@ -30,6 +30,51 @@ Each source becomes one input format, `{ sessionId, source, speakerLabel?, text,
 While a Zoom piece is off, the app says so in one sentence and shows no control for it ("Listening
 inside Zoom is waiting on Zoom's review. Use a call tab or your microphone for now.").
 
+### Invite Slatebox to a Zoom meeting
+
+**+ › Invite Slatebox to a Zoom meeting** on a slate (or **Listen to a call › Zoom**) says where
+things stand for that person (`live.status` `zoom.invite`):
+
+- **ready**: in the Zoom meeting, open **Apps**, choose **Slatebox** and pick the slate. Slatebox
+  posts the notice in the meeting chat and builds the slate as people talk. **Add Slatebox to Zoom**
+  shows where `zoom.installUrl` is set.
+- **waiting** (Slatebox Cloud, while Zoom reviews the Slatebox app) or **off** (a self-hosted server
+  that has not set Zoom up): one sentence, and **Join the Zoom call in your browser, then listen from
+  this slate**, which switches the dialog to a call tab. That works today with Zoom, Google Meet and
+  Microsoft Teams in a browser tab.
+
+The entry shows only where the person can listen or sees the upgrade notice; never a control that
+does nothing.
+
+### Signing in inside Zoom
+
+Zoom's Apps panel is an embedded browser, where Google and many single sign-on providers refuse to
+sign anyone in. The panel offers three ways (`zoom/sign-in.mjs`):
+
+1. **Sign in here**: the normal sign-in (email and password, passkeys), back to the panel after.
+2. **A code from your browser**: **Open Slatebox in my browser** opens `/zoom/panel` in the person's
+   own browser (Zoom's `openUrl`). Signed in there, **Get a code for Zoom** (`live.zoom.signInCode`)
+   shows a code (8 characters, 10 minutes, used once, kept only as a hash). Typed into the panel, the
+   `zoomPanel` login handler opens Zoom's app context with the app's client secret (who in Zoom is
+   asking), signs that account in and pairs the Zoom user with it for 90 days (`live.zoom.paired` in
+   the activity log).
+3. **Paired before**: the panel signs the person in by Zoom's app context alone, where exactly one
+   account was paired by that Zoom user and the pairing has not run out.
+
+A code only ever pairs the Zoom user who types it with the account that made it, so a code someone
+else shows you never signs them in as you. Ten wrong codes from one Zoom user lock it out for ten
+minutes. A disabled or guest account is never signed in, and a server that signs in with single
+sign-on only refuses both the code and the pairing. Removing the Slatebox app from Zoom, or the
+account, deletes the pairing.
+
+### Trying it before Zoom approves (`zoom.pilot`)
+
+With the app still in Development at Zoom, its credentials work only in the developer's own Zoom
+account. Put that person in `zoom.pilot` (Admin › Listening to calls › Who can use Slatebox inside
+Zoom before everyone, or the settings file): for them `live.status` says `ready`, `live.zoom.prepare`
+accepts, and the webhook receiver takes their stream (the pending row carries `pilot`) while
+`zoom.rtms` and `zoom.panel` stay off for everyone else.
+
 ## Starting
 
 1. On a slate the person can edit, **Listen to a call** opens the dialog. They pick the source and,
@@ -147,9 +192,10 @@ is theirs from then on.
 - **Admin › Listening to calls** (server administrators): the install's switch, the hold (no new
   calls, or stop every call at the end of its current minute), the longest call, calls at once per
   server, the most days any team keeps transcripts, and each Zoom piece (each can be turned off here;
-  one is on only where the settings file turns it on). What an administrator stores there
-  (SystemSettings `live`) wins over the settings file for `on`, `hold`, `limits`, `retentionDays`,
-  `zoom` and, on Slatebox Cloud, `allowances` and `dailyBudgetMicros`.
+  one is on only where the settings file turns it on), who can use Slatebox inside Zoom first
+  (`zoom.pilot`) and the Add Slatebox to Zoom address (`zoom.installUrl`). What an administrator
+  stores there (SystemSettings `live`) wins over the settings file for `on`, `hold`, `limits`,
+  `retentionDays`, `zoom` and, on Slatebox Cloud, `allowances` and `dailyBudgetMicros`.
 
 ## Configuration
 
@@ -166,6 +212,8 @@ once at start (`enterprise/live/config.mjs`).
 | `zoom.rtms` | `false` | Zoom's live meeting audio. Turn it on once Zoom turned RTMS on for the app |
 | `zoom.panel` | `false` | The side panel inside a Zoom meeting (`/zoom/panel`). Turn it on once Zoom approved the app's Meetings surface |
 | `zoom.import` | `true` | Turning a past Zoom meeting into a slate |
+| `zoom.pilot` | none | Accounts (email addresses, matched against confirmed addresses, or account ids; at most 50) for whom `zoom.rtms` and `zoom.panel` are on before they are on for everyone: to prove the whole path in your own Zoom account while Zoom reviews the app. An administrator's stored list replaces this one; a stored `zoom.rtms` or `zoom.panel` `false` turns it off too |
+| `zoom.installUrl` | none | Where **Add Slatebox to Zoom** goes (an https address on zoom.us: the app's page in the Zoom App Marketplace). None: no such button |
 | `limits.sessionMinutes` | `180` | The longest the agent listens in one go (5 to 480) |
 | `limits.idleMinutes` | `10` | The quiet stretch that ends a session (1 to 60) |
 | `limits.perPod` | `20` | Sessions at once on each server (1 to 500) |

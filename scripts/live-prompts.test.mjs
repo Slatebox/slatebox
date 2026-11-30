@@ -153,6 +153,7 @@ test('the activity log: one entry per session start and end, settings, deletion,
     transcriptDeleted: liveEntries.transcriptDeleted({ slate }),
     undone: liveEntries.undone({ slate, count: 12 }),
     zoomDeauthorized: liveEntries.zoomDeauthorized({ orgId: 'team1' }),
+    zoomPaired: liveEntries.zoomPaired({ orgId: 'team1' }),
     optOut: liveEntries.optOut({ slate, source: 'zoom.rtms' }),
   }
   const ids = Object.values(entries).map((e) => e.action)

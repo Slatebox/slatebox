@@ -10,7 +10,8 @@
 //   retentionDays     the most any team keeps transcripts (0 to 30)
 //   zoom              rtms, panel, import: each can be turned off here; one is on only where the
 //                     settings file turned it on (once Zoom turned it on for the Slatebox app), which
-//                     the status line says
+//                     the status line says. pilot: the accounts that have rtms and panel before
+//                     everyone (config.mjs zoom.pilot); installUrl: where Add Slatebox to Zoom goes
 //   Slatebox Cloud only (a self-hosted server shows and takes no money and no allowance):
 //   allowances        proMinutesPerMonth, businessMinutesPerSeatPerMonth
 //   dailyBudgetMicros what all listening and building may cost Slatebox Cloud in a day
@@ -46,7 +47,12 @@ export function createLiveAdmin({ settings = {}, cloud = false, stored, refresh,
   async function view(cfg) {
     const t = await today(now())
     const provider = await listen()
-    const zoom = Object.fromEntries(ZOOM_FLAGS.map((name) => [name, { on: cfg.zoom[name], status: zoomStatus(cfg.zoomFile[name], cfg.zoom[name]) }]))
+    const zoom = {
+      ...Object.fromEntries(ZOOM_FLAGS.map((name) => [name, { on: cfg.zoom[name], status: zoomStatus(cfg.zoomFile[name], cfg.zoom[name]) }])),
+      // who has Zoom's in-meeting pieces before everyone, and where Add Slatebox to Zoom goes
+      pilot: [...(cfg.zoomPilot?.list || [])],
+      installUrl: cfg.zoomInstallUrl ?? null,
+    }
     return {
       cloud,
       on: cfg.on,
@@ -87,7 +93,8 @@ export function createLiveAdmin({ settings = {}, cloud = false, stored, refresh,
       doc.limits = { ...(isObject(doc.limits) ? doc.limits : {}), ...change.limits }
     }
     if (change.zoom !== undefined) {
-      if (!isObject(change.zoom) || Object.entries(change.zoom).some(([k, v]) => !ZOOM_FLAGS.includes(k) || typeof v !== 'boolean')) refuse(`zoom takes ${ZOOM_FLAGS.join(', ')}, each true or false.`)
+      const known = (k, v) => (ZOOM_FLAGS.includes(k) && typeof v === 'boolean') || (k === 'pilot' && Array.isArray(v)) || (k === 'installUrl' && (v === null || typeof v === 'string'))
+      if (!isObject(change.zoom) || Object.entries(change.zoom).some(([k, v]) => !known(k, v))) refuse(`zoom takes ${ZOOM_FLAGS.join(', ')} (each true or false), pilot (a list of email addresses or account ids) and installUrl.`)
       doc.zoom = { ...(isObject(doc.zoom) ? doc.zoom : {}), ...change.zoom }
     }
     if (change.allowances !== undefined) {

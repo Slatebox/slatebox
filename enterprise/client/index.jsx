@@ -21,7 +21,7 @@ import InstallRecipeSheet from './recipes/InstallRecipeSheet'
 import NewRecipePanel from './recipes/NewRecipePanel'
 import ChatRecipeCard from './recipes/ChatRecipeCard'
 import MakeRecipeMenuItem from './recipes/MakeRecipeMenuItem'
-import { registerLive, ZoomImportEntry } from './live/index.js'
+import { registerLive, ZoomImportEntry, ZoomInviteEntry } from './live/index.js'
 import SlackInstalled from './SlackInstalled'
 import MiroImport from './MiroImport'
 
@@ -32,6 +32,7 @@ function ImportMenu(props) {
   return (
     <>
       <GoogleImport {...props} />
+      <ZoomInviteEntry {...props} />
       <ZoomImportEntry {...props} />
     </>
   )
@@ -72,6 +73,7 @@ export function register(api, context) {
   api.fill('slate.export.google', GoogleExport)
   // Send to compliance tool beside a signed-off version (Drata, Sprinto, Vanta and the rest)
   api.fill('attestation.sendEvidence', SendToCompliance)
-  // and Slatebox Live's "Turn a past Zoom meeting into a slate" (it reads the person's Zoom connection)
+  // and Slatebox Live's "Invite Slatebox to a Zoom meeting" and "Turn a past Zoom meeting into a
+  // slate" (it reads the person's Zoom connection)
   api.fill('addmenu.import', ImportMenu)
 }

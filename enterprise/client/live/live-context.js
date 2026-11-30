@@ -23,3 +23,20 @@ export function askToListenToHuddle(callObject) {
   for (const fn of huddleAsks) fn({ callObject })
   return huddleAsks.size > 0
 }
+
+// "Invite Slatebox to a Zoom meeting" in the + menu asks the canvas's Listen to a call to open on
+// Zoom. The canvas says whether it can (an editor who may listen, or sees the upgrade notice);
+// the entry shows only then, so it is never a control that does nothing.
+let listenAsker = null
+/** The canvas registers: { ready() → bool, ask({ source }) }. → unregister */
+export function onListenAsk(asker) {
+  listenAsker = asker
+  return () => { if (listenAsker === asker) listenAsker = null }
+}
+export const canAskToListen = () => Boolean(listenAsker?.ready?.())
+/** → whether the canvas opened it */
+export function askToListen(options = {}) {
+  if (!canAskToListen()) return false
+  listenAsker.ask(options)
+  return true
+}

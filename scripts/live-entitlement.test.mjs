@@ -101,10 +101,12 @@ test('live.status: self-host, free, Pro and Business', async () => {
     biz: confirmed({ _id: 'biz', orgId: 'team1' }),
   }
   const orgs = { team1: team({ status: 'active', members: 4 }) }
-  const zoom = { rtms: false, panel: false, import: true }
+  // invite: whether Slatebox can be invited into a Zoom meeting: on Cloud waiting on Zoom's review of
+  // the app; on a self-hosted server off until its administrator sets Zoom up
+  const zoom = { rtms: false, panel: false, import: true, invite: 'waiting', installUrl: null }
 
   const selfHosted = world({ users, cloudServer: false })
-  assert.deepEqual(await selfHosted.status.status(person('host')), { available: true, zoom, plan: 'self-host', minutesLeft: null, minutesPerMonth: null })
+  assert.deepEqual(await selfHosted.status.status(person('host')), { available: true, zoom: { ...zoom, invite: 'off' }, plan: 'self-host', minutesLeft: null, minutesPerMonth: null })
 
   const { status, io, config } = world({ users, orgs })
   const free = await status.status(person('free'))
@@ -160,7 +162,7 @@ test('live.status and live.usage are registry reads, DDP only, for people and gu
   // side panel and after-call import (scripts/live-zoom-panel-model.test.mjs, live-zoom-import.test.mjs)
   assert.deepEqual(actions.map((a) => a.id), [
     'live.status', 'live.usage', 'live.open', 'live.undo', 'live.undoAll', 'live.instruct', 'live.optOut', 'live.catchUp',
-    'live.zoom.prepare', 'live.zoom.state', 'live.zoom.stop', 'live.zoom.slates', 'live.zoom.importReady', 'live.zoom.meetings', 'live.zoom.import',
+    'live.zoom.prepare', 'live.zoom.state', 'live.zoom.stop', 'live.zoom.slates', 'live.zoom.importReady', 'live.zoom.meetings', 'live.zoom.import', 'live.zoom.signInCode',
     'live.me.get', 'live.me.set', 'live.team.get', 'live.team.set', 'live.admin.get', 'live.admin.set', 'live.transcript.get', 'live.transcript.delete', 'live.sessions.list',
   ])
   // every one of them is for a person through DDP, never an /api/v1 route

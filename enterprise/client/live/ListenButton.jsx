@@ -26,7 +26,7 @@ import { LiveListening } from '../collections'
 import { barState, listenButtonState, tellTheRoomText, viewerBadge } from './live-ui-model.mjs'
 import { minutesLine } from './gate-model.mjs'
 import { followHuddle } from './daily-source.js'
-import { liveContext, onHuddleAsk } from './live-context.js'
+import { liveContext, onHuddleAsk, onListenAsk } from './live-context.js'
 import useCallListening from './useCallListening'
 import ListenDialog from './ListenDialog'
 import ListeningBar, { ListeningBadge, useTick } from './ListeningBar'
@@ -78,12 +78,16 @@ function BrowserListen({ slate, canEdit }) {
   const [status, reload] = useLiveStatus(shareId, Boolean(canEdit && user && !user.isAnonymous))
   const [serverAdmin, setServerAdmin] = useState(false)
   const session = useCallListening({ shareId })
-  const [dialog, setDialog] = useState(null) // null | { huddle: callObject | null }
+  const [dialog, setDialog] = useState(null) // null | { huddle: callObject | null, source?: 'zoom' }
   const [gateOpen, setGateOpen] = useState(false)
   const anchor = useRef(null)
   const huddleFollow = useRef(null)
+  // what the + menu's "Invite Slatebox to a Zoom meeting" may do now (set below, once the view is known)
+  const asker = useRef(null)
+  asker.current = null
   const { state } = session
   useTick(state.phase === 'live')
+  useEffect(() => onListenAsk({ ready: () => Boolean(asker.current), ask: (options) => asker.current?.(options) }), [])
 
   useEffect(() => {
     if (cloud || !user?._id || status?.code !== 'no-provider') return
@@ -133,6 +137,7 @@ function BrowserListen({ slate, canEdit }) {
     )
   }
   if (view.kind === 'hidden') return null
+  asker.current = view.kind === 'button' ? (options) => setDialog({ huddle: null, source: options?.source || null }) : () => setGateOpen(true)
   const huddleOpen = Boolean(dialog?.huddle)
   return (
     <Box sx={{ ...PLACE, display: { xs: 'none', md: 'grid' }, gap: 0.5, justifyItems: 'start' }} data-live="">
@@ -155,7 +160,7 @@ function BrowserListen({ slate, canEdit }) {
       )}
       {view.kind === 'button' && dialog && (
         <ListenDialog open onClose={() => setDialog(null)} onStart={start} shareId={shareId} status={status} cloud={cloud}
-          huddle={huddleOpen} minutes={minutesLine(status, { cloud })} starting={state.phase === 'opening'} />
+          huddle={huddleOpen} minutes={minutesLine(status, { cloud })} starting={state.phase === 'opening'} initialSource={dialog.source || null} />
       )}
     </Box>
   )

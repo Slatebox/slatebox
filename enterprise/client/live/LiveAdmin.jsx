@@ -4,7 +4,8 @@
 // Admin › Listening to calls (slot admin.live), for a server administrator (live.admin.get,
 // live.admin.set; every change is in the server's activity log): the install switch, the hold, the
 // longest call and calls at once per server, the most days a transcript is kept, the Zoom pieces with
-// a status line each (a piece the settings file has off shows why, not a switch), the
+// a status line each (a piece the settings file has off shows why, not a switch), who gets the
+// in-meeting pieces first (zoom.pilot) and where Add Slatebox to Zoom goes, the
 // speech-to-text binding in AI control, and today's minutes. On Slatebox Cloud also each plan's
 // listening minutes, the daily budget and today's spend; a self-hosted server shows no money, and
 // the guided setup of its own Zoom app (the addresses to register with Zoom).
@@ -43,6 +44,7 @@ export default function LiveAdmin() {
     setView(out)
     setForm({
       sessionMinutes: String(out.limits.sessionMinutes), perPod: String(out.limits.perPod), retentionDays: String(out.retentionDays),
+      pilot: (out.zoom?.pilot || []).join('\n'), installUrl: out.zoom?.installUrl || '',
       ...(out.cloud && { pro: String(out.allowances.proMinutesPerMonth), business: String(out.allowances.businessMinutesPerSeatPerMonth), budget: dollars(out.dailyBudgetMicros) }),
     })
   }
@@ -67,6 +69,10 @@ export default function LiveAdmin() {
     if (numbers.some((n) => Number.isNaN(n))) { setNote(W.numbersBad); return }
     if (view.cloud && patch.dailyBudgetMicros === null) { setNote(C.adminBudgetBad); return }
     change(patch)
+  }
+  function saveZoom() {
+    const pilot = form.pilot.split(/[\n,]+/).map((line) => line.trim()).filter(Boolean)
+    change({ zoom: { pilot, installUrl: form.installUrl.trim() || null } })
   }
   const field = (name, label) => <TextField size="small" label={label} value={form[name]} disabled={busy} onChange={(e) => { setNote(''); setForm({ ...form, [name]: e.target.value }) }} sx={{ maxWidth: 360 }} />
 
@@ -110,6 +116,11 @@ export default function LiveAdmin() {
               ? <FormControlLabel key={name} control={<Switch checked={line.on} disabled={busy} onChange={(e) => change({ zoom: { [name]: e.target.checked } })} />} label={`${line.label}: ${line.text}`} />
               : <Typography key={name} variant="body2" color="text.secondary">{line.label}: {line.text}</Typography>
           })}
+          <TextField size="small" multiline minRows={2} label={W.zoomPilot} helperText={W.zoomPilotHint} value={form.pilot} disabled={busy}
+            onChange={(e) => { setNote(''); setForm({ ...form, pilot: e.target.value }) }} sx={{ maxWidth: 480 }} data-admin-live-zoom-pilot="" />
+          <TextField size="small" label={W.zoomInstallUrl} helperText={W.zoomInstallUrlHint} value={form.installUrl} disabled={busy} inputProps={{ inputMode: 'url', maxLength: 500 }}
+            onChange={(e) => { setNote(''); setForm({ ...form, installUrl: e.target.value }) }} sx={{ maxWidth: 480 }} />
+          <Box><Button variant="outlined" disabled={busy} onClick={saveZoom}>{W.zoomSave}</Button></Box>
         </Box>
         {/* a self-hosted server registers its own Zoom app: the addresses to give Zoom (no prices) */}
         {!view.cloud && (

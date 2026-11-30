@@ -35,6 +35,10 @@ export const liveEntries = Object.freeze({
   zoomDeauthorized: ({ orgId = null }) => ({
     action: 'live.zoom.deauthorized', target: { type: 'integration', id: 'zoom', name: 'Zoom' }, orgId, details: {},
   }),
+  // a Zoom user paired with this account by a code, to be signed in inside Zoom (zoom/sign-in.mjs)
+  zoomPaired: ({ orgId = null }) => ({
+    action: 'live.zoom.paired', target: { type: 'integration', id: 'zoom', name: 'Zoom' }, orgId, details: {},
+  }),
   // someone in the call opted out: how many have so far in this session, never who
   optOut: ({ slate, orgId = null, source, count = 1 }) => ({
     action: 'live.optout', target: slateTarget(slate), slateId: slateTarget(slate).id, orgId, details: { source: sourceOf(source), count: whole(count) },

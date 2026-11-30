@@ -21,8 +21,8 @@
 // Pure apart from the injected collections.
 import { createHash } from 'node:crypto'
 
-export const ZOOM_COLLECTIONS = Object.freeze({ streams: 'liveZoomStreams', links: 'liveZoomLinks', events: 'liveZoomEvents' })
-export const STREAM_TTL = Object.freeze({ pendingMs: 2 * 60_000, resumeMs: 30 * 60_000, runningMs: 9 * 3600_000, endedMs: 10 * 60_000, linkDays: 400, eventMs: 3600_000 })
+export const ZOOM_COLLECTIONS = Object.freeze({ streams: 'liveZoomStreams', links: 'liveZoomLinks', events: 'liveZoomEvents', codes: 'liveZoomCodes' })
+export const STREAM_TTL = Object.freeze({ pendingMs: 2 * 60_000, resumeMs: 30 * 60_000, runningMs: 9 * 3600_000, endedMs: 10 * 60_000, linkDays: 400, signInDays: 90, eventMs: 3600_000 })
 export const STREAM_STATES = Object.freeze(['pending', 'running', 'ended'])
 export const STREAM_INTENTS = Object.freeze(['pause', 'stop'])
 const VIEW_FIELDS = Object.freeze(['state', 'minutesLeft', 'speakers', 'catchUp', 'summary', 'message', 'startedAt', 'endedReason', 'gap'])
@@ -52,7 +52,7 @@ export function createZoomStreams(collection, { now = Date.now } = {}) {
      * refused (busy); one's own pending or paused stream on the same slate keeps its resume.
      * → { ok: true, row } | { ok: false, code: 'busy' }
      */
-    async arm({ meetingUuid, userId, slateId, shareId = null, toldAt, timeZone = null, starterName = null, zoomUserId = null, plan = null }) {
+    async arm({ meetingUuid, userId, slateId, shareId = null, toldAt, timeZone = null, starterName = null, zoomUserId = null, plan = null, pilot = false }) {
       const _id = meetingKey(meetingUuid)
       const had = await collection.findOne({ _id })
       const live = had && had.state !== 'ended' && had.expiresAt > new Date(now())
@@ -62,7 +62,7 @@ export function createZoomStreams(collection, { now = Date.now } = {}) {
       const row = {
         _id, meetingUuid: String(meetingUuid), userId, slateId, shareId, state: 'pending', intent: null, toldAt: new Date(toldAt),
         timeZone, starterName, zoomUserId: typeof zoomUserId === 'string' ? zoomUserId : null, plan: typeof plan === 'string' ? plan : null,
-        resume, sessionId: resume?.sessionId ?? null, streamId: null, view: viewOf({ state: 'waiting' }),
+        pilot: pilot === true, resume, sessionId: resume?.sessionId ?? null, streamId: null, view: viewOf({ state: 'waiting' }),
         createdAt: had?.createdAt ?? new Date(now()), updatedAt: new Date(now()), expiresAt: at(resume ? STREAM_TTL.resumeMs : STREAM_TTL.pendingMs),
       }
       const { _id: _key, ...fields } = row
@@ -134,11 +134,27 @@ export function createZoomStreams(collection, { now = Date.now } = {}) {
 /** liveZoomLinks: a Zoom user's Slatebox accounts. */
 export function createZoomLinks(collection, { now = Date.now } = {}) {
   return {
-    async link(zoomUserId, userId, accountId = null) {
+    // signIn: the person paired this Zoom user with their account by a code from a signed-in browser
+    // (zoom/sign-in.mjs): Slatebox inside Zoom then signs them in by Zoom's app context alone, for
+    // STREAM_TTL.signInDays. A link from the Zoom card or the panel itself never does.
+    async link(zoomUserId, userId, accountId = null, { signIn = false } = {}) {
       if (typeof zoomUserId !== 'string' || !zoomUserId || typeof userId !== 'string' || !userId) return
       await collection.updateOne({ _id: `${zoomUserId}:${userId}` }, {
-        $set: { zoomUserId, userId, ...(accountId && { accountId }), at: new Date(now()), expiresAt: new Date(now() + STREAM_TTL.linkDays * 86400_000) },
+        $set: {
+          zoomUserId, userId, ...(accountId && { accountId }), at: new Date(now()), expiresAt: new Date(now() + STREAM_TTL.linkDays * 86400_000),
+          ...(signIn && { signInUntil: new Date(now() + STREAM_TTL.signInDays * 86400_000) }),
+        },
       }, { upsert: true })
+    },
+    /** The accounts this Zoom user paired for signing in inside Zoom (still within signInDays). */
+    async signInUsers(zoomUserId) {
+      if (typeof zoomUserId !== 'string' || !zoomUserId) return []
+      return [...new Set((await collection.find({ zoomUserId, signInUntil: { $gt: new Date(now()) } }, { projection: { userId: 1 } }).toArray()).map((row) => row.userId))]
+    },
+    /** Signing in inside Zoom forgotten for this account (Profile, or the account signed out everywhere). */
+    async forgetSignIn(userId) {
+      if (typeof userId !== 'string' || !userId) return
+      await collection.updateMany({ userId }, { $unset: { signInUntil: '' } })
     },
     async usersOf(zoomUserId) {
       if (typeof zoomUserId !== 'string' || !zoomUserId) return []

@@ -94,6 +94,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'live.transcript.deleted': { group: 'live', text: 'deleted the transcript of a call on {target}' },
   'live.undone': { group: 'live', text: 'took back what the agent added from a call on {target} ({count} updates)' },
   'live.zoom.deauthorized': { group: 'live', text: 'removed the Slatebox app from Zoom' },
+  'live.zoom.paired': { group: 'live', text: 'paired their Zoom account to sign in to Slatebox inside Zoom' },
   'live.optout': { group: 'live', text: 'had the agent stop hearing someone in a call on {target} ({count} so far)' },
   // Sign-in
   'signin.succeeded': { group: 'signin', text: 'signed in ({method})' },

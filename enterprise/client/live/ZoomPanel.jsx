@@ -2,14 +2,16 @@
 // Not MIT: see enterprise/README.md.
 //
 // page.zoomPanel (/zoom/panel): Slatebox inside a Zoom meeting's Apps panel. One thing at a time
-// (zoom-panel-model panelView): sign in (the normal sign-in, single sign-on included, back here
-// after), then, once Zoom turned listening inside meetings on for this server (live.status zoom.panel
+// (zoom-panel-model panelView): sign in (by Zoom's app context alone for a Zoom user who paired
+// before; else the normal sign-in, back here after; or, where Google or single sign-on will not run in
+// Zoom's window, a code from Slatebox in the person's own browser: zoom/sign-in.mjs), then, once Zoom turned listening inside meetings on for this server (live.status zoom.panel
 // and .rtms), the slate the agent builds: a new one, or one of the person's recent slates. The slate
 // then opens as itself, in the panel (the canvas, with the Zoom bar: ZoomBar.jsx). Until Zoom turned
 // it on, one sentence and the way that works now (Listen to a call in the browser). Outside Zoom, on
 // a Zoom older than 6.5.5, or outside a meeting, it says so.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useNavigate } from 'react-router-dom'
 import Box from '@mui/material/Box'
@@ -17,12 +19,16 @@ import Button from '@mui/material/Button'
 import List from '@mui/material/List'
 import ListItemButton from '@mui/material/ListItemButton'
 import ListItemText from '@mui/material/ListItemText'
+import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { ZOOM_WORDS } from '../../common/live/words.mjs'
-import { panelView, savePanel } from './zoom-panel-model.mjs'
+import { panelView, savePanel, zoomSignIn } from './zoom-panel-model.mjs'
 import { zoomClient } from './zoom-sdk.js'
 
 const storage = () => { try { return window.sessionStorage } catch { return null } }
+const login = (options) => new Promise((resolve, reject) => {
+  Accounts.callLoginMethod({ methodArguments: [options], userCallback: (error) => (error ? reject(error) : resolve()) })
+})
 
 export default function ZoomPanel() {
   const navigate = useNavigate()
@@ -32,18 +38,56 @@ export default function ZoomPanel() {
   const [flags, setFlags] = useState(null)
   const [zoom, setZoom] = useState(null)
   const [slates, setSlates] = useState(null)
+  const [silent, setSilent] = useState(null)
+  const [code, setCode] = useState('')
+  const [codeState, setCodeState] = useState({ busy: false, message: null })
+  const [shown, setShown] = useState(null)
 
   useEffect(() => {
     if (!signedIn) return
     Meteor.callAsync('live.status', {}).then((s) => setFlags(s?.zoom || { rtms: false, panel: false })).catch(() => setFlags({ rtms: false, panel: false }))
   }, [signedIn])
+  // signed out: ask Zoom first, so a Zoom user who paired is signed in by Zoom's app context alone;
+  // signed in: once the pieces are on for this person
   useEffect(() => {
-    if (!flags?.panel || !flags?.rtms) return
+    if (signedIn ? !(flags?.panel && flags?.rtms) : loggingIn) return
     zoomClient()
       .then(({ config, meetingUuid }) => setZoom({ inZoom: true, runningContext: config?.runningContext, clientVersion: config?.clientVersion, meetingUuid }))
       .catch(() => setZoom({ inZoom: false }))
-  }, [flags?.panel, flags?.rtms])
-  const view = panelView({ flags, zoom, signedIn, loggingIn })
+  }, [signedIn, loggingIn, flags?.panel, flags?.rtms])
+  useEffect(() => {
+    if (signedIn || loggingIn || !zoom?.inZoom || silent) return
+    setSilent('trying')
+    zoomClient().then(({ sdk }) => zoomSignIn({ sdk, login })).then((out) => setSilent(out.ok ? 'done' : 'failed')).catch(() => setSilent('failed'))
+  }, [signedIn, loggingIn, zoom?.inZoom, silent])
+  const view = panelView({ flags, zoom, signedIn, loggingIn, silent })
+
+  async function signInWithCode(event) {
+    event?.preventDefault?.()
+    if (!code.trim() || codeState.busy) return
+    setCodeState({ busy: true, message: null })
+    const out = await zoomClient().then(({ sdk }) => zoomSignIn({ sdk, login, code })).catch(() => ({ ok: false, message: ZOOM_WORDS.notInZoom }))
+    setCodeState({ busy: false, message: out.ok ? null : out.message })
+  }
+  async function openBrowser() {
+    const url = `${window.location.origin}/zoom/panel`
+    try {
+      const { sdk } = await zoomClient()
+      await sdk.openUrl({ url })
+    } catch {
+      window.open(url, '_blank', 'noopener')
+    }
+  }
+  async function getCode() {
+    setCodeState({ busy: true, message: null })
+    try {
+      const out = await Meteor.callAsync('live.zoom.signInCode', {})
+      setShown(out.code)
+      setCodeState({ busy: false, message: null })
+    } catch (error) {
+      setCodeState({ busy: false, message: String(error?.reason || error?.message || ZOOM_WORDS.notSetUp) })
+    }
+  }
   useEffect(() => {
     if (view.kind !== 'pick') return
     Meteor.callAsync('live.zoom.slates', {}).then((answer) => setSlates(answer?.slates || [])).catch(() => setSlates([]))
@@ -60,7 +104,19 @@ export default function ZoomPanel() {
       {view.kind === 'sign-in' && (
         <>
           <Typography variant="body2">{view.text}</Typography>
-          <Button variant="contained" href="/login?zoom=panel" sx={{ justifySelf: 'start' }}>{ZOOM_WORDS.signInAction}</Button>
+          <Button variant="contained" href="/login?zoom=panel" sx={{ justifySelf: 'start' }}>{view.code ? ZOOM_WORDS.signInHere : ZOOM_WORDS.signInAction}</Button>
+          {view.code && (
+            <Box component="form" onSubmit={signInWithCode} sx={{ display: 'grid', gap: 1, mt: 1 }} data-zoom-panel-code="">
+              <Typography variant="body2">{ZOOM_WORDS.signInBrowserHint}</Typography>
+              <Button variant="outlined" onClick={openBrowser} sx={{ justifySelf: 'start' }}>{ZOOM_WORDS.openBrowser}</Button>
+              <TextField size="small" label={ZOOM_WORDS.codeLabel} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code"
+                inputProps={{ maxLength: 12, autoCapitalize: 'characters', spellCheck: false }} sx={{ maxWidth: 240 }} />
+              <Button type="submit" variant="contained" disabled={!code.trim() || codeState.busy} sx={{ justifySelf: 'start' }}>
+                {codeState.busy ? ZOOM_WORDS.codeSigningIn : ZOOM_WORDS.codeAction}
+              </Button>
+              {codeState.message && <Typography variant="body2" role="alert">{codeState.message}</Typography>}
+            </Box>
+          )}
         </>
       )}
       {view.kind === 'off' && (
@@ -70,6 +126,16 @@ export default function ZoomPanel() {
         </>
       )}
       {['not-in-zoom', 'old-client', 'not-in-meeting'].includes(view.kind) && <Typography variant="body2" role="status">{view.text}</Typography>}
+      {view.kind === 'not-in-zoom' && view.code && (
+        <Box sx={{ display: 'grid', gap: 1, mt: 1 }} data-zoom-panel-get-code="">
+          <Typography variant="subtitle2" component="h2">{ZOOM_WORDS.signInCodeTitle}</Typography>
+          <Typography variant="body2">{ZOOM_WORDS.signInCodeHint}</Typography>
+          {shown
+            ? <Typography variant="body1" fontWeight="bold" role="status" data-zoom-panel-code-shown="">{ZOOM_WORDS.signInCodeShown(shown)}</Typography>
+            : <Button variant="contained" onClick={getCode} disabled={codeState.busy} sx={{ justifySelf: 'start' }}>{ZOOM_WORDS.signInCodeAction}</Button>}
+          {codeState.message && <Typography variant="body2" role="alert">{codeState.message}</Typography>}
+        </Box>
+      )}
       {view.kind === 'pick' && (
         <>
           <Typography variant="body2">{ZOOM_WORDS.pickSlate}</Typography>

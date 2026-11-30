@@ -28,6 +28,8 @@ const TIME_ZONE = /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/
 /**
  * deps: {
  *   config()       liveConfig now
+ *   zoomOn(principal) → { rtms, panel, pilot } for this person (config.mjs zoomFor: on for everyone,
+ *                  or through zoom.pilot); default: the switches for everyone
  *   app()          → the Zoom app { clientId, clientSecret } | null
  *   vet(principal, { slateId | shareId, meetingLink }) → { slate, plan, starterName } (open.mjs) or throws LiveError
  *   streams, links streams.mjs
@@ -35,10 +37,11 @@ const TIME_ZONE = /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/
  *   now()
  * }
  */
-export function createZoomPanel({ config, app, vet, streams, links, undoable = async () => 0, now = Date.now }) {
+export function createZoomPanel({ config, zoomOn = null, app, vet, streams, links, undoable = async () => 0, now = Date.now }) {
   async function prepare(principal, { slateId = null, shareId = null, meetingUuid, appContext, timeZone = null } = {}) {
     const cfg = config()
-    if (!cfg.zoom.rtms || !cfg.zoom.panel) throw new LiveError('zoom-off', ZOOM_WORDS.zoomOff, 409)
+    const on = zoomOn ? await zoomOn(principal) : { rtms: cfg.zoom.rtms, panel: cfg.zoom.panel, pilot: false }
+    if (!on?.rtms || !on?.panel) throw new LiveError('zoom-off', ZOOM_WORDS.zoomOff, 409)
     const zoom = await Promise.resolve(app()).catch(() => null)
     if (!zoom?.clientId || !zoom?.clientSecret) throw new LiveError('not-set-up', ZOOM_WORDS.notSetUp, 503)
     const context = openAppContext(appContext, zoom.clientSecret, { now: now() })
@@ -51,6 +54,8 @@ export function createZoomPanel({ config, app, vet, streams, links, undoable = a
       timeZone: typeof timeZone === 'string' && TIME_ZONE.test(timeZone) ? timeZone : null, starterName: vetted.starterName,
       // the Zoom user who opened the panel: only their own start of the stream (rtms_started's operator) takes the row
       zoomUserId: context.uid, plan: vetted.plan ?? null,
+      // on through zoom.pilot only: the receiver takes this row's stream while the switch is off for everyone
+      ...(on.pilot && { pilot: true }),
     })
     if (!armed.ok) throw new LiveError('busy', ZOOM_WORDS.busy, 409)
     await links.link(context.uid, principal.userId, context.aid ?? null)

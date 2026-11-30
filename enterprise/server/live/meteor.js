@@ -27,6 +27,7 @@
 // a stream's session is a server-fed CallSession built from the same dependencies as a browser's.
 // This server stopping hands each Zoom stream it holds on (onTerminate).
 import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import WebSocket from 'ws'
@@ -85,11 +86,35 @@ import { ZOOM_COLLECTIONS, createZoomEvents, createZoomLinks, createZoomStreams 
 import { createZoomReceiver } from './zoom/receiver.mjs'
 import { createZoomPanel } from './zoom/panel.mjs'
 import { createZoomImport, IMPORT_SOURCE } from './zoom/import.mjs'
+import { createZoomCodes, createZoomSignIn } from './zoom/sign-in.mjs'
+import { LiveError } from './open.mjs'
+import { confirmedEmails, zoomFor } from '../../live/config.mjs'
+import { ssoSettings } from '/server/sso/policy.mjs'
 
 const collections = Object.fromEntries([...Object.values(LIVE_COLLECTIONS), ...Object.values(ZOOM_COLLECTIONS)].map((name) => [name, new Mongo.Collection(name)]))
 export const liveStore = createLiveStore((name) => collections[name].rawCollection())
 
 const REFRESH_MS = 60_000
+
+// Signing in to Slatebox inside Zoom (zoom/sign-in.mjs): Accounts.callLoginMethod({ methodArguments:
+// [{ zoomPanel: { appContext, code? } }] }). Registered once this file loads (Live is on); answers
+// "starting" until startLiveGating has built it.
+let zoomSignIn = null
+let zoomSignedIn = null
+Accounts.registerLoginHandler('zoomPanel', async function zoomPanelLogin(options) {
+  if (!options || typeof options.zoomPanel !== 'object' || options.zoomPanel === null) return undefined
+  const { appContext, code = null } = options.zoomPanel
+  if (typeof appContext !== 'string' || (code !== null && typeof code !== 'string')) return { error: new Meteor.Error('invalid', 'Open Slatebox from the Apps panel in Zoom.') }
+  if (!zoomSignIn) return { error: new Meteor.Error('starting', 'Listening to calls is starting. Try again in a moment.') }
+  try {
+    const { userId, paired } = await zoomSignIn.signIn({ appContext, code })
+    if (paired) zoomSignedIn?.(userId)
+    return { userId }
+  } catch (error) {
+    if (error instanceof LiveError) return { error: new Meteor.Error(error.code, error.message) }
+    throw error
+  }
+})
 const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, isOrgOwner: 1, pro: 1, profile: 1, liveListenOff: 1 }
 const DAY_MS = 86400_000
 
@@ -399,8 +424,30 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     log,
   })
   onTerminate(() => zoomReceiver.terminate())
+  // which Zoom pieces are on for this person: for everyone, or through zoom.pilot
+  const zoomOn = async (principal) => {
+    const user = principal?.userId ? (await person(principal.userId).catch(() => null))?.user ?? null : null
+    return zoomFor(current, { userId: principal?.userId ?? null, emails: confirmedEmails(user) })
+  }
+  const zoomCodes = createZoomCodes(collections[ZOOM_COLLECTIONS.codes].rawCollection())
+  await zoomCodes.ensureIndexes().catch((error) => log.warn?.('[live] zoom code indexes', error?.message))
+  const ssoOnly = (() => { try { return Boolean(ssoSettings(Meteor.settings)?.only) } catch { return false } })()
+  zoomSignIn = createZoomSignIn({
+    app: zoomApp,
+    zoomOn,
+    links: zoomLinks,
+    codes: zoomCodes,
+    user: (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, orgId: 1 } }),
+    ssoOnly: () => ssoOnly,
+  })
+  zoomSignedIn = (userId) => {
+    Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } })
+      .then((user) => audit?.zoomPaired?.({ orgId: user?.orgId ?? null, actor: { kind: 'person', userId } }))
+      .catch(() => {})
+  }
   const zoomPanel = createZoomPanel({
     config: () => current,
+    zoomOn,
     app: zoomApp,
     vet: (principal, input) => open.vet(principal, input),
     streams: zoomStreams,
@@ -439,6 +486,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     accountRemoved: async (userId) => {
       await zoomStreams.removeForUsers([userId])
       await zoomLinks.removeUser(userId)
+      await collections[ZOOM_COLLECTIONS.codes].rawCollection().deleteMany({ userId }).catch(() => {})
       return accountRemoved(liveStore, userId)
     },
   })
@@ -497,7 +545,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
       team,
       admin,
       transcripts,
-      zoom: { prepare: zoomPanel.prepare, state: zoomPanel.state, stop: zoomPanel.stop, importMeeting: zoomImport.importMeeting, meetings: zoomImport.meetings, importReady: zoomImport.importReady,
+      zoom: { prepare: zoomPanel.prepare, state: zoomPanel.state, stop: zoomPanel.stop, signInCode: zoomSignIn.signInCode, importMeeting: zoomImport.importMeeting, meetings: zoomImport.meetings, importReady: zoomImport.importReady,
         async slates(principal) {
           const user = await Meteor.users.findOneAsync({ _id: principal.userId }, { fields: { orgId: 1 } })
           const rows = await actionDeps.listSlates({ userId: principal.userId, orgId: user?.orgId || null, scope: 'mine', limit: 10 })

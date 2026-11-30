@@ -26,6 +26,7 @@
 // What the panel shows (live.zoom.state) is the row's view: labels and counts only.
 // Pure apart from the injected stores, sockets and sessions.
 import { createRtmsSource } from './rtms.mjs'
+import { zoomStreamsAllowed } from '../../../live/config.mjs'
 
 // forgetAgainMs: Zoom's app removed, what another server's stream wrote while it ended is deleted again then
 export const RECEIVER_TIMING = Object.freeze({ pollMs: 3_000, settleMs: 4_000, forgetAgainMs: 30_000 })
@@ -64,7 +65,8 @@ export function createZoomReceiver(deps) {
     const meetingUuid = typeof payload.meeting_uuid === 'string' ? payload.meeting_uuid : null
     const streamId = typeof payload.rtms_stream_id === 'string' ? payload.rtms_stream_id : null
     if (!meetingUuid || !streamId) return { outcome: 'ignored', reason: 'shape' }
-    if (!config().zoom.rtms) {
+    // off for everyone and no pilot (config.mjs zoom.pilot): nothing is taken
+    if (!zoomStreamsAllowed(config())) {
       log.info?.('[live] zoom: rtms_started ignored: listening inside Zoom is off here')
       return { outcome: 'ignored', reason: 'off' }
     }
@@ -75,6 +77,11 @@ export function createZoomReceiver(deps) {
     if (!row) {
       log.info?.('[live] zoom: rtms_started ignored: no one in this meeting asked the agent to listen to it')
       return { outcome: 'ignored', reason: 'no-row' }
+    }
+    // while the switch is off for everyone, only a row armed through the pilot is taken
+    if (!config().zoom.rtms && row.pilot !== true) {
+      await streams.finish(meetingUuid, streamId, { view: { endedReason: 'off' } })
+      return { outcome: 'ignored', reason: 'off' }
     }
     const zoom = await Promise.resolve(app()).catch(() => null)
     if (!zoom?.clientId || !zoom?.clientSecret) {

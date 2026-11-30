@@ -33,16 +33,21 @@ export function clientSupported(version) {
 
 /**
  * flags: live.status's zoom { rtms, panel } (null before it answered); zoom: { inZoom, runningContext,
- * clientVersion } (null before zoomSdk.config answered); signedIn: a person (not a guest).
- * → { kind: 'loading' | 'off' | 'not-in-zoom' | 'old-client' | 'not-in-meeting' | 'sign-in' | 'pick', text? }
+ * clientVersion } (null before zoomSdk.config answered); signedIn: a person (not a guest);
+ * silent: signing in by Zoom's app context alone (a Zoom user who paired by a code): 'trying' while
+ * it runs, then 'failed' or null.
+ * → { kind: 'loading' | 'off' | 'not-in-zoom' | 'old-client' | 'not-in-meeting' | 'sign-in' | 'pick', text?, code? }
+ * sign-in's code: inside Zoom, also "Open Slatebox in my browser" and the code field (Google and some
+ * single sign-on providers do not work in Zoom's window). not-in-zoom's code: signed in in a browser,
+ * "Get a code for Zoom".
  */
-export function panelView({ flags = null, zoom = null, signedIn = false, loggingIn = false } = {}) {
-  if (loggingIn) return { kind: 'loading' }
-  if (!signedIn) return { kind: 'sign-in', text: ZOOM_WORDS.signIn }
+export function panelView({ flags = null, zoom = null, signedIn = false, loggingIn = false, silent = null } = {}) {
+  if (loggingIn || (!signedIn && silent === 'trying')) return { kind: 'loading' }
+  if (!signedIn) return { kind: 'sign-in', text: ZOOM_WORDS.signIn, code: Boolean(zoom?.inZoom) }
   if (!flags) return { kind: 'loading' }
   if (!flags.panel || !flags.rtms) return { kind: 'off', text: ZOOM_WORDS.panelOff }
   if (!zoom) return { kind: 'loading' }
-  if (!zoom.inZoom) return { kind: 'not-in-zoom', text: ZOOM_WORDS.notInZoom }
+  if (!zoom.inZoom) return { kind: 'not-in-zoom', text: ZOOM_WORDS.notInZoom, code: true }
   if (!clientSupported(zoom.clientVersion)) return { kind: 'old-client', text: ZOOM_WORDS.oldClient }
   if (zoom.runningContext !== 'inMeeting') return { kind: 'not-in-meeting', text: ZOOM_WORDS.notInMeeting }
   return { kind: 'pick' }
@@ -155,4 +160,25 @@ export function savePanel(storage, { meetingUuid }, now = Date.now()) {
   try {
     storage?.setItem(ZOOM_PANEL_KEY, JSON.stringify({ meetingUuid, at: now }))
   } catch { /* storage off: the panel asks again */ }
+}
+
+/**
+ * Sign in inside Zoom by Zoom's app context: with a code from the person's browser (it pairs), or
+ * without (a Zoom user who paired before). login(options) → Accounts.callLoginMethod's promise.
+ * → { ok: true } | { ok: false, code, message }
+ */
+export async function zoomSignIn({ sdk, login, code = null }) {
+  let appContext
+  try {
+    appContext = (await sdk.getAppContext())?.context
+  } catch {
+    appContext = null
+  }
+  if (typeof appContext !== 'string' || !appContext) return { ok: false, code: 'not-in-zoom', message: ZOOM_WORDS.notInZoom }
+  try {
+    await login({ zoomPanel: { appContext, ...(code && { code: String(code).trim() }) } })
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, code: String(error?.error || 'failed'), message: String(error?.reason || error?.message || ZOOM_WORDS.signInBadCode) }
+  }
 }

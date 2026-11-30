@@ -36,6 +36,8 @@ export const LIVE_COMPONENTS = Object.freeze({
 // the + menu's "Turn a past Zoom meeting into a slate" (addmenu.import is shared with Google's import:
 // enterprise/client/index.jsx fills it with both)
 export { ZoomImportEntry } from './PastMeetingImport'
+// and "Invite Slatebox to a Zoom meeting" (opens Listen to a call on Zoom)
+export { default as ZoomInviteEntry } from './ZoomInviteEntry'
 
 /** Fills each of Live's slots that has its piece in this build. → { filled: [slot] } */
 export function registerLive(api, context, components = LIVE_COMPONENTS) {
