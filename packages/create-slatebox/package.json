@@ -1,6 +1,6 @@
 {
   "name": "create-slatebox",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "npm create slatebox: run your own Slatebox, the open-source whiteboard for your team and agents, with one command. The same as npx slatebox install.",
   "keywords": [
     "slatebox",
@@ -33,7 +33,7 @@
     "node": ">=22.13"
   },
   "dependencies": {
-    "slatebox": "0.3.6"
+    "slatebox": "0.3.7"
   },
   "license": "MIT"
 }
