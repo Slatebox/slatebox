@@ -262,7 +262,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   }
   runner = createRunner({
     store, queue, clock, recipeFor, projects, switches, vendors, slates: slatesAdapter(), presence, permissions, outbound, intercepts,
-    complete: completeWith(), prompts: RECIPE_PROMPTS, withAI: withRecipeAI(runAIAction), audit, notify, onPaused: tellOwner, firstName, quarantine: (value) => quarantine(value), origin: appOrigin,
+    complete: completeWith(), prompts: RECIPE_PROMPTS, withAI: withRecipeAI(runAIAction, (instance) => recipeFor(instance)?.manifest || null), audit, notify, onPaused: tellOwner, firstName, quarantine: (value) => quarantine(value), origin: appOrigin,
     budgetOverrides: () => Meteor.settings.selfHosted?.recipes?.budgets || null,
     onUnexpected: (error, where) => console.warn('[recipes] run failed', where.recipeId, where.runId, String(error?.stack || error).split('\n').slice(0, 6).join(' | ')),
   })

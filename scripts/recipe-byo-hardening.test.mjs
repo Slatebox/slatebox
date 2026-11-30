@@ -227,3 +227,20 @@ test('Ask Slatebox: a described process is drawn; a trigger said with "if" is a 
     'Whenever a Linear issue becomes urgent, add it to the incident board',
   ]) assert.equal(isRecipeRequest(words), true, words)
 })
+
+test('a run that never asks its agent needs no agent allowance: recipes are free, only the agent\'s steps are paid for', async () => {
+  const { runsWithoutAgent, withRecipeAI } = await import('../enterprise/server/recipes/metering.mjs')
+  const board = { recipeId: 'custom', spec: urgent() }
+  const drawn = { recipeId: 'custom', spec: { ...urgent(), make: { kind: 'graph', via: 'agent', instruction: 'Draw how the issues relate.' } } }
+  assert.equal(runsWithoutAgent(board, null), true)
+  assert.equal(runsWithoutAgent(drawn, null), false)
+  assert.equal(runsWithoutAgent({ recipeId: 'project-index' }, { cost: { tokensPerRun: [0, 0] } }), true)
+  assert.equal(runsWithoutAgent({ recipeId: 'slack-digest' }, { cost: { tokensPerRun: [0, 20000] } }), false)
+  const metered = []
+  const refusing = async (opts) => { metered.push(opts.feature); throw Object.assign(new Error('Slatebox\'s agent comes with Slatebox Pro or a balance.'), { error: 'pay_required' }) }
+  const withAI = withRecipeAI(refusing, (instance) => (instance.recipeId === 'slack-digest' ? { cost: { tokensPerRun: [0, 20000] } } : null))
+  assert.equal(await withAI(board, async () => 'ran'), 'ran', 'no allowance asked for')
+  await assert.rejects(withAI(drawn, async () => 'ran'), /Slatebox Pro/)
+  await assert.rejects(withAI({ recipeId: 'slack-digest', ownerId: 'ana' }, async () => 'ran'), /Slatebox Pro/)
+  assert.deepEqual(metered, ['recipes', 'recipes'])
+})

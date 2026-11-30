@@ -43,9 +43,24 @@ export function recipeRequest({ purpose, prompt, schema, maxOut, userId, promptI
 }
 export const AI_CALL_LIMITS = Object.freeze({ maxIn: 16000, maxOut: 4000, purpose: /^[a-z][a-z0-9_-]{0,40}$/ })
 
-/** Runs fn inside one metered action for the instance's owner (runAIAction from server/metering/context.mjs). */
-export const withRecipeAI = (runAIAction) => (instance, fn) =>
-  runAIAction({ feature: AI_FEATURE, userId: instance.ownerId, detached: true, countsAsDraft: false }, fn)
+/**
+ * Whether a run never asks its agent: a recipe built from words that lays out what it read (make without
+ * via agent), or a built-in that declares no agent tokens at all. Such a run needs no agent allowance, so it
+ * runs for everyone (recipes are free; only the agent's steps are paid for).
+ */
+export const runsWithoutAgent = (instance, manifest) => (instance?.recipeId === 'custom'
+  ? Boolean(instance.spec) && instance.spec.make?.via !== 'agent'
+  : Array.isArray(manifest?.cost?.tokensPerRun) && manifest.cost.tokensPerRun[1] === 0)
+
+/**
+ * Runs fn inside one metered action for the instance's owner (runAIAction from server/metering/context.mjs),
+ * unless the run never asks its agent (runsWithoutAgent): then it runs outside one, and any model call is
+ * refused by the meter's own gate.
+ */
+export const withRecipeAI = (runAIAction, manifestFor = () => null) => (instance, fn) =>
+  (runsWithoutAgent(instance, manifestFor(instance))
+    ? fn(null)
+    : runAIAction({ feature: AI_FEATURE, userId: instance.ownerId, detached: true, countsAsDraft: false }, fn))
 
 // A rough token count for budgeting before the call (4 characters a token).
 export const estimateTokens = (text) => Math.ceil(String(text || '').length / 4)

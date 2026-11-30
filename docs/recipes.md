@@ -404,6 +404,11 @@ default), on the owner's own key if they set one, else their agent allowance on 
 self-hosted install they use the admin's keys. When a call is refused, the run still keeps what it
 read without the model and ends `partial`.
 
+A run that never asks its agent (a recipe built from words that lays out what it read, or a built-in
+whose cost says no agent tokens) needs no allowance at all, so it runs for everyone
+(`runsWithoutAgent`, `enterprise/server/recipes/metering.mjs`); only a run that may ask its agent
+opens a metered action for its owner.
+
 ## From an agent, a script or the CLI
 
 The `recipes.*` actions are on `/api/v1` and over DDP (scopes `recipes:read`, `recipes:write`,
