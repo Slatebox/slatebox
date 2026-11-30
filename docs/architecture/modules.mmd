@@ -1,30 +1,30 @@
-%% slatebox:00811187d5 rev:6 hash:b764d16c9fd4e528
+%% slatebox:00811187d5 rev:8 hash:fa9ebb248dd72460
 flowchart LR
-  ga_2g3pgdwdshzu["scripts"]
-  ga_2mtoqh3blozv["private"]
+  ga_2g3pgdwdshzu["Test Fixtures and Utilities<br>scripts"]
+  ga_2mtoqh3blozv["Child Exec Runner<br>private"]
   ga_6zrijqepqbyt["Enterprise Shared Content Library<br>common"]
-  ga_74qeisipi3hv["self-host"]
-  ga_7iycz4uktx7h["imports"]
-  ga_bnl2di54dnlf["evals"]
-  ga_cqlj6oyeus4i["web/app/client"]
-  ga_cvoxtybzu5jk["team-address-e2e"]
-  ga_ddegspxan5ch["web/app/server"]
-  ga_dfurre7putm3["fakes"]
+  ga_74qeisipi3hv["Self Host Initialization<br>self-host"]
+  ga_7iycz4uktx7h["Slate API Layer<br>imports"]
+  ga_bnl2di54dnlf["Smart Components Evaluation<br>evals"]
+  ga_cqlj6oyeus4i["Web Client Entry<br>web/app/client"]
+  ga_cvoxtybzu5jk["Cloudflare Leftovers Cleanup<br>team-address-e2e"]
+  ga_ddegspxan5ch["Server-Side Action Handlers<br>web/app/server"]
+  ga_dfurre7putm3["Test Fakes and Mocks<br>fakes"]
   ga_fjjohwtcpni3["Enterprise Live Listening<br>live"]
-  ga_fpps2dejmsem["slatebox"]
-  ga_i72tsc4yzedc["rootfs"]
-  ga_iwav7plydwob["api"]
+  ga_fpps2dejmsem["Application Deployment CLI<br>slatebox"]
+  ga_i72tsc4yzedc["Slatebox Administration CLI Tools<br>rootfs"]
+  ga_iwav7plydwob["API Common Models<br>api"]
   ga_kh2g4frqeqmd["Slatebox n8n Nodes<br>n8n-nodes-slatebox"]
-  ga_kmsvpcbozsdf["app"]
+  ga_kmsvpcbozsdf["Web App ESLint Config<br>app"]
   ga_m64yttgjkoyu["Enterprise Integration Recipes<br>recipes"]
-  ga_pltw2fbehz53["slatebox-mcp"]
+  ga_pltw2fbehz53["Slatebox MCP Server<br>slatebox-mcp"]
   ga_ra3clb6hresq["Enterprise Connect Hub Server<br>enterprise/server"]
   ga_rptqn2dogrg2["Zapier Integration for Slatebox<br>zapier"]
-  ga_rrtl4epujof6["web/app/scripts"]
+  ga_rrtl4epujof6["Test and Evaluation Scripts<br>web/app/scripts"]
   ga_v6ri34jgk623["Team Address Management<br>team-addresses"]
   ga_vdubdqfbx4tl["Slatebox Project Creator<br>create-slatebox"]
-  ga_wdqij2lf2kuh["Enterprise Client Integrations<br>enterprise/client"]
-  ga_wknra2bgdng6["public"]
+  ga_wdqij2lf2kuh["Enterprise Integrations, Live Meetings<br>enterprise/client"]
+  ga_wknra2bgdng6["Voice Worklet<br>public"]
   ga_2g3pgdwdshzu --> ga_6zrijqepqbyt
   ga_2g3pgdwdshzu -->|"4"| ga_7iycz4uktx7h
   ga_2g3pgdwdshzu -->|"58"| ga_ddegspxan5ch
@@ -48,14 +48,14 @@ flowchart LR
   ga_fjjohwtcpni3 -->|"5"| ga_m64yttgjkoyu
   ga_fpps2dejmsem -->|"2"| ga_pltw2fbehz53
   ga_m64yttgjkoyu -->|"14"| ga_6zrijqepqbyt
-  ga_ra3clb6hresq -->|"37"| ga_6zrijqepqbyt
-  ga_ra3clb6hresq -->|"20"| ga_fjjohwtcpni3
+  ga_ra3clb6hresq -->|"38"| ga_6zrijqepqbyt
+  ga_ra3clb6hresq -->|"22"| ga_fjjohwtcpni3
   ga_ra3clb6hresq -->|"20"| ga_m64yttgjkoyu
   ga_ra3clb6hresq --> ga_v6ri34jgk623
   ga_rrtl4epujof6 -->|"10"| ga_7iycz4uktx7h
   ga_rrtl4epujof6 -->|"27"| ga_ddegspxan5ch
   ga_vdubdqfbx4tl --> ga_fpps2dejmsem
-  ga_wdqij2lf2kuh -->|"31"| ga_6zrijqepqbyt
+  ga_wdqij2lf2kuh -->|"32"| ga_6zrijqepqbyt
   ga_wdqij2lf2kuh --> ga_fjjohwtcpni3
   click ga_2mtoqh3blozv "https://github.com/Slatebox/slatebox/tree/main/web/app/private" _blank
   click ga_74qeisipi3hv "https://github.com/Slatebox/slatebox/tree/main/self-host" _blank
