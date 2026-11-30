@@ -13,6 +13,7 @@ import Button from '@mui/material/Button'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import VendorLogo from '/imports/ui/components/VendorLogo.jsx'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { followSignIn, openSignInWindow } from './signin'
 
@@ -125,7 +126,10 @@ function ToolRow({ tool, onChanged }) {
   return (
     <Box data-compliance-tool={tool.id} data-state={state} sx={{ borderTop: '1px solid', borderColor: 'divider', pt: 1.25 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <Typography variant="subtitle1" component="h3" sx={{ flex: 1, fontWeight: 600, minWidth: 140 }}>{tool.name}</Typography>
+        <Box sx={{ flex: 1, minWidth: 140, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <VendorLogo vendor={tool.id} size={30} mark={18} radius="8px" decorative />
+          <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>{tool.name}</Typography>
+        </Box>
         <Typography variant="body2" color="text.secondary" sx={{ flex: '2 1 200px' }}>
           {tool.connected && (tool.account ? `Connected (${tool.account}).` : 'Connected.')}
           {tool.connected && tool.checked === false && ' Not checked yet: your first send checks the key.'}

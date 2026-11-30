@@ -9,6 +9,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { useCatalog } from '../../availability'
+import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
 import { INTEGRATION_WORDS, groupCatalog } from '../../recipesModel.mjs'
 import { wizardPath } from '../../../../common/recipes/install-plan.mjs'
 
@@ -19,7 +20,7 @@ export default function PickRecipe({ view, busy, set }) {
     <Box sx={{ display: 'grid', gap: 2 }} data-install-pick="">
       {groupCatalog(recipes).map((g) => (
         <Box key={g.integration ?? 'none'} component="section" sx={{ display: 'grid', gap: 1 }}>
-          <Typography component="h3" variant="subtitle1" fontWeight={700}>{INTEGRATION_WORDS[g.integration]}</Typography>
+          <Typography component="h3" variant="subtitle1" fontWeight={700} data-recipe-vendor={g.integration ?? 'none'}>{g.integration ? <VendorName vendor={g.integration}>{INTEGRATION_WORDS[g.integration]}</VendorName> : INTEGRATION_WORDS[g.integration]}</Typography>
           <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
             {g.recipes.map((m) => (
               <Box key={m.id} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1, alignContent: 'space-between' }}>

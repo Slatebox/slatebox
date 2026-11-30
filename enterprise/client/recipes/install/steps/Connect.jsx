@@ -16,6 +16,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import useServerAdmin from '/imports/ui/common/useServerAdmin'
+import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
 import { claimFlow } from '../../../signin'
 import { connectGoogle, preloadGoogle } from '../../../google'
 import { refreshCatalog } from '../../availability'
@@ -64,7 +65,7 @@ function Row({ row, installId, path, refresh, waiting }) {
   }
   return (
     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1 }} data-install-connect={row.vendor}>
-      <Typography fontWeight={700}>{row.name}{row.connected ? ': connected' : ''}</Typography>
+      <Typography fontWeight={700}><VendorName vendor={row.vendor}>{row.name}{row.connected ? ': connected' : ''}</VendorName></Typography>
       <Typography variant="body2">{row.access}</Typography>
       {!row.connected && waiting && <Typography role="status" variant="body2">Waiting for approval. Check again once they approve.</Typography>}
       {!row.connected && !notSetUp && (

@@ -9,6 +9,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { ReasonDialog } from './ReasonDialog'
 import { defaultOrgOf, githubAppStatus, manifestFormFields, orgProblem, returnedNote } from './github-app-model.mjs'
+import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
 
 // Admin › AI control › Integration apps › GitHub App: the App recipes read GitHub through
 // (connectors.githubApp.get, .manifest, .clear). "Create the GitHub App" makes it in one click with
@@ -83,7 +84,7 @@ export default function GithubAppCard() {
   return (
     <Box data-github-app="" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1.5, mb: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <Typography variant="subtitle2" sx={{ flex: '1 1 160px' }}>GitHub App (recipes)</Typography>
+        <Typography variant="subtitle2" sx={{ flex: '1 1 160px' }}><VendorName vendor="github" size={24} mark={14}>GitHub App (recipes)</VendorName></Typography>
         {view && <Chip size="small" variant={status.state === 'ready' ? 'filled' : 'outlined'} color={status.state === 'ready' ? 'primary' : 'default'}
           label={CHIP[status.state] || CHIP.none} data-github-app-state={status.state} />}
       </Box>

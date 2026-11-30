@@ -9,6 +9,7 @@ import ErrorOutlineOutlined from '@mui/icons-material/ErrorOutlineOutlined'
 import Link from '@mui/material/Link'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
 import { ReasonDialog } from './ReasonDialog'
 import GithubAppCard from './GithubAppCard'
 import { clientIdProblem, normalizeClientId, sameClientId } from '/imports/api/common/integration-client-ids.mjs'
@@ -169,7 +170,7 @@ function AppRow({ app, secretsAvailable, onChanged }) {
   return (
     <Box data-integration-app={app.provider} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1.5, mb: 1.5 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <Typography variant="subtitle2" sx={{ flex: '1 1 160px' }}>{app.name}</Typography>
+        <Typography variant="subtitle2" sx={{ flex: '1 1 160px' }}><VendorName vendor={app.provider} size={24} mark={14}>{app.name}</VendorName></Typography>
         <Chip size="small" variant={app.source === 'none' ? 'outlined' : 'filled'} color={app.source === 'admin' ? 'primary' : 'default'} label={SOURCE[app.source] || app.source} data-integration-app-source={app.source} />
         {app.editable && <SecretStatus kind="client" name="Client secret" saved={app.hasSecret} unreadable={app.secretUnreadable} />}
         {app.editable && app.signing && <SecretStatus kind="signing" name={signingName(app.provider)} saved={app.signing.hasSecret} unreadable={app.signing.secretUnreadable} />}

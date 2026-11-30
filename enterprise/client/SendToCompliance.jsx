@@ -18,6 +18,7 @@ import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
 import { errorText, useComplianceTools } from './ComplianceTools'
 
 const when = (iso) => {
@@ -91,7 +92,7 @@ export default function SendToCompliance({ attestationId }) {
         <Box sx={{ display: 'grid', gap: 1 }}>
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <TextField select size="small" label="Compliance tool" value={destination} onChange={(e) => setDestination(e.target.value)} sx={{ minWidth: 180 }} inputProps={{ 'data-send-evidence-tool': '' }}>
-              {connected.map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
+              {connected.map((d) => <MenuItem key={d.id} value={d.id}><VendorName vendor={d.id} size={22} mark={14}>{d.name}</VendorName></MenuItem>)}
             </TextField>
             {tool && tool.formats.length > 1 && (
               <TextField select size="small" label="File" value={format} onChange={(e) => setFormat(e.target.value)} sx={{ minWidth: 160 }}>
@@ -122,7 +123,7 @@ export default function SendToCompliance({ attestationId }) {
         <Box component="ul" sx={{ m: 0, pl: 2.5 }} data-send-evidence-sent="">
           {sent.map((d) => (
             <Typography component="li" variant="body2" key={`${d.destination}-${d.target}-${d.sentAt}`}>
-              {d.destinationName}: {d.url ? <Link href={d.url} target="_blank" rel="noopener noreferrer">{d.target}</Link> : d.target} ({d.format.toUpperCase()}) · {when(d.sentAt)}
+              <VendorName vendor={d.destination} size={20} mark={12} sx={{ verticalAlign: 'middle' }}>{d.destinationName}</VendorName>: {d.url ? <Link href={d.url} target="_blank" rel="noopener noreferrer">{d.target}</Link> : d.target} ({d.format.toUpperCase()}) · {when(d.sentAt)}
             </Typography>
           ))}
         </Box>

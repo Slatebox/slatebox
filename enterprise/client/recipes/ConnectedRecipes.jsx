@@ -9,6 +9,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { useCatalog } from './availability'
+import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
 import { INTEGRATION_WORDS, groupCatalog } from './recipesModel.mjs'
 import { wizardPath } from '../../common/recipes/install-plan.mjs'
 
@@ -22,7 +23,7 @@ export default function ConnectedRecipes() {
       <Typography id="connected-recipes" variant="h6" component="h2" fontWeight={700}>Recipes your connections power</Typography>
       {groups.map((g) => (
         <Box key={g.integration} sx={{ display: 'grid', gap: 0.5 }}>
-          <Typography fontWeight={650}>{INTEGRATION_WORDS[g.integration]}</Typography>
+          <Typography fontWeight={650} data-recipe-vendor={g.integration}><VendorName vendor={g.integration}>{INTEGRATION_WORDS[g.integration]}</VendorName></Typography>
           {g.recipes.map((m) => (
             <Box key={m.id} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
               <Typography variant="body2" sx={{ flex: '1 1 260px' }}><b>{m.label}.</b> {m.summary}</Typography>

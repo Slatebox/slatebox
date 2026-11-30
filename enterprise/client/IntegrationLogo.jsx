@@ -1,18 +1,21 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// An integration's logo on its tile (enterprise/common/integration-logos.mjs), or the neutral mark
-// the caller gives when it has none (a Community card, a pasted address, a vendor whose mark is not
-// used). The mark is a vector file, so it is crisp at any pixel density; its tile is white (dark for
+// An integration's logo on its tile (enterprise/common/integration-logos.mjs); for a listed vendor
+// whose mark is not used, its monogram tile (the vendor's initials on Slatebox's neutral tile); else
+// the neutral mark the caller gives (a Community card, a pasted address). The mark is a vector file, so it is crisp at any pixel density; its tile is white (dark for
 // a light brand color) in both themes, so every brand color reads the way the brand drew it.
 import React from 'react'
 import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
-import { logoFor } from '../common/integration-logos.mjs'
+import { MonogramTile } from '/imports/ui/components/VendorLogo.jsx'
+import { logoFor, monogramFor } from '../common/integration-logos.mjs'
 
 // decorative: the name is written beside it, so the tile is hidden from screen readers (no repeated name).
 export default function IntegrationLogo({ card, size = 34, mark = 20, radius = '10px', fallback = null, decorative = false }) {
   const logo = logoFor(card)
+  const monogram = !logo && monogramFor(card)
+  if (monogram) return <MonogramTile id={monogram.id} title={monogram.title} initials={monogram.initials} size={size} radius={radius} decorative={decorative} />
   if (!logo) return fallback
   const dark = logo.tile === 'dark'
   return (

@@ -13,6 +13,7 @@ import BoltIcon from '@mui/icons-material/Bolt'
 import WebhookIcon from '@mui/icons-material/Webhook'
 import AutorenewIcon from '@mui/icons-material/Autorenew'
 import { categoryLabel } from '../../../../api/common/library-model.mjs'
+import VendorLogo from '../../VendorLogo.jsx'
 import LibraryStill from './LibraryStill'
 import { authorLine, KIND_NAMES, previewLabel, provenanceLine, recipeFace, recipeTrigger, usesLine } from './galleryCopy.mjs'
 
@@ -25,6 +26,11 @@ export function RecipeFace({ item, height = 168 }) {
     <Box role="img" aria-label={previewLabel(item)} data-recipe-face="" sx={{ height, display: 'grid', alignContent: 'center', gap: 1, px: 2.5, bgcolor: 'action.hover' }}>
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><Icon fontSize="small" aria-hidden /><Typography variant="body2" fontWeight={650}>{recipeTrigger(item)}</Typography></Box>
       <Typography variant="body2">{recipeFace(item)}</Typography>
+      {Boolean(item?.preview?.integrations?.length) && (
+        <Box sx={{ display: 'flex', gap: 0.75 }} data-recipe-vendors="">
+          {item.preview.integrations.map((v) => <VendorLogo key={v} vendor={v} size={26} mark={15} radius="7px" decorative />)}
+        </Box>
+      )}
     </Box>
   )
 }

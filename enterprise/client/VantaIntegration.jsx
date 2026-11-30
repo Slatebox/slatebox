@@ -12,6 +12,7 @@ import Button from '@mui/material/Button'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import VendorLogo from '/imports/ui/components/VendorLogo.jsx'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { connectVanta } from './vanta'
 
@@ -67,7 +68,10 @@ export default function VantaIntegration() {
   return (
     <Box data-vanta-integration={state} sx={(t) => ({ bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 1.75, sm: 2 }, ...t.applyStyles('dark', { bgcolor: '#23362d', borderColor: '#3a5244' }) })}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <Typography variant="h6" component="h2" sx={{ flex: 1, fontWeight: 700 }}>Vanta evidence</Typography>
+        <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <VendorLogo vendor="vanta" size={30} mark={18} radius="8px" decorative />
+          <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>Vanta evidence</Typography>
+        </Box>
         {!status.connected && !needsSignIn && <RegionPicker value={region} onChange={setRegion} regions={status.regions} disabled={busy} />}
         {!status.connected && !needsSignIn && <Button variant="contained" data-vanta-connect="" disabled={busy} onClick={connect}>{busy ? 'Connecting…' : 'Connect Vanta'}</Button>}
         {(status.connected || needsSignIn) && !confirming && <Button color="error" data-vanta-disconnect="" onClick={() => setConfirming(true)}>Disconnect</Button>}

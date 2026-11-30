@@ -38,6 +38,7 @@ import confirmService from '/imports/ui/common/confirm'
 import usePhoneView from '/imports/ui/common/usePhoneView'
 import { ProjectTab } from '/imports/ui/components/projects/ProjectHeader'
 import { ROLE_RANK } from '/imports/ui/components/projects/projectsModel.mjs'
+import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
 import { RecipeInstances } from '../collections'
 import { useCatalog } from './availability'
 import recipesApi from './recipesApi'
@@ -138,7 +139,7 @@ function RecipeCards({ recipes, projectId, editor }) {
     <Box sx={{ display: 'grid', gap: 2 }} data-recipes-empty="">
       {groupCatalog(recipes).map((g) => (
         <Box key={g.integration ?? 'none'} component="section" sx={{ display: 'grid', gap: 1 }}>
-          <Typography component="h2" variant="subtitle1" fontWeight={700}>{INTEGRATION_WORDS[g.integration]}</Typography>
+          <Typography component="h2" variant="subtitle1" fontWeight={700} data-recipe-vendor={g.integration ?? 'none'}>{g.integration ? <VendorName vendor={g.integration}>{INTEGRATION_WORDS[g.integration]}</VendorName> : INTEGRATION_WORDS[g.integration]}</Typography>
           <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
             {g.recipes.map((m) => (
               <Box key={m.id} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1, alignContent: 'space-between' }}>

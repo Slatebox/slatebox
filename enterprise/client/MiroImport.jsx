@@ -13,6 +13,7 @@ import Button from '@mui/material/Button'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { followSignIn, openSignInWindow } from './signin'
 import { MIRO_NOT_FINISHED } from '../common/miro-words.mjs'
@@ -80,7 +81,7 @@ export default function MiroImport({ onImport, busy = false }) {
   }
   return (
     <Box data-miro-import={status.connected ? 'connected' : status.status === 'needs_sign_in' ? 'needs_sign_in' : 'none'} sx={{ borderTop: '1px solid', borderColor: 'divider', pt: 2 }}>
-      <Typography variant="subtitle2" component="h3">Import from Miro</Typography>
+      <Typography variant="subtitle2" component="h3"><VendorName vendor="miro" size={24} mark={14}>Import from Miro</VendorName></Typography>
       {!status.connected ? (
         <>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>

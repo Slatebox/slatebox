@@ -18,6 +18,8 @@ import UploadFile from '@mui/icons-material/UploadFile'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import { expectOwnRuns } from '../../../api/client/ownRuns.mjs'
 import { IMPORT_ACCEPT, IMPORT_MAX_BYTES, IMPORT_TOOLS, isExcalidrawLink, pastedFileName } from '../../../api/common/diagram-formats.mjs'
+import { vendorMark } from '../../../api/common/vendor-logos.mjs'
+import VendorLogo from '../VendorLogo.jsx'
 
 function base64(buffer) {
   const bytes = new Uint8Array(buffer)
@@ -165,6 +167,11 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
               <Typography variant="body2" color="text.secondary">
                 Bring a diagram in as notes, lines and frames you can edit, where its shapes were drawn: {IMPORT_TOOLS.join(', ')}. Pictures come in too, as photo notes.
               </Typography>
+              <Box component="ul" aria-label="Diagram tools it reads" data-import-tools="" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, listStyle: 'none', p: 0, m: 0 }}>
+                {IMPORT_TOOLS.filter((tool) => vendorMark(tool)).map((tool) => (
+                  <Box component="li" key={tool} title={tool}><VendorLogo vendor={tool} size={28} mark={16} radius="8px" /></Box>
+                ))}
+              </Box>
               <Box
                 role="button"
                 tabIndex={0}
