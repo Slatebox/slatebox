@@ -61,13 +61,15 @@ test('saving a recipe keeps its spec and nothing personal; a private item is lis
   assert.deepEqual((await library.list(person('ana'), { kind: 'recipe' })).items, [], 'the list is what others see')
   // a spec that does not check is never saved
   await assert.rejects(library.saveDraft(person('ana'), { kind: 'recipe', spec: { ...triage(), when: { kind: 'schedule', cron: '*/5 * * * *' } } }), { code: 'bad_spec' })
-  // an agent saves privately; widening asks the person (library.setAudience, confirmed)
-  await assert.rejects(library.saveDraft({ kind: 'agent', userId: 'ana', tokenId: 't' }, { kind: 'recipe', spec: triage(), audience: 'team' }), { code: 'confirm_required' })
+  // saving keeps it private for anyone: who sees it is library.setAudience alone (the activity log records it; an agent's asks the person first)
+  await assert.rejects(library.saveDraft({ kind: 'agent', userId: 'ana', tokenId: 't' }, { kind: 'recipe', spec: triage(), audience: 'team' }), { code: 'invalid_request' })
+  await assert.rejects(library.saveDraft(person('ana'), { kind: 'recipe', spec: triage(), audience: 'public' }), { code: 'invalid_request' })
 })
 
 test('my team: shared at once without review, members only; a team admin can take it back', async () => {
   const { library, items } = setup()
-  const saved = await library.saveDraft(person('ana'), { kind: 'recipe', spec: triage(), audience: 'team' })
+  const draft = await library.saveDraft(person('ana'), { kind: 'recipe', spec: triage() })
+  const saved = await library.setAudience(person('ana'), { itemId: draft.itemId, audience: 'team' })
   assert.equal(saved.audience, 'team')
   const item = items.docs.find((d) => d._id === saved.itemId)
   assert.deepEqual([item.status, item.team.orgId, item.team.version], ['draft', 'org1', 1])
@@ -101,7 +103,8 @@ test('audience works for every kind: a smart component shared with the team', as
 test('someone else uses it: a draft in their own project that waits for their picks, with nothing of the author\'s', async () => {
   const { w, library, items, anaDrive, benDrive } = setup()
   const made = await w.service.create(person('ana'), anaDrive, { recipeId: 'custom', spec: triage(), config: { team: [TEAM], channel: [CHANNEL] } })
-  const saved = await library.saveDraft(person('ana'), { kind: 'recipe', instanceId: made.recipe.instanceId, audience: 'team' })
+  const saved = await library.saveDraft(person('ana'), { kind: 'recipe', instanceId: made.recipe.instanceId })
+  await library.setAudience(person('ana'), { itemId: saved.itemId, audience: 'team' })
   const used = await library.fork(person('ben'), { itemId: saved.itemId, projectId: benDrive })
   assert.deepEqual(used.slots.map((s) => s.slot), ['team', 'channel'])
   const copy = await w.store.instances.findOne({ _id: used.instanceId })

@@ -11,6 +11,7 @@ import { channelLedgers } from '../_slack-ledger/channels.mjs'
 import { channelLabel } from '../_slack-ledger/config.mjs'
 import { checkRenderInput } from '../_shared/render-input.mjs'
 import { https, plain } from '../_shared/text.mjs'
+import { PRIORITIES } from '/imports/api/common/recipe-spec.mjs'
 
 export const READ_LIMITS = Object.freeze({ items: 400, text: 20000, rows: 200 })
 const DAY = 86400000
@@ -32,9 +33,10 @@ export const READS = Object.freeze({
   'linear.issues': {
     calls: ['teamIssues'],
     async read(ctx, r) {
-      const { issues, complete } = await ctx.vendor.linear.teamIssues(picks(ctx, r), { state: r.filter?.state || 'open', label: r.filter?.label || null })
+      const { issues, complete } = await ctx.vendor.linear.teamIssues(picks(ctx, r), { state: r.filter?.state || 'open', label: r.filter?.label || null, priority: PRIORITIES[r.filter?.priority] || null })
       const floor = since(ctx, r)
-      const items = issues.filter((i) => after(i.updatedAt, floor) && (!r.filter?.author || i.assignee === r.filter.author)).map((i) => item({
+      const assignee = r.filter?.assignee ? r.filter.assignee.trim().toLowerCase() : null
+      const items = issues.filter((i) => after(i.updatedAt, floor) && (!assignee || String(i.assignee || '').toLowerCase() === assignee)).map((i) => item({
         key: i.identifier, label: `${i.identifier} ${i.title}`, link: https(i.url), at: i.updatedAt, status: i.state?.name || i.state?.type, assignee: i.assignee, owner: i.assignee,
         label_name: i.labels?.[0], project: i.project, due: i.due, date: day(i.updatedAt), kind: 'issue',
       }))

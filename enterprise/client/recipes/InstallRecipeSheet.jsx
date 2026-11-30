@@ -28,21 +28,14 @@ import { useCatalog } from './availability'
 import recipesApi from './recipesApi'
 import ConfigForm from './ConfigForm'
 import { ConnectStep } from './AddRecipeDialog'
+import WebhookShownOnce, { hookSnippets } from './WebhookShownOnce'
 import { previewSummary, recipeErrorWords, validateConfig, withoutEmptyMaps } from './recipesModel.mjs'
 
 const LAST_PROJECT = 'slatebox.recipes.lastProject'
 const NEW = '__new__'
 
-/** The copy-ready ways to post to a recipe's webhook: curl, n8n, Zapier and Make (each signs with the secret). */
-export function hookSnippets(url, secret) {
-  const sign = 'Slatebox-Signature: t=<unix seconds>,v1=<HMAC-SHA256 of "<t>.<body>" with the secret>'
-  return [
-    { id: 'curl', label: 'curl', text: `BODY='{"data":{"format":"board","board":{"component":"incident-review","lanes":[{"key":"open","label":"Open"}],"cards":[{"key":"alert-1","label":"Disk full on db-1","lane":"open"}]}}}'\nT=$(date +%s)\nSIG=$(printf '%s.%s' "$T" "$BODY" | openssl dgst -sha256 -hmac '${secret}' | cut -d' ' -f2)\ncurl -X POST '${url}' -H 'Content-Type: application/json' -H "Slatebox-Signature: t=$T,v1=$SIG" -d "$BODY"` },
-    { id: 'n8n', label: 'n8n', text: `HTTP Request node: POST ${url}, JSON body { "data": { ... } }. Add a Crypto node before it (HMAC, SHA256, secret ${secret}) over "<timestamp>.<body>" and send the header ${sign}.` },
-    { id: 'zapier', label: 'Zapier', text: `Webhooks by Zapier, Custom Request: POST ${url}, data { "data": { ... } }. Sign it in a Code by Zapier step with the secret ${secret} and send the header ${sign}.` },
-    { id: 'make', label: 'Make', text: `HTTP module, Make a request: POST ${url}, body { "data": { ... } }. Sign it with the secret ${secret} (sha256 HMAC of "<timestamp>.<body>") and send the header ${sign}.` },
-  ]
-}
+// hookSnippets lives with the panel that shows them (WebhookShownOnce.jsx); said here too for its older callers.
+export { hookSnippets }
 
 export default function InstallRecipeSheet({ item, onClose }) {
   const { recipes: catalog } = useCatalog()
@@ -123,7 +116,6 @@ export default function InstallRecipeSheet({ item, onClose }) {
     } catch (e) { setError(recipeErrorWords(e)) } finally { setBusy('') }
   }
 
-  const url = hook ? `${String(Meteor.absoluteUrl()).replace(/\/$/, '')}${hook.url || hook.hook?.url || ''}` : ''
   return (
     <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="md" aria-labelledby="install-recipe-title">
       <DialogTitle id="install-recipe-title">Use “{item.title}”</DialogTitle>
@@ -167,14 +159,7 @@ export default function InstallRecipeSheet({ item, onClose }) {
         {on && (
           <Box sx={{ display: 'grid', gap: 1.5 }} data-recipe-installed="">
             <Typography role="status">It is on in your project. Its first run suggests what it keeps: keep them all, then you can let it apply updates on its own.</Typography>
-            {hook?.secret && (
-              <Box sx={{ display: 'grid', gap: 1 }} data-recipe-hook="">
-                <Typography fontWeight={650}>Its webhook (the secret is shown once)</Typography>
-                <TextField label="Address" value={url} slotProps={{ htmlInput: { readOnly: true } }} />
-                <TextField label="Secret" value={hook.secret} slotProps={{ htmlInput: { readOnly: true, spellCheck: false } }} />
-                {hookSnippets(url, hook.secret).map((s) => <TextField key={s.id} label={s.label} value={s.text} multiline minRows={2} slotProps={{ htmlInput: { readOnly: true, spellCheck: false, style: { fontFamily: 'monospace', fontSize: 12 } } }} />)}
-              </Box>
-            )}
+            <WebhookShownOnce hook={hook} />
             <Button component={Link} to={`/projects/${added.projectId}?tab=recipes`} onClick={onClose} sx={{ justifySelf: 'start' }}>Open the project</Button>
           </Box>
         )}

@@ -60,12 +60,13 @@ test('loops and floods are refused', () => {
   s = structuredClone(RECIPE_TEMPLATES.find((t) => t.id === 'weekly-status-words').spec)
   s.write[0].to = '{channel}'
   assert.match(problems(s), /post into the channel it reads/)
-  // a slate it watches that it also writes
+  // a slate it watches that it also writes: a recipe only ever writes its own new slate (Restated 2026-11-29:
+  // into a picked slate was never honored by the runner, so the spec no longer offers it; the loop cannot be written)
   s = triage()
   s.slots.board = { picker: 'slatemaps', label: 'Board' }
   s.when = { kind: 'slate_saved', slot: 'board' }
   s.into = { slate: 'slot', slot: 'board', name: 'Bugs', per: 'run', merge: 'replace' }
-  assert.match(problems(s), /when its own slate is saved/)
+  assert.match(problems(s), /keeps its own new slate/)
   // too big
   s = triage()
   s.summary = 'x'.repeat(17000)

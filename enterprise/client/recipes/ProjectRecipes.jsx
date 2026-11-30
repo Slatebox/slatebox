@@ -235,7 +235,7 @@ function UpdateRecipe({ instance, newer, onClose }) {
   const next = item?.version?.content?.spec
   const changes = next && instance.spec ? specChanges(instance.spec, next) : []
   async function update() {
-    try { await recipesApi.update({ instanceId: instance._id, spec: next }); setNote('Updated. Its next run uses the new version.') } catch (e) { setNote(recipeErrorWords(e)) }
+    try { await recipesApi.update({ instanceId: instance._id, spec: next, libraryVersion: item.version.n }); setNote('Updated. Its next run uses the new version.') } catch (e) { setNote(recipeErrorWords(e)) }
   }
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="recipe-update-title">
@@ -269,7 +269,10 @@ function useLibraryUpdate(instance) {
     if (!instance.spec || !instance.libraryItemId || !Number.isInteger(instance.libraryVersion)) return undefined
     let live = true
     Meteor.callAsync('library.get', { itemId: instance.libraryItemId }).then((got) => {
-      if (live) setNewer(libraryUpdate({ publishedVersion: got?.item?.publishedVersion, team: got?.version ? { version: got.version.n } : null }, instance.libraryVersion))
+      // only a reviewed version, or the one shared with the person's team: never one still waiting for review (its author reads that one too)
+      const n = got?.version?.n
+      const unreviewed = Boolean(got?.item?.pendingVersion && n === got.item.pendingVersion)
+      if (live) setNewer(libraryUpdate({ publishedVersion: got?.item?.publishedVersion, team: n && !unreviewed ? { version: n } : null }, instance.libraryVersion))
     }, () => {})
     return () => { live = false }
   }, [instance.spec, instance.libraryItemId, instance.libraryVersion])

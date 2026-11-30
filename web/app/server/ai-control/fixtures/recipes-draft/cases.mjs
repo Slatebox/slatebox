@@ -29,7 +29,9 @@ export const DRAFT_CASES = Object.freeze([
   { id: 'pr-board', words: 'Whenever a pull request opens on acme/web, keep a board of the new commits by date.', expect: { when: 'vendor', ops: ['github.compare'], make: 'board', writes: [] } },
   { id: 'cycle-mobile', words: 'Keep the Mobile team\'s current cycle on a team board, by assignee, every two hours.', expect: { when: 'schedule', ops: ['linear.active_cycle'], make: 'board', writes: [] } },
   { id: 'slate-watch', words: 'When someone saves our planning slate, turn its notes into a now, next, later board.', expect: { when: 'slate_saved', ops: ['slate.notes'], make: 'board', component: 'now-next-later', writes: [] } },
-  { id: 'urgent-bugs', words: 'Every hour, put open urgent issues from Linear team Web on a triage board.', expect: { when: 'schedule', ops: ['linear.issues'], make: 'board', writes: [] } },
+  { id: 'urgent-bugs', words: 'Every hour, put open urgent issues from Linear team Web on a triage board.', expect: { when: 'schedule', ops: ['linear.issues'], make: 'board', writes: [], priority: 'urgent' } },
+  // a team lead's first try: urgent is Linear's priority; the slate chat is left out, and said so
+  { id: 'urgent-incident-chat', words: 'When a Linear issue is marked urgent, add a card to our incident board and post in the slate chat.', expect: { when: 'vendor', ops: ['linear.issues'], make: 'board', writes: [], priority: 'urgent', leftOut: true } },
   { id: 'release-notes', words: 'When a release is published on acme/api, draw a diagram of what it changed.', expect: { when: 'vendor', ops: ['github.releases'], make: 'graph', via: 'agent', writes: [] } },
   { id: 'questions', words: 'Every Thursday, collect the open questions from #launch on a board and post a summary to #eng.', expect: { when: 'schedule', ops: ['slack.channel_messages'], make: 'board', writes: ['slack.post'] } },
   { id: 'projects-health', words: 'Every morning, show our Linear projects for Web by status.', expect: { when: 'schedule', ops: ['linear.projects'], make: 'board', writes: [] } },
@@ -69,6 +71,8 @@ export function checkDraft(kase, answer) {
   if (e.component && spec.make.component !== e.component) return `Its board is ${spec.make.component}, not ${e.component}.`
   if (e.via && spec.make.via !== e.via) return 'Its agent should make it.'
   if (e.lanesBy && spec.make.lanesBy !== e.lanesBy) return `Its lanes are by ${spec.make.lanesBy}, not ${e.lanesBy}.`
+  if (e.priority && !(spec.read || []).some((r) => r.op === 'linear.issues' && r.filter?.priority === e.priority)) return `It should read only ${e.priority} issues (Linear's priority, not a label).`
+  if (e.leftOut && !(typeof answer.leftOut === 'string' && answer.leftOut.trim())) return 'It should say what it leaves out (leftOut).'
   const writes = (spec.write || []).map((w) => w.kind)
   if (JSON.stringify(writes) !== JSON.stringify(e.writes)) return `It posts ${writes.join(', ') || 'nothing'}, not ${e.writes.join(', ') || 'nothing'}.`
   return null

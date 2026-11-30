@@ -64,7 +64,7 @@ export const librarySaveDraft = defineAction({
   id: 'library.saveDraft',
   title: 'Save a component',
   description:
-    'Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. Private to you by default; audience team shares it with your team at once (no review), public sends it for review. The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent\'s (another is refused with 409 category_locked).',
+    'Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. It stays private to you: share it with library.setAudience (your team at once, or everyone after review). The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent\'s (another is refused with 409 category_locked).',
   scope: 'slates:write',
   principals: ['person', 'guest', 'agent'],
   mounts: { ddp: true, http: { method: 'POST', path: '/library/drafts', operationId: 'saveLibraryDraft' } },
@@ -74,7 +74,6 @@ export const librarySaveDraft = defineAction({
     boardId: { type: 'string', pattern: '^[a-z0-9]{1,12}$', description: 'The board on the builder slate (main by default).' },
     itemId: itemRef,
     ...recipeInputs,
-    audience: audienceInput,
     ...metaInputs,
   }),
   output: statusOutput,

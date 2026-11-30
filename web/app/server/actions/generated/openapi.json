@@ -6030,7 +6030,7 @@
       "post": {
         "operationId": "saveLibraryDraft",
         "summary": "Save a component",
-        "description": "Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. Private to you by default; audience team shares it with your team at once (no review), public sends it for review. The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent's (another is refused with 409 category_locked).",
+        "description": "Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. It stays private to you: share it with library.setAudience (your team at once, or everyone after review). The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent's (another is refused with 409 category_locked).",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "library.saveDraft",
@@ -6119,15 +6119,6 @@
                     "type": "object",
                     "maxProperties": 14,
                     "description": "kind recipe: a spec (recipes.draft) to save instead."
-                  },
-                  "audience": {
-                    "type": "string",
-                    "enum": [
-                      "private",
-                      "team",
-                      "public"
-                    ],
-                    "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
                   },
                   "title": {
                     "type": "string",

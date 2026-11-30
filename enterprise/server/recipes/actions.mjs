@@ -224,7 +224,7 @@ export function recipeActions(service) {
       scope: 'recipes:write',
       mounts: { ddp: true, http: { method: 'PATCH', path: '/recipes/{instanceId}', operationId: 'updateRecipe' } },
       tool: { name: 'recipes_update', title: 'Change a recipe', description: 'Change a recipe that runs for you: what it reads, when it runs, its name, or whether its updates apply without asking.' },
-      input: obj({ instanceId: instanceIdInput, spec: specInput, config: { type: 'object' }, triggers: { type: 'array', maxItems: 8, items: triggerInput }, name: { type: 'string', maxLength: 120 }, applyMode: { type: 'string', enum: ['suggest', 'auto'] } }, ['instanceId']),
+      input: obj({ instanceId: instanceIdInput, spec: specInput, config: { type: 'object' }, triggers: { type: 'array', maxItems: 8, items: triggerInput }, name: { type: 'string', maxLength: 120 }, applyMode: { type: 'string', enum: ['suggest', 'auto'] }, libraryVersion: { type: 'integer', minimum: 1, description: 'With spec: the library version that spec is (an update taken from the library item it was added from).' } }, ['instanceId']),
       output: open({ recipe: recipeOutput }),
       audit: { inside: SERVICE },
       handler: call((s, p, i) => s.update(p, i.instanceId, i)),

@@ -234,6 +234,11 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
       if (!run) continue // another server took it
       const instance = await lockInstance(run.instanceId, run._id)
       if (!instance) {
+        // its recipe is gone (removed, or a preview of a spec never added): the run ends, never waits forever
+        if (!(await instances.findOne({ _id: run.instanceId }, { projection: { _id: 1 } }))) {
+          await runs.updateOne({ _id: run._id, worker }, { $set: { state: 'failed', finishedAt: asDate(now), error: { name: 'Error', status: null, code: 'no_recipe' }, leaseUntil: null, worker: null } })
+          continue
+        }
         await runs.updateOne({ _id: run._id, worker }, { $set: { state: 'queued', worker: null, leaseUntil: null, startedAt: null, dueAt: asDate(now + limits.lockRetryMs) } })
         continue
       }
@@ -321,7 +326,8 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
     let back = 0
     for (const run of stale) {
       const attempts = (run.attempts || 0) + 1
-      const exhausted = attempts > limits.backoffMs.length
+      // a preview is answered to someone waiting for it: once its server is gone, nobody is, so it ends
+      const exhausted = run.mode === 'preview' || attempts > limits.backoffMs.length
       const changed = await runs.updateOne({ _id: run._id, state: 'running', leaseUntil: run.leaseUntil }, {
         $set: exhausted
           ? { state: 'failed', finishedAt: asDate(now), error: { name: 'Error', status: null, code: 'lost_worker' }, leaseUntil: null }

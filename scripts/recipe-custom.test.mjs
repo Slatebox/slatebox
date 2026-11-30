@@ -85,7 +85,7 @@ test('Linear issues on a triage board: cards by key, lanes by status, the post p
   const calls = []
   const { ctx } = ctxFor(triage(), { team: [TEAM], channel: [CHANNEL] }, { vendor: { linear: linear(calls) } })
   const out = await run(ctx)
-  assert.deepEqual(calls[0], ['teamIssues', [TEAM], { state: 'open', label: 'Bug' }])
+  assert.deepEqual(calls[0], ['teamIssues', [TEAM], { state: 'open', label: 'Bug', priority: null }])
   const [slate] = out.desired.slates
   assert.equal(slate.role, 'main')
   assert.equal(slate.name, 'Bugs')

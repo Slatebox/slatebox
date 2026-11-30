@@ -75,6 +75,11 @@ export const BOARD_COMPONENTS = Object.freeze(['team-board', 'launch-plan', 'hir
 export const LANES_BY = Object.freeze(['status', 'assignee', 'label', 'project', 'channel', 'date'])
 export const MAKE_KINDS = Object.freeze(['board', 'graph', 'mermaid', 'text'])
 export const SINCE = Object.freeze(['last_run', '1d', '7d', '30d'])
+// A read's filter (linear.issues only): Linear's priorities by name, as Linear numbers them (1 is urgent).
+export const PRIORITIES = Object.freeze({ urgent: 1, high: 2, medium: 3, low: 4 })
+export const FILTER_KEYS = Object.freeze(['state', 'label', 'assignee', 'priority'])
+// The reads a filter applies to (the engine reads each filter key only there).
+const FILTERED_READS = Object.freeze(['linear.issues'])
 export const CARD_FIELDS = Object.freeze(['key', 'label', 'lane', 'owner', 'due', 'link'])
 export const ITEM_FIELDS = Object.freeze(['key', 'label', 'link', 'at', 'status', 'assignee', 'label_name', 'project', 'channel', 'date', 'owner', 'due', 'kind', 'text'])
 const TEMPLATE_FILTERS = /^(date|lower|count|first:\d{1,2})$/
@@ -226,10 +231,12 @@ export function validateSpec(spec) {
     const why = secretIn(s)
     if (why) { no(`It holds ${why}. A recipe never carries a sign-in: each person connects their own.`); break }
   }
-  if (all.some((s) => USERINFO.test(s))) no('It holds an address with a sign-in in it.')
-  else if (all.some((s) => URLISH.test(s))) no('Leave web addresses out of a recipe. It reads from what you connect, and links come from what it reads.')
+  // checked as written and with each {…} fill taken out, so a fill cannot split an address the check would see
+  const unfilled = all.flatMap((s) => [s, s.replace(/\{[^{}]*\}/g, '')])
+  if (unfilled.some((s) => USERINFO.test(s))) no('It holds an address with a sign-in in it.')
+  else if (unfilled.some((s) => URLISH.test(s))) no('Leave web addresses out of a recipe. It reads from what you connect, and links come from what it reads.')
   for (const field of ['name', 'summary']) if (EMAIL.test(String(spec[field] || '')) || PHONE.test(String(spec[field] || ''))) no(`Leave email addresses and phone numbers out of its ${field}.`)
-  if (all.some((s) => ID_LITERAL.test(s))) no('It names a channel, team or file by its id. Use a slot instead, so each person picks their own.')
+  if (unfilled.some((s) => ID_LITERAL.test(s))) no('It names a channel, team or file by its id. Use a slot instead, so each person picks their own.')
 
   if (spec.engine !== undefined && spec.engine !== 'custom') {
     if (!BUILTIN_RECIPE_IDS.includes(spec.engine)) no(`There is no built-in recipe "${spec.engine}".`)
@@ -272,7 +279,7 @@ export function validateSpec(spec) {
     if (when?.kind === 'recipe_event') no('A recipe built from words never runs after another recipe (that could loop). Pick a schedule, an event or a webhook.')
     else no(`Say when it runs: ${TRIGGER_KINDS_CUSTOM.join(', ')}.`)
   } else {
-    const allowed = { schedule: ['kind', 'cron', 'tz'], vendor: ['kind', 'event', 'filter', 'slot'], inbound: ['kind'], slate_saved: ['kind', 'slot'], manual: ['kind'], call_ended: ['kind'] }[when.kind]
+    const allowed = { schedule: ['kind', 'cron', 'tz'], vendor: ['kind', 'event', 'slot'], inbound: ['kind'], slate_saved: ['kind', 'slot'], manual: ['kind'], call_ended: ['kind'] }[when.kind]
     for (const key of Object.keys(when)) if (!allowed.includes(key)) no(`"${when.kind}" takes no "${key}".`)
     if (when.kind === 'schedule') {
       checkCron(when.cron, no)
@@ -284,7 +291,6 @@ export function validateSpec(spec) {
         const picker = { github: 'repos', linear: 'linear-teams', slack: 'slack-channels', google: 'google-file' }[VENDOR_EVENTS[when.event]]
         if (needSlot(when.slot, picker, 'Its event')) watched = when.slot
       }
-      checkFilter(when.filter, no, 'Its event')
     }
     if (when.kind === 'slate_saved' && needSlot(when.slot, 'slatemaps', 'Saving a slate')) watched = when.slot
   }
@@ -302,7 +308,9 @@ export function validateSpec(spec) {
     const op = READ_OPS[r.op]
     if (op.slot) { if (needSlot(r.slot, op.slot, where)) readSlots.add(r.slot) } else if (r.slot !== undefined) no(`${where} (${r.op}) takes no slot.`)
     if (r.op === 'inbound.payload' && when?.kind !== 'inbound') no('Only a recipe that runs from its webhook reads what is posted to it.')
-    if (r.op === 'event' && !['vendor', 'call_ended'].includes(when?.kind)) no('Only a recipe that runs on an event reads the event.')
+    // An event's own words are read only after a call (its recap); a vendor event carries only ids, so a recipe reads the vendor itself.
+    if (r.op === 'event' && when?.kind !== 'call_ended') no('Only a recipe that runs when a call ends reads what started it. Read the tool itself instead (its issues, pull requests or messages).')
+    if (r.filter !== undefined && !FILTERED_READS.includes(r.op)) no(`${where}: only issues in Linear are filtered.`)
     if (r.since !== undefined && !SINCE.includes(r.since)) no(`${where} reads since one of ${SINCE.join(', ')}.`)
     checkFilter(r.filter, no, where)
     if (r.path !== undefined && (r.op !== 'github.contents' || !text(r.path, SPEC_LIMITS.path) || /(^|\/)\.\.(\/|$)|^\//.test(r.path))) no(`${where}: a file path is inside the repository (no "..").`)
@@ -341,6 +349,8 @@ export function validateSpec(spec) {
           const t = make.cards[key]
           if (t === undefined) continue
           if (!text(t, SPEC_LIMITS.template)) { no(`A card's ${key} is at most ${SPEC_LIMITS.template} characters.`); continue }
+          // A card's link is the link of what was read, as read: never an address the recipe makes up.
+          if (key === 'link' && !/^\{[a-z][a-z0-9_]{0,23}\.link\}$/.test(t)) { no('A card links only to what it read ({issues.link}), never to an address the recipe writes.'); continue }
           try { templateParts(t, { names }) } catch (error) { no(error.message) }
         }
       }
@@ -352,11 +362,10 @@ export function validateSpec(spec) {
   const into = spec.into
   if (!isObj(into)) no('Say which slate it keeps.')
   else {
-    for (const key of Object.keys(into)) if (!['slate', 'slot', 'name', 'per', 'merge'].includes(key)) no(`Where it keeps its slate has no "${key}".`)
-    if (!['new', 'slot'].includes(into.slate)) no('It keeps a new slate, or one picked in a slot.')
-    if (into.slate === 'slot') {
-      if (needSlot(into.slot, 'slatemaps', 'Its slate') && watched && watched === into.slot) no('It would run when its own slate is saved, and save it again: pick another slate to watch.')
-    } else if (into.slot !== undefined) no('A new slate has no slot.')
+    for (const key of Object.keys(into)) if (!['slate', 'name', 'per', 'merge'].includes(key)) no(`Where it keeps its slate has no "${key}".`)
+    // A recipe keeps its own slate in the project (a slate someone else keeps is read, never written).
+    if (into.slate !== 'new') no('It keeps its own new slate in the project (slate: new).')
+    if (into.slot !== undefined) no('Its own slate has no slot.')
     if (!text(into.name, SPEC_LIMITS.slateName)) no(`Name its slate in at most ${SPEC_LIMITS.slateName} characters.`)
     else {
       try {
@@ -386,9 +395,9 @@ export function validateSpec(spec) {
     }
   }
   for (const [name, slot] of Object.entries(slots)) {
-    const used = reads.some((r) => r?.slot === name) || when?.slot === name || into?.slot === name || (Array.isArray(writes) && writes.some((w) => slotOf(w?.to) === name))
+    const used = reads.some((r) => r?.slot === name) || when?.slot === name || (Array.isArray(writes) && writes.some((w) => slotOf(w?.to) === name))
     if (!used) no(`The slot "${name}" is not used.`)
-    if (slot?.optional && (into?.slot === name || when?.slot === name)) no(`The slot "${name}" is needed, so it is not optional.`)
+    if (slot?.optional && when?.slot === name) no(`The slot "${name}" is needed, so it is not optional.`)
   }
   return { ok: problems.length === 0, problems: [...new Set(problems)] }
 }
@@ -404,9 +413,10 @@ function checkFilter(filter, no, where) {
   if (filter === undefined) return
   if (!isObj(filter)) return no(`${where}: a filter is an object.`)
   for (const [key, value] of Object.entries(filter)) {
-    if (!['state', 'label', 'author'].includes(key)) no(`${where}: a filter has state, label or author, not "${key}".`)
+    if (!FILTER_KEYS.includes(key)) no(`${where}: a filter has ${FILTER_KEYS.join(', ')}, not "${key}".`)
     else if (key === 'state' && !['open', 'closed', 'all'].includes(value)) no(`${where}: state is open, closed or all.`)
-    else if (key !== 'state' && !text(value, SPEC_LIMITS.filterText)) no(`${where}: a ${key} is a short name.`)
+    else if (key === 'priority' && !PRIORITIES[value]) no(`${where}: priority is ${Object.keys(PRIORITIES).join(', ')}.`)
+    else if (key !== 'state' && key !== 'priority' && !text(value, SPEC_LIMITS.filterText)) no(`${where}: a ${key} is a short name.`)
   }
 }
 
@@ -458,19 +468,20 @@ export function describeSpec(spec, labels = {}) {
     const op = READ_OPS[r.op]
     if (!op) return r.op
     const state = r.filter?.state === 'open' ? 'open ' : r.filter?.state === 'closed' ? 'closed ' : ''
-    const label = r.filter?.label ? ` labeled ${r.filter.label}` : ''
+    const priority = r.filter?.priority ? `${r.filter.priority} ` : ''
+    const label = `${r.filter?.label ? ` labeled ${r.filter.label}` : ''}${r.filter?.assignee ? ` assigned to ${r.filter.assignee}` : ''}`
     const since = r.since === 'last_run' ? ' since the last run' : r.since ? ` from the last ${r.since.replace('d', ' days').replace(/^1 days$/, 'day')}` : ''
     const where = r.slot ? ` in ${slotText(r.slot)}` : ''
     const path = r.path ? ` (${r.path})` : ''
-    return `${state}${op.words}${label}${where}${path}${since}`
+    return `${priority}${state}${op.words}${label}${where}${path}${since}`
   })
   lines.push({ key: 'reads', label: 'Reads', text: capital(readParts.join('; ')) || 'Nothing yet', slots: (spec.read || []).map((r) => r.slot).filter(Boolean) })
   const m = spec.make || {}
   const what = m.kind === 'board' ? boardWords(m.component) : m.kind === 'graph' ? 'a diagram' : m.kind === 'mermaid' ? 'a Mermaid diagram' : 'a written summary'
   const by = m.via === 'agent' ? ', drawn by its agent' : m.lanesBy ? `, in lanes by ${m.lanesBy}` : ''
   const into = spec.into || {}
-  const on = into.slate === 'slot' ? `on ${slotText(into.slot)} (as suggestions)` : into.per === 'key' ? `on a new slate each day, "${into.name}"` : `on a new slate, "${into.name}"`
-  lines.push({ key: 'keeps', label: 'Keeps', text: capital(`${what}${by} ${on}`), slots: into.slot ? [into.slot] : [] })
+  const on = into.per === 'key' ? `on a new slate each day, "${into.name}"` : `on a new slate, "${into.name}"`
+  lines.push({ key: 'keeps', label: 'Keeps', text: capital(`${what}${by} ${on}`), slots: [] })
   const posts = (spec.write || []).map((wr) => {
     const slot = String(wr.to).replace(/[{}]/g, '')
     const vendor = VENDOR_WORDS[wr.kind.split('.')[0]]
@@ -510,16 +521,18 @@ export function stripRecipe(specOrInstance) {
     if (isObj(spec.preset)) out.preset = pick(spec.preset, PRESET_FIELDS)
     return out
   }
-  if (isObj(spec.when)) out.when = pick(spec.when, ['kind', 'cron', 'tz', 'event', 'filter', 'slot'])
+  if (isObj(spec.when)) out.when = pick(spec.when, ['kind', 'cron', 'tz', 'event', 'slot'])
   if (Array.isArray(spec.read)) out.read = spec.read.map((r) => pick(r, ['op', 'slot', 'since', 'filter', 'as', 'path', 'range']))
   if (isObj(spec.make)) out.make = pick(spec.make, ['kind', 'via', 'component', 'instruction', 'lanesBy', 'cards'])
-  if (isObj(spec.into)) out.into = pick(spec.into, ['slate', 'slot', 'name', 'per', 'merge'])
+  if (isObj(spec.into)) out.into = pick(spec.into, ['slate', 'name', 'per', 'merge'])
   if (Array.isArray(spec.write)) out.write = spec.write.map((w) => pick(w, ['kind', 'to', 'text', 'mode']))
   if (isObj(spec.slots)) out.slots = Object.fromEntries(Object.entries(spec.slots).map(([k, s]) => [k, pick(s, ['picker', 'label', 'max', 'optional'])]))
   return out
 }
 
 // ---------- identity ----------
+/** A spec as one canonical string (keys sorted): what specHash and the server's sha256 cache key both read. */
+export const canonicalSpec = (spec) => canonical(stripRecipe(spec))
 const canonical = (value) => {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'
   if (isObj(value)) return '{' + Object.keys(value).sort().map((k) => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}'

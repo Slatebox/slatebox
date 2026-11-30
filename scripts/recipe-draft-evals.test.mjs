@@ -30,7 +30,7 @@ test('a right answer passes; wrong trigger, reads, board, posts or an unchecked 
   assert.deepEqual(fixtures.parses(call({ spec: triage(), picks: { team: 'Web' } }), sample), { ok: true })
   const wrong = (change) => { const s = triage(); change(s); return checkDraft(kase('monday-triage'), { spec: s }) }
   assert.match(wrong((s) => { s.when = { kind: 'manual' } }), /runs on manual/)
-  assert.match(wrong((s) => { s.read[0].op = 'linear.projects' }), /does not read linear\.issues/)
+  assert.match(wrong((s) => { s.read[0].op = 'linear.projects'; delete s.read[0].filter }), /does not read linear\.issues/)
   assert.match(wrong((s) => { s.make.component = 'retro' }), /board is retro/)
   assert.match(wrong((s) => { s.write = []; delete s.slots.channel }), /posts nothing/)
   assert.match(wrong((s) => { s.write[0].mode = 'auto' }), /does not check/)

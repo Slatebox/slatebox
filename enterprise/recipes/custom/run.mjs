@@ -108,10 +108,6 @@ export default async function run(ctx) {
   const title = spec.name
   const key = spec.into.per === 'key' ? today : ''
   const slate = { role: CUSTOM_ROLE, ...(key && { key }), name: plain(fillTemplate(spec.into.name, { date: today, title }), 120) || title, notes: [{ key: 'legend', anchor: 'legend', text: plain(`Kept up to date by ${spec.agentName || 'its agent'}: ${spec.summary}`, 280) }] }
-  if (spec.into.slate === 'slot') {
-    const [shareId] = config[spec.into.slot] || []
-    if (shareId) slate.target = { shareId }
-  }
   if (spec.into.merge === 'append') slate.incremental = true
 
   let checked

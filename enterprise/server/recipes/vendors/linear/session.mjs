@@ -97,7 +97,7 @@ export const QUERIES = Object.freeze({
     }
   }
 }`,
-  // A team's issues for a recipe built from words (custom: linear.issues): open, closed or all, one label at most.
+  // A team's issues for a recipe built from words (custom: linear.issues): open, closed or all, one label and one priority at most.
   teamIssues: `query TeamIssues($filter: IssueFilter!, $after: String) {
   issues(first: 100, after: $after, filter: $filter) {
     nodes { id identifier title url priority dueDate updatedAt state { type name } assignee { name } team { key }
@@ -301,16 +301,18 @@ export function createLinearRecipeSession({ userId, tokenFor, fetch, endpoint = 
 
     /**
      * The issues of these teams (open: not completed or canceled; closed: those; all), optionally with
-     * one label, newest first, up to 6 pages of 100. → { issues: [{ id, identifier, title, url, state,
+     * one label and one priority, newest first, up to 6 pages of 100. → { issues: [{ id, identifier, title, url, state,
      * assignee, team, project, labels, due, updatedAt, priority }], complete }
      */
-    async teamIssues(teamIds, { state = 'open', label = null } = {}) {
+    async teamIssues(teamIds, { state = 'open', label = null, priority = null } = {}) {
       const teams = (teamIds || []).slice(0, 10).map(idOk)
       if (!teams.length) return { issues: [], complete: true }
       const filter = { team: { id: { in: teams } } }
       if (state === 'open') filter.state = { type: { nin: ['completed', 'canceled'] } }
       if (state === 'closed') filter.state = { type: { in: ['completed', 'canceled'] } }
       if (label) filter.labels = { some: { name: { eqIgnoreCase: clip(label, 60) } } }
+      // Linear's priority number (1 urgent, 2 high, 3 medium, 4 low), sent as a variable like the rest
+      if (Number.isInteger(priority) && priority >= 1 && priority <= 4) filter.priority = { eq: priority }
       const out = []
       let after = null
       for (let page = 0; page < LINEAR_RECIPE_LIMITS.issuePages; page += 1) {

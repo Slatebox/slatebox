@@ -83,6 +83,8 @@ export function libraryRecipeHooks({ service, recipeFor }) {
     async snapshot(principal, { instanceId = null, spec = null } = {}) {
       if (!instanceId) return stripRecipe(spec)
       const { recipe } = await service.get(principal, instanceId)
+      // Only the person it runs for banks a recipe: a viewer of the project never saves someone else's as their own.
+      if (!recipe.mine) throw Object.assign(new Error('Only the person this recipe runs for can save it to the library.'), { status: 403, code: 'not_owner' })
       if (recipe.spec) return stripRecipe(recipe.spec)
       const manifest = recipeFor({ recipeId: recipe.recipeId })?.manifest
       if (!manifest) throw Object.assign(new Error('This server no longer carries this recipe.'), { status: 409, code: 'unknown_recipe' })
@@ -99,6 +101,8 @@ export function libraryRecipeHooks({ service, recipeFor }) {
       try { manifest = manifestForSpec(spec) } catch { manifest = null }
       return {
         integrations: specIntegrations(spec), scopes: manifest?.needs || {}, writes: (spec.write || []).map((w) => ({ kind: w.kind, mode: w.mode, to: w.to, text: w.text })),
+        // every template it fills in, as written, so the reviewer reads exactly what its cards and slate say
+        templates: { ...(spec.make?.cards && { cards: structuredClone(spec.make.cards) }), ...(spec.into?.name && { slateName: spec.into.name }), ...(spec.make?.instruction && { instruction: spec.make.instruction }) },
         trigger: spec.when?.kind || null, runsPerDay: Math.round(runsPerDay(spec) * 10) / 10, cost: costOf(spec).class, agent: spec.make?.via === 'agent',
         findings: checked.problems, samples: checked.ok ? await sampleRun(stripRecipe(spec)) : null,
       }
@@ -115,7 +119,8 @@ export function libraryRecipeHooks({ service, recipeFor }) {
       const made = await service.create(principal, projectId, { recipeId: clean.engine, ...presetCreate(manifest, clean.preset), partial: true, libraryItemId: itemId, libraryVersion: version, name: title })
       return { instanceId: made.recipe.instanceId, slots: made.slots, missing: made.missing }
     },
-    refine: (principal, { spec, message }) => service.draft(principal, { words: message, spec }),
+    // a reviewer's change, drafted blind: nothing the reviewer connected or keeps goes to the model
+    refine: (principal, { spec, message }) => service.draft(principal, { words: message, spec }, { blind: true }),
     changed: async () => {},
   }
 }

@@ -214,14 +214,14 @@ export function createRecipeService(deps) {
      * A person's words as a recipe's spec and its card (draft.mjs), at most draftsPerDay a day each.
      * Nothing is added: the card's Try it previews it, Turn on adds it (recipes.create).
      */
-    async draft(principal, { words, projectId = null, spec = null, from = null } = {}) {
+    async draft(principal, { words, projectId = null, spec = null, from = null } = {}, { blind = false } = {}) {
       await requireOn(projectId ? (await projects.get(projectId))?.orgId ?? null : null)
       if (projectId) await needRole(principal, projectId, 'editor', 'add recipes')
       if (!deps.drafter) refuse(409, 'recipes_off', RECIPES_OFF)
       const day = new Date(clock()).toISOString().slice(0, 10)
       const counted = docOf(await store.inbox.findOneAndUpdate({ _id: `drafts:${principal.userId}:${day}` }, { $inc: { n: 1 }, $setOnInsert: { at: new Date(clock()) } }, { upsert: true, returnDocument: 'after' }))
       if ((counted?.n || 1) > RECIPE_LIMITS.draftsPerDay) refuse(429, 'rate_limited', `You can draft ${RECIPE_LIMITS.draftsPerDay} recipes a day. Turn one of these on, or try again tomorrow.`)
-      return deps.drafter(principal, { words, projectId, spec, from })
+      return deps.drafter(principal, { words, projectId, spec, from, blind: Boolean(blind) })
     },
 
     async list(principal, projectId) {
@@ -288,7 +288,7 @@ export function createRecipeService(deps) {
       return { recipe: await publicInstance(doc, principal.userId), ...(await setupNeeds(principal, doc, entry)) }
     },
 
-    async update(principal, instanceId, { config, triggers, name, applyMode, spec } = {}) {
+    async update(principal, instanceId, { config, triggers, name, applyMode, spec, libraryVersion } = {}) {
       const { instance } = await instanceFor(principal, instanceId)
       ownerOnly(principal, instance, 'change it')
       const set = {}
@@ -318,6 +318,11 @@ export function createRecipeService(deps) {
         if (set.triggers || JSON.stringify(zoned) !== JSON.stringify(instance.triggers || [])) set.triggers = zoned
       }
       if (name !== undefined) set.name = String(name).replace(/\s+/g, ' ').trim().slice(0, 120) || instance.name
+      // A library update taken (its card's Update): the version it now follows, only with that version's spec.
+      if (libraryVersion !== undefined) {
+        if (!instance.libraryItemId || spec === undefined || !Number.isInteger(libraryVersion) || libraryVersion < 1) refuse(400, 'invalid_request', 'A library version comes with the spec of that version, for a recipe from the library.')
+        set.libraryVersion = libraryVersion
+      }
       if (applyMode !== undefined) {
         if (applyMode === 'auto' && !instance.firstRunKept) refuse(409, 'keep_first_run', 'Keep the first run\'s suggestions first; then its updates can apply automatically.')
         // Auto stays with people: an agent may keep a recipe suggesting, never switch it to apply on its own.
@@ -337,7 +342,8 @@ export function createRecipeService(deps) {
      * the copy is a draft that waits for the caller's own picks. → { recipe, slots, missing }
      */
     async copyTo(principal, instanceId, projectId) {
-      const { instance } = await instanceFor(principal, instanceId)
+      const { instance, role } = await instanceFor(principal, instanceId)
+      ownerOrManager(principal, instance, role, 'copy it')
       if (instance.projectId === projectId) refuse(409, 'same_project', 'It is in this project already. Pick another project.')
       return api.create(principal, projectId, {
         recipeId: instance.recipeId, name: instance.name, partial: true,
@@ -363,8 +369,10 @@ export function createRecipeService(deps) {
         if (!own) refuse(400, 'bad_spec', 'Describe the recipe first (recipes.draft makes its spec).')
         const entry = compiled(own)
         const checked = checkConfig(entry.manifest, config)
-        const today = await runs.countDocuments({ ownerId: principal.userId, mode: 'preview', 'trigger.spec': true, created: { $gt: new Date(clock() - 86400e3) } })
-        if (today >= RECIPE_LIMITS.previewsPerDay) refuse(429, 'rate_limited', `You can try ${RECIPE_LIMITS.previewsPerDay} recipes a day. Turn this one on, or try again tomorrow.`)
+        // counted before it runs, in one atomic step, so tries sent at once cannot pass the limit together
+        const day = new Date(clock()).toISOString().slice(0, 10)
+        const tried = docOf(await store.inbox.findOneAndUpdate({ _id: `previews:${principal.userId}:${day}` }, { $inc: { n: 1 }, $setOnInsert: { at: new Date(clock()) } }, { upsert: true, returnDocument: 'after' }))
+        if ((tried?.n || 1) > RECIPE_LIMITS.previewsPerDay) refuse(429, 'rate_limited', `You can try ${RECIPE_LIMITS.previewsPerDay} recipes a day. Turn this one on, or try again tomorrow.`)
         instance = {
           _id: `pi_${newId()}`, recipeId: entry.manifest.id, projectId, ownerId: principal.userId, orgId: project?.orgId ?? null, name: own.name, spec: own, specHash: specHash(own),
           config: checked, triggers: defaultTriggers(entry.manifest), match: await resolveMatch(entry.manifest, matchOf(entry, checked), principal.userId),
@@ -401,6 +409,8 @@ export function createRecipeService(deps) {
     async activate(principal, instanceId) {
       const { instance } = await instanceFor(principal, instanceId)
       ownerOnly(principal, instance, 'turn it on')
+      // A recipe built from words (often someone else's, from the library) is turned on by its person, never an agent alone.
+      if (instance.recipeId === 'custom' && principal.kind !== 'person') refuse(403, 'session_required', 'Only you, signed in to Slatebox, can turn on a recipe built from words.')
       await requireOn(instance.orgId)
       if (!['draft', 'paused', 'needs_sign_in', 'blocked_limit', 'failed'].includes(instance.state)) refuse(409, 'already_on', 'This recipe is already on.')
       const entry = recipeFor(instance)

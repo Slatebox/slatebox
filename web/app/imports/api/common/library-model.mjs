@@ -25,8 +25,11 @@ export const libraryUpdate = (item, copiedVersion) => {
   const current = item?.publishedVersion ?? item?.team?.version ?? null
   return Boolean(current && Number.isInteger(copiedVersion) && current > copiedVersion) ? current : null
 }
+// The statuses a team-shared item is seen by its team in: never once a reviewer turned it down or took it down.
+export const TEAM_STATUSES = Object.freeze(['draft', 'submitted', 'in_review', 'changes_requested'])
+const sharedWithTeam = (item) => Boolean(item?.team?.orgId && item.team.version && TEAM_STATUSES.includes(item.status))
 /** Who sees an item now: public once published, team while shared with its team, else private. */
-export const audienceOf = (item) => (item?.status === 'published' ? 'public' : item?.team?.orgId && item.team.version ? 'team' : 'private')
+export const audienceOf = (item) => (item?.status === 'published' ? 'public' : sharedWithTeam(item) ? 'team' : 'private')
 // An integration's categories: the agent gallery's chips (enterprise/common/gallery.mjs GROUPS, same ids and words).
 export const INTEGRATION_CATEGORIES = Object.freeze(['work', 'workspace', 'dev', 'design', 'business', 'research', 'web'])
 export const INTEGRATION_CATEGORY_LABELS = Object.freeze({ work: 'Work', workspace: 'Docs, chat and meetings', dev: 'Developer tools', design: 'Design', business: 'Business', research: 'Research', web: 'Web and facts' })
@@ -309,7 +312,7 @@ export const reviewStateOf = (item) => item?.reviewStatus || item?.status || nul
 export function canReadItem(item, { userId = null, reviewer = false, orgId = null } = {}) {
   if (!item) return false
   if (item.status === 'published') return true
-  if (orgId && item.team?.orgId === orgId && item.team.version) return true
+  if (orgId && item.team?.orgId === orgId && sharedWithTeam(item)) return true
   return Boolean(reviewer || (userId && item.authorId === userId))
 }
 

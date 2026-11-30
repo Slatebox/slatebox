@@ -5040,7 +5040,7 @@
       "name": "library.saveDraft",
       "id": "library.saveDraft",
       "title": "Save a component",
-      "summary": "Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. Private to you by default; audience team shares it with your team at once (no review), public sends it for review. The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent's (another is refused with 409 category_locked).",
+      "summary": "Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. It stays private to you: share it with library.setAudience (your team at once, or everyone after review). The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent's (another is refused with 409 category_locked).",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -5063,7 +5063,6 @@
           "itemId",
           "instanceId",
           "spec",
-          "audience",
           "title",
           "summary",
           "description",
@@ -5073,11 +5072,11 @@
       },
       "index": "library.saveDraft({kind?,shareId?,boardId?,…}): Save a component",
       "types": [],
-      "dts": "declare namespace slatebox.library {\n  /** Save a component. Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. Private to you by default; audience team shares it with your team at once (no review), public sends it for review. The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent's (another is refused with 409 category_locked). @scope slates:write */\n  function saveDraft(input: {\n    /** component (by default): a builder slate's board; recipe: a recipe or its spec. */\n    kind?: \"component\" | \"recipe\";\n    /** kind component: the builder slate. (1–80 characters) */\n    shareId?: string;\n    /** The board on the builder slate (main by default). */\n    boardId?: string;\n    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */\n    itemId?: string;\n    /** kind recipe: one of your recipes (recipes.list instanceId) to save; nothing personal of it is kept. (1–80 characters) */\n    instanceId?: string;\n    /** kind recipe: a spec (recipes.draft) to save instead. */\n    spec?: Record<string, unknown>;\n    /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */\n    audience?: \"private\" | \"team\" | \"public\";\n    /** Plain text, up to 80 characters. (1–80 characters) */\n    title?: string;\n    /** One line, up to 160 characters. (1–160 characters) */\n    summary?: string;\n    /** Plain text, up to 2,000 characters. (at most 2000 characters) */\n    description?: string;\n    /** One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web. */\n    category?: \"plan\" | \"decide\" | \"meetings\" | \"track\" | \"map\" | \"make\" | \"work\" | \"workspace\" | \"dev\" | \"design\" | \"business\" | \"research\" | \"web\";\n    /** Smart components only: words people might search for. (at most 12 items) */\n    synonyms?: string[];\n  }): Promise<({\n    itemId: string;\n    slug?: string;\n    status: string;\n    reviewStatus?: string | null;\n    version?: number;\n    /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */\n    audience?: \"private\" | \"team\" | \"public\";\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.library {\n  /** Save a component. Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. It stays private to you: share it with library.setAudience (your team at once, or everyone after review). The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent's (another is refused with 409 category_locked). @scope slates:write */\n  function saveDraft(input: {\n    /** component (by default): a builder slate's board; recipe: a recipe or its spec. */\n    kind?: \"component\" | \"recipe\";\n    /** kind component: the builder slate. (1–80 characters) */\n    shareId?: string;\n    /** The board on the builder slate (main by default). */\n    boardId?: string;\n    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */\n    itemId?: string;\n    /** kind recipe: one of your recipes (recipes.list instanceId) to save; nothing personal of it is kept. (1–80 characters) */\n    instanceId?: string;\n    /** kind recipe: a spec (recipes.draft) to save instead. */\n    spec?: Record<string, unknown>;\n    /** Plain text, up to 80 characters. (1–80 characters) */\n    title?: string;\n    /** One line, up to 160 characters. (1–160 characters) */\n    summary?: string;\n    /** Plain text, up to 2,000 characters. (at most 2000 characters) */\n    description?: string;\n    /** One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web. */\n    category?: \"plan\" | \"decide\" | \"meetings\" | \"track\" | \"map\" | \"make\" | \"work\" | \"workspace\" | \"dev\" | \"design\" | \"business\" | \"research\" | \"web\";\n    /** Smart components only: words people might search for. (at most 12 items) */\n    synonyms?: string[];\n  }): Promise<({\n    itemId: string;\n    slug?: string;\n    status: string;\n    reviewStatus?: string | null;\n    version?: number;\n    /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */\n    audience?: \"private\" | \"team\" | \"public\";\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "save_library_draft",
         "title": "Save to the library",
-        "description": "Save your smart component, or one of your recipes, to the library: private to you, shared with your team, or sent for review to share with everyone.\n\nSave a component. Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. Private to you by default; audience team shares it with your team at once (no review), public sends it for review. The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent's (another is refused with 409 category_locked).",
+        "description": "Save your smart component, or one of your recipes, to the library: private to you, shared with your team, or sent for review to share with everyone.\n\nSave a component. Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. It stays private to you: share it with library.setAudience (your team at once, or everyone after review). The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent's (another is refused with 409 category_locked).",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -5119,15 +5118,6 @@
               "type": "object",
               "maxProperties": 14,
               "description": "kind recipe: a spec (recipes.draft) to save instead."
-            },
-            "audience": {
-              "type": "string",
-              "enum": [
-                "private",
-                "team",
-                "public"
-              ],
-              "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
             },
             "title": {
               "type": "string",

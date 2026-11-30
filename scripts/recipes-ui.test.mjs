@@ -446,7 +446,13 @@ test('build your own recipe: describe first, its card, Try it, Turn on and Save 
   assert.match(sheet, /recipesApi\.hooks\.add\(\{ instanceId: added\.instanceId, direction: 'inbound' \}\)/)
   const { hookSnippets } = await import('../enterprise/client/recipes/InstallRecipeSheet.jsx').catch(() => ({ hookSnippets: null }))
   assert.ok(hookSnippets === null || hookSnippets('https://x', 's').length === 4)
-  assert.match(sheet, /'curl'[\s\S]*'n8n'[\s\S]*'Zapier'[\s\S]*'Make'/)
+  assert.match(sheet, /<WebhookShownOnce hook=\{hook\} \/>/)
+  // the webhook, shown once, in one panel the sheet and a recipe built from words both use
+  const once = ent('recipes/WebhookShownOnce.jsx')
+  assert.match(once, /'curl'[\s\S]*'n8n'[\s\S]*'Zapier'[\s\S]*'Make'/)
+  const reviewCard = ent('recipes/RecipeReviewCard.jsx')
+  assert.match(reviewCard, /spec\.when\?\.kind === 'inbound'\) setHook\(await recipesApi\.hooks\.add\(\{ instanceId: made\.recipe\.instanceId, direction: 'inbound' \}\)\)/)
+  assert.match(reviewCard, /<WebhookShownOnce hook=\{hook\} \/>/)
   // the row: Save to library, Share with my team, Make a copy in my project, Update available
   const row = ent('recipes/ProjectRecipes.jsx')
   for (const words of ['Save to library', 'Share with my team', 'Make a copy in my project']) assert.ok(row.includes(`>${words}<`), words)

@@ -22,17 +22,23 @@ export function libraryLoaded() { return library !== null }
 // A recipe (an agent that keeps a slate up to date, enterprise/server/recipes): a cadence or a trigger,
 // together with a source it would read ("every Monday, put open Linear bugs on a board", "whenever
 // someone decides something in #eng", "keep our roadmap from Linear up to date"), or asked for by name.
-const recipeCadence = /\b(?:every\s+(?:day|morning|evening|night|week(?:day)?|month|hour|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d+\s+(?:minutes?|hours?|days?)|other\s+\w+)|each\s+(?:day|morning|week(?:day)?|monday|tuesday|wednesday|thursday|friday|saturday|sunday|time)|daily|weekly|nightly|hourly|whenever|when\s+(?:an?|the|our|my|someone|anyone)\b[^.?!]{0,60}\b(?:is|are|gets?|opens?|closes?|changes?|merges?|ships?|posts?|lands?|ends?|decides?|writes?|saves?|pushes?|publishes?)\b|keep\b[^.?!]{0,80}\bup\s+to\s+date|automatically|on\s+every\s+(?:push|release|pull\s+request|change|save))/i
+const recipeCadence = /\b(?:every\s+(?:day|morning|evening|night|week(?:day)?|month|hour|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d+\s+(?:minutes?|hours?|days?)|other\s+\w+)|each\s+(?:day|morning|week(?:day)?|monday|tuesday|wednesday|thursday|friday|saturday|sunday|time)|daily|weekly|nightly|hourly|whenever|(?:when|if)\s+(?:an?|the|our|my|any|someone|anyone)\b[^.?!]{0,60}\b(?:is|are|gets?|goes|becomes|turns|opens?|closes?|changes?|merges?|ships?|posts?|lands?|ends?|decides?|writes?|saves?|pushes?|publishes?)\b|keep\b[^.?!]{0,80}\bup\s+to\s+date|automatically|on\s+every\s+(?:push|release|pull\s+request|change|save))/i
 // the tools and places a recipe reads (a tool by name, a channel, a repository's events, a webhook, a call): never a
 // plain noun like "issues" or "tickets", which a lesson plan or a board can hold too
 const recipeSource = /(?:^|\s)#[a-z0-9][\w-]*|\b(?:slack|channels?|linear|github|repo(?:sitory)?|pull\s+requests?|prs?|commits?|releases?|google\s+(?:sheet|doc)s?|spreadsheets?|webhooks?|alerts?|alerting|ci|calls?)\b/i
 // someone saving a slate in the project, which a recipe may watch
 const savedSlate = /\bwhen(?:ever)?\s+(?:someone|anyone|a\s+person)\s+saves?\b[^.?!]{0,40}\bslate\b/i
 const recipeByName = /^(?:turn\s+this\s+into|make\s+(?:this|it)(?:\s+into)?|make|create|build|set\s+up|add)\s+(?:an?\s+)?recipe\b/i
+// A drawing asked for by what it is: a process with a trigger in it ("Draw a flowchart: whenever a pull
+// request opens, CI runs the tests") is drawn, never made a recipe.
+const drawingFirst = /^(?:please\s+)?(?:draw|redraw|diagram|map|chart|sketch|flowchart|illustrate|visuali[sz]e|outline|sequence(?:\s+diagram)?|(?:make|create|build)\s+(?:an?\s+)?(?:flow\s*chart|flowchart|diagram|sequence\s+diagram|process\s+map|map)|show\s+(?:me\s+)?(?:how|the\s+(?:steps|flow|process)))\b/i
+/** Asked for as a recipe by name ("Make this a recipe", "Create a recipe that ..."): answered as a recipe even where none can run. */
+export const asksForRecipe = (message) => recipeByName.test(String(message ?? '').trim())
 export function isRecipeRequest(message) {
   const words = String(message ?? '').trim()
   if (!words || words.length > 1200) return false
   if (recipeByName.test(words) || savedSlate.test(words)) return true
+  if (drawingFirst.test(words)) return false
   return recipeCadence.test(words) && recipeSource.test(words)
 }
 

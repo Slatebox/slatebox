@@ -214,11 +214,14 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         return replyAnswer([reply,...local.entries.map(entry=>lib.catalogEntry(entry)?.title).filter(Boolean).slice(0,8)].join(' '))
       }
       // A recipe (an agent that keeps a slate up to date): drafted from the words and answered as its card.
+      // Where none can be built here (no project, recipes off, signed out), the server says fallback and it is answered as usual.
       if(nativeRequestKind(message)==='recipe') {
         const res=await Meteor.callAsync('nativeCanvas.recipe',shareId,message)
         if(turn!==asked.current) return
-        remember({id,message,reply:res.reply,...(res.recipe && {attach:{type:'recipe',draft:res.recipe,projectId:res.projectId}})})
-        return replyAnswer(res.reply)
+        if(!res?.fallback) {
+          remember({id,message,reply:res.reply,...(res.recipe && {attach:{type:'recipe',draft:res.recipe,projectId:res.projectId}})})
+          return replyAnswer(res.reply)
+        }
       }
       const via=methodsFor(message,board)
       // The line selected on the canvas is what “this line” means.

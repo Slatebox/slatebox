@@ -36,9 +36,12 @@ export default function NewRecipePanel({ words = '', from = '' }) {
       setProjects(mine)
       let last = null
       try { last = window.localStorage.getItem(LAST_PROJECT) } catch { last = null }
-      setProjectId(mine.find((p) => p.projectId === last)?.projectId || mine[0]?.projectId || NEW)
+      const chosen = mine.find((p) => p.projectId === last)?.projectId || mine[0]?.projectId || NEW
+      setProjectId(chosen)
+      // the link's words with only one project they can go in: drafted at once (no Continue, no Build it)
+      if (words.trim() && mine.length === 1 && chosen !== NEW) setOpen(true)
     }, () => { setProjects([]); setProjectId(NEW) })
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   if (from) return <Navigate to={`/library/${encodeURIComponent(from)}?use=1`} replace />
   if (state === 'loading') return <CircularProgress aria-label="Finding recipes" />
   if (state === 'off-admin') return <RecipesOffSwitch />
@@ -68,7 +71,7 @@ export default function NewRecipePanel({ words = '', from = '' }) {
       <Button variant="contained" disableElevation sx={{ justifySelf: 'start' }} onClick={go} disabled={!projectId}>Continue</Button>
       {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
       {open && projectId !== NEW && (
-        <AddRecipeDialog open projectId={projectId} words={words} onClose={() => setOpen(false)} onDone={() => navigate(`/projects/${projectId}?tab=recipes`)} />
+        <AddRecipeDialog open projectId={projectId} words={words} autoDraft onClose={() => setOpen(false)} onDone={() => navigate(`/projects/${projectId}?tab=recipes`)} />
       )}
     </Box>
   )

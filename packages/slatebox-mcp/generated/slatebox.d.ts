@@ -1290,7 +1290,7 @@ declare namespace slatebox.library.review {
 }
 
 declare namespace slatebox.library {
-  /** Save a component. Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. Private to you by default; audience team shares it with your team at once (no review), public sends it for review. The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent's (another is refused with 409 category_locked). @scope slates:write */
+  /** Save a component. Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. It stays private to you: share it with library.setAudience (your team at once, or everyone after review). The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent's (another is refused with 409 category_locked). @scope slates:write */
   function saveDraft(input: {
     /** component (by default): a builder slate's board; recipe: a recipe or its spec. */
     kind?: "component" | "recipe";
@@ -1304,8 +1304,6 @@ declare namespace slatebox.library {
     instanceId?: string;
     /** kind recipe: a spec (recipes.draft) to save instead. */
     spec?: Record<string, unknown>;
-    /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */
-    audience?: "private" | "team" | "public";
     /** Plain text, up to 80 characters. (1–80 characters) */
     title?: string;
     /** One line, up to 160 characters. (1–160 characters) */

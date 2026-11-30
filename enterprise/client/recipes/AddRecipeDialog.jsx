@@ -118,7 +118,8 @@ export function ConnectStep({ manifest, projectId }) {
       if (win.closed || ticks > 600) { clearInterval(timer); refreshCatalog(); return }
       if (ticks % 3) return
       const got = await refreshCatalog()
-      if (got?.answer?.recipes?.find((r) => r.id === manifest.id)?.connected) { clearInterval(timer); try { win.close() } catch {} }
+      // a built-in names its own catalog entry; a recipe built from words, only the integration it needs
+      if (got?.answer?.recipes?.some((r) => r.connected && (r.id === manifest.id || (manifest.integration && r.integration === manifest.integration)))) { clearInterval(timer); try { win.close() } catch {} }
     }, 1000)
   }
   const label = manifest.integration === 'github' ? 'Install Slatebox on GitHub' : `Connect ${name}`
@@ -133,7 +134,7 @@ export function ConnectStep({ manifest, projectId }) {
   )
 }
 
-export default function AddRecipeDialog({ open, projectId, draft = null, words: initialWords = '', onClose, onDone }) {
+export default function AddRecipeDialog({ open, projectId, draft = null, words: initialWords = '', autoDraft = false, onClose, onDone }) {
   const { recipes } = useCatalog()
   const [manifest, setManifest] = useState(null)
   const [step, setStep] = useState('describe')
@@ -148,6 +149,8 @@ export default function AddRecipeDialog({ open, projectId, draft = null, words: 
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // a recipe built from words is on: its card stays open for Save to library, then Done
+  const [turnedOn, setTurnedOn] = useState(false)
 
   // A draft's manifest as the catalog has it now (connected changes after Connect); a recipe built
   // from words reads its own (its spec, and the settings its slots make, from recipes.get).
@@ -155,7 +158,7 @@ export default function AddRecipeDialog({ open, projectId, draft = null, words: 
 
   useEffect(() => {
     if (!open) return
-    setError(''); setBusy(false); setPreview(null); setErrors({}); setMade(null)
+    setError(''); setBusy(false); setPreview(null); setErrors({}); setMade(null); setTurnedOn(false)
     if (draft) {
       setConfig(draft.config || {}); setName(draft.name || ''); setTriggers(draft.triggers || []); setInstance(draft)
       if (draft.recipeId === 'custom') {
@@ -168,6 +171,8 @@ export default function AddRecipeDialog({ open, projectId, draft = null, words: 
       setStep('configure')
     } else {
       setManifest(null); setInstance(null); setStep('describe'); setGrants([]); setWords(initialWords || '')
+      // words from a link (/recipes/new?words=…): drafted at once, so the card is the first thing shown
+      if (autoDraft && String(initialWords || '').trim()) describe(initialWords)
     }
   }, [open, draft?._id, recipes.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -242,7 +247,7 @@ export default function AddRecipeDialog({ open, projectId, draft = null, words: 
           </Box>
         )}
         {step === 'review' && made && (
-          <RecipeReviewCard draft={made} projectId={projectId} onDraft={setMade} Connect={ConnectStep} onTurnedOn={(recipe) => onDone({ _id: recipe.instanceId, ...recipe })} />
+          <RecipeReviewCard draft={made} projectId={projectId} onDraft={setMade} Connect={ConnectStep} onTurnedOn={() => setTurnedOn(true)} onDone={(recipe) => onDone({ _id: recipe.instanceId, ...recipe })} />
         )}
         {step === 'connect' && current && <ConnectStep manifest={current} projectId={projectId} />}
         {step === 'configure' && current && (
@@ -294,9 +299,9 @@ export default function AddRecipeDialog({ open, projectId, draft = null, words: 
         {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
       </DialogContent>
       <DialogActions>
-        {step === 'review' && <Button onClick={() => setStep('describe')} disabled={busy} sx={{ mr: 'auto' }}>Back</Button>}
+        {step === 'review' && !turnedOn && <Button onClick={() => setStep('describe')} disabled={busy} sx={{ mr: 'auto' }}>Back</Button>}
         {step === 'preview' && <Button onClick={() => setStep('configure')} disabled={busy} sx={{ mr: 'auto' }}>Back</Button>}
-        <Button onClick={onClose} disabled={busy}>{instance ? 'Finish later' : 'Cancel'}</Button>
+        {!turnedOn && <Button onClick={onClose} disabled={busy}>{instance ? 'Finish later' : 'Cancel'}</Button>}
         {step === 'describe' && <Button variant="contained" disableElevation onClick={() => describe()} disabled={busy || !words.trim()} data-recipe-build="">Build it</Button>}
         {step === 'configure' && current && <Button variant="contained" disableElevation onClick={toPreview} disabled={busy}>Preview the first run</Button>}
         {step === 'preview' && <Button variant="contained" disableElevation onClick={turnOn} disabled={busy || !preview}>Turn on</Button>}
@@ -310,6 +315,7 @@ AddRecipeDialog.propTypes = {
   projectId: PropTypes.string.isRequired,
   draft: PropTypes.object,
   words: PropTypes.string,
+  autoDraft: PropTypes.bool,
   onClose: PropTypes.func.isRequired,
   onDone: PropTypes.func.isRequired,
 }

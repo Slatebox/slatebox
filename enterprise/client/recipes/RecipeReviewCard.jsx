@@ -11,6 +11,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
+import { Link } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
@@ -19,6 +20,7 @@ import Typography from '@mui/material/Typography'
 import CircularProgress from '@mui/material/CircularProgress'
 import SnapSlate from '/imports/ui/components/SnapSlate'
 import ConfigForm from './ConfigForm'
+import WebhookShownOnce from './WebhookShownOnce'
 import recipesApi from './recipesApi'
 import { AUDIENCE_CHOICES, INTEGRATION_WORDS, recipeErrorWords, validateConfig } from './recipesModel.mjs'
 
@@ -32,7 +34,9 @@ export function SaveToLibrary({ instanceId, spec = null, onSaved = () => {} }) {
   async function save(audience) {
     setBusy(audience); setNote('')
     try {
-      const out = await Meteor.callAsync('library.saveDraft', { kind: 'recipe', ...(instanceId ? { instanceId } : { spec }), audience })
+      // saved (always private first), then shared: who sees it is library.setAudience, which the activity log records
+      const saved = await Meteor.callAsync('library.saveDraft', { kind: 'recipe', ...(instanceId ? { instanceId } : { spec }) })
+      const out = audience === 'private' ? saved : { ...saved, ...(await Meteor.callAsync('library.setAudience', { itemId: saved.itemId, audience })) }
       setNote(audience === 'public' ? 'Sent for review. You will hear when it is in the library.' : audience === 'team' ? 'Shared with your team. They find it in the library under Recipes.' : 'Saved to your library.')
       onSaved(out)
     } catch (e) { setNote(recipeErrorWords(e)) } finally { setBusy(null) }
@@ -52,7 +56,7 @@ export function SaveToLibrary({ instanceId, spec = null, onSaved = () => {} }) {
 }
 SaveToLibrary.propTypes = { instanceId: PropTypes.string, spec: PropTypes.object, onSaved: PropTypes.func }
 
-export default function RecipeReviewCard({ draft, projectId, onDraft, onTurnedOn = () => {}, Connect = null }) {
+export default function RecipeReviewCard({ draft, projectId, onDraft, onTurnedOn = () => {}, onDone = null, Connect = null }) {
   const [config, setConfig] = useState(draft?.config || {})
   const [errors, setErrors] = useState({})
   const [editing, setEditing] = useState(null)
@@ -62,6 +66,7 @@ export default function RecipeReviewCard({ draft, projectId, onDraft, onTurnedOn
   const [preview, setPreview] = useState(null)
   const [missing, setMissing] = useState(draft?.missing || [])
   const [on, setOn] = useState(null)
+  const [hook, setHook] = useState(null)
   useEffect(() => { setConfig((had) => ({ ...(draft?.config || {}), ...had })); setMissing(draft?.missing || []); setPreview(null) }, [draft?.spec]) // eslint-disable-line react-hooks/exhaustive-deps
   // Back from a Connect window: check again which integrations are connected now.
   useEffect(() => {
@@ -101,6 +106,8 @@ export default function RecipeReviewCard({ draft, projectId, onDraft, onTurnedOn
     try {
       const made = await recipesApi.create({ projectId, recipeId: 'custom', spec, config })
       await recipesApi.activate({ instanceId: made.recipe.instanceId })
+      // A recipe that runs from its webhook gets its own signed address now: shown once, below.
+      if (spec.when?.kind === 'inbound') setHook(await recipesApi.hooks.add({ instanceId: made.recipe.instanceId, direction: 'inbound' }))
       setOn(made.recipe)
       onTurnedOn(made.recipe)
     } catch (e) { setError(recipeErrorWords(e)) } finally { setBusy('') }
@@ -137,6 +144,7 @@ export default function RecipeReviewCard({ draft, projectId, onDraft, onTurnedOn
           </React.Fragment>
         ))}
       </Box>
+      {draft.leftOut && !problems.length && <Typography variant="body2" color="text.secondary" data-recipe-left-out="">{draft.leftOut}</Typography>}
       {problems.length > 0 && <Box role="alert" sx={{ display: 'grid', gap: 0.5 }}>{problems.map((p) => <Typography key={p} variant="body2" color="error">{p}</Typography>)}</Box>}
       {missing.length > 0 && Connect && (
         <Box sx={{ display: 'grid', gap: 1 }} data-recipe-missing="">
@@ -179,7 +187,12 @@ export default function RecipeReviewCard({ draft, projectId, onDraft, onTurnedOn
       {on && (
         <>
           <Typography role="status" variant="body2">It is on. Its first run suggests what it keeps: keep them all, then you can let it apply updates on its own.</Typography>
+          <WebhookShownOnce hook={hook} />
           <SaveToLibrary instanceId={on.instanceId} />
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            <Button component={Link} to={`/projects/${projectId}?tab=recipes`} data-recipe-open-project="">Open the project</Button>
+            {onDone && <Button variant="contained" disableElevation onClick={() => onDone(on)} data-recipe-done="">Done</Button>}
+          </Box>
         </>
       )}
     </Box>
@@ -187,9 +200,10 @@ export default function RecipeReviewCard({ draft, projectId, onDraft, onTurnedOn
 }
 
 RecipeReviewCard.propTypes = {
-  draft: PropTypes.shape({ spec: PropTypes.object, lines: PropTypes.array, slots: PropTypes.array, missing: PropTypes.array, problems: PropTypes.array, config: PropTypes.object, configSchema: PropTypes.object, changes: PropTypes.array }),
+  draft: PropTypes.shape({ spec: PropTypes.object, lines: PropTypes.array, slots: PropTypes.array, missing: PropTypes.array, problems: PropTypes.array, config: PropTypes.object, configSchema: PropTypes.object, changes: PropTypes.array, leftOut: PropTypes.string }),
   projectId: PropTypes.string.isRequired,
   onDraft: PropTypes.func.isRequired,
   onTurnedOn: PropTypes.func,
+  onDone: PropTypes.func,
   Connect: PropTypes.elementType,
 }

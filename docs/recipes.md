@@ -99,10 +99,10 @@ send one to `recipes.preview` and `recipes.create`.
 
 | Field | Values |
 |---|---|
-| `when` | `schedule` (`cron`, `tz`), `vendor` (`event`: `github.push`, `github.pull_request`, `github.release`, `linear.issue`, `linear.project`, `linear.cycle`, `slack.message`, `google.file_changed`; optional `slot`, `filter`), `inbound`, `slate_saved` (`slot`), `manual` |
-| `read[].op` | `linear.issues`, `linear.projects`, `linear.active_cycle`, `github.releases`, `github.compare`, `github.contents` (`path`), `slack.channel_messages`, `google.sheet_values` (`range`), `google.document`, `inbound.payload`, `event`, `slate.notes`; `since`: `last_run`, `1d`, `7d`, `30d`; `filter`: `state`, `label`, `author` |
-| `make` | `board` (a component, `lanesBy` `status`, `assignee`, `label`, `project`, `channel` or `date`, or `cards` templates like `{bugs.label}`), or `via: "agent"` with `kind` `board`, `graph`, `mermaid` or `text` and an `instruction` of at most 1,200 characters |
-| `into` | `slate` `new` or `slot` (a `slatemaps` slot: changes arrive as suggestions), `name` (fills in only `{date}` and `{title}`), `per` `run` (one slate) or `key` (one a day), `merge` `replace` or `append` |
+| `when` | `schedule` (`cron`, `tz`), `vendor` (`event`: `github.push`, `github.pull_request`, `github.release`, `linear.issue`, `linear.project`, `linear.cycle`, `slack.message`, `google.file_changed`; optional `slot`: an event only starts a run, so what it keeps is filtered in its reads), `inbound`, `slate_saved` (`slot`), `manual` |
+| `read[].op` | `linear.issues`, `linear.projects`, `linear.active_cycle`, `github.releases`, `github.compare`, `github.contents` (`path`), `slack.channel_messages`, `google.sheet_values` (`range`), `google.document`, `inbound.payload`, `event` (after a call ends only), `slate.notes`; `since`: `last_run`, `1d`, `7d`, `30d`; `filter` (on `linear.issues` only): `state` (`open`, `closed`, `all`), `label`, `assignee`, `priority` (`urgent`, `high`, `medium`, `low`: Linear's priority, so "urgent" is never a label) |
+| `make` | `board` (a component, `lanesBy` `status`, `assignee`, `label`, `project`, `channel` or `date`, or `cards` templates like `{bugs.label}`; a card's `link` is exactly the link of what it read, `{bugs.link}`, never an address the recipe writes), or `via: "agent"` with `kind` `board`, `graph`, `mermaid` or `text` and an `instruction` of at most 1,200 characters |
+| `into` | `slate` `new` (a recipe keeps its own slate in the project; slates it reads are `slate.notes`), `name` (fills in only `{date}` and `{title}`), `per` `run` (one slate) or `key` (one a day), `merge` `replace` or `append` |
 | `write` | `slack.post`, `to` a `slack-channels` slot, `text` `link` or `summary`, `mode` `approve` |
 | `slots` | `picker`: `linear-teams`, `slack-channels`, `repos`, `google-file`, `slatemaps`; `label`, `max`, `optional` |
 
@@ -115,14 +115,16 @@ these.
 | `recipes.draft` | `POST /recipes/drafts` | `{ words, projectId?, spec?, from? }`: the spec, its card, its slots, what to connect. 30 a day |
 | `recipes.preview` | `POST /recipes/previews` | `{ instanceId }`, or `{ spec, config, projectId }` before it is added: nothing saved or posted |
 | `recipes.create` | `POST /projects/{projectId}/recipes` | `{ recipeId: "custom", spec, config }` |
-| `recipes.update` | `PATCH /recipes/{instanceId}` | `{ spec }`: a change you confirmed |
+| `recipes.update` | `PATCH /recipes/{instanceId}` | `{ spec }`: a change you confirmed; with `libraryVersion`, the library version that spec is (Update available) |
 | `recipes.copyTo` | `POST /recipes/{instanceId}/copies` | `{ projectId }`: a copy with nothing personal, waiting for your picks |
 
 The MCP tools are `recipes_draft`, `recipes_preview`, `recipes_create`, `recipes_copy_to`, and in the
-library `save_library_draft` (`kind: "recipe"`, `audience`), `library_set_audience`,
+library `save_library_draft` (`kind: "recipe"`: kept private), `library_set_audience`,
 `use_library_item` (a recipe with `projectId`) and `submit_to_library`. An agent may draft, try,
-save, add and turn on a recipe; a recipe it turns on only suggests, and only the person lets it apply
-on its own or post without asking.
+save and add a recipe, and turn on a built-in one; a recipe built from words is turned on only by its
+person, signed in (403 `session_required` for a token). A recipe on only suggests, and only the
+person lets it apply on its own or post without asking. What a draft leaves out of what was asked
+(the slate chat, say) is said on its card (`leftOut`).
 
 ## The built-in recipes
 
