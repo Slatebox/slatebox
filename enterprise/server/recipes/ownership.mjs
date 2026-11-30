@@ -4,8 +4,9 @@
 // Which notes a recipe keeps, and which became a person's. A recipe's note stays its own until a
 // person changes what it says or how it looks (text, shape, colors, link) or deletes it; from then
 // on it is the person's, and the recipe never changes or deletes it again. Moving and resizing a
-// note never changes whose it is (the recipe only moves its own notes when a slate it lays out whole,
-// the status slate, changes its layout: reconcile.mjs R2).
+// note never changes whose it is (the recipe moves only its own notes, never one a person moved: the
+// status slate's every run, another slate's once when it no longer reads at fit-to-screen:
+// reconcile.mjs R2).
 // Provenance is kept here, in recipeNotes, never on the note: no plan, paste or import can make a
 // note look like a recipe's.
 // Who changed what is read from the slate's event log (slateEvents: one row per save, with

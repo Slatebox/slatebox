@@ -10,10 +10,12 @@
 //              one of the recipe's frames lands inside that frame (the frame is not in its way), and
 //              the frame grows to hold it (only ever grows, and only a frame the recipe still keeps).
 //              Frames are added before their members, so a frame is always drawn behind its notes.
-//              One exception: a slate the runtime lays out whole (the status slate) names its layout
-//              (desired.layoutVersion); when that changes, the recipe's own notes (never a person's,
-//              never a locked one) move to their places in the new layout, once, and its frames are
-//              redrawn around them.
+//              Two exceptions, where the recipe's own notes move to their places in its layout and its
+//              frames are redrawn around them: the status slate (layout 'fixed', laid out by the
+//              runtime whole) every run, and any other slate once when its notes no longer read at
+//              fit-to-screen and the layout would read clearly better (a slate drawn before rows
+//              wrapped). Never a person's note, a locked one, a suggestion, or one a person moved
+//              (each row keeps where the recipe last put its note, `at`).
 //   R3 edits   a note a person changed (text, shape, colors, link) or deleted is theirs from then
 //              on (ownership.mjs); the recipe never changes or deletes it again.
 //   R4 locks   a locked note is pinned: never changed (counted as kept by a person).
@@ -166,11 +168,13 @@ const noteHeight = (text) => Math.max(LAYOUT.noteHeight, Math.min(220, Math.ceil
 export const VIEWPORT = Object.freeze({ width: 1440, height: 900, aspect: 16 / 10 })
 export const READABLE_ZOOM = 0.5
 export const MIN_NOTE = Object.freeze({ width: 120, height: 40 })
-const MAX_ROW = 2400
+// A note more than this far from where the recipe last put it was moved by a person.
+const MOVED_BY = 4
+const MAX_ROW = 2000
 // the longest a row may run (a column's height, in a mind map: aspect turned over), for these notes
 const rowLimit = (sizes, aspect = VIEWPORT.aspect) => {
   const area = sizes.reduce((sum, s) => sum + (s.width + LAYOUT.gapX) * (s.height + LAYOUT.gapY), 0)
-  return Math.max(Math.round(MAX_ROW * Math.min(1, aspect)), Math.round(Math.sqrt(area * aspect) * 1.2))
+  return Math.max(Math.round(MAX_ROW * Math.min(1, aspect)), Math.round(Math.sqrt(area * aspect) * 1.05))
 }
 
 /** The box around places (a Map or list of { x, y, width, height }) → { x, y, width, height } or null. */
@@ -264,7 +268,6 @@ export function layoutGraph(graph) {
   // a layer longer than the limit wraps into more rows (columns, in a mind map)
   const limit = horizontal ? rowLimit([...size.values()], 1 / VIEWPORT.aspect) : rowLimit([...size.values()])
   const rows = new Map() // row index → keys, after wrapping
-  const rowOf = new Map()
   let offset = 0
   let index = 0
   for (const l of [...layers.keys()].sort((a, b) => a - b)) {
@@ -281,7 +284,6 @@ export function layoutGraph(graph) {
       }
       if (!rows.has(index)) rows.set(index, [])
       rows.get(index).push(k)
-      rowOf.set(k, index)
       if (horizontal) {
         places.set(k, { x: offset, y: along, ...s })
         along += s.height + LAYOUT.gapY / 2
@@ -295,30 +297,40 @@ export function layoutGraph(graph) {
     offset += thickness + (horizontal ? LAYOUT.gapX : LAYOUT.gapY)
     index += 1
   }
-  if (!horizontal) clearLabels(graph, places, rows, rowOf)
+  if (!horizontal) clearLabels(graph, places, [...rows.keys()].sort((x, y) => x - y).map((i) => rows.get(i)), limit)
   return places
 }
 
 // A line's label is drawn at the line's middle: a line that spans rows has its middle on a row, often
 // on a note there. Each note under a label moves right (with the notes after it in its row) until no
-// label sits on a note other than its own line's ends. Deterministic, and a few passes at most.
+// label sits on a note other than its own line's ends, as long as its row stays within the row limit
+// (past it, the label stays where it is: a slate stretched past fit-to-screen to clear a label reads
+// worse than a label on a note). Deterministic, and a few passes at most.
 export const labelBox = (a, b, label) => {
   const cx = (a.x + a.width / 2 + b.x + b.width / 2) / 2
   const cy = (a.y + a.height / 2 + b.y + b.height / 2) / 2
   const width = Math.max(28, String(label).length * LAYOUT.charWidth + 16)
   return { x: cx - width / 2, y: cy - 13, width, height: 26 }
 }
-function clearLabels(graph, places, rows, layer) {
+function clearLabels(graph, places, rows, limit) {
   const labeled = graph.edges.filter((e) => e.label && places.has(e.from) && places.has(e.to) && e.from !== e.to)
   if (!labeled.length) return
+  const rowOf = new Map()
+  for (const row of rows) for (const k of row) rowOf.set(k, row)
+  const blocked = new Set() // label|note pairs left as they are (clearing them would run past the limit)
   for (let pass = 0; pass < 6; pass += 1) {
     let moved = false
     for (const e of labeled) {
       const box = labelBox(places.get(e.from), places.get(e.to), e.label)
       for (const [key, at] of places) {
-        if (key === e.from || key === e.to || !overlaps(box, at, 8)) continue
-        const row = rows.get(layer.get(key))
+        if (key === e.from || key === e.to || !overlaps(box, at, 8) || blocked.has(`${e.from}>${e.to}|${key}`)) continue
+        const row = rowOf.get(key)
         const by = Math.ceil(box.x + box.width + LAYOUT.gapX / 2 - at.x)
+        const last = places.get(row[row.length - 1])
+        if (last.x + last.width + by > limit) {
+          blocked.add(`${e.from}>${e.to}|${key}`)
+          continue
+        }
         for (const k of row.slice(row.indexOf(key))) places.set(k, { ...places.get(k), x: places.get(k).x + by })
         moved = true
       }
@@ -411,14 +423,16 @@ const styleOf = (node) => {
  *             the whole truth and any recipe note not in it is removed
  *   prefix    the recipe's id prefix (R1)
  *   source    a short "where from" for the removal comment ("acme/api @ abc1234")
- * → { plans, ownedUpdates, ownedRemovals, comments: [{ noteId, text }], stats }
+ *   allowRelayout  false: a slate that no longer reads is not laid out again this run (the runner's
+ *             budget has no room for the moves; the next run does it)
+ * → { plans, ownedUpdates, ownedRemovals, comments: [{ noteId, text }], stats, relayout }
  */
 // restyle: how many operations may go to new looks of the recipe's own notes already there (their
 // shape and colors, and an icon added to one): all by default. The runner gives fewer when a run's
 // whole restyle would not fit its budget; the rest wait for a later run (a note and its new icon go
 // together). What the source changed is always done; a note whose look waits keeps its old hash, so
 // the next run restyles it.
-export function reconcileSlate({ desired, current, owned = new Map(), touched = new Map(), waiting = new Set(), ghosts = [], gone = null, prefix, instanceId, slateId, source = '', now = new Date(), restyle = Infinity }) {
+export function reconcileSlate({ desired, current, owned = new Map(), touched = new Map(), waiting = new Set(), ghosts = [], gone = null, prefix, instanceId, slateId, source = '', now = new Date(), restyle = Infinity, allowRelayout = true }) {
   let restyleLeft = restyle === true ? Infinity : restyle === false ? 0 : Math.max(0, Number(restyle) || 0)
   const restyleGo = new Set() // notes restyled now whose new icon goes with them
   const restyleWaits = new Set() // notes whose new look waits: their new icon waits too
@@ -480,42 +494,64 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   // Other agents' suggestions still waiting on this slate are in the way too: each is kept where it
   // was shown, so a note placed over one would land on it (two recipes' "Synced from" notes did).
   const obstacles = [...onSlate.values(), ...(ghosts || []).filter((g) => [g?.x, g?.y, g?.width, g?.height].every(Number.isFinite))]
-  const shifts = []
-  for (const [key, place] of layout) {
-    const at = onSlate.get(idFor(`node:${key}`))
-    if (at && owned.has(at.id)) shifts.push({ dx: at.x - place.x, dy: at.y - place.y })
+  // Where the recipe last put each of its notes (row.at): a note that is somewhere else now was moved
+  // by a person, and stays where they put it.
+  const movedByPerson = (id) => {
+    const at = owned.get(id)?.at
+    const note = onSlate.get(id)
+    return Boolean(at && note && (Math.abs(note.x - at.x) > MOVED_BY || Math.abs(note.y - at.y) > MOVED_BY))
   }
-  // A new layout (desired.layoutVersion: the status slate's, which the runtime lays out whole): the
-  // recipe's own notes still where an older layout put them move to their places in this one, once.
-  // From then on, as always, a note the recipe placed is not moved again until the layout changes.
-  // Only the recipe's own notes move: a person's notes, locked notes and suggestions stay where they are.
-  const version = desired.layoutVersion ? String(desired.layoutVersion) : null
-  const ownHere = (id) => owned.get(id)?.owner === 'recipe' && !owned.get(id).pending && present.has(id) && !onSlate.get(id).locked
-  const relayout = Boolean(version) && [...items.values()].some((item) => ownHere(idFor(item.key)) && owned.get(idFor(item.key)).layout !== version)
+  // A note the recipe may move: its own, on the slate, not locked, not a suggestion, not moved by a person.
+  const movable = (id) => owned.get(id)?.owner === 'recipe' && !owned.get(id).pending && present.has(id) && !onSlate.get(id).locked && !movedByPerson(id)
+  const frameBox = (b) => ({ x: b.x - 24, y: b.y - LAYOUT.frameTitle - 16, width: b.width + 48, height: b.height + LAYOUT.frameTitle + 40 })
+  const want = boxOf([...layout.values(), ...(graph.frames || []).map((f) => boxOf((f.members || []).map((m) => layout.get(m)).filter(Boolean))).filter(Boolean).map(frameBox)])
+  // Laying out again (R2): the status slate (layout 'fixed') every run, its notes to their places;
+  // any other slate once, when the recipe's own notes on it no longer read at fit-to-screen and its
+  // layout now would read clearly better (a slate drawn before rows wrapped, 12,000 points wide). Only
+  // the recipe's own movable notes move; a person's notes, locked notes, suggestions and notes a
+  // person moved stay where they are, and the recipe's notes are laid out clear of them.
+  const fixed = graph.layout === 'fixed'
+  let relayout = false
   let shift
+  const graphIds = [...items.values()].filter((i) => (i.graphKey || i.frame) && !i.icon).map((i) => idFor(i.key)).filter(movable)
+  if (fixed && want) {
+    relayout = true
+    shift = { dx: LAYOUT.margin - want.x, dy: LAYOUT.margin - want.y }
+  } else if (allowRelayout && want) {
+    const now = boxOf(graphIds.map((id) => onSlate.get(id)))
+    if (now && graphIds.length >= 2 && fitZoom(now) < READABLE_ZOOM && fitZoom(want) >= fitZoom(now) * 1.25) {
+      relayout = true
+      shift = { dx: now.x - want.x, dy: now.y - want.y }
+    }
+  }
   if (relayout) {
-    const frameBoxes = (graph.frames || []).map((f) => boxOf((f.members || []).map((m) => layout.get(m)).filter(Boolean))).filter(Boolean)
-      .map((b) => ({ x: b.x - 24, y: b.y - LAYOUT.frameTitle - 16, width: b.width + 48, height: b.height + LAYOUT.frameTitle + 40 }))
-    const want = boxOf([...layout.values(), ...frameBoxes])
-    const anchor = boxOf([...onSlate.values()].filter((n) => ownHere(n.id)))
-    shift = { dx: anchor.x - want.x, dy: anchor.y - want.y }
-    // clear of everything that is not the recipe's (a person's notes, other agents' suggestions)
-    const others = obstacles.filter((o) => !(o.id && owned.get(o.id)?.owner === 'recipe'))
+    // clear of the notes people added and other agents' suggestions (the recipe's own notes it keeps
+    // where they are, a person's edit or move, stay inside the layout, as they were)
+    const others = obstacles.filter((o) => !o.id || !owned.has(o.id))
     const target = { x: want.x + shift.dx, y: want.y + shift.dy, width: want.width, height: want.height }
     if (others.some((o) => overlaps(target, o))) {
       const around = boxOf(others)
       shift = { dx: around.x + around.width + LAYOUT.gapX * 2 - want.x, dy: shift.dy }
     }
-  } else if (shifts.length) {
-    const median = (list) => list.sort((a, b) => a - b)[Math.floor(list.length / 2)]
-    shift = { dx: median(shifts.map((s) => s.dx)), dy: median(shifts.map((s) => s.dy)) }
   } else {
-    const box = boxOf(obstacles)
-    shift = box ? { dx: box.x + box.width + LAYOUT.gapX * 2, dy: box.y + LAYOUT.frameTitle + 60 } : { dx: LAYOUT.margin, dy: LAYOUT.margin + LAYOUT.frameTitle + 60 }
+    const shifts = []
+    for (const [key, place] of layout) {
+      const at = onSlate.get(idFor(`node:${key}`))
+      if (at && owned.has(at.id)) shifts.push({ dx: at.x - place.x, dy: at.y - place.y })
+    }
+    if (shifts.length) {
+      const median = (list) => list.sort((a, b) => a - b)[Math.floor(list.length / 2)]
+      shift = { dx: median(shifts.map((s) => s.dx)), dy: median(shifts.map((s) => s.dy)) }
+    } else {
+      const box = boxOf(obstacles)
+      shift = box ? { dx: box.x + box.width + LAYOUT.gapX * 2, dy: box.y + LAYOUT.frameTitle + 60 } : { dx: LAYOUT.margin, dy: LAYOUT.margin + LAYOUT.frameTitle + 60 }
+    }
   }
   const placed = new Map() // key → box of new notes this run
   const moved = new Map() // key → box of the recipe's notes a new layout moves this run
-  const boxNow = (key) => placed.get(key) || moved.get(key) || onSlate.get(idFor(key))
+  // Where a frame's member is after this run, for the frame drawn around it: only members the recipe
+  // places or keeps (a person's note, a locked one or one a person moved is not the frame's to hold).
+  const memberBox = (key) => placed.get(key) || moved.get(key) || (movable(idFor(key)) ? onSlate.get(idFor(key)) : null)
   // The recipe's frame (already on the slate) a graph note belongs in: never an obstacle to its own
   // members, so a new member lands inside it rather than beside it.
   const frameOf = new Map()
@@ -523,7 +559,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   const placeNew = (item) => {
     if (item.icon) {
       // on its own note, wherever that note is now
-      const of = placed.get(item.of) || onSlate.get(idFor(item.of))
+      const of = placed.get(item.of) || moved.get(item.of) || onSlate.get(idFor(item.of))
       if (!of) return null
       const spot = iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT)
       if (!spot) return null
@@ -539,8 +575,8 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     } else {
       want = { x: Math.round(shift.dx), y: Math.round(shift.dy - LAYOUT.frameTitle - 60), width: noteWidth(item.text), height: noteHeight(item.text) }
     }
-    // inside its frame, below the title; the frame grows downward when it is full
     // a new layout's own places are its; elsewhere, clear of everything on the slate and placed so far
+    // (inside its frame, below the title; the frame grows downward when it is full)
     if (relayout && item.graphKey && layout.has(item.graphKey)) {
       placed.set(item.key, want)
       return want
@@ -581,10 +617,9 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       }
       let box
       if (item.frame) {
-        const members = (item.members || []).map((m) => boxNow(`node:${m}`)).filter(Boolean)
-        const around = boxOf(members)
+        const around = boxOf((item.members || []).map((m) => memberBox(`node:${m}`)).filter(Boolean))
         if (!around) continue
-        box = { x: around.x - 24, y: around.y - LAYOUT.frameTitle - 16, width: around.width + 48, height: around.height + LAYOUT.frameTitle + 40 }
+        box = frameBox(around)
         placed.set(item.key, box)
         for (const m of item.members || []) {
           const memberId = idFor(`node:${m}`)
@@ -602,7 +637,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
         x: box.x, y: box.y, width: Math.round(Math.min(5000, box.width)), height: Math.round(Math.min(5000, box.height)),
         style: { ...item.style, ...(item.link && { link: item.link }) },
       })
-      ownedUpdates.push(row(id, item.key, 'note', hash, version ? { layout: version } : {}))
+      ownedUpdates.push(row(id, item.key, 'note', hash, { at: { x: Math.round(box.x), y: Math.round(box.y) } }))
       // an icon goes with its note: the counts people read name notes, not their icons
       if (!item.icon) stats.added += 1
       continue
@@ -620,33 +655,38 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       stats.keptByPerson += 1
       continue
     }
-    // where a new layout puts it (a frame: around its members' new places)
+    // where a new layout puts it (a frame: around its members' places; the status slate's notes keep
+    // their sizes too, a graph's notes only move)
     const geometry = {}
-    if (relayout && mine.layout !== version) {
+    if (relayout && movable(id)) {
       let to = null
       if (item.frame) {
-        const around = boxOf((item.members || []).map((m) => boxNow(`node:${m}`)).filter(Boolean))
-        if (around) to = { x: around.x - 24, y: around.y - LAYOUT.frameTitle - 16, width: around.width + 48, height: around.height + LAYOUT.frameTitle + 40 }
+        const around = boxOf((item.members || []).map((m) => memberBox(`node:${m}`)).filter(Boolean))
+        if (around) to = frameBox(around)
       } else if (item.icon) {
         // an icon goes with its note
-        if (moved.has(item.of)) to = iconSpot(item.role, moved.get(item.of), item.words, item.aspect) || iconBox(item.role, moved.get(item.of), item.aspect)
+        if (moved.has(item.of)) to = iconSpot(item.role, moved.get(item.of), item.words, item.aspect, Number(onSlate.get(ofId)?.style?.fontSize) || DEFAULT_FONT) || iconBox(item.role, moved.get(item.of), item.aspect)
       } else if (item.graphKey && layout.has(item.graphKey)) {
         const p = layout.get(item.graphKey)
-        to = { x: p.x + shift.dx, y: p.y + shift.dy, width: p.width, height: p.height }
+        to = { x: p.x + shift.dx, y: p.y + shift.dy, width: fixed ? p.width : note.width, height: fixed ? p.height : note.height }
       }
       if (to) {
         for (const k of ['x', 'y', 'width', 'height']) if (Math.round(note[k]) !== Math.round(to[k])) geometry[k] = Math.round(Math.min(5000, to[k]))
         moved.set(item.key, { ...to, id })
       }
     }
-    const laidOut = version && mine.layout !== version && relayout ? { layout: version } : {}
+    // where the recipe put it, to tell a person's move from its own later (R2)
+    const placedAt = { x: Math.round(geometry.x ?? note.x), y: Math.round(geometry.y ?? note.y) }
+    const stamp = !movedByPerson(id) && (mine.at?.x !== placedAt.x || mine.at?.y !== placedAt.y) ? { at: placedAt } : {}
     if (mine.hash === hash && !Object.keys(geometry).length && !(item.frame && (item.members || []).some((m) => placed.has(`node:${m}`)))) {
       stats.unchanged += 1
-      if (laidOut.layout) ownedUpdates.push({ ...mine, ...laidOut, updated: now })
+      if (stamp.at) ownedUpdates.push({ ...mine, ...stamp, updated: now })
       continue
     }
     const changes = { ...geometry }
     if (item.frame && !note.locked && !relayout) Object.assign(changes, growFrame(note, (item.members || []).map((m) => placed.get(`node:${m}`)).filter(Boolean)))
+    // a frame grown (never a person's move) is where the recipe put it now
+    if (!movedByPerson(id) && (changes.x !== undefined || changes.y !== undefined)) stamp.at = { x: Math.round(changes.x ?? note.x), y: Math.round(changes.y ?? note.y) }
     const grown = Object.keys(changes).length > 0
     if (note.text !== item.text) changes.text = item.text
     const looks = {}
@@ -680,7 +720,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       else stats.unchanged += 1
     } else stats.unchanged += 1
     // a look left for a later run keeps the old hash, so that run sees the change
-    ownedUpdates.push({ ...mine, hash: deferred ? mine.hash : hash, ...laidOut, updated: now })
+    ownedUpdates.push({ ...mine, hash: deferred ? mine.hash : hash, ...stamp, updated: now })
   }
   ops.add = [...frameAdds, ...ops.add]
   if (frontOf.length) ops.update.unshift({ kind: 'update_nodes', target: { ids: [...new Set(frontOf)] }, changes: { order: 'front' } })
@@ -762,7 +802,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   for (let start = 0; start < operations.length; start += OPS_PER_PLAN) {
     plans.push({ message: planMessage(stats, desired.name), operations: operations.slice(start, start + OPS_PER_PLAN) })
   }
-  return { plans, ownedUpdates, ownedRemovals: [...new Set(ownedRemovals)], comments, stats, ops: operations.length }
+  return { plans, ownedUpdates, ownedRemovals: [...new Set(ownedRemovals)], comments, stats, ops: operations.length, relayout: relayout && !fixed }
 }
 
 const planMessage = (stats, name) => {

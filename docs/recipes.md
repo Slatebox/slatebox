@@ -446,13 +446,17 @@ slow down ends the run early with what it has, to carry on at the next look.
    `recipe.run` entry per recipe per hour. The status slate reads at fit-to-screen on a laptop: a
    frame about the recipe (who it runs for, when it runs, how its updates land, its next run), a
    frame of its runs (the last one, the latest five in a list, and a count of the rest), the approvals
-   waiting, and the slates it keeps in a grid, a frame per repository. When what it holds changes,
-   the recipe's own notes on it are laid out again; notes you add stay where you put them.
+   waiting (the first three, and how many more), and the slates it keeps in a grid, a frame per
+   repository. Each run puts the recipe's own notes on it back in their places; a note you move,
+   edit or lock, and notes you add, stay where you put them.
 
 ## People's edits always win
 
 - Every note a recipe makes has an id from its key, and the recipe remembers which notes it keeps.
-- It never moves or resizes an existing note; positions are people's.
+- It never moves or resizes a note a person moved, edited or locked; positions are people's. Its
+  own notes stay where it put them, with one exception: a slate drawn so wide or tall that it no
+  longer reads at fit-to-screen (an older layout) is laid out again once, its own notes only, when
+  a run has room for the moves in its budget.
 - A note a person rewords, restyles, relinks or deletes becomes theirs: the recipe never changes or
   deletes it again. "Make it mine" does the same on purpose; locking a note pins it.
 - Notes people add are invisible to the recipe.

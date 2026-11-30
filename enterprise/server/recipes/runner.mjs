@@ -366,19 +366,28 @@ export function createRunner(deps) {
       const pendingBefore = new Set([...owned.values()].filter((r) => r.pending).map((r) => r.noteId))
       // each try reads its own copy of the rows (reconcile marks a person's notes on the map it gets)
       const rows = owned
-      const reconcile = (restyle) => {
+      const reconcile = (restyle, allowRelayout) => {
         const owned = new Map([...rows].map(([id, row]) => [id, { ...row }]))
-        return reconcileSlate({ desired, current: target.slate, owned, touched, waiting, ghosts, gone, prefix: manifest.idPrefix, instanceId: instance._id, slateId: target.slateId, source: sourceLine, now: new Date(clock()), restyle })
+        return reconcileSlate({ desired, current: target.slate, owned, touched, waiting, ghosts, gone, prefix: manifest.idPrefix, instanceId: instance._id, slateId: target.slateId, source: sourceLine, now: new Date(clock()), restyle, allowRelayout })
       }
-      let result = reconcile(Infinity)
+      let allowRelayout = true
+      let result = reconcile(Infinity, allowRelayout)
+      // A slate laid out again (it no longer read at fit-to-screen) moves every note of the recipe's
+      // on it: when this run's budget has no room for that (even with new looks left for later), it
+      // waits for a run that does.
+      if (result.relayout && !budget.fits('ops', result.ops) && !budget.fits('ops', reconcile(0, true).ops)) {
+        allowRelayout = false
+        result = reconcile(Infinity, allowRelayout)
+        log('info', 'layout_waits', `${desired.name}: laying it out again to read at fit-to-screen waits for a run with room in its budget.`)
+      }
       // A new look for many notes already there (Living architecture's roles) is spread over runs: a
       // slate whose whole restyle does not fit what is left of the budget gets what the source changed,
       // as many new looks as fit (keeping a fifth of the budget for the slates after it), and the rest
       // on later runs.
       if (result.ops && result.stats.restyled && !budget.fits('ops', result.ops)) {
-        const base = reconcile(0)
+        const base = reconcile(0, allowRelayout)
         const room = budget.left().ops - base.ops - Math.floor(budget.limits.ops / 5)
-        result = room > 0 ? reconcile(room) : base
+        result = room > 0 ? reconcile(room, allowRelayout) : base
         log('info', 'restyle_deferred', `${desired.name}: ${result.stats.restyleDeferred} notes get their new look on a later run.`)
       }
       const kept = result.ownedUpdates.filter((r) => pendingBefore.has(r.noteId) && r.pending === false && r.owner === 'recipe').length
@@ -754,11 +763,12 @@ export function createRunner(deps) {
         const read = await slates.read(slateId)
         if (read) slateRows.push({ name: read.name || roleKey, shareId: read.shareId })
       }
-      const cards = await store.cards.find({ instanceId: instance._id, state: 'waiting' }, { limit: 20 }).toArray()
+      const cards = await store.cards.find({ instanceId: instance._id, state: 'waiting' }, { limit: STATUS_LIMITS.cards }).toArray()
+      const cardCount = await store.cards.countDocuments({ instanceId: instance._id, state: 'waiting' })
       // its latest runs (the status slate draws a few and counts the rest)
       const runs = await store.runs.find({ instanceId: instance._id, state: { $in: ['done', 'partial', 'failed', 'skipped'] } }, { sort: { created: -1 }, limit: STATUS_LIMITS.runs }).toArray()
       const runCount = await store.runs.countDocuments({ instanceId: instance._id, state: { $in: ['done', 'partial', 'failed', 'skipped'] } })
-      const desired = statusDesired({ instance: fresh, manifest, ownerFirstName: await firstName(instance.ownerId), lastRun, runs, runCount, slates: slateRows, cards, origin: origin(), tz: fresh.triggers?.find((t) => t.tz)?.tz || 'UTC' })
+      const desired = statusDesired({ instance: fresh, manifest, ownerFirstName: await firstName(instance.ownerId), lastRun, runs, runCount, slates: slateRows, slateCount: slateRows.length, cards, cardCount, origin: origin(), tz: fresh.triggers?.find((t) => t.tz)?.tz || 'UTC' })
       const budget = createBudget({ vendorCalls: 0, tokensIn: 0, tokensOut: 0, ops: 2000 })
       await applySlate({ instance: fresh, manifest, run, principal: recipePrincipal(fresh, run._id, manifest), desired, gone: null, sourceLine: 'the recipe', log: () => {}, budget, revisionBySlate: {}, statusSlate: true })
     } catch {
