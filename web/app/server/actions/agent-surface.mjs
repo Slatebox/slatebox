@@ -12,6 +12,8 @@
 // record keeps the code with secret fields replaced (exec/redact.mjs). typedExecArgs below is that mapping; the MCP package carries a copy
 // (packages/slatebox-mcp/src/typed-tools.js) and a parity test holds the two equal.
 
+import { toolUiMeta, uiToolResult } from '../mcp/slate-view.mjs'
+
 export const CLIENT_DOCS_URL = 'https://docs.slatebox.com/developers/slateboxapi/exec/'
 
 // Words the Claude and ChatGPT directories treat as promotional or comparative in tool text
@@ -149,18 +151,24 @@ export function typedToolFor(method, input) {
       idempotentHint: method.readOnly || Boolean(method.idempotent),
       openWorldHint: Boolean(method.openWorld),
     },
+    // The MCP Apps view a host draws this tool's result in (server/mcp/slate-view.mjs).
+    ...(tool.ui && { ui: tool.ui }),
     method: method.name,
     kind: method.kind,
   }
 }
 
-/** What the host is sent for a typed tool (the generated entry less method and kind). */
-export const servedTool = ({ name, title, description, inputSchema, annotations }) => ({
+/**
+ * What the host is sent for a typed tool (the generated entry less method and kind). A tool with
+ * a view (ui) carries it in _meta: the MCP Apps key, ChatGPT's alias and its status words.
+ */
+export const servedTool = ({ name, title, description, inputSchema, annotations, ui }) => ({
   name,
   title,
   description,
   inputSchema,
   annotations,
+  ...(ui && { _meta: toolUiMeta(ui) }),
 })
 
 // ---------------------------------------------------------------------------------------
@@ -221,6 +229,9 @@ export function typedToolText(tool, output) {
 }
 
 export function typedToolResult(tool, output) {
+  // A tool with a view: the token and the picture go to the view (_meta), never to the model.
+  const withView = tool.ui ? uiToolResult(tool, output) : null
+  if (withView) return withView
   return {
     content: [{ type: 'text', text: typedToolText(tool, output) }],
     structuredContent: output,

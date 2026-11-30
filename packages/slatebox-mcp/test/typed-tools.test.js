@@ -111,7 +111,8 @@ test("prompts and resources: listed, filled and read (a slate through exec)", as
   const filled = await client.getPrompt({ name: "project_plan", arguments: { project: "a launch", weeks: "6 weeks" } });
   assert.match(filled.messages[0].content.text, /project plan for a launch, over 6 weeks/);
   await assert.rejects(() => client.getPrompt({ name: "flowchart", arguments: {} }), /needs process/);
-  assert.deepEqual((await client.listResources()).resources.map((r) => r.uri), ["slatebox://client/slatebox.d.ts", "slatebox://client/guide.md"]);
+  // Restated (MCP Apps, 2026-11-30): the docs, then show_slate's view.
+  assert.deepEqual((await client.listResources()).resources.map((r) => r.uri), ["slatebox://client/slatebox.d.ts", "slatebox://client/guide.md", "ui://slatebox/slate-viewer.html"]);
   assert.equal((await client.listResourceTemplates()).resourceTemplates.length, 2);
   const types = await client.readResource({ uri: "slatebox://client/slatebox.d.ts" });
   assert.equal(types.contents[0].text, await readFile(new URL("slatebox.d.ts", generatedDir), "utf8"));

@@ -25,6 +25,7 @@ const { gatedRegistry } = await import(new URL("server/exec/system.mjs", app));
 const { memoryDriverCollection } = await import(new URL("../../scripts/action-test-stores.mjs", app));
 // The exec store's in-memory collection (it supports $push), from builder A's exec test world.
 const { memoryCollection } = await import(new URL("../../scripts/exec-test-world.mjs", app));
+const { createSlateViews } = await import(new URL("server/mcp/slate-view.mjs", app));
 const { createWorkshopOperations } = await import(new URL("server/workshop-operation-api.mjs", app));
 // Every engine catalogue entry is a built-in library component (server/library/builtins.mjs).
 const { catalog: builtinCatalog } = await import("slateboxjs/catalog");
@@ -260,6 +261,9 @@ async function instance(t) {
     // A read-only seat in a slate's live room (slates.live): the relay's own access check and room
     // token have their own tests (scripts/mobile-viewer.test.mjs). Here: the route and the call.
     relayLive: { live: async ({ shareId }) => ({ code: "ok", wsUrl: "wss://relay.probe.test", room: "room-" + shareId, token: "probe.seat", exp: 1800000900, role: "read" }) },
+    // show_slate's view tokens (slates.view): the store and its route have their own tests
+    // (scripts/mcp-apps.test.mjs). Here: the route and the call.
+    slateViews: createSlateViews({ collection: memoryCollection() }),
     // Who calls (the app's deps.loadUser): the shape library is per person and team.
     loadUser: async (id) => (id === "owner" ? { _id: "owner", orgId: null } : null),
     // Custom shapes: drawing (a model) and the library have their own tests
@@ -562,6 +566,10 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   assert.equal((await ok(`return slatebox.comments.list({ shareId: "canvas" })`)).comments.length, 1);
   const seat = await ok(`return slatebox.slates.live({ shareId: "canvas" })`);
   assert.deepEqual([seat.role, seat.room, seat.wsUrl], ["read", "room-canvas", "wss://relay.probe.test"]);
+  const shown = await ok(`return slatebox.slates.view({ shareId: "canvas" })`);
+  assert.match(shown.view.token, /^sbv_/);
+  assert.equal(shown.view.url, "http://127.0.0.1/mcp/view");
+  assert.ok(Array.isArray(shown.picture.nodes) && shown.picture.nodes.length > 0);
   assert.equal((await ok(`return slatebox.comments.resolve({ shareId: "canvas", noteId: "a" })`)).comments, 1);
   await confirmed(`return slatebox.comments.remove({ shareId: "canvas", commentId: ${JSON.stringify(comment.commentId)} })`, ["removes"]);
   assert.equal(comments.length, 0);

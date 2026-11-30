@@ -7,6 +7,8 @@
 //   return await slatebox.slates.get(JSON.parse("{\"shareId\":...}"))
 // through exec, so it meets exactly the checks, holds and records an exec script meets.
 
+import { uiToolResult } from "./apps.js";
+
 export const CLIENT_DOCS_URL = "https://docs.slatebox.com/developers/slateboxapi/exec/";
 export const PROMOTIONAL_WORDS = Object.freeze(["free", "best", "miro", "alternative"]);
 export const TYPED_EXEC_FIELDS = ["confirm", "idempotencyKey"];
@@ -65,6 +67,9 @@ export function typedToolText(tool, output) {
 }
 
 export function typedToolResult(tool, output) {
+  // A tool with a view: the token and the picture go to the view (_meta), never to the model.
+  const withView = tool.ui ? uiToolResult(tool, output) : null;
+  if (withView) return withView;
   return { content: [{ type: "text", text: typedToolText(tool, output) }], structuredContent: output, isError: output.status === "failed" };
 }
 

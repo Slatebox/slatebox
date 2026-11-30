@@ -25,6 +25,7 @@ PUBLIC_FILES = {
     "src/http-server.js": 0o644,
     "src/describe.js": 0o644,
     "src/typed-tools.js": 0o644,
+    "src/apps.js": 0o644,
     "src/generated.js": 0o644,
     "src/client/index.js": 0o644,
     "src/exec/index.js": 0o644,
@@ -36,6 +37,7 @@ PUBLIC_FILES = {
     "generated/exec-tool.json": 0o644,
     "generated/guest-client.js": 0o644,
     "generated/slatebox.d.ts": 0o644,
+    "generated/slate-viewer.html": 0o644,
 }
 
 

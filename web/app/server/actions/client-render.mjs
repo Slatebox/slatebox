@@ -23,8 +23,10 @@ import {
   RESOURCE_TEMPLATES,
   servedPrompt,
   servedTemplate,
+  servedTool,
   typedToolFor,
 } from './agent-surface.mjs'
+import { APPS } from '../mcp/slate-view.mjs'
 
 export const GENERATED_BY =
   'scripts/generate-action-contract.mjs from web/app/server/actions. Do not edit by hand.'
@@ -520,6 +522,8 @@ export function renderExecTool(manifest) {
     prompts: PROMPTS,
     resources: RESOURCES,
     resourceTemplates: RESOURCE_TEMPLATES,
+    // The MCP Apps views (ui:// resources) a typed tool's ui names; each served from slate-viewer.html.
+    apps: APPS.map((app) => ({ ...app })),
   }
 }
 
@@ -528,7 +532,7 @@ export function listedTools(tools, { typed = true } = {}) {
   return [
     tools.exec,
     tools.describe,
-    ...(typed ? tools.typed.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations })) : []),
+    ...(typed ? tools.typed.map(servedTool) : []),
   ]
 }
 export const listedPrompts = (tools) => tools.prompts.map(servedPrompt)

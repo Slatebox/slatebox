@@ -1,0 +1,87 @@
+# The slate in the conversation (MCP Apps)
+
+`show_slate` shows a slate inside an agent's conversation. Hosts that support the MCP Apps
+extension (`io.modelcontextprotocol/ui`, spec 2026-01-26) draw it in a sandboxed frame beside the
+answer: Claude (web and desktop), ChatGPT, VS Code, Goose and others. Other hosts get the slate's
+name, address and note count as text.
+
+Both MCP servers serve it the same way: the hosted `/mcp` endpoint and the `slatebox-mcp` package.
+
+## What a person sees
+
+- The slate's notes and lines, with their shapes, colors and words.
+- **Live** while the view follows edits. It checks for changes every 5 seconds while it is on screen.
+- Drag to move around. Use the buttons, or pinch, to zoom. **Fit** shows the whole slate.
+- **Open in Slatebox** opens the slate at its address. The person signs in there if they need to.
+- Select a note to read it. If the person may edit the slate, **Edit text** changes the note's text.
+- After 15 minutes the view pauses. **Refresh** shows the slate again with a fresh token.
+
+The view shows no plans, prices or upgrade prompts. ChatGPT's rules forbid them, and the view is
+the same in every host.
+
+## How it works
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| `slates.view` action (`show_slate` tool, `GET /api/v1/slates/{shareId}/view`) | `web/app/server/actions/slate-view.mjs` | Checks the read the way `get_slate` does, mints a view token and returns the picture |
+| View token store | `web/app/server/mcp/slate-view.mjs` (`createSlateViews`) | Keeps a sha256 hash of each token in `mcpSlateViews`, with a TTL index on `expiresAt` |
+| Result shaping | `uiToolResult` (app) and `packages/slatebox-mcp/src/apps.js` (package) | Moves the token and the picture into `_meta["com.slatebox/view"]` |
+| The view | `web/app/server/mcp/slate-viewer-html.mjs` (`ui://slatebox/slate-viewer.html`) | One HTML document with its own style and script |
+| Refresh route | `GET /mcp/view` (`createViewHandler`) | Answers the picture to a good token, and checks the read every time |
+
+The tool is listed with `_meta.ui.resourceUri` (and ChatGPT's alias `openai/outputTemplate`).
+Its visibility is `["model", "app"]`, so the view may call it again for a fresh token.
+
+The view speaks the MCP Apps protocol over `postMessage`:
+
+- `ui/initialize`, then `ui/notifications/initialized`. The host's theme and size come back.
+- `ui/notifications/tool-result` carries the `show_slate` result.
+- `tools/call edit_slate` changes a note's text. It is the agent's own call, so the agent's checks,
+  holds, suggestions and audit apply. An agent's canvas change shows on the slate as a suggestion
+  unless people let that agent edit directly. The view says which happened.
+- `tools/call show_slate` gets a fresh token.
+- `ui/open-link` opens the slate. `ui/update-model-context` tells the agent which note is selected.
+- `ui/notifications/size-changed` and `ui/request-display-mode` (full screen).
+
+## Security
+
+**The view token.** It reads one slate, for one account, for 15 minutes. Each `show_slate` call
+mints a new one. Only its sha256 hash is stored. It stops working when:
+
+- 15 minutes pass,
+- the API token or connection that minted it is revoked, or its account is turned off, or
+- the account can no longer read the slate. `GET /mcp/view` checks the read on every refresh.
+
+**Kept from the model.** The token and the picture ride in the result's `_meta`. Hosts give `_meta`
+to the view and keep it out of the model's context. The result's text and `structuredContent` carry
+the slate's name, address, revision, note count and edit right only. Exec run records never store
+results.
+
+**Kept from addresses.** The view sends the token in the `Authorization` header. It never puts it in
+a URL, a cookie, storage or the page. `GET /mcp/view` ignores a token in the query string.
+
+**CSP.** The resource's `_meta.ui.csp` lists this server's origin in `connectDomains` and nothing
+else: no `resourceDomains`, no `frameDomains`. The document loads no scripts, styles, fonts or
+pictures. A person's own pictures on notes are not in the picture; the view marks those notes.
+ChatGPT's `openai/widgetCSP` says the same. No `domain` is declared, because each host has its own
+format for it.
+
+**CORS.** `GET /mcp/view` answers any origin (`Access-Control-Allow-Origin: *`) without credentials.
+Each host draws views on an origin of its own. The token is the whole grant, so no origin gets more.
+
+**Sandboxed frame.** Hosts draw the view in a sandboxed iframe on an origin separate from the host
+page. The view only accepts messages from its parent window. It draws slate data with DOM calls and
+`textContent`, never as HTML. Colors are limited to hex, `rgb()`/`hsl()` and color words, so a
+stored value like `url(...)` is dropped.
+
+**Rate.** A token refreshes at most once every 1.5 seconds. The view asks every 5 seconds, and only
+while it is on screen. Minting goes through the action registry's rate limits like any read.
+
+## Tests
+
+- `scripts/mcp-apps.test.mjs`: the picture, the token store, the route, the tool listing, the
+  resource CSP, the token kept from the model, and the revoke.
+- `scripts/mcp-apps-viewer.test.mjs`: in Chromium, a host page frames the view on another origin
+  under the CSP the spec has hosts build. It drives the protocol: drawing, live refresh, the token
+  in the header only, CSP blocking, Open in Slatebox, selection and editing.
+- `packages/slatebox-mcp/test/apps.test.js`: the package serves the same view the same way.

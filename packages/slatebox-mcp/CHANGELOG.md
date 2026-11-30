@@ -13,6 +13,8 @@ release's highlights.
 
 ## [Unreleased]
 
+- `show_slate` shows a slate inside the conversation in hosts that draw MCP Apps views (Claude, ChatGPT, VS Code). The view `ui://slatebox/slate-viewer.html` follows edits live with a read-only token for one slate that lasts 15 minutes and stays out of the model's context, and opens the slate in Slatebox.
+
 ## [0.4.1] - 2026-11-25
 
 ### Added

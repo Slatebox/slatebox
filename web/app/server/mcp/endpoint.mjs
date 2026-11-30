@@ -18,6 +18,8 @@ import { ActionError } from '../actions/errors.mjs'
 import { clientAddress } from '../actions/http.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
 import { cleanClient } from '../agent-reach/usage-core.mjs'
+import { VIEW_PATH, createViewHandler, listedApps, viewerMeta } from './slate-view.mjs'
+import { SLATE_VIEWER_HTML } from './slate-viewer-html.mjs'
 
 export const MCP_PATH = '/mcp'
 export const MCP_BODY_LIMIT = '128kb'
@@ -46,10 +48,16 @@ export function buildServerCard({ tools, version, appOrigin, resourceMetadata = 
     instructions: typedTools ? tools.instructions : tools.instructionsExecOnly,
     tools: listedTools(tools, { typed: typedTools }),
     prompts: listedPrompts(tools),
-    resources: tools.resources.map(({ uri, name, title, description, mimeType }) => ({ uri, name, title, description, mimeType })),
+    resources: listedResources(tools, origin),
     resourceTemplates: listedTemplates(tools),
   }
 }
+
+// resources/list: the client docs, then the MCP Apps views with their security settings (_meta.ui).
+export const listedResources = (tools, origin) => [
+  ...tools.resources.map(({ uri, name, title, description, mimeType }) => ({ uri, name, title, description, mimeType })),
+  ...listedApps(origin, tools.apps || []),
+]
 
 const rpcError = (res, status, code, message, headers = {}) => {
   for (const [name, value] of Object.entries(headers)) res.setHeader(name, value)
@@ -186,12 +194,13 @@ export function createMcpHandler({
       })
     }
     if (withResources) {
-      server.setRequestHandler(ListResourcesRequestSchema, async () => ({
-        resources: tools.resources.map(({ uri, name, title, description, mimeType }) => ({ uri, name, title, description, mimeType })),
-      }))
+      server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: listedResources(tools, allowedOrigin) }))
       server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: listedTemplates(tools) }))
       server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
         const { uri } = request.params
+        // An MCP Apps view: the same HTML for every slate; the host applies its CSP (_meta.ui.csp).
+        const app = (tools.apps || []).find((a) => a.uri === uri)
+        if (app) return { contents: [{ uri, mimeType: app.mimeType, text: SLATE_VIEWER_HTML, _meta: viewerMeta(allowedOrigin) }] }
         const doc = tools.resources.find((r) => r.uri === uri)
         if (doc) {
           const text = uri.endsWith('.d.ts') ? renderDeclarations(manifest) : clientGuide(manifest)
@@ -325,9 +334,11 @@ export function createMcpHandler({
   }
 }
 
-// Mounts POST /mcp (and 405 for other methods) and GET the server card on an express app.
-export function mountMcp(app, { express, ...options }) {
+// Mounts POST /mcp (and 405 for other methods), GET the server card and, with views (a view
+// token store and the read check, server/mcp/slate-view.mjs), GET /mcp/view on an express app.
+export function mountMcp(app, { express, views = null, ...options }) {
   const handle = createMcpHandler(options)
+  if (views) app.all(VIEW_PATH, createViewHandler(views))
   const card = JSON.stringify(buildServerCard(options), null, 2)
   app.get(SERVER_CARD_PATH, (_req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8')

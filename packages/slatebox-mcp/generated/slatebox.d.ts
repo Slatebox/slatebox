@@ -2904,6 +2904,36 @@ declare namespace slatebox.slates {
   }) & { mode: "save" }>;
 }
 
+declare namespace slatebox.slates {
+  /** Show. Show a slate you can open to the person: its name, address (url), revision, note count and whether you may edit it, the picture the view draws (picture: notes and lines), and a view token (view.token, read-only, this slate only, 15 minutes) that the view refreshes the picture with at view.url. On an MCP host that draws views, the slate appears in the conversation; the token and the picture go to the view only. Ask again for a fresh token. @scope slates:read */
+  function view(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<{
+    shareId: string;
+    name: string;
+    /** The address you open the slate at. */
+    url: string;
+    /** (at least 0) */
+    revision: number;
+    /** (at least 0) */
+    nodeCount: number;
+    canEdit: boolean;
+    view: {
+      /** The view token: a credential, never log it or show it. */
+      token: string;
+      /** When the token lapses, ms since the epoch. */
+      expiresAt: number;
+      /** GET it with Authorization: Bearer <token> for the picture as it is now. */
+      url: string;
+      [key: string]: unknown;
+    };
+    /** What the view draws: name, background, nodes [{id, x, y, w, h, text, shape, fill, stroke, color, ...}], lines [{from, to, label, ...}], truncated. */
+    picture: Record<string, unknown>;
+    [key: string]: unknown;
+  }>;
+}
+
 declare namespace slatebox.suggestions {
   /** Keep/discard/undo. Decide what an agent's work on a slate becomes, as the canvas does. keep or discard: what it suggested, as Keep and Discard on each ghost: name the action (actionId, from your edit or slates.get include=suggestions), optionally some of its items (itemIds); Keep all on an agent's chip decides each of its actions. Keeping saves them as one change (a line brings the new notes at its ends); an item whose note is gone is refused and says why. Discarding saves nothing. undo: one action (actionId) that was kept or saved directly, as Undo in the agent's activity list: only that action, and only what nobody changed since (left[] says what stayed and why), so it never undoes another agent's work or a person's. Needs the edit right on the slate. Only people keep: an agent never keeps suggestions, and undoes only its own work. An invited agent's action card (a waiting note that stands for a change outside Slatebox, such as a new Linear issue) is approved by keeping that note on its own (itemIds) and declined by discarding it; Keep all never approves one, and held[] says why a card waits. @scope slates:write @destructive */
   function decide(input: {

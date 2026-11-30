@@ -6,6 +6,9 @@
 //   client.json      the runtime manifest both exec runners build that client from
 //   exec-tool.json   the exec and describe tool definitions every MCP server serves
 //   guest-client.js  the guest prelude that defines the client inside a script
+//   and to packages/slatebox-mcp/generated/ only:
+//   slate-viewer.html  show_slate's MCP Apps view (the app serves it from server/mcp/slate-viewer-html.mjs;
+//                      an .html file under the app's server/ would meet Meteor's html compiler)
 // Run after changing an action: node scripts/generate-action-contract.mjs
 // scripts/action-registry.test.mjs fails while any of these files is out of date.
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -13,6 +16,7 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { buildOpenApi } from '../web/app/server/actions/openapi.mjs'
 import { buildContract } from '../web/app/server/actions/contract.mjs'
 import { renderClientFiles } from '../web/app/server/actions/client-render.mjs'
+import { SLATE_VIEWER_HTML } from '../web/app/server/mcp/slate-viewer-html.mjs'
 
 const registry = createAppRegistry()
 const app = new URL('../web/app/server/actions/generated/', import.meta.url)
@@ -27,4 +31,5 @@ for (const [name, text] of Object.entries(files)) {
   await write(app, name, text)
   await write(pkg, name, text)
 }
+await write(pkg, 'slate-viewer.html', SLATE_VIEWER_HTML)
 console.log('Wrote openapi.json, contract.json and', Object.keys(files).join(', '), 'to', app.pathname, 'and', pkg.pathname)

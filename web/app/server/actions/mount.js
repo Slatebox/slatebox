@@ -9,6 +9,7 @@ import {
   GuestViews,
   Messages,
   SlateAccess,
+  SlateApiTokens,
   SlateOperationRuns,
   SlatePresentations,
   Slates,
@@ -38,6 +39,7 @@ import { apiAudiences, viewerClient } from '../oauth/viewer.mjs'
 import { integrationClients } from '../oauth/integrations-meteor'
 import { createRelayLive } from '../common/relay-live.mjs'
 import { mountHttp } from './http.mjs'
+import { createSlateViews } from '../mcp/slate-view.mjs'
 import { mountDdp } from './ddp.mjs'
 import { mountMermaidFiles } from './mermaid-file.mjs'
 import { createMeteorExec, ensureExecCollections } from '../exec/meteor'
@@ -69,6 +71,8 @@ import { projectAccess } from '../projects/access-meteor'
 import { checkPlacement } from '../projects/place.mjs'
 
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
+// show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
+const McpSlateViews = new Mongo.Collection('mcpSlateViews')
 const RateWindows = new Mongo.Collection('apiRateWindows')
 
 const appOrigin = () => Meteor.settings.public.baseUrl || Meteor.absoluteUrl()
@@ -84,6 +88,17 @@ const store = {
 export const idempotency = createIdempotencyStore({ collection: IdempotencyRecords.rawCollection() })
 export const deps = {
     apiTokens: apiTokenService,
+    // show_slate: a read-only view token per call, good while the token that asked is not revoked
+    // and its account is not turned off; the view route checks the slate read again every time.
+    slateViews: createSlateViews({
+      collection: McpSlateViews.rawCollection(),
+      parentActive: async (tokenId, userId) => {
+        const token = await SlateApiTokens.findOneAsync({ _id: tokenId, userId, revokedAt: null }, { fields: { _id: 1 } })
+        if (!token) return false
+        const account = await Meteor.users.findOneAsync({ _id: userId }, { fields: { isDisabled: 1, isAnonymous: 1, 'services.sso.revokedAt': 1 } })
+        return Boolean(account && !account.isDisabled && !account.isAnonymous && !account.services?.sso?.revokedAt)
+      },
+    }),
     authorizeTokenForSlate: apiTokenService.authorizeTokenForSlate,
     readSlate: createSlateReader({
       listComments: (slateId) =>

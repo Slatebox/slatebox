@@ -76,13 +76,13 @@ export async function startMcp(argv = [], io = {}) {
     if (values.port !== undefined || values.host !== undefined) throw new UsageError("--port and --host go with --http.");
     stderr.write("SLATEBOX_API_TOKEN is not set: the prompts and the client docs work; the tools need a personal access token.\n");
     const exec = async () => { throw tokenRequired(); };
-    await createSlateboxMcpServer({ exec, generated, typedTools }).connect(new StdioServerTransport());
+    await createSlateboxMcpServer({ exec, generated, typedTools, origin: baseUrl }).connect(new StdioServerTransport());
     return;
   }
   const client = createClient({ baseUrl, token, generated });
   const exec = createExec({ baseUrl, token, generated });
   const instance = client.instance?.describe ? () => client.instance.describe({}) : undefined;
-  const createServerForRequest = () => createSlateboxMcpServer({ exec, generated, instance, typedTools });
+  const createServerForRequest = () => createSlateboxMcpServer({ exec, generated, instance, typedTools, origin: baseUrl });
   if (!values.http) {
     if (values.port !== undefined || values.host !== undefined) throw new UsageError("--port and --host go with --http.");
     await createServerForRequest().connect(new StdioServerTransport());

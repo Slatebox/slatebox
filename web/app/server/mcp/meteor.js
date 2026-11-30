@@ -10,7 +10,9 @@ import { principalFromToken } from '../actions/principal.mjs'
 import { CONTRACT_VERSION } from '../actions/registry.mjs'
 import { renderExecTool } from '../actions/client-render.mjs'
 import { typedToolsEnabled } from '../actions/agent-surface.mjs'
-import { exec, registry } from '../actions/mount'
+import { deps, exec, registry } from '../actions/mount'
+import { drawnSlate } from '../actions/slate-view.mjs'
+import { slateViewModel } from './slate-view.mjs'
 import { mountMcp as mount } from './endpoint.mjs'
 import { oauth } from '../oauth/meteor'
 import { SlateApiTokens } from '../../imports/api/common/models'
@@ -48,6 +50,16 @@ export function mountMcp(app) {
     version: CONTRACT_VERSION,
     // The one option: SLATEBOX_MCP_TYPED_TOOLS=off serves exec and describe only. exec is always on.
     typedTools: typedToolsEnabled(process.env.SLATEBOX_MCP_TYPED_TOOLS),
+    // GET /mcp/view: show_slate's view refreshes with its token; the account's read of the slate
+    // is checked again on every refresh (the rule every token read takes).
+    views: {
+      views: deps.slateViews,
+      readSlate: async (userId, shareId) => {
+        const { slate, authorized } = await deps.authorizeTokenForSlate({ _id: null, userId, name: null }, shareId, false)
+        return authorized ? slate : null
+      },
+      draw: (slate) => slateViewModel(drawnSlate(slate)),
+    },
     // The client's own name, cleaned, for the label of its agent on the canvas.
     // Clients on the 2026-07-28 protocol name themselves on every request: the token is written
     // only when the name changes.

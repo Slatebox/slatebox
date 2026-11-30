@@ -8,7 +8,7 @@
 
 Agents create and edit Slatebox slates (mind maps, flowcharts, diagrams, project plans, slides and boards) by running a short script, or by calling one tool per task. This package gives them two ways to do it:
 
-- `slatebox-mcp`, an MCP server. **`exec`** runs a JavaScript or TypeScript script, and **`describe`** explains the typed client the script uses. Beside them it lists one typed tool per client method, such as `create_slate`, `import_mermaid`, `get_slate`, `edit_slate` and `export_mermaid`, six prompts (mind map, brainstorm, flowchart, project plan, presentation, install Slatebox) and resources (the client's types and guide, and any slate as JSON or Mermaid).
+- `slatebox-mcp`, an MCP server. **`exec`** runs a JavaScript or TypeScript script, and **`describe`** explains the typed client the script uses. Beside them it lists one typed tool per client method, such as `create_slate`, `import_mermaid`, `get_slate`, `edit_slate`, `show_slate` and `export_mermaid`, six prompts (mind map, brainstorm, flowchart, project plan, presentation, install Slatebox) and resources (the client's types and guide, any slate as JSON or Mermaid, and the view `show_slate` draws in).
 - `slatebox`, a command that runs the same scripts from a terminal.
 
 Inside a script, the global `slatebox` is a typed client with one method for each thing your token may do, such as `slatebox.slates.get({ shareId })` and `slatebox.slates.applyOperations({ shareId, plan })`. The client is generated from the Slatebox action registry, so new Slatebox actions appear in it without a new tool.
@@ -99,6 +99,12 @@ const saved = await slatebox.slates.applyOperations({ shareId, plan: {
 A refused edit throws `edit_refused` with the sentence a person would see (`details.reason`), which edit it was (`details.editIndex`), the lanes a card may go to (`details.legalLaneIds`) and the board as it stands; nothing is saved. Adding, moving and renaming save at once. An edit that removes a card, a lane, a dependency or an outcome is held for the person to agree, like deleting notes.
 
 A saved workshop edit answers with a `receiptId`. `{ kind: "undo_workshop_edit", receiptId, expectedRevision }` puts the board back as it was before that edit, only while nothing has changed since; otherwise it is refused with `slate_changed` and the board as it stands.
+
+## See the slate in the conversation
+
+`show_slate({shareId})` shows the slate inside the conversation, in hosts that draw MCP Apps views (Claude, ChatGPT, VS Code and others). The view draws the notes and lines, follows edits as people make them, and has an **Open in Slatebox** button. A person can select a note and change its text there; that change is your agent's own `edit_slate` call, with the same checks.
+
+The view refreshes with a token that only reads that one slate, lasts 15 minutes and is made for each call. The result keeps the token in `_meta`, which hosts give to the view and keep out of the model's context. The view loads nothing from anywhere and reaches only your Slatebox (`SLATEBOX_BASE_URL`). Call `show_slate` again for a fresh token. Hosts that do not draw views get the slate's name, address and note count as text.
 
 ## Show people what your agent is doing
 

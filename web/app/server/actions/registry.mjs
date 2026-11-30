@@ -10,6 +10,7 @@ import { validate } from './schema.mjs'
 import { principalFromVisitor } from './principal.mjs'
 import { audit as auditRecorder, withAuditContext } from '../audit/recorder.mjs'
 import { slateTarget, specProblem } from '../audit/action-specs.mjs'
+import { APPS } from '../mcp/slate-view.mjs'
 
 export const CONTRACT_VERSION = '1.0'
 export const PRINCIPAL_KINDS = ['person', 'guest', 'agent', 'visitor']
@@ -141,13 +142,16 @@ export function defineAction(definition) {
     if (wrong) fail(id, `audit ${wrong}`)
   }
   if (definition.tool) {
-    const { name, title: toolTitle, description: toolDescription, ...rest } = definition.tool
+    const { name, title: toolTitle, description: toolDescription, ui, ...rest } = definition.tool
     if (typeof name !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(name))
       fail(id, 'tool.name is snake_case, at most 64 characters')
     if (toolTitle !== undefined && (typeof toolTitle !== 'string' || !toolTitle)) fail(id, 'tool.title is text')
     if (toolDescription !== undefined && (typeof toolDescription !== 'string' || !toolDescription))
       fail(id, 'tool.description is text')
-    if (Object.keys(rest).length) fail(id, `tool takes name, title and description, not ${Object.keys(rest).join(', ')}`)
+    // ui: the MCP Apps view a host draws the result in (server/mcp/slate-view.mjs APPS), for a read.
+    if (ui !== undefined && (!APPS.some((app) => app.uri === ui) || kind !== 'read'))
+      fail(id, 'tool.ui is the uri of one of the apps (APPS), on a read')
+    if (Object.keys(rest).length) fail(id, `tool takes name, title, description and ui, not ${Object.keys(rest).join(', ')}`)
   }
 
   return Object.freeze({

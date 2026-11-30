@@ -108,13 +108,15 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // Restated (projects, 2026-11-27): nine more, projects.list, get, create, update, delete, slates,
 // access, share and moveSlate (it was 80).
 // Restated (security architecture, 2026-11-29): three more, security.get, security.set and security.draw (it was 89).
-test("the app's server card comes from the action registry: 92 tools, 6 prompts, as generated", async () => {
+// Restated (MCP Apps, 2026-11-30): one more, slates.view (show_slate, the slate drawn in the
+// conversation), and its view, ui://slatebox/slate-viewer.html, a third resource (it was 92 and 2).
+test("the app's server card comes from the action registry: 93 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 92);
+  assert.equal(card.tools.length, 93);
   assert.equal(card.prompts.length, 6);
-  assert.equal(card.resources.length, 2);
+  assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);
   assert.equal(JSON.stringify(card.tools), JSON.stringify(listedTools(generated)));
   assert.equal(card.description, generated.server.description);
@@ -319,7 +321,8 @@ test("prompts list and fill; resources give the client docs and a slate as JSON 
   await assert.rejects(() => client.getPrompt({ name: "mind_map", arguments: {} }), /needs topic/);
   await assert.rejects(() => client.getPrompt({ name: "nope", arguments: {} }), /no prompt/);
   const { resources } = await client.listResources();
-  assert.deepEqual(resources.map((r) => r.uri), ["slatebox://client/slatebox.d.ts", "slatebox://client/guide.md"]);
+  // Restated (MCP Apps, 2026-11-30): the docs, then show_slate's view.
+  assert.deepEqual(resources.map((r) => r.uri), ["slatebox://client/slatebox.d.ts", "slatebox://client/guide.md", "ui://slatebox/slate-viewer.html"]);
   const { resourceTemplates } = await client.listResourceTemplates();
   assert.deepEqual(resourceTemplates.map((r) => r.uriTemplate), ["slatebox://slates/{shareId}", "slatebox://slates/{shareId}/mermaid"]);
   const types = await client.readResource({ uri: "slatebox://client/slatebox.d.ts" });

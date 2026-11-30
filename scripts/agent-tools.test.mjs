@@ -175,9 +175,11 @@ test("the one option: typed tools are listed unless SLATEBOX_MCP_TYPED_TOOLS is 
   for (const value of ["off", "OFF", "false", "0", "no", false]) assert.equal(typedToolsEnabled(value), false, String(value));
   assert.deepEqual(listedTools(tools, { typed: false }).map((t) => t.name), ["exec", "describe"]);
   assert.equal(listedTools(tools).length, 2 + manifest.methods.filter((method) => !ADMIN(method)).length);
-  // What a host is sent is the MCP fields only.
+  // What a host is sent is the MCP fields only. Restated (MCP Apps, 2026-11-30): a tool with a view
+  // also carries the MCP Tool's _meta (ui.resourceUri), and only such a tool does.
   for (const tool of listedTools(tools)) for (const key of Object.keys(tool))
-    assert.ok(["name", "title", "description", "inputSchema", "outputSchema", "annotations"].includes(key), `${tool.name}.${key}`);
+    assert.ok(["name", "title", "description", "inputSchema", "outputSchema", "annotations", "_meta"].includes(key), `${tool.name}.${key}`);
+  assert.deepEqual(listedTools(tools).filter((tool) => tool._meta).map((tool) => [tool.name, tool._meta.ui.resourceUri]), [["show_slate", "ui://slatebox/slate-viewer.html"]]);
 });
 
 test("prompts: mind map, flowchart, project plan, presentation and brainstorm, filled from their arguments", () => {

@@ -21504,6 +21504,123 @@
         }
       }
     },
+    "/slates/{shareId}/view": {
+      "get": {
+        "operationId": "getSlateView",
+        "summary": "Show",
+        "description": "Show a slate you can open to the person: its name, address (url), revision, note count and whether you may edit it, the picture the view draws (picture: notes and lines), and a view token (view.token, read-only, this slate only, 15 minutes) that the view refreshes the picture with at view.url. On an MCP host that draws views, the slate appears in the conversation; the token and the picture go to the view only. Ask again for a fresh token.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "slates.view",
+          "toolset": "slates",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "The address you open the slate at."
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "nodeCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "canEdit": {
+                      "type": "boolean"
+                    },
+                    "view": {
+                      "type": "object",
+                      "properties": {
+                        "token": {
+                          "type": "string",
+                          "description": "The view token: a credential, never log it or show it."
+                        },
+                        "expiresAt": {
+                          "type": "integer",
+                          "description": "When the token lapses, ms since the epoch."
+                        },
+                        "url": {
+                          "type": "string",
+                          "format": "uri",
+                          "description": "GET it with Authorization: Bearer <token> for the picture as it is now."
+                        }
+                      },
+                      "required": [
+                        "token",
+                        "expiresAt",
+                        "url"
+                      ]
+                    },
+                    "picture": {
+                      "type": "object",
+                      "description": "What the view draws: name, background, nodes [{id, x, y, w, h, text, shape, fill, stroke, color, ...}], lines [{from, to, label, ...}], truncated."
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "name",
+                    "url",
+                    "revision",
+                    "nodeCount",
+                    "canEdit",
+                    "view",
+                    "picture"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/team/export": {
       "post": {
         "operationId": "exportTeam",
