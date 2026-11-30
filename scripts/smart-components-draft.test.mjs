@@ -8,10 +8,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { makeExecWorld } from "./exec-test-world.mjs";
-import { mountDdp } from "../web/app/server/actions/ddp.mjs";
 import { boundActions } from "../web/app/server/actions/exec-binding.mjs";
 import { buildContract } from "../web/app/server/actions/contract.mjs";
-import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 import { ACTION_AUDIT } from "../web/app/server/audit/action-specs.mjs";
 import { createComponentDrafts, COMPONENT_DRAFT_WORDS } from "../web/app/server/library/component-draft.mjs";
@@ -41,25 +39,22 @@ async function makeWorld(t) {
     },
     library: { buildDrafted: (principal, input) => world.deps.library.buildDrafted(principal, input) },
   });
-  let methods;
-  mountDdp(world.registry, {
-    defineMethods: (defined) => (methods = defined),
-    makeError: (code, reason, details) => Object.assign(new Error(reason), { error: code, reason, details }),
-    loadUser: async (userId) => world.users.docs.find((user) => user._id === userId) || null,
-    scopes: API_TOKEN_SCOPES,
-  });
-  const as = (userId) => (method, input = {}) => methods[method].call({ userId }, input);
   const run = (principal, action, input = {}, options) => world.registry.run(principal, action, input, options).then((result) => result.body);
+  // a token of the person's (slates:write), calling as an agent does
+  const as = async (userId, scopes = ["slates:read", "slates:write"]) => {
+    const principal = await world.principalFor(scopes, userId);
+    return (action, input = {}, options) => run(principal, action, input, options);
+  };
   return { world, drafted, stand, as, run };
 }
 
-test("one action on every surface: slates:write, a person or their agent, a write that makes something and removes nothing", () => {
+test("one action on every token surface: slates:write, an agent of the person (a person builds by chat in the app), a write that makes something and removes nothing", () => {
   const registry = createAppRegistry();
   const action = registry.get("smartComponents.draft");
   assert.equal(action.scope, "slates:write");
-  assert.deepEqual(action.principals, ["person", "agent"], "never a guest");
+  assert.deepEqual(action.principals, ["agent"], "a token's: never a guest's, and no Meteor method no page calls");
   assert.deepEqual(action.mounts.http, { method: "POST", path: "/smart-components/drafts", operationId: "draftSmartComponent" });
-  assert.equal(action.mounts.ddp, true);
+  assert.equal(action.mounts.ddp, false);
   assert.equal(action.idempotency, "optional", "a retried call makes one slate");
   assert.equal(action.readOnly, false);
   assert.equal(action.destructive, false);
@@ -75,7 +70,7 @@ test("one action on every surface: slates:write, a person or their agent, a writ
 
 test("from words to a private builder slate, then saved to the library as the person would", async (t) => {
   const w = await makeWorld(t);
-  const owner = w.as("owner");
+  const owner = await w.as("owner");
   const made = await owner("smartComponents.draft", { description: WORDS });
   assert.deepEqual(w.drafted, [{ userId: "owner", brief: WORDS, format: "component" }], "the board builder's drafting, for this person");
   assert.equal(made.kind, "component");
@@ -99,22 +94,23 @@ test("from words to a private builder slate, then saved to the library as the pe
 
 test("refused: a draft the quality gate turns down (with what it found, and no slate), words too short, a guest", async (t) => {
   const w = await makeWorld(t);
-  const owner = w.as("owner");
+  const owner = await w.as("owner");
   const before = w.world.slates.length;
   w.stand.board = { ...BOARD, cards: BOARD.cards.map((card, i) => ({ ...card, label: `Piece ${i + 1}` })) };
-  await assert.rejects(owner("smartComponents.draft", { description: WORDS }), (error) => error.error === "weak_draft" && error.reason === COMPONENT_DRAFT_WORDS.weakDraft && error.details.details.problems.length > 0);
+  await assert.rejects(owner("smartComponents.draft", { description: WORDS }), (error) => error.code === "weak_draft" && error.message === COMPONENT_DRAFT_WORDS.weakDraft && error.details.problems.length > 0);
   assert.equal(w.world.slates.length, before, "nothing made");
   w.stand.board = BOARD;
-  await assert.rejects(owner("smartComponents.draft", { description: "board" }), (error) => error.error === "invalid_request");
-  await assert.rejects(owner("smartComponents.draft", { description: WORDS, kind: "map" }), (error) => error.error === "invalid_request");
+  await assert.rejects(owner("smartComponents.draft", { description: "board" }), (error) => error.code === "invalid_request");
+  await assert.rejects(owner("smartComponents.draft", { description: WORDS, kind: "map" }), (error) => error.code === "invalid_request");
   // a page asked for, lanes drafted: refused
-  await assert.rejects(owner("smartComponents.draft", { description: WORDS, kind: "grid" }), (error) => error.error === "weak_draft" && /not a printable page/.test(error.details.details.problems[0]));
+  await assert.rejects(owner("smartComponents.draft", { description: WORDS, kind: "grid" }), (error) => error.code === "weak_draft" && /not a printable page/.test(error.details.problems[0]));
   // a guest saves the account first: the action is not theirs
-  await assert.rejects(w.as("gus")("smartComponents.draft", { description: WORDS }));
+  await assert.rejects(w.world.registry.run({ kind: "guest", userId: "gus" }, "smartComponents.draft", { description: WORDS }));
+  await assert.rejects(w.world.deps.componentDrafts.draft({ kind: "guest", userId: "gus" }, { description: WORDS }), (error) => error.code === "sign_in_to_publish");
   assert.equal(w.drafted.filter((input) => input.userId === "gus").length, 0);
   // the drafting's own refusal (its one-a-minute wait, the meter) keeps its code
   w.stand.refuse = Object.assign(new Error("Please wait a minute before requesting another draft."), { status: 409, code: "busy" });
-  await assert.rejects(owner("smartComponents.draft", { description: WORDS }), (error) => error.error === "busy");
+  await assert.rejects(owner("smartComponents.draft", { description: WORDS }), (error) => error.code === "busy");
   assert.equal(w.world.slates.length, before);
 });
 

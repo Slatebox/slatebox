@@ -23278,7 +23278,6 @@
       "openWorld": false,
       "confirm": false,
       "principals": [
-        "person",
         "agent"
       ],
       "modes": [
@@ -23382,7 +23381,7 @@
       "tool": {
         "name": "draft_smart_component",
         "title": "Build a smart component from words",
-        "description": "Build a custom smart component (a board of lanes, cards and drag rules) or a printable page from plain words, on a new private builder slate; then change it with workshop_edits and save it with save_library_draft.",
+        "description": "Build a custom smart component (a board of lanes, cards and drag rules) or a printable page from plain words, on a new private builder slate; then change it with edit_slate and save it with save_library_draft.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,

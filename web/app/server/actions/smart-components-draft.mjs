@@ -22,8 +22,9 @@ export const smartComponentsDraft = defineAction({
   toolset: 'drafting',
   kind: 'write',
   scope: 'slates:write',
-  principals: ['person', 'agent'],
-  mounts: { ddp: true, http: { method: 'POST', path: '/smart-components/drafts', operationId: 'draftSmartComponent' } },
+  // An agent's door: a person builds on a builder slate by chat in the app (library.branch, workshops.draft).
+  principals: ['agent'],
+  mounts: { http: { method: 'POST', path: '/smart-components/drafts', operationId: 'draftSmartComponent' } },
   idempotency: 'optional',
   replay: 'stored',
   input: {
@@ -53,7 +54,7 @@ export const smartComponentsDraft = defineAction({
     required: ['shareId', 'revision', 'boardId', 'kind', 'title', 'outline'],
   },
   failure: { code: 'draft_failed', message: 'That could not be drafted just now. Try again.' },
-  tool: { name: 'draft_smart_component', title: 'Build a smart component from words', description: 'Build a custom smart component (a board of lanes, cards and drag rules) or a printable page from plain words, on a new private builder slate; then change it with workshop_edits and save it with save_library_draft.' },
+  tool: { name: 'draft_smart_component', title: 'Build a smart component from words', description: 'Build a custom smart component (a board of lanes, cards and drag rules) or a printable page from plain words, on a new private builder slate; then change it with edit_slate and save it with save_library_draft.' },
   handler: (principal, input, { deps }) => serviceOf(deps).draft(principal, input),
 })
 

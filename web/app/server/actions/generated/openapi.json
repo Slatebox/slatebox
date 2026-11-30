@@ -24504,7 +24504,6 @@
           "openWorld": false,
           "confirm": false,
           "principals": [
-            "person",
             "agent"
           ],
           "modes": [

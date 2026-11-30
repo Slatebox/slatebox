@@ -53,6 +53,9 @@ const { projectWorld, fakeCollection } = await import(new URL("../../scripts/pro
 const { createProjectOrganizer } = await import(new URL("server/projects/organize.mjs", app));
 // Send feedback: the real feedback service over in-memory stores (scripts/feedback-test-stores.mjs), as on Slatebox Cloud.
 const { makeFeedback } = await import(new URL("../../scripts/feedback-test-stores.mjs", app));
+// smartComponents.draft (2026-11-30): the drafting is a stand-in (no model); the builder slate is the library's own.
+const { createComponentDrafts } = await import(new URL("server/library/component-draft.mjs", app));
+const { parseComponentDraft } = await import(new URL("server/methods/workshop-component-draft.mjs", app));
 
 const at = (doc, path) => path.split(".").reduce((value, key) => value?.[key], doc);
 function put(doc, path, value) {
@@ -205,6 +208,13 @@ async function instance(t) {
     projects: projectsWorld.core,
     projectOrganizer,
     library: library.library,
+    componentDrafts: createComponentDrafts({
+      draft: async () => parseComponentDraft({ version: 1, title: "Hiring pipeline",
+        lanes: [{ id: "applied", label: "Applied" }, { id: "screen", label: "Phone screen" }, { id: "onsite", label: "Onsite", capacity: 5 }, { id: "offer", label: "Offer" }],
+        cards: ["Priya Raman", "Tom Becker", "Ana Ruiz", "Lee Park", "Sam Ortiz", "Jo Kim"].map((label, i) => ({ id: `c${i}`, label, laneId: "applied" })),
+        rules: [{ kind: "one-step" }] }),
+      library: { buildDrafted: (principal, input) => library.library.buildDrafted(principal, input) },
+    }),
     listSlates: async ({ userId, limit }) => slates.rows.filter((row) => row.userId === userId).slice(0, limit),
     deleteSlate: async (slate) => { deletedSlates.push(slate.shareId); return { deleted: true }; },
     resolveSlateForUser: async (shareId, userId) => {
@@ -665,6 +675,10 @@ return slatebox.agentTasks.update({ shareId: "canvas", taskId: ${JSON.stringify(
   const used = await ok(lib(`return slatebox.library.fork({ itemId: ITEM })`));
   assert.equal((await stored(used.shareId)).libraryOrigin.itemId, draft.itemId);
   assert.equal((await confirmed(lib(`return slatebox.library.review.unpublish({ itemId: ITEM, message: "A duplicate" })`), ["removes"])).status, "unpublished");
+  // A smart component from plain words: on a new builder slate, saved to the library from there as a branch is.
+  const drafted = await ok(`return slatebox.smartComponents.draft({ description: "A hiring pipeline: Applied, Phone screen, Onsite that holds five, Offer. Cards are candidates; one step at a time." })`);
+  assert.deepEqual([drafted.title, drafted.outline.lanes.length, (await stored(drafted.shareId)).library.mode], ["Hiring pipeline", 4, "build"]);
+  assert.equal((await ok(`return slatebox.library.saveDraft({ shareId: ${JSON.stringify(drafted.shareId)}, title: "Probe hiring", summary: "Applied to offer" })`)).status, "draft");
   const second = await ok(`const { shareId } = await slatebox.library.branch({ itemId: "triage" });
 return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "Sort what comes in" })`);
   const lib2 = (code) => code.replaceAll("ITEM", JSON.stringify(second.itemId));
