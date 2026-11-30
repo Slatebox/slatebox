@@ -12,10 +12,16 @@
 // not on this server (no speech or model keys, Slatebox's registered vendor apps, calls with no Daily
 // account, nothing to run). The move itself is MoveToCloudPanel.
 //
+// OFF BY DEFAULT (2026-11-30). The sheet and its hints show only where settings.public.selfhostDoMore
+// is true. The owner has not decided on them: "upgrade" means adding enterprise features to this
+// install in place, which is not built yet, and the slatebox.com page the sheet links to
+// (SITE_URL) is not live. With the flag off (every install today) the header is Move to Cloud as it
+// was (selfhost-options.mjs cloudMoveOffer, MoveToCloudPanel) and nothing links to SITE_URL.
+//
 // Self-host copy never names a price or a payment (owner rules): what anything costs on Cloud is on
 // slatebox.com, linked from the sheet. Who sees the sheet is who sees Move to Cloud (cloudMoveOffer):
 // this server's administrator only, never on Cloud.
-import { cloudMoveOffer, MOVED_LABEL } from './selfhost-options.mjs'
+import { cloudMoveOffer, MOVED_LABEL, moveLabel } from './selfhost-options.mjs'
 
 /** The header button's name on a self-hosted install, before a move. */
 export const DO_MORE_LABEL = 'Do more'
@@ -27,8 +33,30 @@ export const headerLabel = (status) => (status?.movedSaved || status?.move?.stat
 /** Once the team has moved, the header opens the move panel itself (its banner switch), not the sheet. */
 export const headerOpens = (status) => (headerLabel(status) === MOVED_LABEL ? 'move' : 'sheet')
 
-/** Who sees the sheet and its hints: this server's administrator, never on Cloud (the same rule as Move to Cloud). */
-export const reasonsOffer = (who) => cloudMoveOffer(who).show === 'move'
+/** The switch for the sheet and its hints: settings.public.selfhostDoMore, off unless exactly true. */
+export const doMoreOn = (settings) => settings?.public?.selfhostDoMore === true
+
+/**
+ * Who sees the sheet and its hints: with the switch on, this server's administrator, never on Cloud
+ * (the same rule as Move to Cloud). With it off, nobody.
+ */
+export const reasonsOffer = (who) => doMoreOn(who?.settings) && cloudMoveOffer(who).show === 'move'
+
+/**
+ * What the header's button is for this install and status (who sees it at all is cloudMoveOffer):
+ *   switch off: Move to Cloud (On Slatebox Cloud after a move), opening the move panel, as before the sheet;
+ *   switch on:  Do more, opening the sheet (On Slatebox Cloud after a move, opening the move panel).
+ * @returns {{ label: string, aria: string, icon: 'upload'|'rocket'|'cloud-done', opens: 'panel'|'sheet'|'move' }}
+ */
+export function headerEntry({ settings, status }) {
+  if (!doMoreOn(settings)) {
+    const label = moveLabel(status)
+    return { label, aria: label, icon: 'upload', opens: 'panel' }
+  }
+  const label = headerLabel(status)
+  const moved = headerOpens(status) === 'move'
+  return { label, aria: moved ? label : DO_MORE_ARIA, icon: moved ? 'cloud-done' : 'rocket', opens: moved ? 'move' : 'sheet' }
+}
 
 export const SHEET_TITLE = 'Make Slatebox work for the whole team'
 export const SHEET_LEAD = 'Two ways forward. Stay on this server and switch these on today, or move your team to Slatebox Cloud and get all of it with nothing to run.'

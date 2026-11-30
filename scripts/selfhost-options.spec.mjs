@@ -6,18 +6,15 @@
 //   SLATEBOX_HOST      the app's host name (roscoe.test), which this browser maps to this computer
 //   SLATEBOX_PHASE     selfhost (everything below) or cloud (the same app told it is Slatebox Cloud)
 //   SLATEBOX_SHOTS     a folder for screenshots
-// Integrations are free on every install (owner, 2026-11-26). Since 2026-11-30 the header button is Do
-// more: it opens the sheet of two paths (stay on this server, or move to Slatebox Cloud), whose Move
-// your team opens the move panel; after a move it reads On Slatebox Cloud and opens the panel itself.
+// Integrations are free on every install (owner, 2026-11-26), so the header button only moves the team.
 // selfhost:
 //   1. integrations run on this install with no key, for an administrator and a member alike:
 //      Integrations is in the navigation and the gallery opens with the catalog;
 //   2. a member sees no Move to Cloud (only an administrator can move a team);
-//   3. on phones (360 and 390 wide) the header never overflows: Do more is an icon with its name;
-//   4. an administrator sees Do more (keyboard: Enter opens the sheet, focus stays in it, Escape
-//      closes and returns focus); the sheet shows both paths and Move your team opens the panel; the
-//      panel offers the move and says staying is free; neither ever says a trial, a license, an
-//      upgrade or a price;
+//   3. on phones (360 and 390 wide) the header never overflows: Move to Cloud is an icon with its name;
+//   4. an administrator sees Move to Cloud (keyboard: Enter opens, focus stays in the panel, Escape
+//      closes and returns focus); the panel offers the move and says staying is free, and never a
+//      trial, a license, an upgrade or a price;
 //   5. the move: a sign-in cancelled, then signed in on Cloud, progress, the counts compared, Make it
 //      live, the Cloud link; the team is on Cloud and still here; the banner can be switched on;
 // cloud: a signed-in administrator on Slatebox Cloud never sees Move to Cloud.
@@ -51,15 +48,6 @@ const inView = (locator) => locator.evaluate((el) => {
 // After the dialog's opening transition, so a picture never catches it half faded in.
 const shot = async (page, name) => { if (SHOTS) { await page.waitForTimeout(450); await page.screenshot({ path: `${SHOTS}/${name}.png` }) } }
 const panel = (page) => page.getByTestId('move-to-cloud-panel')
-const sheet = (page) => page.getByTestId('selfhost-reasons-sheet')
-/** Do more, then Move your team: the move panel. */
-async function openMove(page, button = page.getByTestId('header-move-to-cloud')) {
-  await button.click()
-  await expect(sheet(page)).toBeVisible()
-  await sheet(page).getByTestId('sheet-move').scrollIntoViewIfNeeded()
-  await sheet(page).getByTestId('sheet-move').click()
-  await expect(panel(page)).toBeVisible()
-}
 
 /** A fresh person: a new context, a new guest, made a signed-in admin or member of team Roscoe. */
 async function person(browser, role, viewport = DESK) {
@@ -119,12 +107,12 @@ if (PHASE === 'selfhost') {
     await context.close()
   })
 
-  test('on phones the header never overflows: Do more is an icon with its name', async ({ browser }) => {
+  test('on phones the header never overflows: Move to Cloud is an icon with its name', async ({ browser }) => {
     for (const viewport of PHONES) {
       const { page, context } = await person(browser, 'admin', viewport)
       const button = page.getByTestId('header-move-to-cloud')
       await expect(button).toBeVisible({ timeout: 30000 })
-      await expect(button).toHaveAccessibleName('Do more with Slatebox')
+      await expect(button).toHaveAccessibleName('Move to Cloud')
       await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible()
       const fits = await page.evaluate(() => {
         const bar = document.querySelector('.MuiAppBar-root .MuiToolbar-root')
@@ -134,11 +122,7 @@ if (PHASE === 'selfhost') {
       if (viewport.width === 360) {
         await shot(page, '02-phone-header')
         await button.click()
-        await expect(sheet(page)).toBeVisible()
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-        await shot(page, '02b-phone-sheet')
-        await page.keyboard.press('Escape')
-        await openMove(page, button)
+        await expect(panel(page)).toBeVisible()
         await panel(page).getByTestId('start-move').scrollIntoViewIfNeeded()
         await expect(panel(page).getByTestId('start-move')).toBeVisible()
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -148,34 +132,24 @@ if (PHASE === 'selfhost') {
     }
   })
 
-  test('an admin: Do more, by keyboard too; the sheet shows both paths, the panel offers the move, and neither sells anything', async ({ browser }) => {
+  test('an admin: Move to Cloud, by keyboard too; the panel offers the move, says staying is free, and sells nothing', async ({ browser }) => {
     const { page, context, errors } = await person(browser, 'admin')
     const button = page.getByTestId('header-move-to-cloud')
     await expect(button).toBeVisible({ timeout: 30000 })
-    await expect(button).toHaveText('Do more')
-    await shot(page, '04-header-do-more')
+    await expect(button).toHaveText('Move to Cloud')
+    await shot(page, '04-header-move-to-cloud')
     // The keyboard: Enter opens, focus moves in and stays in, Escape closes and gives focus back.
     await button.focus()
     await page.keyboard.press('Enter')
-    await expect(sheet(page)).toBeVisible()
+    await expect(panel(page)).toBeVisible()
     for (let i = 0; i < 8; i += 1) {
       await page.keyboard.press('Tab')
       expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true)
     }
     await page.keyboard.press('Escape')
-    await expect(sheet(page)).toHaveCount(0)
+    await expect(panel(page)).toHaveCount(0)
     await expect(button).toBeFocused()
-    // The sheet: two paths, the three lead reasons large and first, Show all, one button to slatebox.com.
     await button.click()
-    await expect(sheet(page).getByTestId('path-here')).toContainText('Stay on this server')
-    await expect(sheet(page).getByTestId('path-cloud')).toContainText('Move to Slatebox Cloud')
-    await expect(sheet(page).locator('[data-size="large"]')).toHaveCount(3)
-    await expect(sheet(page).getByTestId('reasons-site')).toHaveAttribute('href', 'https://slatebox.com/enterprise/more/')
-    await expect(sheet(page)).not.toContainText(NOT_SAID)
-    await shot(page, '04b-sheet')
-    await sheet(page).getByTestId('reasons-show-all').click()
-    await expect(sheet(page).getByTestId('reasons-show-all')).toHaveCount(0)
-    await sheet(page).getByTestId('sheet-move').click()
     await expect(panel(page)).toBeVisible()
     await expect(panel(page)).toContainText('Move to Cloud')
     await expect(panel(page).getByTestId('start-move')).toHaveText('Move to Slatebox Cloud')
@@ -191,7 +165,7 @@ if (PHASE === 'selfhost') {
 
   test('the move: sign in on Cloud, progress, counts compared, live on Make it live, the Cloud link', async ({ browser }) => {
     const { page, context, errors } = await person(browser, 'admin')
-    await openMove(page)
+    await page.getByTestId('header-move-to-cloud').click()
     await expect(panel(page).getByTestId('move-team')).toContainText('Roscoe')
     // Signed in to the wrong account, say: Cancel, and Move is there again.
     await panel(page).getByTestId('start-move').click()
