@@ -348,6 +348,16 @@ export function folderTreeRows(drive, folders, expanded = new Set()) {
   return rows
 }
 
+/**
+ * The folder a tree row moves when it is dragged: the top of its chain. A row such as "web/app" is the
+ * folder web with app inside it; dragging it moves web, and app with it (its height counts the whole
+ * chain), never app alone out of an emptied web.
+ */
+export function treeRowFolder(folders, row) {
+  const top = row?.ids?.[0] ?? row?.id
+  return (Array.isArray(folders) ? folders : []).find((f) => f._id === top) || null
+}
+
 /** The folders above folderId (ids), so the tree can open the way to it. */
 export function ancestorsOf(folders, folderId) {
   const byId = new Map((Array.isArray(folders) ? folders : []).map((f) => [f._id, f]))
@@ -381,13 +391,15 @@ export function canDropSlates({ slates, userId, role, targetId, phone = false })
   const list = Array.isArray(slates) ? slates : []
   if (phone || !list.length || !targetId) return { ok: false, reason: 'Nothing to move.' }
   if (list.every((s) => s.projectId === targetId)) return { ok: false, reason: list.length === 1 ? 'It is here already.' : 'They are here already.' }
-  const editor = atLeast(role, 'editor')
-  const manager = atLeast(role, 'manager')
-  for (const slate of list) {
-    const mine = slate.userId === userId
-    if (!(mine ? editor : manager)) return { ok: false, reason: 'Only a slate’s owner (an editor here) or a manager can move it.' }
-  }
+  const blocked = list.filter((slate) => !mayMoveSlate(slate, { userId, role }))
+  if (blocked.length === list.length) return { ok: false, reason: list.length === 1 ? 'Only a slate’s owner (an editor here) or a manager can move it.' : 'Only their owners (editors here) or a manager can move them.' }
+  if (blocked.length) return { ok: false, reason: `${blocked.length} of these ${list.length} slates are someone else’s: only a manager can move them. Leave them out of the selection to move the rest.` }
   return { ok: true, reason: null }
+}
+
+/** Whether this person may move this slate within its project: their own as an editor, anyone's as a manager. */
+export function mayMoveSlate(slate, { userId, role }) {
+  return slate?.userId === userId ? atLeast(role, 'editor') : atLeast(role, 'manager')
 }
 
 /**
@@ -527,14 +539,37 @@ export const dragWords = (count) => slatesWord(count)
  *   metered   whether this server meters agent use (Meteor.settings.public.metered)
  *   allowance meter.agentAllowance's answer: { left, perDay, words, paused? } or null (Pro credits, or no meter)
  */
-export function organizeCostLine({ metered, allowance, estimateMicros = 6000 }) {
-  if (!metered) return { text: 'Uses one agent request.', blocked: false }
+/**
+ * What the agent reads of a large project (projects.organize.get estimate): '' when it reads every
+ * slate in full.
+ */
+export function organizeReadWords(estimate) {
+  if (!estimate || !(estimate.slates > 0)) return ''
+  const which = estimate.considered < estimate.slates
+    ? `the ${estimate.considered} most recently saved of its ${estimate.slates} slates`
+    : `its ${estimate.slates} slates`
+  if (estimate.detail === 'short') return `This is a large project, so the agent reads ${which} with a short description and 3 note titles each.`
+  if (estimate.detail === 'names') return `This is a large project, so the agent reads only the names of ${which}.`
+  if (estimate.considered < estimate.slates) return `This is a large project, so the agent reads ${which}.`
+  return ''
+}
+
+/**
+ * The line Auto-organize shows before it runs: what it uses (a free agent request, Pro credits, or one
+ * request where nothing is metered) and, for a large project, how much of it the agent reads.
+ *   estimate  projects.organize.get's estimate: { slates, considered, detail, estimateMicros? }
+ */
+export function organizeCostLine({ metered, allowance, estimateMicros = 6000, estimate = null }) {
+  const note = organizeReadWords(estimate)
+  const line = (text, extra = {}) => ({ text: note ? `${text} ${note}` : text, blocked: false, ...extra })
+  if (!metered) return line('Uses one agent request.')
   if (allowance) {
-    if (allowance.left > 0) return { text: `Uses 1 of the ${allowance.left} free agent ${allowance.left === 1 ? 'request' : 'requests'} you have left today.`, blocked: false }
+    if (allowance.left > 0) return line(`Uses 1 of the ${allowance.left} free agent ${allowance.left === 1 ? 'request' : 'requests'} you have left today.`)
     return { text: allowance.words || 'You have no free agent requests left today.', blocked: false, usedUp: true }
   }
-  const cents = Math.max(1, Math.round(estimateMicros / 10000))
-  return { text: `About $${(cents / 100).toFixed(2)} of Pro credits, or nothing on your own key.`, blocked: false }
+  const micros = Number.isFinite(estimate?.estimateMicros) ? estimate.estimateMicros : estimateMicros
+  const cents = Math.max(1, Math.round(micros / 10000))
+  return line(`About $${(cents / 100).toFixed(2)} of Pro credits, or nothing on your own key.`)
 }
 
 /**
@@ -582,4 +617,12 @@ export function reorganizedWords(applied) {
   const folders = applied.foldersMade ? `, ${applied.foldersMade} ${applied.foldersMade === 1 ? 'folder' : 'folders'} made` : ''
   const skipped = applied.skipped?.length ? ` ${slatesWord(applied.skipped.length)} had moved since and stayed where they are.` : ''
   return `Reorganized: ${slatesWord(applied.moved)} moved${folders}.${skipped}`
+}
+
+/** The line after undoing a reorganize, and its row in History. */
+export function undoneWords(undone) {
+  if (!undone) return 'Undone.'
+  const back = `Undone: ${slatesWord(undone.restored ?? 0)} put back.`
+  const left = undone.foldersLeft > 0 ? ` ${undone.foldersLeft} empty ${undone.foldersLeft === 1 ? 'folder stays' : 'folders stay'}: only a manager can delete folders, and a renamed one is kept.` : ''
+  return `${back}${left}`
 }

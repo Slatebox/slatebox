@@ -373,9 +373,11 @@ export default function DisplaySlates({
             // New, among slates already made: a blank slate (the first run is for Create slate before any).
             onAdd={() => history('/new?empty=1')}
             onSearchInputChange={filterSlates}
-            onPrivateChanged={onPrivateChanged}
-            onDelete={onDelete}
-            onToggleSelect={onToggleSelect}
+            // A project page has its own selection (checkboxes, Ctrl/Cmd+A, Move to…) and lists every
+            // slate of the project: no second Select all, no bulk delete, no Private filter it ignores.
+            onPrivateChanged={type === 'project' ? undefined : onPrivateChanged}
+            onDelete={type === 'project' ? undefined : onDelete}
+            onToggleSelect={type === 'project' ? undefined : onToggleSelect}
             isSelectAllToggled={isSelectAllToggled}
             slateMinimumPerPage={slateFilter.slateMinimumPerPage}
             recordsPerPage={slateFilter.slateRecordsPerPage}
@@ -405,7 +407,11 @@ export default function DisplaySlates({
             onSelectAll(slates.map((slate) => slate.shareId))
           }
         } : undefined}
-        sx={{ flexGrow: 1, minWidth: 0, overflowY: 'auto', pt: aside ? 0 : PAGE_SPACE.header, pb: 2 }}>
+        // focusable where it selects, so Ctrl/Cmd+A works from the list itself, not only from a card
+        tabIndex={onSelectAll ? 0 : undefined}
+        role={onSelectAll ? 'region' : undefined}
+        aria-label={onSelectAll ? 'Slates. Ctrl or Cmd+A selects the ones you can move.' : undefined}
+        sx={{ flexGrow: 1, minWidth: 0, overflowY: 'auto', pt: aside ? 0 : PAGE_SPACE.header, pb: 2, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
         {/* For you: ideas made for this person's work (server/personal); "See ideas made for you" after a talk asks afresh */}
         {type === 'mine' && <ForYou variant="page" fresh={location.state?.forYou === 'fresh'} />}
         {type === 'mine' && <RecentlyJoined />}

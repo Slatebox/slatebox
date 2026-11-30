@@ -27,7 +27,7 @@ import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import CONSTANTS from '../../../api/common/constants'
 import projectsApi from '../../../api/client/projects'
-import { childFolders, organizeCostLine, organizePreview, projectErrorWords, reorganizedWords } from './projectsModel.mjs'
+import { childFolders, organizeCostLine, organizePreview, projectErrorWords, reorganizedWords, undoneWords } from './projectsModel.mjs'
 
 function MiniTree({ drive, folders, label }) {
   const rows = []
@@ -61,7 +61,9 @@ export default function OrganizeDialog({ open, drive, folders, folderId, folderN
   const [tab, setTab] = useState('ask')
   const [scope, setScope] = useState(folderId ? 'folder' : 'project')
   const [words, setWords] = useState('')
-  const [cost, setCost] = useState(null)
+  // what it uses: the person's agent allowance (metered) and what the agent would read here (estimate)
+  const [allowance, setAllowance] = useState(null)
+  const [estimate, setEstimate] = useState(null)
   const [proposal, setProposal] = useState(null)
   const [kept, setKept] = useState(new Set())
   const [error, setError] = useState('')
@@ -71,13 +73,28 @@ export default function OrganizeDialog({ open, drive, folders, folderId, folderN
   useEffect(() => {
     if (!open) return
     setStep('ask'); setTab('ask'); setScope(folderId ? 'folder' : 'project'); setWords(''); setProposal(null); setError(''); setHistory(null)
-    if (!metered) { setCost(organizeCostLine({ metered: false })); return }
-    setCost(null)
+    if (!metered) { setAllowance({ loaded: true, value: null }); return }
+    setAllowance(null)
     Meteor.callAsync(CONSTANTS.methods.meter.agentAllowance).then(
-      (allowance) => setCost(organizeCostLine({ metered: true, allowance })),
-      () => setCost(organizeCostLine({ metered: true, allowance: null })),
+      (value) => setAllowance({ loaded: true, value }),
+      () => setAllowance({ loaded: true, value: null }),
     )
   }, [open])
+  const scopeId = scope === 'folder' && folderId ? folderId : drive._id
+  useEffect(() => {
+    if (!open) return undefined
+    let live = true
+    setEstimate(null)
+    projectsApi.organize.get({ projectId: scopeId, estimate: true }).then(
+      (answer) => { if (live) setEstimate({ loaded: true, value: answer?.estimate || null }) },
+      () => { if (live) setEstimate({ loaded: true, value: null }) },
+    )
+    return () => { live = false }
+  }, [open, scopeId])
+  const cost = useMemo(
+    () => (allowance && estimate ? organizeCostLine({ metered, allowance: allowance.value, estimate: estimate.value }) : null),
+    [allowance, estimate, metered],
+  )
 
   useEffect(() => {
     if (!open || tab !== 'history') return
@@ -90,7 +107,7 @@ export default function OrganizeDialog({ open, drive, folders, folderId, folderN
     setStep('running')
     setError('')
     try {
-      const answer = await projectsApi.organize.propose({ projectId: scope === 'folder' && folderId ? folderId : drive._id, ...(words.trim() && { instructions: words.trim() }) })
+      const answer = await projectsApi.organize.propose({ projectId: scopeId, ...(words.trim() && { instructions: words.trim() }) })
       setProposal(answer)
       setKept(new Set(answer.moves.filter((m) => m.movable).map((m) => m.moveId)))
       setStep('preview')
@@ -158,7 +175,7 @@ export default function OrganizeDialog({ open, drive, folders, folderId, folderN
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography variant="body2">{new Date(row.created).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · {row.moves.length} moves proposed</Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {row.status === 'applied' ? reorganizedWords(row.applied) : row.status === 'undone' ? `Undone: ${row.undone?.restored ?? 0} slates put back.` : row.status === 'discarded' ? 'Discarded' : row.status === 'expired' ? 'Expired without being kept' : 'Waiting to be kept'}
+                    {row.status === 'applied' ? reorganizedWords(row.applied) : row.status === 'undone' ? undoneWords(row.undone) : row.status === 'applying' ? 'Being kept…' : row.status === 'undoing' ? 'Being undone…' : row.status === 'discarded' ? 'Discarded' : row.status === 'expired' ? 'Expired without being kept' : 'Waiting to be kept'}
                   </Typography>
                 </Box>
                 {row.undoable && <Button size="small" onClick={() => undo(row)}>Undo</Button>}

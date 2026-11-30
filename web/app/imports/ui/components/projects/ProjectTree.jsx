@@ -16,7 +16,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
 import KeyboardDoubleArrowLeftIcon from '@mui/icons-material/KeyboardDoubleArrowLeft'
-import { ancestorsOf, folderTreeRows } from './projectsModel.mjs'
+import { ancestorsOf, folderTreeRows, treeRowFolder } from './projectsModel.mjs'
 import { startDrag, endDrag, useDropTarget } from './projectDrag'
 
 const STORE = (driveId) => `sb-project-tree:${driveId}`
@@ -42,7 +42,7 @@ function TreeRow({ row, selected, focused, onOpen, onToggle, onFocusRow, judge, 
       data-tree-folder={row.id}
       data-drop-ok={drop.over ? String(drop.ok) : undefined}
       draggable={draggableFolder}
-      onDragStart={draggableFolder ? (event) => onDragFolder(event, row.id) : undefined}
+      onDragStart={draggableFolder ? (event) => onDragFolder(event, row) : undefined}
       onDragEnd={endDrag}
       onFocus={() => onFocusRow(row.id)}
       onClick={() => onOpen(row.id)}
@@ -162,7 +162,7 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
               rowRef={(el) => refs.current.set(row.id, el)}
               onOpen={(id) => onOpen(id)} onToggle={toggle} onFocusRow={setFocus} judge={judge} onDropItem={onDropItem}
               draggableFolder={canMoveFolders}
-              onDragFolder={(event, id) => startDrag(event, { kind: 'folder', folder: folders.find((f) => f._id === id) })} />
+              onDragFolder={(event, row) => startDrag(event, { kind: 'folder', folder: treeRowFolder(folders, row) })} />
           ))}
         </Box>
       </Box>

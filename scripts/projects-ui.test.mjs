@@ -494,3 +494,61 @@ test('the project page: tree, crumbs, tiles and rows take drops; every drag has 
   for (const words of ['Auto-organize with the agent', 'Keep all', 'Keep selected', 'Discard', 'Propose']) assert.ok(organize.includes(words), words)
   assert.match(ui('components/projects/ProjectViewBar.jsx'), /Auto-organize with the agent/)
 })
+
+test('review of train 25: dragging a combined tree row moves the top of its chain, with the whole chain\'s height', async () => {
+  const { treeRowFolder, heightOf } = await import('../web/app/imports/ui/components/projects/projectsModel.mjs')
+  const drive = { _id: 'd1', name: 'Arch' }
+  const folders = [
+    { _id: 'web', parentId: 'd1', name: 'web', slateCount: 0 },
+    { _id: 'app', parentId: 'web', name: 'app', slateCount: 3 },
+    { _id: 'docs', parentId: 'd1', name: 'docs', slateCount: 1 },
+  ]
+  const row = folderTreeRows(drive, folders).find((r) => r.name === 'web/app')
+  assert.deepEqual([row.id, row.ids], ['app', ['web', 'app']])
+  // before: the row's id (app) was dragged, leaving an empty web behind
+  assert.equal(treeRowFolder(folders, row)._id, 'web')
+  assert.equal(heightOf(folders, treeRowFolder(folders, row)._id), 1, 'the chain below it counts toward the depth cap')
+  assert.equal(treeRowFolder(folders, folderTreeRows(drive, folders).find((r) => r.name === 'docs'))._id, 'docs')
+  // a deep chain is refused by its whole height: web/app is 2 levels, so it fits under a folder at depth 4, not 5
+  const deep = [...folders]
+  for (let i = 1; i <= 5; i += 1) deep.push({ _id: `L${i}`, parentId: i === 1 ? 'd1' : `L${i - 1}`, name: `L${i}`, slateCount: 1 })
+  assert.equal(canDropFolder({ folder: treeRowFolder(deep, row), targetId: 'L4', folders: deep, driveId: 'd1', role: 'manager' }).ok, true)
+  assert.equal(canDropFolder({ folder: treeRowFolder(deep, row), targetId: 'L5', folders: deep, driveId: 'd1', role: 'manager' }).ok, false)
+  const tree = ui('components/projects/ProjectTree.jsx')
+  assert.match(tree, /folder: treeRowFolder\(folders, row\)/)
+  assert.doesNotMatch(tree, /folders\.find\(\(f\) => f\._id === id\)/)
+})
+
+test('review of train 25: the cost line says how much of a large project the agent reads, and its sized price', async () => {
+  const { organizeReadWords } = await import('../web/app/imports/ui/components/projects/projectsModel.mjs')
+  assert.equal(organizeReadWords({ slates: 40, considered: 40, detail: 'full', estimateMicros: 6000 }), '')
+  assert.deepEqual(organizeCostLine({ metered: false, estimate: { slates: 40, considered: 40, detail: 'full' } }), { text: 'Uses one agent request.', blocked: false })
+  const short = organizeCostLine({ metered: true, allowance: { left: 15 }, estimate: { slates: 300, considered: 300, detail: 'short', estimateMicros: 18000 } })
+  assert.match(short.text, /^Uses 1 of the 15 free agent requests you have left today\. This is a large project, so the agent reads its 300 slates with a short description and 3 note titles each\.$/)
+  const names = organizeCostLine({ metered: true, allowance: null, estimate: { slates: 900, considered: 500, detail: 'names', estimateMicros: 24000 } })
+  assert.match(names.text, /^About \$0\.02 of Pro credits, or nothing on your own key\. This is a large project, so the agent reads only the names of the 500 most recently saved of its 900 slates\.$/)
+  // self-host: no price, ever
+  assert.doesNotMatch(organizeCostLine({ metered: false, estimate: { slates: 900, considered: 500, detail: 'names' } }).text, /\$|credits/)
+  const organize = ui('components/projects/OrganizeDialog.jsx')
+  assert.match(organize, /projectsApi\.organize\.get\(\{ projectId: scopeId, estimate: true \}\)/)
+  assert.match(organize, /organizeCostLine\(\{ metered, allowance: allowance\.value, estimate: estimate\.value \}\)/)
+  assert.match(organize, /disabled=\{busy \|\| !cost \|\| cost\.usedUp\}/, 'Propose waits for the cost line')
+})
+
+test('review of train 25: undo words, select-all of what this person may move, and no second selection on a project page', async () => {
+  const { undoneWords, mayMoveSlate } = await import('../web/app/imports/ui/components/projects/projectsModel.mjs')
+  assert.equal(undoneWords({ restored: 6, foldersRemoved: 2, foldersLeft: 0 }), 'Undone: 6 slates put back.')
+  assert.equal(undoneWords({ restored: 1, foldersRemoved: 0, foldersLeft: 2 }), 'Undone: 1 slate put back. 2 empty folders stay: only a manager can delete folders, and a renamed one is kept.')
+  const mine = { shareId: 's1', userId: 'ana', projectId: 'd1' }
+  const theirs = { shareId: 's2', userId: 'bo', projectId: 'd1' }
+  assert.deepEqual([mayMoveSlate(mine, { userId: 'ana', role: 'editor' }), mayMoveSlate(theirs, { userId: 'ana', role: 'editor' }), mayMoveSlate(theirs, { userId: 'ana', role: 'manager' })], [true, false, true])
+  assert.equal(canDropSlates({ slates: [mine, theirs], userId: 'ana', role: 'editor', targetId: 'srv' }).reason, '1 of these 2 slates are someone else’s: only a manager can move them. Leave them out of the selection to move the rest.')
+  const page = ui('pages/Project.jsx')
+  assert.match(page, /onSelectAll=\{canTidy \? \(order\) => setSelected\(order\.filter\(\(id\) => mayMoveSlate\(/)
+  assert.match(page, /onUndone=\{\(answer\) => \{ say\(undoneWords\(answer\?\.undone\)\)/)
+  const list = ui('components/DisplaySlates.jsx')
+  // the old Title bar's Select all (a global set shared with My slates), its bulk Delete and a Private filter a project ignores
+  for (const prop of ['onPrivateChanged', 'onDelete', 'onToggleSelect']) assert.match(list, new RegExp(`${prop}=\\{type === 'project' \\? undefined : ${prop}\\}`), prop)
+  // Ctrl/Cmd+A works from the list itself
+  assert.match(list, /tabIndex=\{onSelectAll \? 0 : undefined\}/)
+})

@@ -37,8 +37,8 @@ import MoveSlatesHereDialog from '../components/projects/MoveSlatesHereDialog'
 import { useProjectsChanged } from '../components/projects/useProjects'
 import { startDrag } from '../components/projects/projectDrag'
 import {
-  canDropFolder, canDropSlates, folderPath, githubReturnNote, mergeView, movedWords, newSlatePath, projectAbilities, projectEmptyState,
-  projectErrorWords, projectPath, reorganizedWords, selectSlates,
+  canDropFolder, canDropSlates, folderPath, mayMoveSlate, githubReturnNote, mergeView, movedWords, newSlatePath, projectAbilities, projectEmptyState,
+  projectErrorWords, projectPath, reorganizedWords, selectSlates, undoneWords,
 } from '../components/projects/projectsModel.mjs'
 import { projectsVersion } from '../jotai/atoms'
 
@@ -220,7 +220,8 @@ export default function Project() {
             projectView={view}
             selectedIds={selected}
             onSelect={onSelect}
-            onSelectAll={canTidy ? (order) => setSelected(order) : null}
+            // Ctrl/Cmd+A selects the slates on the page this person may move (an editor's own, a manager's all)
+            onSelectAll={canTidy ? (order) => setSelected(order.filter((id) => mayMoveSlate(pageSlates.current.get(id), { userId, role }))) : null}
             canSelect={canTidy}
             onDragSlates={canTidy ? onDragSlates : null}
             onMoveToFolder={canTidy ? (slate) => openMove([slate]) : null}
@@ -285,7 +286,7 @@ export default function Project() {
             changed()
             refresh()
           }}
-          onUndone={() => { say('Undone.'); changed(); refresh() }} />
+          onUndone={(answer) => { say(undoneWords(answer?.undone)); changed(); refresh() }} />
       )}
       <Snackbar open={Boolean(notice)} onClose={(e, reason) => { if (reason !== 'clickaway') setNotice(null) }} autoHideDuration={notice?.long ? 20000 : 8000}
         message={notice?.text} data-project-notice=""
