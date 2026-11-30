@@ -106,7 +106,9 @@ test('Register calls off the pending check on submit, on close and once saved, a
 test('saved from a refused request, the dialog closes so the request runs in sight; the toast says to confirm the email', () => {
   const form = read('web/app/imports/ui/common/Register.jsx')
   assert.match(form, /if \(identified\.verificationEmailSent === false \|\| getRegistrationDetails\.returnAfterSave\) handleClose\(\)\n\s*else setRegistrationDetails\(\(current\) => \(\{ \.\.\.current, registrationMessage: '' \}\)\)/)
-  assert.match(form, /`Your work is saved\. Check \$\{formVals\.email\.value\.trim\(\)\} to confirm your email\.`/)
+  // what was saved is said by what opened the dialog (a recipe setup: the account), "Your work is saved." otherwise
+  assert.match(form, /const saved = getRegistrationDetails\.savedNote \|\| 'Your work is saved\.'/)
+  assert.match(form, /`\$\{saved\} Check \$\{formVals\.email\.value\.trim\(\)\} to confirm your email\.`/)
   const menu = read('web/app/imports/ui/components/AccountMenu.jsx')
   assert.match(menu, /returnAfterSave: options\?\.returnAfterSave === true,/)
   assert.match(read('web/app/imports/ui/components/GuestSaveTurn.jsx'), /saveYourWork\(\{ message: SAVE_TO_ASK_MESSAGE, returnAfterSave: true \}\)/)
