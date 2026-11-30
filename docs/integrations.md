@@ -204,7 +204,7 @@ administrator does, for their own install. Each one needs:
     restart. Every save and clear is in /admin/ai › Changes; only a person can make them, never a
     token or an agent. A new client id without a new secret drops the saved secret (the card says so first); the same id
     tidied, with spaces or a trailing period removed, keeps it. A client id must have its vendor's shape
-    (Microsoft a GUID, Linear 32 hex characters, Slack two numbers joined by a dot), and a client secret
+    (Microsoft a GUID, Linear 32 hex characters, Slack two numbers joined by a dot, Vanta `vci_` then letters and digits), and a client secret
     pasted as the client id is refused.
   - **In settings**: `settings.connectors.oauthApps.<provider>` with `clientId` and `clientSecret`.
     What admin holds wins over this; clearing a provider in admin goes back to the settings file.
@@ -219,6 +219,7 @@ administrator does, for their own install. Each one needs:
 | --- | --- | --- | --- |
 | `slack` | Slack | api.slack.com/apps › Create New App › From a manifest: paste the manifest Admin › AI control › Integration apps › Slack shows (this server's address is already in it), install it to your workspace, then enter its client id, client secret and **signing secret** (settings: `oauthApps.slack.signingSecret`). A workspace admin may need to approve it | user: `search:read channels:read groups:read channels:history groups:history im:history mpim:history users:read chat:write reactions:write`; bot: `links:read links:write commands` |
 | `linear` | Linear for recipes (not the Linear gallery card, which is Linear's MCP server) | linear.app › Settings › API › OAuth applications › New: set the redirect URL above, make it public if people outside your own workspace will connect, turn on **Webhooks** with the URL `<your Slatebox address>/integrations/linear/events` and the events *Issues*, *Projects*, *Project updates*, *Cycles* and *Initiatives*, then enter its client id, client secret and webhook **signing secret** (settings: `oauthApps.linear.signingSecret`) | `read`, `issues:create`, `comments:create` (as the person: `actor=user`) |
+| `vanta` | Vanta evidence (a signed-off version into a Vanta document, [evidence.md](evidence.md)) | Vanta › Settings › Developer Console (app.vanta.com/settings/developer-console) › Create: **Build Integrations**, distribution **Public**, **Uploads documents** checked, the redirect URL above. Public apps need Vanta's partner approval first (developer.vanta.com, *Become an integration partner*). Then enter its client id (`vci_…`) and client secret (`vcs_…`) | `self:write-document` only |
 | `asana` | Asana | Asana developer console: an app for MCP V2 (confidential client) | what the server names (`default`) |
 | `hubspot` | HubSpot | HubSpot: Development › MCP Auth Apps | what the server names |
 | `box` | Box | Box Developer Console: an OAuth 2.0 app with the *Manage AI Requests* scope (or the admin's predefined *Box MCP Server* integration) | what the server names |
@@ -519,6 +520,17 @@ Slatebox may already open (ones it made, or ones picked before).
    **client secret** and webhook **signing secret**, and save.
 4. `SLATEBOX_KEY_ENCRYPTION_KEY` must be set (it seals the secrets and every Linear sign-in).
 5. Turn recipes on in Admin › Recipes. People then connect Linear from Add a recipe.
+
+## Self-hosting: setting up Vanta for evidence
+
+1. Become a Vanta integration partner (free; email integrationpartners@vanta.com, see
+   developer.vanta.com, *Become an integration partner*). Public Vanta apps need it.
+2. In Vanta, open **Settings › Developer Console › Create**. Pick **Build Integrations**, then
+   **Public**, and check **Uploads documents**. Add the redirect URL
+   `<your Slatebox address>/connectors/oauth/callback`, then generate a client secret.
+3. In Admin › AI control › Integration apps › Vanta, enter the **client id** and **client secret**, and save.
+4. `SLATEBOX_KEY_ENCRYPTION_KEY` must be set (it seals the secret and every Vanta sign-in).
+5. People then connect Vanta on the Integrations page. Until step 3, nothing about Vanta shows.
 
 ## Self-hosting: setting up Slack
 

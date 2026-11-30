@@ -48,6 +48,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'export.mermaid': { group: 'exports', text: 'exported {target} as Mermaid' },
   'export.download': { group: 'exports', text: 'downloaded {target} as {format}' },
   'export.google': { group: 'exports', text: 'sent {target} to Google ({format})' },
+  'export.vanta': { group: 'exports', text: 'sent signed-off evidence to Vanta ({format})' },
   'import.team': { group: 'exports', text: 'imported a team ({method})' },
   'move.team': { group: 'exports', text: 'moved a team to this server ({method})' },
   // Publishing

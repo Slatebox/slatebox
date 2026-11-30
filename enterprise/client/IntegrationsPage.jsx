@@ -8,7 +8,8 @@
 // tools, Sign in again and Disconnect (revoked, and removed from every slate). "Connect an
 // agent" is the invite walkthrough without a slate. Integrations are free for everyone, on Slatebox
 // Cloud and on every self-hosted install (owner, 2026-11-26).
-// Linear for recipes has its own section beside Google's (LinearIntegration: one-click Connect).
+// Linear for recipes has its own section beside Google's (LinearIntegration: one-click Connect), and
+// Vanta for evidence its own (VantaIntegration), once an admin entered Vanta's app.
 // A custom agent (connected by its MCP address, not from the gallery) that works offers "Suggest for
 // the library": the library's review queue, free (SuggestIntegration).
 import React, { useCallback, useEffect, useRef, useState } from 'react'
@@ -38,6 +39,7 @@ import { changesOffer, toolSummary } from '../common/integration-words.mjs'
 import { settingsLinkOf } from '../common/gallery.mjs'
 import GoogleIntegration from './GoogleIntegration'
 import LinearIntegration from './LinearIntegration'
+import VantaIntegration from './VantaIntegration'
 import { connectSlack } from './slack'
 import SuggestIntegration from './SuggestIntegration'
 import { AppPageHeader } from '/imports/ui/common/AppPage.jsx'
@@ -312,6 +314,7 @@ export default function IntegrationsPage() {
       {notice && <Box sx={card} role="status" data-integrations-notice=""><Typography variant="body2">{notice}</Typography></Box>}
       <GoogleIntegration integrations={state.integrations || []} onChanged={refresh} />
       <LinearIntegration />
+      <VantaIntegration />
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
         <Typography variant="h6" component="h2" sx={{ flex: 1, fontWeight: 700 }}>Agents</Typography>
         <Button variant="contained" data-integrations-connect="" onClick={connect}>Connect an agent</Button>

@@ -21,6 +21,10 @@ export const CLIENT_ID_SHAPES = Object.freeze({
     test: /^\d{10,24}$/,
     looks: 'a Miro client id is a long number, such as 3458764500000000000 (Your apps › the app › App Credentials)',
   }),
+  vanta: Object.freeze({
+    test: /^vci_[A-Za-z0-9_-]{4,200}$/,
+    looks: 'a Vanta client id starts with vci_ (the application\'s page in Vanta\'s Developer Console)',
+  }),
   slack: Object.freeze({
     test: /^\d+\.\d+$/,
     looks: 'a Slack client id is two numbers joined by a dot, such as 1234567890.1234567890 (Basic Information › App Credentials)',
@@ -33,8 +37,9 @@ export function normalizeClientId(value) {
   return value.trim().replace(/[.,;:]+$/, '').trim()
 }
 
-// Secrets that vendors issue and no client id ever has: Microsoft's carry a "~" (e.g. abc8Q~…).
-const SECRET_MARKS = [/~/]
+// Secrets that vendors issue and no client id ever has: Microsoft's carry a "~" (e.g. abc8Q~…),
+// Vanta's start with vcs_.
+const SECRET_MARKS = [/~/, /^vcs_/]
 
 /**
  * Checks a tidied client id for a provider. → null when it is fine, else the plain message to show.

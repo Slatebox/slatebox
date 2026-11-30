@@ -18,6 +18,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Install registration](install-registration.md) (opt-in: what the installer sends, the Cloud endpoint, removal, retention)
   - [The slate in the conversation](mcp-apps.md) (show_slate's MCP Apps view, its view tokens and its security)
   - [Signed-off diagram versions](signed-off-versions.md) (Mark as reviewed, the check page, evidence bundles, draw.io, Visio and Lucid imports)
+  - [Evidence](evidence.md) (signed-off diagrams into Vanta and Hyperproof)
 - **Flows:** Detailed walkthroughs of specific processes or data flows.
   - [AI Slate Generation](flows/ai-slate-generation.md)
 - **Components:** Documentation for specific UI or backend components.

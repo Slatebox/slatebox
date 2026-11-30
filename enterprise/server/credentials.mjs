@@ -91,6 +91,7 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
         ...(server.tokenAccept && { tokenAccept: server.tokenAccept }),
         ...(server.noResource && { noResource: true }),
         ...(server.tokenAuth && { tokenAuth: server.tokenAuth }),
+        ...(server.tokenBody && { tokenBody: server.tokenBody }),
       },
       access: sealField(base, 'access', tokens.accessToken),
       refresh: sealField(base, 'refresh', tokens.refreshToken),

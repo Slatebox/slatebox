@@ -606,12 +606,14 @@ function clientAuth({ clientId, clientSecret }, params, method = 'post') {
 
 async function tokenRequest({ server, client, params, fetch, accept = 'application/json' }) {
   const auth = clientAuth(client, params, server.tokenAuth)
+  // Vanta's token endpoint takes JSON only (server.tokenBody 'json'); every other vendor's, a form.
+  const jsonBody = server.tokenBody === 'json'
   let response
   try {
     response = await fetch(server.tokenEndpoint, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', accept, ...auth },
-      body: params.toString(),
+      headers: { 'content-type': jsonBody ? 'application/json' : 'application/x-www-form-urlencoded', accept, ...auth },
+      body: jsonBody ? JSON.stringify(Object.fromEntries(params)) : params.toString(),
     })
   } catch (error) {
     if (error instanceof McpFetchRefused) return { error: 'unreachable' }
@@ -707,6 +709,13 @@ export async function revokeToken({ server, client, token, hint, fetch }) {
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify({ accessToken: token, clientId: client.clientId, clientSecret: client.clientSecret }),
       })
+      await response.body?.cancel?.().catch(() => {})
+      return response.ok
+    }
+    if (revocation.style === 'vanta') {
+      // Vanta's Suspend API: JSON with the app's own id and secret; 200 also for a token already ended.
+      if (!client?.clientId || !client?.clientSecret) return false
+      const response = await fetch(revocation.url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ token, client_id: client.clientId, client_secret: client.clientSecret }) })
       await response.body?.cancel?.().catch(() => {})
       return response.ok
     }

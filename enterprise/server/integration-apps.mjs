@@ -61,6 +61,7 @@ export const VENDOR_CONSOLES = Object.freeze({
   lovable: { label: 'Lovable › Workspace settings › API keys & OAuth › OAuth clients', url: 'https://lovable.dev' },
   salesforce: { label: 'Salesforce Setup › External Client App Manager', url: 'https://login.salesforce.com' },
   microsoft: { label: 'Microsoft Entra admin center › App registrations', url: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade' },
+  vanta: { label: 'Vanta › Settings › Developer Console (Build Integrations, Public)', url: 'https://app.vanta.com/settings/developer-console' },
   google: { label: 'Google Cloud console › Credentials', url: 'https://console.cloud.google.com/apis/credentials' },
 })
 // Every provider listed here: the MCP vendors (oauth.mjs), then the native apps (Slack).
@@ -312,7 +313,7 @@ const ROW_OUT = {
   type: 'object',
   description: 'One provider: provider, name, editable (false for Google: settings only), source (admin, settings or none: where the client id in use comes from), clientId (public), settingsClientId, hasSecret, secretSource (admin or settings), secretFingerprint (sha256:12345678…WXYZ, never the secret), secretUnreadable (saved under another key-encryption key: enter it again), adminSaved, updatedAt, updatedBy, console { label, url } (where the vendor\'s apps are registered), and for Slack and Linear signing { hasSecret, secretSource, secretFingerprint } (its signing secret, never the value; for Zoom its webhook secret token).',
 }
-const PROVIDER_IN = { type: 'string', pattern: '^[a-z][a-z0-9-]{1,30}$', description: 'The provider, as connectors.apps.list gives it (asana, hubspot, box, zoom, pitch, salesforce, microsoft, github, slack, linear).' }
+const PROVIDER_IN = { type: 'string', pattern: '^[a-z][a-z0-9-]{1,30}$', description: 'The provider, as connectors.apps.list gives it (asana, hubspot, box, zoom, pitch, salesforce, microsoft, github, slack, linear, vanta).' }
 const TEXT_IN = (what) => ({ type: 'string', minLength: 1, maxLength: 600, description: `The ${what}, one line.` })
 const personOnly = () => 'Only a person enters or clears an integration app.'
 

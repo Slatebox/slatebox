@@ -11,6 +11,7 @@ import AgentsOnSlate, { InvitedAgentControls } from './AgentsOnSlate'
 import IntegrationsPage from './IntegrationsPage'
 import { GoogleExport, GoogleImport } from './GoogleIntegration'
 import TeamAddressesAdmin from './TeamAddressesAdmin'
+import SendToVanta from './SendToVanta'
 import ProjectRecipes, { AddRecipeButton, RecipesTab } from './recipes/ProjectRecipes'
 import RecipesAdmin from './recipes/RecipesAdmin'
 import TeamRecipes from './recipes/TeamRecipes'
@@ -69,6 +70,8 @@ export function register(api, context) {
   // Google: Save to Google Drive and Export to Google Docs in the export panel,
   // Import from Google Drive in the + menu.
   api.fill('slate.export.google', GoogleExport)
+  // Send to Vanta beside a signed-off version (shows once an admin entered Vanta's app)
+  api.fill('attestation.sendToVanta', SendToVanta)
   // and Slatebox Live's "Turn a past Zoom meeting into a slate" (it reads the person's Zoom connection)
   api.fill('addmenu.import', ImportMenu)
 }

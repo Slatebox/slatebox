@@ -11,8 +11,12 @@
 //          webhook signing secret Linear signs its events with (enterprise/server/linear/).
 //   miro   the Miro app (REST API v2, boards:read) Import from Miro reads boards with: client id and
 //          client secret (enterprise/server/miro/). Until it is added, no Miro row shows anywhere.
+//   vanta  the public Vanta integration (Build Integrations › Public, "Uploads documents") that
+//          sends signed-off versions into Vanta documents: client id and client secret
+//          (enterprise/server/vanta/).
 export const NATIVE_APPS = Object.freeze({
   slack: Object.freeze({ name: 'Slack', signingSecret: true }),
   linear: Object.freeze({ name: 'Linear', signingSecret: true }),
   miro: Object.freeze({ name: 'Miro', signingSecret: false }),
+  vanta: Object.freeze({ name: 'Vanta', signingSecret: false }),
 })

@@ -52,6 +52,7 @@ import { setRecipeConnectors } from './recipes/vendors/connectors-hand-off.mjs'
 import { createLinearService, linearOnlyFetch } from './linear/linear.mjs'
 import { createMiroService, miroOnlyFetch } from './miro/miro.mjs'
 import { fetchPublicImage } from '/server/common/safe-fetch.mjs'
+import { createVantaService, vantaOnlyFetch } from './vanta/vanta.mjs'
 import { INVITE_CARDS, NATIVE_CARDS } from '../common/gallery.mjs'
 import { randomBytes } from 'node:crypto'
 import sharp from 'sharp'
@@ -87,6 +88,10 @@ const SlackReadGates = new Mongo.Collection('slackReadGates')
 const LinearAccounts = new Mongo.Collection('linearAccounts')
 // Who each person is in Miro (their team: never a token, which is in the vault).
 const MiroAccounts = new Mongo.Collection('miroAccounts')
+// Vanta (evidence): each person's region and connection (never a token: the vault holds it), and
+// each file they sent into a Vanta document. Never published: read through vanta.status and vanta.sent.
+const VantaAccounts = new Mongo.Collection('vantaAccounts')
+const VantaDeliveries = new Mongo.Collection('vantaDeliveries')
 const oauthAppRows = {
   get: (provider) => ConnectorOAuthApps.findOneAsync({ _id: provider }),
   all: () => ConnectorOAuthApps.find({}).fetchAsync(),
@@ -252,6 +257,16 @@ const miroAccountsStore = {
   get: (userId) => MiroAccounts.findOneAsync({ _id: userId }),
   put: ({ _id, ...doc }) => MiroAccounts.upsertAsync({ _id }, { $set: doc }),
   remove: (userId) => MiroAccounts.removeAsync({ _id: userId }),
+}
+const vantaAccountsStore = {
+  get: (userId) => VantaAccounts.findOneAsync({ _id: userId }),
+  put: ({ _id, ...doc }) => VantaAccounts.upsertAsync({ _id }, { $set: doc }),
+  remove: (userId) => VantaAccounts.removeAsync({ _id: userId }),
+}
+const vantaDeliveriesStore = {
+  insert: (doc) => VantaDeliveries.insertAsync(doc),
+  forAttestation: (ownerId, attestationId) => VantaDeliveries.find({ ownerId, attestationId }, { sort: { sentAt: -1 }, limit: 50 }).fetchAsync(),
+  removeFor: (ownerId) => VantaDeliveries.removeAsync({ ownerId }),
 }
 
 const slackEventsStore = {
@@ -486,6 +501,19 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     audit: (entry) => console.log('[miro]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
   natives.miro = (flow, code) => miroService.finishInstall(flow, code)
+  // Vanta, for evidence (its Build Integrations API): Vanta's API hosts only, no redirects; an
+  // upload carries a signed-off version's PDF (at most 20 MB, server/evidence/bundles.mjs).
+  const vantaFetch = vantaOnlyFetch(createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['POST'], maxRedirects: 0, maxBytes: 256 * 1024, timeoutMs: 60000 }), { devOrigins: settings.devOrigins })
+  const vantaService = createVantaService({
+    vault,
+    accounts: vantaAccountsStore,
+    deliveries: vantaDeliveriesStore,
+    signIn,
+    fetch: vantaFetch,
+    apps: () => integrationApps.apps(),
+    audit: (entry) => console.log('[vanta]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
+  })
+  natives.vanta = (flow, code) => vantaService.finishInstall(flow, code)
   // The Drive and Slack agents are native sessions beside the MCP one: the same service asks them all.
   const nativeSession = (address) => (address === GOOGLE_ADDRESS ? googleService.driveSession : address === SLACK_ADDRESS ? slackService.slackSession : null)
   const session = {
@@ -583,11 +611,13 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
         await slackService.forgetPerson(id)
         await linearService.forgetPerson(id)
         await miroService.forgetPerson(id)
+        await vantaService.forgetPerson(id)
       },
     }),
   })
   Meteor.startup(async () => {
     await McpConnections.rawCollection().createIndex({ slateId: 1, status: 1 })
+    await VantaDeliveries.rawCollection().createIndex({ ownerId: 1, attestationId: 1, sentAt: -1 })
     await McpConnections.rawCollection().createIndex({ ownerId: 1, address: 1 })
     await McpCredentials.rawCollection().createIndex({ ownerId: 1 })
     await McpSignins.rawCollection().createIndex({ stateHash: 1 })
@@ -673,7 +703,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   })
   // Recipes read Slack and Google as the person who set them up, through the same vault, fetches and read gate.
   setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService } })
-  return { service, google: googleService, slack: slackService, linear: linearService, miro: miroService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps }
+  return { service, google: googleService, slack: slackService, linear: linearService, miro: miroService, vanta: vantaService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps }
 }
 
 // Slatebox Cloud's Community cards on a self-hosted install: pulled at start and every few hours by one

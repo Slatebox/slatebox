@@ -21,6 +21,7 @@ import { googleActions } from './google/actions.mjs'
 import { slackActions } from './slack/actions.mjs'
 import { linearActions } from './linear/actions.mjs'
 import { miroActions } from './miro/actions.mjs'
+import { vantaActions } from './vanta/actions.mjs'
 import { slackRoutes } from './slack/routes.mjs'
 import { slackRecipeIngest } from './recipes/vendors/slack/hand-off.mjs'
 import { signInRoutes } from './routes.mjs'
@@ -75,6 +76,12 @@ export function register(api, context) {
   api.addActions(miroActions(() => {
     if (!started) throw starting()
     return started.miro
+  }))
+  // Vanta, for evidence (a signed-off version into a Vanta document): vanta.status, vanta.connect,
+  // vanta.disconnect, vanta.send, vanta.sent. Shows nowhere until an admin enters Vanta's app.
+  api.addActions(vantaActions(() => {
+    if (!started) throw starting()
+    return started.vanta
   }))
   // /admin/ai › Gallery: the invite gallery's cards, order and recipes (aiAgents, audited), the
   // Community cards (suggested integrations approved in the library's review queue) among them.
