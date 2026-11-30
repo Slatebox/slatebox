@@ -8,6 +8,7 @@ import app from './expressApp'
 import { presentationMeta } from './common/presentationMeta.mjs'
 import { slateShareImage, slateShareText } from './common/share-image.mjs'
 import { libraryItemHead, librarySlugOf } from './library/item-meta.mjs'
+import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { LibraryItems } from '../imports/api/common/models'
 import setup from './email/setup'
 import { storedFileBase } from './common/fileStore'
@@ -309,6 +310,9 @@ onPageLoad(async (sink) => {
     }
   } else {
     appendDefaults(sink)
+    // /plans: the app's page, kept for the app's own flows, is not indexed; the pricing page is slatebox.com/plans/.
+    const marketingHead = marketingCanonicalHead(pathname, Meteor.settings)
+    if (marketingHead) sink.appendToHead(marketingHead)
   }
 })
 

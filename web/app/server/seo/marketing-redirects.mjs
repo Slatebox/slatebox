@@ -5,13 +5,17 @@
 // answers it. Paths the app does serve (/integrations, /library, /workshops, /pro, /business, /signup, /recipes/...)
 // are never listed here.
 //
+// /plans is the exception (2026-11-30): the engine's app end-to-end specs open app.slatebox.com/plans as a plain app
+// page (it loads Meteor and needs no slate) before cleaning up, so it is not redirected. It serves the app's page as
+// before, but tells search engines it is not a page of its own: X-Robots-Tag: noindex and a canonical Link header to
+// https://slatebox.com/plans/ (server/startup.js adds the same as tags in the page's head).
+//
 // A self-hosted server has no marketing site and names none: nothing is mounted there.
 //
 // MIT, runs without Meteor (scripts/marketing-redirects.test.mjs); server/apiHooks.js mounts it.
 
 /** App path (no trailing slash) -> address on the marketing site, relative to its origin, or absolute. */
 export const MARKETING_REDIRECTS = Object.freeze({
-  '/plans': '/plans/',
   '/pricing': '/plans/',
   '/features': '/product/',
   '/product': '/product/',
@@ -33,6 +37,11 @@ export const MARKETING_REDIRECTS = Object.freeze({
   '/recipes': '/recipes/',
   '/blog': 'https://blog.slatebox.com/',
   '/docs': 'https://docs.slatebox.com/',
+})
+
+/** App paths (no trailing slash) the app keeps serving, marked noindex with the marketing page as canonical. */
+export const NOINDEX_CANONICAL = Object.freeze({
+  '/plans': '/plans/',
 })
 
 /** The marketing origin for this server, or null when it has none (self-hosted). */
@@ -59,10 +68,30 @@ export function marketingRedirect(path, search, settings) {
   return url.href
 }
 
+/** The canonical marketing address for an app path the app keeps serving, or null. */
+export function marketingCanonical(path, settings) {
+  const origin = marketingOrigin(settings)
+  if (!origin || typeof path !== 'string') return null
+  const key = path.length > 1 ? path.replace(/\/+$/, '') : path
+  return Object.hasOwn(NOINDEX_CANONICAL, key) ? new URL(NOINDEX_CANONICAL[key], origin + '/').href : null
+}
+
+/** The tags server/startup.js puts in the head of such a page, or ''. */
+export function marketingCanonicalHead(path, settings) {
+  const canonical = marketingCanonical(path, settings)
+  return canonical ? `<meta name="robots" content="noindex"><link rel="canonical" href="${canonical}">` : ''
+}
+
 // settings() is read on each request.
 export function mountMarketingRedirects(app, { settings }) {
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next()
+    const canonical = marketingCanonical(req.path, settings() || {})
+    if (canonical) {
+      res.setHeader('X-Robots-Tag', 'noindex')
+      res.setHeader('Link', `<${canonical}>; rel="canonical"`)
+      return next()
+    }
     const raw = req.originalUrl || req.url || ''
     const at = raw.indexOf('?')
     const location = marketingRedirect(req.path, at === -1 ? '' : raw.slice(at), settings() || {})
