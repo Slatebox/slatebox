@@ -454,7 +454,9 @@ test('Credits: "Use your own key" where own keys are on, and its words say no Sl
 test('docs, the API and exec words: own keys are an option on Cloud, not a self-hosted feature', () => {
   for (const path of ['README.md', 'packages/slatebox-mcp/README.md']) {
     const readme = read(path)
-    assert.match(readme, /On Slatebox Cloud, agent features come with Slatebox Pro, or use your own AI key and spend no Slatebox credits; on a self-hosted Slatebox, the administrator's keys or your own turn them on\./, path)
+    assert.match(readme, /On Slatebox Cloud, everyone gets a few free agent requests a day; past them, agent features come with Slatebox Pro, or use your own AI key and spend no Slatebox credits; on a self-hosted Slatebox, the administrator's keys or your own turn them on\./, path)
+    // the free agent allowance (server/metering/agent-allowance.mjs): the listing no longer says the agent needs Pro outright
+    assert.doesNotMatch(readme, /On Slatebox Cloud, agent features come with Slatebox Pro/, path)
     assert.doesNotMatch(readme, /a self-hosted Slatebox can use its own AI key/, path)
   }
   const web = read('web/README.md')
