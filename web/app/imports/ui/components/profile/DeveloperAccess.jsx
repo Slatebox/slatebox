@@ -28,6 +28,9 @@ function formatDate(value) {
 
 export default function DeveloperAccess() {
   const [tokens, setTokens] = React.useState([])
+  // The permissions a token may hold on this server (apiTokens.list scopes): a server without the
+  // enterprise code has no recipes or Live, so their permissions are not offered.
+  const [offered, setOffered] = React.useState(null)
   const [name, setName] = React.useState('Codex and Claude')
   const [scopes, setScopes] = React.useState(['slates:read', 'slates:write'])
   const [newToken, setNewToken] = React.useState('')
@@ -44,7 +47,9 @@ export default function DeveloperAccess() {
 
   const load = React.useCallback(async () => {
     try {
-      setTokens((await Meteor.callAsync(CONSTANTS.methods.apiTokens.list)).tokens)
+      const listed = await Meteor.callAsync(CONSTANTS.methods.apiTokens.list)
+      setTokens(listed.tokens)
+      if (Array.isArray(listed.scopes)) setOffered(listed.scopes)
     } catch (requestError) {
       setError(requestError.reason || requestError.message)
     }
@@ -117,7 +122,7 @@ export default function DeveloperAccess() {
         />
         <Box component="fieldset" disabled={busy} sx={{ border: 0, m: 0, p: 0, display: 'grid', gap: SPACE.hair }}>
           <Typography component="legend" variant="subtitle2" sx={{ mb: SPACE.tight }}>Token permissions</Typography>
-          {tokenPermissions.map(({ scope, label }) => (
+          {tokenPermissions.filter(({ scope }) => !offered || offered.includes(scope)).map(({ scope, label }) => (
             <label key={scope}>
               <input type="checkbox" checked={scopes.includes(scope)}
                 onChange={event => {

@@ -5,6 +5,9 @@ import { ACTIVE_TOKEN_LIMIT, API_TOKEN_SCOPES } from '../api-token-core.mjs'
 
 // Minting is for a signed-in person only. A token cannot make another token: a read token
 // could otherwise make a write token that outlives its own revocation.
+// A token holds only scopes some action on this server checks (deps.tokenScopes: the registry's
+// neededScopes): a self-hosted server without the enterprise code has no recipes or Live, so it
+// offers and mints no recipes:* or live:* token.
 export default defineAction({
   id: 'apiTokens.create',
   title: 'Create an API token',
@@ -28,6 +31,10 @@ export default defineAction({
     required: ['id', 'token', 'name', 'prefix', 'scopes', 'createdAt'],
   },
   async handler(principal, input, { deps }) {
+    const offered = deps.tokenScopes?.()
+    const unused = offered ? input.scopes.filter((scope) => !offered.includes(scope)) : []
+    if (unused.length)
+      throw problem(400, 'invalid_request', 'This server has nothing that uses ' + unused.join(', ') + '. Leave it out.', { details: { field: 'scopes', scopes: unused } })
     if ((await deps.apiTokens.countActiveApiTokens(principal.userId)) >= ACTIVE_TOKEN_LIMIT)
       throw problem(
         409,

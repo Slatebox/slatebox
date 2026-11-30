@@ -134,7 +134,9 @@ const consentError = (code, message) => Object.assign(new Error(message), { code
 // integrations: the pre-registered confidential clients (integrations.mjs createIntegrationClients):
 // { client(clientId) → { clientId, name, consentName, redirects, scopes, defaultScopes, resourcePath,
 // secretHash, refreshSeconds, rotateRefresh } or null when it is off }.
-export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, firstParty = [], integrations = null, now = Date.now, randomBytesImpl = randomBytes }) {
+// offeredScopes: the scopes a token may hold on this server (the registry's neededScopes: no recipes:* or live:*
+// on a server without the enterprise code), read per request; the whole vocabulary when not given.
+export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, firstParty = [], integrations = null, offeredScopes = () => API_TOKEN_SCOPES, now = Date.now, randomBytesImpl = randomBytes }) {
   const urls = oauthUrls(origin)
   const random = (bytes) => randomBytesImpl(bytes)
   const seconds = () => Math.floor(now() / 1000)
@@ -338,8 +340,9 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         const outside = asked.filter((scope) => !first.scopes.includes(scope))
         if (outside.length) throw new InvalidScopeError(`${first.name} may ask for ${first.scopes.join(', ')} only.`)
       }
-      const unknown = asked.filter((scope) => !API_TOKEN_SCOPES.includes(scope))
-      if (unknown.length) throw new InvalidScopeError(`Unknown scope ${unknown[0].slice(0, 40)}. Slatebox offers ${API_TOKEN_SCOPES.join(', ')}.`)
+      const offered = offeredScopes()
+      const unknown = asked.filter((scope) => !offered.includes(scope))
+      if (unknown.length) throw new InvalidScopeError(`Unknown scope ${unknown[0].slice(0, 40)}. Slatebox offers ${offered.join(', ')}.`)
       if (!resource) {
         const served = first ? [await resourceOf(client.client_id)] : [urls.resource, urls.directoryResource]
         throw new InvalidTargetError(`This server issues tokens for ${served.join(' and ')} only.`)

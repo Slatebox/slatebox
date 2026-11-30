@@ -54,6 +54,8 @@ export const oauth = createOAuthCore({
   firstParty: [viewerClient(Meteor.settings)].filter(Boolean),
   // Automation services (integrations.mjs: Zapier, Make): confidential, off until Admin turns them on.
   integrations: integrationClients,
+  // a token here holds only the scopes some action checks (no recipes:* or live:* without the enterprise code)
+  offeredScopes: () => registry.neededScopes(),
 })
 
 // Offered only on Slatebox Cloud: team addresses where the claim service is set up, moves

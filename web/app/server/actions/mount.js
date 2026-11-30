@@ -310,6 +310,9 @@ export const limiter = createRateLimiter({ collection: RateWindows.rawCollection
 // Longer allowances per person (an hour, a day: Import from Miro), in the same collection.
 export const quota = createWindowQuota({ collection: RateWindows.rawCollection() })
 export const registry = createAppRegistry({ deps, idempotency, limiter, extraActions: enterpriseHost.actions })
+// apiTokens.list and apiTokens.create: the scopes a token may hold here, the ones some action checks
+// (no recipes:* or live:* on a server without the enterprise code)
+deps.tokenScopes = () => registry.neededScopes()
 // exec: the sealed runner and the gate. exec.run reaches it through deps; a local script's
 // calls (Slatebox-Exec-* headers) reach the gate through the gated registry below.
 export const exec = createMeteorExec({ registry, idempotency, presence })
