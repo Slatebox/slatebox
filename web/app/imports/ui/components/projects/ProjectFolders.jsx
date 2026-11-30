@@ -1,12 +1,14 @@
-// The project page's folder row: where you are (drive › folder › folder), the folders inside it as
-// chips, and New folder for editors. Folders nest at most 3 below the drive; a folder's menu
-// renames it (editors) or deletes it (managers), moving what is in it up a level first.
+// The project page's folders: where you are (project › folder › folder, always shown, each crumb a
+// place to drop slates and folders), then the folders inside this one, as tiles in the grid views and
+// rows in the list view, each with its slate count. New folder for editors. A folder's menu renames it
+// (editors), moves it (Move to…, managers) or deletes it (managers), moving what is in it up a level
+// first. Folders nest at most 6 below the project. Tiles take dropped slates and folders where the
+// person may put them; a manager drags a folder onto another.
 import React, { useState } from 'react'
 import PropTypes from 'prop-types'
 import { Link } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Breadcrumbs from '@mui/material/Breadcrumbs'
-import Chip from '@mui/material/Chip'
 import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
@@ -15,12 +17,14 @@ import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
+import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined'
 import { useTheme } from '@mui/material/styles'
 import confirmService from '../../common/confirm'
 import projectsApi from '../../../api/client/projects'
 import { useProjectsChanged } from './useProjects'
 import { NAME_MAX, breadcrumb, canNestUnder, childFolders, deleteFolderCopy, projectErrorWords, projectPath, validateProjectName } from './projectsModel.mjs'
+import { endDrag, startDrag, useDropTarget } from './projectDrag'
 
 function NameField({ initial = '', label, onSave, onCancel }) {
   const [name, setName] = useState(initial)
@@ -43,8 +47,64 @@ function NameField({ initial = '', label, onSave, onCancel }) {
     </Box>
   )
 }
+NameField.propTypes = { initial: PropTypes.string, label: PropTypes.string.isRequired, onSave: PropTypes.func.isRequired, onCancel: PropTypes.func.isRequired }
 
-export default function ProjectFolders({ drive, folders, folderId, abilities, slateCount, onChanged, onLeaveFolder }) {
+function Crumb({ crumb, last, driveId, judge, onDropItem }) {
+  const [dropProps, drop] = useDropTarget({ judge: (what) => judge(crumb.id, what), onDrop: (what) => onDropItem(crumb.id, what) })
+  const sx = {
+    px: 0.5, borderRadius: 1, outline: drop.over && drop.ok ? '2px solid' : 'none', outlineColor: 'primary.main',
+    bgcolor: drop.over && drop.ok ? 'action.selected' : 'transparent', cursor: drop.over && !drop.ok ? 'not-allowed' : undefined,
+  }
+  return last
+    // eslint-disable-next-line react/jsx-props-no-spreading
+    ? <Typography color="text.primary" aria-current="page" data-crumb={crumb.id} data-drop-ok={drop.over ? String(drop.ok) : undefined} {...dropProps} sx={{ ...sx, fontWeight: 650 }}>{crumb.name}</Typography>
+    : (
+      // eslint-disable-next-line react/jsx-props-no-spreading
+      <Box component={Link} to={projectPath(driveId, crumb.id)} data-crumb={crumb.id} data-drop-ok={drop.over ? String(drop.ok) : undefined} aria-disabled={drop.over && !drop.ok ? true : undefined} {...dropProps}
+        sx={{ ...sx, color: 'inherit' }}>{crumb.name}</Box>
+    )
+}
+Crumb.propTypes = { crumb: PropTypes.object.isRequired, last: PropTypes.bool, driveId: PropTypes.string.isRequired, judge: PropTypes.func.isRequired, onDropItem: PropTypes.func.isRequired }
+
+function FolderTile({ folder, list, driveId, abilities, judge, onDropItem, onMenu }) {
+  const [dropProps, drop] = useDropTarget({ judge: (what) => judge(folder._id, what), onDrop: (what) => onDropItem(folder._id, what) })
+  const Icon = folder.managed ? FolderSpecialOutlinedIcon : FolderOutlinedIcon
+  const total = folder.totalCount ?? folder.slateCount ?? 0
+  return (
+    <Box
+      data-folder-tile={folder._id}
+      data-drop-ok={drop.over ? String(drop.ok) : undefined}
+      aria-disabled={drop.over && !drop.ok ? true : undefined}
+      draggable={abilities.moveFolder}
+      onDragStart={abilities.moveFolder ? (event) => startDrag(event, { kind: 'folder', folder }) : undefined}
+      onDragEnd={endDrag}
+      // eslint-disable-next-line react/jsx-props-no-spreading
+      {...dropProps}
+      sx={{
+        display: 'flex', alignItems: 'center', gap: 1, minWidth: 0,
+        ...(list ? { py: 0.75, px: 1, borderBottom: 1, borderColor: 'divider' } : { px: 1.5, py: 1, border: 1, borderColor: 'divider', borderRadius: 1 }),
+        outline: drop.over && drop.ok ? '2px solid' : 'none', outlineColor: 'primary.main',
+        bgcolor: drop.over && drop.ok ? 'action.selected' : 'background.paper',
+        cursor: drop.over && !drop.ok ? 'not-allowed' : undefined,
+      }}
+    >
+      <Icon color="action" />
+      <Box component={Link} to={projectPath(driveId, folder._id)} sx={{ flex: 1, minWidth: 0, color: 'text.primary', textDecoration: 'none', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '&:hover': { textDecoration: 'underline' } }}
+        aria-label={`${folder.name}, folder, ${total} ${total === 1 ? 'slate' : 'slates'}`}>
+        {folder.name}
+      </Box>
+      <Typography variant="caption" color="text.secondary" aria-hidden="true">{total}</Typography>
+      {abilities.renameFolder && (
+        <IconButton size="small" aria-label={`Options for the folder ${folder.name}`} onClick={(e) => onMenu(e.currentTarget, folder)}>
+          <MoreVertIcon fontSize="small" />
+        </IconButton>
+      )}
+    </Box>
+  )
+}
+FolderTile.propTypes = { folder: PropTypes.object.isRequired, list: PropTypes.bool, driveId: PropTypes.string.isRequired, abilities: PropTypes.object.isRequired, judge: PropTypes.func.isRequired, onDropItem: PropTypes.func.isRequired, onMenu: PropTypes.func.isRequired }
+
+export default function ProjectFolders({ drive, folders, folderId, abilities, slateCount, view = 'grid', judge, onDropItem, onMoveFolder, onChanged, onLeaveFolder }) {
   const theme = useTheme()
   const changed = useProjectsChanged()
   const [adding, setAdding] = useState(false)
@@ -86,26 +146,18 @@ export default function ProjectFolders({ drive, folders, folderId, abilities, sl
 
   return (
     <Box data-project-folders="" sx={{ display: 'grid', gap: 1.5, mb: 2 }}>
-      {crumbs.length > 1 && (
-        <Breadcrumbs aria-label="Folders">
-          {crumbs.map((c, i) => (i === crumbs.length - 1
-            ? <Typography key={c.id} color="text.primary" aria-current="page">{c.name}</Typography>
-            : <Link key={c.id} to={projectPath(drive._id, c.id)} style={{ color: 'inherit' }}>{c.name}</Link>))}
-        </Breadcrumbs>
+      <Breadcrumbs aria-label="Where you are in the project">
+        {crumbs.map((c, i) => <Crumb key={c.id} crumb={c} last={i === crumbs.length - 1} driveId={drive._id} judge={judge} onDropItem={onDropItem} />)}
+      </Breadcrumbs>
+      {inside.length > 0 && (
+        <Box role="list" aria-label="Folders here" data-folder-view={view}
+          sx={view === 'list' ? { display: 'grid' } : { display: 'grid', gap: 1, gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
+          {inside.map((f) => (renaming === f._id
+            ? <Box role="listitem" key={f._id}><NameField initial={f.name} label="Folder name" onSave={(name) => rename(f, name)} onCancel={() => setRenaming(null)} /></Box>
+            : <Box role="listitem" key={f._id} sx={{ minWidth: 0 }}><FolderTile folder={f} list={view === 'list'} driveId={drive._id} abilities={abilities} judge={judge} onDropItem={onDropItem} onMenu={(anchor, folder) => setMenu({ anchor, folder })} /></Box>))}
+        </Box>
       )}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-        {inside.map((f) => (renaming === f._id
-          ? <NameField key={f._id} initial={f.name} label="Folder name" onSave={(name) => rename(f, name)} onCancel={() => setRenaming(null)} />
-          : (
-            <Box key={f._id} sx={{ display: 'inline-flex', alignItems: 'center' }}>
-              <Chip icon={<FolderOutlinedIcon />} label={f.name} component={Link} to={projectPath(drive._id, f._id)} clickable variant="outlined" />
-              {abilities.renameFolder && (
-                <IconButton size="small" aria-label={`Options for ${f.name}`} onClick={(e) => setMenu({ anchor: e.currentTarget, folder: f })}>
-                  <MoreVertIcon fontSize="small" />
-                </IconButton>
-              )}
-            </Box>
-          )))}
         {abilities.createFolder && canNestUnder(here) && (adding
           ? <NameField label="New folder" onSave={addFolder} onCancel={() => setAdding(false)} />
           : <Button size="small" startIcon={<CreateNewFolderOutlinedIcon />} onClick={() => setAdding(true)}>New folder</Button>)}
@@ -117,6 +169,7 @@ export default function ProjectFolders({ drive, folders, folderId, abilities, sl
       {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
       <Menu anchorEl={menu?.anchor} open={Boolean(menu)} onClose={() => setMenu(null)}>
         <MenuItem onClick={() => { setRenaming(menu.folder._id); setMenu(null) }}>Rename</MenuItem>
+        {abilities.moveFolder && <MenuItem onClick={() => { const { folder } = menu; setMenu(null); onMoveFolder(folder) }}>Move to…</MenuItem>}
         {abilities.deleteFolder && <MenuItem onClick={() => remove(menu.folder)}>Delete folder</MenuItem>}
       </Menu>
     </Box>
@@ -129,6 +182,10 @@ ProjectFolders.propTypes = {
   folderId: PropTypes.string,
   abilities: PropTypes.object.isRequired,
   slateCount: PropTypes.number,
+  view: PropTypes.string,
+  judge: PropTypes.func.isRequired,
+  onDropItem: PropTypes.func.isRequired,
+  onMoveFolder: PropTypes.func.isRequired,
   onChanged: PropTypes.func.isRequired,
   onLeaveFolder: PropTypes.func.isRequired,
 }

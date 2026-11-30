@@ -33,7 +33,9 @@ import {
 // The menu on a slate in your own lists (My slates, Team slates, a project): make a copy, move it to a
 // project, delete it, make it public or private. projectRole: the person's role on the project the list
 // shows (a manager moves any slate within it, and takes others' slates out).
-export default function SlateMenu({ slate, projectRole = null }) {
+// onMoveToFolder: on a project page, Move to folder… (another folder of the same project; the keyboard's
+// way to do what dragging a card does).
+export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = null }) {
   const theme = useTheme()
   const [, setRerender] = useAtom(slateRererender)
   const [, setMessage] = useAtom(globalMessage)
@@ -131,6 +133,20 @@ export default function SlateMenu({ slate, projectRole = null }) {
               </ListItemIcon>
               <Typography>Make a copy</Typography>
             </MenuItem>
+            {onMoveToFolder && (
+              <MenuItem
+                data-move-to-folder-item=""
+                onClick={(e) => {
+                  hideSlateMenu(e)
+                  onMoveToFolder()
+                }}
+              >
+                <ListItemIcon>
+                  <DriveFileMoveOutlinedIcon />
+                </ListItemIcon>
+                <Typography>Move to folder…</Typography>
+              </MenuItem>
+            )}
             {canMove && (
               <MenuItem
                 onClick={(e) => {

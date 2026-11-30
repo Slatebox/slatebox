@@ -46,6 +46,8 @@ import {
 import { Slates } from '../../api/common/models'
 import { Box } from '@mui/material'
 import { slatePathInProject } from './projects/projectsModel.mjs'
+import ProjectSlateTable from './projects/ProjectSlateTable'
+import { endDrag } from './projects/projectDrag'
 import { slateAuthorLabel } from './slateAuthorLabel.mjs'
 import { useProjectSlateChanges } from '../../api/client/projectSlateChanges'
 import AppPage, { PAGE_SPACE } from '../common/AppPage'
@@ -69,6 +71,22 @@ export default function DisplaySlates({
   projectSharedByLink = false,
   header = null,
   empty: projectEmpty = null,
+  // A project page (2026-11-30): how its person lists slates (projectView: view grid|list|large, sort,
+  // dir, nested), the selection it keeps (selectedIds, onSelect(shareId, { shift }), onSelectAll),
+  // whether this person may select and drag slates here (canSelect), the drag's start
+  // (onDragSlates(event, slate)), Move to folder… on a card (onMoveToFolder), the slates on the page
+  // (onSlatesLoaded), the list view's Folder column (folderLabel(projectId)) and the folder tree
+  // beside the list (aside).
+  projectView = null,
+  selectedIds = null,
+  onSelect = null,
+  onSelectAll = null,
+  canSelect = false,
+  onDragSlates = null,
+  onMoveToFolder = null,
+  onSlatesLoaded = null,
+  folderLabel = null,
+  aside = null,
 }) {
   const history = useNavigate()
   const location = useLocation()
@@ -117,6 +135,9 @@ export default function DisplaySlates({
     cellHeight,
     showDescription,
     projectId,
+    projectView?.sort,
+    projectView?.dir,
+    projectView?.nested,
   ])
 
   useEffect(() => {
@@ -134,13 +155,18 @@ export default function DisplaySlates({
           type,
           filterString: slateFilter.filterString,
           private: type === 'project' ? false : slateFilter.privateOnly,
-          ...(type === 'project' && { projectId, ...(linkKey && { linkKey }) }),
+          ...(type === 'project' && {
+            projectId,
+            ...(linkKey && { linkKey }),
+            ...(projectView && { sort: projectView.sort, dir: projectView.dir, nested: projectView.nested === true }),
+          }),
         },
         (err, nextSlates) => {
           if (nextSlates) {
             const allSlates = nextSlates.slates
             // console.log('got slates', allSlates)
             setSlates(allSlates)
+            if (onSlatesLoaded) onSlatesLoaded(allSlates)
             setSlateFilter({
               ...slateFilter,
               totalSlates: nextSlates.counts.total,
@@ -367,7 +393,19 @@ export default function DisplaySlates({
         </Box>
       )}
     >
-      <Box sx={{ flexGrow: 1, overflowY: 'auto', pt: PAGE_SPACE.header, pb: 2 }}>
+      <Box sx={aside ? { flexGrow: 1, minHeight: 0, display: 'flex', pt: PAGE_SPACE.header } : { display: 'contents' }}>
+      {aside}
+      <Box
+        data-slates-scroll=""
+        // Ctrl or Cmd+A selects the page's slates (a project page that keeps a selection)
+        onKeyDown={onSelectAll ? (event) => {
+          const field = event.target?.closest?.('input, textarea, select, [contenteditable="true"]')
+          if (!field && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+            event.preventDefault()
+            onSelectAll(slates.map((slate) => slate.shareId))
+          }
+        } : undefined}
+        sx={{ flexGrow: 1, minWidth: 0, overflowY: 'auto', pt: aside ? 0 : PAGE_SPACE.header, pb: 2 }}>
         {/* For you: ideas made for this person's work (server/personal); "See ideas made for you" after a talk asks afresh */}
         {type === 'mine' && <ForYou variant="page" fresh={location.state?.forYou === 'fresh'} />}
         {type === 'mine' && <RecentlyJoined />}
@@ -407,11 +445,17 @@ export default function DisplaySlates({
         ) : view === 'empty' ? (
           <EmptyState variant="empty" title={empty.title} body={empty.body} action={empty.action}
             secondary={empty.secondary} onClear={empty.clear ? clearFilter : undefined} />
+        ) : type === 'project' && projectView?.view === 'list' ? (
+          <ProjectSlateTable slates={slates} linkKey={linkKey} projectRole={projectRole} projectSharedByLink={projectSharedByLink}
+            selectedIds={selectedIds || []} onSelect={onSelect} canSelect={canSelect && !phoneView} onDragSlates={onDragSlates}
+            onMoveToFolder={onMoveToFolder} folderLabel={projectView?.nested ? folderLabel : null}
+            onOpen={(slate) => { setMainDrawerOpen(false); history(slatePathInProject(slate.shareId, linkKey)) }} />
         ) : (
           <ImageList
             gap={20}
-            cols={cols || (xlmq ? 4 : lgmq ? 3 : 2)}
+            cols={type === 'project' && projectView?.view === 'large' && mdmq ? 2 : cols || (xlmq ? 4 : lgmq ? 3 : 2)}
             rowHeight={cellHeight ? parseInt(cellHeight, 10) : 250}
+            data-slates-view={type === 'project' ? projectView?.view || 'grid' : undefined}
             sx={{
               width: 'auto',
               minHeight: '200px',
@@ -428,9 +472,16 @@ export default function DisplaySlates({
                 setMainDrawerOpen(false)
                 history(type === 'project' ? slatePathInProject(slate.shareId, linkKey) : `/canvas/${slate.shareId}`)
               }
+              const large = type === 'project' && projectView?.view === 'large'
+              const selectable = type === 'project' && canSelect && !phoneView
+              const picked = selectable && (selectedIds || []).includes(slate.shareId)
               return (
-                <Box component="li" key={slate.shareId} sx={{ minWidth: 0, listStyle: 'none', pb: 1 }}>
-                  <Box sx={{ position: 'relative', height: cellHeight || 210, overflow: 'hidden', border: 1, borderColor: 'divider', borderRadius: 1 }}>
+                <Box component="li" key={slate.shareId} data-slate-card={slate.shareId} aria-selected={selectable ? picked : undefined}
+                  draggable={selectable && Boolean(onDragSlates)}
+                  onDragStart={selectable && onDragSlates ? (event) => onDragSlates(event, slate) : undefined}
+                  onDragEnd={selectable ? endDrag : undefined}
+                  sx={{ minWidth: 0, listStyle: 'none', pb: 1 }}>
+                  <Box sx={{ position: 'relative', height: large ? 320 : cellHeight || 210, overflow: 'hidden', border: picked ? 2 : 1, borderColor: picked ? 'primary.main' : 'divider', borderRadius: 1 }}>
                     {/* The thumbnail is one picture, named after the slate; its parts say nothing and take no focus or clicks. */}
                     <Box role="img" aria-label={name} sx={{ width: '100%', height: '100%' }}>
                       <Box inert="" sx={{ width: '100%', height: '100%' }}>
@@ -452,13 +503,17 @@ export default function DisplaySlates({
                       </Typography>
                     </Box>
                     {/* A phone views slates: no Delete, privacy or selection on its cards (phoneView.mjs). */}
-                    {!phoneView && <SlateMenu slate={slate} projectRole={projectRole} />}
+                    {!phoneView && <SlateMenu slate={slate} projectRole={projectRole} onMoveToFolder={selectable && onMoveToFolder ? () => onMoveToFolder(slate) : null} />}
+                    {selectable && (
+                      <Checkbox size="small" checked={picked} inputProps={{ 'aria-label': `Select ${name}` }}
+                        onClick={(e) => { e.stopPropagation(); onSelect(slate.shareId, { shift: e.shiftKey }) }} />
+                    )}
                     {type === 'mine' && !phoneView && (
                       <Checkbox size="small" checked={isSlateChecked(slate.options?.id)} inputProps={{ 'aria-label': `Select ${name}` }}
                         onChange={e => addSlateToChecked(slate, e.target.checked)} />
                     )}
                   </Box>
-                  {!showDescription && slate.options?.description && <Typography variant="body2">{slate.options.description}</Typography>}
+                  {(large || !showDescription) && slate.options?.description && <Typography variant="body2" sx={large ? { color: 'text.secondary' } : undefined}>{slate.options.description}</Typography>}
                   <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
                     {getSlateChips(slate).filter(chip => chip.show).map(chip => (
                       <Chip key={chip.label} size="small" variant="outlined" label={chip.label} icon={chip.icon} />
@@ -469,6 +524,7 @@ export default function DisplaySlates({
             })}
           </ImageList>
         )}
+      </Box>
       </Box>
     </AppPage>
   )

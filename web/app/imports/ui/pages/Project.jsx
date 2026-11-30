@@ -2,12 +2,22 @@
 // cards, live still pictures, search and paging as My slates, its folders, Share, and the Recipes tab
 // where enterprise code runs and recipes are on. /p/:accessKey (a drive's link) lands here with ?p=.
 // A phone views a project: it opens slates and changes nothing (projectAbilities with phone).
-import React, { useEffect, useState, useSyncExternalStore } from 'react'
+//
+// Folders (2026-11-30): the folder tree on the left (hidden by choice, never on a phone), breadcrumbs
+// always, the folders here as tiles or rows, Grid / List / Large views and the sort (kept per person
+// per project: projects.view.set; ?view= and ?sort= in the address win), selecting slates (click,
+// shift-click, Ctrl or Cmd+A), dragging them (or a folder) onto a folder, a tree row or a crumb, and
+// Move to… (a card's menu, the selection's button or M) as the keyboard's way to do the same. Every
+// move says what it did in a snackbar with Undo and to screen readers. Auto-organize with the agent
+// proposes a folder tree that a person keeps or not (OrganizeDialog).
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
+import Snackbar from '@mui/material/Snackbar'
 import { useAtomValue } from 'jotai'
 import DisplaySlates from '../components/DisplaySlates'
 import EmptyState from '../components/EmptyState'
@@ -18,10 +28,21 @@ import projectsApi from '../../api/client/projects'
 import { enterpriseSlots } from '../../api/client/enterprise-slots.mjs'
 import ProjectHeader from '../components/projects/ProjectHeader'
 import ProjectFolders from '../components/projects/ProjectFolders'
+import ProjectTree from '../components/projects/ProjectTree'
+import ProjectViewBar from '../components/projects/ProjectViewBar'
+import MoveToFolderDialog from '../components/projects/MoveToFolderDialog'
+import OrganizeDialog from '../components/projects/OrganizeDialog'
 import ProjectShareDialog from '../components/projects/ProjectShareDialog'
 import MoveSlatesHereDialog from '../components/projects/MoveSlatesHereDialog'
-import { githubReturnNote, newSlatePath, projectAbilities, projectEmptyState, projectErrorWords, projectPath } from '../components/projects/projectsModel.mjs'
+import { useProjectsChanged } from '../components/projects/useProjects'
+import { startDrag } from '../components/projects/projectDrag'
+import {
+  canDropFolder, canDropSlates, folderPath, githubReturnNote, mergeView, movedWords, newSlatePath, projectAbilities, projectEmptyState,
+  projectErrorWords, projectPath, reorganizedWords, selectSlates,
+} from '../components/projects/projectsModel.mjs'
 import { projectsVersion } from '../jotai/atoms'
+
+const brief = (slate) => ({ shareId: slate.shareId, userId: slate.userId, projectId: slate.projectId, name: slate.options?.name || 'Untitled slate' })
 
 export default function Project() {
   const { projectId, folderId = null } = useParams()
@@ -30,6 +51,7 @@ export default function Project() {
   const history = useNavigate()
   const phone = usePhoneView()
   const version = useAtomValue(projectsVersion)
+  const changed = useProjectsChanged()
   const [answer, setAnswer] = useState(null)
   const [failed, setFailed] = useState('')
   const [chosenTab, setTab] = useState(params.get('tab') === 'recipes' ? 'recipes' : 'slates')
@@ -39,28 +61,137 @@ export default function Project() {
   const [sharing, setSharing] = useState(false)
   const [movingHere, setMovingHere] = useState(false)
   const [listKey, setListKey] = useState(0)
+  const [view, setView] = useState(null)
+  const [selected, setSelected] = useState([])
+  const anchor = useRef(null)
+  const pageSlates = useRef(new Map())
+  const [moveWhat, setMoveWhat] = useState(null)
+  const [organizing, setOrganizing] = useState(false)
+  const [notice, setNotice] = useState(null)
+  const [spoken, setSpoken] = useState('')
+  const saveTimer = useRef(null)
+  const userId = Meteor.userId()
 
   const load = () => projectsApi.get({ projectId: folderId || projectId, ...(linkKey && { linkKey }) })
   useEffect(() => {
     let live = true
     setFailed('')
-    load().then((a) => { if (live) setAnswer(a) }, (e) => { if (live) { setAnswer(null); setFailed(projectErrorWords(e)) } })
+    load().then((a) => {
+      if (!live) return
+      setAnswer(a)
+      setView((had) => had || mergeView(a.view, window.location.search))
+    }, (e) => { if (live) { setAnswer(null); setFailed(projectErrorWords(e)) } })
     return () => { live = false }
   }, [projectId, folderId, linkKey, version])
+  // a new folder or project starts with nothing selected
+  useEffect(() => { setSelected([]); anchor.current = null }, [projectId, folderId])
+
+  const drive = answer?.drive
+  const folders = answer?.folders || []
+  const role = drive ? (drive.role || answer?.project?.role || null) : null
+  const abilities = projectAbilities(role, { phone })
+  const canTidy = Boolean(drive) && !phone && !linkKey && abilities.moveOwnSlates
+
+  // A view chosen is kept for this person (debounced), and the address's ?view= ?sort= give way to it.
+  const chooseView = useCallback((next) => {
+    setView(next)
+    if (params.get('view') || params.get('sort') || params.get('dir')) {
+      params.delete('view'); params.delete('sort'); params.delete('dir')
+      setParams(params, { replace: true })
+    }
+    if (!drive || !userId || linkKey) return
+    clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => {
+      projectsApi.setView({ projectId: drive._id, view: next.view, sort: next.sort, dir: next.dir, tree: next.tree, nested: next.nested }).catch(() => {})
+    }, 500)
+  }, [drive?._id, userId, linkKey, params])
+
+  const say = (text) => { setSpoken(''); setTimeout(() => setSpoken(text), 30) }
+  const nameOfPlace = (id) => (id === drive?._id ? drive.name : folders.find((f) => f._id === id)?.name || 'the folder')
+
+  // Moving slates within this project: all or none; Undo sends each back where it was, if still there.
+  async function moveSlatesTo(targetId, slates) {
+    const answer2 = await projectsApi.moveSlates({ projectId: drive._id, moves: slates.map((s) => ({ shareId: s.shareId, projectId: targetId })) })
+    const moved = (answer2.slates || []).filter((s) => s.moved)
+    const words = movedWords(moved.length, nameOfPlace(targetId))
+    setNotice({ text: words, undo: moved.length ? { kind: 'slates', moves: moved.map((s) => ({ shareId: s.shareId, projectId: s.from, from: s.projectId })) } : null })
+    say(words)
+    setSelected([])
+    changed()
+  }
+  async function moveFolderTo(targetId, folder) {
+    const from = folder.parentId
+    await projectsApi.update({ projectId: folder._id, parentId: targetId })
+    const words = `Moved the folder ${folder.name} to ${nameOfPlace(targetId)}.`
+    setNotice({ text: words, undo: { kind: 'folder', folderId: folder._id, parentId: from } })
+    say(words)
+    changed()
+  }
+  async function undo() {
+    const last = notice?.undo
+    setNotice(null)
+    if (!last) return
+    try {
+      if (last.kind === 'slates') await projectsApi.moveSlates({ projectId: drive._id, moves: last.moves })
+      else if (last.kind === 'folder') await projectsApi.update({ projectId: last.folderId, parentId: last.parentId })
+      else if (last.kind === 'organize') await projectsApi.organize.undo({ proposalId: last.proposalId })
+      say('Undone.')
+      setNotice({ text: 'Undone.', undo: null })
+      changed()
+    } catch (e) {
+      setNotice({ text: projectErrorWords(e), undo: null })
+    }
+  }
+
+  // What a drop target takes: slates by the server's rule, folders by a manager within the depth cap.
+  const judge = useCallback((targetId, what) => (what.kind === 'folder'
+    ? canDropFolder({ folder: what.folder, targetId, folders, driveId: drive?._id, role, phone })
+    : canDropSlates({ slates: what.slates, userId, role, targetId, phone })), [folders, drive?._id, role, phone, userId])
+  const onDropItem = useCallback((targetId, what) => {
+    const run = what.kind === 'folder' ? moveFolderTo(targetId, what.folder) : moveSlatesTo(targetId, what.slates)
+    run.catch((e) => { const words = projectErrorWords(e); setNotice({ text: words, undo: null }); say(words) })
+  }, [drive?._id, folders])
+
+  // Dragging a selected card drags the selection; any other card drags itself.
+  const onDragSlates = useCallback((event, slate) => {
+    const list = selected.includes(slate.shareId) ? selected.map((id) => pageSlates.current.get(id)).filter(Boolean) : [slate]
+    startDrag(event, { kind: 'slates', slates: list.map(brief) })
+  }, [selected])
+  const onSelect = useCallback((shareId, { shift = false } = {}) => {
+    const order = [...pageSlates.current.keys()]
+    setSelected((had) => selectSlates({ order, selected: had, shareId, shift, anchor: anchor.current }))
+    if (!shift) anchor.current = shareId
+  }, [])
+  const openMove = (slates) => setMoveWhat({ kind: 'slates', slates: slates.map(brief) })
+
+  // M opens Move to… for the selection (not while typing).
+  useEffect(() => {
+    if (!canTidy) return undefined
+    const onKey = (event) => {
+      if (event.key !== 'm' && event.key !== 'M') return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+      if (!selected.length) return
+      event.preventDefault()
+      openMove(selected.map((id) => pageSlates.current.get(id)).filter(Boolean))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [canTidy, selected])
+
+  const folderLabel = useMemo(() => (drive ? (id) => folderPath(drive, folders, id) : null), [drive, folders])
 
   if (failed) {
     return <AppPage><EmptyState variant="lost" title="This project isn’t here" body={failed} action={{ label: 'Open Projects', to: '/projects' }} /></AppPage>
   }
-  if (!answer?.drive) return <AppPage><Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress aria-label="Opening the project" /></Box></AppPage>
+  if (!drive || !view) return <AppPage><Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress aria-label="Opening the project" /></Box></AppPage>
 
-  const { drive, folders = [] } = answer
   const here = answer.project || drive
-  const role = drive.role || here.role || null
-  const abilities = projectAbilities(role, { phone })
   const listId = folderId || drive._id
   const refresh = () => setListKey((k) => k + 1)
   const empty = projectEmptyState({ abilities, folder: Boolean(folderId) })
   const githubNote = githubReturnNote(params.toString())
+  const showTree = view.tree && !phone
   const header = (
     <>
       <ProjectHeader drive={drive} here={here} role={role} abilities={abilities} tab={tab} onTab={setTab} linkKey={linkKey}
@@ -85,11 +216,37 @@ export default function Project() {
       {tab === 'slates' ? (
         <Box role="tabpanel" id="project-panel-slates" aria-labelledby="project-tab-slates" sx={{ height: '100%' }} data-project-page={drive._id}>
           <DisplaySlates key={`${listId}:${listKey}`} type="project" projectId={listId} linkKey={linkKey} projectRole={role} projectSharedByLink={Boolean(drive.sharedByLink)}
+            projectView={view}
+            selectedIds={selected}
+            onSelect={onSelect}
+            onSelectAll={canTidy ? (order) => setSelected(order) : null}
+            canSelect={canTidy}
+            onDragSlates={canTidy ? onDragSlates : null}
+            onMoveToFolder={canTidy ? (slate) => openMove([slate]) : null}
+            onSlatesLoaded={(list) => {
+              pageSlates.current = new Map(list.map((slate) => [slate.shareId, slate]))
+              setSelected((had) => had.filter((id) => pageSlates.current.has(id)))
+            }}
+            folderLabel={folderLabel}
+            aside={showTree ? (
+              <ProjectTree drive={drive} folders={folders} folderId={folderId} judge={judge} onDropItem={onDropItem}
+                canMoveFolders={abilities.moveFolder}
+                onOpen={(id) => history(projectPath(drive._id, id))}
+                onHide={() => chooseView({ ...view, tree: false })} />
+            ) : null}
             header={(
               <>
                 {header}
                 <ProjectFolders drive={drive} folders={folders} folderId={folderId} abilities={abilities} slateCount={here.slateCount}
+                  view={view.view} judge={judge} onDropItem={onDropItem}
+                  onMoveFolder={(folder) => setMoveWhat({ kind: 'folder', folder })}
                   onChanged={refresh} onLeaveFolder={(parentId) => history(projectPath(drive._id, parentId))} />
+                <ProjectViewBar view={view} onView={chooseView} phone={phone}
+                  showTreeToggle={!view.tree} onShowTree={() => chooseView({ ...view, tree: true })}
+                  canOrganize={!linkKey && abilities.createFolder} onOrganize={() => setOrganizing(true)}
+                  selected={selected.length}
+                  onMoveSelected={() => openMove(selected.map((id) => pageSlates.current.get(id)).filter(Boolean))}
+                  onClearSelection={() => setSelected([])} />
               </>
             )}
             empty={emptyNode} />
@@ -107,6 +264,32 @@ export default function Project() {
         <MoveSlatesHereDialog open={movingHere} projectId={listId} projectName={here.name} onClose={() => setMovingHere(false)}
           onMoved={() => { setMovingHere(false); refresh() }} />
       )}
+      {canTidy && (
+        <MoveToFolderDialog open={Boolean(moveWhat)} drive={drive} folders={folders} what={moveWhat} userId={userId} role={role}
+          onClose={() => setMoveWhat(null)}
+          onCreateFolder={abilities.createFolder ? async (name, parentId) => projectsApi.create({ name, parentId }) : null}
+          onMove={async (targetId) => {
+            if (moveWhat.kind === 'folder') await moveFolderTo(targetId, moveWhat.folder)
+            else await moveSlatesTo(targetId, moveWhat.slates)
+            setMoveWhat(null)
+          }} />
+      )}
+      {canTidy && abilities.createFolder && (
+        <OrganizeDialog open={organizing} drive={drive} folders={folders} folderId={folderId} folderName={here.name}
+          onClose={() => setOrganizing(false)}
+          onApplied={(done) => {
+            const words = reorganizedWords(done.applied)
+            setNotice({ text: words, undo: { kind: 'organize', proposalId: done.proposalId }, long: true })
+            say(words)
+            changed()
+            refresh()
+          }}
+          onUndone={() => { say('Undone.'); changed(); refresh() }} />
+      )}
+      <Snackbar open={Boolean(notice)} onClose={(e, reason) => { if (reason !== 'clickaway') setNotice(null) }} autoHideDuration={notice?.long ? 20000 : 8000}
+        message={notice?.text} data-project-notice=""
+        action={notice?.undo ? <Button color="inherit" size="small" onClick={undo}>Undo</Button> : null} />
+      <Box aria-live="polite" role="status" data-project-live="" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>{spoken}</Box>
     </>
   )
 }

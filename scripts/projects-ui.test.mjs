@@ -12,6 +12,10 @@ import {
   projectLinkUrl, projectPath, shareRoleOptions, slatePathInProject, sortDrives, validateDescription, validateProjectName,
 } from '../web/app/imports/ui/components/projects/projectsModel.mjs'
 import {
+  folderTreeRows, ancestorsOf, canDropSlates, canDropFolder, moveToRows, mergeView, nextSort, sharedLabel, folderPath,
+  selectSlates, movedWords, dragWords, organizeCostLine, organizePreview, reorganizedWords,
+} from '../web/app/imports/ui/components/projects/projectsModel.mjs'
+import {
   PENDING_PROJECT_KEY, PENDING_PROJECT_TTL_MS, claimProjectForSave, peekPendingProject, rememberProjectForNew,
 } from '../web/app/imports/api/client/pendingProject.mjs'
 
@@ -291,7 +295,8 @@ test('the project page lists slates with the same cards, and its own header, fol
   assert.match(header, /\{abilities\.addSlates && <Button/)
   assert.match(header, /role="tablist"/)
   const list = ui('components/DisplaySlates.jsx')
-  assert.match(list, /\.\.\.\(type === 'project' && \{ projectId, \.\.\.\(linkKey && \{ linkKey \}\) \}\)/)
+  // Restated (project folders): the project's list also sends the person's sort and whether subfolders are listed.
+  assert.match(list, /\.\.\.\(type === 'project' && \{\s*projectId,\s*\.\.\.\(linkKey && \{ linkKey \}\),\s*\.\.\.\(projectView && \{ sort: projectView\.sort, dir: projectView\.dir, nested: projectView\.nested === true \}\),\s*\}\)/)
   assert.match(list, /showAdd=\{!phoneView && type !== 'project'\}/)
   assert.match(list, /slatePathInProject\(slate\.shareId, linkKey\)/)
   assert.match(list, /type === 'mine' && !phoneView && \(/, 'no select-and-delete on someone else’s project slates')
@@ -308,18 +313,22 @@ test('a slate’s menu moves it to a project; the library’s Add to a slate loo
   assert.match(add, />My slates</)
 })
 
-test('the projects client calls the nine projects.* actions by id', () => {
+test('the projects client calls the projects.* actions by id', () => {
   const api = app('imports/api/client/projects.js')
-  for (const id of ['list', 'get', 'create', 'update', 'delete', 'slates', 'moveSlate', 'access', 'share']) {
-    assert.match(api, new RegExp(`call\\('projects\\.${id}'`), id)
+  for (const id of ['list', 'get', 'create', 'update', 'delete', 'slates', 'moveSlate', 'access', 'share', 'organize.moveSlates', 'view.set', 'organize.get']) {
+    assert.match(api, new RegExp(`call\\('projects\\.${id.replace('.', '\\.')}'`), id)
   }
+  // what costs an agent request or moves many slates carries a key per press, so a resend is never applied twice
+  for (const id of ['propose', 'apply', 'undo']) assert.match(api, new RegExp(`once\\('projects\\.organize\\.${id}'`), id)
+  assert.match(api, /idempotencyKey: Random\.id\(24\)/)
 })
 
 test('project copy is sentence case, says agent not AI, and uses US spelling', () => {
   const files = ['pages/Project.jsx', 'pages/Projects.jsx', 'pages/ProjectLink.jsx', 'components/projects/ProjectHeader.jsx',
     'components/projects/ProjectFolders.jsx', 'components/projects/ProjectShareDialog.jsx', 'components/projects/MoveToProjectDialog.jsx',
     'components/projects/MoveSlatesHereDialog.jsx', 'components/projects/NewProjectDialog.jsx', 'components/projects/ProjectsNav.jsx',
-    'components/projects/projectsModel.mjs']
+    'components/projects/projectsModel.mjs', 'components/projects/ProjectTree.jsx', 'components/projects/ProjectViewBar.jsx',
+    'components/projects/MoveToFolderDialog.jsx', 'components/projects/OrganizeDialog.jsx', 'components/projects/ProjectSlateTable.jsx']
   for (const f of files) {
     const src = ui(f)
     assert.doesNotMatch(src, /\bAI\b/, f)
@@ -353,4 +362,133 @@ test('GitHub\'s settings return (?github=updated) is a neutral note on Projects 
     assert.match(src, /data-github-returned=""/, page)
     assert.match(src, /params\.delete\('github'\)/, page)
   }
+})
+
+// ---------- Folders, views, moves and Auto-organize (2026-11-30) ----------
+
+const repo = { _id: 'd1', name: 'Architecture' }
+const tree = [
+  { _id: 'sb', parentId: 'd1', name: 'slatebox', slateCount: 2, totalCount: 42 },
+  { _id: 'web', parentId: 'sb', name: 'web', slateCount: 0, totalCount: 31 },
+  { _id: 'app', parentId: 'web', name: 'app', slateCount: 0, totalCount: 31 },
+  { _id: 'srv', parentId: 'app', name: 'server', slateCount: 14, totalCount: 14 },
+  { _id: 'imp', parentId: 'app', name: 'imports', slateCount: 11, totalCount: 11 },
+  { _id: 'ent', parentId: 'sb', name: 'enterprise', slateCount: 9, totalCount: 9 },
+  { _id: 'mod', parentId: 'd1', name: 'Modules', slateCount: 0, totalCount: 0 },
+]
+
+test('the folder tree reads like a repository: by name, one-child chains in one row, open folders show theirs', () => {
+  assert.deepEqual(folderTreeRows(repo, tree).map((r) => [r.name, r.level, r.hasChildren]), [['Modules', 1, false], ['slatebox', 1, true]])
+  const open = folderTreeRows(repo, tree, new Set(['sb', 'app']))
+  assert.deepEqual(open.map((r) => [r.name, r.level]), [['Modules', 1], ['slatebox', 1], ['enterprise', 2], ['web/app', 2], ['imports', 3], ['server', 3]])
+  const chain = open.find((r) => r.name === 'web/app')
+  assert.deepEqual([chain.id, chain.ids, chain.total], ['app', ['web', 'app'], 31])
+  assert.deepEqual(ancestorsOf(tree, 'srv'), ['srv', 'app', 'web', 'sb'])
+  // a loop in the data ends the walk
+  assert.deepEqual(folderTreeRows(repo, [{ _id: 'a', parentId: 'b', name: 'a' }, { _id: 'b', parentId: 'a', name: 'b' }]), [])
+})
+
+test('drop targets follow the server: own slates as an editor, anyone\'s as a manager; folders by managers within the cap', () => {
+  const mine = { shareId: 's1', userId: 'ana', projectId: 'd1' }
+  const theirs = { shareId: 's2', userId: 'bo', projectId: 'd1' }
+  assert.equal(canDropSlates({ slates: [mine], userId: 'ana', role: 'editor', targetId: 'srv' }).ok, true)
+  assert.equal(canDropSlates({ slates: [mine, theirs], userId: 'ana', role: 'editor', targetId: 'srv' }).ok, false)
+  assert.equal(canDropSlates({ slates: [mine, theirs], userId: 'ana', role: 'manager', targetId: 'srv' }).ok, true)
+  assert.equal(canDropSlates({ slates: [mine], userId: 'ana', role: 'viewer', targetId: 'srv' }).ok, false)
+  assert.equal(canDropSlates({ slates: [mine], userId: 'ana', role: 'owner', targetId: 'd1' }).reason, 'It is here already.')
+  assert.equal(canDropSlates({ slates: [mine], userId: 'ana', role: 'owner', targetId: 'srv', phone: true }).ok, false)
+  const sb = tree[0]
+  assert.equal(canDropFolder({ folder: sb, targetId: 'srv', folders: tree, driveId: 'd1', role: 'owner' }).reason, 'A folder cannot go inside itself.')
+  assert.equal(canDropFolder({ folder: tree[5], targetId: 'srv', folders: tree, driveId: 'd1', role: 'editor' }).ok, false)
+  assert.equal(canDropFolder({ folder: tree[5], targetId: 'srv', folders: tree, driveId: 'd1', role: 'manager' }).ok, true)
+  // slatebox (3 levels under it) cannot go below depth 2 any more: 3 + 1 + 3 > 6
+  const deep = [...tree, { _id: 'x1', parentId: 'mod', name: 'x1' }, { _id: 'x2', parentId: 'x1', name: 'x2' }]
+  assert.equal(canDropFolder({ folder: sb, targetId: 'x2', folders: deep, driveId: 'd1', role: 'owner' }).ok, false)
+  assert.equal(canDropFolder({ folder: sb, targetId: 'x1', folders: deep, driveId: 'd1', role: 'owner' }).ok, true)
+})
+
+test('Move to… lists the drive and every folder as a tree, with the places it cannot go disabled and why', () => {
+  const rows = moveToRows({ drive: repo, folders: tree, what: { kind: 'slates', slates: [{ shareId: 's1', userId: 'ana', projectId: 'srv' }] }, userId: 'ana', role: 'editor' })
+  assert.deepEqual(rows.slice(0, 3).map((r) => [r.label, r.depth]), [['Architecture', 0], ['Modules', 1], ['slatebox', 1]])
+  assert.equal(rows.find((r) => r.id === 'srv').disabled, true)
+  assert.equal(rows.find((r) => r.id === 'srv').reason, 'It is here already.')
+  assert.equal(rows.find((r) => r.id === 'imp').disabled, false)
+  const found = moveToRows({ drive: repo, folders: tree, what: { kind: 'slates', slates: [{ shareId: 's1', userId: 'ana', projectId: 'srv' }] }, userId: 'ana', role: 'editor', q: 'app/imp' })
+  assert.deepEqual(found.map((r) => r.label), ['Architecture', 'imports'])
+  assert.equal(found[1].path, 'slatebox › web › app › imports')
+  const folderRows = moveToRows({ drive: repo, folders: tree, what: { kind: 'folder', folder: tree[1] }, userId: 'ana', role: 'manager' })
+  assert.equal(folderRows.find((r) => r.id === 'app').reason, 'A folder cannot go inside itself.')
+})
+
+test('views: the saved one, then the address; sorts start in their natural order; list columns', () => {
+  assert.deepEqual(mergeView(null), { view: 'grid', sort: 'updated', dir: 'desc', tree: true, nested: false })
+  assert.deepEqual(mergeView({ view: 'list', sort: 'name', dir: 'asc', tree: false }, '?view=large&sort=bogus'), { view: 'large', sort: 'name', dir: 'asc', tree: false, nested: false })
+  assert.deepEqual(nextSort({ sort: 'updated', dir: 'desc' }, 'name'), { sort: 'name', dir: 'asc' })
+  assert.deepEqual(nextSort({ sort: 'name', dir: 'asc' }, 'name'), { sort: 'name', dir: 'desc' })
+  assert.equal(sharedLabel({ isPublic: true }), 'Public')
+  assert.equal(sharedLabel({ isUnlisted: true }), 'Link')
+  assert.equal(sharedLabel({}, { projectSharedByLink: true }), 'Project link')
+  assert.equal(sharedLabel({}), 'Project')
+  assert.equal(folderPath(repo, tree.map((f) => ({ ...f, rootId: 'd1' })), 'srv'), 'slatebox › web › app › server')
+  assert.equal(folderPath(repo, tree, 'd1'), 'Architecture')
+})
+
+test('selection: click toggles, shift-click takes the run, select all takes the page; the words', () => {
+  const order = ['a', 'b', 'c', 'd']
+  assert.deepEqual(selectSlates({ order, selected: [], shareId: 'b' }), ['b'])
+  assert.deepEqual(selectSlates({ order, selected: ['b'], shareId: 'd', shift: true, anchor: 'b' }), ['b', 'c', 'd'])
+  assert.deepEqual(selectSlates({ order, selected: ['b', 'c'], shareId: 'c' }), ['b'])
+  assert.deepEqual(selectSlates({ order, selected: ['b'], all: true }), order)
+  assert.equal(movedWords(3, 'server'), 'Moved 3 slates to server.')
+  assert.equal(movedWords(1, 'server'), 'Moved 1 slate to server.')
+  assert.equal(dragWords(3), '3 slates')
+})
+
+test('Auto-organize: the cost line before it runs, the preview of what keeping does, the banner after', () => {
+  assert.deepEqual(organizeCostLine({ metered: false }), { text: 'Uses one agent request.', blocked: false })
+  assert.match(organizeCostLine({ metered: true, allowance: { left: 15, perDay: 15 } }).text, /Uses 1 of the 15 free agent requests you have left today/)
+  assert.equal(organizeCostLine({ metered: true, allowance: { left: 0, words: 'You\'ve used today\'s 15 free agent requests.' } }).usedUp, true)
+  assert.match(organizeCostLine({ metered: true, allowance: null }).text, /Pro credits/)
+  for (const line of [organizeCostLine({ metered: false }), organizeCostLine({ metered: true, allowance: { left: 3 } })]) assert.doesNotMatch(line.text, /\bAI\b/)
+  const proposal = {
+    folders: [{ ref: 'new:pay', name: 'Payments', parentRef: 'd1', depth: 1 }, { ref: 'new:ref', name: 'Refunds', parentRef: 'new:pay', depth: 2 }],
+    moves: [
+      { moveId: 'm1', shareId: 's1', name: 'Payments map', from: 'd1', to: 'new:pay', movable: true },
+      { moveId: 'm2', shareId: 's2', name: 'Refunds flow', from: 'd1', to: 'new:ref', movable: true },
+      { moveId: 'm3', shareId: 's3', name: 'Auth', from: 'd1', to: 'mod', movable: false, why: 'Only its owner or a manager can move it.' },
+    ],
+  }
+  const all = organizePreview({ drive: repo, folders: tree, proposal })
+  assert.deepEqual([all.kept, all.newFolders, all.unmovable], [2, 2, 1])
+  assert.deepEqual(all.groups.map((g) => [g.name, g.isNew]), [['Payments', true], ['Refunds', true], ['Modules', false]])
+  assert.equal(all.after.find((f) => f._id === 'new:ref').isNew, true)
+  const some = organizePreview({ drive: repo, folders: tree, proposal, kept: new Set(['m1']) })
+  assert.deepEqual([some.kept, some.newFolders], [1, 1], 'Refunds is not made when its move is not kept')
+  assert.equal(reorganizedWords({ moved: 14, foldersMade: 4, skipped: [] }), 'Reorganized: 14 slates moved, 4 folders made.')
+  assert.equal(reorganizedWords({ moved: 1, foldersMade: 0, skipped: [{ shareId: 'x' }] }), 'Reorganized: 1 slate moved. 1 slate had moved since and stayed where they are.')
+})
+
+test('the project page: tree, crumbs, tiles and rows take drops; every drag has a keyboard way; moves are said aloud', () => {
+  const page = ui('pages/Project.jsx')
+  assert.match(page, /<ProjectTree /)
+  assert.match(page, /<MoveToFolderDialog /)
+  assert.match(page, /<OrganizeDialog /)
+  assert.match(page, /aria-live="polite"/)
+  assert.match(page, /projectsApi\.setView\(/)
+  assert.match(page, /event\.key !== 'm' && event\.key !== 'M'/, 'M opens Move to… for the selection')
+  const tree = ui('components/projects/ProjectTree.jsx')
+  for (const bit of ['role="tree"', 'role="treeitem"', 'aria-level=', 'aria-expanded=', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Home', 'End', 'Enter']) assert.ok(tree.includes(bit), bit)
+  const folders = ui('components/projects/ProjectFolders.jsx')
+  assert.match(folders, /<Breadcrumbs aria-label="Where you are in the project">/)
+  assert.doesNotMatch(folders, /crumbs\.length > 1 &&/, 'the crumbs show at the project too')
+  assert.match(folders, />Move to…<\/MenuItem>/)
+  for (const f of ['ProjectTree.jsx', 'ProjectFolders.jsx']) assert.match(ui(`components/projects/${f}`), /useDropTarget\(/, f)
+  const menu = ui('components/SlateMenu.jsx')
+  assert.match(menu, /Move to folder…/)
+  const dialog = ui('components/projects/MoveToFolderDialog.jsx')
+  assert.match(dialog, /aria-label': 'Find a folder by name or path'/)
+  assert.match(dialog, /New folder here/)
+  const organize = ui('components/projects/OrganizeDialog.jsx')
+  for (const words of ['Auto-organize with the agent', 'Keep all', 'Keep selected', 'Discard', 'Propose']) assert.ok(organize.includes(words), words)
+  assert.match(ui('components/projects/ProjectViewBar.jsx'), /Auto-organize with the agent/)
 })

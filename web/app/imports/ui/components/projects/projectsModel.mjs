@@ -305,3 +305,281 @@ export function githubReturnNote(search) {
   if (status === 'updated') return { severity: 'info', text: 'GitHub access updated. Slatebox has the repository list GitHub now allows.' }
   return null
 }
+
+// ---------- Folders, views, moves and Auto-organize (2026-11-30) ----------
+
+/**
+ * The project page's folder tree, flattened in the order it shows, the way a code host shows a
+ * repository: folders by name, and a chain of folders that each hold only one folder (and no slates)
+ * shown as one row ("web/app"), opening at its last folder.
+ *   drive     { _id, name }
+ *   folders   every folder in the drive: { _id, parentId, name, slateCount?, totalCount? }
+ *   expanded  Set of folder ids that are open (the drive is always open)
+ * → [{ id, ids (the chain, top first), name, level (1 = the drive's own folders), hasChildren, expanded, count, total }]
+ */
+export function folderTreeRows(drive, folders, expanded = new Set()) {
+  const list = Array.isArray(folders) ? folders : []
+  const rows = []
+  const seen = new Set()
+  const walk = (parentId, level) => {
+    for (const folder of childFolders(list, parentId)) {
+      if (seen.has(folder._id)) continue
+      seen.add(folder._id)
+      // follow a chain of only children that hold no slates of their own
+      const ids = [folder._id]
+      const names = [folder.name]
+      let at = folder
+      for (;;) {
+        const kids = childFolders(list, at._id)
+        if (kids.length !== 1 || (at.slateCount ?? 0) > 0) break
+        at = kids[0]
+        if (seen.has(at._id)) break
+        seen.add(at._id)
+        ids.push(at._id)
+        names.push(at.name)
+      }
+      const hasChildren = childFolders(list, at._id).length > 0
+      const open = hasChildren && expanded.has(at._id)
+      rows.push({ id: at._id, ids, name: names.join('/'), level, hasChildren, expanded: open, count: at.slateCount ?? 0, total: folder.totalCount ?? at.totalCount ?? 0 })
+      if (open) walk(at._id, level + 1)
+    }
+  }
+  if (drive) walk(drive._id, 1)
+  return rows
+}
+
+/** The folders above folderId (ids), so the tree can open the way to it. */
+export function ancestorsOf(folders, folderId) {
+  const byId = new Map((Array.isArray(folders) ? folders : []).map((f) => [f._id, f]))
+  const out = []
+  const seen = new Set()
+  for (let at = byId.get(folderId); at && !seen.has(at._id); at = byId.get(at.parentId)) {
+    seen.add(at._id)
+    out.push(at._id)
+  }
+  return out
+}
+
+/** Where a folder sits below the drive (1 for the drive's own folders), from the list. */
+export function depthOf(folders, folderId, driveId) {
+  if (!folderId || folderId === driveId) return 0
+  return ancestorsOf(folders, folderId).length
+}
+
+/** How many levels of folders sit under a folder (0 when none). */
+export function heightOf(folders, folderId) {
+  const kids = childFolders(folders, folderId)
+  return kids.length ? 1 + Math.max(...kids.map((k) => heightOf(folders, k._id))) : 0
+}
+
+/**
+ * Whether slates can go into a target (a folder or the drive) by drag and drop or Move to…: all of
+ * them, each by the server's rule within one project (projects.organize.moveSlates): its owner as an
+ * editor, anyone's as a manager. → { ok, reason }
+ */
+export function canDropSlates({ slates, userId, role, targetId, phone = false }) {
+  const list = Array.isArray(slates) ? slates : []
+  if (phone || !list.length || !targetId) return { ok: false, reason: 'Nothing to move.' }
+  if (list.every((s) => s.projectId === targetId)) return { ok: false, reason: list.length === 1 ? 'It is here already.' : 'They are here already.' }
+  const editor = atLeast(role, 'editor')
+  const manager = atLeast(role, 'manager')
+  for (const slate of list) {
+    const mine = slate.userId === userId
+    if (!(mine ? editor : manager)) return { ok: false, reason: 'Only a slate’s owner (an editor here) or a manager can move it.' }
+  }
+  return { ok: true, reason: null }
+}
+
+/**
+ * Whether a folder can go into a target: a manager moves folders; never into itself or below it,
+ * never past the depth cap. → { ok, reason }
+ */
+export function canDropFolder({ folder, targetId, folders, driveId, role, phone = false }) {
+  if (phone || !folder || !targetId) return { ok: false, reason: 'Nothing to move.' }
+  if (!atLeast(role, 'manager')) return { ok: false, reason: 'Only a manager of this project can move folders.' }
+  if (folder.parentId === targetId) return { ok: false, reason: 'It is here already.' }
+  if (targetId === folder._id || ancestorsOf(folders, targetId).includes(folder._id)) return { ok: false, reason: 'A folder cannot go inside itself.' }
+  const depth = depthOf(folders, targetId, driveId) + 1
+  if (depth + heightOf(folders, folder._id) > MAX_FOLDER_DEPTH) return { ok: false, reason: `Folders go at most ${MAX_FOLDER_DEPTH} levels deep.` }
+  return { ok: true, reason: null }
+}
+
+/**
+ * The Move to… dialog's rows: the drive and every folder, as a tree, each either a place to pick or
+ * shown disabled with why. what: { kind: 'slates', slates } or { kind: 'folder', folder }.
+ */
+export function moveToRows({ drive, folders, what, userId, role, q = '' }) {
+  const list = Array.isArray(folders) ? folders : []
+  const words = String(q || '').trim().toLowerCase()
+  const rows = []
+  const judge = (targetId) => (what?.kind === 'folder'
+    ? canDropFolder({ folder: what.folder, targetId, folders: list, driveId: drive?._id, role })
+    : canDropSlates({ slates: what?.slates, userId, role, targetId }))
+  if (!drive) return rows
+  const top = judge(drive._id)
+  rows.push({ id: drive._id, label: drive.name, depth: 0, disabled: !top.ok, reason: top.reason })
+  const walk = (parentId, depth, path) => {
+    for (const f of childFolders(list, parentId)) {
+      const verdict = judge(f._id)
+      const label = f.name
+      const full = [...path, label]
+      if (!words || full.join('/').toLowerCase().includes(words)) rows.push({ id: f._id, label, path: full.join(' › '), depth, disabled: !verdict.ok, reason: verdict.reason })
+      walk(f._id, depth + 1, full)
+    }
+  }
+  walk(drive._id, 1, [])
+  return rows
+}
+
+export const PROJECT_VIEWS = Object.freeze([
+  { id: 'grid', label: 'Grid' },
+  { id: 'list', label: 'List' },
+  { id: 'large', label: 'Large' },
+])
+export const PROJECT_SORTS = Object.freeze([
+  { id: 'updated', label: 'Updated', dir: 'desc' },
+  { id: 'name', label: 'Name', dir: 'asc' },
+  { id: 'created', label: 'Created', dir: 'desc' },
+  { id: 'owner', label: 'Owner', dir: 'asc' },
+])
+export const DEFAULT_VIEW = Object.freeze({ view: 'grid', sort: 'updated', dir: 'desc', tree: true, nested: false })
+
+/**
+ * The view the page uses: what the server keeps for this person (projects.get view), with the
+ * address's ?view= and ?sort= (and ?dir=) on top, every value checked.
+ */
+export function mergeView(saved, search = '') {
+  const out = { ...DEFAULT_VIEW }
+  const take = (from) => {
+    if (!from) return
+    if (PROJECT_VIEWS.some((v) => v.id === from.view)) out.view = from.view
+    if (PROJECT_SORTS.some((s) => s.id === from.sort)) out.sort = from.sort
+    if (from.dir === 'asc' || from.dir === 'desc') out.dir = from.dir
+    if (typeof from.tree === 'boolean') out.tree = from.tree
+    if (typeof from.nested === 'boolean') out.nested = from.nested
+  }
+  take(saved)
+  const params = new URLSearchParams(search || '')
+  take({ view: params.get('view'), sort: params.get('sort'), dir: params.get('dir') })
+  return out
+}
+
+/** A sort chosen anew starts in its natural order: names A to Z, dates newest first. */
+export function nextSort(current, sortId) {
+  if (current.sort === sortId) return { ...current, dir: current.dir === 'asc' ? 'desc' : 'asc' }
+  return { ...current, sort: sortId, dir: PROJECT_SORTS.find((s) => s.id === sortId)?.dir || 'desc' }
+}
+
+/** The list view's Shared column: who can open a slate in a project, in a word. */
+export function sharedLabel(options, { projectSharedByLink = false } = {}) {
+  if (options?.isPublic) return 'Public'
+  if (options?.isUnlisted) return 'Link'
+  if (projectSharedByLink) return 'Project link'
+  return 'Project'
+}
+
+/** The list view's Folder column (when subfolders are listed too): the folder's path below the drive. */
+export function folderPath(drive, folders, projectId) {
+  if (!drive || !projectId || projectId === drive._id) return drive?.name || ''
+  const crumbs = breadcrumb(drive, folders, projectId)
+  return crumbs.slice(1).map((c) => c.name).join(' › ') || drive.name
+}
+
+/** A short date for list rows: today's time, this year's day and month, else the year too. */
+export function shortDate(value, now = new Date()) {
+  if (!value) return ''
+  const at = new Date(typeof value === 'number' && value < 1e12 ? value * 1000 : value)
+  if (Number.isNaN(at.getTime())) return ''
+  const sameDay = at.toDateString() === now.toDateString()
+  if (sameDay) return at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const opts = at.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' }
+  return at.toLocaleDateString('en-US', opts)
+}
+
+/**
+ * Selecting slates on a page: a click toggles one; a shift-click selects the run from the last one
+ * clicked; Ctrl/Cmd+A selects the page. → the new selection (an array of share ids, in page order).
+ */
+export function selectSlates({ order, selected, shareId, shift = false, anchor = null, all = false }) {
+  const page = Array.isArray(order) ? order : []
+  const now = new Set(Array.isArray(selected) ? selected : [])
+  if (all) return [...page]
+  if (shift && anchor && page.includes(anchor) && page.includes(shareId)) {
+    const [a, b] = [page.indexOf(anchor), page.indexOf(shareId)].sort((x, y) => x - y)
+    for (const id of page.slice(a, b + 1)) now.add(id)
+  } else if (now.has(shareId)) now.delete(shareId)
+  else now.add(shareId)
+  return page.filter((id) => now.has(id))
+}
+
+const slatesWord = (n) => `${n} ${n === 1 ? 'slate' : 'slates'}`
+/** What a move says (the snackbar and the screen-reader line). */
+export function movedWords(count, folderName) {
+  return `Moved ${slatesWord(count)} to ${folderName}.`
+}
+/** The drag picture's words. */
+export const dragWords = (count) => slatesWord(count)
+
+/**
+ * Auto-organize's cost line, before anything runs, from the meter's answer (meter.agentAllowance):
+ * the free agent requests left today, Pro credits or an own key, or nothing to pay where there is no
+ * meter (self-host: never a price).
+ *   metered   whether this server meters agent use (Meteor.settings.public.metered)
+ *   allowance meter.agentAllowance's answer: { left, perDay, words, paused? } or null (Pro credits, or no meter)
+ */
+export function organizeCostLine({ metered, allowance, estimateMicros = 6000 }) {
+  if (!metered) return { text: 'Uses one agent request.', blocked: false }
+  if (allowance) {
+    if (allowance.left > 0) return { text: `Uses 1 of the ${allowance.left} free agent ${allowance.left === 1 ? 'request' : 'requests'} you have left today.`, blocked: false }
+    return { text: allowance.words || 'You have no free agent requests left today.', blocked: false, usedUp: true }
+  }
+  const cents = Math.max(1, Math.round(estimateMicros / 10000))
+  return { text: `About $${(cents / 100).toFixed(2)} of Pro credits, or nothing on your own key.`, blocked: false }
+}
+
+/**
+ * Auto-organize's preview: the tree after the kept moves (the folders it would make marked new, the
+ * count each would hold), and the moves grouped by where they go.
+ *   proposal  projects.organize.propose's answer
+ *   kept      Set of moveIds kept (all movable ones by default)
+ */
+export function organizePreview({ drive, folders, proposal, kept }) {
+  const list = Array.isArray(folders) ? folders : []
+  const moves = Array.isArray(proposal?.moves) ? proposal.moves : []
+  const keep = kept || new Set(moves.filter((m) => m.movable).map((m) => m.moveId))
+  const fresh = new Map((proposal?.folders || []).map((f) => [f.ref, f]))
+  const nameOf = (id) => (id === drive?._id ? drive?.name : fresh.get(id)?.name || list.find((f) => f._id === id)?.name || 'a folder')
+  const groups = new Map()
+  for (const move of moves) {
+    if (!groups.has(move.to)) groups.set(move.to, { to: move.to, name: nameOf(move.to), isNew: fresh.has(move.to), moves: [] })
+    groups.get(move.to).moves.push({ ...move, kept: keep.has(move.moveId) && move.movable })
+  }
+  // the new folders a kept move needs (with their new parents)
+  const needed = new Set()
+  for (const move of moves) {
+    if (!keep.has(move.moveId) || !move.movable) continue
+    for (let ref = move.to; fresh.has(ref) && !needed.has(ref); ref = fresh.get(ref).parentRef) needed.add(ref)
+  }
+  const after = [
+    ...list.map((f) => ({ _id: f._id, parentId: f.parentId, name: f.name, isNew: false })),
+    ...[...fresh.values()].filter((f) => needed.has(f.ref)).map((f) => ({ _id: f.ref, parentId: f.parentRef, name: f.name, isNew: true })),
+  ]
+  const counts = new Map()
+  for (const move of moves) if (keep.has(move.moveId) && move.movable) counts.set(move.to, (counts.get(move.to) || 0) + 1)
+  const keptCount = moves.filter((m) => keep.has(m.moveId) && m.movable).length
+  return {
+    groups: [...groups.values()].sort((a, b) => Number(b.isNew) - Number(a.isNew) || a.name.localeCompare(b.name)),
+    after: after.map((f) => ({ ...f, incoming: counts.get(f._id) || 0 })),
+    kept: keptCount,
+    newFolders: needed.size,
+    unmovable: moves.filter((m) => !m.movable).length,
+  }
+}
+
+/** The banner after keeping a proposal. */
+export function reorganizedWords(applied) {
+  if (!applied) return ''
+  const folders = applied.foldersMade ? `, ${applied.foldersMade} ${applied.foldersMade === 1 ? 'folder' : 'folders'} made` : ''
+  const skipped = applied.skipped?.length ? ` ${slatesWord(applied.skipped.length)} had moved since and stayed where they are.` : ''
+  return `Reorganized: ${slatesWord(applied.moved)} moved${folders}.${skipped}`
+}

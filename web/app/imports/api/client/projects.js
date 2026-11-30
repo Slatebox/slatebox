@@ -1,4 +1,5 @@
 import { Meteor } from 'meteor/meteor'
+import { Random } from 'meteor/random'
 
 // Projects from the browser: one thin wrapper per projects.* action (server/actions/projects-*.mjs),
 // the same handlers and checks that tokens, exec, the MCP server and the CLI reach. A refusal rejects
@@ -20,6 +21,9 @@ import { Meteor } from 'meteor/meteor'
  */
 
 const call = (method, input = {}) => Meteor.callAsync(method, input)
+// An action that needs an idempotency key (Auto-organize): one per press, so a method Meteor sends
+// again after a reconnect is answered from the record and never charged or applied twice.
+const once = (method, input = {}) => Meteor.callAsync(method, input, { idempotencyKey: Random.id(24) })
 
 // The actions answer in the public API's words (projectId, driveId, kind; server/actions/project-schemas.mjs),
 // the same answer a token or the CLI gets. The pages read the shapes above: these turn one into the other.
@@ -60,9 +64,12 @@ async function getProject({ projectId, accessKey = null, linkKey = null } = {}) 
   const here = await call('projects.get', withKey(id))
   const driveAnswer = here.kind === 'drive' ? here : await call('projects.get', withKey(here.driveId))
   const drive = { ...toProject(driveAnswer), slateCount: driveAnswer.slateCount, ownerName: driveAnswer.ownerName }
-  const project = { ...toProject(here), slateCount: here.slateCount, ownerName: driveAnswer.ownerName }
-  const folders = (driveAnswer.driveFolders || []).map((f) => ({ _id: f.projectId, projectId: f.projectId, parentId: f.parentId, rootId: drive._id, driveId: drive._id, name: f.name, depth: f.depth, role: drive.role, kind: 'folder' }))
-  return { project, drive, folders }
+  const project = { ...toProject(here), slateCount: here.slateCount, totalCount: here.totalCount, ownerName: driveAnswer.ownerName }
+  const folders = (driveAnswer.driveFolders || []).map((f) => ({
+    _id: f.projectId, projectId: f.projectId, parentId: f.parentId, rootId: drive._id, driveId: drive._id, name: f.name, depth: f.depth,
+    role: drive.role, kind: 'folder', slateCount: f.slateCount ?? 0, totalCount: f.totalCount ?? 0, managed: Boolean(f.managed),
+  }))
+  return { project, drive, folders, view: driveAnswer.view || here.view || null }
 }
 
 const projectsApi = {
@@ -87,6 +94,21 @@ const projectsApi = {
   },
   /** @param {{shareId: string, projectId: string|null}} input  null: out of any project */
   moveSlate: (input) => call('projects.moveSlate', input),
+  /**
+   * Move slates between the folders of one project, all or none (drag and drop, Move to…, Undo).
+   * @param {{projectId: string, moves: Array<{shareId: string, projectId: string, from?: string}>}} input
+   * @returns {Promise<{projectId: string, moved: number, slates: Array<{shareId, from, projectId, moved}>}>}
+   */
+  moveSlates: (input) => call('projects.organize.moveSlates', input),
+  /** How this person lists a project's slates. @param {{projectId: string, view?, sort?, dir?, tree?, nested?}} input */
+  setView: (input) => call('projects.view.set', input),
+  /** Auto-organize with the agent: propose (one agent request), read, keep (all or { moveIds }), undo. */
+  organize: {
+    propose: (input) => once('projects.organize.propose', input),
+    get: (input) => call('projects.organize.get', input),
+    apply: (input) => once('projects.organize.apply', input),
+    undo: (input) => once('projects.organize.undo', input),
+  },
   /** @param {{projectId: string}} input @returns {Promise<{grants: ProjectAccess[]}>} the link first, then people and teams */
   access: async (input) => ({ grants: toGrants(await call('projects.access', input)) }),
   /**
