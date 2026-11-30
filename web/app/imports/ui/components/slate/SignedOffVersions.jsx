@@ -13,6 +13,7 @@ import ContentCopy from '@mui/icons-material/ContentCopy'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import ImportedFrom from './ImportedFrom'
 import ReasonHint from '../selfhost/ReasonHint'
+import { selfReviewTooltip } from '/imports/api/common/sign-off-words.mjs'
 
 const when = (iso) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -87,7 +88,7 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
               <Typography color="text.secondary" variant="body2">{when(item.reviewedAt)}</Typography>
               <Chip size="small" label={`Revision ${item.revision}`} />
               {item.selfReview && (
-                <Tooltip title="The person who signed off also changed the slate since its last sign-off. An auditor may ask for a second reviewer.">
+                <Tooltip title={selfReviewTooltip(item)}>
                   <Chip size="small" color="warning" label="Reviewed own change" />
                 </Tooltip>
               )}

@@ -24,7 +24,7 @@ import { principalFromVisitor } from '../web/app/server/actions/principal.mjs'
 import { evidenceBundleFor } from '../web/app/server/evidence/bundles.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { reviewRetention, SETTINGS } from '../self-host/rootfs/opt/slatebox/lib/settings.mjs'
-import { selfReviewWarning, SELF_REVIEW_FIRST, SELF_REVIEW_SINCE_LAST } from '../web/app/imports/api/common/sign-off-words.mjs'
+import { selfReviewWarning, selfReviewTooltip, SELF_REVIEW_FIRST, SELF_REVIEW_SINCE_LAST, SELF_REVIEW_TOOLTIP_FIRST, SELF_REVIEW_TOOLTIP_SINCE_LAST } from '../web/app/imports/api/common/sign-off-words.mjs'
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
 const note = (id, text, extra = {}) => ({ options: { id, text, xPos: 5000, yPos: 5000, width: 160, height: 80, ...extra }, relationships: { associations: [] } })
@@ -267,6 +267,29 @@ test('the Mark as reviewed dialog: a first sign-off by someone who edited the sl
   const third = (await w.core.attest(person('ana'), { shareId: 'plan', note: 'Third review.' })).attestation
   assert.equal(third.selfReview, false)
   assert.equal(selfReviewWarning(third), null)
+})
+
+test('Versions › Signed off: the Reviewed own change tooltip on a first record says the reviewer made changes; on a later one, since its last sign-off', async () => {
+  const w = makeWorld()
+  await w.core.attest(person('ana'), { shareId: 'plan', note: 'First review.' })
+  w.events.push({ slateId: 's-plan', revision: 4, actor: { kind: 'person', userId: 'ana' } })
+  w.slates.get('plan').revision = 4
+  await w.core.attest(person('ana'), { shareId: 'plan', note: 'Second review.' })
+  w.events.push({ slateId: 's-plan', revision: 5, actor: { kind: 'person', userId: 'ben' } })
+  w.slates.get('plan').revision = 5
+  await w.core.attest(person('ana'), { shareId: 'plan', note: 'Third review.' })
+  // The records as the Versions panel reads them (attestations.list).
+  const listed = (await w.core.list(person('ana'), { shareId: 'plan' })).attestations
+  const bySeq = new Map(listed.map((a) => [a.seq, a]))
+  assert.equal(bySeq.get(1).selfReview, true, 'the first record keeps the self-review flag')
+  assert.equal(selfReviewTooltip(bySeq.get(1)), SELF_REVIEW_TOOLTIP_FIRST)
+  assert.equal(selfReviewTooltip(bySeq.get(1)), "The person who signed off also made changes to this slate. A teammate's review is stronger evidence.")
+  assert.doesNotMatch(selfReviewTooltip(bySeq.get(1)), /last sign-off/)
+  assert.equal(bySeq.get(2).selfReview, true)
+  assert.equal(selfReviewTooltip(bySeq.get(2)), SELF_REVIEW_TOOLTIP_SINCE_LAST)
+  assert.match(selfReviewTooltip(bySeq.get(2)), /since its last sign-off/)
+  assert.equal(bySeq.get(3).selfReview, false)
+  assert.equal(selfReviewTooltip(bySeq.get(3)), null)
 })
 
 test('who may sign off: editors and team members who can open the slate; never a guest, an agent or a reader outside the team', async () => {
