@@ -165,15 +165,22 @@ test("a local run's preview of a private slate makes its save to a public slate 
 
 // F1 ---------------------------------------------------------------------------------------
 test("a guest's malformed call fails only that call; other accounts' runs and the runner live", async (t) => {
-  const { world, principal } = await setup(t);
+  // The other account's run computes for ~0.85s on an idle host. run's CPU clock is guest wall time,
+  // so on a loaded host (the post-ship suite beside a ship's build) that grows; under the file's
+  // 1.5s budget it was stopped as cpu_timeout, which is not what this test is about. Its own budget
+  // leaves room, and the test checks it is still running while the malformed calls are answered.
+  const { world, principal } = await setup(t, { limits: { ...fast, cpuMs: 6000 } });
   const run = (code, who = principal) => world.exec.service.run({ principal: who, intent: "test", code });
   assert.equal((await run("return 1")).result, 1);
   const pid = world.exec.pool.pid();
   const victim = await world.principalFor(["slates:read"], "victim");
+  let slowSettled = false;
   const slow = run("let x = 0; for (let i = 0; i < 2e7; i++) x += i; return x > 0", victim);
+  slow.finally(() => { slowSettled = true; });
   await new Promise((resolve) => setTimeout(resolve, 100));
   for (const bad of ['"slates.get", null', '"slates.get", [1]', '"slates.get", "x"', '42, {}', '{}, {}', '"x".repeat(500), {}']) {
     const out = await run(`return await __slatebox.call(${bad})`);
+    if (bad === '"slates.get", null') assert.equal(slowSettled, false, "the other account's run was still running beside the malformed call");
     assert.equal(out.status, "completed", bad);
     assert.equal(out.result.ok, false, bad);
     assert.equal(out.result.error.code, "invalid_request", bad);
