@@ -13,6 +13,9 @@ release's highlights.
 
 ## [Unreleased]
 
+- Runs the slatebox-mcp that reached npm. 0.3.3 was tagged but never reached npm: it pinned
+  slatebox-mcp 0.5.0, which was never published. This release has everything 0.3.3 had.
+
 ## [0.3.3] - 2026-11-30
 
 ### Highlights

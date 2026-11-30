@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   addGeneratedLine, highlightsReminder, runsLines, artifactForTag, compareSemver, curatedUnreleased, extractSection, generatedBody, nextVersion,
-  sectionBody, tagPattern, ARTIFACTS, writeSection,
+  sectionBody, tagPattern, ARTIFACTS, writeSection, moveVersionText,
 } from './release.mjs'
 
 test('bumps follow SemVer, including prereleases', () => {
@@ -147,4 +147,17 @@ test('an app release moves the version the app shows in What\'s new', async () =
   assert.deepEqual(files, ['package.json', 'web/app/imports/ui/common/release.json'])
   const read = async (f) => JSON.parse(await readFile(new URL('../' + f, import.meta.url), 'utf8')).version
   assert.equal(await read(files[1]), await read(files[0]))
+})
+
+test('a slatebox-mcp release moves the release archive the README installs', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const [tf] = ARTIFACTS['slatebox-mcp'].textFiles
+  assert.equal(tf.file, 'packages/slatebox-mcp/README.md')
+  const readme = await readFile(new URL('../' + tf.file, import.meta.url), 'utf8')
+  const moved = moveVersionText(readme, tf, '9.8.7')
+  const names = [...moved.matchAll(/slatebox-mcp-\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\.tgz/g)].map(([n]) => n)
+  assert.ok(names.length > 0, 'the README names the release archive')
+  for (const n of names) assert.equal(n, 'slatebox-mcp-9.8.7.tgz')
+  assert.equal(moveVersionText('get slatebox-mcp-0.4.1.tgz and slatebox-mcp-0.4.1.tgz.sha256', tf, '0.5.1-rc.1'),
+    'get slatebox-mcp-0.5.1-rc.1.tgz and slatebox-mcp-0.5.1-rc.1.tgz.sha256')
 })

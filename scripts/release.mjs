@@ -84,6 +84,11 @@ export const ARTIFACTS = {
       { file: 'packages/slatebox-mcp/server.json', keys: [['version'], ['packages', 0, 'version']] },
     ],
     lockKeys: [['packages', 'packages/slatebox-mcp', 'version']],
+    // The README's install steps name the release archive, slatebox-mcp-X.Y.Z.tgz, and
+    // packages/slatebox-mcp/test/packaging.test.js holds them to this version, so they move too
+    // (slatebox-mcp@0.5.0 was tagged with the README still on 0.4.1 and its publish failed).
+    textFiles: [{ file: 'packages/slatebox-mcp/README.md', pattern: /slatebox-mcp-\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\.tgz/g,
+      text: (version) => `slatebox-mcp-${version}.tgz` }],
     includePaths: ['packages/slatebox-mcp/**'],
     excludePaths: ['packages/slatebox-mcp/CHANGELOG.md'],
     // The installer runs one exact slatebox-mcp (packages/slatebox/test/publish-pin.test.mjs), so its
@@ -98,6 +103,9 @@ export const ARTIFACTS = {
 }
 
 // ---- versions -----------------------------------------------------------------
+
+/** A text file's version mentions (artifact.textFiles), moved to this version. */
+export const moveVersionText = (text, tf, version) => text.replace(tf.pattern, () => tf.text(version))
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/
 
@@ -395,6 +403,12 @@ function release(name, spec, opts) {
     const json = readJson(vf.file)
     for (const keys of vf.keys) if (!setIn(json, keys, version)) throw new Error(`${vf.file}: no ${keys.join('.')} to update`)
     writes.set(vf.file, jsonText(json))
+  }
+  for (const tf of artifact.textFiles || []) {
+    const text = readFileSync(tf.file, 'utf8')
+    tf.pattern.lastIndex = 0
+    if (!tf.pattern.test(text)) throw new Error(`${tf.file}: nothing matches ${tf.pattern} to update`)
+    writes.set(tf.file, moveVersionText(text, tf, version))
   }
   const lock = existsSync('package-lock.json') ? readJson('package-lock.json') : null
   if (lock) for (const keys of artifact.lockKeys) setIn(lock, keys, version)

@@ -13,6 +13,10 @@ release's highlights.
 
 ## [Unreleased]
 
+- The first version on npm with 0.5.0's changes, published from GitHub with npm provenance. 0.5.0 was
+  tagged but never reached npm: its README still named the 0.4.1 release archive, and the packaging
+  test stopped the publish. The release script now moves that name with the version.
+
 ## [0.5.0] - 2026-11-30
 
 ### Highlights
