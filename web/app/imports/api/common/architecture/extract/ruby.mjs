@@ -1,5 +1,6 @@
-// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
-// Not MIT: see enterprise/README.md.
+// Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
+// Moved out of enterprise/ and relicensed to MIT by Slatebox LLC on 2026-11-30, so the
+// architecture GitHub Action (Slatebox/architecture-action) can use it.
 //
 // Ruby: require_relative 'x' (beside this file) and require 'x' (lib/x.rb when it is ours).
 import { dirname, joinPath } from './paths.mjs'

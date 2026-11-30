@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import recipe from '../enterprise/recipes/github-pr-impact/index.mjs'
-import { FILES, PR_REFUNDS, REPO } from '../enterprise/recipes/_github-code/fixtures/acme-monorepo.mjs'
+import { FILES, PR_REFUNDS, REPO } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
 import { performWrite } from '../enterprise/server/recipes/vendors/github/perform.mjs'
 import { createGithubClient } from '../enterprise/server/recipes/vendors/github/client.mjs'
 import { parseMermaid } from '../web/app/imports/api/common/mermaid/index.mjs'

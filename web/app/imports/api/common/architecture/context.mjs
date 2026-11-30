@@ -1,5 +1,6 @@
-// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
-// Not MIT: see enterprise/README.md.
+// Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
+// Moved out of enterprise/ and relicensed to MIT by Slatebox LLC on 2026-11-30, so the
+// architecture GitHub Action (Slatebox/architecture-action) can use it.
 //
 // The files that say how a repository is put together, read once per scan: JS workspaces
 // (package.json workspaces, pnpm-workspace.yaml) and their package names, tsconfig paths, go.mod

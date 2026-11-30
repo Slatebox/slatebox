@@ -1,5 +1,6 @@
-// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
-// Not MIT: see enterprise/README.md.
+// Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
+// Moved out of enterprise/ and relicensed to MIT by Slatebox LLC on 2026-11-30, so the
+// architecture GitHub Action (Slatebox/architecture-action) can use it.
 //
 // Routes written in code, found by pattern: Express, Fastify and Koa (app.get('/x', ...)), Next.js
 // (app/**/route.ts exports and pages/api/**), Flask and FastAPI decorators, Rails config/routes.rb

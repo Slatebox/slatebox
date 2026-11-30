@@ -10,8 +10,8 @@
 //
 // Ledger rows (this instance's): facts:<repo> (paths and names), model:<repo>, labels:<repo>,
 // chg:<repo>:<sha>:<what> (the What changed cards). The cursor keeps shas and deploy stamps.
-import { buildModel, diffModels } from '../_github-code/model.mjs'
-import { factsAt } from '../_github-code/scan.mjs'
+import { buildModel, diffModels } from '/imports/api/common/architecture/model.mjs'
+import { factsAt } from '/imports/api/common/architecture/scan.mjs'
 import { commitUrl, shortSha } from '../_github-code/look.mjs'
 import { apiSurface, changeBoards, changeRows, drillDown, moduleGraph, serviceMap } from './render.mjs'
 

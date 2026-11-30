@@ -1,5 +1,6 @@
-// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
-// Not MIT: see enterprise/README.md.
+// Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
+// Moved out of enterprise/ and relicensed to MIT by Slatebox LLC on 2026-11-30, so the
+// architecture GitHub Action (Slatebox/architecture-action) can use it.
 //
 // OpenAPI 3 and Swagger 2 (YAML or JSON): every path × method an endpoint, grouped by its first
 // tag (else the path's first part), with the line its path is written on.

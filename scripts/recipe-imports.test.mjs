@@ -1,6 +1,6 @@
 // What recipe code may import. A built-in recipe (enterprise/recipes/<id>/) sees the world only
 // through its context (enterprise/server/recipes/context.mjs): it may import the common recipe
-// modules, the MIT Mermaid modules (by the app's root path, /imports/..., as the Meteor build
+// modules, the MIT Mermaid and architecture modules (by the app's root path, /imports/..., as the Meteor build
 // resolves it: enterprise/ is staged at web/app/enterprise), the engine's operations and
 // workshops, its own folder, and the shared recipe folders (enterprise/recipes/_<name>/, such as
 // _slack-ledger, the channel ledger four Slack recipes read);
@@ -29,11 +29,14 @@ export function recipeMayImport(file, specifier) {
   if (specifier === 'slateboxjs/operations' || specifier === 'slateboxjs/workshops') return true
   if (specifier.startsWith('node:')) return ['node:crypto', 'node:zlib', 'node:path'].includes(specifier)
   if (/^\/imports\/api\/common\/mermaid\/[\w-]+\.mjs$/.test(specifier)) return true
+  // The architecture core (MIT since 2026-11-30, shared with the GitHub Action): pure, no I/O.
+  if (/^\/imports\/api\/common\/architecture\/(?:extract\/)?[\w-]+\.mjs$/.test(specifier)) return true
   if (!specifier.startsWith('.')) return false
   const target = resolve(dirname(file), specifier)
   const rel = relative(root, target)
   if (rel.startsWith('enterprise/common/')) return true
   if (rel.startsWith('web/app/imports/api/common/mermaid/')) return true
+  if (rel.startsWith('web/app/imports/api/common/architecture/')) return true
   const own = relative(root, file).split('/').slice(0, 3).join('/') // enterprise/recipes/<id>
   return rel.startsWith(own + '/') || /^enterprise\/recipes\/_[a-z0-9-]+\//.test(rel)
 }
@@ -52,6 +55,9 @@ test('the rule itself', () => {
   assert.equal(recipeMayImport(file, 'node:http'), false)
   assert.equal(recipeMayImport(file, '/imports/api/common/mermaid/parse.mjs'), true, 'the Mermaid modules by the app\'s root path')
   assert.equal(recipeMayImport(file, '/imports/api/common/models.js'), false)
+  assert.equal(recipeMayImport(file, '/imports/api/common/architecture/model.mjs'), true, 'the architecture core by the app\'s root path')
+  assert.equal(recipeMayImport(file, '/imports/api/common/architecture/extract/terraform.mjs'), true)
+  assert.equal(recipeMayImport(file, '/imports/api/common/architecture/../models.js'), false)
   assert.equal(recipeMayImport(file, '../_slack-ledger/fold.mjs'), true, 'a shared recipe folder')
   const shared = join(root, 'enterprise/recipes/_slack-ledger/fold.mjs')
   assert.equal(recipeMayImport(shared, '../_shared/text.mjs'), true)

@@ -12,7 +12,7 @@
 //   - never merge, never delete, never force a branch back (a ref only moves forward)
 //   - only the paths the grant names, never a path with .. or a leading /
 //   - only the repositories the grant names
-import { matchAny } from '../../../../recipes/_github-code/glob.mjs'
+import { matchAny } from '/imports/api/common/architecture/glob.mjs'
 
 export const GITHUB_WRITE_KINDS = Object.freeze(['github.check_run', 'github.pr_comment', 'github.pull_request'])
 export const BRANCH_PREFIX = 'slatebox/'

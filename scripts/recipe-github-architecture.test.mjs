@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import recipe from '../enterprise/recipes/github-architecture/index.mjs'
-import { FILES, PUSH_NEW_EDGE, REPO } from '../enterprise/recipes/_github-code/fixtures/acme-monorepo.mjs'
+import { FILES, PUSH_NEW_EDGE, REPO } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
 import { createFakeGithub } from './fakes/github-api.mjs'
 import { createTestContext, memoryLedger, testBudget } from './fakes/github-recipe-context.mjs'
 

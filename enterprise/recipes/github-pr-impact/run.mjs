@@ -7,15 +7,16 @@
 // becomes an action card). Skipped: the skip label, drafts (unless asked), and pull requests under
 // the size floor with no manifest or infrastructure change. A merged pull request's slate moves to
 // Pull requests › Merged; a closed one is deleted after 14 days unless a person edited it.
-import { contextPath } from '../_github-code/context.mjs'
-import { buildModel, diffModels } from '../_github-code/model.mjs'
-import { factsAt, headFacts } from '../_github-code/scan.mjs'
-import { match as isCompose } from '../_github-code/extract/compose.mjs'
-import { match as isHelm } from '../_github-code/extract/helm.mjs'
-import { match as isTerraform } from '../_github-code/extract/terraform.mjs'
-import { match as isServerless } from '../_github-code/extract/serverless.mjs'
-import { match as isOpenapi } from '../_github-code/extract/openapi.mjs'
-import { impactOf, prComment, prSlate } from './render.mjs'
+import { contextPath } from '/imports/api/common/architecture/context.mjs'
+import { buildModel, diffModels } from '/imports/api/common/architecture/model.mjs'
+import { factsAt, headFacts } from '/imports/api/common/architecture/scan.mjs'
+import { match as isCompose } from '/imports/api/common/architecture/extract/compose.mjs'
+import { match as isHelm } from '/imports/api/common/architecture/extract/helm.mjs'
+import { match as isTerraform } from '/imports/api/common/architecture/extract/terraform.mjs'
+import { match as isServerless } from '/imports/api/common/architecture/extract/serverless.mjs'
+import { match as isOpenapi } from '/imports/api/common/architecture/extract/openapi.mjs'
+import { impactOf } from '/imports/api/common/architecture/impact.mjs'
+import { prComment, prSlate } from './render.mjs'
 
 const PER_RUN = 5
 const SUMMARY_SCHEMA = Object.freeze({
