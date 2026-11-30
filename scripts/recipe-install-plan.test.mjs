@@ -149,6 +149,7 @@ test('the wizard\'s address: its key, and only the shapes it takes', () => {
 
 test('the wizard\'s words: vendor returns, headings, where it goes, the run', () => {
   assert.equal(returnNote(new URLSearchParams('github=installed')).text, 'GitHub is connected.')
+  assert.deepEqual(returnNote(new URLSearchParams('github=updated')), { tone: 'info', text: 'GitHub is connected.' }, 'an installation already there, with repositories changed')
   assert.equal(returnNote(new URLSearchParams('github=requested')).tone, 'waiting')
   assert.match(returnNote(new URLSearchParams('github=requested')).text, /an owner of that organization approves Slatebox first\. We sent them the request\./)
   assert.equal(returnNote(new URLSearchParams('slack=connected')).text, 'Slack is connected.')

@@ -10,7 +10,8 @@ export const adminSetupLink = (path) => `/admin/ai?tab=integration-apps&return=$
 /** What a vendor's return says (?github=installed, ?slack=connected, ...), or null. */
 export function returnNote(params) {
   const github = params.get('github')
-  if (github === 'installed') return { tone: 'info', text: 'GitHub is connected.' }
+  // updated: an installation already there, its repositories changed on GitHub's screen
+  if (github === 'installed' || github === 'updated') return { tone: 'info', text: 'GitHub is connected.' }
   if (github === 'requested') return { tone: 'waiting', vendor: 'github', text: 'GitHub said an owner of that organization approves Slatebox first. We sent them the request. Check again once they approve.' }
   if (github === 'refused' || github === 'failed') return { tone: 'error', text: 'GitHub didn\'t finish connecting. Try Connect again.' }
   for (const vendor of ['slack', 'linear']) {
