@@ -43,6 +43,7 @@ const fileHash = (files) => {
 async function nameModules(ctx, model, labels, changedModules) {
   const out = { ...labels }
   let refused = false
+  let skipped = false
   let calls = 0
   for (const mod of model.modules) {
     const hash = fileHash(mod.files)
@@ -62,13 +63,15 @@ async function nameModules(ctx, model, labels, changedModules) {
       prompt: { module: mod.name, path: mod.path, repo: model.repo, files, owner: mod.owner },
     })
     if (!result) {
-      refused = true
+      // this module keeps its folder name; the rest are still asked unless the agent stopped for the run
+      skipped = true
+      if (ctx.ai.refused?.()) refused = true
       continue
     }
     const label = `${result.label}`.split(/\s+/).slice(0, 12).join(' ').trim()
     if (label) out[mod.key] = { label, purpose: `${result.purpose ?? ''}`.slice(0, 200), hash }
   }
-  return { labels: out, partial: refused }
+  return { labels: out, partial: refused || skipped }
 }
 
 export default async function run(ctx) {

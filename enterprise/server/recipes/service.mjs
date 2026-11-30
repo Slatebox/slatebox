@@ -456,6 +456,8 @@ export function createRecipeService(deps) {
       ]).finally(() => clearTimeout(timer))
       if (result.state === 'timeout') refuse(504, 'preview_timeout', 'The preview took longer than a minute. Try again, or turn the recipe on and watch its first run.')
       const finished = await runs.findOne({ _id: run._id })
+      // never "Makes 0 slates": a preview that was stopped says so
+      if (result.state === 'cancelled') refuse(409, 'preview_cancelled', 'The preview was stopped before it finished. Try again, or turn the recipe on and watch its first run.')
       if (result.state === 'failed') refuse(422, 'preview_failed', 'The preview failed. Check the recipe\'s settings and its integration.', { code: finished?.error?.code || 'failed' })
       if (result.state === 'skipped') refuse(409, finished?.skippedReason === 'blocked_access' ? 'forbidden' : 'recipes_paused', finished?.skippedReason === 'blocked_access' ? 'The recipe\'s owner cannot edit this project.' : 'Recipes are paused here.')
       return {

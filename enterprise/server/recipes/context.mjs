@@ -104,7 +104,8 @@ export function createRecipeContext({ instance, run, manifest, signal = null, cl
     signal,
     now: () => clock(),
     vendor: Object.freeze(Object.fromEntries(Object.entries(vendors).map(([name, session]) => [name, budgeted(session, budget, signal)]))),
-    ai: Object.freeze({ json: (request) => ai.json(request) }),
+    // refused(): why the agent stopped answering for the rest of this run (budget, allowance, a provider's no), else null
+    ai: Object.freeze({ json: (request) => ai.json(request), refused: () => ai.refused?.() ?? null }),
     ledger: Object.freeze(ledger),
     slates: Object.freeze({ read: (role, key = '') => readSlate(role, key), mermaid: (slateId, options = { canonical: true }) => mermaid(slateId, options), ...(boardState && { boardState: (role, key = '') => boardState(role, key) }) }),
     // The project the recipe keeps (names, ids and dates only): its slates and the recipes in it.

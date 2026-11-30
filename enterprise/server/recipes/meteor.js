@@ -154,7 +154,8 @@ const RECIPE_PROMPTS = Object.freeze({ has: (id) => PROMPT_IDS.includes(id), tex
 function completeWith() {
   return async ({ purpose, prompt, schema, maxOut, userId, promptId }) => {
     const turn = await req(recipeRequest({ purpose, prompt, schema, maxOut, userId, promptId, text: RECIPE_PROMPTS.text }))
-    if (turn.abort) throw Object.assign(new Error(turn.abortMessage || 'The agent is not available.'), { code: 'ai_refused', abortMessage: turn.abortMessage || null })
+    // shape: the model answered, but not in the shape asked for (after its repair turn): that call only
+    if (turn.abort) throw Object.assign(new Error(turn.abortMessage || 'The agent is not available.'), { code: turn.shape ? 'ai_unusable' : 'ai_refused', abortMessage: turn.abortMessage || null })
     return { json: turn.toolCall?.arguments || null, tokensIn: turn.usage?.prompt_tokens ?? turn.usage?.input_tokens, tokensOut: turn.usage?.completion_tokens ?? turn.usage?.output_tokens }
   }
 }

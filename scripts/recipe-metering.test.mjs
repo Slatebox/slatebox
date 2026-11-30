@@ -92,3 +92,25 @@ test('the request: the registry\'s system text, the answer tool forced, a wrong 
   assert.match(meteor, /req\(recipeRequest\(/)
   assert.match(meteor, /complete: completeWith\(\), prompts: RECIPE_PROMPTS,/)
 })
+
+test('one answer in the wrong shape fails that call only; a refusal stops the run\'s agent', async () => {
+  const lines = []
+  let n = 0
+  const complete = async () => {
+    n += 1
+    if (n === 2) throw Object.assign(new Error('The agent’s answer could not be used.'), { code: 'ai_unusable' })
+    if (n === 4) throw Object.assign(new Error('No allowance left.'), { code: 'ai_refused' })
+    return { json: { label: `m${n}`, purpose: '' }, tokensIn: 10, tokensOut: 5 }
+  }
+  const ai = createRecipeAI({ instance: { ownerId: 'u1' }, recipeId: 'github-architecture', budget: createBudget(budgetLimits('high')), complete, log: (level, code) => lines.push(code) })
+  const ask = () => ai.json({ purpose: 'module_label', prompt: 'x', schema: { type: 'object' } })
+  assert.deepEqual(await ask(), { label: 'm1', purpose: '' })
+  assert.equal(await ask(), null, 'the unusable answer')
+  assert.equal(ai.refused(), null, 'not a refusal: the next call is still asked')
+  assert.deepEqual(await ask(), { label: 'm3', purpose: '' })
+  assert.equal(await ask(), null)
+  assert.equal(ai.refused(), 'ai_refused')
+  assert.equal(await ask(), null, 'after a refusal nothing more is asked')
+  assert.equal(n, 4)
+  assert.deepEqual(lines, ['ai_unusable', 'ai_refused'])
+})

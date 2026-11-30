@@ -144,6 +144,14 @@ test('retryable failures back off, then fail; 3 failed runs in a row pause the i
   assert.equal(after.lock, null)
 })
 
+test('a preview (run in the request that asked for it) keeps its lease: its heartbeat never reads it as canceled', async () => {
+  // 2026-11-30: a 27 s scan of a real repository came back "canceled" at its first heartbeat, shown as "Makes 0 slates".
+  const w = world()
+  await w.store.instances.insertOne(instance())
+  await w.store.runs.insertOne({ _id: 'pv_1', instanceId: 'i1', ownerId: 'u1', mode: 'preview', state: 'running', worker: 'preview', leaseUntil: new Date(0) })
+  assert.equal(await w.a.queue.heartbeat('pv_1'), true)
+})
+
 test('cancel: a queued run at once, a running one at its next heartbeat', async () => {
   const w = world()
   await w.store.instances.insertOne(instance())

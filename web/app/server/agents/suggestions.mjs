@@ -30,6 +30,9 @@ import { problem } from '../actions/errors.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 
+// The most operations one save takes: the engine's operationsPerPlan (slateboxjs/operations limits).
+export const KEEP_OPS_PER_SAVE = 50
+
 export const SUGGESTION_LIMITS = Object.freeze({
   itemsPerAction: 120,
   pendingPerSlate: 400, // waiting items on one slate, across agents
@@ -633,9 +636,10 @@ export function createSuggestionStore({
     }
     let revision = slate.revision ?? 0
     const by = await decider(principal)
+    // What this Keep saved before a later save of it failed: still settled below, then the error is thrown.
+    let failed = null
     if (landing.length) {
       for (const { item } of landing) item.undo = undoOps(item, nodes)
-      const operations = landing.flatMap(({ item }) => forwardOps(item))
       // A new note kept around notes already on the slate (a frame kept on its own, after the notes it
       // holds): those notes come in front of it, in their own order, so the frame is drawn behind them.
       const landingIds = new Set(landing.filter(({ item }) => item.kind === 'add' || item.kind === 'remove').map(({ item }) => item.nodeId))
@@ -650,31 +654,66 @@ export function createSuggestionStore({
           if (inner && !inner.locked && around(outer, inner)) enclosed.add(id)
         }
       }
-      if (enclosed.size) operations.push({ kind: 'update_nodes', target: { ids: [...enclosed] }, changes: { order: 'front' } })
       const first = landing[0].action
-      const saved = await apply(principal, slate, { message: `Kept ${summarize(landing.map(({ item }) => item))} from ${first.label}`, operations }, {
-        agentId: first.agentId, label: first.label, origin: first.origin, via: first.via, invitedBy: first.invitedBy, kept: true,
-      })
-      revision = saved.revision
-      for (const { item } of landing) Object.assign(item, { state: 'kept', decidedAt: at(), decidedBy: by.name, revision })
+      // The engine takes at most KEEP_OPS_PER_SAVE operations in one plan, and an agent's answer (a
+      // recipe's first diagram: 31 notes and 19 lines) can hold more: it is saved in as few saves as
+      // that allows, in order (new notes before the lines that join them), never splitting an item.
+      const batches = []
+      let batch = []
+      let size = 0
+      for (const entry of landing) {
+        const operations = forwardOps(entry.item)
+        if (batch.length && size + operations.length > KEEP_OPS_PER_SAVE) {
+          batches.push(batch)
+          batch = []
+          size = 0
+        }
+        batch.push({ entry, operations })
+        size += operations.length
+      }
+      if (batch.length) batches.push(batch)
+      // The enclosed notes come in front after the last save that adds a note (in it when it has room).
+      if (enclosed.size) {
+        const front = { kind: 'update_nodes', target: { ids: [...enclosed] }, changes: { order: 'front' } }
+        const last = batches[batches.length - 1]
+        if (size + 1 <= KEEP_OPS_PER_SAVE) last.push({ entry: null, operations: [front] })
+        else batches.push([{ entry: null, operations: [front] }])
+      }
+      for (const part of batches) {
+        try {
+          const items = part.filter(({ entry }) => entry).map(({ entry }) => entry.item)
+          const message = items.length ? `Kept ${summarize(items)} from ${first.label}` : `Brought the framed notes in front, from ${first.label}`
+          const saved = await apply(principal, { ...slate, revision }, { message, operations: part.flatMap(({ operations }) => operations) }, {
+            agentId: first.agentId, label: first.label, origin: first.origin, via: first.via, invitedBy: first.invitedBy, kept: true,
+          })
+          revision = saved.revision
+        } catch (error) {
+          failed = error
+          break
+        }
+        for (const { entry } of part) if (entry) Object.assign(entry.item, { state: 'kept', decidedAt: at(), decidedBy: by.name, revision })
+      }
     }
+    // Only what was saved landed (a later save that failed leaves its items waiting).
+    const savedLanding = landing.filter(({ item }) => item.state === 'kept')
     // What is on the slate after this save: a waiting line whose end is on neither it nor a waiting
     // new note can never land, so it is refused (instead of waiting, unseen, for ever).
     const after = new Set(onSlate)
-    for (const { item } of landing) if (item.kind === 'add') after.add(item.nodeId)
-    for (const { item } of landing) if (item.kind === 'remove') after.delete(item.nodeId)
+    for (const { item } of savedLanding) if (item.kind === 'add') after.add(item.nodeId)
+    for (const { item } of savedLanding) if (item.kind === 'remove') after.delete(item.nodeId)
     // (new notes still waiting in this agent's other answers count: a line may join one)
     for (const { item } of pendingOf(actions)) if (item.kind === 'add' && item.state === 'pending') after.add(item.nodeId)
     // Written over what is stored now (another person may have discarded meanwhile): what this Keep
     // saved is kept whatever the stored state, since it is on the slate.
-    const decided = new Map([...landing, ...refused].map(({ item }) => [item.id, item]))
-    await settle(new Set([...landing, ...refused].map(({ action }) => action)), (item) => {
+    const decided = new Map([...savedLanding, ...refused].map(({ item }) => [item.id, item]))
+    await settle(new Set([...savedLanding, ...refused].map(({ action }) => action)), (item) => {
       const mine = decided.get(item.id)
       if (mine?.state === 'kept') return { ...item, ...pickDecision(mine) }
       if (mine && item.state === 'pending') return { ...item, ...pickDecision(mine) }
       return item
     }, after)
-    return { kept: landing.map(({ action, item }) => ({ actionId: action._id, itemId: item.id })), refused: refused.map(({ action, item }) => ({ actionId: action._id, itemId: item.id, reason: item.reason })), revision }
+    if (failed) throw failed
+    return { kept: savedLanding.map(({ action, item }) => ({ actionId: action._id, itemId: item.id })), refused: refused.map(({ action, item }) => ({ actionId: action._id, itemId: item.id, reason: item.reason })), revision }
   }
 
   const pickDecision = (item) => Object.fromEntries(['state', 'reason', 'decidedAt', 'decidedBy', 'revision', 'undo', 'undoneBy'].filter((key) => item[key] !== undefined).map((key) => [key, item[key]]))

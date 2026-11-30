@@ -252,7 +252,9 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
   /** Keeps a run's lease and its instance lock; false when the run is no longer this process's. */
   async function heartbeat(runId) {
     const now = clock()
-    const kept = await runs.updateOne({ _id: runId, state: 'running', worker }, { $set: { leaseUntil: asDate(now + limits.leaseMs) } })
+    // A preview runs in the request that asked for it (worker 'preview', never claimed from the queue):
+    // its lease is kept too, else its first heartbeat (30 s) read it as canceled.
+    const kept = await runs.updateOne({ _id: runId, state: 'running', worker: { $in: [worker, 'preview'] } }, { $set: { leaseUntil: asDate(now + limits.leaseMs) } })
     if (!kept.modifiedCount) return false
     const run = await runs.findOne({ _id: runId })
     await instances.updateOne({ _id: run.instanceId, 'lock.runId': runId }, { $set: { 'lock.until': asDate(now + limits.leaseMs) } })

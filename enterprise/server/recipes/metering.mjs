@@ -102,6 +102,12 @@ export function createRecipeAI({ instance, recipeId, budget, complete, prompts =
     } catch (error) {
       if (error instanceof BudgetExceeded) throw error
       if (error?.name === 'AbortError' || signal?.aborted) throw error
+      // An answer the model gave in the wrong shape (after its repair turn) fails that one call: the
+      // next may well answer (2026-11-30: one module's name stopped naming the 30 after it).
+      if (error?.code === 'ai_unusable') {
+        log('warn', 'ai_unusable', 'One answer from the agent could not be used; the run goes on without it.')
+        return null
+      }
       refused = error?.code || 'ai_refused'
       onRefused('ai_refused')
       log('warn', 'ai_refused', 'The agent could not answer; the run keeps what it has.')

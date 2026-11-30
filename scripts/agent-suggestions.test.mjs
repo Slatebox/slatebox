@@ -760,3 +760,32 @@ test("keeping one note inside a waiting frame brings the frame, added first: a f
   await store.keep(person("ada"), { ...slate, nodes: [note("nf", 0, 0, 600, 400), note("nb", 240, 80, 160, 70)] }, { actionId: "idx" }, apply);
   assert.deepEqual(saved[0].operations.filter((op) => op.kind === "add_nodes").map((op) => op.ids[0]), ["na"]);
 });
+
+test("Keep all on a large answer (a recipe's first diagram: more than the engine's 50 operations a plan) saves it in order, in plans the engine takes, every note and line kept", async () => {
+  const collection = memoryCollection();
+  let n = 0;
+  const store = createSuggestionStore({ collection, controls: memoryCollection(), identify: async () => ({ agentId: "ag" }), applyPlan: async () => ({ revision: 2 }), findName: async () => "Ada", newId: () => `k${++n}` });
+  const note = (id) => ({ options: { id, text: id, xPos: 0, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } });
+  const items = [];
+  for (let i = 0; i < 31; i += 1) items.push({ id: `n${i}`, kind: "add", state: "pending", nodeId: `node${i}`, node: note(`node${i}`) });
+  for (let i = 1; i < 31; i += 1) items.push({ id: `l${i}`, kind: "link", state: "pending", parentId: "node0", association: { id: `line${i}`, parentId: "node0", childId: `node${i}` } });
+  await collection.insertOne({ _id: "big", slateId: "slate", agentId: "ag", label: "GitHub architect", createdAt: new Date(), items });
+  // Each save goes through the real engine on the slate as the last save left it, as the edit path does.
+  let current = { _id: "slate", shareId: "demo", revision: 1, nodes: [] };
+  const saves = [];
+  const apply = async (_principal, slate, plan) => {
+    assert.ok(plan.operations.length <= 50, `a plan of ${plan.operations.length} operations`);
+    assert.equal(slate.revision, current.revision, "each save expects the revision the last one made");
+    current = { ...applyPlanToJSON(current, plan, { userMessage: "", requireMatches: true }).slate, _id: "slate", shareId: "demo", revision: current.revision + 1 };
+    saves.push(plan.operations.length);
+    return { revision: current.revision };
+  };
+  const kept = await store.keep(person("ada"), current, { actionId: "big" }, apply);
+  assert.ok(saves.length >= 2, `saved in ${saves.length} plans`);
+  assert.equal(kept.kept.length, 61);
+  assert.equal(kept.refused.length, 0);
+  assert.equal(kept.revision, current.revision);
+  assert.equal(current.nodes.length, 31, "every note landed");
+  const [after] = await collection.find({ _id: "big" }).toArray();
+  assert.ok(after.items.every((i) => i.state === "kept"), "nothing left waiting");
+});
