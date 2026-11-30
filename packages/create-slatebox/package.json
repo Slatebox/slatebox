@@ -2,6 +2,11 @@
   "name": "create-slatebox",
   "version": "0.1.6",
   "description": "npm create slatebox: the same as npx slatebox install.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Slatebox/slatebox.git",
+    "directory": "packages/create-slatebox"
+  },
   "type": "module",
   "bin": {
     "create-slatebox": "bin/create-slatebox.mjs"

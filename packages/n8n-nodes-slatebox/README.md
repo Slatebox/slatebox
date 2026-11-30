@@ -115,15 +115,19 @@ n8n verifies only packages published from GitHub Actions with npm provenance. Th
 in the repository root. It publishes when a tag `n8n-nodes-slatebox@X.Y.Z` is pushed, after
 checking that the tag matches `package.json` and running lint, build and tests.
 
-One-time setup (owner):
+One-time setup (owner). npm signs the workflow in with Trusted Publishing (GitHub Actions OIDC):
+there is no npm token and no one-time password. npm can only add a trusted publisher to a package
+that already exists, so:
 
-1. npm Trusted Publishing can only be added to a package that already exists, so the first
-   version goes out with a token: on npmjs.com create a granular access token that may publish
-   new packages for the Slatebox account, and add it to the GitHub repository as the Actions
-   secret `NPM_TOKEN`. The workflow still publishes with provenance.
-2. After the first publish, open the package on npmjs.com, add GitHub Actions under
-   **Settings → Trusted Publishers** (owner `Slatebox`, repository `slatebox`, workflow
-   `n8n-nodes-slatebox-publish.yml`), then delete the `NPM_TOKEN` secret and the token.
+1. Publish the first version by hand, from a clean checkout of `main` in this folder:
+   `npm ci && npm test && RELEASE_MODE=true npm publish --access public` (npm asks for the
+   one-time password). That version has no provenance; n8n verifies the next one.
+2. On npmjs.com, open the package, **Settings → Trusted Publisher → GitHub Actions**:
+   organization or user `Slatebox`, repository `slatebox`, workflow filename
+   `n8n-nodes-slatebox-publish.yml`, environment empty. A new trusted publisher expires unless it
+   publishes within 2 days, so add it just before pushing the next release tag.
+3. Then, under **Settings → Publishing access**, require two-factor authentication and disallow
+   tokens.
 
 Each release:
 

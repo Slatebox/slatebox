@@ -150,8 +150,17 @@ app release.
   than it has. GitHub keeps only one waiting run per group, so if two releases are tagged minutes
   apart, check that the earlier one's `feed` job ran and re-run it if it was cancelled. `self-host/build-images.sh` and
   `self-host/release-images.py` stay as the manual fallback.
-- **npm packages:** from the tagged commit, `npm publish --workspace slatebox` or
-  `npm publish --workspace slatebox-mcp` (the `prepublishOnly` checks run first).
+- **npm packages (automatic):** `.github/workflows/npm-publish-slatebox-mcp.yml` and
+  `.github/workflows/npm-publish-slatebox.yml` publish from the tag, with
+  npm Trusted Publishing (GitHub Actions OIDC: no npm token, no one-time password) and provenance.
+  It checks that the tag matches the package's `package.json` and is on `main`, runs the package's
+  tests, and publishes: `slatebox-mcp@X.Y.Z` publishes `slatebox-mcp`; `slatebox@X.Y.Z` waits until
+  the `slatebox-mcp` version it pins is on npm, publishes `slatebox` (its `prepublishOnly` image-pin
+  checks run first), then `create-slatebox` at the version that commit carries. A version already
+  on npm is skipped, so a re-run is safe. A pre-release goes to the `next` dist-tag. GitHub starts
+  no workflow for a push of more than three tags at once, so a ship releases at most three
+  artifacts. `n8n-nodes-slatebox@X.Y.Z` tags publish through
+  `.github/workflows/n8n-nodes-slatebox-publish.yml` (see that package's README).
 
 ### Self-host updates
 
@@ -203,6 +212,15 @@ waits `holdBackDays` (2) after a release and then for the maintenance window; **
    --notes "Signed channel feed for self-hosted updates. Do not delete." --latest=false
    --prerelease` (from the default branch).
 6. **Ship script:** pass `--engine <sha> --relay <sha>` to `release.mjs app` with `--release app:…`.
+7. **npm Trusted Publishing:** on npmjs.com, the package's Settings, Trusted Publisher, GitHub
+   Actions, organization or user `Slatebox`, repository `slatebox`, environment empty, workflow
+   filename `npm-publish-slatebox-mcp.yml` for `slatebox-mcp` and `npm-publish-slatebox.yml` for
+   both `slatebox` and `create-slatebox`.
+   npm does not check the entry when it is saved, and one that has not published within 2 days
+   expires (delete it and add it again), so add it shortly before the next release. Then, under
+   Publishing access, require two-factor authentication and disallow tokens. A tag ruleset for
+   `slatebox@*`, `slatebox-mcp@*` and `n8n-nodes-slatebox@*` (like the one for `v*`) keeps
+   publishing to whoever may cut a release.
 
 ### Without the ship script
 
