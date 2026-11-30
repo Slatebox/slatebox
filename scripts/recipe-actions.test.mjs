@@ -27,7 +27,7 @@ test('every recipes action is accepted, with the scopes recipes add', () => {
   assert.equal(ours.length, 38)
   for (const id of ['recipes.draft', 'recipes.copyTo', 'recipes.pauseProject', 'recipes.mine', 'recipes.pauseMine', 'recipes.team.get', 'recipes.team.set', 'recipes.pickerOptions', 'recipes.admin.pauseAll', 'recipes.saveNow', 'recipes.syncedOn']) assert.ok(registry.get(id), id)
   const scopes = new Set(ours.map((a) => a.scope))
-  for (const scope of ENTERPRISE_ONLY_SCOPES) assert.ok(scopes.has(scope), scope)
+  for (const scope of ENTERPRISE_ONLY_SCOPES.filter((s) => s.startsWith('recipes:'))) assert.ok(scopes.has(scope), scope)
   // Restated (agent parity, 2026-11-30): Slatebox Live's live:read and live:write are enterprise-only too.
   assert.deepEqual(registry.neededScopes().filter((s) => s.startsWith('recipes:')), ENTERPRISE_ONLY_SCOPES.filter((s) => s.startsWith('recipes:')))
 })

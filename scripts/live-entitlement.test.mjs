@@ -154,7 +154,10 @@ test('live.status: why not, in order (turned off, edit access, hold, budget, min
   assert.equal((await off.status(person('pro'))).code, 'turned-off')
 })
 
-test('live.status and live.usage are registry reads, DDP only, for people and guests, with no activity log entry', async () => {
+// Restated (agent parity, 2026-11-30): a person's agent reaches what they see of listening (live:read) and the after-call
+// Zoom import (live:write) through /api/v1 too (scripts/live-agent-parity.test.mjs); every other action stays a person's, DDP only.
+const AGENT_LIVE = ['live.status', 'live.usage', 'live.zoom.importReady', 'live.zoom.meetings', 'live.zoom.import', 'live.transcript.get', 'live.sessions.list']
+test('live.status and live.usage are registry reads, for people and guests (and their agents), with no activity log entry', async () => {
   const actions = liveActions(() => ({ status: async () => ({ available: false }), usage: async () => ({ month: 'm' }) }))
   // the writes: live.open (the listen socket's ticket, scripts/live-open.test.mjs), live.undo and
   // live.catchUp (the agent's updates, scripts/live-pipeline.test.mjs); the privacy and switches
@@ -165,25 +168,30 @@ test('live.status and live.usage are registry reads, DDP only, for people and gu
     'live.zoom.prepare', 'live.zoom.state', 'live.zoom.stop', 'live.zoom.slates', 'live.zoom.importReady', 'live.zoom.meetings', 'live.zoom.import', 'live.zoom.signInCode', 'live.zoom.forget', 'live.zoom.pairings', 'live.zoom.unpair',
     'live.me.get', 'live.me.set', 'live.team.get', 'live.team.set', 'live.admin.get', 'live.admin.set', 'live.transcript.get', 'live.transcript.delete', 'live.sessions.list',
   ])
-  // every one of them is for a person through DDP, never an /api/v1 route; except listing and
-  // removing one's own Zoom sign-ins (parity: an agent may end a pairing, never make one)
+  // every one of them is for a person through DDP; the ones an agent reaches have an /api/v1 route too:
+  // the Live reads and Zoom import (live:read / live:write), and listing and removing one's own Zoom
+  // sign-ins (parity: an agent may end a pairing, never make one)
   const agentsToo = { 'live.zoom.pairings': ['GET', '/live/zoom/pairings', 'profile:read'], 'live.zoom.unpair': ['POST', '/live/zoom/pairings/remove', 'profile:write'] }
   for (const action of actions.slice(8)) {
+    assert.ok(action.mounts.ddp, action.id)
     if (agentsToo[action.id]) {
       assert.deepEqual(action.principals, ['person', 'agent'], action.id)
       assert.deepEqual([action.mounts.http.method, action.mounts.http.path, action.scope], agentsToo[action.id], action.id)
-      continue
+    } else if (AGENT_LIVE.includes(action.id)) {
+      assert.deepEqual(action.principals, ['person', 'agent'], action.id)
+      assert.ok(action.mounts.http && /^live:(read|write)$/.test(action.scope), action.id)
+    } else {
+      assert.deepEqual(action.principals, ['person'], action.id)
+      assert.ok(!action.mounts.http, action.id)
     }
-    assert.deepEqual(action.principals, ['person'], action.id)
-    assert.ok(!action.mounts.http, action.id)
   }
   assert.deepEqual(await actions[0].handler(person('ana'), { shareId: 's' }, {}), { status: 200, body: { available: false } })
   for (const id of ['live.status', 'live.usage']) {
     const action = actions.find((a) => a.id === id)
     assert.ok(action, id)
     assert.equal(action.kind, 'read')
-    assert.deepEqual(action.principals, ['person', 'guest'])
-    assert.ok(!action.mounts.http, "no /api/v1 route")
+    assert.deepEqual(action.principals, ['person', 'guest', 'agent'])
+    assert.equal(action.scope, 'live:read', 'a token reads it with live:read')
     assert.equal(action.audit, null, 'a read keeps no activity log entry (the registry refuses one)')
   }
 })

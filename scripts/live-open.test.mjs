@@ -13,7 +13,7 @@ import { liveConfig } from '../enterprise/live/config.mjs'
 import { CLOSING_REASONS } from '../enterprise/common/live/protocol.mjs'
 import { createRegistry } from '../web/app/server/actions/registry.mjs'
 // the scopes live.zoom.pairings and live.zoom.unpair need (an agent may list and remove Zoom sign-ins)
-const LIVE_SCOPES = ['profile:read', 'profile:write']
+const LIVE_SCOPES = ['profile:read', 'profile:write', 'live:read', 'live:write']
 import { createMemoryCollection } from './fakes/mongo-memory.mjs'
 
 const NOW = Date.parse('2026-11-29T12:00:00Z')
