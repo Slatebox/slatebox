@@ -113,7 +113,9 @@ jobs:
             v*)             title="Slatebox ${TAG#v}" ;;
           esac
           flags=()
-          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          # A prerelease is a version with a suffix (1.2.3-rc.1), read after the package's "@": the
+          # hyphens in slatebox-mcp@ and n8n-nodes-slatebox@ are part of the name, not the version.
+          case "${TAG##*@}" in *-*) flags+=(--prerelease) ;; *) flags+=(--prerelease=false) ;; esac
           # "Latest" on the repository means the newest stable app release; package
           # releases never take it.
           newest_app=$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)
