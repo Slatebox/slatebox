@@ -42,11 +42,10 @@ export const WHAT_IS_SENT = 'your email, a company if you give one, the installe
  */
 export function registrationChoice(ctx) {
   const typed = ctx.cliFlags || {}
-  // --no-register is parsed as register: false (parseArgs' negative form, which a later
-  // --register would overwrite: so both typed is caught from the arguments themselves).
+  // --no-register is its own switch (cli.mjs parse: noRegister); --register takes the email.
   const argv = ctx.argv || []
-  const no = typed.register === false || argv.includes('--no-register')
-  const email = typed.register === false ? undefined : typed.register
+  const no = typed.noRegister === true
+  const email = typeof typed.register === 'string' ? typed.register : undefined
   const company = typed['register-company']
   if (no && (argv.some(arg => arg === '--register' || arg.startsWith('--register=')) || company !== undefined)) throw new InstallError(EXIT.USAGE, '--no-register cannot go with --register or --register-company.')
   if (company !== undefined && email === undefined) throw new InstallError(EXIT.USAGE, '--register-company goes with --register <email>.')
@@ -151,7 +150,7 @@ try {
   const id = ${JSON.stringify(SERVER_ROW)}
   if (op.read) {
     const doc = await rows.findOne({ _id: id })
-    process.stdout.write(JSON.stringify(doc ? { state: doc.state, installId: doc.installId || null, removedAtCloud: doc.removedAtCloud === true } : null) + '\\n')
+    process.stdout.write(JSON.stringify(doc ? { state: doc.state, installId: doc.installId || null, removeToken: doc.removeToken || null, cloud: doc.cloud || null, removedAtCloud: doc.removedAtCloud === true } : null) + '\\n')
   } else if (op.set) {
     await rows.replaceOne({ _id: id }, { _id: id, ...op.set, registeredAt: new Date(op.set.registeredAt), lastSentAt: new Date(op.set.lastSentAt) }, { upsert: true })
     process.stdout.write('{"ok":true}\\n')
@@ -196,7 +195,7 @@ export async function register(ctx, record, { email, company }) {
   const saved = { installId, cloud: answer.base, removeToken: token, removeUrl: answer.json.removeUrl || '', sent: fields, registeredAt: now, lastSentAt: now }
   writeRegistration(ctx.home, record.name, saved)
   const marked = await serverRecord(ctx, record, { set: serverRow(saved) })
-  return { ok: true, installId, removeUrl: saved.removeUrl, serverRecorded: !marked.error }
+  return { ok: true, installId, removeUrl: saved.removeUrl, serverRecorded: !marked.error, confirmation: answer.json.confirmation || null }
 }
 
 const serverRow = saved => ({
@@ -211,8 +210,18 @@ export async function unregister(ctx, record, name) {
   const server = record ? await serverRecord(ctx, record, { read: true }) : { error: 'no record' }
   const installId = saved?.installId || null
   if (!saved) {
+    const row = server.value
+    // Removed in Admin › Registration while the browser could not reach Slatebox: the server kept
+    // the install id and its token, so the removal is finished from here, with or without this
+    // computer's own file.
+    if (row?.state === 'removed' && row.removedAtCloud !== true && row.installId && row.removeToken) {
+      const answer = await call(ctx, 'DELETE', `${REGISTRATIONS_PATH}/${encodeURIComponent(row.installId)}`, { token: row.removeToken })
+      if (answer.status !== 204 && answer.status !== 404) return { ok: false, why: why(answer) }
+      await serverRecord(ctx, record, { removed: true })
+      return { ok: true, removed: true }
+    }
     // Nothing here; the server may still show one made from another computer.
-    if (server.value?.state === 'registered') return { ok: false, why: 'This install was registered from another computer. Remove it in Admin › Registration, or run slatebox register --off there.' }
+    if (row?.state === 'registered') return { ok: false, why: 'This install was registered from another computer. Remove it in Admin › Registration, or run slatebox register --off there.' }
     return { ok: true, removed: false }
   }
   const answer = await call(ctx, 'DELETE', `${REGISTRATIONS_PATH}/${encodeURIComponent(installId)}`, { token: saved.removeToken })
@@ -229,15 +238,25 @@ export async function unregister(ctx, record, name) {
  */
 export async function refreshAfterUpgrade(ctx, record) {
   const saved = readRegistration(ctx.home, record.name)
-  if (!saved) return { skipped: 'not registered' }
   const server = await serverRecord(ctx, record, { read: true })
+  if (!saved) {
+    // This computer has no file, but a removal may be waiting on the server (Admin › Registration
+    // could not reach Slatebox): finish it.
+    if (server.value?.state === 'removed' && server.value.removedAtCloud !== true && server.value.installId && server.value.removeToken) {
+      const done = await unregister(ctx, record, record.name)
+      return done.ok ? { removed: done.removed } : { failed: done.why }
+    }
+    return { skipped: 'not registered' }
+  }
   if (server.error) return { skipped: 'the server record could not be read' }
   if (server.value?.state === 'removed') {
     const done = await unregister(ctx, record, record.name)
     return done.ok ? { removed: true } : { failed: done.why }
   }
   const fields = registrationFields(ctx, { email: saved.sent.email, company: saved.sent.company, target: record.target, size: record.size, installId: saved.installId })
-  const { installId, email, ...update } = fields
+  const { installId, email, ...rest } = fields
+  // The company is always sent, empty when there is none, so one cleared here is cleared there.
+  const update = { ...rest, company: rest.company ?? '' }
   const answer = await call(ctx, 'PUT', `${REGISTRATIONS_PATH}/${encodeURIComponent(installId)}`, { body: update, token: saved.removeToken })
   if (answer.status === 404) {
     // Removed at Slatebox Cloud (the link in an email, or Cloud's own retention): not sent again.
@@ -294,10 +313,13 @@ export async function registrationStep(ctx, done, record) {
   }
   const result = await register(ctx, record, answers)
   ctx.out.event({ event: 'registration', status: result.ok ? 'ok' : 'failed', ...(result.ok ? { installId: result.installId } : { message: result.why }) })
-  if (result.ok) say(ctx, 'ok', `Registered ${answers.email}. Remove it any time: slatebox register --off${record.name === 'slatebox' ? '' : ` --name ${record.name}`}`)
+  if (result.ok) say(ctx, 'ok', `Registered ${answers.email}.${confirmLine(result)} Remove it any time: slatebox register --off${record.name === 'slatebox' ? '' : ` --name ${record.name}`}`)
   else say(ctx, 'warn', `Not registered: ${result.why} Nothing else changed. Try again later with slatebox register ${answers.email}`)
   return result
 }
+
+// Slatebox emails the address once to confirm it is yours, and nothing else until you do.
+const confirmLine = result => (result.confirmation === 'sent' ? ' Check your email and confirm it: until you do, nothing else is sent to it, and it is deleted after a week.' : '')
 
 function say(ctx, kind, text) {
   if (ctx.rich) return ctx.prompt.note(kind, text)
@@ -347,7 +369,7 @@ async function finishRegister(ctx, record, answers) {
   const result = await register(ctx, record, answers)
   if (!result.ok) throw new InstallError(EXIT.PRECONDITION, `Not registered: ${result.why}`)
   ctx.out.event({ event: 'done', name: record.name, registered: true, installId: result.installId })
-  if (!ctx.json) ctx.out.say(`Registered ${answers.email}. Sent: ${WHAT_IS_SENT}. Remove it any time: slatebox register --off`)
+  if (!ctx.json) ctx.out.say(`Registered ${answers.email}.${confirmLine(result)} Sent: ${WHAT_IS_SENT}. Remove it any time: slatebox register --off`)
   return 0
 }
 

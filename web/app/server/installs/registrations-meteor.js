@@ -9,6 +9,7 @@
 import { randomBytes } from 'node:crypto'
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
+import { Email } from 'meteor/email'
 import CONSTANTS from '../../imports/api/common/constants'
 import { SystemSettings } from '../../imports/api/common/models'
 import { selfHostedServer } from '../../imports/api/common/server-admin.mjs'
@@ -16,23 +17,16 @@ import { isInstanceAdmin } from '../permissions'
 import { cloudOn } from '../cloud-lock-meteor'
 import { clientAddress } from '../actions/http.mjs'
 import app from '../expressApp'
-import { RETENTION_DAYS, createRegistrations, registrationRoutes } from './registrations-core.mjs'
-import { REGISTRATION_ID, forgetRegistration, registrationView } from './registration-local.mjs'
+import { CONFIRM_DAYS, RETENTION_DAYS, createRegistrations, registrationRoutes } from './registrations-core.mjs'
+import { REGISTRATION_ID } from './registration-local.mjs'
+import { MethodRefusal, mongoRegistrationStore, registrationMethods } from './registration-methods.mjs'
 
 const KEY_ID = 'installRegistrationsKey'
 const DAY_MS = 86_400_000
 const Registrations = new Mongo.Collection('installRegistrations')
 const raw = () => Registrations.rawCollection()
 
-const store = {
-  get: (id) => raw().findOne({ _id: id }),
-  insert: (doc) => raw().insertOne(doc).then(() => undefined),
-  update: (id, fields) => raw().updateOne({ _id: id }, { $set: fields }).then((r) => r.matchedCount > 0),
-  remove: (id) => raw().deleteOne({ _id: id }).then((r) => r.deletedCount > 0),
-  list: (limit) => raw().find({}, { sort: { createdAt: -1 }, limit }).toArray(),
-  count: () => raw().countDocuments({}),
-  removeSeenBefore: (date) => raw().deleteMany({ lastSeenAt: { $lt: date } }).then((r) => r.deletedCount),
-}
+const store = mongoRegistrationStore(raw)
 
 // The HMAC key behind every removal token: made once, kept in this server's own database.
 let keyPromise = null
@@ -52,7 +46,9 @@ const key = () => {
 }
 
 const origin = () => String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/$/, '')
-export const registrations = createRegistrations({ store, key, origin })
+// The confirmation email for a new registration's address (the one email sent before it is confirmed).
+const mail = ({ to, subject, text }) => Email.sendAsync({ from: Meteor.settings.mailFrom || 'no-reply@slatebox.com', to, subject, text })
+export const registrations = createRegistrations({ store, key, origin, mail, log: (line) => console.warn(line) })
 const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
 
 for (const route of registrationRoutes({
@@ -62,47 +58,40 @@ for (const route of registrationRoutes({
   log: (line) => console.warn(line),
 })) app[route.method.toLowerCase()](route.path, route.handler)
 
-const admin = async (userId) => {
-  if (!userId || (await isInstanceAdmin(userId)) !== true) throw new Meteor.Error('denied', 'Only an administrator of this server can see this.')
+const methods = registrationMethods({
+  isAdmin: isInstanceAdmin,
+  cloudOn,
+  selfHosted: () => selfHostedServer(Meteor.settings),
+  registrations,
+  settings: {
+    read: () => SystemSettings.rawCollection().findOne({ _id: REGISTRATION_ID }),
+    replace: (row) => SystemSettings.rawCollection().replaceOne({ _id: REGISTRATION_ID }, row),
+  },
+})
+// A refusal from the methods, as the client reads a Meteor error.
+const asMeteor = (fn) => async function call(...args) {
+  try {
+    return await fn(this.userId, ...args)
+  } catch (error) {
+    if (error instanceof MethodRefusal) throw new Meteor.Error(error.code, error.message)
+    throw error
+  }
 }
 
 Meteor.methods({
-  async [CONSTANTS.methods.admin.installRegistrations]() {
-    await admin(this.userId)
-    if (!cloudOn()) return { on: false }
-    return registrations.view()
-  },
-  async [CONSTANTS.methods.admin.removeInstallRegistration](installId) {
-    await admin(this.userId)
-    if (!cloudOn()) throw new Meteor.Error('not-found', 'Registrations are kept on Slatebox Cloud only.')
-    if (typeof installId !== 'string') throw new Meteor.Error('bad-request', 'Name the registration.')
-    return registrations.adminRemove(installId)
-  },
-  // Self-hosted: what the installer recorded on this server when the person registered it.
-  async [CONSTANTS.methods.registration.status]() {
-    await admin(this.userId)
-    if (!selfHostedServer(Meteor.settings)) return { selfHosted: false }
-    return { selfHosted: true, ...registrationView(await SystemSettings.rawCollection().findOne({ _id: REGISTRATION_ID })) }
-  },
-  // After Remove in Admin > Registration: the browser removed it at Slatebox Cloud (removed: true),
-  // or could not reach it, and the installer removes it at its next run (removed: false).
-  async [CONSTANTS.methods.registration.forget](removed) {
-    await admin(this.userId)
-    if (!selfHostedServer(Meteor.settings)) throw new Meteor.Error('not-found', 'There is no registration on this server.')
-    const doc = await SystemSettings.rawCollection().findOne({ _id: REGISTRATION_ID })
-    if (!doc) return registrationView(null)
-    const next = forgetRegistration(doc, { removedAtCloud: removed === true, now: new Date() })
-    await SystemSettings.rawCollection().replaceOne({ _id: REGISTRATION_ID }, next)
-    return registrationView(next)
-  },
+  [CONSTANTS.methods.admin.installRegistrations]: asMeteor(methods.installRegistrations),
+  [CONSTANTS.methods.admin.removeInstallRegistration]: asMeteor(methods.removeInstallRegistration),
+  [CONSTANTS.methods.registration.status]: asMeteor(methods.status),
+  [CONSTANTS.methods.registration.forget]: asMeteor(methods.forget),
 })
 
 Meteor.startup(() => {
   if (!cloudOn()) return
   raw().createIndex({ lastSeenAt: 1 }).catch((error) => console.warn(`install-registrations: index not made (${error.message})`))
   raw().createIndex({ createdAt: -1 }).catch((error) => console.warn(`install-registrations: index not made (${error.message})`))
+  raw().createIndex({ confirmedAt: 1, confirmAskedAt: 1 }).catch((error) => console.warn(`install-registrations: index not made (${error.message})`))
   const sweep = () => registrations.prune()
-    .then((n) => { if (n) console.log(`[install-registrations] deleted ${n} after ${RETENTION_DAYS} days without contact`) })
+    .then((n) => { if (n) console.log(`[install-registrations] deleted ${n}: ${RETENTION_DAYS} days without contact, or not confirmed in ${CONFIRM_DAYS} days`) })
     .catch((error) => console.warn(`install-registrations: sweep failed (${error.message})`))
   Meteor.setTimeout(sweep, 10 * 60 * 1000)
   Meteor.setInterval(sweep, DAY_MS)

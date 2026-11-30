@@ -1,17 +1,19 @@
 // Registration: opt-in only, consent from the command line only, the exact fields sent, the local
 // file and the server's record, removal, and the update an upgrade sends.
 import assert from 'node:assert/strict'
-import { mkdtempSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
-import { main } from '../src/cli.mjs'
+import { main, parseFlags } from '../src/cli.mjs'
 import { writeRecord } from '../src/record.mjs'
 import {
   REGISTRATIONS_PATH, SERVER_ROW, WHAT_IS_SENT, readRegistration, refreshAfterUpgrade, registrationChoice, registrationFields, registrationStep, sizeBucket,
 } from '../src/register.mjs'
 import { AGENT_PROMPT } from '../src/agent-prompt.mjs'
+import { LEGACY_SETTINGS } from '../src/ai/settings-adapter.mjs'
+import { FakeDocker, cli, sandbox } from './fakes.mjs'
 
 const TOKEN = 'R'.repeat(43)
 
@@ -34,7 +36,7 @@ function server() {
   const exec = async (_ctx, _record, script) => {
     scripts.push(script)
     const op = JSON.parse(/const op = (.*)\n/.exec(script)[1])
-    if (op.read) return { code: 0, stdout: `${JSON.stringify(row ? { state: row.state, installId: row.installId || null, removedAtCloud: row.removedAtCloud === true } : null)}\n`, stderr: '' }
+    if (op.read) return { code: 0, stdout: `${JSON.stringify(row ? { state: row.state, installId: row.installId || null, removeToken: row.removeToken || null, cloud: row.cloud || null, removedAtCloud: row.removedAtCloud === true } : null)}\n`, stderr: '' }
     if (op.set) row = { _id: SERVER_ROW, ...op.set }
     if (op.removed) row = { _id: SERVER_ROW, state: 'removed', removedAtCloud: true }
     return { code: 0, stdout: '{"ok":true}\n', stderr: '' }
@@ -70,8 +72,13 @@ test('consent comes from the command line only: --register, never the environmen
   assert.equal(registrationChoice({ ...base, agentMode: true }).mode, 'skip')
   assert.equal(registrationChoice({ ...base, interactive: false }).mode, 'skip')
   assert.deepEqual(registrationChoice({ ...base, interactive: false, cliFlags: { register: 'Ops@Example.com', 'register-company': ' Acme ' } }), { mode: 'register', email: 'ops@example.com', company: 'Acme' })
-  assert.equal(registrationChoice({ ...base, cliFlags: { register: false }, argv: ['--no-register'] }).mode, 'skip')
-  assert.throws(() => registrationChoice({ ...base, cliFlags: { register: 'a@b.co' }, argv: ['--no-register', '--register', 'a@b.co'] }), /cannot go with/)
+  // The flags as the command line's own parser reads them.
+  const typed = (argv) => ({ ...base, cliFlags: parseFlags(argv).values, argv })
+  assert.deepEqual(registrationChoice(typed(['install', '--no-register'])), { mode: 'skip', why: 'no-register' })
+  assert.throws(() => registrationChoice(typed(['install', '--no-register', '--register', 'a@b.co'])), /cannot go with/)
+  assert.throws(() => registrationChoice(typed(['install', '--register', 'a@b.co', '--no-register'])), /cannot go with/)
+  assert.throws(() => registrationChoice(typed(['install', '--no-register', '--register-company', 'Acme'])), /cannot go with/)
+  assert.equal(parseFlags(['install', '--', '--no-register']).values.noRegister, undefined, 'after a lone -- it is not a flag')
   assert.throws(() => registrationChoice({ ...base, cliFlags: { 'register-company': 'Acme' } }), /goes with --register/)
   assert.throws(() => registrationChoice({ ...base, cliFlags: { register: 'nope' } }), /--register: Enter an email/)
 })
@@ -213,4 +220,58 @@ test('help lists the register command and its flags', async () => {
   assert.match(help.out, /slatebox register \[<email>/)
   assert.match(help.out, /--register <email>/)
   assert.match(help.out, /--no-register/)
+})
+
+test('--no-register on the real command line: the plan runs, nothing is asked or sent; with --register it is a usage error', async () => {
+  // Docker is a stand-in, so the plan never depends on this computer.
+  const docker = new FakeDocker({ settings: LEGACY_SETTINGS })
+  docker.addImage('slatebox-test:0.2.0')
+  const home = sandbox()
+  const sent = []
+  const fetch = async (url, init) => { sent.push({ url, init }); return { ok: true, status: 200, json: async () => ({}), text: async () => '{}' } }
+  const args = ['--image', 'slatebox-test:0.2.0', '--ai', 'none', '--backups', 'off', '--port', '17481', '--json']
+  const plan = await cli(['install', '--no-register', '--dry-run', ...args], { run: docker.run, home, fetch })
+  assert.equal(plan.code, 0, plan.stderr + plan.stdout.slice(0, 400))
+  assert.doesNotMatch(plan.stderr + plan.stdout, /Unknown option/)
+  assert.ok(plan.events.some((e) => e.event === 'plan'))
+  assert.equal(sent.filter((c) => String(c.url).includes(REGISTRATIONS_PATH)).length, 0, 'nothing sent')
+  const both = await cli(['install', '--no-register', '--register', 'a@b.co', '--dry-run', ...args], { run: docker.run, home, fetch })
+  assert.equal(both.code, 2)
+  assert.match(both.stderr + both.stdout, /--no-register cannot go with --register/)
+  assert.equal(sent.filter((c) => String(c.url).includes(REGISTRATIONS_PATH)).length, 0)
+})
+
+test('a removal waiting on the server is finished at the next upgrade even when this computer has no registration file', async () => {
+  const { home, record } = setup()
+  const c = cloud()
+  const s = server()
+  await run(['register', 'ops@example.com'], { home, fetch: c.fetch, exec: s.exec })
+  const installId = s.row.installId
+  // Admin › Registration pressed Remove, Slatebox Cloud was not reachable, and this computer's file is gone.
+  s.row = { _id: SERVER_ROW, state: 'removed', installId, cloud: s.row.cloud, removeToken: TOKEN, removedAtCloud: false }
+  rmSync(join(home, 'installs', 'slatebox', 'registration.json'), { force: true })
+  assert.equal(readRegistration(home, 'slatebox'), null)
+  const before = c.calls.length
+  const ctx = { home, version: '0.5.0', fetch: c.fetch, registrationExec: s.exec, platform: 'linux', arch: 'x64', flags: {}, env: {} }
+  assert.deepEqual(await refreshAfterUpgrade(ctx, record), { removed: true })
+  const sent = c.calls.slice(before)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].method, 'DELETE')
+  assert.match(sent[0].url, new RegExp(`${REGISTRATIONS_PATH}/${installId}$`))
+  assert.equal(sent[0].headers.authorization, `Bearer ${TOKEN}`)
+  assert.equal(s.row.removedAtCloud, true)
+  // Done: the next upgrade sends nothing.
+  assert.deepEqual(await refreshAfterUpgrade(ctx, record), { skipped: 'not registered' })
+  assert.equal(c.calls.length, before + 1)
+})
+
+test('an upgrade always sends the company, empty when there is none, so a cleared company is cleared at Slatebox', async () => {
+  const { home, record } = setup()
+  const c = cloud()
+  const s = server()
+  await run(['register', 'ops@example.com'], { home, fetch: c.fetch, exec: s.exec })
+  const ctx = { home, version: '0.5.0', fetch: c.fetch, registrationExec: s.exec, platform: 'linux', arch: 'x64', flags: {}, env: {} }
+  await refreshAfterUpgrade(ctx, record)
+  assert.equal(c.calls.at(-1).method, 'PUT')
+  assert.equal(c.calls.at(-1).body.company, '')
 })

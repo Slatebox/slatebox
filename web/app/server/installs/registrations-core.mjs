@@ -12,6 +12,11 @@
 //   os, arch    the computer that ran the installer (process.platform, process.arch)
 //   teamSize    the install size chosen: small, team, large, or custom
 //   createdAt, updatedAt, lastSeenAt, upgrades (how many upgrades reported)
+//   confirmedAt null until the owner of the email presses Confirm on the page the confirmation
+//               email links to; only confirmed registrations are counted, listed or ever emailed
+//               about releases. Anyone can type any address, so one still unconfirmed
+//               CONFIRM_DAYS after the email was sent (confirmAskedAt) is deleted. A row from before
+//               confirmation existed has no confirmedAt: it is asked at its next upgrade.
 // No IP address, host name, team address or anything about the slates is stored.
 //
 // Removal: the installer gets a removal token at registration (removeToken). It is an HMAC of the
@@ -20,7 +25,8 @@
 // token. `slatebox register --off`, Admin > Registration on the self-hosted server (from the
 // admin's browser), the link, and Cloud Admin > Installs all delete the row at once.
 //
-// Retention: a registration with no contact (install or upgrade) for RETENTION_DAYS is deleted.
+// Retention: a registration with no contact (install or upgrade) for RETENTION_DAYS is deleted, and
+// one never confirmed is deleted CONFIRM_DAYS after it was made.
 //
 // Pure: the Meteor glue (registrations-meteor.js) hands in the store, the key and the clock; the
 // tests hand in fakes.
@@ -30,6 +36,8 @@ export const RETENTION_DAYS = 730
 export const RETENTION_MS = RETENTION_DAYS * 86_400_000
 export const API_PATH = '/api/v1/install-registrations'
 export const REMOVE_PAGE = '/installs/remove'
+export const CONFIRM_PAGE = '/installs/confirm'
+export const CONFIRM_DAYS = 7
 export const METHODS = Object.freeze(['local', 'ssh', 'k8s'])
 export const TEAM_SIZES = Object.freeze(['small', 'team', 'large', 'custom'])
 export const OSES = Object.freeze(['linux', 'darwin', 'win32', 'freebsd', 'openbsd', 'netbsd', 'sunos', 'aix', 'android', 'other'])
@@ -103,25 +111,70 @@ export function createLimiter({ limit, windowMs = 3_600_000, now = Date.now, max
   }
 }
 
+/** The confirmation email: who it is to, and the link that confirms. */
+export function confirmationMail({ email, link, removeLink }) {
+  const text = [
+    'Someone registered a self-hosted Slatebox install with this email address.',
+    '',
+    `If it was you, confirm it here: ${link}`,
+    '',
+    'Until you confirm, Slatebox sends nothing else to this address, and the registration is deleted after a week.',
+    `If it was not you, do nothing, or remove it now: ${removeLink}`,
+  ].join('\n')
+  return { to: email, subject: 'Confirm your Slatebox install registration', text }
+}
+
 /**
  * @param {object} options
  * @param {{ get(id): Promise<object|null>, insert(doc): Promise<void>, update(id, fields): Promise<boolean>,
- *           remove(id): Promise<boolean>, list(limit): Promise<object[]>, count(): Promise<number>,
- *           removeSeenBefore(date): Promise<number> }} options.store
+ *           remove(id): Promise<boolean>, list(limit, filter): Promise<object[]>, count(filter): Promise<number>,
+ *           tally(field, filter): Promise<[{ value, count }]>, removeSeenBefore(date): Promise<number>,
+ *           removeUnconfirmedBefore(date): Promise<number> }} options.store
+ *   filter: { confirmed?: boolean, createdSince?: Date, withCompany?: true }
  * @param {() => Promise<Buffer|string>} options.key   the HMAC key (Slatebox Cloud's own)
  * @param {string|(() => string)} options.origin       this server's address, for removal links
+ * @param {(mail: { to, subject, text }) => Promise<void>} [options.mail]   sends the confirmation email
+ * @param {(line: string) => void} [options.log]
  * @param {() => number} [options.now]
  */
-export function createRegistrations({ store, key, origin, now = Date.now }) {
+export function createRegistrations({ store, key, origin, mail = null, log = () => {}, now = Date.now }) {
   const tokenFor = async (installId) => createHmac('sha256', await key()).update(`install-registration:${installId}`).digest('base64url')
+  // The confirmation token covers the email too: a link sent to one address never confirms another.
+  const confirmTokenFor = async (installId, email) => createHmac('sha256', await key()).update(`install-registration-confirm:${installId}:${email}`).digest('base64url')
+  const confirmOk = async (installId, email, token) => {
+    if (typeof token !== 'string' || !TOKEN.test(token) || !email) return false
+    const want = Buffer.from(await confirmTokenFor(installId, email))
+    const got = Buffer.from(token)
+    return want.length === got.length && timingSafeEqual(want, got)
+  }
   const tokenOk = async (installId, token) => {
     if (typeof token !== 'string' || !TOKEN.test(token)) return false
     const want = Buffer.from(await tokenFor(installId))
     const got = Buffer.from(token)
     return want.length === got.length && timingSafeEqual(want, got)
   }
-  const link = (installId, token) => `${String(typeof origin === 'function' ? origin() : origin).replace(/\/$/, '')}${REMOVE_PAGE}/${installId}?t=${token}`
+  const base = () => String(typeof origin === 'function' ? origin() : origin).replace(/\/$/, '')
+  const link = (installId, token) => `${base()}${REMOVE_PAGE}/${installId}?t=${token}`
+  // One confirmation email for a new address. Never fails the registration: an address that gets
+  // no email is never confirmed, and leaves after CONFIRM_DAYS.
+  const askToConfirm = async (installId, email) => {
+    if (!mail) return 'unavailable'
+    try {
+      const confirmLink = `${base()}${CONFIRM_PAGE}/${installId}?t=${await confirmTokenFor(installId, email)}`
+      await mail(confirmationMail({ email, link: confirmLink, removeLink: link(installId, await tokenFor(installId)) }))
+      return 'sent'
+    } catch (error) {
+      log(`[install-registrations] confirmation email not sent: ${error?.name || 'Error'}`)
+      return 'failed'
+    }
+  }
   const removalLink = async (installId) => link(installId, await tokenFor(installId))
+  /** The confirmation link's token, for the registration's current email. */
+  const confirmTokenOk = async (installId, token) => {
+    if (!isInstallId(installId)) return false
+    const row = await store.get(installId)
+    return Boolean(row) && (await confirmOk(installId, row.email, token))
+  }
   const mustOwn = async (installId, token) => {
     if (!isInstallId(installId)) throw new RegistrationError(404, 'not_found', 'There is no such registration.')
     if (!(await tokenOk(installId, token))) throw new RegistrationError(401, 'unauthorized', 'This removal token is not valid for that registration.')
@@ -138,14 +191,19 @@ export function createRegistrations({ store, key, origin, now = Date.now }) {
       const { installId } = body
       const t = new Date(now())
       const existing = await store.get(installId)
+      let confirmation = 'confirmed'
       if (existing) {
         if (!(await tokenOk(installId, token))) throw new RegistrationError(409, 'exists', 'This install is registered already. Send its removal token to change it.')
-        await store.update(installId, { ...fields, updatedAt: t, lastSeenAt: t })
+        // A new address is confirmed again; the company is what was sent (none clears it).
+        const changed = existing.email !== fields.email
+        await store.update(installId, { ...fields, company: fields.company ?? '', updatedAt: t, lastSeenAt: t, ...(changed && { confirmedAt: null, confirmAskedAt: t }) })
+        if (changed || !existing.confirmedAt) confirmation = await askToConfirm(installId, fields.email)
       } else {
-        await store.insert({ _id: installId, ...fields, company: fields.company || '', createdAt: t, updatedAt: t, lastSeenAt: t, upgrades: 0 })
+        await store.insert({ _id: installId, ...fields, company: fields.company || '', createdAt: t, updatedAt: t, lastSeenAt: t, upgrades: 0, confirmedAt: null, confirmAskedAt: t })
+        confirmation = await askToConfirm(installId, fields.email)
       }
       const removeToken = await tokenFor(installId)
-      return { status: existing ? 200 : 201, body: { installId, registered: true, removeToken, removeUrl: link(installId, removeToken), retentionDays: RETENTION_DAYS } }
+      return { status: existing ? 200 : 201, body: { installId, registered: true, confirmation, removeToken, removeUrl: link(installId, removeToken), retentionDays: RETENTION_DAYS, confirmDays: CONFIRM_DAYS } }
     },
 
     /** `slatebox upgrade` while opted in: the new version, and the rest as the installer sees it now. */
@@ -155,8 +213,23 @@ export function createRegistrations({ store, key, origin, now = Date.now }) {
       const existing = await store.get(installId)
       if (!existing) throw new RegistrationError(404, 'not_found', 'There is no such registration. It was removed, or deleted after two years without contact.')
       const t = new Date(now())
-      await store.update(installId, { ...fields, updatedAt: t, lastSeenAt: t, upgrades: (existing.upgrades || 0) + 1 })
-      return { status: 200, body: { installId, registered: true } }
+      // A registration from before confirmation existed (no confirmedAt) is asked to confirm now,
+      // at its owner's own upgrade, once.
+      const legacy = !Object.hasOwn(existing, 'confirmedAt')
+      // The company is what the installer sends now: left out, it is cleared.
+      await store.update(installId, { ...fields, company: fields.company ?? '', updatedAt: t, lastSeenAt: t, upgrades: (existing.upgrades || 0) + 1, ...(legacy && { confirmedAt: null, confirmAskedAt: t }) })
+      const confirmation = legacy ? await askToConfirm(installId, existing.email) : existing.confirmedAt ? 'confirmed' : 'waiting'
+      return { status: 200, body: { installId, registered: true, confirmation } }
+    },
+
+    confirmTokenOk,
+
+    /** The owner of the email pressed Confirm. → { confirmed: true } */
+    async confirm(installId, token) {
+      if (!(await confirmTokenOk(installId, token))) throw new RegistrationError(404, 'not_found', 'This confirmation link does not work.')
+      const row = await store.get(installId)
+      if (!row.confirmedAt) await store.update(installId, { confirmedAt: new Date(now()) })
+      return { confirmed: true }
     },
 
     /** Removal by the token holder. Removing one already gone is fine (204 either way). */
@@ -172,37 +245,54 @@ export function createRegistrations({ store, key, origin, now = Date.now }) {
       return { removed: await store.remove(installId) }
     },
 
-    /** Deletes registrations with no contact for RETENTION_DAYS. → how many. */
-    prune() {
-      return store.removeSeenBefore(new Date(now() - RETENTION_MS))
+    /**
+     * Deletes registrations with no contact for RETENTION_DAYS, and those never confirmed
+     * CONFIRM_DAYS after they were made. → how many.
+     */
+    async prune() {
+      const old = await store.removeSeenBefore(new Date(now() - RETENTION_MS))
+      const unconfirmed = await store.removeUnconfirmedBefore(new Date(now() - CONFIRM_DAYS * 86_400_000))
+      return old + unconfirmed
     },
 
-    /** The admin view: counts, then the newest rows (at most ADMIN_ROWS). */
+    /**
+     * The admin view: counts over every confirmed registration (from the store, not from the rows
+     * shown), how many wait for confirmation, then the newest confirmed rows (at most ADMIN_ROWS).
+     */
     async view() {
-      const rows = await store.list(ADMIN_ROWS)
-      const total = await store.count()
       const t = now()
-      const within = (days) => rows.filter((r) => r.createdAt && t - new Date(r.createdAt).getTime() <= days * 86_400_000).length
-      const tally = (field) => {
-        const map = new Map()
-        for (const row of rows) map.set(row[field] || 'other', (map.get(row[field] || 'other') || 0) + 1)
-        return [...map].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || String(a.value).localeCompare(String(b.value)))
-      }
+      const confirmed = { confirmed: true }
+      const since = (days) => new Date(t - days * 86_400_000)
+      const order = (list) => [...list].sort((a, b) => b.count - a.count || String(a.value).localeCompare(String(b.value)))
+      const [rows, total, unconfirmed, last7, last30, withCompany, byMethod, byVersion, byTeamSize, byOs] = await Promise.all([
+        store.list(ADMIN_ROWS, confirmed),
+        store.count(confirmed),
+        store.count({ confirmed: false }),
+        store.count({ ...confirmed, createdSince: since(7) }),
+        store.count({ ...confirmed, createdSince: since(30) }),
+        store.count({ ...confirmed, withCompany: true }),
+        store.tally('method', confirmed),
+        store.tally('version', confirmed),
+        store.tally('teamSize', confirmed),
+        store.tally('os', confirmed),
+      ])
       return {
         on: true,
         total,
+        unconfirmed,
         shown: rows.length,
-        last7: within(7),
-        last30: within(30),
-        withCompany: rows.filter((r) => r.company).length,
-        byMethod: tally('method'),
-        byVersion: tally('version'),
-        byTeamSize: tally('teamSize'),
-        byOs: tally('os'),
+        last7,
+        last30,
+        withCompany,
+        byMethod: order(byMethod),
+        byVersion: order(byVersion),
+        byTeamSize: order(byTeamSize),
+        byOs: order(byOs),
         retentionDays: RETENTION_DAYS,
+        confirmDays: CONFIRM_DAYS,
         rows: rows.map((r) => ({
           installId: r._id, email: r.email, company: r.company || '', version: r.version, method: r.method, os: r.os, arch: r.arch,
-          teamSize: r.teamSize, createdAt: r.createdAt, lastSeenAt: r.lastSeenAt, upgrades: r.upgrades || 0,
+          teamSize: r.teamSize, createdAt: r.createdAt, lastSeenAt: r.lastSeenAt, upgrades: r.upgrades || 0, confirmedAt: r.confirmedAt || null,
         })),
       }
     },
@@ -279,6 +369,8 @@ const page = (res, status, html) => {
  *   DELETE /api/v1/install-registrations/:id          remove (Bearer: removal token)
  *   GET    /installs/remove/:id?t=<token>             the removal (unsubscribe) page: one button
  *   POST   /installs/remove/:id                       its form: removes, and says so
+ *   GET    /installs/confirm/:id?t=<token>            the confirmation page the email links to: one button
+ *   POST   /installs/confirm/:id                      its form: confirms, and says so
  * gate() is checked on every request: off Slatebox Cloud every route is the API's unknown route.
  */
 export function registrationRoutes({ gate, service, address = (req) => req.socket?.remoteAddress, log = () => {}, now = Date.now }) {
@@ -331,8 +423,40 @@ export function registrationRoutes({ gate, service, address = (req) => req.socke
       return page(res, 500, removePage({ title: 'Something went wrong', lines: ['Nothing was removed. Try the link again in a moment.'] }))
     }
   }
+  // The confirmation page: a button press (a mail scanner that follows the link confirms nothing).
+  const confirmHtml = async (req, res, token, confirmed) => {
+    if (!gate()) {
+      res.statusCode = 404
+      return res.end()
+    }
+    const id = req.params?.id
+    if (!changeLimit(address(req))) return page(res, 429, removePage({ title: 'Try again later', lines: ['Too many requests from this address. Try again in an hour.'] }))
+    try {
+      if (!(await service().confirmTokenOk(id, token))) {
+        return page(res, 404, removePage({ title: 'This link does not work', lines: ['Check that the whole link was copied. A registration not confirmed within a week is deleted; register again with slatebox register.'] }))
+      }
+      if (!confirmed) {
+        return page(res, 200, removePage({
+          title: 'Confirm this install registration?',
+          lines: ['Confirm that this email address is yours, so Slatebox can tell you about security fixes and new releases of self-hosted Slatebox. You can remove it any time.'],
+          form: { action: `${CONFIRM_PAGE}/${id}`, token, button: 'Confirm' },
+        }))
+      }
+      await service().confirm(id, token)
+      return page(res, 200, removePage({ title: 'Confirmed', lines: ['Thank you. Remove it any time with slatebox register --off, or the link in any email we send about it.'] }))
+    } catch (error) {
+      log(`[install-registrations] confirmation page failed: ${error?.name || 'Error'}`)
+      return page(res, 500, removePage({ title: 'Something went wrong', lines: ['Nothing changed. Try the link again in a moment.'] }))
+    }
+  }
   return [
     { method: 'OPTIONS', path: API_PATH, handler: preflight },
+    { method: 'GET', path: `${CONFIRM_PAGE}/:id`, handler: (req, res) => confirmHtml(req, res, typeof req.query?.t === 'string' ? req.query.t : '', false) },
+    { method: 'POST', path: `${CONFIRM_PAGE}/:id`, handler: async (req, res) => {
+      let form = {}
+      try { form = await readBody(req, { type: 'form' }) } catch { /* answered as a bad link */ }
+      return confirmHtml(req, res, typeof form.t === 'string' ? form.t : '', true)
+    } },
     { method: 'OPTIONS', path: `${API_PATH}/:id`, handler: preflight },
     { method: 'POST', path: API_PATH, handler: api(registerLimit, async (req) => service().register(await readBody(req), { token: bearer(req) })) },
     { method: 'PUT', path: `${API_PATH}/:id`, handler: api(changeLimit, async (req) => service().update(req.params?.id, bearer(req), await readBody(req))) },

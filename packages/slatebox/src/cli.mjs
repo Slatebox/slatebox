@@ -161,7 +161,7 @@ export function detectAgent(env) {
   return AGENT_ENV.some(name => env[name] && env[name] !== '0' && env[name] !== 'false')
 }
 
-function parse(argv) {
+export function parseFlags(argv) {
   const options = {
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' },
     yes: { type: 'boolean', short: 'y' }, json: { type: 'boolean' }, agent: { type: 'string' }, debug: { type: 'boolean' },
@@ -179,7 +179,15 @@ function parse(argv) {
   for (const [flag, type] of Object.entries(ANSWER_FLAGS)) {
     options[flag] = type === 'multiple' ? { type: 'string', multiple: true } : { type }
   }
-  return parseArgs({ args: argv, options, allowPositionals: true, allowNegative: true, strict: true })
+  // --no-register is a switch of its own: parseArgs negates only booleans, and register takes an
+  // email. It is taken out before parsing (up to a lone --) and given back as noRegister.
+  const end = argv.indexOf('--')
+  const before = end === -1 ? argv : argv.slice(0, end)
+  const noRegister = before.includes('--no-register')
+  const args = noRegister ? [...before.filter(arg => arg !== '--no-register'), ...(end === -1 ? [] : argv.slice(end))] : argv
+  const parsed = parseArgs({ args, options, allowPositionals: true, allowNegative: true, strict: true })
+  if (noRegister) parsed.values.noRegister = true
+  return parsed
 }
 
 /** The closest command to a mistyped word, for "did you mean". */
@@ -282,7 +290,7 @@ export async function main(argv, io = {}) {
   }
   let parsed
   try {
-    parsed = parse(argv)
+    parsed = parseFlags(argv)
   } catch (error) {
     io.stderr.write(`${error.message}\nSee slatebox --help.\n`)
     if (argv.includes('--json')) io.stdout.write(JSON.stringify({ event: 'error', id: 'usage', status: 'failed', exitCode: EXIT.USAGE, message: error.message }) + '\n')

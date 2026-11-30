@@ -6,9 +6,10 @@ import { readFileSync } from 'node:fs'
 import { EventEmitter } from 'node:events'
 import { test } from 'node:test'
 import {
-  ADMIN_ROWS, API_PATH, REGISTER_PER_HOUR, REMOVE_PAGE, RETENTION_MS, RegistrationError, createLimiter, createRegistrations, isInstallId, readFields, registrationRoutes,
+  ADMIN_ROWS, API_PATH, CONFIRM_PAGE, REGISTER_PER_HOUR, REMOVE_PAGE, RETENTION_MS, RegistrationError, createLimiter, createRegistrations, isInstallId, readFields, registrationRoutes,
 } from '../web/app/server/installs/registrations-core.mjs'
 import { REGISTRATION_ID, forgetRegistration, registrationView } from '../web/app/server/installs/registration-local.mjs'
+import { MethodRefusal, registrationMethods, registrationQuery } from '../web/app/server/installs/registration-methods.mjs'
 import { removeAtCloud } from '../web/app/imports/ui/pages/admin/registration-view.mjs'
 import { SELF_HOST_SECTIONS, adminLinksFor } from '../web/app/imports/api/common/server-admin.mjs'
 
@@ -19,6 +20,18 @@ const ID = '0b7f3c4e-2d1a-4c5b-9e8f-1a2b3c4d5e6f'
 const ID2 = '1c8a4d5f-3e2b-4d6c-af90-2b3c4d5e6f70'
 const fields = (extra = {}) => ({ installId: ID, email: 'Ops@Example.com', company: 'Acme', version: '0.4.0', method: 'local', os: 'darwin', arch: 'arm64', teamSize: 'small', ...extra })
 
+// The store's filters as registration-methods.mjs registrationQuery writes them for MongoDB.
+const pass = (row, filter = {}) => {
+  const query = registrationQuery(filter)
+  return Object.entries(query).every(([key, want]) => {
+    const have = row[key]
+    if (want === null) return have === null || have === undefined
+    if (want.$ne === null) return have !== null && have !== undefined
+    if (want.$gte) return have >= want.$gte
+    if (want.$nin) return !want.$nin.includes(have ?? null)
+    throw new Error(`memoryStore: ${key}`)
+  })
+}
 function memoryStore() {
   const rows = new Map()
   return {
@@ -27,16 +40,27 @@ function memoryStore() {
     insert: async (doc) => { if (rows.has(doc._id)) throw Object.assign(new Error('dup'), { code: 11000 }); rows.set(doc._id, structuredClone(doc)) },
     update: async (id, set) => { if (!rows.has(id)) return false; rows.set(id, { ...rows.get(id), ...structuredClone(set) }); return true },
     remove: async (id) => rows.delete(id),
-    list: async (limit) => [...rows.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, limit).map((r) => structuredClone(r)),
-    count: async () => rows.size,
+    list: async (limit, filter) => [...rows.values()].filter((r) => pass(r, filter)).sort((a, b) => b.createdAt - a.createdAt).slice(0, limit).map((r) => structuredClone(r)),
+    count: async (filter) => [...rows.values()].filter((r) => pass(r, filter)).length,
+    tally: async (field, filter) => {
+      const map = new Map()
+      for (const r of rows.values()) if (pass(r, filter)) map.set(r[field] ?? 'other', (map.get(r[field] ?? 'other') || 0) + 1)
+      return [...map].map(([value, count]) => ({ value, count }))
+    },
     removeSeenBefore: async (date) => { let n = 0; for (const [id, r] of rows) if (r.lastSeenAt < date) { rows.delete(id); n++ } return n },
+    removeUnconfirmedBefore: async (date) => { let n = 0; for (const [id, r] of rows) if (Object.hasOwn(r, 'confirmedAt') && r.confirmedAt === null && r.confirmAskedAt < date) { rows.delete(id); n++ } return n },
   }
 }
 
-function service({ now = () => T0 } = {}) {
+function service({ now = () => T0, mail = null } = {}) {
   const store = memoryStore()
-  const svc = createRegistrations({ store, key: async () => Buffer.alloc(32, 7), origin: 'https://app.slatebox.com/', now })
-  return { store, svc }
+  const sent = []
+  const svc = createRegistrations({ store, key: async () => Buffer.alloc(32, 7), origin: 'https://app.slatebox.com/', now, mail: mail ?? (async (m) => sent.push(m)) })
+  // The confirmation link in the last email sent for an install.
+  const confirmLink = (id) => new URL(sent.map((m) => m.text.match(/https:\/\/\S+\/installs\/confirm\/\S+/)?.[0]).filter((u) => u && u.includes(id)).at(-1))
+  const confirmToken = (id) => confirmLink(id).searchParams.get('t')
+  const confirmAll = async () => { for (const [id, row] of store.rows) if (!row.confirmedAt) await svc.confirm(id, confirmToken(id)) }
+  return { store, svc, sent, confirmToken, confirmAll }
 }
 
 test('readFields: only the fields Slatebox takes, checked and cleaned', () => {
@@ -63,7 +87,7 @@ test('register, update, remove: the token is the only credential, and stores no 
   assert.equal(made.body.removeUrl, `https://app.slatebox.com${REMOVE_PAGE}/${ID}?t=${made.body.removeToken}`)
   assert.equal(made.body.retentionDays, 730)
   const row = store.rows.get(ID)
-  assert.deepEqual(Object.keys(row).sort(), ['_id', 'arch', 'company', 'createdAt', 'email', 'lastSeenAt', 'method', 'os', 'teamSize', 'updatedAt', 'upgrades', 'version'])
+  assert.deepEqual(Object.keys(row).sort(), ['_id', 'arch', 'company', 'confirmAskedAt', 'confirmedAt', 'createdAt', 'email', 'lastSeenAt', 'method', 'os', 'teamSize', 'updatedAt', 'upgrades', 'version'])
   assert.equal(row.email, 'ops@example.com')
 
   // the same id again, without its token, is refused; with it, it is changed
@@ -90,8 +114,9 @@ test('register, update, remove: the token is the only credential, and stores no 
 
 test('retention: no contact for two years deletes the row', async () => {
   let now = T0
-  const { store, svc } = service({ now: () => now })
+  const { store, svc, confirmAll } = service({ now: () => now })
   await svc.register(fields())
+  await confirmAll()
   now = T0 + RETENTION_MS - DAY
   assert.equal(await svc.prune(), 0)
   now = T0 + RETENTION_MS + DAY
@@ -101,10 +126,11 @@ test('retention: no contact for two years deletes the row', async () => {
 
 test('the admin view: counts by method, size, version and computer, newest first', async () => {
   let now = T0 - 40 * DAY
-  const { svc } = service({ now: () => now })
+  const { svc, confirmAll } = service({ now: () => now })
   await svc.register(fields({ installId: ID2, method: 'k8s', company: '' }))
   now = T0
   await svc.register(fields())
+  await confirmAll()
   const view = await svc.view()
   assert.equal(view.on, true)
   assert.equal(view.total, 2)
@@ -144,10 +170,10 @@ function response() {
   return res
 }
 const routesFor = (gate = () => true) => {
-  const { store, svc } = service()
-  const routes = registrationRoutes({ gate, service: () => svc })
+  const world = service()
+  const routes = registrationRoutes({ gate, service: () => world.svc })
   const find = (method, path) => routes.find((r) => r.method === method && r.path === path).handler
-  return { store, svc, find }
+  return { ...world, find }
 }
 
 test('routes: off Slatebox Cloud every one is the unknown route, and nothing is stored', async () => {
@@ -255,7 +281,7 @@ test('Remove in Admin › Registration: DELETE from the browser, no cookies; fal
 test('the glue: Cloud-gated routes, admin-only methods, self-host page, the server sends nothing', () => {
   const glue = read('server/installs/registrations-meteor.js')
   assert.match(glue, /gate: \(\) => cloudOn\(\)/)
-  assert.match(glue, /isInstanceAdmin\(userId\)\) !== true\) throw new Meteor\.Error\('denied'/)
+  assert.match(glue, /registrationMethods\(\{\s*isAdmin: isInstanceAdmin,\s*cloudOn,/)
   assert.doesNotMatch(glue, /fetch\(|safeFetch|http\.request|https\.request/, 'the server itself never sends a registration')
   assert.match(read('server/main.js'), /import '\.\/installs\/registrations-meteor'/)
   assert.ok(read('server/main.js').indexOf("import './installs/registrations-meteor'") < read('server/main.js').indexOf("import './apiHooks'"), 'routes before the API 404')
@@ -267,4 +293,148 @@ test('the glue: Cloud-gated routes, admin-only methods, self-host page, the serv
   assert.doesNotMatch(copy, /\b(colour|behaviour|organis\w*|authoris\w*|favourite|centre|licence)\b/i)
   assert.doesNotMatch(read('imports/ui/pages/admin/Registration.jsx'), /\$\d|price|payment|stripe|billing/i, 'no prices on a self-host page')
   assert.match(read('imports/ui/pages/admin/Installs.jsx'), /CONSTANTS\.methods\.admin\.installRegistrations/)
+})
+
+test('a registration is confirmed by its email\'s owner: one email with a link, a button, then counted; never confirmed, it leaves after a week', async () => {
+  let now = T0
+  const { store, svc, sent, confirmToken } = service({ now: () => now })
+  const made = await svc.register(fields())
+  assert.equal(made.body.confirmation, 'sent')
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].to, 'ops@example.com')
+  assert.match(sent[0].text, /confirm it here: https:\/\/app\.slatebox\.com\/installs\/confirm\//)
+  assert.match(sent[0].text, /remove it now: https:\/\/app\.slatebox\.com\/installs\/remove\//)
+  assert.equal(store.rows.get(ID).confirmedAt, null)
+  // Unconfirmed: not counted, not listed.
+  let view = await svc.view()
+  assert.equal(view.total, 0)
+  assert.equal(view.unconfirmed, 1)
+  assert.equal(view.rows.length, 0)
+  // The removal token is not a confirmation token, and a token for another address confirms nothing.
+  await assert.rejects(svc.confirm(ID, made.body.removeToken), (e) => e.status === 404)
+  // Its owner confirms.
+  const token = confirmToken(ID)
+  assert.equal(await svc.confirmTokenOk(ID, token), true)
+  assert.deepEqual(await svc.confirm(ID, token), { confirmed: true })
+  view = await svc.view()
+  assert.equal(view.total, 1)
+  assert.equal(view.unconfirmed, 0)
+  // A new address on the same install is confirmed again; the old link confirms nothing.
+  await svc.register(fields({ email: 'other@example.com' }), { token: made.body.removeToken })
+  assert.equal(store.rows.get(ID).confirmedAt, null)
+  assert.equal(await svc.confirmTokenOk(ID, token), false)
+  assert.equal(sent.at(-1).to, 'other@example.com')
+  // Another install, never confirmed: deleted a week after its email, not before.
+  await svc.register(fields({ installId: ID2, email: 'not-mine@example.com' }))
+  now = T0 + 6 * DAY
+  await svc.prune()
+  assert.ok(store.rows.has(ID2))
+  now = T0 + 8 * DAY
+  await svc.prune()
+  assert.equal(store.rows.has(ID2), false, 'unconfirmed: pruned')
+  assert.equal(store.rows.has(ID), false, 'the changed address was never confirmed either')
+})
+
+test('a registration from before confirmation existed is kept, and asked to confirm at its next upgrade', async () => {
+  let now = T0
+  const { store, svc, sent } = service({ now: () => now })
+  const made = await svc.register(fields())
+  const legacy = { ...store.rows.get(ID) }
+  delete legacy.confirmedAt
+  delete legacy.confirmAskedAt
+  store.rows.set(ID, legacy)
+  now = T0 + 30 * DAY
+  await svc.prune()
+  assert.ok(store.rows.has(ID), 'not deleted by the confirmation sweep')
+  assert.equal((await svc.view()).total, 0, 'not counted until confirmed')
+  const before = sent.length
+  const up = await svc.update(ID, made.body.removeToken, { version: '0.5.0', method: 'local', os: 'darwin', arch: 'arm64', teamSize: 'small' })
+  assert.equal(up.body.confirmation, 'sent')
+  assert.equal(sent.length, before + 1)
+  assert.equal(store.rows.get(ID).confirmedAt, null)
+})
+
+test('the confirmation page: a button (a link scanner confirms nothing), then confirmed; a wrong token says so', async () => {
+  const { store, svc, find, confirmToken } = routesFor()
+  await svc.register(fields())
+  const token = confirmToken(ID)
+  const wrong = response()
+  await find('GET', `${CONFIRM_PAGE}/:id`)(request('GET', { params: { id: ID }, query: { t: 'A'.repeat(43) } }), wrong)
+  assert.equal(wrong.statusCode, 404)
+  assert.match(wrong.body, /This link does not work/)
+  const ask = response()
+  await find('GET', `${CONFIRM_PAGE}/:id`)(request('GET', { params: { id: ID }, query: { t: token } }), ask)
+  assert.equal(ask.statusCode, 200)
+  assert.match(ask.body, /<form method="post" action="\/installs\/confirm\/0b7f3c4e/)
+  assert.match(ask.headers['content-security-policy'], /form-action 'self'/)
+  assert.equal(store.rows.get(ID).confirmedAt, null, 'opening the link confirms nothing')
+  const done = response()
+  await find('POST', `${CONFIRM_PAGE}/:id`)(request('POST', { params: { id: ID }, body: `t=${token}` }), done)
+  assert.equal(done.statusCode, 200)
+  assert.match(done.body, /Confirmed/)
+  assert.ok(store.rows.get(ID).confirmedAt instanceof Date)
+  // Off Slatebox Cloud the page is not there.
+  const off = registrationRoutes({ gate: () => false, service: () => svc }).find((r) => r.method === 'GET' && r.path === `${CONFIRM_PAGE}/:id`).handler
+  const gone = response()
+  await off(request('GET', { params: { id: ID }, query: { t: token } }), gone)
+  assert.equal(gone.statusCode, 404)
+})
+
+test('Cloud Admin › Installs counts every confirmed registration, past the 500 rows it lists', async () => {
+  const { store, svc } = service()
+  for (let i = 0; i < 620; i += 1) {
+    const id = `${String(i).padStart(8, '0')}-2d1a-4c5b-9e8f-1a2b3c4d5e6f`
+    store.rows.set(id, { _id: id, email: `p${i}@example.com`, company: i % 2 ? 'Acme' : '', version: i < 600 ? '0.4.0' : '0.5.0', method: i % 3 ? 'local' : 'k8s', os: 'linux', arch: 'x64', teamSize: 'small', createdAt: new Date(T0 - (i % 40) * DAY), lastSeenAt: new Date(T0), upgrades: 0, confirmedAt: new Date(T0), confirmAskedAt: new Date(T0) })
+  }
+  const view = await svc.view()
+  assert.equal(view.total, 620)
+  assert.equal(view.shown, ADMIN_ROWS)
+  assert.equal(view.withCompany, 310)
+  assert.equal(view.byVersion.find((v) => v.value === '0.4.0').count, 600)
+  assert.equal(view.byVersion.find((v) => v.value === '0.5.0').count, 20)
+  assert.equal(view.byMethod.reduce((n, m) => n + m.count, 0), 620)
+  assert.equal(view.last7, [...store.rows.values()].filter((r) => T0 - r.createdAt.getTime() <= 7 * DAY).length)
+  assert.equal(view.last30, [...store.rows.values()].filter((r) => T0 - r.createdAt.getTime() <= 30 * DAY).length)
+  assert.ok(view.last30 > ADMIN_ROWS / 2)
+})
+
+test('an upgrade without a company clears the one stored; a re-registration with its token too', async () => {
+  const { store, svc } = service()
+  const made = await svc.register(fields({ company: 'Acme' }))
+  await svc.update(ID, made.body.removeToken, { version: '0.5.0', method: 'local', os: 'darwin', arch: 'arm64', teamSize: 'small' })
+  assert.equal(store.rows.get(ID).company, '')
+  await svc.register(fields({ company: 'Acme' }), { token: made.body.removeToken })
+  assert.equal(store.rows.get(ID).company, 'Acme')
+  await svc.register(fields({ company: undefined }), { token: made.body.removeToken })
+  assert.equal(store.rows.get(ID).company, '')
+})
+
+test('the methods: an administrator only; Cloud registrations off while Cloud is off; the self-hosted record only on a self-hosted server', async () => {
+  let cloud = true
+  let selfHosted = false
+  let row = { _id: REGISTRATION_ID, state: 'registered', installId: ID, cloud: 'https://app.slatebox.com', removeToken: 't', email: 'a@b.co', registeredAt: new Date(T0), lastSentAt: new Date(T0) }
+  const { svc } = service()
+  const methods = registrationMethods({
+    isAdmin: async (userId) => userId === 'boss',
+    cloudOn: () => cloud,
+    selfHosted: () => selfHosted,
+    registrations: svc,
+    settings: { read: async () => row, replace: async (next) => { row = next } },
+    now: () => new Date(T0),
+  })
+  for (const call of [() => methods.installRegistrations('someone'), () => methods.removeInstallRegistration(null, ID), () => methods.status('someone'), () => methods.forget('someone', true)]) {
+    await assert.rejects(call(), (e) => e instanceof MethodRefusal && e.code === 'denied')
+  }
+  assert.equal((await methods.installRegistrations('boss')).on, true)
+  cloud = false
+  assert.deepEqual(await methods.installRegistrations('boss'), { on: false })
+  await assert.rejects(methods.removeInstallRegistration('boss', ID), (e) => e.code === 'not-found')
+  // Off a self-hosted server there is no record to read or clear.
+  assert.deepEqual(await methods.status('boss'), { selfHosted: false })
+  await assert.rejects(methods.forget('boss', true), (e) => e.code === 'not-found')
+  selfHosted = true
+  assert.equal((await methods.status('boss')).state, 'registered')
+  const after = await methods.forget('boss', false)
+  assert.equal(after.state, 'removed')
+  assert.equal(row.removeToken, 't', 'kept for the installer to finish the removal')
 })

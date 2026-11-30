@@ -221,7 +221,7 @@ function Registrations() {
   }
   return (
     <Section id="registrations" title="Registered installs"
-      detail={`People who chose to register at the end of npx slatebox install. Nobody else sends anything. Each one can remove theirs (slatebox register --off, Admin › Registration on their server, or the link in any email). A registration with no contact for ${data?.retentionDays ? Math.round(data.retentionDays / 365) : 2} years is deleted.`}>
+      detail={`People who chose to register at the end of npx slatebox install. Nobody else sends anything. Each one can remove theirs (slatebox register --off, Admin › Registration on their server, or the link in any email). A registration with no contact for ${data?.retentionDays ? Math.round(data.retentionDays / 365) : 2} years is deleted. Counts and the list are confirmed addresses only: an address not confirmed within a week is deleted.`}>
       {error && <Alert severity="error" sx={{ mb: 1.5 }}>{error}</Alert>}
       {!error && !data && <Skeleton variant="rounded" height={120} />}
       {data && data.on === false && <Typography variant="body2" color="text.secondary">Registrations are kept on Slatebox Cloud only.</Typography>}
@@ -233,6 +233,7 @@ function Registrations() {
             <Stat value={data.last30} label="New, last 30 days" />
             <Stat value={data.withCompany} label="Gave a company" />
           </Box>
+          {data.unconfirmed > 0 && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>{`${num(data.unconfirmed)} more waiting for their owner to confirm the email.`}</Typography>}
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(4, 1fr)' }, gap: 2, mb: 2 }}>
             <Tally title="Installed with" rows={data.byMethod} labels={METHOD_LABELS} />
             <Tally title="Size" rows={data.byTeamSize} labels={SIZE_LABELS} />
