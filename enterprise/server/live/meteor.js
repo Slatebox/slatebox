@@ -437,8 +437,12 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     zoomOn,
     links: zoomLinks,
     codes: zoomCodes,
-    user: (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, orgId: 1 } }),
+    user: (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, orgId: 1, 'services.sso.revokedAt': 1 } }),
     ssoOnly: () => ssoOnly,
+  })
+  // a password reset ends every session: signing in inside Zoom by the pairing too
+  Accounts.onLogin((attempt) => {
+    if (attempt?.methodName === 'resetPassword' && attempt.user?._id) Promise.resolve(zoomLinks.forgetSignIn(attempt.user._id)).catch(() => {})
   })
   zoomSignedIn = (userId) => {
     Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } })

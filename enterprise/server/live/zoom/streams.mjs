@@ -142,19 +142,24 @@ export function createZoomLinks(collection, { now = Date.now } = {}) {
       await collection.updateOne({ _id: `${zoomUserId}:${userId}` }, {
         $set: {
           zoomUserId, userId, ...(accountId && { accountId }), at: new Date(now()), expiresAt: new Date(now() + STREAM_TTL.linkDays * 86400_000),
-          ...(signIn && { signInUntil: new Date(now() + STREAM_TTL.signInDays * 86400_000) }),
+          ...(signIn && { signInAt: new Date(now()), signInUntil: new Date(now() + STREAM_TTL.signInDays * 86400_000) }),
         },
       }, { upsert: true })
     },
     /** The accounts this Zoom user paired for signing in inside Zoom (still within signInDays). */
     async signInUsers(zoomUserId) {
-      if (typeof zoomUserId !== 'string' || !zoomUserId) return []
-      return [...new Set((await collection.find({ zoomUserId, signInUntil: { $gt: new Date(now()) } }, { projection: { userId: 1 } }).toArray()).map((row) => row.userId))]
+      return [...new Set((await this.signInPairs(zoomUserId)).map((row) => row.userId))]
     },
-    /** Signing in inside Zoom forgotten for this account (Profile, or the account signed out everywhere). */
+    /** The same, with when each was paired: [{ userId, signInAt }] */
+    async signInPairs(zoomUserId) {
+      if (typeof zoomUserId !== 'string' || !zoomUserId) return []
+      return (await collection.find({ zoomUserId, signInUntil: { $gt: new Date(now()) } }, { projection: { userId: 1, signInAt: 1 } }).toArray())
+        .map((row) => ({ userId: row.userId, signInAt: row.signInAt instanceof Date ? row.signInAt : null }))
+    },
+    /** Signing in inside Zoom forgotten for this account (a password reset ends every session, this too). */
     async forgetSignIn(userId) {
       if (typeof userId !== 'string' || !userId) return
-      await collection.updateMany({ userId }, { $unset: { signInUntil: '' } })
+      await collection.updateMany({ userId }, { $unset: { signInUntil: '', signInAt: '' } })
     },
     async usersOf(zoomUserId) {
       if (typeof zoomUserId !== 'string' || !zoomUserId) return []

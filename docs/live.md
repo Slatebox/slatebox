@@ -65,7 +65,8 @@ A code only ever pairs the Zoom user who types it with the account that made it,
 else shows you never signs them in as you. Ten wrong codes from one Zoom user lock it out for ten
 minutes. A disabled or guest account is never signed in, and a server that signs in with single
 sign-on only refuses both the code and the pairing. Removing the Slatebox app from Zoom, or the
-account, deletes the pairing.
+account, deletes the pairing; a password reset, or single sign-on taking the account's sessions
+away, ends it.
 
 ### Trying it before Zoom approves (`zoom.pilot`)
 

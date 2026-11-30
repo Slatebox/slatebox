@@ -16,7 +16,8 @@
 // you never pairs your Zoom with your account, only theirs. Ten wrong codes from one Zoom user within
 // the code's lifetime and that Zoom user is refused until it passes. Never on a server that signs in
 // with single sign-on only (that would be a way around it). A disabled, anonymous or removed
-// account is never signed in. Nothing here is logged but the outcome.
+// account is never signed in; single sign-on taking the account's sessions away after it paired,
+// or a password reset (meteor.js), ends the pairing too. Nothing here is logged but the outcome.
 // Pure apart from the injected stores.
 import { createHash, randomInt } from 'node:crypto'
 import { LiveError } from '../open.mjs'
@@ -80,7 +81,7 @@ export function createZoomCodes(collection, { now = Date.now } = {}) {
  *   zoomOn(principal) → { panel } for this person (config.mjs zoomFor)
  *   links            streams.mjs createZoomLinks
  *   codes            createZoomCodes
- *   user(userId)     → { _id, isAnonymous, isDisabled } | null
+ *   user(userId)     → { _id, isAnonymous, isDisabled, services: { sso: { revokedAt } } } | null
  *   ssoOnly()        → whether this server signs in with single sign-on only
  *   now(), randomInt(max)
  * }
@@ -122,9 +123,12 @@ export function createZoomSignIn({ app, zoomOn, links, codes, user, ssoOnly = ()
         refuse('bad-code', ZOOM_WORDS.signInBadCode)
       }
     } else {
-      const paired = await links.signInUsers(context.uid)
-      if (paired.length !== 1) refuse('not-paired', ZOOM_WORDS.signInNotPaired, 401)
-      userId = paired[0]
+      const paired = await links.signInPairs(context.uid)
+      if (new Set(paired.map((row) => row.userId)).size !== 1) refuse('not-paired', ZOOM_WORDS.signInNotPaired, 401)
+      userId = paired[0].userId
+      // single sign-on took the account's sessions away after it paired: so is this one
+      const revokedAt = (await user(userId))?.services?.sso?.revokedAt
+      if (revokedAt instanceof Date && !(paired[0].signInAt && paired[0].signInAt > revokedAt)) refuse('not-paired', ZOOM_WORDS.signInNotPaired, 401)
     }
     const who = await user(userId)
     if (!who || who.isAnonymous || who.isDisabled) refuse('needs-account', ZOOM_WORDS.signInNeedsAccount)

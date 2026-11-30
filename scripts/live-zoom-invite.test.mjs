@@ -287,6 +287,24 @@ test('signing in inside Zoom refuses: an app context that does not open or ran o
   await refusal(r2.service.signIn({ appContext: context(), code: c2.code }), 'needs-account')
 })
 
+test('single sign-on taking the account\'s sessions away after it paired ends the pairing; a password reset forgets it', async () => {
+  const users = { owner1: { ...owner } }
+  const r = signInRig({ users })
+  const { code } = await r.service.signInCode(person('owner1'))
+  await r.service.signIn({ appContext: context(), code })
+  r.tick(1000)
+  users.owner1.services = { sso: { revokedAt: new Date(r.at()) } }
+  await refusal(r.service.signIn({ appContext: context({}, r.at()) }), 'not-paired')
+  // paired again after that: fine
+  r.tick(1000)
+  const again = await r.service.signInCode(person('owner1'))
+  await r.service.signIn({ appContext: context({}, r.at()), code: again.code })
+  assert.equal((await r.service.signIn({ appContext: context({}, r.at()) })).userId, 'owner1')
+  await r.links.forgetSignIn('owner1')
+  await refusal(r.service.signIn({ appContext: context({}, r.at()) }), 'not-paired')
+  assert.deepEqual(await r.links.usersOf('zoomOwner'), ['owner1'], 'the Zoom link itself stays (deauthorization finds the person by it)')
+})
+
 test('the code is kept only as a hash', async () => {
   const collection = createMemoryCollection('liveZoomCodes')
   const codes = createZoomCodes(collection, { now: () => NOW })
