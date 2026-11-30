@@ -629,7 +629,11 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   Meteor.setInterval(sweep, 3600000)
   // Add to Slack begun at Slack and never finished in Slatebox: Slack's grant is revoked (every 5 minutes)
   const sweepInstalls = () => signIn.sweepInstalls()
-    .then(({ dropped }) => dropped && console.log('[connectors]', JSON.stringify({ kind: 'install_sweep', dropped })))
+    .then(({ dropped, failed }) => {
+      if (dropped) console.log('[connectors]', JSON.stringify({ kind: 'install_sweep', dropped }))
+      // A grant that could not be opened, or that Slack did not confirm revoked: it may still be live there.
+      if (failed) console.warn('[connectors]', JSON.stringify({ kind: 'install_sweep_failed', failed }))
+    })
     .catch((error) => console.warn('[connectors] install sweep failed', error?.message))
   Meteor.setInterval(sweepInstalls, 5 * 60000)
 

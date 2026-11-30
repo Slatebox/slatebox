@@ -17,12 +17,15 @@
 //                                     only an install with no owner, tied to this browser's cookie;
 //                                     a 302 to Slack's own Allow page. Nobody's account is involved
 //                                     until that same browser, signed in, claims it
+//   GET /connectors/oauth/claim?flow= for the install's own browser (its cookie): which workspace
+//                                     the held install is, so the page asks before it claims
 //   POST /connectors/oauth/claim      from the signed-in page (its login token in a header, the
 //                                     install's cookie): keeps the held install as that person's
 // Pages carry no third-party content, a strict Content-Security-Policy with a nonce for their one
 // script, no referrer and no caching. Nothing the outside server sent is ever echoed.
 import { randomBytes } from 'node:crypto'
 import { CALLBACK_PATH, CLIENT_DOCUMENT_PATH, clientDocument, START_PATH } from './oauth.mjs'
+import { INSTALL_LIMITS } from './signin.mjs'
 
 export const COOKIE_PREFIX = 'sb_agent_signin_'
 export const CHANNEL = 'slatebox-agent-sign-in'
@@ -134,6 +137,10 @@ export function signInRoutes({ signIn, origin, userFor = async () => null, perso
         // the app's page, which asks the person to sign in (or make an account) and finishes it.
         if (result.ok && result.install) {
           noStore(res)
+          // The cookie set at the start lasted the 10 minutes a sign-in may take; the held install
+          // may be claimed for INSTALL_LIMITS.claimMinutes from now (time to make an account).
+          const binding = cookies[COOKIE_PREFIX + result.flowId]
+          if (binding) res.setHeader('Set-Cookie', cookie(result.flowId, binding, INSTALL_LIMITS.claimMinutes * 60))
           const page = INSTALLED_PAGE[result.kind] || INSTALLED_PAGE.slack
           res.setHeader('Location', `${origin()}${page}?flow=${encodeURIComponent(result.flowId)}`)
           return res.status(302).end()
@@ -164,6 +171,22 @@ export function signInRoutes({ signIn, origin, userFor = async () => null, perso
         }
       },
     })),
+    {
+      method: 'GET',
+      path: CLAIM_PATH,
+      async handler(req, res) {
+        noStore(res)
+        const flowId = typeof req.query?.flow === 'string' && /^f[A-Za-z0-9_-]{20,64}$/.test(req.query.flow) ? req.query.flow : ''
+        try {
+          const cookies = readCookies(req.headers?.cookie)
+          const out = await signIn().previewInstall({ flowId, binding: cookies[COOKIE_PREFIX + flowId] || null })
+          return res.status(200).json(out)
+        } catch (error) {
+          const code = typeof error?.code === 'string' ? error.code : 'error'
+          return res.status(400).json({ error: code, message: error?.code ? error.message : 'That didn\'t finish. Add Slatebox again.' })
+        }
+      },
+    },
     {
       method: 'POST',
       path: CLAIM_PATH,

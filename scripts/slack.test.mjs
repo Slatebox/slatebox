@@ -715,15 +715,46 @@ test('direct install: a grant with the wrong scopes is refused at the callback a
   const late = await installAtSlack(world)
   world.clock.t += (INSTALL_LIMITS.claimMinutes + 1) * 60000
   await refusedWith(world.signIn.claimInstall({ flowId: late.flowId, userId: 'sam', binding: late.binding }), 'expired')
-  assert.deepEqual(await world.signIn.sweepInstalls(), { dropped: 1 })
+  assert.deepEqual(await world.signIn.sweepInstalls(), { dropped: 1, failed: 0 })
   assert.equal(slack.state.revoked.length, revokedBefore + 4)
-  assert.deepEqual(await world.signIn.sweepInstalls(), { dropped: 0 })
+  assert.deepEqual(world.audits.filter((a) => a.kind === 'slack_install_dropped').at(-1), { kind: 'slack_install_dropped', revoked: true })
+  assert.deepEqual(await world.signIn.sweepInstalls(), { dropped: 0, failed: 0 })
   assert.equal(world.flows.rows.get(late.flowId).held, null)
   assert.deepEqual([world.credentials.rows.size, (await world.integrations.find({})).length], [0, 0])
   // Slack off here, or not set up: the install does not start
   world.state.enabled = false
   await refusedWith(world.slack.install(), 'disabled')
   await refusedWith(makeWorld({ configured: false }).slack.install(), 'not_configured')
+})
+
+test('direct install: a claim whose keep fails gives both tokens back to Slack, and a retry is told it did not finish', async () => {
+  const world = makeWorld()
+  const revokedBefore = slack.state.revoked.length
+  const { flowId, binding } = await installAtSlack(world)
+  const put = world.workspaces.put
+  world.workspaces.put = async () => { throw new Error('write failed') }
+  await refusedWith(world.signIn.claimInstall({ flowId, userId: 'sam', binding }), 'token_failed')
+  world.workspaces.put = put
+  assert.equal(slack.state.revoked.length, revokedBefore + 2, 'both tokens revoked')
+  assert.equal(world.flows.rows.get(flowId).status, 'failed')
+  const retry = await world.signIn.claimInstall({ flowId, userId: 'sam', binding }).catch((error) => error)
+  assert.equal(retry.code, 'token_failed')
+  assert.doesNotMatch(retry.message, /already finished/)
+  assert.match(retry.message, /Add Slatebox to Slack again/)
+  assert.equal((await world.integrations.find({})).length, 0)
+})
+
+test('the sweep counts a revoke Slack did not confirm as failed, not dropped', async () => {
+  const world = makeWorld()
+  const late = await installAtSlack(world)
+  world.clock.t += (INSTALL_LIMITS.claimMinutes + 1) * 60000
+  slack.state.fail.set('auth.revoke', 'internal_error')
+  const swept = await world.signIn.sweepInstalls()
+  slack.state.fail.delete('auth.revoke')
+  assert.deepEqual(swept, { dropped: 0, failed: 1 })
+  const entry = world.audits.filter((a) => a.kind === 'slack_install_dropped').at(-1)
+  assert.equal(entry.revoked, false)
+  assert.equal(world.flows.rows.get(late.flowId).held, null)
 })
 
 /** An Express-shaped request and response for the sign-in routes. */
@@ -756,11 +787,20 @@ test('direct install through the routes: GET install answers a 302 to Slack with
   const [pair] = start.headers['Set-Cookie'].split(';')
   assert.match(start.headers['Set-Cookie'], /; Path=\/connectors\/oauth; HttpOnly; SameSite=Lax; Max-Age=600; Secure$/)
   const flowId = pair.slice(COOKIE_PREFIX.length, pair.indexOf('='))
-  // Allow on Slack, back to the callback in this browser: on to the app's page, the cookie kept
+  // Allow on Slack, back to the callback in this browser: on to the app's page, the cookie kept for
+  // as long as the install may be claimed (time to make an account), not the sign-in's 10 minutes
   const back = await hitRoute(route('GET', '/connectors/oauth/callback'), { query: { state: authorize.searchParams.get('state'), code: slack.state.grant() }, cookie: pair })
   assert.equal(back.statusCode, 302)
   assert.equal(back.headers.Location, `${ORIGIN}/integrations/slack/installed?flow=${flowId}`)
-  assert.equal(back.headers['Set-Cookie'], undefined)
+  assert.equal(back.headers['Set-Cookie'], `${pair}; Path=/connectors/oauth; HttpOnly; SameSite=Lax; Max-Age=${INSTALL_LIMITS.claimMinutes * 60}; Secure`)
+  assert.equal(INSTALL_LIMITS.claimMinutes * 60, 1800)
+  // the page asks which workspace it is first (this browser's cookie only), and claims on Connect
+  const preview = await hitRoute(route('GET', CLAIM_PATH), { query: { flow: flowId }, cookie: pair })
+  assert.deepEqual([preview.statusCode, preview.body], [200, { kind: 'slack', workspace: 'Acme' }])
+  const elsewhere = await hitRoute(route('GET', CLAIM_PATH), { query: { flow: flowId }, cookie: `${COOKIE_PREFIX}${flowId}=someone-elses` })
+  assert.deepEqual([elsewhere.statusCode, elsewhere.body.error], [400, 'unverified'])
+  // 25 minutes later (an account was made meanwhile): still claimable
+  world.clock.t += 25 * 60000
   // the claim: signed out is refused; signed in, kept, and the cookie cleared
   const signedOut = await hitRoute(route('POST', CLAIM_PATH), { body: { flow: flowId }, cookie: pair })
   assert.deepEqual([signedOut.statusCode, signedOut.body.error], [401, 'signed_out'])

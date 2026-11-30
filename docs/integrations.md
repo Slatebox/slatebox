@@ -388,9 +388,12 @@ is connected. One Slack workspace per person; connecting another replaces the fi
   direct install link, and the Add to Slack button on slatebox.com) goes straight to Slack's Allow
   page, before anyone signs in to Slatebox. After Allow, Slack's grant is checked and held, encrypted,
   for 30 minutes, and the same browser lands on `/integrations/slack/installed`. There the person
-  creates an account or signs in, and the install becomes their Slack connection; the page then says
-  what to do next. The install is tied to that browser by an HttpOnly cookie and is kept only by a
-  saved account, never a guest. A grant nobody keeps in time is revoked at Slack.
+  creates an account or signs in. The page then names the workspace and asks "Connect the Slack
+  workspace X to your account?"; only **Connect** makes the install their Slack connection, and the
+  page then says what to do next. The install is tied to that browser by an HttpOnly cookie, kept for
+  the same 30 minutes, and is kept only by a saved account, never a guest. A grant nobody keeps in
+  time, or one whose connection fails to save, is revoked at Slack. A revoke Slack does not confirm
+  is logged as a warning by the server (`install_sweep_failed`).
 
 **Limits while unlisted.** Until Slatebox is listed in the Slack Marketplace, Slack lets it read a
 channel or a thread only once a minute per workspace, 15 messages at a time. Slatebox says so, with

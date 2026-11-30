@@ -283,9 +283,10 @@ export function createSlackService({
     }
   }
 
+  // → true when Slack answered ok (revoked), false when it did not; a missing token is nothing to revoke.
   async function revokeQuietly(token) {
-    if (!token) return
-    await call(token, 'auth.revoke').catch(() => {})
+    if (!token) return true
+    return call(token, 'auth.revoke').then(() => true, () => false)
   }
 
   /**
@@ -354,10 +355,12 @@ export function createSlackService({
     return { ...done, workspace: plainText(held.teamName || 'Slack', 80) }
   }
 
-  /** A held install nobody claimed in time: both tokens given back to Slack. */
+  /** A held install nobody claimed (or one whose claim failed): both tokens given back to Slack. → true when Slack confirmed both */
   async function dropInstall(held) {
-    await Promise.all([revokeQuietly(held?.userToken), revokeQuietly(held?.botToken)])
-    audit({ kind: 'slack_install_dropped' })
+    const [user, bot] = await Promise.all([revokeQuietly(held?.userToken), revokeQuietly(held?.botToken)])
+    const revoked = user && bot
+    audit({ kind: 'slack_install_dropped', revoked, ...(!revoked && { userRevoked: user, botRevoked: bot }) })
+    return revoked
   }
 
   // What a checked grant becomes: the person's token in the vault, the workspace's bot token, and

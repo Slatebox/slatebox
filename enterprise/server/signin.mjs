@@ -48,6 +48,7 @@ export const FLOW_ID = /^f[A-Za-z0-9_-]{20,64}$/
 // A held install: claimed within claimMinutes of the vendor's Allow, else revoked; the flow row goes
 // after keepMinutes (its TTL).
 export const INSTALL_LIMITS = Object.freeze({ claimMinutes: 30, keepMinutes: 60 })
+const CLAIM_FAILED = 'Slack didn\'t finish connecting. Add Slatebox to Slack again.'
 export const KEY_PATTERN = /^[\x21-\x7e]{8,4096}$/
 export const CLIENT_ID_PATTERN = /^[\x21-\x7e]{1,500}$/
 
@@ -272,32 +273,61 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
     // a flow that is not an install, or someone else's browser: as if there were none
     if (!flow?.install || !binding || !sameHash(hash(binding), flow.bindingHash)) fail('unverified', 'This install link is not valid here. Add Slatebox again from this browser.')
     if (flow.status === 'claimed') fail('used', 'This install was already finished. Open Integrations to see it.')
+    if (flow.status === 'failed') fail('token_failed', CLAIM_FAILED)
     if (flow.status !== 'held' || !flow.held || now() > new Date(flow.claimBy).getTime()) fail('expired', 'That install took too long to finish. Add Slatebox again.')
     const taken = await flows.claim(flowId, 'held', { status: 'claimed', claimedBy: userId, claimedAt: new Date(now()), held: null })
     if (!taken) fail('used', 'This install was already finished. Open Integrations to see it.')
-    let held
+    // The grant is no longer held on the flow: if keeping it fails, it is given back to the vendor
+    // (revoked) here, and the flow says so, so a retry is not told it was finished.
+    let held = null
     try {
       held = JSON.parse(opened(heldOwner(flow), flow.held))
-    } catch {
-      fail('expired', 'That install took too long to finish. Add Slatebox again.')
+      const done = await claims[flow.kind]({ ...flow, userId }, userId, held)
+      return { ok: true, host: done?.host || '', ...(done?.workspace && { workspace: done.workspace }) }
+    } catch (error) {
+      if (held) await Promise.resolve(drops[flow.kind]?.(held)).catch(() => {})
+      await flows.update(flowId, { status: 'failed', code: 'token_failed', message: CLAIM_FAILED }).catch(() => {})
+      // A refusal with its own words (Slack not set up here) keeps them; anything else is plain.
+      if (error instanceof SignInProblem && error.code !== 'token_failed') throw error
+      fail('token_failed', CLAIM_FAILED)
     }
-    const done = await claims[flow.kind]({ ...flow, userId }, userId, held)
-    return { ok: true, host: done?.host || '', ...(done?.workspace && { workspace: done.workspace }) }
   }
 
-  /** Held installs nobody claimed in time: given back to the vendor (revoked), then forgotten. → { dropped } */
+  /**
+   * What a held install is, for the page that asks to claim it: the workspace's name, for the
+   * browser that started it only (the same binding cookie). → { kind, workspace } or throws
+   */
+  async function previewInstall({ flowId, binding }) {
+    if (typeof flowId !== 'string' || !FLOW_ID.test(flowId)) fail('unverified', 'This install link is not valid. Add Slatebox again.')
+    const flow = await flows.get(flowId)
+    if (!flow?.install || !binding || !sameHash(hash(binding), flow.bindingHash)) fail('unverified', 'This install link is not valid here. Add Slatebox again from this browser.')
+    if (flow.status === 'claimed') fail('used', 'This install was already finished. Open Integrations to see it.')
+    if (flow.status === 'failed') fail('token_failed', CLAIM_FAILED)
+    if (flow.status !== 'held' || now() > new Date(flow.claimBy).getTime()) fail('expired', 'That install took too long to finish. Add Slatebox again.')
+    return { kind: flow.kind, workspace: flow.workspace || null }
+  }
+
+  /**
+   * Held installs nobody claimed in time: given back to the vendor (revoked), then forgotten.
+   * dropped counts the ones the vendor confirmed revoked (drops[kind] answered true, or answered
+   * nothing); failed, the ones it could not open or the vendor did not confirm. → { dropped, failed }
+   */
   async function sweepInstalls() {
     let dropped = 0
+    let failed = 0
     for (const flow of (await flows.heldDue?.(new Date(now()))) || []) {
       const taken = await flows.claim(flow._id, 'held', { status: 'dropped', held: null })
       if (!taken) continue
       try {
         const held = JSON.parse(opened(heldOwner(flow), flow.held))
-        await drops[flow.kind]?.(held)
-      } catch {}
-      dropped += 1
+        const revoked = await drops[flow.kind]?.(held)
+        if (revoked === false) failed += 1
+        else dropped += 1
+      } catch {
+        failed += 1
+      }
     }
-    return { dropped }
+    return { dropped, failed }
   }
 
   /**
@@ -347,6 +377,8 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
         const at = now()
         await flows.update(flow._id, {
           status: 'held', held: sealed(heldOwner(flow), JSON.stringify(done.held)), heldAt: new Date(at),
+          // The workspace's name, plain, so the claim page can say which one it is.
+          workspace: typeof done.held?.teamName === 'string' ? done.held.teamName.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 80) : null,
           claimBy: new Date(at + INSTALL_LIMITS.claimMinutes * 60000), expiresAt: new Date(at + INSTALL_LIMITS.keepMinutes * 60000),
         })
         return { ok: true, flowId: flow._id, host: done.host || '', install: true, kind: flow.kind }
@@ -395,7 +427,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
     return { status: 'pending', opened: flow.status !== 'created' }
   }
 
-  return { plan, start, startNative, startInstall, claimInstall, sweepInstalls, begin, finish, status }
+  return { plan, start, startNative, startInstall, claimInstall, previewInstall, sweepInstalls, begin, finish, status }
 }
 
 export { parseChallenge }

@@ -21,7 +21,13 @@ test('the page: sign in or make an account first, then it finishes, then the nex
   assert.match(signedOut.lines.join(" "), /create your Slatebox account, or sign in/)
   // a guest is not an account: the same
   assert.equal(slackInstalledView({ flowId: FLOW, user: { _id: 'g', isAnonymous: true } }).kind, 'sign-in')
-  assert.equal(slackInstalledView({ flowId: FLOW, user: { _id: 'ada', isAnonymous: false } }).kind, 'claiming')
+  // A saved account: which workspace it is is read first, then the person is asked; only Connect claims.
+  const saved = { _id: 'ada', isAnonymous: false, emails: [{ address: 'ada@example.com' }] }
+  assert.equal(slackInstalledView({ flowId: FLOW, user: saved }).kind, 'checking')
+  const ask = slackInstalledView({ flowId: FLOW, user: saved, preview: { workspace: 'Acme' } })
+  assert.deepEqual([ask.kind, ask.title, ask.lines[0]], ['confirm', 'Connect Slack to this account?', 'Connect the Slack workspace Acme to your account ada@example.com?'])
+  assert.equal(slackInstalledView({ flowId: FLOW, user: saved, preview: { workspace: 'Acme' }, confirmed: true }).kind, 'claiming')
+  assert.equal(slackInstalledView({ flowId: FLOW, user: saved, preview: { ok: false, message: 'This install link is not valid here. Add Slatebox again from this browser.' } }).kind, 'refused')
   const done = slackInstalledView({ flowId: FLOW, user: { _id: 'ada' }, outcome: { ok: true, workspace: 'Acme' } })
   assert.deepEqual([done.kind, done.lines[0]], ['done', 'Slatebox is connected to Acme. Here is what you can do now:'])
   assert.equal(SLACK_INSTALLED_WORDS.nextSteps.length, 3)
@@ -55,4 +61,7 @@ test('wiring: the route is the enterprise slot, filled whatever the invite switc
   assert.match(page, /'X-Slatebox-Login-Token': Accounts\._storedLoginToken\(\)/)
   assert.match(page, /to=\{`\/login\?slack=\$\{encodeURIComponent\(flowId\)\}`\}/)
   assert.match(page, /intent: 'signup'/)
+  // the claim waits for Connect: the POST runs only in the claiming state, which only the button sets
+  assert.match(page, /onClick=\{\(\) => setConfirmed\(true\)\}/)
+  assert.match(page, /fetch\(`\$\{CLAIM_PATH\}\?flow=\$\{encodeURIComponent\(flowId\)\}`/)
 })

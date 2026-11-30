@@ -4,9 +4,10 @@
 // /integrations/slack/installed?flow=<id>: where Add to Slack begun at Slack (the Marketplace's
 // direct install link, the site's button) lands after Allow (routes.mjs INSTALLED_PAGE). Signed out
 // or a guest: create an account here (the account form opens over this page) or sign in (and come
-// back: login-return.mjs ?slack=); then this browser claims the install (POST /connectors/oauth/claim
-// with the login token and the install's cookie) and the page says what to do next in Slack and on a
-// slate. A claim refused (too late, another browser, already done) says so, with the way to connect
+// back: login-return.mjs ?slack=); then the page reads which workspace the install is (GET
+// /connectors/oauth/claim with the install's cookie) and asks "Connect workspace X to this account?".
+// Only Connect claims it (POST with the login token and the cookie); then the page says what to do
+// next in Slack and on a slate. A claim refused (too late, another browser, already done) says so, with the way to connect
 // from Integrations.
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -36,6 +37,13 @@ async function claim(flowId) {
   return body
 }
 
+async function preview(flowId) {
+  const response = await fetch(`${CLAIM_PATH}?flow=${encodeURIComponent(flowId)}`, { credentials: 'same-origin', headers: { accept: 'application/json' } })
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok) return { ok: false, message: body.message || WORDS.failed }
+  return { workspace: typeof body.workspace === 'string' ? body.workspace : null }
+}
+
 export default function SlackInstalled() {
   const [query] = useSearchParams()
   const flowId = query.get('flow') || ''
@@ -43,8 +51,17 @@ export default function SlackInstalled() {
   const setRegistration = useSetAtom(registrationDetails)
   const [outcome, setOutcome] = useState(null)
   const [opening, setOpening] = useState(false)
+  const [found, setFound] = useState(null)
+  const [confirmed, setConfirmed] = useState(false)
   const tried = useRef(false)
-  const view = slackInstalledView({ flowId, user, loggingIn, outcome })
+  const looked = useRef(false)
+  const view = slackInstalledView({ flowId, user, loggingIn, preview: found, confirmed, outcome })
+
+  useEffect(() => {
+    if (view.kind !== 'checking' || looked.current) return
+    looked.current = true
+    preview(flowId).then(setFound).catch(() => setFound({ ok: false, message: WORDS.failed }))
+  }, [view.kind, flowId])
 
   useEffect(() => {
     if (view.kind !== 'claiming' || tried.current) return
@@ -70,7 +87,13 @@ export default function SlackInstalled() {
     <Box sx={{ maxWidth: 560, mx: 'auto', my: { xs: 3, md: 8 }, px: 2, display: 'grid', gap: 2 }} data-slack-installed={view.kind}>
       <Typography component="h1" variant="h5" sx={{ fontWeight: 'fontWeightBold' }}>{view.title}</Typography>
       {view.lines.map((line) => <Typography key={line} variant="body1">{line}</Typography>)}
-      {view.kind === 'claiming' && <CircularProgress size={24} aria-label={WORDS.finishing} />}
+      {(view.kind === 'claiming' || view.kind === 'checking') && <CircularProgress size={24} aria-label={WORDS.finishing} />}
+      {view.kind === 'confirm' && (
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          <Button variant="contained" onClick={() => setConfirmed(true)} data-slack-installed-connect="">{WORDS.connect}</Button>
+          <Button variant="outlined" component={Link} to="/integrations">{WORDS.openIntegrations}</Button>
+        </Box>
+      )}
       {view.kind === 'sign-in' && (
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
           <Button variant="contained" onClick={makeAccount} disabled={opening} data-slack-installed-signup="">{WORDS.makeAccount}</Button>
