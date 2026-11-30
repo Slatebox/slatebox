@@ -41,7 +41,8 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // (organize: projects.organize.moveSlates, projects.view.set and Auto-organize's projects.organize.*), which a
 // script can still call (describe names them). So is drafting (smartComponents.draft, 2026-11-30):
 // one slow, metered model call that makes a builder slate (draft_smart_component), which a script then edits.
-export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting'])
+// Reading sign-offs (attestations.list, get) is one check an agent makes on its own too.
+export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs'])
 const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 export const DESCRIBE_BUDGET = 40000
 const REF = '#/components/schemas/'

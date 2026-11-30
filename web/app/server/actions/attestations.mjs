@@ -36,7 +36,7 @@ const record = {
     note: { type: 'string' },
     sources: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string', enum: ['commit', 'link'] }, url: { type: 'string' }, sha: { type: 'string' }, label: { type: 'string' } }, required: ['kind', 'url'] } },
     changedBy: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, agent: { type: 'boolean' } }, required: ['name'] } },
-    imported: { type: 'object', properties: { format: { type: 'string' }, fileName: { type: 'string' }, fileSha256: hash, sourceUrl: { type: 'string', description: 'Where the original lives (a Miro board).' } } },
+    imported: { type: 'object', properties: { format: { type: 'string' }, fileName: { type: 'string' }, fileSha256: hash, sourceUrl: { type: 'string', description: 'Where the original lives (a board in another tool).' } } },
     contentBytes: { type: 'integer' },
     downloads: {
       type: 'object',
@@ -85,13 +85,15 @@ export const attestationsList = defineAction({
   id: 'attestations.list',
   title: 'Signed-off versions',
   description:
-    'The signed-off versions of a slate, newest first: who signed each off, when, their note, sources, hash, whether the reviewer changed the slate themselves, and signed download addresses (JSON, PNG, PDF and an evidence bundle). current says the hash of the slate as saved now and whether that version is signed off; chain says whether the slate\'s chain of sign-offs checks out.',
-  toolset: 'slates',
+    'A slate\'s signed-off versions, newest first, and whether it is signed off as saved now. Each: who signed it off, when, their note, sources, hash, whether the reviewer changed the slate themselves, and signed download addresses (JSON, PNG, PDF and an evidence bundle). current says the hash of the slate as saved now and whether that version is signed off; chain says whether the slate\'s chain of sign-offs checks out.',
+  // The app's Versions panel, and a token's (slates:read): its own MCP tool, not a line of the exec tool's description,
+  // which has no room left for another namespace (client-render.mjs TOOL_ONLY_TOOLSETS, DESCRIPTION_BUDGET).
+  toolset: 'signoffs',
   kind: 'read',
-  principals: ['person', 'guest'],
-  // The app's Versions panel. Not yet on /api/v1, MCP or exec: the exec tool's description has no room
-  // left for another namespace (client-render.mjs DESCRIPTION_BUDGET).
-  mounts: { ddp: true },
+  scope: 'slates:read',
+  principals: ['person', 'guest', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/slates/{shareId}/attestations', operationId: 'listAttestations' } },
+  tool: { name: 'list_signed_off_versions', title: 'List a slate\'s signed-off versions', description: 'List the signed-off versions of a slate: who signed each off and when, and whether the slate as saved now is signed off and its chain checks out.' },
   input: {
     type: 'object',
     properties: { shareId: shareIdInput, limit: { type: 'integer', minimum: 1, maximum: 100 } },
@@ -118,12 +120,14 @@ export const attestationsGet = defineAction({
   id: 'attestations.get',
   title: 'Signed-off version',
   description:
-    'One signed-off version by its id. Anyone with the id reads its public part: the hash, who signed it off, when, whether the chain of sign-offs checks out. Someone who can open the slate also reads the note, the sources and the slate\'s name, and download addresses when they can edit the slate, are in its team, or the version is the slate as it is now. On the public check page (/verify/<id>) a visitor reads all of it only for a slate that is public now and was public when it was signed off.',
-  toolset: 'slates',
+    'One signed-off version by its id, and whether its chain of sign-offs checks out. Anyone with the id reads its public part: the hash, who signed it off, when, whether the chain of sign-offs checks out. Someone who can open the slate also reads the note, the sources and the slate\'s name, and download addresses when they can edit the slate, are in its team, or the version is the slate as it is now. On the public check page (/verify/<id>) a visitor reads all of it only for a slate that is public now and was public when it was signed off.',
+  toolset: 'signoffs',
   kind: 'read',
-  principals: ['person', 'guest'],
+  scope: 'slates:read',
+  principals: ['person', 'guest', 'agent'],
   // Anyone else reads the public part on /verify/<id> (and /verify/<id>.json).
-  mounts: { ddp: true },
+  mounts: { ddp: true, http: { method: 'GET', path: '/attestations/{attestationId}', operationId: 'getAttestation' } },
+  tool: { name: 'get_signed_off_version', title: 'Check a signed-off version', description: 'Check one signed-off version by its id: its hash, who signed it off and when, and whether its chain of sign-offs checks out.' },
   input: { type: 'object', properties: { attestationId }, required: ['attestationId'], additionalProperties: false },
   output: record,
   handler(principal, input, { deps }) {
@@ -138,7 +142,7 @@ export const attestationsContent = defineAction({
   toolset: 'slates',
   kind: 'read',
   principals: ['person', 'guest'],
-  // A token downloads the same bytes from its record's downloads['slate.json'].
+  // A token downloads the same bytes from its record's downloads['slate.json'] (attestations.get).
   mounts: { ddp: true },
   input: { type: 'object', properties: { attestationId }, required: ['attestationId'], additionalProperties: false },
   output: { type: 'object', properties: { json: { type: 'string' }, contentHash: hash }, required: ['json'] },

@@ -208,6 +208,11 @@ async function instance(t) {
     projects: projectsWorld.core,
     projectOrganizer,
     library: library.library,
+    // Sign-offs (attestations.list and get): the core's rules have their own tests (scripts/attestations.test.mjs); here, the routes.
+    attestations: {
+      list: async (_p, { shareId }) => ({ shareId, current: { revision: 1, contentHash: "a".repeat(64), reviewed: true }, chain: { ok: true, checked: 1, problem: null }, attestations: [{ attestationId: "attAbcdefgh123456789", contentHash: "a".repeat(64) }] }),
+      get: async (_p, { attestationId }) => ({ attestationId, contentHash: "a".repeat(64), access: "full", chainOk: true }),
+    },
     componentDrafts: createComponentDrafts({
       draft: async () => parseComponentDraft({ version: 1, title: "Hiring pipeline",
         lanes: [{ id: "applied", label: "Applied" }, { id: "screen", label: "Phone screen" }, { id: "onsite", label: "Onsite", capacity: 5 }, { id: "offer", label: "Offer" }],
@@ -675,6 +680,10 @@ return slatebox.agentTasks.update({ shareId: "canvas", taskId: ${JSON.stringify(
   const used = await ok(lib(`return slatebox.library.fork({ itemId: ITEM })`));
   assert.equal((await stored(used.shareId)).libraryOrigin.itemId, draft.itemId);
   assert.equal((await confirmed(lib(`return slatebox.library.review.unpublish({ itemId: ITEM, message: "A duplicate" })`), ["removes"])).status, "unpublished");
+  // Sign-offs: list a slate's, then check one.
+  const signoffs = await ok(`return slatebox.attestations.list({ shareId: "canvas" })`);
+  assert.deepEqual([signoffs.current.reviewed, signoffs.chain.ok], [true, true]);
+  assert.equal((await ok(`return slatebox.attestations.get({ attestationId: "attAbcdefgh123456789" })`)).chainOk, true);
   // A smart component from plain words: on a new builder slate, saved to the library from there as a branch is.
   const drafted = await ok(`return slatebox.smartComponents.draft({ description: "A hiring pipeline: Applied, Phone screen, Onsite that holds five, Offer. Cards are candidates; one step at a time." })`);
   assert.deepEqual([drafted.title, drafted.outline.lanes.length, (await stored(drafted.shareId)).library.mode], ["Hiring pipeline", 4, "build"]);

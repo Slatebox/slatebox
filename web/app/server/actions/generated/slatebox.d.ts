@@ -691,6 +691,161 @@ declare namespace slatebox.ai {
   }) & { mode: "save" }>;
 }
 
+declare namespace slatebox.attestations {
+  /** Signed-off version. One signed-off version by its id, and whether its chain of sign-offs checks out. Anyone with the id reads its public part: the hash, who signed it off, when, whether the chain of sign-offs checks out. Someone who can open the slate also reads the note, the sources and the slate's name, and download addresses when they can edit the slate, are in its team, or the version is the slate as it is now. On the public check page (/verify/<id>) a visitor reads all of it only for a slate that is public now and was public when it was signed off. @scope slates:read */
+  function get(input: {
+    /** The signed-off version's id (the part after /verify/). (17–40 characters) */
+    attestationId: string;
+  }): Promise<{
+    attestationId: string;
+    /** SHA-256 of the version's canonical slate JSON (the bytes of slate.json). */
+    contentHash: string;
+    algorithm?: "sha256";
+    canonicalVersion?: number;
+    reviewer: {
+      name: string;
+      [key: string]: unknown;
+    };
+    reviewedAt: string;
+    /** Which sign-off of the slate this is. (at least 1) */
+    seq: number;
+    /** The slate's revision that was signed off. (at least 0) */
+    revision: number;
+    /** The person who signed off also changed the slate since its last sign-off. */
+    selfReview: boolean;
+    entryHash?: string;
+    chain?: string;
+    previous?: string;
+    slateDeleted?: boolean;
+    verifyUrl: string;
+    /** When the record is removed (null: kept until removed by hand). */
+    expiresAt?: string | null;
+    chainOk?: boolean;
+    shareId?: string;
+    name?: string;
+    note?: string;
+    sources?: Array<{
+      kind: "commit" | "link";
+      url: string;
+      sha?: string;
+      label?: string;
+      [key: string]: unknown;
+    }>;
+    changedBy?: Array<{
+      name: string;
+      agent?: boolean;
+      [key: string]: unknown;
+    }>;
+    imported?: {
+      format?: string;
+      fileName?: string;
+      fileSha256?: string;
+      /** Where the original lives (a board in another tool). */
+      sourceUrl?: string;
+      [key: string]: unknown;
+    };
+    contentBytes?: number;
+    /** Signed download addresses, valid for an hour: the JSON, the picture, the PDF report and the evidence bundle. */
+    downloads?: {
+      "slate.json"?: string;
+      "picture.png"?: string;
+      "report.pdf"?: string;
+      "evidence.zip"?: string;
+      expiresAt?: string;
+      [key: string]: unknown;
+    };
+    access?: "full" | "public";
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.attestations {
+  /** Signed-off versions. A slate's signed-off versions, newest first, and whether it is signed off as saved now. Each: who signed it off, when, their note, sources, hash, whether the reviewer changed the slate themselves, and signed download addresses (JSON, PNG, PDF and an evidence bundle). current says the hash of the slate as saved now and whether that version is signed off; chain says whether the slate's chain of sign-offs checks out. @scope slates:read */
+  function list(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** (1 to 100) */
+    limit?: number;
+  }): Promise<{
+    shareId: string;
+    current: {
+      revision: number;
+      contentHash: string;
+      reviewed: boolean;
+      [key: string]: unknown;
+    };
+    chain: {
+      ok: boolean;
+      checked?: number;
+      problem?: Record<string, unknown> | null;
+      [key: string]: unknown;
+    };
+    keptDays?: number | null;
+    attestations: Array<{
+      attestationId: string;
+      /** SHA-256 of the version's canonical slate JSON (the bytes of slate.json). */
+      contentHash: string;
+      algorithm?: "sha256";
+      canonicalVersion?: number;
+      reviewer: {
+        name: string;
+        [key: string]: unknown;
+      };
+      reviewedAt: string;
+      /** Which sign-off of the slate this is. (at least 1) */
+      seq: number;
+      /** The slate's revision that was signed off. (at least 0) */
+      revision: number;
+      /** The person who signed off also changed the slate since its last sign-off. */
+      selfReview: boolean;
+      entryHash?: string;
+      chain?: string;
+      previous?: string;
+      slateDeleted?: boolean;
+      verifyUrl: string;
+      /** When the record is removed (null: kept until removed by hand). */
+      expiresAt?: string | null;
+      chainOk?: boolean;
+      shareId?: string;
+      name?: string;
+      note?: string;
+      sources?: Array<{
+        kind: "commit" | "link";
+        url: string;
+        sha?: string;
+        label?: string;
+        [key: string]: unknown;
+      }>;
+      changedBy?: Array<{
+        name: string;
+        agent?: boolean;
+        [key: string]: unknown;
+      }>;
+      imported?: {
+        format?: string;
+        fileName?: string;
+        fileSha256?: string;
+        /** Where the original lives (a board in another tool). */
+        sourceUrl?: string;
+        [key: string]: unknown;
+      };
+      contentBytes?: number;
+      /** Signed download addresses, valid for an hour: the JSON, the picture, the PDF report and the evidence bundle. */
+      downloads?: {
+        "slate.json"?: string;
+        "picture.png"?: string;
+        "report.pdf"?: string;
+        "evidence.zip"?: string;
+        expiresAt?: string;
+        [key: string]: unknown;
+      };
+      access?: "full" | "public";
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
 declare namespace slatebox.comments {
   /** Comment. Comment on a note, as yourself, the way the comment drawer does; needs the slate's comment role. The comment is shown with your name to everyone who opens the slate. "@Slatebox ..." asks the Slatebox agent (if you may edit). @scope slates:write */
   function add(input: {
@@ -3450,7 +3605,7 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.smartComponents {
-  /** Draft a smart component. Builds a custom smart component from plain words: say what the board is for, its lanes, what the cards are and the drag rules ("a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time"). The agent drafts it (metered as a board draft, one a minute, like the board builder), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again. @scope slates:write */
+  /** Draft a smart component. Builds a custom smart component (a board of lanes, cards and drag rules) from plain words. Say what the board is for, its lanes, what the cards are and the drag rules ("a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time"). The agent drafts it (metered as a board draft, one a minute, like the board builder), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again. @scope slates:write */
   function draft(input: {
     /** What the component is for, in plain words: its lanes, its cards and the rules for moving them. (10–1200 characters) */
     description: string;

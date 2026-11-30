@@ -23271,7 +23271,7 @@
     {
       "id": "smartComponents.draft",
       "title": "Draft a smart component",
-      "description": "Builds a custom smart component from plain words: say what the board is for, its lanes, what the cards are and the drag rules (\"a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time\"). The agent drafts it (metered as a board draft, one a minute, like the board builder), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again.",
+      "description": "Builds a custom smart component (a board of lanes, cards and drag rules) from plain words. Say what the board is for, its lanes, what the cards are and the drag rules (\"a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time\"). The agent drafts it (metered as a board draft, one a minute, like the board builder), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again.",
       "action": "smartComponents.draft",
       "toolset": "drafting",
       "readOnly": false,
@@ -28297,6 +28297,574 @@
           "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "attestations.list",
+      "title": "Signed-off versions",
+      "description": "A slate's signed-off versions, newest first, and whether it is signed off as saved now. Each: who signed it off, when, their note, sources, hash, whether the reviewer changed the slate themselves, and signed download addresses (JSON, PNG, PDF and an evidence bundle). current says the hash of the slate as saved now and whether that version is signed off; chain says whether the slate's chain of sign-offs checks out.",
+      "action": "attestations.list",
+      "toolset": "signoffs",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "scope": "slates:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/slates/{shareId}/attestations",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [
+          "limit"
+        ],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "current": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "integer"
+              },
+              "contentHash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "reviewed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "revision",
+              "contentHash",
+              "reviewed"
+            ]
+          },
+          "chain": {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              },
+              "checked": {
+                "type": "integer"
+              },
+              "problem": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "ok"
+            ]
+          },
+          "keptDays": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "attestations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "attestationId": {
+                  "type": "string"
+                },
+                "contentHash": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "description": "SHA-256 of the version's canonical slate JSON (the bytes of slate.json)."
+                },
+                "algorithm": {
+                  "type": "string",
+                  "enum": [
+                    "sha256"
+                  ]
+                },
+                "canonicalVersion": {
+                  "type": "integer"
+                },
+                "reviewer": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                },
+                "reviewedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "seq": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Which sign-off of the slate this is."
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The slate's revision that was signed off."
+                },
+                "selfReview": {
+                  "type": "boolean",
+                  "description": "The person who signed off also changed the slate since its last sign-off."
+                },
+                "entryHash": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "chain": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "previous": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "slateDeleted": {
+                  "type": "boolean"
+                },
+                "verifyUrl": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "expiresAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "When the record is removed (null: kept until removed by hand)."
+                },
+                "chainOk": {
+                  "type": "boolean"
+                },
+                "shareId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "commit",
+                          "link"
+                        ]
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "sha": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "url"
+                    ]
+                  }
+                },
+                "changedBy": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "agent": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "imported": {
+                  "type": "object",
+                  "properties": {
+                    "format": {
+                      "type": "string"
+                    },
+                    "fileName": {
+                      "type": "string"
+                    },
+                    "fileSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "sourceUrl": {
+                      "type": "string",
+                      "description": "Where the original lives (a board in another tool)."
+                    }
+                  }
+                },
+                "contentBytes": {
+                  "type": "integer"
+                },
+                "downloads": {
+                  "type": "object",
+                  "description": "Signed download addresses, valid for an hour: the JSON, the picture, the PDF report and the evidence bundle.",
+                  "properties": {
+                    "slate.json": {
+                      "type": "string"
+                    },
+                    "picture.png": {
+                      "type": "string"
+                    },
+                    "report.pdf": {
+                      "type": "string"
+                    },
+                    "evidence.zip": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "access": {
+                  "type": "string",
+                  "enum": [
+                    "full",
+                    "public"
+                  ]
+                }
+              },
+              "required": [
+                "attestationId",
+                "contentHash",
+                "reviewer",
+                "reviewedAt",
+                "seq",
+                "revision",
+                "selfReview",
+                "verifyUrl"
+              ]
+            }
+          }
+        },
+        "required": [
+          "shareId",
+          "current",
+          "chain",
+          "attestations"
+        ]
+      },
+      "tool": {
+        "name": "list_signed_off_versions",
+        "title": "List a slate's signed-off versions",
+        "description": "List the signed-off versions of a slate: who signed each off and when, and whether the slate as saved now is signed off and its chain checks out.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "attestations.get",
+      "title": "Signed-off version",
+      "description": "One signed-off version by its id, and whether its chain of sign-offs checks out. Anyone with the id reads its public part: the hash, who signed it off, when, whether the chain of sign-offs checks out. Someone who can open the slate also reads the note, the sources and the slate's name, and download addresses when they can edit the slate, are in its team, or the version is the slate as it is now. On the public check page (/verify/<id>) a visitor reads all of it only for a slate that is public now and was public when it was signed off.",
+      "action": "attestations.get",
+      "toolset": "signoffs",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "scope": "slates:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/attestations/{attestationId}",
+        "pathParams": [
+          "attestationId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "attestationId": {
+            "type": "string",
+            "minLength": 17,
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9]+$",
+            "description": "The signed-off version's id (the part after /verify/)."
+          }
+        },
+        "required": [
+          "attestationId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "attestationId": {
+            "type": "string"
+          },
+          "contentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 of the version's canonical slate JSON (the bytes of slate.json)."
+          },
+          "algorithm": {
+            "type": "string",
+            "enum": [
+              "sha256"
+            ]
+          },
+          "canonicalVersion": {
+            "type": "integer"
+          },
+          "reviewer": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Which sign-off of the slate this is."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The slate's revision that was signed off."
+          },
+          "selfReview": {
+            "type": "boolean",
+            "description": "The person who signed off also changed the slate since its last sign-off."
+          },
+          "entryHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "chain": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "previous": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "slateDeleted": {
+            "type": "boolean"
+          },
+          "verifyUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the record is removed (null: kept until removed by hand)."
+          },
+          "chainOk": {
+            "type": "boolean"
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "commit",
+                    "link"
+                  ]
+                },
+                "url": {
+                  "type": "string"
+                },
+                "sha": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "url"
+              ]
+            }
+          },
+          "changedBy": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "agent": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "imported": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string"
+              },
+              "fileName": {
+                "type": "string"
+              },
+              "fileSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "sourceUrl": {
+                "type": "string",
+                "description": "Where the original lives (a board in another tool)."
+              }
+            }
+          },
+          "contentBytes": {
+            "type": "integer"
+          },
+          "downloads": {
+            "type": "object",
+            "description": "Signed download addresses, valid for an hour: the JSON, the picture, the PDF report and the evidence bundle.",
+            "properties": {
+              "slate.json": {
+                "type": "string"
+              },
+              "picture.png": {
+                "type": "string"
+              },
+              "report.pdf": {
+                "type": "string"
+              },
+              "evidence.zip": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "string"
+              }
+            }
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "full",
+              "public"
+            ]
+          }
+        },
+        "required": [
+          "attestationId",
+          "contentHash",
+          "reviewer",
+          "reviewedAt",
+          "seq",
+          "revision",
+          "selfReview",
+          "verifyUrl"
+        ]
+      },
+      "tool": {
+        "name": "get_signed_off_version",
+        "title": "Check a signed-off version",
+        "description": "Check one signed-off version by its id: its hash, who signed it off and when, and whether its chain of sign-offs checks out.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
           "openWorldHint": false
         }
       }

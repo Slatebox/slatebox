@@ -640,14 +640,39 @@ test('the store\'s indexes: one record per seq per slate, and records leave by t
   assert.equal(keys.rows[0].key.length, 64)
 })
 
-test('the registry: people sign off and read sign-offs in the app; nothing is on /api/v1 yet', () => {
+// Restated (agent parity, 2026-11-30): a person's agent reads sign-offs too (list and get) (slates:read, its own MCP tools, the same
+// reading rules as the person: core.get above); signing off and restoring security stay a person's, in the app.
+test('the registry: people sign off in the app; reading sign-offs is on /api/v1 and MCP for their agents too', () => {
   const registry = createAppRegistry()
   assert.deepEqual(registry.get('slates.attest').principals, ['person'])
   assert.deepEqual(registry.get('attestations.restoreSecurity').principals, ['person'])
-  for (const id of ['slates.attest', 'attestations.list', 'attestations.get', 'attestations.content', 'attestations.restoreSecurity']) {
+  for (const id of ['slates.attest', 'attestations.restoreSecurity', 'attestations.content']) {
     assert.equal(registry.get(id).mounts.http, null, id)
     assert.ok(!registry.get(id).principals.includes('agent'), id)
   }
+  // (a token reads a version's bytes from its record's downloads['slate.json'], not attestations.content)
+  const routes = { 'attestations.list': '/slates/{shareId}/attestations', 'attestations.get': '/attestations/{attestationId}' }
+  for (const [id, path] of Object.entries(routes)) {
+    const action = registry.get(id)
+    assert.deepEqual([action.mounts.http.method, action.mounts.http.path, action.scope, action.readOnly], ['GET', path, 'slates:read', true], id)
+    assert.deepEqual(action.principals, ['person', 'guest', 'agent'], id)
+    assert.equal(action.toolset, 'signoffs', `${id}: a tool of its own, not a line of exec's description`)
+  }
+})
+
+test('an agent reads sign-offs over HTTP with slates:read; without it, refused before anything is read', async (t) => {
+  const asked = []
+  const registry = createAppRegistry({ deps: { attestations: { list: async (p, i) => { asked.push([p.kind, i.shareId]); return { shareId: i.shareId, current: { revision: 3, contentHash: 'a'.repeat(64), reviewed: true }, chain: { ok: true }, attestations: [] } } } } })
+  let who = { kind: 'agent', userId: 'ana', tokenId: 't1', scopes: ['slates:read'] }
+  const { serve } = await import('./action-test-stores.mjs')
+  const call = await serve(t, registry, async () => who)
+  const read = await call('/api/v1/slates/plan/attestations', { token: 'x' })
+  assert.deepEqual([read.status, read.body.current.reviewed], [200, true])
+  assert.deepEqual(asked, [['agent', 'plan']])
+  who = { ...who, scopes: ['projects:read'] }
+  const refused = await call('/api/v1/slates/plan/attestations', { token: 'x' })
+  assert.deepEqual([refused.status, refused.body.error.code], [403, 'insufficient_scope'])
+  assert.equal(asked.length, 1)
 })
 
 // ------------------------------------------------------------------ the picture and the PDF

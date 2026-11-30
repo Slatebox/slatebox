@@ -870,6 +870,71 @@
       "kind": "write"
     },
     {
+      "name": "get_signed_off_version",
+      "title": "Check a signed-off version",
+      "description": "Check one signed-off version by its id: its hash, who signed it off and when, and whether its chain of sign-offs checks out.\n\nSigned-off version. One signed-off version by its id, and whether its chain of sign-offs checks out. Anyone with the id reads its public part: the hash, who signed it off, when, whether the chain of sign-offs checks out. Someone who can open the slate also reads the note, the sources and the slate's name, and download addresses when they can edit the slate, are in its team, or the version is the slate as it is now. On the public check page (/verify/<id>) a visitor reads all of it only for a slate that is public now and was public when it was signed off.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "attestationId": {
+            "type": "string",
+            "minLength": 17,
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9]+$",
+            "description": "The signed-off version's id (the part after /verify/)."
+          }
+        },
+        "required": [
+          "attestationId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Check a signed-off version",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "attestations.get",
+      "kind": "read"
+    },
+    {
+      "name": "list_signed_off_versions",
+      "title": "List a slate's signed-off versions",
+      "description": "List the signed-off versions of a slate: who signed each off and when, and whether the slate as saved now is signed off and its chain checks out.\n\nSigned-off versions. A slate's signed-off versions, newest first, and whether it is signed off as saved now. Each: who signed it off, when, their note, sources, hash, whether the reviewer changed the slate themselves, and signed download addresses (JSON, PNG, PDF and an evidence bundle). current says the hash of the slate as saved now and whether that version is signed off; chain says whether the slate's chain of sign-offs checks out.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List a slate's signed-off versions",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "attestations.list",
+      "kind": "read"
+    },
+    {
       "name": "add_comment",
       "title": "Comment on a note",
       "description": "Leave a comment on a note of a shared slate, under the person's name, where the team sees it live.\n\nComment. Comment on a note, as yourself, the way the comment drawer does; needs the slate's comment role. The comment is shown with your name to everyone who opens the slate. \"@Slatebox ...\" asks the Slatebox agent (if you may edit).",
@@ -5772,7 +5837,7 @@
     {
       "name": "draft_smart_component",
       "title": "Build a smart component from words",
-      "description": "Build a custom smart component (a board of lanes, cards and drag rules) or a printable page from plain words, on a new private builder slate; then change it with edit_slate and save it with save_library_draft.\n\nDraft a smart component. Builds a custom smart component from plain words: say what the board is for, its lanes, what the cards are and the drag rules (\"a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time\"). The agent drafts it (metered as a board draft, one a minute, like the board builder), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again.",
+      "description": "Build a custom smart component (a board of lanes, cards and drag rules) or a printable page from plain words, on a new private builder slate; then change it with edit_slate and save it with save_library_draft.\n\nDraft a smart component. Builds a custom smart component (a board of lanes, cards and drag rules) from plain words. Say what the board is for, its lanes, what the cards are and the drag rules (\"a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time\"). The agent drafts it (metered as a board draft, one a minute, like the board builder), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again.",
       "inputSchema": {
         "type": "object",
         "properties": {
