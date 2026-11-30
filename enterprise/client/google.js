@@ -57,10 +57,10 @@ export function connectGoogle(clientId) {
       prompt: 'consent',
       include_granted_scopes: false,
       callback: (answer) => {
-        if (!answer?.code) return reject({ code: answer?.error || 'cancelled', message: 'Google sign-in was cancelled.' })
+        if (!answer?.code) return reject({ code: answer?.error || 'cancelled', message: 'Google sign-in was canceled.' })
         Meteor.callAsync('google.connect', { code: answer.code }).then(resolve, reject)
       },
-      error_callback: (problem) => reject({ code: problem?.type || 'cancelled', message: problem?.type === 'popup_failed_to_open' ? 'Your browser blocked Google\'s window. Allow pop-ups for Slatebox, then try again.' : 'Google sign-in was cancelled.' }),
+      error_callback: (problem) => reject({ code: problem?.type || 'cancelled', message: problem?.type === 'popup_failed_to_open' ? 'Your browser blocked Google\'s window. Allow pop-ups for Slatebox, then try again.' : 'Google sign-in was canceled.' }),
     })
     client.requestCode()
   })
@@ -79,11 +79,11 @@ function tokenForPicker(clientId, account = null) {
       prompt: '',
       ...(account && { login_hint: account }),
       callback: (answer) => {
-        if (!answer?.access_token) return reject({ code: 'cancelled', message: 'Google sign-in was cancelled.' })
+        if (!answer?.access_token) return reject({ code: 'cancelled', message: 'Google sign-in was canceled.' })
         pickerToken = { value: answer.access_token, until: Date.now() + (Number(answer.expires_in) || 0) * 1000, account }
         resolve(pickerToken.value)
       },
-      error_callback: () => reject({ code: 'cancelled', message: 'Google sign-in was cancelled.' }),
+      error_callback: () => reject({ code: 'cancelled', message: 'Google sign-in was canceled.' }),
     })
     client.requestAccessToken()
   })

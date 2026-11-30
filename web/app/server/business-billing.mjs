@@ -331,7 +331,7 @@ async function cancelDuplicate({ stripe, store, alert }, sub, orgId) {
   const target = invoice?.amount_paid > 0 ? refundTargetOfInvoice(invoice) : null
   if (target) await stripe.refunds.create({ ...target, metadata: { requestId: key, product: 'business' } }, { idempotencyKey: key })
   await store.audit({ type: 'business-duplicate-cancelled', orgId, subscriptionId: sub.id })
-  await alert(`A second Slatebox Business subscription was cancelled and refunded: ${sub.id} (team ${orgId}).`)
+  await alert(`A second Slatebox Business subscription was canceled and refunded: ${sub.id} (team ${orgId}).`)
 }
 
 /**

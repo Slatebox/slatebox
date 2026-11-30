@@ -298,7 +298,7 @@ export function recipeActions(service) {
       ...write,
       id: 'recipes.pause',
       title: 'Pause a recipe',
-      description: 'Pause a recipe: nothing runs until it is resumed, and its queued runs are cancelled. The person it runs for, or a manager of the project.',
+      description: 'Pause a recipe: nothing runs until it is resumed, and its queued runs are canceled. The person it runs for, or a manager of the project.',
       scope: 'recipes:write',
       mounts: { ddp: true, http: { method: 'POST', path: '/recipes/{instanceId}/pause', operationId: 'pauseRecipe' } },
       tool: { name: 'recipes_pause', title: 'Pause a recipe', description: 'Pause a recipe until it is resumed.' },

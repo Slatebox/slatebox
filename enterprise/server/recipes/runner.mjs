@@ -410,7 +410,7 @@ export function createRunner(deps) {
     const timer = setTimeout(() => controller.abort(Object.assign(new Error('The run took longer than 10 minutes.'), { code: 'timeout' })), limits.runMs)
     const beat = setInterval(() => {
       queue.heartbeat(run._id).then((ok) => {
-        if (!ok) controller.abort(Object.assign(new Error('The run was cancelled.'), { code: 'cancelled' }))
+        if (!ok) controller.abort(Object.assign(new Error('The run was canceled.'), { code: 'cancelled' }))
       }).catch(() => {})
     }, limits.heartbeatMs)
     const entry = recipeFor(instance)
@@ -455,7 +455,7 @@ export function createRunner(deps) {
       }
       // The server log keeps where an unexpected failure came from (a stack: code paths, never content).
       if (!aborted && !(error instanceof SignInNeeded) && !Number.isInteger(error?.status)) deps.onUnexpected?.(error, { runId: run._id, recipeId: instance.recipeId })
-      say('error', err?.code || 'failed', error instanceof SignInNeeded ? error.message : aborted ? (reasonCode === 'cancelled' ? 'The run was cancelled.' : 'The run took longer than 10 minutes.') : 'The run failed.')
+      say('error', err?.code || 'failed', error instanceof SignInNeeded ? error.message : aborted ? (reasonCode === 'cancelled' ? 'The run was canceled.' : 'The run took longer than 10 minutes.') : 'The run failed.')
       const retryable = run.mode !== 'preview' && !(error instanceof SignInNeeded) && reasonCode !== 'cancelled' && (aborted || isRetryable(error))
       const finished = await finish({ state: reasonCode === 'cancelled' ? 'cancelled' : 'failed', log, error: err, retryable })
       if (finished.paused) {

@@ -255,7 +255,7 @@ export function buildEntry(input) {
   const extra = Object.keys(input).filter((key) => !allowed.includes(key) && input[key] !== undefined)
   if (extra.length) refuse(`An entry holds no ${extra.join(', ')}.`)
   if (typeof input.scope !== 'string' || !SCOPE.test(input.scope)) refuse('scope is a team id or "server".')
-  if (!Object.hasOwn(AUDIT_ACTIONS, input.action)) refuse(`There is no action ${input.action} in the log's catalogue.`)
+  if (!Object.hasOwn(AUDIT_ACTIONS, input.action)) refuse(`There is no action ${input.action} in the log's catalog.`)
   const at = input.at instanceof Date ? input.at : new Date(input.at)
   if (Number.isNaN(at.getTime())) refuse('at is a time.')
   if (!VIAS.includes(input.via)) refuse(`via is one of ${VIAS.join(', ')}.`)

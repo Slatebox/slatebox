@@ -35,7 +35,7 @@ test('an entry keeps names and ids only: content, prompts and unknown keys are r
   assert.throws(() => buildEntry({ ...base, nodes: [{ text: 'x' }] }), AuditEntryError)
   assert.throws(() => buildEntry({ ...base, target: { type: 'slate', id: 'a', text: 'x' } }), AuditEntryError)
   assert.throws(() => buildEntry({ ...base, actor: { kind: 'person', userId: 'ana', email: 'a@b.c' } }), AuditEntryError)
-  assert.throws(() => buildEntry({ ...base, action: 'slate.nope' }), /catalogue/)
+  assert.throws(() => buildEntry({ ...base, action: 'slate.nope' }), /in the log's catalog\./)
   assert.throws(() => buildEntry({ ...base, via: 'carrier-pigeon' }), AuditEntryError)
   assert.throws(() => buildEntry({ ...base, scope: 'a b' }), AuditEntryError)
   // names are one line of at most 120 characters

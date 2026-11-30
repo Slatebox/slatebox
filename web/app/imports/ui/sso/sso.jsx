@@ -12,7 +12,7 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 import { Box, Button, TextField, Typography } from '@mui/material'
 
 const REFUSALS = {
-  denied: 'Single sign-on was cancelled.',
+  denied: 'Single sign-on was canceled.',
   account: 'Your single sign-on account cannot be used here. Ask your administrator.',
   'no-sign-in': 'That sign-in took too long or was started in another browser or tab. Try again.',
   'no-connection': 'That single sign-on connection is turned off or no longer exists. Ask your administrator.',

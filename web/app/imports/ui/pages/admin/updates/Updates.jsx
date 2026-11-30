@@ -188,7 +188,7 @@ export default function Updates() {
                       : action.kind === 'retry'
                         ? call(M.retry, [available.version], 'Asked for. The host updater starts it within five minutes.')
                         : action.kind === 'cancel'
-                          ? call(M.cancel, [], 'The update request was cancelled.')
+                          ? call(M.cancel, [], 'The update request was canceled.')
                           : call(M.applyNow, [available.version], (a) => (a?.updaterReady ? 'Asked for. The host updater starts it within five minutes.' : 'Asked for. Set up the host updater on the server to run it: npx slatebox updates enable')))}>
                     {action.label}
                   </Button>

@@ -172,7 +172,7 @@ const historyTurns = (history = []) =>
 
 // Said when there is no reason more exact: the server has no AI for the library.
 export const NO_AI_SENTENCE = 'AI is not set up on this server.'
-const BY_HAND = ' Rename, recategorise or rewrite the summary by saying it ("rename it to …", "put it in Decide", "summary: …").'
+const BY_HAND = ' Rename, recategorize or rewrite the summary by saying it ("rename it to …", "put it in Decide", "summary: …").'
 
 /** A refusal ({ code, message, pay? } from the meter, or a Meteor.Error it threw) as the library's 403. */
 function unavailable(refused) {
