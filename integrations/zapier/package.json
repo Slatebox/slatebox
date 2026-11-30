@@ -1,6 +1,6 @@
 {
   "name": "zapier-slatebox",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "The Slatebox app for Zapier: start Zaps from new slates, comments, board cards, agent tasks and recipe runs, and create slates, notes, cards, comments and presentations from other apps.",
   "license": "MIT",
