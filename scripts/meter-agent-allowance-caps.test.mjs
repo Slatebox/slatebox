@@ -116,8 +116,12 @@ test('the count a request leaves (the chat\'s low notice) is the address\'s when
 
 test('meter.agentAllowance and Profile → Credits read the address, Cloud\'s day and the caller\'s address as the meter does', () => {
   const meter = read('web/app/server/metering/meteor.js')
+  // Restated (agent parity 2, 2026-11-30): the method reads it through agentAllowanceFor, which GET /api/v1/me's
+  // ai.agentAllowance reads too, so an agent sees the count its person sees.
   const method = meter.slice(meter.indexOf("async 'meter.agentAllowance'"), meter.indexOf("async 'meter.agentAllowanceAdmin'"))
-  assert.match(method, /return agentAllowanceToday\(\{ person: personOf\(user, settings, now\), usage, global, settings, now \}\)/)
+  assert.match(method, /return agentAllowanceFor\(await Meteor\.userAsync\(\)\)/)
+  const shared = meter.slice(meter.indexOf('export async function agentAllowanceFor('), meter.indexOf('export function proSummaryFor('))
+  assert.match(shared, /return agentAllowanceToday\(\{ person: personOf\(user, settings, now\), usage, global, settings, now \}\)/)
   assert.match(meter, /agentAllowance: await agentAllowanceToday\(\{ person: personOf\(user, settings, now, pool\), usage, global, settings, now \}\)/)
   const today = meter.slice(meter.indexOf('async function agentAllowanceToday('), meter.indexOf('// Today\'s free agent allowance on Cloud'))
   // the same address and key the meter takes a request under (meter-core.mjs)

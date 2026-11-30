@@ -593,7 +593,9 @@ test('self-host is untouched: no meter, so no allowance, no counts and no paymen
 test('the methods: a person\'s (or guest\'s) own allowance today, and the admin\'s view and change behind the administrator check', () => {
   const meter = read('web/app/server/metering/meteor.js')
   const body = name => meter.slice(meter.indexOf(`async '${name}'`), meter.indexOf(`async '${name}'`) + 1600)
-  assert.match(body('meter.agentAllowance'), /if \(!user \|\| !meterOn\(\)\) return null/)
+  // Restated (agent parity 2): the person's own count is agentAllowanceFor's, which the method returns
+  assert.match(body('meter.agentAllowance'), /return agentAllowanceFor\(await Meteor\.userAsync\(\)\)/)
+  assert.match(meter.slice(meter.indexOf('export async function agentAllowanceFor('), meter.indexOf('export async function agentAllowanceFor(') + 600), /if \(!user \|\| !meterOn\(\)\) return null/)
   for (const name of ['meter.agentAllowanceAdmin', 'meter.setAgentAllowance']) assert.match(body(name), /if \(!await isUberMensch\(/, name)
   assert.match(body('meter.setAgentAllowance'), /checkAgentAllowance\(/)
   assert.match(body('meter.setAgentAllowance'), /Audit\.insertAsync\(\{ type: 'agent-allowance-changed'/)
