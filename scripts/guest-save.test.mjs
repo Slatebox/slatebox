@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
-  GUEST_AGENT_REASON, NUDGE_COPY, NUDGE_FIRST_RUN_MS, NUDGE_NOTES, SAVE_TO_ASK_MESSAGE, isGuestRefusal, nudgeDue, nudgeSeenKey,
+  GUEST_AGENT_REASON, NUDGE_COPY, NUDGE_FIRST_RUN_MS, NUDGE_NOTES, SAVE_TO_ASK_MESSAGE, isGuestRefusal, nudgeDue, nudgeSeenKey, opensFilled,
   nudgeWords, returningGuest, savedSince, slateNoteCount,
 } from '../web/app/imports/api/common/guest-save.mjs'
 import { COPY, OWN_KEY_COPY, route } from '../web/app/server/metering/policy.mjs'
@@ -88,12 +88,42 @@ test('the nudge: a guest\'s own slate at 5 notes, or a first-run board after abo
   assert.equal(nudgeDue({ ...base, notes: 10, openNotes: 9 }), true)
   assert.equal(nudgeDue({ ...base, firstRun: { kind: 'x' }, openedMs: NUDGE_FIRST_RUN_MS - 1 }), false)
   assert.equal(nudgeDue({ ...base, firstRun: { kind: 'x' }, openedMs: NUDGE_FIRST_RUN_MS }), true)
+  // a blank slate never asks on time alone: nothing on it to keep
   assert.equal(nudgeDue({ ...base, openedMs: NUDGE_FIRST_RUN_MS * 2 }), false)
+  assert.equal(nudgeDue({ ...base, notes: 3, openedMs: NUDGE_FIRST_RUN_MS * 2 }), false)
   // never for a member, on someone else's slate, on a phone, over the conversation or Listening, or twice
   for (const off of [{ guest: false }, { own: false }, { phone: true }, { covered: true }, { seen: true }]) {
     assert.equal(nudgeDue({ ...base, notes: 6, ...off }), false, JSON.stringify(off))
   }
   assert.equal(nudgeSeenKey('abc'), 'slatebox:guest-save-nudge:abc')
+})
+
+// Prod, 7 days to 2026-11-30: 57 of 61 guest slates were not first-run boards (library copies, examples), and 54 of
+// 61 were never changed, so the notes rule (add a note to reach it) and the first-run timer never reached them.
+test('the nudge: a slate that opened with something on it asks after about 3 minutes, as a first-run board does', () => {
+  const base = { guest: true, own: true, notes: 0, openNotes: 0 }
+  // an example or a library copy that opens with notes, never changed
+  assert.equal(nudgeDue({ ...base, notes: 41, openNotes: 41, openedMs: NUDGE_FIRST_RUN_MS - 1 }), false)
+  assert.equal(nudgeDue({ ...base, notes: 41, openNotes: 41, openedMs: NUDGE_FIRST_RUN_MS }), true)
+  // a library component's board (its cards are not notes)
+  assert.equal(nudgeDue({ ...base, board: true, openedMs: NUDGE_FIRST_RUN_MS - 1 }), false)
+  assert.equal(nudgeDue({ ...base, board: true, openedMs: NUDGE_FIRST_RUN_MS }), true)
+  // still never for a member, on someone else's slate, on a phone, over the conversation or Listening, or twice
+  for (const off of [{ guest: false }, { own: false }, { phone: true }, { covered: true }, { seen: true }]) {
+    assert.equal(nudgeDue({ ...base, notes: 41, openNotes: 41, openedMs: NUDGE_FIRST_RUN_MS, ...off }), false, JSON.stringify(off))
+    assert.equal(nudgeDue({ ...base, board: true, openedMs: NUDGE_FIRST_RUN_MS, ...off }), false, JSON.stringify(off))
+  }
+  assert.equal(opensFilled({}), false)
+  assert.equal(opensFilled({ openNotes: 1 }), true)
+  assert.equal(opensFilled({ board: true }), true)
+  assert.equal(opensFilled({ firstRun: { kind: 'x' } }), true)
+})
+
+test('the nudge component times every slate that opened filled, not only first-run boards', () => {
+  const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
+  assert.match(nudge, /opensFilled\(\{ firstRun, board, openNotes: opened\.current\.notes \}\)/)
+  assert.doesNotMatch(nudge, /if \(!loaded \|\| !guest \|\| !slate\?\.firstRun\) return undefined/)
+  assert.match(nudge, /\n    board,\n/)
 })
 
 test('the nudge\'s words, and the returning guest\'s', () => {

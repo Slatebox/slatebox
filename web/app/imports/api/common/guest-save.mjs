@@ -35,18 +35,25 @@ export const NUDGE_COPY = Object.freeze({
 
 export const nudgeSeenKey = (shareId) => NUDGE_SEEN_PREFIX + shareId
 
+/** Whether a slate opened with something on it to keep, so the ~3-minute nudge applies (nudgeDue). */
+export const opensFilled = ({ firstRun = false, board = false, openNotes = 0 } = {}) => Boolean(firstRun) || Boolean(board) || openNotes > 0
+
 /**
  * Whether the nudge shows now.
  *   guest: the person is a guest; own: the slate is theirs; phone: a phone-sized screen;
  *   covered: the conversation panel (under the canvas) or the Listening UI is in the nudge's place;
  *   seen: this slate's nudge was shown before; notes: notes on the slate now; openNotes: notes when it opened
  *   (a slate that opens with 5 or more shows it once the guest adds one, never on opening);
- *   firstRun: the slate is a first-run board; openedMs: how long it has been open.
+ *   firstRun: the slate is a first-run board; board: the slate holds a board (a library component's, a workshop's);
+ *   openedMs: how long it has been open.
+ * A slate that opened with something on it (a first-run board, an example or library copy with notes, a board)
+ * also asks after about 3 minutes open: most guests look at what they got and never add a note, so the notes rule
+ * alone never reached them. A blank slate asks only at 5 notes (nothing to keep before then).
  */
-export function nudgeDue({ guest, own, phone = false, covered = false, seen = false, notes = 0, openNotes = 0, firstRun = false, openedMs = 0 }) {
+export function nudgeDue({ guest, own, phone = false, covered = false, seen = false, notes = 0, openNotes = 0, firstRun = false, board = false, openedMs = 0 }) {
   if (!guest || !own || phone || covered || seen) return false
   if (notes >= NUDGE_NOTES && notes > openNotes) return true
-  return Boolean(firstRun) && openedMs >= NUDGE_FIRST_RUN_MS
+  return opensFilled({ firstRun, board, openNotes }) && openedMs >= NUDGE_FIRST_RUN_MS
 }
 
 /** The notes of a slate as the page keeps it (the currentSlate atom: the engine's export), comments left out. */

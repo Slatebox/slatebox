@@ -7,7 +7,7 @@ import { Box, Button, IconButton, Paper, Typography } from '@mui/material'
 import Close from '@mui/icons-material/Close'
 import { conversationMinimised, conversationOpen, currentSlate } from '../jotai/atoms'
 import { useSaveYourWork } from './AccountMenu'
-import { NUDGE_COPY, NUDGE_FIRST_DAY_KEY, NUDGE_FIRST_RUN_MS, nudgeDue, nudgeSeenKey, nudgeWords, returningGuest, slateNoteCount } from '../../api/common/guest-save.mjs'
+import { NUDGE_COPY, NUDGE_FIRST_DAY_KEY, NUDGE_FIRST_RUN_MS, nudgeDue, nudgeSeenKey, nudgeWords, opensFilled, returningGuest, slateNoteCount } from '../../api/common/guest-save.mjs'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
 const write = (key, value) => { try { localStorage.setItem(key, value) } catch { /* private mode: shown this visit only */ } }
@@ -18,7 +18,8 @@ const listening = () => Boolean(document.querySelector('[data-live-bar],[data-li
 
 /**
  * A guest's own slate asks once to keep it: a small card at the bottom left, over the canvas, when the slate
- * reaches 5 notes or a first-run board has been open about 3 minutes. Once per slate (this browser), never on a
+ * reaches 5 notes, or about 3 minutes after a slate that opened with something on it (a first-run board, an
+ * example or library copy, a board) opens. Once per slate (this browser), never on a
  * phone, never over the conversation (under the canvas below 1000px wide) or the Listening UI. Save your work
  * opens the registration dialog; Not now and × put it away.
  */
@@ -47,13 +48,18 @@ export default function GuestSaveNudge() {
     }
   }, [loaded, shareId, guest])
 
-  // A first-run board's ~3 minutes, and the screen changing size (a phone held sideways, the panel moving).
+  // The ~3 minutes of a slate that opened with something on it, and the screen changing size (a phone held
+  // sideways, the panel moving).
+  // Runs after the opening effect above (same commit, declared after it), so opened.current is this slate's.
+  const board = Boolean(slate?.creativeKind)
+  const firstRun = Boolean(slate?.firstRun)
   useEffect(() => {
-    if (!loaded || !guest || !slate?.firstRun) return undefined
+    if (!loaded || !guest || opened.current.shareId !== shareId) return undefined
+    if (!opensFilled({ firstRun, board, openNotes: opened.current.notes })) return undefined
     const left = Math.max(0, opened.current.at + NUDGE_FIRST_RUN_MS - Date.now())
     const timer = setTimeout(() => tick(n => n + 1), left + 50)
     return () => clearTimeout(timer)
-  }, [loaded, guest, shareId, Boolean(slate?.firstRun)])
+  }, [loaded, guest, shareId, firstRun, board])
   useEffect(() => {
     const again = () => tick(n => n + 1)
     window.addEventListener('resize', again)
@@ -71,6 +77,7 @@ export default function GuestSaveNudge() {
     notes,
     openNotes: opened.current.shareId === shareId ? opened.current.notes : notes,
     firstRun: slate.firstRun,
+    board,
     openedMs: opened.current.shareId === shareId ? Date.now() - opened.current.at : 0,
   })
   // Shown once per slate: marked as it shows, so a reload does not show it again.
