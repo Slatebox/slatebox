@@ -20,11 +20,23 @@ The action's README has every input and output.
 
 ## The review check
 
-With `review-check: true` (and `statuses: write`, plus the `issue_comment` and `pull_request_review` events), a pull request that changes the architecture gets the commit status **Slatebox architecture review**, waiting. It turns green when someone signs off with a comment whose first line is `/architecture reviewed` or `/architecture no-change <why>`. The sign-off counts only from someone with write access who is not the author and not a bot, and only after the diff last changed. A pull request with no architecture change passes on its own.
+With `review-check: true` (and `statuses: write`, plus the `issue_comment` and `pull_request_review` events), a pull request that changes the architecture gets the commit status **Slatebox architecture review**, waiting. It turns green when someone signs off with a comment whose first line is `/architecture reviewed` or `/architecture no-change <why>`. The sign-off counts only from someone with write access who is not the author and not a bot, and only after the diagram was posted and the diff last changed. A sign-off made before the diagram was posted (a fork's first run) is listed as not counted, and is made again. A pull request with no architecture change passes on its own. The check keeps its state in the comment, so it does not run with `comment-on: never`.
+
+The result is a dated sign-off on the pull request.
+
+### What this check proves
+
+- It records sign-offs. It does not stop someone with write access who wants to get around it: the status is a plain commit status, named only by its context, and anyone with write access (the pull request's author too) can set the same context, or change the workflow on their own branch.
+- To harden it, run it on `pull_request_target` (the workflow then comes from the base branch), protect `.github/workflows/` with CODEOWNERS and "Require review from Code Owners", and limit who can write.
+- It is not a signed attestation. Sign-offs from the action are not Slatebox signed-off versions: a person makes one on the live slate in Slatebox (**Mark as reviewed**, [signed-off versions](signed-off-versions.md)), and an API token cannot.
+
+### Comments and forks
+
+`issue_comment` and `pull_request_review` run in the base repository with a write token and its secrets, so the action acts on a comment or review only from someone GitHub names a writer (`OWNER`, `MEMBER` or `COLLABORATOR`). Anyone else's `/architecture` comment does nothing: no comment, no status, no Slatebox call. It finds its own comment only among `github-actions[bot]`'s (or `comment-author`'s) comments.
 
 ## The live slate
 
-With `slatebox-token` (an API token with `slates:write`, from Profile › Developer access), the diagram is also drawn on a private slate of the token's owner, through `POST /api/v1/slates/mermaid`. Later pushes read the new diagram onto the same slate (`sync: true` with the last diagram as `base`), so notes people add there stay. For a self-hosted Slatebox, set `slatebox-url`.
+With `slatebox-token` (an API token with `slates:write`, from Profile › Developer access), the diagram is also drawn on a private slate of the token's owner, through `POST /api/v1/slates/mermaid`. It is not drawn for a pull request from a fork unless `slate-on-forks: true` is set (a fork's names would land on the token owner's account). Later pushes read the new diagram onto the same slate (`sync: true` with the last diagram as `base`), so notes people add there stay. For a self-hosted Slatebox, set `slatebox-url`.
 
 ## Where the code lives
 
