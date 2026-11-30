@@ -93,14 +93,14 @@ export default function Registration() {
           )}
           {view.state === 'removed' && (
             <AccountSection title="Not registered">
-              <Typography>This install's registration was removed {when(view.removedAt)}.{view.removedAtCloud ? '' : ' The installer finishes removing it at Slatebox at its next run.'}</Typography>
+              <Typography>{`This install's registration was removed ${when(view.removedAt)}.`}{view.removedAtCloud ? '' : ' The installer finishes removing it at Slatebox at its next run.'}</Typography>
               <FinePrint>To register again, run slatebox register you@example.com on the computer that installed it.</FinePrint>
             </AccountSection>
           )}
           {view.state === 'none' && (
             <AccountSection title="Not registered">
               <Typography>This install is not registered, and it sends nothing to Slatebox.</Typography>
-              <FinePrint>To register, run slatebox register you@example.com on the computer that installed it. It sends your email, an optional company, the installer version, how it was installed, the computer's operating system and processor type, the install size and a random install id.</FinePrint>
+              <FinePrint>{'To register, run slatebox register you@example.com on the computer that installed it. It sends your email, an optional company, the installer version, how it was installed, the computer\'s operating system and processor type, the install size and a random install id.'}</FinePrint>
             </AccountSection>
           )}
           {view.selfHosted === false && <Alert severity="info">Registration is for self-hosted servers.</Alert>}

@@ -164,7 +164,27 @@ slatebox secrets path                 # where SLATEBOX_KEY_ENCRYPTION_KEY and yo
 slatebox secrets reveal SLATEBOX_KEY_ENCRYPTION_KEY   # to a terminal only, never with --json
 slatebox uninstall                    # keeps data; --delete-data --confirm <name> removes it (alias: remove)
 slatebox installs                     # every install this computer made (--name picks one)
+slatebox register you@example.com     # optional: register this install with Slatebox (--register-company Acme)
+slatebox register --off               # remove the registration; nothing is sent again
 ```
+
+## Registration (optional)
+
+At the end of the install, after the health checks, a person at the terminal is asked once for
+an email and a company. Enter skips, and skipping is the default. With `--yes`, `--json`, an agent,
+or nobody to ask, nothing is asked and nothing is sent. Consent comes from the command line only:
+`--register <email>` (with `--register-company <name>`) registers, `--no-register` skips without
+asking. The environment and answers files never register.
+
+What is sent to Slatebox Cloud, once: the email, the company if you give one, the installer
+version, how it was installed (this computer, a server over SSH, or Kubernetes), this computer's
+operating system and processor type, the install size, and a random install id. It is sent again
+only when you run `slatebox upgrade` (the new version). The server itself never sends anything.
+
+The installer keeps a removal token in `~/.slatebox/installs/<name>/registration.json` (mode
+0600) and records what was sent in the server, where **Admin › Registration** shows it. Remove it
+with `slatebox register --off`, the Remove button in Admin › Registration, or the link in any email
+from Slatebox. Slatebox deletes a registration with no contact for two years.
 
 Automatic updates: on an image that has them (2.1.0 on), the install also sets up a host updater
 (a launchd agent on a Mac, a systemd timer or cron on Linux) that runs every five minutes. It does
@@ -241,8 +261,8 @@ you confirm. The team stays where it was until you remove it there.
   0600 files.
 - Re-running with the same answers changes nothing.
 - Nothing phones home. The installer contacts the image registry, Slatebox
-  Cloud only when you ask for a team address, and only with your consent
-  get.docker.com; Slatebox itself contacts Cloudflare's tunnel when it has a
+  Cloud only when you ask for a team address or choose to register, and only
+  with your consent get.docker.com; Slatebox itself contacts Cloudflare's tunnel when it has a
   team address, the certificate authority when you give a domain, and the AI
   endpoints you configure.
 

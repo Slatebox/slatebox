@@ -13,6 +13,14 @@ release's highlights.
 
 ## [Unreleased]
 
+- Optional registration. At the end of `npx slatebox install`, a person at the terminal is asked once
+  for an email and a company; Enter skips, and skipping is the default. `--register <email>`,
+  `--register-company <name>` and `--no-register` answer ahead, on the command line only.
+  `slatebox register` registers later, and `slatebox register --off` removes it. It sends the email,
+  the company, the installer version, how it was installed, the computer's operating system and
+  processor type, the install size and a random install id, once, and again only at `slatebox
+  upgrade`. The server never sends anything.
+
 ## [0.3.2] - 2026-11-27
 
 ### Highlights
