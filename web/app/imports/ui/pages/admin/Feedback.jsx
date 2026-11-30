@@ -28,7 +28,7 @@ import { AccountSection, FinePrint, MONO } from '../../common/AccountLayout'
 import CONSTANTS from '../../../api/common/constants'
 import { ADMIN_SECTIONS, SELF_HOST_SECTIONS, selfHostedServer } from '../../../api/common/server-admin.mjs'
 import { KIND_LABELS, SOURCE_LABELS, STATUSES, STATUS_LABELS } from '../../../api/common/feedback.mjs'
-import { FEEDBACK_PAGE, digestLine, forDiscussions, itemLine, listQuery, statusTabs } from './feedback-view.mjs'
+import { FEEDBACK_PAGE, digestLine, forDiscussions, itemLine, listQuery, sectionLabel, statusTabs } from './feedback-view.mjs'
 
 const M = CONSTANTS.methods.feedback
 const A = M.admin
@@ -91,7 +91,7 @@ function DigestCard({ digest, onOpen }) {
   )
 }
 
-function ItemDrawer({ id, onClose, onChanged }) {
+function ItemDrawer({ id, onClose, onChanged, onNext = null }) {
   const [item, setItem] = useState(null)
   const [shot, setShot] = useState(null)
   const [tags, setTags] = useState('')
@@ -151,7 +151,7 @@ function ItemDrawer({ id, onClose, onChanged }) {
             <Row label="Browser"><Typography variant="body2">{item.browser || '–'}</Typography></Row>
             <Row label="Page"><Typography variant="body2">{item.page}</Typography></Row>
             {item.install && <Row label="Install"><Typography variant="body2" sx={{ fontFamily: MONO }}>{`${item.install.id} (${item.install.verified ? 'verified' : 'not verified'})`}</Typography></Row>}
-            <Row label="Contact"><Typography variant="body2">{item.contact ? item.contact.email : 'Not asked'}</Typography></Row>
+            <Row label="Contact"><Typography variant="body2" data-feedback-contact-email="">{item.contact ? `${item.contact.email}${item.contact.verified ? '' : ` (${FEEDBACK_PAGE.unverified})`}` : 'Not asked'}</Typography></Row>
             <Row label="Kept until"><Typography variant="body2">{when(item.deleteAfter)}</Typography></Row>
           </Box>
           {shot && <Box component="img" src={shot} alt="The picture of the slate that came with this feedback" sx={{ maxWidth: '100%', border: 1, borderColor: 'divider', borderRadius: 1 }} />}
@@ -166,12 +166,14 @@ function ItemDrawer({ id, onClose, onChanged }) {
             <Box sx={{ display: 'grid', gap: 1 }}>
               <TextField multiline minRows={3} label={`Reply to ${item.contact.email}`} value={reply} onChange={(e) => setReply(e.target.value)} disabled={busy} inputProps={{ maxLength: 4000, 'data-feedback-reply': '' }} />
               <Box><Button variant="contained" disableElevation disabled={busy || !reply.trim()} onClick={async () => { if (await act(() => Meteor.callAsync(A.reply, id, reply), 'Reply sent by email.')) setReply('') }}>Send reply</Button></Box>
+              {!item.contact.verified && <FinePrint>{FEEDBACK_PAGE.unverifiedReply}</FinePrint>}
               {item.replies.length > 0 && <FinePrint>{item.replies.map((r) => `Replied ${when(r.at)}`).join(' · ')}</FinePrint>}
             </Box>
           ) : <FinePrint>{FEEDBACK_PAGE.replyOff}</FinePrint>}
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
             <Button variant="outlined" onClick={copy} data-feedback-discussions="">Copy for GitHub Discussions</Button>
             <Button variant="outlined" color="error" onClick={remove} disabled={busy} data-feedback-delete="">Delete</Button>
+            {onNext && <Button onClick={onNext} disabled={busy} data-feedback-next="">Next</Button>}
             <Button onClick={onClose}>Close</Button>
           </Box>
         </Box>
@@ -201,6 +203,16 @@ export default function Feedback() {
     return () => { live = false; clearTimeout(timer) }
   }, [tab, q, tag, source, tick])
   useEffect(() => { Meteor.callAsync(A.digest).then(setDigest, () => setDigest(null)) }, [tick])
+  const setStatus = async (id, status) => {
+    setError(null)
+    try { await Meteor.callAsync(A.setStatus, id, status); setTick((n) => n + 1) } catch (e) { setError(failure(e)) }
+  }
+  // The item after this one in the list, for the drawer's Next.
+  const nextOf = (id) => {
+    const items = page?.items || []
+    const at = items.findIndex((item) => item.id === id)
+    return at >= 0 && at + 1 < items.length ? items[at + 1].id : null
+  }
 
   return (
     <AppPage title={FEEDBACK_PAGE.title} subtitle={selfHosted ? FEEDBACK_PAGE.selfHostSubtitle : FEEDBACK_PAGE.cloudSubtitle} data-admin-feedback="">
@@ -208,7 +220,7 @@ export default function Feedback() {
         {sections.map((section) => (
           <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
             variant={section.id === 'feedback' ? 'contained' : 'outlined'} aria-current={section.id === 'feedback' ? 'page' : undefined}>
-            {section.id === 'overview' ? 'Overview' : section.title}
+            {section.id === 'overview' ? 'Overview' : section.id === 'feedback' ? sectionLabel(section.title, page?.counts?.new) : section.title}
           </Button>
         ))}
       </Box>
@@ -236,19 +248,25 @@ export default function Feedback() {
           {page && page.items.length > 0 && (
             <List disablePadding data-feedback-list="">
               {page.items.map((item) => (
-                <ListItemButton key={item.id} onClick={() => setOpen(item.id)} sx={{ borderRadius: 1, alignItems: 'flex-start' }} data-feedback-item={item.id}>
-                  <ListItemText primary={item.excerpt} secondary={itemLine(item)} />
-                  <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', ml: 1 }}>
-                    {item.tags.map((t) => <Chip key={t} size="small" label={t} />)}
-                    <Chip size="small" variant="outlined" label={STATUS_LABELS[item.status]} />
-                  </Box>
-                </ListItemButton>
+                <Box key={item.id} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+                  <ListItemButton onClick={() => setOpen(item.id)} sx={{ borderRadius: 1, alignItems: 'flex-start', flex: 1, minWidth: 0 }} data-feedback-item={item.id}>
+                    <ListItemText primary={item.excerpt} secondary={itemLine(item)} />
+                    <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', ml: 1 }}>
+                      {item.tags.map((t) => <Chip key={t} size="small" label={t} />)}
+                    </Box>
+                  </ListItemButton>
+                  {/* Triage from the list: the status changes here, without opening the item. */}
+                  <TextField select size="small" value={item.status} onChange={(e) => setStatus(item.id, e.target.value)} sx={{ width: 130, mt: 1 }}
+                    inputProps={{ 'aria-label': `Status of "${item.excerpt.slice(0, 40)}"`, 'data-feedback-row-status': item.id }}>
+                    {STATUSES.map((status) => <MenuItem key={status} value={status}>{STATUS_LABELS[status]}</MenuItem>)}
+                  </TextField>
+                </Box>
               ))}
             </List>
           )}
         </Box>
       </Box>
-      <ItemDrawer id={open} onClose={() => setOpen(null)} onChanged={() => setTick((n) => n + 1)} />
+      <ItemDrawer id={open} onClose={() => setOpen(null)} onChanged={() => setTick((n) => n + 1)} onNext={nextOf(open) ? () => setOpen(nextOf(open)) : null} />
     </AppPage>
   )
 }

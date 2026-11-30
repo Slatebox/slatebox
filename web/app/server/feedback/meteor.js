@@ -20,8 +20,8 @@ import { appVersion } from '../../imports/ui/common/supportLinks.mjs'
 import release from '../../imports/ui/common/release.json'
 import { isInstanceAdmin } from '../permissions'
 import { cloudOn } from '../cloud-lock-meteor'
-import { clientAddress } from '../actions/http.mjs'
-import { isProxyAddress } from '../metering/client-address.mjs'
+import { isProxyAddress, resolveClientAddress } from '../metering/client-address.mjs'
+import { addRemovalHooks } from '../removal-hooks.mjs'
 import { ddpRule } from '../metering/limits.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { feedbackReply, logoUrlFor } from '../email/templates.mjs'
@@ -52,7 +52,12 @@ const store = {
     if (status) filter.status = status
     if (tag) filter.tags = tag
     if (source) filter.source = source
-    if (q) filter.$text = { $search: q }
+    // Part of a word finds it ("expor"), and so does a tag or the address someone gave (to answer a
+    // request to delete what they sent).
+    if (q) {
+      const lower = q.toLowerCase()
+      filter.$or = [{ text: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }, { tags: lower }, { 'contact.email': lower }]
+    }
     return raw().find(filter, { ...SUMMARY, sort: { createdAt: -1 }, limit }).toArray()
   },
   countBy: async (field) => Object.fromEntries((await raw().aggregate([{ $group: { _id: `$${field}`, n: { $sum: 1 } } }]).toArray()).map((row) => [row._id, row.n])),
@@ -128,12 +133,13 @@ export const feedbackService = createFeedback({
   mail: {
     available: mailAvailable,
     send: (message) => Email.sendAsync({
-      from: Meteor.settings.mailFrom || 'no-reply@slatebox.com',
-      ...(typeof Meteor.settings.feedback?.replyTo === 'string' && Meteor.settings.feedback.replyTo && { replyTo: Meteor.settings.feedback.replyTo }),
+      from: Meteor.settings.mailFrom || 'Slatebox <info@slatebox.com>',
+      // Answers go where feedback.replyTo says, else to the sender address (on Slatebox Cloud a person reads it).
+      replyTo: (typeof Meteor.settings.feedback?.replyTo === 'string' && Meteor.settings.feedback.replyTo) || Meteor.settings.mailFrom || 'Slatebox <info@slatebox.com>',
       ...message,
     }),
   },
-  replyMail: ({ excerpt, reply }) => feedbackReply({ firstName: null, excerpt, reply, logoUrl: logoUrlFor(origin()) }),
+  replyMail: ({ excerpt, reply, source }) => feedbackReply({ firstName: null, excerpt, reply, source, logoUrl: logoUrlFor(origin()) }),
   audit,
   users: {
     emailOf: async (userId) => {
@@ -145,15 +151,18 @@ export const feedbackService = createFeedback({
   proofOk: (installId, ts, textSha256, proof) => registrations.proofOk(installId, ts, textSha256, proof),
 })
 
-/** An account deleted (server/methods/users.js): its feedback and screenshots go too. */
+/** An account deleted: its feedback and screenshots go too. */
 export const removeFeedbackOf = (userId) => feedbackService.removeOfUser(userId)
+// On every path that removes an account: users.delete, a team owner deleting the team, an admin removing a
+// member (all call removalHooks.accountRemoved).
+addRemovalHooks({ accountRemoved: removeFeedbackOf })
 
-// Slatebox Cloud's intake: mounted on every server, answered only on Slatebox Cloud.
-const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
+// Slatebox Cloud's intake: mounted on every server, answered only on Slatebox Cloud. The caller's address is
+// read past Cloudflare and the cluster's own hops (the in-cluster tunnel), as every other per-address limit is.
 for (const route of intakeRoutes({
   gate: () => cloudOn(),
   service: () => feedbackService,
-  address: (req) => clientAddress(req, forwardedCount),
+  address: (req) => resolveClientAddress({ forwardedFor: req.get?.('x-forwarded-for') ?? req.headers?.['x-forwarded-for'], forwardedCount: process.env.HTTP_FORWARDED_COUNT, fallback: req.socket?.remoteAddress ?? null }),
   proxy: (address) => isProxyAddress(address),
   log: (line) => console.warn(line),
 })) app[route.method.toLowerCase()](route.path, route.handler)
@@ -179,11 +188,16 @@ Meteor.methods({
   [M.options]: asMeteor(async function options() {
     const cloud = cloudOn()
     const user = this.userId ? await Meteor.users.findOneAsync(this.userId, { fields: { emails: 1, isAnonymous: 1 } }) : null
+    const registration = cloud ? null : await SystemSettings.rawCollection().findOne({ _id: REGISTRATION_ID }, { projection: { state: 1 } })
     return {
       cloud,
       central: cloud ? true : await centralNow(),
       email: user && !user.isAnonymous ? user.emails?.[0]?.address || '' : '',
       guest: Boolean(user?.isAnonymous),
+      // A self-hosted server: whether this person is its admin (Send to my admin would be their own queue),
+      // and whether the install is registered (its install id goes with what is sent to Slatebox).
+      admin: !cloud && Boolean(this.userId) && (await isInstanceAdmin(this.userId)) === true,
+      registered: !cloud && registration?.state === 'registered',
     }
   }),
   [A.list]: asMeteor(async function list(filter) {
@@ -252,7 +266,6 @@ for (const name of [A.list, A.get, A.counts, A.digest, A.setStatus, A.setTags, A
 Meteor.startup(() => {
   const warn = (what) => (error) => console.warn(`feedback: ${what} (${error.message})`)
   raw().createIndex({ status: 1, createdAt: -1 }).catch(warn('index not made'))
-  raw().createIndex({ text: 'text', tags: 'text' }, { name: 'feedback_text' }).catch(warn('text index not made'))
   raw().createIndex({ deleteAfter: 1 }, { expireAfterSeconds: 0 }).catch(warn('keep-until index not made'))
   raw().createIndex({ userId: 1 }).catch(warn('index not made'))
   raw().createIndex({ textHash: 1, createdAt: -1 }).catch(warn('index not made'))

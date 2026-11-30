@@ -48,12 +48,16 @@ export function helpLinks(context = {}) {
 }
 
 // Send feedback: not a link. It opens the feedback dialog (components/feedback/FeedbackDialog.jsx), first in the menu
-// after the support chat. On Slatebox Cloud it goes to the Slatebox team; on a self-hosted install the person picks the
-// Slatebox team or this install's admin.
+// after the support chat. On Slatebox Cloud it goes to the Slatebox team; anywhere else the dialog says where it can go
+// (the admin may have turned sending to Slatebox off), so the menu promises nothing about it.
 export function feedbackItem({ host } = {}) {
   return {
     id: 'feedback',
     label: 'Send feedback',
-    detail: host === CLOUD_HOST ? 'Ideas, problems and questions, to the Slatebox team' : 'Ideas, problems and questions, to Slatebox or your admin',
+    detail: host === CLOUD_HOST ? 'Ideas, problems and questions, to the Slatebox team' : 'Ideas, problems and questions',
   }
 }
+
+// The header's Feedback button for someone not signed in (a sign-in page, a shared slate's viewer): the contact
+// form on slatebox.com, which reaches the Slatebox team.
+export const FEEDBACK_SIGNED_OUT = Object.freeze({ href: CONTACT, label: 'Send feedback to the Slatebox team (opens slatebox.com)' })

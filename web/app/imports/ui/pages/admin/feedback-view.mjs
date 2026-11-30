@@ -12,7 +12,12 @@ export const FEEDBACK_PAGE = Object.freeze({
   centralOff: 'People here send feedback to you only',
   centralDetail: 'When it is on, Send feedback offers "Send to Slatebox" beside "Send to my admin", and says where each goes. Only what a person chooses to send goes: their words, its kind, a picture of their slate only if they attach it, an email address only if they tick "OK to contact me", the app version and their browser. Never slate content they did not attach, and never anyone else\'s.',
   centralLocked: 'This server\'s settings keep it off (selfHosted.feedback.central).',
+  unverified: 'not verified',
+  unverifiedReply: 'This address was typed in, not their account\'s own, so it is not checked: the reply leaves out what they wrote.',
 })
+
+/** The Feedback section's name in the admin sections, with how many are new: "Feedback (3 new)". */
+export const sectionLabel = (title, fresh) => (Number(fresh) > 0 ? `${title} (${Number(fresh)} new)` : title)
 
 /** The status tabs, with counts: [{ id, label, count }] (all first). */
 export function statusTabs(counts) {

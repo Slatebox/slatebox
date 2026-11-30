@@ -104,6 +104,22 @@ test('an agent sends text only: a picture from an agent is refused at once, not 
   assert.equal(feedback.store.rows.length, 0)
 })
 
+test('on a self-hosted server an agent sends to the admin only: to Slatebox is refused before anything is held', async () => {
+  const relayed = []
+  const feedback = makeFeedback({ cloud: false, relay: { send: async (payload) => { relayed.push(payload); return { id: 'c1' } } } })
+  const { registry } = appRegistry(feedback)
+  const agent = { kind: 'agent', userId: 'ada', tokenId: 't1', scopes: [] }
+  await assert.rejects(registry.admits(agent, 'feedback.send', { text: 'slate notes, word for word', to: 'slatebox' }), { code: 'agent_admin_only' })
+  await assert.rejects(feedback.service.submit({ kind: 'agent', userId: 'ada' }, { text: 'slate notes', to: 'slatebox' }), { status: 403, code: 'agent_admin_only' })
+  assert.equal(relayed.length, 0, 'nothing left the server')
+  // to the admin (the default there) it goes, once the person agrees
+  await registry.admits(agent, 'feedback.send', { text: 'Please add a timer' })
+  assert.equal((await feedback.service.submit({ kind: 'agent', userId: 'ada' }, { text: 'Please add a timer' })).to, 'admin')
+  // and the person, in the app, may still send to Slatebox
+  assert.equal((await feedback.service.submit({ kind: 'person', userId: 'ada' }, { text: 'From me', to: 'slatebox' })).to, 'slatebox')
+  assert.equal(relayed.length, 1)
+})
+
 test('on Slatebox Cloud there is no admin to send to: refused before anything is held', async () => {
   const feedback = makeFeedback({ cloud: true })
   const { registry } = appRegistry(feedback)
@@ -160,6 +176,40 @@ test('guests: 3 a day; people: 20 a day; and the same address 30 a day', async (
   await assert.rejects(shared.service.submit({ kind: 'person', userId: 'late' }, { text: 'late' }, { address: '198.51.100.1' }), { code: 'rate_limited' })
 })
 
+test('every guest together: 300 a day (a new guest is free to make); pictures: 300 a day on the server, then sent without', async () => {
+  const feedback = makeFeedback({ cloud: true })
+  for (let g = 0; g < DAILY_CAPS.guests / DAILY_CAPS.guest; g += 1)
+    for (let i = 0; i < DAILY_CAPS.guest; i += 1) await feedback.service.submit({ kind: 'guest', userId: `guest-${g}` }, { text: `g${g} ${i}` })
+  await assert.rejects(feedback.service.submit({ kind: 'guest', userId: 'one-more-guest' }, { text: 'and one more' }), { status: 429, code: 'rate_limited' })
+  assert.equal((await feedback.service.submit(ada, { text: 'a member still can' })).received, true)
+  const pictures = makeFeedback({ cloud: true })
+  const at = new Date(pictures.clock.now())
+  for (let i = 0; i < DAILY_CAPS.shots; i += 1) pictures.store.rows.push({ _id: `s${i}`, source: 'cloud', userId: `x${i}`, createdAt: at, shotId: `p${i}` })
+  await assert.rejects(pictures.service.submit(ada, { text: 'with a picture', screenshot: { type: 'image/jpeg', data: jpegBase64(64) } }), { status: 429, message: /without the picture/ })
+  assert.equal((await pictures.service.submit(ada, { text: 'without one' })).received, true)
+})
+
+test('an address typed in is not checked: marked so, and a reply to it leaves out what was written', async () => {
+  const feedback = makeFeedback({ cloud: true })
+  await feedback.service.submit(ada, { text: 'Secret roadmap words', contactOk: true, email: 'someone-else@example.test' })
+  assert.deepEqual((await feedback.service.get('admin', 'fb1')).contact, { email: 'someone-else@example.test', verified: false })
+  await feedback.service.reply('admin', 'fb1', 'Thanks for writing.')
+  assert.equal(feedback.mails[0].to, 'someone-else@example.test')
+  assert.ok(!feedback.mails[0].text.includes('Secret roadmap words'), 'never quoted to an address that was typed in')
+  // their own account's address, typed in, is theirs
+  await feedback.service.submit(ada, { text: 'Mine', contactOk: true, email: 'ADA@example.test' })
+  assert.equal((await feedback.service.get('admin', 'fb2')).contact.verified, true)
+  // a self-hosted server's own admin replies as that admin, not as the Slatebox team
+  const local = makeFeedback({ cloud: false })
+  await local.service.submit(ada, { text: 'For my admin', contactOk: true })
+  await local.service.reply('admin', 'fb1', 'On it.')
+  assert.equal(local.mails[0].subject, 'A reply to your feedback')
+  const { feedbackReply } = await import('../web/app/server/email/templates.mjs')
+  const mailed = feedbackReply({ excerpt: null, reply: 'On it.', source: 'local', logoUrl: 'https://boards.example.test/logo.png' })
+  assert.match(mailed.text, /sent feedback to the admin of your Slatebox server/)
+  assert.doesNotMatch(mailed.text, /You wrote:/)
+})
+
 test('Admin › Feedback: only the server administrator lists, reads, changes, replies to and deletes', async () => {
   const feedback = makeFeedback({ cloud: true })
   const { service, store, shots, audits, mails } = feedback
@@ -177,7 +227,7 @@ test('Admin › Feedback: only the server administrator lists, reads, changes, r
   assert.equal(page.counts.new, 2)
   assert.ok(!('addressHash' in page.items[0]) && !('text' in page.items[0]), 'the list shows excerpts, never the address hash')
   const item = await service.get('admin', 'fb1')
-  assert.deepEqual(item.contact, { email: 'ada@example.test' })
+  assert.deepEqual(item.contact, { email: 'ada@example.test', verified: true }, 'their account\'s own address')
   assert.equal((await service.shot('admin', 'fb3')).type, 'image/jpeg')
 
   assert.equal((await service.setStatus('admin', 'fb1', 'planned')).status, 'planned')
@@ -200,6 +250,14 @@ test('Admin › Feedback: only the server administrator lists, reads, changes, r
   assert.deepEqual(audits.map((a) => a.action), ['feedback.statusChanged', 'feedback.replied', 'feedback.deleted'])
   assert.ok(audits.every((a) => a.scope === 'server' && a.actor.userId === 'admin'))
   assert.ok(!JSON.stringify(audits).includes('January'), 'never the words')
+})
+
+test('every path that removes an account removes its feedback: users.delete, a team deleted, a member removed', async () => {
+  const { readFileSync } = await import('node:fs')
+  const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
+  assert.match(read('server/feedback/meteor.js'), /addRemovalHooks\(\{ accountRemoved: removeFeedbackOf \}\)/)
+  assert.match(read('server/methods/account-rows.js'), /await removalHooks\.accountRemoved\(userId\)/, 'a team deleted, a member removed')
+  assert.match(read('server/methods/users.js'), /await removalHooks\.accountRemoved\(user\._id\)/, 'users.delete')
 })
 
 test('a server without email cannot reply; a deleted account takes its feedback and pictures; old items are swept', async () => {

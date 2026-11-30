@@ -22,7 +22,7 @@ import {ANSWER,previewAnswer,replyAnswer} from '../../api/common/voice-answers.m
 import RecipeCardSlot from './recipes/RecipeCardSlot'
 import useAgentLeft from './billing/useAgentLeft'
 import FeedbackChatCard from './feedback/FeedbackChatCard'
-import {KINDS as FEEDBACK_KINDS,feedbackDraft} from '../../api/common/feedback.mjs'
+import {FEEDBACK_WORDS,KINDS as FEEDBACK_KINDS,feedbackDraft,isFeedbackRequest} from '../../api/common/feedback.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -186,7 +186,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       answer(reply,{failed:true,next:{kind:next,agentId:agent.agentId,refusal:next==='pay' ? {error:e.error,reason:e.reason,details:e.details,message} : null}})
     }
   }
-  async function ask(message,{to=null,replace=null}={}) {
+  // notFeedback: asked again from a feedback card's "No, do it on the slate": the words go to the slate as they are.
+  async function ask(message,{to=null,replace=null,notFeedback=false}={}) {
     if(inFlight.current || !message.trim()) return
     inFlight.current=true;setBusy('asking');setError('');setRefusal(null)
     const turn=++asked.current
@@ -205,10 +206,18 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         remember({id,message,reply,hint:{agentId:route.agent.agentId,name:route.agent.name}})
         return replyAnswer(reply)
       }
-      // Feedback for the Slatebox team ("feedback: …", "I wish it could …"): a card to send, edit or dismiss. No agent call.
-      if(nativeRequestKind(message)==='feedback') {
+      // Feedback for the Slatebox team ("feedback: …", "I wish Slatebox could …"): a card to send, edit or dismiss,
+      // or take back to the slate. No agent call. "Send feedback" with nothing more opens the dialog, empty.
+      if(!notFeedback && isFeedbackRequest(message)) {
+        const draft=feedbackDraft(message)
+        if(!draft.text) {
+          const reply='Send feedback is open. Write it there.'
+          remember({id,message,reply})
+          openFeedback({via:'chat'})
+          return replyAnswer(reply)
+        }
         const reply='That sounds like feedback for the people who make Slatebox. Check it, then send it.'
-        remember({id,message,reply,attach:{type:'feedback',draft:feedbackDraft(message)}})
+        remember({id,message,reply,attach:{type:'feedback',draft}})
         return replyAnswer(reply)
       }
       remember({id,message,reply:'',pending:true})
@@ -427,9 +436,10 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
           : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} as="div" after={turn.attach?.type==='catalog' ? <Suspense fallback={null}><CatalogTurn ids={turn.attach.entries} onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={()=>browse()} /></Suspense>
             : turn.attach?.type==='recipe' ? <RecipeCardSlot draft={turn.attach.draft} projectId={turn.attach.projectId} />
             : turn.attach?.type==='feedback' ? <FeedbackChatCard draft={turn.attach.draft}
-              onSent={to=>remember({id:turn.id,message:turn.message,reply:to==='admin' ? 'Sent to your admin. Thanks for your feedback.' : 'Sent to the Slatebox team. Thanks for your feedback.'})}
+              onSent={(to,{admin}={})=>remember({id:turn.id,message:turn.message,reply:to!=='admin' ? FEEDBACK_WORDS.thanksSlatebox : admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin})}
               onEdit={()=>{openFeedback({...turn.attach.draft,via:'chat'});remember({id:turn.id,message:turn.message,reply:'Opened in Send feedback to finish there.'})}}
-              onDismiss={()=>remember({id:turn.id,message:turn.message,reply:'Not sent.'})} />
+              onDismiss={()=>remember({id:turn.id,message:turn.message,reply:'Not sent.'})}
+              onNotFeedback={busy ? null : ()=>ask(turn.message,{replace:turn.id,notFeedback:true})} />
             : turn.hint ? <Box sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
               <Button size="small" variant="contained" data-hint-ask={turn.hint.name} disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:turn.hint.agentId,replace:turn.id})}>Ask @{turn.hint.name}</Button>
               <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:'slatebox',replace:turn.id})}>Ask Slatebox anyway</Button>

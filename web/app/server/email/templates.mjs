@@ -380,15 +380,20 @@ export function meterAlert({ text, adminUrl, logoUrl }) {
  * A reply to feedback (server/feedback): sent by an administrator from Admin › Feedback, one item at a
  * time, only to someone who ticked "OK to contact me". The person's own words are quoted back short.
  */
-export function feedbackReply({ firstName, excerpt, reply, logoUrl }) {
+// source: 'local' is feedback sent to a self-hosted server's own admin (the reply is theirs, not the Slatebox
+// team's). excerpt: what they wrote, quoted only when it goes to their account's own address (null leaves it out).
+export function feedbackReply({ firstName, excerpt, reply, logoUrl, source = 'cloud' }) {
+  const local = source === 'local'
   return renderEmail({
-    subject: 'A reply to your Slatebox feedback',
+    subject: local ? 'A reply to your feedback' : 'A reply to your Slatebox feedback',
     preheader: String(reply || '').replace(/\s+/g, ' ').trim().slice(0, 120),
     headline: 'Thanks for your feedback',
     firstName,
-    quote: { lead: 'You wrote:', text: String(excerpt || '') },
+    quote: excerpt ? { lead: 'You wrote:', text: String(excerpt) } : null,
     paragraphs: String(reply || '').split(/\n{2,}/).map((part) => part.trim()).filter(Boolean),
-    reason: 'You got this email because you sent feedback to Slatebox and said we could contact you.',
+    reason: local
+      ? 'You got this email because you sent feedback to the admin of your Slatebox server and said they could contact you.'
+      : 'You got this email because you sent feedback to Slatebox and said we could contact you.',
     logoUrl,
   })
 }

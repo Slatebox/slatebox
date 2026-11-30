@@ -18,17 +18,20 @@
 // The text is never put in the activity log: feedback.sent keeps the kind and where it went only.
 import { createHash, randomUUID } from 'node:crypto'
 import {
-  INTAKE_VERSION, KINDS, LIMITS, RETENTION_MS, SHOT_RETENTION_MS, SOURCES, STATUSES, cleanTags, excerpt, oneLine, validateFeedback, weeklyDigest,
+  AGENT_ADMIN_ONLY, INTAKE_VERSION, KINDS, LIMITS, RETENTION_MS, SHOT_RETENTION_MS, SOURCES, STATUSES, cleanTags, excerpt, oneLine, validateFeedback, weeklyDigest,
 } from '../../imports/api/common/feedback.mjs'
 import { createLimiter, isInstallId } from '../installs/registrations-core.mjs'
 
 const DAY = 86_400_000
 const HOUR = 3_600_000
-// How many a day each may send (stored here or relayed), and from one address.
-export const DAILY_CAPS = Object.freeze({ person: 20, guest: 3, agent: 20, address: 30 })
-// Slatebox Cloud's intake: a registered install (its proof checks) by its install id, since its one
-// address stands for all of its people; anything else by address, and all of it together.
-export const INTAKE_CAPS = Object.freeze({ verifiedPerDay: 60, unverifiedPerHour: 10, unverifiedPerDay: 200 })
+// How many a day each may send (stored here or relayed), and from one address. guests: every guest on this
+// server together (a guest account costs nothing to make). shots: pictures kept on this server a day, from
+// every source together (each up to 1 MB); past it, feedback still goes, without the picture.
+export const DAILY_CAPS = Object.freeze({ person: 20, guest: 3, agent: 20, address: 30, guests: 300, shots: 300 })
+// Slatebox Cloud's intake: a registered install (its proof checks: a confirmed registration) by its install
+// id, since its one address stands for all of its people, and every such install together; anything else
+// by address, and all of it together.
+export const INTAKE_CAPS = Object.freeze({ verifiedPerDay: 60, verifiedAllPerDay: 1000, unverifiedPerHour: 10, unverifiedPerDay: 200 })
 export const DEDUPE_MS = DAY
 export const CLOCK_SKEW_MS = 10 * 60_000
 export const ADMIN_PAGE = 50
@@ -76,7 +79,7 @@ export function itemView(row, { full = false } = {}) {
   return {
     ...base,
     text: row.text,
-    contact: row.contact?.email ? { email: row.contact.email } : null,
+    contact: row.contact?.email ? { email: row.contact.email, verified: row.contact.verified === true } : null,
     app: row.app || null,
     browser: row.browser || null,
     page: row.page || 'other',
@@ -128,10 +131,15 @@ export function createFeedback({
     new FeedbackError(429, 'rate_limited', message, { retryAfter })
   const invalid = (fields) => new FeedbackError(400, 'invalid', Object.values(fields)[0] || 'Check the feedback and send it again.', { fields })
 
+  // Whether today's pictures are used up on this server (DAILY_CAPS.shots, every source together).
+  const shotsFull = async (at) => (await store.countSince({ shotId: { $ne: null } }, new Date(at.getTime() - DAY))) >= DAILY_CAPS.shots
+  const SHOTS_FULL = 'Pictures are paused for today. Send it without the picture.'
+
   async function storeShot(screenshot, at) {
     if (!screenshot) return null
     const data = Buffer.from(screenshot.data, 'base64')
     if (!JPEG(data) || data.length > LIMITS.shotBytes) throw invalid({ screenshot: 'The picture is a JPEG of at most 1 MB.' })
+    if (await shotsFull(at)) throw tooMany(SHOTS_FULL)
     const id = newId()
     await shots.insert({ _id: id, type: 'image/jpeg', data, createdAt: at, deleteAfter: new Date(at.getTime() + SHOT_RETENTION_MS) })
     return id
@@ -166,7 +174,7 @@ export function createFeedback({
   }
 
   /**
-   * Where feedback asked to go (to) goes on this server: { to, refusal: null } or { to, refusal: { status, code, message } }.
+   * Where feedback asked to go (to) goes on this server: { to, cloud, refusal: null } or { to, cloud, refusal: { status, code, message } }.
    * Slatebox Cloud: the Slatebox team only. A self-hosted server: its admin (the default), or the Slatebox
    * team when its admin has not turned that off.
    */
@@ -174,10 +182,10 @@ export function createFeedback({
     const cloud = settings.cloud()
     const to = asked || (cloud ? 'slatebox' : 'admin')
     if (cloud && to === 'admin')
-      return { to, refusal: { status: 400, code: 'no_admin', message: 'On Slatebox Cloud, feedback goes to the Slatebox team. Send it to Slatebox.' } }
+      return { to, cloud, refusal: { status: 400, code: 'no_admin', message: 'On Slatebox Cloud, feedback goes to the Slatebox team. Send it to Slatebox.' } }
     if (!cloud && to === 'slatebox' && !(await settings.central()))
-      return { to, refusal: { status: 403, code: 'central_off', message: 'Sending feedback to Slatebox is turned off on this server. Send it to your admin.' } }
-    return { to, refusal: null }
+      return { to, cloud, refusal: { status: 403, code: 'central_off', message: 'Sending feedback to Slatebox is turned off on this server. Send it to your admin.' } }
+    return { to, cloud, refusal: null }
   }
 
   async function counts() {
@@ -204,10 +212,15 @@ export function createFeedback({
       const { to } = where
       const agent = principal.kind === 'agent'
       if (agent && input.screenshot) throw new FeedbackError(400, 'no_screenshot', 'An agent sends text only. A picture of a slate is attached by the person, in the app.')
+      // Nothing leaves a self-hosted server unless a person sends it there, in the app: an agent's call there
+      // goes to the admin only.
+      if (agent && !cloud && to === 'slatebox') throw new FeedbackError(403, 'agent_admin_only', AGENT_ADMIN_ONLY)
       // Contact only when the person said so: the address they typed, else their account's.
       let email = null
+      let own = null
       if (input.contactOk === true) {
-        email = typeof input.email === 'string' && input.email.trim() ? input.email : (await users?.emailOf(principal.userId)) || null
+        own = (await users?.emailOf(principal.userId)) || null
+        email = typeof input.email === 'string' && input.email.trim() ? input.email : own
         if (!email) throw invalid({ email: 'Add an email address so the team can reply, or untick "OK to contact me".' })
       }
       const checked = validateFeedback({ text: input.text, kind: input.kind ?? null, email, screenshot: input.screenshot ?? null, page: input.page, browser: agent ? 'Agent' : input.browser })
@@ -221,22 +234,41 @@ export function createFeedback({
 
       if (!cloud && to === 'slatebox') {
         if (!relay) throw new FeedbackError(503, 'unreachable', "Couldn't reach Slatebox. Send it to your admin instead?")
-        // Counted before it goes: one person cannot use this server's address to flood Slatebox.
-        if (!relayed[who](principal.userId) || (addressHash && !relayed.address(addressHash))) throw tooMany()
-        const sent = await relay.send(relayPayload(value, settings.app()))
-        return { id: String(sent.id), to: 'slatebox', received: true }
+        // Counted before it goes: one person cannot use this server's address to flood Slatebox. A send that
+        // never reached Slatebox gives its count back, so a retry while offline costs nothing.
+        const personOk = relayed[who](principal.userId)
+        const addressOk = !addressHash || relayed.address(addressHash)
+        const giveBack = () => {
+          relayed[who].undo(principal.userId)
+          if (addressHash) relayed.address.undo(addressHash)
+        }
+        if (!personOk || !addressOk) {
+          giveBack()
+          throw tooMany()
+        }
+        try {
+          const sent = await relay.send(relayPayload(value, settings.app()))
+          return { id: String(sent.id), to: 'slatebox', received: true }
+        } catch (error) {
+          if (error?.code === 'unreachable') giveBack()
+          throw error
+        }
       }
 
       const since = new Date(at.getTime() - DAY)
       const mine = agent ? { userId: principal.userId, via: 'agent' } : { userId: principal.userId, via: { $ne: 'agent' } }
       if ((await store.countSince(mine, since)) >= DAILY_CAPS[who]) throw tooMany()
       if (addressHash && (await store.countSince({ addressHash }, since)) >= DAILY_CAPS.address) throw tooMany()
+      if (guest && (await store.countSince({ guest: true }, since)) >= DAILY_CAPS.guests)
+        throw tooMany('A lot of feedback has come from guests today. Sign in to send yours, or try again tomorrow.')
+      // The address is the person's own when it is their account's: one they typed is not checked.
+      const verified = Boolean(value.email && own && value.email === String(own).trim().toLowerCase())
       const doc = await insert({
         source: cloud ? 'cloud' : 'local',
         kind: value.kind,
         text: value.text,
         textHash: sha256(value.text),
-        contact: value.email ? { ok: true, email: value.email } : null,
+        contact: value.email ? { ok: true, email: value.email, verified } : null,
         userId: principal.userId,
         guest,
         app: settings.app(),
@@ -287,8 +319,11 @@ export function createFeedback({
       }
 
       const addressHash = meta.proxy ? null : (await hashAddress(meta.address)) || null
+      const dayAgo = new Date(at.getTime() - DAY)
       if (install?.verified) {
-        if ((await store.countSince({ source: 'selfhost', 'install.id': install.id, 'install.verified': true }, new Date(at.getTime() - DAY))) >= INTAKE_CAPS.verifiedPerDay)
+        if ((await store.countSince({ source: 'selfhost', 'install.id': install.id, 'install.verified': true }, dayAgo)) >= INTAKE_CAPS.verifiedPerDay)
+          return { status: 429, body: { ok: false, error: 'rate_limited', retryAfter: 3600 } }
+        if ((await store.countSince({ source: 'selfhost', 'install.verified': true }, dayAgo)) >= INTAKE_CAPS.verifiedAllPerDay)
           return { status: 429, body: { ok: false, error: 'rate_limited', retryAfter: 3600 } }
       } else {
         if (addressHash && (await store.countSince({ source: 'selfhost', addressHash, 'install.verified': { $ne: true } }, new Date(at.getTime() - HOUR))) >= INTAKE_CAPS.unverifiedPerHour)
@@ -296,16 +331,20 @@ export function createFeedback({
         if ((await store.countSince({ source: 'selfhost', 'install.verified': { $ne: true } }, new Date(at.getTime() - DAY))) >= INTAKE_CAPS.unverifiedPerDay)
           return { status: 429, body: { ok: false, error: 'rate_limited', retryAfter: 3600 } }
       }
-      // The same words again within a day: answered as received, kept once.
-      const same = await store.findOne({ textHash, createdAt: { $gte: new Date(at.getTime() - DEDUPE_MS) } })
+      // The same words again within a day from the same install (or, unregistered, the same address):
+      // answered as received, kept once. Someone else's same words are their own item.
+      const sender = install ? { 'install.id': install.id } : addressHash ? { addressHash } : null
+      const same = sender && await store.findOne({ source: 'selfhost', ...sender, textHash, createdAt: { $gte: new Date(at.getTime() - DEDUPE_MS) } })
       if (same) return { status: 201, body: { ok: true, id: same._id } }
+      // Today's pictures used up: the words are kept, the picture is not.
+      const screenshot = value.screenshot && (await shotsFull(at)) ? null : value.screenshot
       try {
         const doc = await insert({
           source: 'selfhost',
           kind: value.kind,
           text: value.text,
           textHash,
-          contact: value.email ? { ok: true, email: value.email } : null,
+          contact: value.email ? { ok: true, email: value.email, verified: false } : null,
           userId: null,
           guest: false,
           app: { version: app.version, build: app.build, edition: 'selfhost' },
@@ -313,7 +352,7 @@ export function createFeedback({
           page: value.page,
           install,
           via: 'app',
-          screenshot: value.screenshot,
+          screenshot,
           addressHash,
         }, at)
         return { status: 201, body: { ok: true, id: doc._id } }
@@ -390,7 +429,9 @@ export function createFeedback({
       if (!mail?.available()) throw new FeedbackError(501, 'mail_off', 'This server sends no email. Set up email to reply.')
       const body = typeof text === 'string' ? text.replace(/\r\n?/g, '\n').trim() : ''
       if (!body || body.length > LIMITS.reply) throw new FeedbackError(400, 'invalid', `Write a reply of at most ${LIMITS.reply} characters.`)
-      const message = replyMail({ excerpt: excerpt(row.text, 300), reply: body })
+      // Their words are quoted back only to their account's own address: an address typed in is not
+      // checked, so a reply to it never carries what was written.
+      const message = replyMail({ excerpt: row.contact.verified === true ? excerpt(row.text, 300) : null, reply: body, source: row.source })
       await mail.send({ to: row.contact.email, subject: message.subject, html: message.html, text: message.text })
       const at = new Date(now())
       await store.pushReply(id, { at, by: userId, text: body, mailed: true }, { updatedAt: at })

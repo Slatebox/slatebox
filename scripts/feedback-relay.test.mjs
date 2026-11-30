@@ -125,7 +125,28 @@ test('when Slatebox cannot be reached: the person is offered their admin instead
   await assert.rejects(busy.service.submit(ada, { text: 'Hello', to: 'slatebox' }), { status: 429, code: 'rate_limited', retryAfter: 60 })
   const dialog = readFileSync(new URL('../web/app/imports/ui/components/feedback/FeedbackDialog.jsx', import.meta.url), 'utf8')
   assert.match(dialog, /if \(e\?\.error === 'unreachable' && options && !options\.cloud\) setUnreachable\(true\)/)
-  assert.match(dialog, /action=\{<Button[^>]*onClick=\{\(\) => send\('admin'\)\}>\{FEEDBACK_WORDS\.toAdmin\}<\/Button>\}/)
+  assert.match(dialog, /action=\{<Button[^>]*onClick=\{\(\) => send\('admin'\)\}>\{admin \? FEEDBACK_WORDS\.keepHere : FEEDBACK_WORDS\.toAdmin\}<\/Button>\}/)
+})
+
+test('a send that never reached Slatebox gives its count back: a guest retrying while offline is not locked out', async () => {
+  let up = false
+  const calls = []
+  const relay = createRelay({
+    fetch: async (_url, init) => {
+      calls.push(JSON.parse(init.body))
+      if (!up) throw new Error('getaddrinfo ENOTFOUND')
+      return { status: 201, json: async () => ({ ok: true, id: `cloud-${calls.length}` }) }
+    },
+    registration: async () => null,
+    version: '2.2.1',
+    origin: 'https://app.slatebox.test',
+  })
+  const { service } = makeFeedback({ cloud: false, relay })
+  const guest = { kind: 'guest', userId: 'g1' }
+  for (let i = 0; i < DAILY_CAPS.guest + 3; i += 1) await assert.rejects(service.submit(guest, { text: 'offline', to: 'slatebox' }), { code: 'unreachable' })
+  up = true
+  for (let i = 0; i < DAILY_CAPS.guest; i += 1) assert.equal((await service.submit(guest, { text: `online ${i}`, to: 'slatebox' })).to, 'slatebox')
+  await assert.rejects(service.submit(guest, { text: 'over', to: 'slatebox' }), { status: 429 })
 })
 
 test('a guest sends 3 a day and a person 20, counted before anything leaves the server', async () => {

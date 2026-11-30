@@ -37,7 +37,6 @@ import { removeIntegrationsOfAccount } from '../integrations/meteor'
 import { removePasskeysAddedUnverified, removePasskeysOf } from '../passkeys/meteor'
 import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
-import { removeFeedbackOf } from '../feedback/meteor'
 
 import {
   Permissions,
@@ -662,12 +661,11 @@ method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {
   await removePersonalData(user._id)
   // their passkeys (the devices keep theirs until the browser is told the account is gone)
   await removePasskeysOf(user._id)
-  // what enterprise code keeps of the account (Slatebox Live's calls), as removeAccountRows does
+  // what enterprise code keeps of the account (Slatebox Live's calls) and the feedback they sent with its
+  // pictures (feedback/meteor.js listens), as removeAccountRows does
   await removalHooks.accountRemoved(user._id)
   // what the growth funnel kept for the account (its source and steps)
   await forgetGrowthOf(user._id)
-  // the feedback they sent and its pictures
-  await removeFeedbackOf(user._id)
   // Meteor Accounts normally closes every connection watching a removed login token.
   // Release only this connection's observer so it can receive the deletion result.
   const connection = this.connection

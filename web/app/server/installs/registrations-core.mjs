@@ -99,7 +99,7 @@ export function readFields(body, { requireEmail = true } = {}) {
 /** A small fixed-window counter per address. */
 export function createLimiter({ limit, windowMs = 3_600_000, now = Date.now, max = 10_000 }) {
   const seen = new Map()
-  return (key) => {
+  const take = (key) => {
     const t = now()
     const k = String(key || 'unknown')
     let entry = seen.get(k)
@@ -111,6 +111,13 @@ export function createLimiter({ limit, windowMs = 3_600_000, now = Date.now, max
     entry.count += 1
     return entry.count <= limit
   }
+  // undo(key): gives back one counted call (one that never went through, such as a send that could not be delivered).
+  return Object.assign(take, {
+    undo(key) {
+      const entry = seen.get(String(key || 'unknown'))
+      if (entry && entry.count > 0) entry.count -= 1
+    },
+  })
 }
 
 /** The confirmation email: who it is to, and the link that confirms. */
@@ -184,10 +191,14 @@ export function createRegistrations({ store, key, origin, mail = null, log = () 
 
   // Feedback from a registered install (server/feedback/intake.mjs): the install signs what it sends
   // with its removal token, which Slatebox Cloud works out again from the install id. No token is
-  // stored or sent.
+  // stored or sent. Only a registration that is here and confirmed (its owner pressed Confirm in the
+  // email) counts: a token handed back to a new, unconfirmed registration, or one whose registration
+  // was removed, proves nothing.
   const proofOk = async (installId, ts, textSha256, proof) => {
     if (!isInstallId(installId) || !Number.isFinite(ts) || typeof textSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(textSha256)) return false
     if (typeof proof !== 'string' || !TOKEN.test(proof)) return false
+    const row = await store.get(installId)
+    if (!row?.confirmedAt) return false
     const want = Buffer.from(createHmac('sha256', await tokenFor(installId)).update(proofMessage(installId, ts, textSha256)).digest('base64url'))
     const got = Buffer.from(proof)
     return want.length === got.length && timingSafeEqual(want, got)

@@ -3,9 +3,12 @@
 // draft). The rules and words: imports/api/common/feedback.mjs; sending: the feedback.send action.
 //
 // Slatebox Cloud: one button, Send to Slatebox. A self-hosted server: Send to Slatebox (said plainly:
-// it goes to the Slatebox team, not your admin) and Send to my admin, neither chosen for the person; only
-// Send to my admin when the admin has turned sending to Slatebox off. The picture of the slate is offered
-// only on a slate, off until ticked, and shown before it goes. Contact only when ticked.
+// it goes to the Slatebox team, not your admin, with the picture when attached and the install id while
+// registered) and Send to my admin (said plainly: it stays on this server), neither chosen for the person;
+// only Send to my admin when the admin has turned sending to Slatebox off. The admin of a self-hosted server
+// gets Send to Slatebox alone (Send to my admin would be their own queue), or "Keep it here" when sending to
+// Slatebox is off. The thanks says where it went. The picture of the slate is offered only on a slate, off
+// until ticked, and shown before it goes. Contact only when ticked.
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useAtom, useAtomValue } from 'jotai'
@@ -42,7 +45,7 @@ export default function FeedbackDialog() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [unreachable, setUnreachable] = useState(false)
-  const [sent, setSent] = useState(false)
+  const [sent, setSent] = useState(null)
   const [shotPossible, setShotPossible] = useState(false)
   const field = useRef(null)
   const open = Boolean(opened)
@@ -52,7 +55,7 @@ export default function FeedbackDialog() {
     let live = true
     setText(opened.text || '')
     setKind(KINDS.includes(opened.kind) ? opened.kind : null)
-    setAttach(false); setShot(null); setContactOk(false); setError(''); setUnreachable(false); setSent(false); setBusy(false); setOptions(null)
+    setAttach(false); setShot(null); setContactOk(false); setError(''); setUnreachable(false); setSent(null); setBusy(false); setOptions(null)
     setShotPossible(Boolean(isOnCanvas) && canCapture())
     Meteor.callAsync(CONSTANTS.methods.feedback.options).then((answer) => {
       if (!live) return
@@ -68,6 +71,7 @@ export default function FeedbackDialog() {
     const on = event.target.checked
     setAttach(on)
     setShot(null)
+    setError('')
     if (!on) return
     try {
       const picture = await captureSlate()
@@ -92,7 +96,7 @@ export default function FeedbackDialog() {
         via: opened?.via === 'chat' ? 'chat' : 'app',
         browser: describeBrowser(navigator.userAgent).slice(0, LIMITS.browser),
       })
-      setSent(true)
+      setSent(to === 'slatebox' ? FEEDBACK_WORDS.thanksSlatebox : options?.admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin)
     } catch (e) {
       if (e?.error === 'unreachable' && options && !options.cloud) setUnreachable(true)
       else setError(e?.reason || e?.message || 'That did not send. Try again.')
@@ -103,6 +107,9 @@ export default function FeedbackDialog() {
 
   const cloud = options?.cloud === true
   const central = cloud || options?.central === true
+  const admin = options?.admin === true
+  // Send to my admin: everyone but this server's admin, who gets "Keep it here" only when Slatebox is off or out of reach.
+  const adminButton = options && !cloud && (!admin || !central || unreachable) ? (admin ? FEEDBACK_WORDS.keepHere : FEEDBACK_WORDS.toAdmin) : null
   const ready = Boolean(options) && text.trim().length > 0 && text.length <= LIMITS.text && (!contactOk || email.trim().length > 0) && !(attach && !shot)
   return (
     <Dialog open={open} onClose={close} fullWidth maxWidth="sm" aria-labelledby="feedback-title" data-feedback-dialog="">
@@ -110,7 +117,7 @@ export default function FeedbackDialog() {
       {sent ? (
         <>
           <DialogContent>
-            <Typography data-feedback-sent="">{FEEDBACK_WORDS.thanks}</Typography>
+            <Typography data-feedback-sent="">{sent}</Typography>
             {contactOk && <Typography color="text.secondary" sx={{ mt: 1 }}>{`If there is a reply, it goes to ${email.trim() || 'your email'}.`}</Typography>}
           </DialogContent>
           <DialogActions><Button onClick={close} variant="contained" disableElevation>Close</Button></DialogActions>
@@ -143,12 +150,15 @@ export default function FeedbackDialog() {
             )}
             {options && !cloud && central && (
               <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }} data-feedback-selfhost-line="">
-                {`${FEEDBACK_WORDS.toSlatebox}: ${FEEDBACK_WORDS.selfHostLine}`}
+                {[`${FEEDBACK_WORDS.toSlatebox}: ${FEEDBACK_WORDS.selfHostLine}`, attach && shot ? FEEDBACK_WORDS.shotGoes : null, options.registered ? FEEDBACK_WORDS.installGoes : null].filter(Boolean).join(' ')}
               </Typography>
+            )}
+            {adminButton && !admin && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: central ? 0.5 : 2 }} data-feedback-admin-line="">{FEEDBACK_WORDS.adminLine}</Typography>
             )}
             {unreachable && (
               <Alert severity="warning" sx={{ mt: 2 }} data-feedback-unreachable=""
-                action={<Button color="inherit" size="small" disabled={busy} onClick={() => send('admin')}>{FEEDBACK_WORDS.toAdmin}</Button>}>
+                action={<Button color="inherit" size="small" disabled={busy} onClick={() => send('admin')}>{admin ? FEEDBACK_WORDS.keepHere : FEEDBACK_WORDS.toAdmin}</Button>}>
                 {FEEDBACK_WORDS.unreachable}
               </Alert>
             )}
@@ -157,8 +167,8 @@ export default function FeedbackDialog() {
           <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
             <Button onClick={close} disabled={busy}>Cancel</Button>
             {cloud && <Button variant="contained" disableElevation disabled={!ready || busy} onClick={() => send('slatebox')} data-feedback-send="slatebox">{FEEDBACK_WORDS.toSlatebox}</Button>}
-            {options && !cloud && central && <Button variant="outlined" disabled={!ready || busy} onClick={() => send('slatebox')} data-feedback-send="slatebox">{FEEDBACK_WORDS.toSlatebox}</Button>}
-            {options && !cloud && <Button variant="outlined" disabled={!ready || busy} onClick={() => send('admin')} data-feedback-send="admin">{FEEDBACK_WORDS.toAdmin}</Button>}
+            {options && !cloud && central && <Button variant={admin ? 'contained' : 'outlined'} disableElevation disabled={!ready || busy} onClick={() => send('slatebox')} data-feedback-send="slatebox">{FEEDBACK_WORDS.toSlatebox}</Button>}
+            {adminButton && <Button variant="outlined" disabled={!ready || busy} onClick={() => send('admin')} data-feedback-send="admin">{adminButton}</Button>}
           </DialogActions>
         </>
       )}

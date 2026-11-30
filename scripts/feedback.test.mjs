@@ -10,9 +10,9 @@ import {
   proofMessage, validateFeedback, weeklyDigest,
 } from '../web/app/imports/api/common/feedback.mjs'
 import { nativeRequestKind } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
-import { feedbackItem, helpLinks } from '../web/app/imports/ui/common/supportLinks.mjs'
+import { FEEDBACK_SIGNED_OUT, feedbackItem, helpLinks } from '../web/app/imports/ui/common/supportLinks.mjs'
 import { ADMIN_SECTIONS, adminLinksFor } from '../web/app/imports/api/common/server-admin.mjs'
-import { FEEDBACK_PAGE, forDiscussions, itemLine, listQuery, statusTabs } from '../web/app/imports/ui/pages/admin/feedback-view.mjs'
+import { FEEDBACK_PAGE, forDiscussions, itemLine, listQuery, sectionLabel, statusTabs } from '../web/app/imports/ui/pages/admin/feedback-view.mjs'
 import { AUDIT_ACTIONS, AUDIT_GROUPS } from '../web/app/server/audit/events.mjs'
 
 const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
@@ -51,20 +51,30 @@ test('the contact form\'s text rules: one line, body text, and at most 5 links',
 test('Ask Slatebox: these words are feedback, and become a draft with their opener taken off', () => {
   const cases = [
     ['feedback: the arrows are hard to grab', { text: 'the arrows are hard to grab', kind: null }],
-    ['Send feedback - love the new library', { text: 'love the new library', kind: null }],
+    ['Send feedback: love the new library', { text: 'love the new library', kind: null }],
+    ['Feedback for Slatebox: more fonts', { text: 'more fonts', kind: null }],
     ['Feature request: dark mode for presentations', { text: 'dark mode for presentations', kind: 'idea' }],
+    ['Bug report: sign-in loops on Safari', { text: 'sign-in loops on Safari', kind: 'problem' }],
     ['idea: let me pin a note', { text: 'let me pin a note', kind: 'idea' }],
     ['bug: undo skips a step', { text: 'undo skips a step', kind: 'problem' }],
     ['Report a bug: export fails on big slates', { text: 'export fails on big slates', kind: 'problem' }],
     ['report problem with sharing', { text: 'with sharing', kind: 'problem' }],
     ['I wish Slatebox could import Visio', { text: 'I wish Slatebox could import Visio', kind: 'idea' }],
-    ['i wish it had a timer', { text: 'i wish it had a timer', kind: 'idea' }],
     ['It would be great if Slatebox spoke Spanish', { text: 'It would be great if Slatebox spoke Spanish', kind: 'idea' }],
   ]
   for (const [message, draft] of cases) {
     assert.equal(isFeedbackRequest(message), true, message)
     assert.deepEqual(feedbackDraft(message), draft, message)
-    assert.equal(nativeRequestKind(message), 'feedback', message)
+    // The conversations check isFeedbackRequest themselves, so "No, do it on the slate" reaches the slate:
+    // the drawing route never reads a message as feedback.
+    assert.notEqual(nativeRequestKind(message), 'feedback', message)
+  }
+})
+
+test('Ask Slatebox: asking to send feedback, with nothing more, opens Send feedback empty', () => {
+  for (const message of ['send feedback', 'Send feedback.', 'I want to send feedback', "I'd like to give some feedback", 'I have some feedback', 'I have feedback for Slatebox', 'feedback', 'Can I leave feedback?']) {
+    assert.equal(isFeedbackRequest(message), true, message)
+    assert.deepEqual(feedbackDraft(message), { text: '', kind: null }, message)
   }
 })
 
@@ -79,6 +89,17 @@ test('drawings, questions and boards that mention bugs or ideas are not feedback
     'I wish list for the holidays',
     'add notes: bug, feature, question',
     'Bugs: A, B, C as a flowchart',
+    // In Ask Slatebox "you" is the agent and "it" or "this" the slate: requests for the slate, not feedback.
+    'Feedback - customer interview themes, cluster these into groups',
+    'Feedback: Q3 survey results as a mind map',
+    'Idea: a mind map of our launch plan',
+    'idea: brainstorm board for team offsite',
+    'Bug: triage flow from report to fix',
+    'I wish you would make the nodes blue',
+    'I wish it could be bigger, make the title larger',
+    'I wish this had more color, add colors to every note',
+    'i wish it had a timer',
+    'feedback from the survey',
     '',
   ]) {
     assert.equal(isFeedbackRequest(message), false, message)
@@ -124,15 +145,27 @@ test('Copy for GitHub Discussions carries the words and kind, never who sent it 
 
 test('Help and support: Send feedback opens the dialog, first after the support chat, for anyone signed in (guests too)', () => {
   assert.deepEqual(feedbackItem({ host: 'app.slatebox.com' }), { id: 'feedback', label: 'Send feedback', detail: 'Ideas, problems and questions, to the Slatebox team' })
-  assert.match(feedbackItem({ host: 'boards.example.test' }).detail, /Slatebox or your admin/)
+  // Off Cloud the menu promises nothing about where it goes (the admin may have turned Slatebox off): the dialog says.
+  assert.equal(feedbackItem({ host: 'boards.example.test' }).detail, 'Ideas, problems and questions')
   assert.ok(!helpLinks().some((link) => link.id === 'feedback'), 'not a link: it opens the dialog')
   const menu = app('imports/ui/components/HelpMenu.jsx')
-  assert.match(menu, /const feedback = Meteor\.userId\(\) \? feedbackItem\(/)
+  assert.match(menu, /const signedIn = useTracker\(\(\) => Boolean\(Meteor\.userId\(\)\), \[\]\)/, 'read reactively: it appears on sign-in')
+  assert.match(menu, /const feedback = signedIn \? feedbackItem\(/)
   assert.match(menu, /\{feedback && <MenuItem onClick=\{\(\) => \{ done\(\); openFeedback\(\{ via: 'app' \}\) \}\}/)
   assert.ok(menu.indexOf('chat && <MenuItem') < menu.indexOf('{feedback && <MenuItem'), 'after the support chat')
   assert.ok(menu.indexOf('{feedback && <MenuItem') < menu.indexOf('href={whatsNewUrl('), 'before everything else')
   const main = app('imports/ui/Main.jsx')
   assert.equal((main.match(/<FeedbackDialog \/>/g) || []).length, 1, 'mounted once')
+})
+
+test('a Feedback button one click away in the app header and on the canvas toolbar; signed out, the contact form', () => {
+  assert.match(app('imports/ui/Main.jsx'), /<FeedbackButton \/>\n\s*<AccountMenu/)
+  assert.match(app('imports/ui/components/CanvasToolbar.jsx'), /<FeedbackButton size="small" \/>\n\s*<AccountMenu/)
+  const button = app('imports/ui/components/feedback/FeedbackButton.jsx')
+  assert.match(button, /useTracker\(\(\) => Boolean\(Meteor\.userId\(\)\), \[\]\)/)
+  assert.match(button, /onClick=\{\(\) => open\(\{ via: 'app' \}\)\}/)
+  assert.match(button, /href=\{FEEDBACK_SIGNED_OUT\.href\}/)
+  assert.equal(FEEDBACK_SIGNED_OUT.href, 'https://slatebox.com/contact/')
 })
 
 test('the dialog: one box, optional kinds, a picture only on a slate, contact only when ticked, and the right buttons', () => {
@@ -142,8 +175,14 @@ test('the dialog: one box, optional kinds, a picture only on a slate, contact on
   assert.match(dialog, /\.\.\.\(attach && shot && \{ screenshot:/, 'the picture goes only when attached')
   assert.match(dialog, /\.\.\.\(contactOk && \{ contactOk: true/, 'contact only when ticked')
   assert.match(dialog, /\{cloud && <Button variant="contained"[^\n]*send\('slatebox'\)/, 'Cloud: one button')
-  assert.match(dialog, /\{options && !cloud && central && <Button variant="outlined"[^\n]*send\('slatebox'\)/, 'self-host: Send to Slatebox while it is on')
-  assert.match(dialog, /\{options && !cloud && <Button variant="outlined"[^\n]*send\('admin'\)/, 'self-host: Send to my admin, never chosen for them')
+  assert.match(dialog, /\{options && !cloud && central && <Button variant=\{admin \? 'contained' : 'outlined'\}[^\n]*send\('slatebox'\)/, 'self-host: Send to Slatebox while it is on (the main button for the admin)')
+  assert.match(dialog, /\{adminButton && <Button variant="outlined"[^\n]*send\('admin'\)/, 'self-host: Send to my admin, never chosen for them')
+  assert.match(dialog, /const adminButton = options && !cloud && \(!admin \|\| !central \|\| unreachable\) \? \(admin \? FEEDBACK_WORDS\.keepHere : FEEDBACK_WORDS\.toAdmin\) : null/,
+    "the server's admin is not offered their own queue unless Slatebox is off or out of reach")
+  assert.match(dialog, /FEEDBACK_WORDS\.adminLine/, 'Send to my admin says where it goes')
+  assert.match(dialog, /attach && shot \? FEEDBACK_WORDS\.shotGoes : null, options\.registered \? FEEDBACK_WORDS\.installGoes : null/, 'the consent line names the picture and the install id')
+  assert.match(dialog, /setSent\(to === 'slatebox' \? FEEDBACK_WORDS\.thanksSlatebox : options\?\.admin \? FEEDBACK_WORDS\.thanksKept : FEEDBACK_WORDS\.thanksAdmin\)/, 'the thanks says where it went')
+  assert.match(dialog, /setShot\(null\)\n\s*setError\(''\)/, 'a new try at the picture clears the old error')
   assert.equal(FEEDBACK_WORDS.selfHostLine, 'This goes to the Slatebox team, not your admin.')
   assert.equal(FEEDBACK_WORDS.unreachable, "Couldn't reach Slatebox. Send it to your admin instead?")
   const capture = app('imports/ui/components/feedback/capture.mjs')
@@ -154,17 +193,23 @@ test('the dialog: one box, optional kinds, a picture only on a slate, contact on
   }
 })
 
-test('Ask Slatebox answers feedback with a card (Send, Edit, Dismiss) and makes no agent call', () => {
+test('Ask Slatebox answers feedback with a card (Send, Edit, Dismiss, No, do it on the slate) and makes no agent call', () => {
   const chat = app('imports/ui/components/NativeCanvasConversation.jsx')
-  const feedbackTurn = chat.indexOf("if(nativeRequestKind(message)==='feedback')")
+  const feedbackTurn = chat.indexOf('if(!notFeedback && isFeedbackRequest(message))')
   assert.ok(feedbackTurn > 0)
   assert.ok(feedbackTurn < chat.indexOf('const local=lib?.libraryTurn(message)'), 'before the library turn')
   assert.ok(feedbackTurn < chat.indexOf("Meteor.callAsync(via+'.preview'"), 'before any agent call')
-  assert.match(chat, /attach:\{type:'feedback',draft:feedbackDraft\(message\)\}/)
+  assert.match(chat, /attach:\{type:'feedback',draft\}/)
+  assert.match(chat, /onNotFeedback=\{busy \? null : \(\)=>ask\(turn\.message,\{replace:turn\.id,notFeedback:true\}\)\}/, 'asked again, for the slate')
   const card = app('imports/ui/components/feedback/FeedbackChatCard.jsx')
-  for (const marker of ['data-feedback-card-send', 'data-feedback-card-edit', 'data-feedback-card-dismiss']) assert.ok(card.includes(marker), marker)
-  assert.match(app('imports/ui/components/workshop/WorkshopConversation.jsx'), /if \(isFeedbackRequest\(said\)\) \{/)
-  assert.match(app('server/methods/native-conversation.js'), /if\(kind==='feedback'\) throw new Meteor\.Error/)
+  for (const marker of ['data-feedback-card-send', 'data-feedback-card-edit', 'data-feedback-card-dismiss', 'data-feedback-card-not']) assert.ok(card.includes(marker), marker)
+  assert.equal(FEEDBACK_WORDS.notFeedback, 'No, do it on the slate')
+  // A workshop's chat shows the same card (never a dialog over the request), with the same way back to the slate.
+  const workshop = app('imports/ui/components/workshop/WorkshopConversation.jsx')
+  assert.match(workshop, /if \(!notFeedback && !chosenId && isFeedbackRequest\(said\)\) \{/)
+  assert.match(workshop, /\{turn\.feedback && <FeedbackChatCard /)
+  assert.match(workshop, /submit\(words, null, \{ notFeedback: true \}\)/)
+  assert.doesNotMatch(app('server/methods/native-conversation.js'), /feedback/, 'the drawing route never reads feedback')
 })
 
 test('Admin › Feedback is an admin section on every install, behind the admin route', () => {
@@ -179,6 +224,12 @@ test('Admin › Feedback is an admin section on every install, behind the admin 
   assert.equal(itemLine({ kind: 'problem', source: 'selfhost', via: 'agent', createdAt: null }), 'Problem · A self-hosted install · Sent by an agent')
   const page = app('imports/ui/pages/admin/Feedback.jsx')
   assert.match(page, /\{item\.contact \? \(/, 'Reply only for someone who asked to be contacted')
+  assert.match(page, /data-feedback-row-status/, 'status changes from the list')
+  assert.match(page, /data-feedback-next/, 'Next in the drawer')
+  assert.match(page, /FEEDBACK_PAGE\.unverified/, 'an address that was typed in says it is not verified')
+  assert.equal(sectionLabel('Feedback', 3), 'Feedback (3 new)')
+  assert.equal(sectionLabel('Feedback', 0), 'Feedback')
+  assert.match(app('imports/ui/pages/AdminTools.jsx'), /sectionLabel\(section\.title, feedbackNew\)/, 'the Overview says how many are new')
   assert.match(page, /\{selfHosted && <CentralCard \/>\}/, 'the switch on a self-hosted server only')
 })
 

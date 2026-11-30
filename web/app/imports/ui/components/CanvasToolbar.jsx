@@ -45,6 +45,7 @@ import { builderHeaderSlot, collaborationUsers, conversationArrival, conversatio
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
+import FeedbackButton from './feedback/FeedbackButton'
 
 // One entry per person (presentPeople), named as every viewer and their pointer name them.
 const peerName = p => p.userName
@@ -326,6 +327,8 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     {!narrow && guest && <Button className="sb-save-work" variant="outlined" color="inherit" startIcon={<Save />} onClick={saveYourWork}
       aria-label="Save your work"><span className="sb-save-long">Save your work</span><span className="sb-save-short" aria-hidden="true">Save</span></Button>}
     {!user && <Button color="inherit" variant="outlined" startIcon={narrow ? undefined : <Login />} onClick={() => navigate('/login')}>Sign in</Button>}
+    {/* Send feedback, one click from the slate */}
+    <FeedbackButton size="small" />
     <AccountMenu sheet={narrow} />
 
     <HeaderMenu label="Slate" sheet={narrow} anchorEl={slateMenu} open={Boolean(slateMenu)} onClose={closeSlateMenu} width={240}

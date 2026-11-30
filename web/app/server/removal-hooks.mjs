@@ -1,6 +1,6 @@
 // What the MIT app tells enterprise code (enterprise/, where it runs) when slates or an account are
 // deleted, so what it keeps about them goes too (Slatebox Live: a call's transcript, ledger and
-// receipts). The same shape as recipes-hooks.mjs. Called from the paths that delete:
+// receipts; and the app's own feedback/meteor.js: the feedback an account sent). The same shape as recipes-hooks.mjs. Called from the paths that delete:
 //   slatesRemoved(ids)      agents/suggestions-removal.js removeSuggestionsOfSlates, which every
 //                           slate-deleting path calls (deleteOwnedSlate, users.delete, a member
 //                           removed, a team deleted) while the slates still exist

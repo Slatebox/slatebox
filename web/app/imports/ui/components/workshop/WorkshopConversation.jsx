@@ -27,7 +27,8 @@ import { reloadPage } from '../../voice/voiceReload'
 import useAgentLeft from '../billing/useAgentLeft'
 import { useSetAtom } from 'jotai'
 import { feedbackOpenAtom } from '../../jotai/atoms'
-import { feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
+import { FEEDBACK_WORDS, KINDS as FEEDBACK_KINDS, feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
+import FeedbackChatCard from '../feedback/FeedbackChatCard'
 
 const LibraryView = lazy(loadLibrary)
 const LibraryCards = lazy(() => loadLibrary().then(m => ({ default: m.LibraryCards })))
@@ -83,7 +84,10 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const full = boards.length >= MAX_BOARDS
   const map = Boolean(model.lanes[0].station)
   const storageKey = (map ? 'slatebox-map-studio:' : 'slatebox-workshop-studio:') + Meteor.userId() + ':' + shareId
-  const keep = turns => turns.slice(map ? -8 : -10).map(({ role, content, catalog, opens, adds, boards: asked, again, choices, pay }) => ({ role, content: content.slice(0, map ? 800 : 1000),
+  const keep = turns => turns.slice(map ? -8 : -10).map(({ role, content, catalog, opens, adds, boards: asked, again, choices, pay, feedback }) => ({ role, content: content.slice(0, map ? 800 : 1000),
+    // Feedback said here: its card (Send, Edit, Dismiss, No, do it on the slate) until the person picks one.
+    ...(typeof feedback?.again === 'string' && typeof feedback.draft?.text === 'string' && { feedback: { again: feedback.again.slice(0, 1000),
+      draft: { text: feedback.draft.text.slice(0, 4000), kind: FEEDBACK_KINDS.includes(feedback.draft.kind) ? feedback.draft.kind : null } } }),
     // The meter's refusal: the turn that carries Pro and a balance (only while that refusal is the page's).
     ...(pay === true && { pay: true }),
     // A look to choose from ("Stronger borders", "Bolder headers", "Both"), each a sentence the chat reads as it is.
@@ -97,7 +101,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const spoken = turns => turns.map(({ role, content }) => ({ role, content }))
   const [history, setHistory] = useState(() => loadHistory(storageKey, 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId, keep))
   const [request, setRequest] = useState('')
-  // Feedback said here ("feedback: …", "I wish it could …") opens Send feedback with it, never an agent call.
+  // Feedback said here ("feedback: …", "I wish Slatebox could …") is answered with a card to send, never an agent call.
   const openFeedback = useSetAtom(feedbackOpenAtom)
   const [access, setAccess] = useState(null)
   const [error, setError] = useState('')
@@ -178,6 +182,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   useEffect(() => { if (seeded) loadGrammar().then(ok => { if (mounted.current) setGrammarReady(ok) }) }, [seeded])
   const starters = focus ? boardSuggestions(model, actor) : seeded && !context && (grammarReady || map) ? firstRunStarters(model, firstRun.starters) : workshopStarters(model, context)
   const append = (...turns) => setHistory(prev => keep([...prev, ...turns]))
+  // A feedback card answered: the turn says what became of it, and the card goes.
+  const settleFeedback = (index, content) => setHistory(prev => keep(prev.map((turn, i) => (i === index ? { role: 'assistant', content } : turn))))
   const suggest = ({ text, select }) => {
     setRequest(text)
     setError('')
@@ -282,15 +288,22 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // The AI turn names a further board (b2…); the first board's turn is as it always was.
   const boardOf = target => target?.boardId && target.boardId !== 'main' ? { boardId: target.boardId } : {}
 
-  // `chosenId`: the board a person picked for this message from "Which board?".
-  async function submit(again = null, chosenId = null) {
+  // `chosenId`: the board a person picked for this message from "Which board?" (it is for the slate, so never feedback).
+  // `notFeedback`: asked again from a feedback card's "No, do it on the slate".
+  async function submit(again = null, chosenId = null, { notFeedback = false } = {}) {
     const said = (typeof again === 'string' ? again : request).trim()
     if (!said || locked || running.current || boards.some(item => item.preview) || drawing || access === null) return undefined
-    if (isFeedbackRequest(said)) {
+    if (!notFeedback && !chosenId && isFeedbackRequest(said)) {
       setRequest('')
-      const reply = 'That sounds like feedback for the people who make Slatebox. It is open in Send feedback: check it, then send it.'
-      append({ role: 'user', content: said }, { role: 'assistant', content: reply })
-      openFeedback({ ...feedbackDraft(said), via: 'chat' })
+      const draft = feedbackDraft(said)
+      if (!draft.text) {
+        const reply = 'Send feedback is open. Write it there.'
+        append({ role: 'user', content: said }, { role: 'assistant', content: reply })
+        openFeedback({ via: 'chat' })
+        return replyAnswer(reply)
+      }
+      const reply = 'That sounds like feedback for the people who make Slatebox. Check it, then send it.'
+      append({ role: 'user', content: said }, { role: 'assistant', content: reply, feedback: { again: said, draft } })
       return replyAnswer(reply)
     }
     // "Add a retro": a library entry, added beside the boards (no board to choose).
@@ -587,7 +600,13 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         const last = index === history.length - 1
         return turn.role === 'user'
           ? <ChatTurn who="you" key={index}>{turn.content}</ChatTurn>
-          : <ChatTurn who="slatebox" key={index} after={(turn.opens || turn.catalog || (last && (turn.adds || turn.boards || turn.choices))) && <>
+          : <ChatTurn who="slatebox" key={index} after={(turn.opens || turn.catalog || turn.feedback || (last && (turn.adds || turn.boards || turn.choices))) && <>
+            {/* Feedback said here: send it, edit it in Send feedback, dismiss it, or take it back to the slate. */}
+            {turn.feedback && <FeedbackChatCard draft={turn.feedback.draft}
+              onSent={(to, { admin } = {}) => settleFeedback(index, to !== 'admin' ? FEEDBACK_WORDS.thanksSlatebox : admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin)}
+              onEdit={() => { openFeedback({ ...turn.feedback.draft, via: 'chat' }); settleFeedback(index, 'Opened in Send feedback to finish there.') }}
+              onDismiss={() => settleFeedback(index, 'Not sent.')}
+              onNotFeedback={busy ? null : () => { const words = turn.feedback.again; setHistory(prev => keep(prev.filter((_t, i) => i !== index && i !== index - 1))); submit(words, null, { notFeedback: true }) }} />}
             {/* A look to choose from: each chip says its sentence, read with no AI call. */}
             {turn.choices && last && <Box role="group" aria-label="Choose a look" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5 }}>
               {turn.choices.map(item => <Button key={item.say} size="small" variant="outlined" data-look-choice={item.label} sx={{ textTransform: 'none' }}

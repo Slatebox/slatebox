@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
+import { useTracker } from 'meteor/react-meteor-data'
 import Box from '@mui/material/Box'
 import Tooltip from '@mui/material/Tooltip'
 import ListItemButton from '@mui/material/ListItemButton'
@@ -47,7 +48,9 @@ export default function HelpMenu({ collapsed = false, onDone }) {
   const openWhatsNew = () => { markSeen(storage(), release.version); setUnread(false); done() }
   const links = anchor ? helpLinks({ commit: Meteor.gitCommitHash, userAgent: navigator.userAgent, host: window.location.hostname }) : []
   const openFeedback = useSetAtom(feedbackOpenAtom)
-  const feedback = Meteor.userId() ? feedbackItem({ host: typeof window === 'undefined' ? '' : window.location.hostname }) : null
+  // Read reactively: the item appears as soon as someone signs in (guests too).
+  const signedIn = useTracker(() => Boolean(Meteor.userId()), [])
+  const feedback = signedIn ? feedbackItem({ host: typeof window === 'undefined' ? '' : window.location.hostname }) : null
   return <Box component="li" sx={{ listStyle: 'none' }}>
     <Tooltip placement="right" title={collapsed ? `Help and support${unread ? ': something new' : ''}` : ''}>
       <ListItemButton id="help-menu-button" aria-haspopup="menu" aria-expanded={anchor ? 'true' : undefined} aria-controls={anchor ? 'help-menu' : undefined}

@@ -796,13 +796,13 @@ declare namespace slatebox.components {
 }
 
 declare namespace slatebox.feedback {
-  /** Send feedback. Send an idea, a problem or a question to the people who make Slatebox, in the person's own words. On Slatebox Cloud it goes to the Slatebox team. On a self-hosted server it goes to that server's admin (to: "admin", the default there), or to the Slatebox team (to: "slatebox") when the person chose that and the admin allows it. It waits for the person to agree before it is sent. contactOk: true only if the person said the team may reply by email (their account's address unless email is given). An agent sends text only: no picture and nothing from a slate unless the person wrote it in. @openWorld @confirm */
+  /** Send feedback. Send an idea, a problem or a question to the people who make Slatebox, in the person's own words. On Slatebox Cloud it goes to the Slatebox team. On a self-hosted server an agent sends it to that server's admin (to: "admin", the default there); only the person, in the app, can send it to the Slatebox team from there. It waits for the person to agree before it is sent. contactOk: true only if the person said the team may reply by email (their account's address unless email is given). An agent sends text only: no picture and nothing from a slate unless the person wrote it in. @openWorld @confirm */
   function send(input: {
     /** What the person wants to say, in their words. (1–4000 characters) */
     text: string;
     /** idea, problem or question; leave out when unsure. */
     kind?: "idea" | "problem" | "question" | null;
-    /** slatebox: the Slatebox team. admin: this self-hosted server's admin (not on Slatebox Cloud). */
+    /** slatebox: the Slatebox team (from a self-hosted server, the app only, never an agent). admin: this self-hosted server's admin (not on Slatebox Cloud). */
     to?: "slatebox" | "admin";
     /** true only if the person agreed to be contacted about it by email. */
     contactOk?: boolean;

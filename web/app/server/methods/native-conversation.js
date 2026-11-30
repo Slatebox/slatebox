@@ -60,8 +60,6 @@ Meteor.methods({
     const grid=freeform && gridDescription(message)
     const kind=freeform ? 'lanes' : asked
     if(kind==='draw') throw new Meteor.Error('invalid-turn','Drawing requests use canvasConversation.preview.')
-    // Feedback for the Slatebox team is answered in the conversation as a card to send (feedback.send), never drafted.
-    if(kind==='feedback') throw new Meteor.Error('invalid-turn','Feedback is sent with feedback.send.')
     // A library entry (Add a retro): any editor may add one, beside the boards the slate holds, up to 8
     // (library final.md §2.2, catalogFits); past that it opens on a new slate.
     const held=slateBoards(board).length

@@ -44,6 +44,7 @@ import CookieNotice from './components/CookieNotice'
 import ChatWootConfig from './components/ChatWootConfig'
 import HelpMenu from './components/HelpMenu'
 import FeedbackDialog from './components/feedback/FeedbackDialog'
+import FeedbackButton from './components/feedback/FeedbackButton'
 import CanvasToolbar from './components/CanvasToolbar'
 import ConnectionStatus from './components/ConnectionStatus'
 import MessageListener from './components/MessageListener'
@@ -448,6 +449,8 @@ export default function Main() {
             {signedIn && <MoveToCloudButton />}
             {signedIn && <MessagesMenu />}
             {guest && <Button variant="outlined" color="inherit" startIcon={<SaveIcon />} onClick={saveYourWork}>Save your work</Button>}
+            {/* Send feedback, one click from every page */}
+            <FeedbackButton />
             <AccountMenu sheet={narrow} />
           </Toolbar>}
       </AppBar>

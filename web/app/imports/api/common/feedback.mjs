@@ -42,6 +42,8 @@ export const LIMITS = Object.freeze({
 })
 
 export const INTAKE_PATH = '/api/v1/feedback-intake'
+// Nothing leaves a self-hosted server unless a person sends it there, in the app.
+export const AGENT_ADMIN_ONLY = 'On a self-hosted server an agent sends feedback to the admin only. To send it to Slatebox, use Send feedback in the app.'
 export const CENTRAL_ORIGIN = 'https://app.slatebox.com'
 export const INTAKE_VERSION = 1
 
@@ -63,6 +65,14 @@ export const FEEDBACK_WORDS = Object.freeze({
   contact: 'OK to contact me',
   unreachable: "Couldn't reach Slatebox. Send it to your admin instead?",
   thanks: 'Thanks. Your feedback was sent.',
+  thanksSlatebox: 'Thanks. Sent to the Slatebox team.',
+  thanksAdmin: 'Thanks. Sent to your admin.',
+  thanksKept: 'Saved in Admin > Feedback on this server.',
+  adminLine: 'Send to my admin: it stays on this server, in Admin > Feedback.',
+  keepHere: 'Keep it here',
+  shotGoes: 'The picture goes too.',
+  installGoes: "This server's install id goes with it, because this install is registered with Slatebox.",
+  notFeedback: 'No, do it on the slate',
 })
 
 // ------------------------------------------------------------------ text rules
@@ -130,31 +140,50 @@ export function validateFeedback(body) {
 
 // ------------------------------------------------------------------ Ask Slatebox
 
-// Messages that are feedback, said in plain words. Only these: a drawing request ("draw a flowchart of
-// how a bug report moves") is never feedback.
+// Messages that are feedback, said in plain words. Only clear openers: in Ask Slatebox "you" is the agent
+// and "it" or "this" is the slate, so "I wish it had more color" or "Feedback: survey results as a mind map"
+// is a request for the slate, never feedback. "idea:", "bug:" and a bare "feedback:" count only when no
+// drawing follows them ("Idea: a mind map of our launch plan" is a drawing). Whoever is taken for feedback
+// by mistake has "No, do it on the slate" on the card, which asks again without this check.
+const FOR_THE_SLATE = /\b(?:draw|diagram|mind\s*-?map|map|flow\s*-?chart|flow|board|boards|brainstorm|cluster|clusters|group|groups|sort|chart|lanes?|columns?|kanban|timeline|outline|retro|matrix|swot|table|template|slate|canvas|as\s+(?:a|an)|into)\b/i
 const FEEDBACK_PATTERNS = [
-  { re: /^(?:send\s+)?feedback\s*[:\-–—]\s*/i, strip: true, kind: null },
+  { re: /^(?:send|give|leave|share)\s+(?:some\s+)?feedback\s*:\s*/i, strip: true, kind: null },
+  { re: /^feedback\s+(?:for|to)\s+(?:the\s+)?slatebox(?:\s+team)?\s*[:\-–—]?\s*/i, strip: true, kind: null },
+  { re: /^feedback\s*:\s*/i, strip: true, kind: null, plain: true },
   { re: /^feature\s+request\s*:\s*/i, strip: true, kind: 'idea' },
-  { re: /^idea\s*:\s*/i, strip: true, kind: 'idea' },
-  { re: /^bug\s*:\s*/i, strip: true, kind: 'problem' },
+  { re: /^bug\s+report\s*:\s*/i, strip: true, kind: 'problem' },
+  { re: /^idea\s*:\s*/i, strip: true, kind: 'idea', plain: true },
+  { re: /^bug\s*:\s*/i, strip: true, kind: 'problem', plain: true },
   { re: /^report\s+(?:a\s+)?(?:bug|problem)\b\s*[:\-–—]?\s*/i, strip: true, kind: 'problem' },
-  { re: /^i\s+wish\s+(?:slatebox|it|this|you)\s+(?:could|would|had)\b/i, strip: false, kind: 'idea' },
+  { re: /^i\s+wish\s+slatebox\s+(?:could|would|had|did|let|supported|was|were)\b/i, strip: false, kind: 'idea' },
   { re: /^it\s+would\s+be\s+(?:nice|great)\s+if\s+slatebox\b/i, strip: false, kind: 'idea' },
 ]
+// Asking to send feedback, with nothing more said: Send feedback opens, empty.
+const ASK_TO_SEND = /^(?:(?:can|could|may)\s+i\s+|i(?:\s+want|\s+would\s+like|'d\s+like|’d\s+like)\s+to\s+|let\s+me\s+|how\s+do\s+i\s+)?(?:send|give|leave|share)\s+(?:you\s+|slatebox\s+)?(?:some\s+)?feedback\s*[.!?]?$|^i(?:\s+have|'ve\s+got|’ve\s+got)\s+(?:some\s+)?feedback(?:\s+for\s+(?:you|slatebox))?\s*[.!?]?$|^feedback\s*[.!?]?$/i
 
 const patternOf = (message) => {
   const words = String(message ?? '').trim()
-  return words ? FEEDBACK_PATTERNS.find((pattern) => pattern.re.test(words)) || null : null
+  if (!words) return null
+  if (ASK_TO_SEND.test(words)) return { ask: true, kind: null }
+  const pattern = FEEDBACK_PATTERNS.find((each) => each.re.test(words))
+  if (!pattern) return null
+  if (pattern.plain && FOR_THE_SLATE.test(words.replace(pattern.re, ''))) return null
+  return pattern
 }
 
 /** Whether a message in Ask Slatebox is feedback for the Slatebox team (no agent call). */
 export const isFeedbackRequest = (message) => Boolean(patternOf(message))
 
-/** The feedback a message stands for: { text, kind }, its opener taken off ("feedback:", "bug:"). */
+/**
+ * The feedback a message stands for: { text, kind }, its opener taken off ("feedback:", "bug:"). Asking to
+ * send feedback with nothing more ("send feedback", "I have some feedback") is { text: '', kind: null }:
+ * the dialog opens, empty.
+ */
 export function feedbackDraft(message) {
   const words = bodyText(message)
   const pattern = patternOf(words)
   if (!pattern) return { text: words, kind: null }
+  if (pattern.ask) return { text: '', kind: null }
   const text = pattern.strip ? words.replace(pattern.re, '').trim() : words
   return { text: text.slice(0, LIMITS.text), kind: pattern.kind }
 }

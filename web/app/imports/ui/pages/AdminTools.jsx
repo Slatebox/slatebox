@@ -30,9 +30,17 @@ import AIControlCard from './admin/ai/AIControlCard'
 import UpdatesCard from './admin/updates/UpdatesCard'
 import MadeWithCard from './admin/MadeWithCard'
 import EnterpriseSlot from '../common/EnterpriseSlot'
+import { sectionLabel } from './admin/feedback-view.mjs'
 
 export default function AdminTools() {
   const [txtSearch, setSearch] = React.useState('')
+  // How many feedback items are new, beside Feedback in the sections (pages/admin/Feedback.jsx).
+  const [feedbackNew, setFeedbackNew] = React.useState(0)
+  useEffect(() => {
+    let live = true
+    Meteor.callAsync(CONSTANTS.methods.feedback.admin.counts).then((counts) => { if (live) setFeedbackNew(counts?.new || 0) }, () => {})
+    return () => { live = false }
+  }, [])
   const [users, setUsers] = React.useState([])
   const [filter, setFilter] = React.useState(
     CONSTANTS.educationCertification.requestStatuses.PENDING
@@ -102,7 +110,7 @@ export default function AdminTools() {
               <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
                 variant={section.id === 'overview' ? 'contained' : 'outlined'} aria-current={section.id === 'overview' ? 'page' : undefined}
                 data-admin-section={section.id}>
-                {section.id === 'overview' ? 'Overview' : section.title}
+                {section.id === 'overview' ? 'Overview' : section.id === 'feedback' ? sectionLabel(section.title, feedbackNew) : section.title}
               </Button>
             ))}
             {growthOn(Meteor.settings) && CLOUD_SECTIONS.map((section) => (
