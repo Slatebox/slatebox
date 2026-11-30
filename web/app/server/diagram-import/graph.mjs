@@ -2,7 +2,8 @@
 // (connect_nodes), the plans every import and agent sends (slateboxjs applyPlanToJSON), so an
 // imported diagram is an ordinary slate to edit, share and sign off.
 //   - a positioned graph (draw.io, Visio, Excalidraw, tldraw, Miro) keeps where its shapes were
-//     drawn: frames first (larger behind), then notes, then lines with their labels, arrows and dashes
+//     drawn: frames first (larger behind), then notes, then lines with their labels, arrows and dashes;
+//     a picture is a photo note its size, where it was drawn, once it is stored (pictures.mjs)
 //   - an unpositioned graph (Graphviz, PlantUML, Lucid CSV) is drawn as a flowchart is
 //     (mermaid/plan.mjs diagramPlans): laid out in its direction, its groups as frames
 //   - a mind map (OPML, FreeMind, XMind, PlantUML mind maps, outlines) and a Mermaid model go to
@@ -10,6 +11,7 @@
 import { noteSize } from '../../imports/api/common/mermaid/layout.mjs'
 import { diagramPlans, FRAME_STYLE, NOTE_STYLE, noteIds, OPERATIONS_PER_PLAN } from '../../imports/api/common/mermaid/plan.mjs'
 import { checkCounts, refuse, slateShape } from './common.mjs'
+import { LEFT_OUT } from './pictures.mjs'
 
 export const IMPORT_ORIGIN = Object.freeze({ x: 5000, y: 5000 })
 const clamp = (value, low, high) => Math.min(high, Math.max(low, Math.round(Number.isFinite(value) ? value : low)))
@@ -67,10 +69,26 @@ function uniqueNotes(list, warnings) {
   return notes
 }
 
+/**
+ * Pictures that were not stored are left out: one settlePictures left out is already named in the
+ * warnings (photo null); one never settled (no import action around it) is named here.
+ */
+function withoutUnstored(notes, warnings) {
+  let unstored = 0
+  const kept = notes.filter((note) => {
+    if (!note.picture || note.photo) return true
+    if (note.photo === undefined) unstored += 1
+    return false
+  })
+  if (unstored) warnings.push(LEFT_OUT.noStore(unstored))
+  return kept
+}
+
 /** A positioned graph's plans, keeping the drawing's own layout from its top left at origin. */
 function positionedPlans(graph, { origin, existingIds, existingConnectorIds, label }) {
   const warnings = [...(graph.warnings || [])]
-  let notes = uniqueNotes(graph.notes, warnings)
+  let notes = withoutUnstored(uniqueNotes(graph.notes, warnings), warnings)
+  if (!notes.length) refuse('The diagram holds only pictures, and none of them could be brought in.', 'diagram_empty')
   notes = notes.map((note) => (note.width > 0 && note.height > 0 ? note : { ...note, ...noteSize(note.text, slateShape(note.shape)) }))
   const minX = Math.min(...notes.map((n) => n.x || 0))
   const minY = Math.min(...notes.map((n) => n.y || 0))
@@ -80,6 +98,12 @@ function positionedPlans(graph, { origin, existingIds, existingConnectorIds, lab
   ordered.forEach((note, k) => ids.set(String(note.key), idFor(`n${k + 1}`)))
   const operations = []
   for (const note of ordered) {
+    const at = { x: clamp(origin.x + (note.x || 0) - minX, -1e6, 1e6), y: clamp(origin.y + (note.y || 0) - minY, -1e6, 1e6) }
+    if (note.photo) {
+      // A photo note: the stored picture filling a note the size it was drawn (no text, no shape of its own).
+      operations.push({ kind: 'add_nodes', count: 1, ids: [ids.get(String(note.key))], photo: note.photo, ...at, width: clamp(note.width, 20, 5000), height: clamp(note.height, 20, 5000) })
+      continue
+    }
     const style = noteLook(note)
     if (note.link) style.link = note.link
     operations.push({
@@ -88,8 +112,7 @@ function positionedPlans(graph, { origin, existingIds, existingConnectorIds, lab
       ids: [ids.get(String(note.key))],
       shape: note.frame ? 'rectangle' : slateShape(note.shape),
       text: String(note.text || '').slice(0, 10000),
-      x: clamp(origin.x + (note.x || 0) - minX, -1e6, 1e6),
-      y: clamp(origin.y + (note.y || 0) - minY, -1e6, 1e6),
+      ...at,
       width: clamp(note.width, 20, 5000),
       height: clamp(note.height, 20, 5000),
       style,
@@ -137,8 +160,9 @@ function positionedPlans(graph, { origin, existingIds, existingConnectorIds, lab
     plans: chunk(operations, label, ordered.length),
     mindMap: false,
     title: graph.title || null,
-    notes: ordered.filter((n) => !n.frame).length,
+    notes: ordered.filter((n) => !n.frame && !n.photo).length,
     frames: ordered.filter((n) => n.frame).length,
+    photos: ordered.filter((n) => n.photo).length,
     lines: operations.filter((op) => op.kind === 'connect_nodes').length,
     created,
     warnings,
@@ -258,8 +282,37 @@ export function importPlans(model, { origin = IMPORT_ORIGIN, existingIds = [], e
     if (model.positioned) return positionedPlans(model, { origin, existingIds, existingConnectorIds, label })
     model = graphAsFlowchart(model)
   }
+  let photos = 0
+  if (model.type === 'mindmap') ({ model, photos } = mindMapPictures(model))
   const drawn = diagramPlans(model, { origin, existingIds, existingConnectorIds, noteStyle })
   // Mermaid's own plans say what kind of Mermaid diagram they draw; another tool's say its name.
-  if (label !== 'Mermaid') for (const [k, plan] of drawn.plans.entries()) plan.message = message(label, drawn.notes, k === 0, model.type === 'mindmap' ? 'mind map' : 'diagram')
-  return { ...drawn, title: drawn.title ?? model.title ?? null }
+  const notes = drawn.notes - photos
+  if (label !== 'Mermaid') for (const [k, plan] of drawn.plans.entries()) plan.message = message(label, notes, k === 0, model.type === 'mindmap' ? 'mind map' : 'diagram')
+  return { ...drawn, notes, photos, title: drawn.title ?? model.title ?? null }
+}
+
+/**
+ * A mind map's pictures (an XMind topic's image, a leaf under its topic): stored ones drawn as photo
+ * notes (mermaid/plan.mjs), the rest left out, as in a positioned graph. → { model, photos }
+ */
+function mindMapPictures(model) {
+  const warnings = [...(model.warnings || [])]
+  let unstored = 0
+  let photos = 0
+  const prune = (topic, depth = 0) => {
+    if (depth > 1000) return topic
+    const children = []
+    for (const child of topic.children || []) {
+      if (child.picture && !child.photo) {
+        if (child.photo === undefined) unstored += 1
+        continue
+      }
+      if (child.photo) photos += 1
+      children.push(prune(child, depth + 1))
+    }
+    return { ...topic, children }
+  }
+  const root = prune(model.root)
+  if (unstored) warnings.push(LEFT_OUT.noStore(unstored))
+  return { model: { ...model, root, warnings }, photos }
 }

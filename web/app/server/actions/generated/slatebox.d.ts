@@ -2792,7 +2792,7 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.slates {
-  /** Import. Draw a diagram from another tool as real notes, lines and frames you can edit: draw.io (.drawio, .xml, .drawio.svg, .drawio.png; compressed or not), Visio (.vsdx), Lucidchart (its CSV export, or .vsdx), Excalidraw (.excalidraw), tldraw (.tldr), Graphviz (.dot, .gv), PlantUML (.puml: component, use case, deployment, state, simple activity, mind maps and work breakdowns), Mermaid (.mmd, or Markdown with a ```mermaid block), XMind (.xmind), FreeMind and Freeplane (.mm), OPML (.opml) and Markdown or text outlines (.md, .txt). Shapes keep where they were drawn, with their colors; connectors become lines with their labels, arrows and dashes; containers, frames, swimlanes and clusters become frames; files with no positions (Graphviz, PlantUML, Lucid CSV, outlines) are laid out again. Pictures are never imported as pictures: they are left out and named in warnings. The format comes from fileName, else from what the file holds (format names it outright). Give the file as data (base64), or a text format as text. With shareId the diagram is drawn beside what that slate holds (edit access; everyone on it sees it drawn); without, it becomes a new private slate named name (else the diagram's title, else the file name) that remembers the file's name and SHA-256. Refused with 415 diagram_unsupported for another kind of file (an older Visio .vsd names what to do), 413 diagram_too_large past 5 MB or a slate's limits (1,000 notes, 5,000 lines), 422 diagram_invalid for a damaged file, 422 diagram_empty for one with nothing to draw. mode "preview" says what would be drawn without saving. @scope slates:write @modes save|preview */
+  /** Import. Draw a diagram from another tool as real notes, lines and frames you can edit: draw.io (.drawio, .xml, .drawio.svg, .drawio.png; compressed or not), Visio (.vsdx), Lucidchart (its CSV export, or .vsdx), Excalidraw (.excalidraw), tldraw (.tldr), Graphviz (.dot, .gv), PlantUML (.puml: component, use case, deployment, state, simple activity, mind maps and work breakdowns), Mermaid (.mmd, or Markdown with a ```mermaid block), XMind (.xmind), FreeMind and Freeplane (.mm), OPML (.opml) and Markdown or text outlines (.md, .txt). Shapes keep where they were drawn, with their colors; connectors become lines with their labels, arrows and dashes; containers, frames, swimlanes and clusters become frames; files with no positions (Graphviz, PlantUML, Lucid CSV, outlines) are laid out again. Pictures come in as photo notes where they were drawn, their size: a PNG, JPEG, GIF or WebP the file holds (draw.io image shapes, Excalidraw files, tldraw assets, Visio media, XMind images) or links to over https (fetched from public addresses only), cleaned as photos are (no metadata, at most 2560 pixels) and stored once however often the file uses it; up to 50 pictures and 16 MB of them per import. An SVG, another kind of file, or a picture past those limits is left out and named in warnings. The format comes from fileName, else from what the file holds (format names it outright). Give the file as data (base64), or a text format as text. With shareId the diagram is drawn beside what that slate holds (edit access; everyone on it sees it drawn); without, it becomes a new private slate named name (else the diagram's title, else the file name) that remembers the file's name and SHA-256. Refused with 415 diagram_unsupported for another kind of file (an older Visio .vsd names what to do), 413 diagram_too_large past 5 MB or a slate's limits (1,000 notes, 5,000 lines), 422 diagram_invalid for a damaged file, 422 diagram_empty for one with nothing to draw. mode "preview" says what would be drawn without saving. @scope slates:write @modes save|preview */
   function importDiagram(input: {
     /** The file, base64 (at most 5 MB). Give this or text. (1–7000000 characters) */
     data?: string;
@@ -2821,11 +2821,13 @@ declare namespace slatebox.slates {
     notes: number;
     frames?: number;
     lines: number;
+    /** The pictures brought in as photo notes. */
+    photos?: number;
     /** The ids of the notes drawn (frames first). */
     created?: string[];
     /** SHA-256 of the file read. */
     fileSha256?: string;
-    /** What was left out (pictures, free-hand strokes, lines with a loose end) and why. */
+    /** What was left out (an SVG or linked picture that could not be fetched, free-hand strokes, lines with a loose end) and why. */
     warnings?: string[];
     message: string;
     [key: string]: unknown;

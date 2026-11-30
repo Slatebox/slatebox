@@ -99,7 +99,7 @@ export function miroActions(service) {
     defineAction({
       id: 'miro.importBoard',
       title: 'Import from Miro',
-      description: 'Draw a Miro board as real notes, lines and frames you can edit: sticky notes, shapes, text and cards where they sit, with their colors; connectors as lines with their captions, ends and dashes; frames as frames. Pictures are left out and named in warnings. board is the board\'s link or id (miro.boards lists yours). With shareId the board is drawn beside what that slate holds; without, it becomes a new private slate named after the board. You need to have connected Miro (miro.connect). mode "preview" says what would be drawn without saving.',
+      description: 'Draw a Miro board as real notes, lines and frames you can edit: sticky notes, shapes, text and cards where they sit, with their colors; connectors as lines with their captions, ends and dashes; frames as frames. Images come in as photo notes where they sit (read as you from Miro, cleaned and stored as photos are); one that cannot be fetched is left out and named in warnings. board is the board\'s link or id (miro.boards lists yours). With shareId the board is drawn beside what that slate holds; without, it becomes a new private slate named after the board. You need to have connected Miro (miro.connect). mode "preview" says what would be drawn without saving.',
       toolset: 'slates',
       kind: 'write',
       openWorld: true,
@@ -137,7 +137,9 @@ export function miroActions(service) {
           throw error
         }
         const sha256 = createHash('sha256').update(JSON.stringify({ items: read.items, connectors: read.connectors })).digest('hex')
-        return drawImport(principal, input, model, { format: 'miro', label: 'Miro', fileName: read.board.name || `Miro board ${boardId}`, sha256 }, ctx)
+        // An image item's picture is fetched as the person, from Miro (service.pictureOf), never as a plain link.
+        const fetchVia = { miro: (url, options) => service().pictureOf(principal, url, options) }
+        return drawImport(principal, input, model, { format: 'miro', label: 'Miro', fileName: read.board.name || `Miro board ${boardId}`, sha256 }, ctx, {}, { fetchVia })
       },
     }),
   ]

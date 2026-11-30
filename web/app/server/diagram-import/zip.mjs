@@ -94,7 +94,8 @@ export function writeZip(entries, { at = new Date() } = {}) {
 export const ZIP_LIMITS = Object.freeze({ entries: 2000, totalBytes: 64 * 1024 * 1024, entryBytes: 32 * 1024 * 1024, ratio: 200 })
 
 /**
- * The entries of a zip: Map name → () => Buffer (each unpacked when asked, within the limits).
+ * The entries of a zip: Map name → () => Buffer (each unpacked when asked, within the limits; its
+ * declared size as the function's size).
  * Throws ZipError for a file that is not a zip or is past the limits.
  */
 export function readZip(buffer, limits = ZIP_LIMITS) {
@@ -131,7 +132,7 @@ export function readZip(buffer, limits = ZIP_LIMITS) {
     declared += size
     if (declared > limits.totalBytes) throw new ZipError('The file is too large unpacked.')
     if (packedSize && size / packedSize > limits.ratio) throw new ZipError('The file is packed too tightly to be a real diagram.')
-    entries.set(name, () => {
+    const open = () => {
       if (localAt + 30 > buffer.length || buffer.readUInt32LE(localAt) !== 0x04034b50) throw new ZipError('The file is not a zip.')
       const start = localAt + 30 + buffer.readUInt16LE(localAt + 26) + buffer.readUInt16LE(localAt + 28)
       const packed = buffer.subarray(start, start + packedSize)
@@ -143,7 +144,10 @@ export function readZip(buffer, limits = ZIP_LIMITS) {
       const data = inflateWithin(inflateRawSync, packed, { maxOutputLength: Math.max(1, size) })
       if (data.length !== size) throw new ZipError('A part of the file is damaged.')
       return data
-    })
+    }
+    // The size the zip declares for the part, so a reader can pass over one too large before unpacking it.
+    open.size = size
+    entries.set(name, open)
   }
   return entries
 }

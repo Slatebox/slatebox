@@ -1,10 +1,13 @@
 // Mind maps from mind-map apps, as Slatebox mind maps (the layout a Mermaid mindmap or an outline
 // gets): OPML (.opml, from MindNode, OmniOutliner, Workflowy and most outliners), FreeMind and
 // Freeplane (.mm) with their node colors and arrow links, and XMind (.xmind: content.json from XMind
-// 2020 and later, content.xml from XMind 8) with its relationships as labeled lines.
+// 2020 and later, content.xml from XMind 8) with its relationships as labeled lines, and a topic's
+// picture (its image, a resources/ or attachments/ part of the file) as a photo note under the topic
+// (pictures.mjs).
 import { checkCounts, cleanText, color, IMPORT_LIMITS, readJson, refuse, textOn, xmlBody } from '../common.mjs'
 import { descendants, elements, first, localName, parseXml, textOf, XmlError } from '../xml.mjs'
 import { readZip, ZipError } from '../zip.mjs'
+import { pictureTaker } from '../pictures.mjs'
 // Mind-map text is plain: XML text and attribute values (already decoded), JSON strings.
 
 export const sniffOpml = (text) => /^<opml\b/i.test(xmlBody(text))
@@ -33,7 +36,10 @@ function treeModel(root, { title, relations = [], warnings = [] } = {}) {
     if (count > IMPORT_LIMITS.notes) checkCounts(count, 0)
     const id = `idea${count}`
     if (node.id !== undefined) ids.set(String(node.id), id)
-    return { id, text: cleanText(node.text) || ' ', shape: 'default', children: node.children.map((child) => walk(child, depth + 1)), ...(node.style && { style: node.style }) }
+    // A topic's picture is a leaf of its own, first under the topic (a photo note once it is stored).
+    if (node.pictureLeaf) return { id, text: ' ', shape: 'default', children: [], picture: node.picture }
+    const children = node.picture ? [{ pictureLeaf: true, picture: node.picture }, ...node.children] : node.children
+    return { id, text: cleanText(node.text) || ' ', shape: 'default', children: children.map((child) => walk(child, depth + 1)), ...(node.style && { style: node.style }) }
   }
   const model = walk(root, 0)
   const lines = relations.map((r) => ({ from: ids.get(String(r.from)), to: ids.get(String(r.to)), text: cleanText(r.label) })).filter((r) => r.from && r.to)
@@ -99,6 +105,19 @@ export function readXmind(buffer) {
     }
   }
   const warnings = []
+  // A topic's picture: xap:resources/... (XMind 2020) or xap:attachments/... (XMind 8), a part of the file.
+  const pictures = pictureTaker()
+  const pictureOf = (src) => {
+    if (typeof src !== 'string' || !src) return null
+    const name = src.replace(/^xap:/, '')
+    if (/^https?:/i.test(name)) return pictures.take({ url: name })
+    const part = /^(resources|attachments)\/[^/]{1,200}$/.test(name) && !name.includes('..') && parts.has(name) ? parts.get(name) : null
+    return part ? pictures.take({ part }) : pictures.leaveOut('missing')
+  }
+  const withPicture = (src) => {
+    const picture = pictureOf(src)
+    return picture && !picture.missing ? { picture } : {}
+  }
   if (parts.has('content.json')) {
     const sheets = readJson(read('content.json'), 'XMind')
     const list = Array.isArray(sheets) ? sheets : [sheets]
@@ -114,10 +133,12 @@ export function readXmind(buffer) {
         text: t.title ?? '',
         children: [...(Array.isArray(children.attached) ? children.attached : []), ...(Array.isArray(children.detached) ? children.detached : [])].map((c) => topic(c, depth + 1)),
         ...(fill && { style: { fill, color: textOn(fill) } }),
+        ...withPicture(t.image?.src),
       }
     }
     const relations = (Array.isArray(sheet.relationships) ? sheet.relationships : []).map((r) => ({ from: r.end1Id, to: r.end2Id, label: r.title || '' }))
-    return treeModel(topic(sheet.rootTopic), { title: cleanText(sheet.rootTopic.title) || cleanText(sheet.title), relations, warnings })
+    const root = topic(sheet.rootTopic)
+    return treeModel(root, { title: cleanText(sheet.rootTopic.title) || cleanText(sheet.title), relations, warnings: [...warnings, ...pictures.warnings()] })
   }
   if (parts.has('content.xml')) {
     const doc = xml(read('content.xml'), 'XMind')
@@ -129,10 +150,12 @@ export function readXmind(buffer) {
     const topic = (t) => {
       const kids = first(t, 'children')
       const topics = elements(kids, 'topics').flatMap((group) => elements(group, 'topic'))
-      return { id: t.attrs.id, text: textOf(first(t, 'title') || { children: [] }), children: topics.map(topic) }
+      const img = first(t, 'img')
+      return { id: t.attrs.id, text: textOf(first(t, 'title') || { children: [] }), children: topics.map(topic), ...withPicture(img && (img.attrs['xhtml:src'] ?? img.attrs.src)) }
     }
     const relations = descendants(sheet, 'relationship').map((r) => ({ from: r.attrs.end1, to: r.attrs.end2, label: textOf(first(r, 'title') || { children: [] }) }))
-    return treeModel(topic(root), { relations, warnings })
+    const tree = topic(root)
+    return treeModel(tree, { relations, warnings: [...warnings, ...pictures.warnings()] })
   }
   return refuse('This is not an XMind file: it has no content.json or content.xml.')
 }

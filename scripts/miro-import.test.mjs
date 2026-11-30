@@ -13,11 +13,12 @@ import { clientIdProblem } from '../web/app/imports/api/common/integration-clien
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 
 const { applyPlanToJSON } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/operations')
-const board = JSON.parse(readFileSync(new URL('./fixtures/diagram-import/miro-board.json', import.meta.url), 'utf8'))
+const fixtureBoard = JSON.parse(readFileSync(new URL('./fixtures/diagram-import/miro-board.json', import.meta.url), 'utf8'))
+const board = fixtureBoard
 const json = (status, body) => ({ status, ok: status < 300, text: async () => JSON.stringify(body), json: async () => body })
 const ana = { kind: 'person', userId: 'ana', scopes: ['slates:read', 'slates:write'] }
 
-function rig({ token = { access_token: 'miro_at', token_type: 'bearer', expires_in: 3599, scope: 'boards:read', refresh_token: 'miro_rt' }, app = { clientId: '3458764500000000000', clientSecret: 'secret' }, pages = 2, status401 = 0, logs = [] } = {}) {
+function rig({ token = { access_token: 'miro_at', token_type: 'bearer', expires_in: 3599, scope: 'boards:read', refresh_token: 'miro_rt' }, app = { clientId: '3458764500000000000', clientSecret: 'secret' }, pages = 2, status401 = 0, logs = [], board = fixtureBoard, fetchImage = null } = {}) {
   const calls = []
   const saved = []
   const accounts = new Map()
@@ -43,6 +44,7 @@ function rig({ token = { access_token: 'miro_at', token_type: 'bearer', expires_
       return json(200, { data: board.items.slice(at, at + half), ...(next && { cursor: next }) })
     }
     if (/\/v2\/boards\/[^/]+\/connectors$/.test(u.pathname)) return json(200, { data: board.connectors })
+    if (/\/v2\/boards\/[^/]+\/resources\/images\/[^/]+$/.test(u.pathname)) return json(200, { type: 'url', url: `https://miro-media.example/${u.pathname.split('/').pop()}.png?format=${u.searchParams.get('format')}&redirect=${u.searchParams.get('redirect')}` })
     if (u.pathname.startsWith('/v2/boards/')) return json(404, {})
     return json(404, {})
   }
@@ -58,7 +60,7 @@ function rig({ token = { access_token: 'miro_at', token_type: 'bearer', expires_
   const signIn = { startNative: async (args) => ({ flowId: 'f1', authHost: new URL(args.authorize('state1', 'https://app.example/connectors/oauth/callback')).host, args }) }
   const accountStore = { get: async (id) => accounts.get(id) || null, put: async (doc) => accounts.set(doc._id, doc), remove: async (id) => accounts.delete(id) }
   const audits = []
-  const service = createMiroService({ vault, signIn, fetch, apps: async () => (app ? { miro: app } : {}), accounts: accountStore, audit: (e) => audits.push(e), now: () => Date.UTC(2026, 10, 29), log: { warn: (line) => logs.push(line) } })
+  const service = createMiroService({ vault, signIn, fetch, fetchImage, apps: async () => (app ? { miro: app } : {}), accounts: accountStore, audit: (e) => audits.push(e), now: () => Date.UTC(2026, 10, 29), log: { warn: (line) => logs.push(line) } })
   return { service, calls, saved, accounts, forced, audits, logs }
 }
 const connected = async (r) => {
@@ -158,4 +160,57 @@ test('miro.importBoard draws the board as a new private slate through the app\'s
   await assert.rejects(registry.run(ana, 'miro.importBoard', { board: 'https://evil.example/board' }), { status: 400 })
   // A person who never connected is told to connect.
   await assert.rejects(registry.run({ ...ana, userId: 'bo' }, 'miro.importBoard', { board: 'uXjVOab12cd=' }), { status: 401 })
+})
+
+test('a board\'s images come in as photo notes: asked of Miro\'s API as the person, the picture fetched without the token through the safe fetcher', async () => {
+  const { cleanPhoto } = await import('../web/app/server/common/photo-clean.mjs')
+  const { uploadKey } = await import('../web/app/server/common/upload-keys.mjs')
+  const team = readFileSync(new URL('./fixtures/diagram-import/pictures/team.png', import.meta.url))
+  const image = (id, url, x) => ({ id, type: 'image', data: { imageUrl: url, title: 'Team photo' }, position: { x, y: 300, origin: 'center' }, geometry: { width: 96, height: 64 } })
+  const items = [
+    ...fixtureBoard.items.filter((item) => item.type !== 'image'),
+    image('img1', 'https://api.miro.com/v2/boards/uXjVOab12cd=/resources/images/3458764511?format=preview&redirect=false', 900),
+    image('img2', 'https://api.miro.com/v2/boards/uXjVOab12cd=/resources/../../oauth-token', 1100),
+  ]
+  const images = []
+  const r = await connected(rig({ board: { ...fixtureBoard, items }, fetchImage: async (url, options) => {
+    images.push({ url, options })
+    return { bytes: team, contentType: 'image/png' }
+  } }))
+  const made = []
+  const stored = new Map()
+  let n = 0
+  const registry = createAppRegistry({
+    extraActions: miroActions(() => r.service),
+    deps: {
+      loadUser: async (id) => ({ _id: id, orgId: 'org' }),
+      applySlateOperationPlanToJSON: applyPlanToJSON,
+      generateShareId: async () => 'fromMiro',
+      newId: () => 'slateid',
+      appOrigin: () => 'https://app.example',
+      saveCore: { create: async ({ row }) => { made.push(row); return { revision: 1 } } },
+      photos: {
+        clean: (bytes, options) => cleanPhoto(bytes, options),
+        store: async ({ bytes, ext }) => { const key = uploadKey('A1111111111111111', `R${String(++n).padStart(16, '0')}`, ext); stored.set(key, bytes); return { key, url: `https://files.example/${key}` } },
+        remove: async (key) => stored.delete(key),
+      },
+      // Never used for a Miro image: those go through the Miro connection.
+      fetchPicture: async () => { throw new Error('a Miro image is never fetched as a plain link') },
+    },
+  })
+  const out = await registry.run(ana, 'miro.importBoard', { board: 'uXjVOab12cd=' })
+  assert.equal(out.body.photos, 1)
+  assert.match(out.body.message, /, 1 picture\.$/)
+  const photo = made[0].nodes.find((node) => node.options.photo)
+  assert.equal(photo.options.photo.alt, 'Team photo')
+  assert.deepEqual([Math.round(photo.options.width), Math.round(photo.options.height)], [96, 64])
+  // Miro's API, as the person, for where the original is kept; then that address, with no token.
+  const asked = r.calls.filter((c) => /resources\/images/.test(c.url))
+  assert.equal(asked.length, 1)
+  assert.match(asked[0].url, /^https:\/\/api\.miro\.com\/v2\/boards\/uXjVOab12cd=\/resources\/images\/3458764511\?format=original&redirect=false$/)
+  assert.match(asked[0].init.headers.authorization, /^Bearer /)
+  assert.deepEqual(images.map((i) => i.url), ['https://miro-media.example/3458764511.png?format=original&redirect=false'])
+  // An image address that is not a Miro image resource is a plain link, through the app's safe fetcher, which refused it.
+  assert.ok(out.body.warnings.some((w) => /1 linked picture is left out/.test(w)), out.body.warnings.join(' | '))
+  await assert.rejects(r.service.pictureOf(ana, 'https://evil.example/v2/boards/uXjVOab12cd=/resources/images/1'), { code: 'blocked' })
 })

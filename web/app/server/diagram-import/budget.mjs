@@ -31,6 +31,12 @@ export function unpackRoom() {
   return room
 }
 
+/** Bytes this import may still unpack, never refusing (a picture past it is left out, not the diagram). */
+export function unpackLeft() {
+  if (!current) return IMPORT_BUDGET.unpackedBytes
+  return Math.max(0, current.limits.unpackedBytes - current.unpacked)
+}
+
 /** Counts unpacked bytes against the budget. */
 export function spendUnpacked(bytes) {
   if (!current) return

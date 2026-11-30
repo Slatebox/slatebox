@@ -2,8 +2,11 @@
 // sit, a child's place added to its frame's or group's; arrows bound at both ends (binding records
 // in tldraw 2 and later, start/end bindings in older files) as lines with their labels, arrowheads
 // and dashes; tldraw's named colors as the colors it draws them in. One page after another, side by
-// side. Pictures, drawings and embeds are left out and counted.
+// side. Pictures (an image shape and its asset's src: a data: address the file holds, or an https
+// address) are photo notes where they sit (pictures.mjs); videos, embeds, bookmarks and drawings are
+// left out and counted.
 import { checkCounts, cleanText, readJson, refuse, safeLink, sideBySide, tint } from '../common.mjs'
+import { pictureTaker } from '../pictures.mjs'
 
 // tldraw's light theme: each named color's solid shade.
 export const TLDRAW_COLORS = Object.freeze({
@@ -42,9 +45,11 @@ export function readTldraw(input) {
   const shapes = new Map()
   const pages = []
   const bindings = []
+  const assets = new Map()
   for (const record of records) {
     if (!record || typeof record !== 'object') continue
     if (record.typeName === 'shape' && typeof record.id === 'string') shapes.set(record.id, record)
+    else if (record.typeName === 'asset' && typeof record.id === 'string') assets.set(record.id, record)
     else if (record.typeName === 'page') pages.push(record)
     else if (record.typeName === 'binding' && record.type === 'arrow') bindings.push(record)
   }
@@ -73,7 +78,8 @@ export function readTldraw(input) {
     if (!byPage.has(pageId)) byPage.set(pageId, { notes: [], lines: [] })
     return byPage.get(pageId)
   }
-  const skipped = { pictures: 0, drawings: 0, loose: 0 }
+  const pictures = pictureTaker()
+  const skipped = { media: 0, drawings: 0, loose: 0 }
   for (const shape of shapes.values()) {
     const props = shape.props || {}
     const at = place(shape.id)
@@ -111,7 +117,15 @@ export function readTldraw(input) {
       }
       const head = (value) => Boolean(value) && value !== 'none'
       page.lines.push({ from, to, label: wordsOf(props), startArrow: head(props.arrowheadStart), endArrow: props.arrowheadEnd === undefined ? true : head(props.arrowheadEnd), dashed: props.dash === 'dashed', dotted: props.dash === 'dotted' })
-    } else if (shape.type === 'image' || shape.type === 'video' || shape.type === 'embed' || shape.type === 'bookmark') skipped.pictures += 1
+    } else if (shape.type === 'image') {
+      const width = num(props.w)
+      const height = num(props.h)
+      if (width <= 0 || height <= 0) continue
+      const asset = typeof props.assetId === 'string' ? assets.get(props.assetId) : null
+      const src = asset?.type === 'image' && typeof asset.props?.src === 'string' ? asset.props.src : typeof props.url === 'string' ? props.url : ''
+      const picture = src ? pictures.take({ src }) : pictures.leaveOut('missing')
+      if (!picture.missing) page.notes.push({ key: shape.id, picture: { ...picture, ...(cleanText(props.altText) && { alt: cleanText(props.altText) }) }, text: '', x: at.x, y: at.y, width, height })
+    } else if (shape.type === 'video' || shape.type === 'embed' || shape.type === 'bookmark') skipped.media += 1
     else if (shape.type === 'draw' || shape.type === 'highlight' || shape.type === 'line') skipped.drawings += 1
   }
   const order = [...pages.map((p) => p.id), ...[...byPage.keys()].filter((id) => !pages.some((p) => p.id === id))]
@@ -121,7 +135,8 @@ export function readTldraw(input) {
   laid.lines = laid.lines.filter((line) => keys.has(line.from) && keys.has(line.to))
   checkCounts(laid.notes.length, laid.lines.length)
   const warnings = []
-  if (skipped.pictures) warnings.push(`${skipped.pictures} picture${skipped.pictures === 1 ? ' is' : 's are'} left out: a slate is notes and lines.`)
+  warnings.push(...pictures.warnings())
+  if (skipped.media) warnings.push(`${skipped.media} video${skipped.media === 1 ? ', embed or bookmark is' : 's, embeds and bookmarks are'} left out.`)
   if (skipped.drawings) warnings.push(`${skipped.drawings} drawing${skipped.drawings === 1 ? ' is' : 's are'} left out.`)
   if (skipped.loose) warnings.push(`${skipped.loose} arrow${skipped.loose === 1 ? ' not joining two shapes is' : 's not joining two shapes are'} left out: a line on a slate joins two notes.`)
   return { type: 'graph', title: cleanText(pages[0]?.name) || null, positioned: true, notes: laid.notes, lines: laid.lines, warnings }

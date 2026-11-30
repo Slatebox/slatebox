@@ -70,10 +70,11 @@ export function miroAuthorizeUrl({ clientId, state, redirectUri, endpoints = MIR
 
 /**
  * deps: { vault, accounts { get(userId), put(doc), remove(userId) }, signIn (signin.mjs), fetch
- *         (miroOnlyFetch over the guarded fetch), apps() → { miro: { clientId, clientSecret } },
+ *         (miroOnlyFetch over the guarded fetch), fetchImage(url, { maxBytes, timeoutMs }) → { bytes }
+ *         (the app's SSRF-safe image fetch, for a board's pictures), apps() → { miro: { clientId, clientSecret } },
  *         enabled() → bool, endpoints, audit, now }
  */
-export function createMiroService({ vault, accounts, signIn, fetch, apps, enabled = async () => true, endpoints = MIRO_ENDPOINTS, audit = () => {}, now = Date.now, log = console }) {
+export function createMiroService({ vault, accounts, signIn, fetch, fetchImage = null, apps, enabled = async () => true, endpoints = MIRO_ENDPOINTS, audit = () => {}, now = Date.now, log = console }) {
   const appOf = async () => ((await apps()) || {}).miro || null
 
   function requirePerson(principal) {
@@ -271,5 +272,26 @@ export function createMiroService({ vault, accounts, signIn, fetch, apps, enable
     return { board: { id: String(board.id || boardId), name: String(board.name || '') }, items, connectors }
   }
 
-  return { status, connect, finishInstall, disconnect, forgetPerson, boards, readBoard }
+  /**
+   * An image item's picture, as the person: where Miro keeps it, asked of Miro's API with their token
+   * (its imageUrl on api.miro.com, nothing else), then the picture from there through the app's
+   * SSRF-safe fetcher (fetchImage: public https only, an image type, capped), with no token. → { bytes }
+   */
+  async function pictureOf(principal, imageUrl, { maxBytes, timeoutMs } = {}) {
+    await requireConnected(principal)
+    let url
+    try {
+      url = new URL(String(imageUrl))
+    } catch {
+      refuse(400, 'blocked', 'That is not a Miro picture.')
+    }
+    if (url.protocol !== 'https:' || url.hostname !== 'api.miro.com' || !/^\/v2\/boards\/[A-Za-z0-9_\-=%]{6,96}\/resources\/images\/[A-Za-z0-9_-]{1,64}$/.test(url.pathname))
+      refuse(400, 'blocked', 'That is not a Miro picture.')
+    if (!fetchImage) refuse(503, 'unavailable', 'Pictures from Miro are not fetched on this server.')
+    const where = await get(principal.userId, `${url.pathname}?format=original&redirect=false`)
+    if (typeof where.url !== 'string') refuse(502, 'miro_failed', 'Miro sent something Slatebox couldn\'t read.')
+    return fetchImage(where.url, { maxBytes, timeoutMs })
+  }
+
+  return { status, connect, finishInstall, disconnect, forgetPerson, boards, readBoard, pictureOf }
 }

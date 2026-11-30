@@ -1,8 +1,10 @@
 // Excalidraw (.excalidraw, its JSON, or the scene an excalidraw.com share link holds, decrypted in
 // the browser): shapes where they were drawn, with their fill, border and words; arrows bound at
-// both ends as lines with their labels, arrowheads and dashes; frames as frames. Pictures and
-// free-hand strokes are left out and counted: a slate is notes and lines, never a picture.
+// both ends as lines with their labels, arrowheads and dashes; frames as frames; pictures (an image
+// element and its file's dataURL in the drawing's files) as photo notes where they sit (pictures.mjs).
+// Embeds and free-hand strokes are left out and counted.
 import { appendText, checkCounts, color, cleanText, readJson, refuse, safeLink, textOn } from '../common.mjs'
+import { pictureTaker } from '../pictures.mjs'
 
 const SHAPES = { rectangle: 'rectangle', ellipse: 'ellipse', diamond: 'diamond' }
 const num = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Number(value) : fallback)
@@ -27,9 +29,12 @@ export function readExcalidraw(input) {
     const text = cleanText(el.originalText ?? el.text)
     if (text) bound.set(String(el.containerId), appendText(bound.get(String(el.containerId)), text))
   }
+  // The drawing's files (images), by id: { mimeType, dataURL }.
+  const files = scene && typeof scene === 'object' && !Array.isArray(scene) && scene.files && typeof scene.files === 'object' ? scene.files : {}
+  const pictures = pictureTaker()
   const notes = []
   const lines = []
-  const skipped = { pictures: 0, strokes: 0, loose: 0 }
+  const skipped = { embeds: 0, strokes: 0, loose: 0 }
   for (const el of live) {
     const id = String(el.id)
     const x = num(el.x)
@@ -77,13 +82,19 @@ export function readExcalidraw(input) {
         dashed: el.strokeStyle === 'dashed',
         dotted: el.strokeStyle === 'dotted',
       })
-    } else if (el.type === 'image' || el.type === 'embeddable' || el.type === 'iframe') skipped.pictures += 1
+    } else if (el.type === 'image') {
+      if (width <= 0 || height <= 0) continue
+      const file = el.fileId != null && Object.hasOwn(files, String(el.fileId)) ? files[String(el.fileId)] : null
+      const picture = typeof file?.dataURL === 'string' ? pictures.take({ dataUrl: file.dataURL }) : pictures.leaveOut('missing')
+      if (!picture.missing) notes.push({ key: id, picture, text: '', x, y, width, height })
+    } else if (el.type === 'embeddable' || el.type === 'iframe') skipped.embeds += 1
     else if (el.type === 'freedraw') skipped.strokes += 1
   }
   checkCounts(notes.length, lines.length)
   const warnings = []
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
-  if (skipped.pictures) warnings.push(`${count(skipped.pictures, 'picture is', 'pictures are')} left out: a slate is notes and lines.`)
+  warnings.push(...pictures.warnings())
+  if (skipped.embeds) warnings.push(`${count(skipped.embeds, 'embedded page is', 'embedded pages are')} left out.`)
   if (skipped.strokes) warnings.push(`${count(skipped.strokes, 'free-hand stroke is', 'free-hand strokes are')} left out.`)
   if (skipped.loose) warnings.push(`${count(skipped.loose, 'arrow not joining two shapes is', 'arrows not joining two shapes are')} left out: a line on a slate joins two notes.`)
   return { type: 'graph', title: null, positioned: true, notes, lines, warnings }

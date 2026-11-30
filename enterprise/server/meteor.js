@@ -51,6 +51,7 @@ import { createSlackService, slackOnlyFetch, slackSettings, SLACK_ADDRESS } from
 import { setRecipeConnectors } from './recipes/vendors/connectors-hand-off.mjs'
 import { createLinearService, linearOnlyFetch } from './linear/linear.mjs'
 import { createMiroService, miroOnlyFetch } from './miro/miro.mjs'
+import { fetchPublicImage } from '/server/common/safe-fetch.mjs'
 import { INVITE_CARDS, NATIVE_CARDS } from '../common/gallery.mjs'
 import { randomBytes } from 'node:crypto'
 import sharp from 'sharp'
@@ -479,6 +480,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     accounts: miroAccountsStore,
     signIn,
     fetch: miroFetch,
+    // A board's pictures, from where Miro keeps them: the app's SSRF-safe image fetch, never the token.
+    fetchImage: (url, { maxBytes, timeoutMs }) => fetchPublicImage(url, { maxBytes, timeoutMs: Math.min(timeoutMs, 10000) }),
     apps: () => integrationApps.apps(),
     audit: (entry) => console.log('[miro]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })

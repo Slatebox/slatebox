@@ -100,7 +100,7 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
       const made = await (here && slate ? expectOwnRuns(slate, asked, (answer) => answer?.revision) : asked)
       // A new slate marked as reviewed is signed off now: the version as imported, naming the file.
       if (!here && review && made.shareId) await Meteor.callAsync('slates.attest', { shareId: made.shareId, note: reviewNote.trim() })
-      // Something was left out (pictures, loose lines): say so, and what was drawn, before leaving.
+      // Something was left out (an SVG or unreachable picture, loose lines): say so, and what was drawn, before leaving.
       if (made.warnings?.length) {
         setDone({ made, drawnHere: here })
         return
@@ -163,7 +163,7 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
           <DialogContent>
             <Stack spacing={2}>
               <Typography variant="body2" color="text.secondary">
-                Bring a diagram in as notes, lines and frames you can edit, where its shapes were drawn: {IMPORT_TOOLS.join(', ')}. Pictures stay out.
+                Bring a diagram in as notes, lines and frames you can edit, where its shapes were drawn: {IMPORT_TOOLS.join(', ')}. Pictures come in too, as photo notes.
               </Typography>
               <Box
                 role="button"

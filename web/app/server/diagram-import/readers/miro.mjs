@@ -1,9 +1,22 @@
 // A Miro board, as its REST API (v2) gives it: items (sticky notes, shapes, text, cards, frames)
 // where they sit, with their colors and words, and connectors as lines with their captions, ends
-// and dashes. Pictures, embeds and documents are never drawn as pictures: a document or embed
-// with a title becomes a note naming it; images are counted and left out. Pure: the items and
-// connectors in, the graph model out (the fetching is the Miro connection's, enterprise/server/miro).
+// and dashes. An image is a photo note where it sits: its picture is fetched as the person from
+// Miro's API (its imageUrl on api.miro.com) when the import stores it (pictures.mjs settlePictures,
+// the Miro connection's fetchLink). A document or embed with a title becomes a note naming it. Pure:
+// the items and connectors in, the graph model out (the fetching is the Miro connection's,
+// enterprise/server/miro).
 import { checkCounts, color, plainText, safeLink, textOn } from '../common.mjs'
+import { pictureTaker } from '../pictures.mjs'
+
+/** An image's address on Miro's own API (fetched with the person's Miro token), or null. */
+export function miroImageResource(value) {
+  try {
+    const url = new URL(String(value ?? ''))
+    return url.protocol === 'https:' && url.hostname === 'api.miro.com' && /^\/v2\/boards\/[A-Za-z0-9_\-=%]{6,96}\/resources\/images\/[A-Za-z0-9_-]{1,64}$/.test(url.pathname) ? url : null
+  } catch {
+    return null
+  }
+}
 
 // Miro's named sticky note colors, as Miro draws them.
 export const MIRO_STICKY_COLORS = Object.freeze({
@@ -50,7 +63,8 @@ export function readMiroBoard({ items = [], connectors = [], board = null } = {}
     return { x, y, width, height }
   }
   const notes = []
-  const skipped = { pictures: 0, other: 0 }
+  const pictures = pictureTaker()
+  const skipped = { other: 0 }
   for (const item of byId.values()) {
     const box = topLeft(item)
     const data = item.data || {}
@@ -79,7 +93,13 @@ export function readMiroBoard({ items = [], connectors = [], board = null } = {}
         continue
       }
       notes.push({ key, text: title || 'Link', shape: 'rectangle', ...box, fill: '#ffffff', ...(link && { link }) })
-    } else if (item.type === 'image') skipped.pictures += 1
+    } else if (item.type === 'image') {
+      if (!(box.width > 0) || !(box.height > 0)) continue
+      const src = typeof data.imageUrl === 'string' ? data.imageUrl : ''
+      const picture = src ? pictures.take({ url: src, ...(miroImageResource(src) && { via: 'miro' }) }) : pictures.leaveOut('missing')
+      const alt = plainText(data.title)
+      if (!picture.missing) notes.push({ key, picture: { ...picture, ...(alt && { alt }) }, text: '', ...box })
+    }
     else skipped.other += 1
   }
   const kept = new Set(notes.map((note) => note.key))
@@ -104,7 +124,7 @@ export function readMiroBoard({ items = [], connectors = [], board = null } = {}
   }
   checkCounts(notes.length, lines.length)
   const warnings = []
-  if (skipped.pictures) warnings.push(`${skipped.pictures} picture${skipped.pictures === 1 ? ' is' : 's are'} left out: a slate is notes and lines.`)
+  warnings.push(...pictures.warnings())
   if (skipped.other) warnings.push(`${skipped.other} other item${skipped.other === 1 ? ' is' : 's are'} left out.`)
   if (loose) warnings.push(`${loose} connector${loose === 1 ? ' not joining two items is' : 's not joining two items are'} left out: a line on a slate joins two notes.`)
   return { type: 'graph', title: plainText(board?.name) || null, positioned: true, notes, lines, warnings }

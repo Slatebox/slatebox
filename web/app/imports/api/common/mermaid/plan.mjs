@@ -125,6 +125,14 @@ function noteStyle(look = {}) {
   return style
 }
 
+/** A picture in a mind map: 200 on its longer side, its proportions kept (at least 20 on each). */
+function photoLeafSize({ width, height }) {
+  const w = Math.max(1, Number(width) || 1)
+  const h = Math.max(1, Number(height) || 1)
+  const scale = 200 / Math.max(w, h)
+  return { width: Math.max(20, Math.round(w * scale)), height: Math.max(20, Math.round(h * scale)) }
+}
+
 /**
  * A diagram model (parse.mjs) as a drawing: notes, frames and lines with their positions,
  * before any ids are given.
@@ -156,7 +164,9 @@ export function drawingOf(model, base = NOTE_STYLE) {
     const lines = []
     const walk = (item) => {
       const shape = MIND_TO_SLATE[item.shape] || 'rectangle'
-      notes.push({ name: item.id, text: item.text, shape, style: { ...base, ...noteStyle(item.style) }, ...noteSize(item.text, shape) })
+      // A mind-map app's picture (an imported XMind topic's image, stored as a photo): a photo note.
+      if (item.photo) notes.push({ name: item.id, text: '', shape: 'rectangle', style: {}, photo: item.photo, ...photoLeafSize(item.photo) })
+      else notes.push({ name: item.id, text: item.text, shape, style: { ...base, ...noteStyle(item.style) }, ...noteSize(item.text, shape) })
       for (const child of item.children) {
         lines.push({ from: item.id, to: child.id, style: { showParentArrow: false, showChildArrow: false } })
         walk(child)
@@ -250,6 +260,10 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
   }
   for (const note of drawing.notes) {
     const at = layout.nodes.get(note.name)
+    if (note.photo) {
+      operations.push({ kind: 'add_nodes', count: 1, ids: [noteId.get(note.name)], photo: note.photo, x: round(origin.x + at.x), y: round(origin.y + at.y), width: note.width, height: note.height })
+      continue
+    }
     operations.push({
       kind: 'add_nodes',
       count: 1,

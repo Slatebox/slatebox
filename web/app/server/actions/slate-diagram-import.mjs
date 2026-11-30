@@ -1,6 +1,9 @@
 // Import a diagram from another tool (server/diagram-import): a draw.io, Visio, Lucidchart,
 // Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML or Markdown outline file
 // drawn as native notes, lines and frames, on a new private slate or beside what a slate holds.
+// Pictures the file holds or links to come in as photo notes where they were drawn: cleaned and
+// stored as a phone's photos are (diagram-import/pictures.mjs), removed again when the import is not
+// saved, and released with the slate or the note like every photo (common/upload-removal.mjs).
 // Free for everyone (MIT). The Miro board import (enterprise/server/miro) draws through
 // drawImport too, so every import lands the same way.
 import { createHash } from 'node:crypto'
@@ -9,6 +12,7 @@ import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyAll, createImportedSlate, editableSlate, placementOn, refuseOwnDrawing, saveIntoSlate } from './slate-import-core.mjs'
 import { DiagramImportError, FORMAT_IDS, IMPORT_FORMATS, IMPORT_LIMITS, IMPORT_ORIGIN, formatOf, importPlans, readDiagram, UNSUPPORTED } from '../diagram-import/index.mjs'
+import { hasPictures, settlePictures } from '../diagram-import/pictures.mjs'
 
 const USER_MESSAGE = 'Import a diagram'
 const hash = { type: 'string', pattern: '^[0-9a-f]{64}$' }
@@ -28,26 +32,58 @@ const summary = (label, drawn) => ({
   lines: drawn.lines,
   created: drawn.created,
   warnings: drawn.warnings,
-  message: `Imported ${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label} ${drawn.mindMap ? 'mind map' : 'diagram'}: ${plural(drawn.notes, 'note')}, ${plural(drawn.lines, 'line')}${drawn.frames ? `, ${plural(drawn.frames, 'frame')}` : ''}.`,
+  photos: drawn.photos ?? 0,
+  message: `Imported ${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label} ${drawn.mindMap ? 'mind map' : 'diagram'}: ${plural(drawn.notes, 'note')}, ${plural(drawn.lines, 'line')}${drawn.frames ? `, ${plural(drawn.frames, 'frame')}` : ''}${drawn.photos ? `, ${plural(drawn.photos, 'picture')}` : ''}.`,
 })
+
+/**
+ * The model's pictures stored as photo notes (none to store: the model as it is). A linked picture
+ * is fetched by the app's SSRF-safe fetcher (deps.fetchPicture, common/safe-fetch.mjs), or by a
+ * connection's own (fetchVia.miro: Miro's API as the person). → { model, stored }
+ */
+async function storePictures(principal, model, { deps, mode }, fetchVia = {}) {
+  if (!hasPictures(model)) return { model, stored: [] }
+  const fetchLink = (url, { via, maxBytes, timeoutMs }) => {
+    const fetcher = via ? fetchVia[via] : deps.fetchPicture
+    if (!fetcher) throw new Error('No fetcher for this picture.')
+    return fetcher(url, { maxBytes, timeoutMs })
+  }
+  return settlePictures(model, { photos: deps.photos, userId: principal.userId, fetchLink, dryRun: mode === 'preview' })
+}
 
 /**
  * A read diagram drawn on a new slate (input.shareId left out) or beside what input.shareId holds.
  * source: { format, label, fileName?, sha256? } (a new slate remembers it as importedFrom).
+ * fetchVia: a connection's own fetcher for its linked pictures ({ miro }).
  * → the action's { status, body }
  */
-export async function drawImport(principal, input, model, source, { deps, mode, now, idempotencyKey }, checked = {}) {
-  const plansFor = (options) => {
+export async function drawImport(principal, input, model, source, { deps, mode, now, idempotencyKey }, checked = {}, { fetchVia = {} } = {}) {
+  const plansFor = (options, settled) => {
     try {
-      return importPlans(model, { ...options, label: source.format === 'outline' ? 'outline' : source.label })
+      return importPlans(settled, { ...options, label: source.format === 'outline' ? 'outline' : source.label })
     } catch (error) {
       throw importProblem(error)
     }
   }
   const told = (drawn) => ({ ...summary(source.label, drawn), format: source.format, ...(source.sha256 && { fileSha256: source.sha256 }) })
-  if (input.shareId !== undefined) {
-    const slate = checked.slate || (await editableSlate(principal, input.shareId, deps))
-    refuseOwnDrawing(slate, 'a diagram')
+  // Who may draw where is settled before a picture is fetched or stored.
+  const slate = input.shareId !== undefined ? checked.slate || (await editableSlate(principal, input.shareId, deps)) : null
+  if (slate) refuseOwnDrawing(slate, 'a diagram')
+  const user = slate ? null : checked.user || (await deps.loadUser(principal.userId))
+  if (!slate && (!user || user.isAnonymous)) throw problem(403, 'registration_required', 'Create an account to do this.')
+  const pictures = await storePictures(principal, model, { deps, mode }, fetchVia)
+  try {
+    return await drawOnto(principal, input, pictures.model, source, { deps, mode, now, idempotencyKey }, { slate, user, plansFor, told })
+  } catch (error) {
+    // Nothing points at a picture whose import was not saved.
+    await Promise.all(pictures.stored.map((key) => deps.photos.remove(key).catch(() => {})))
+    throw error
+  }
+}
+
+async function drawOnto(principal, input, model, source, { deps, mode, now, idempotencyKey }, { slate, user, plansFor: plansOf, told }) {
+  const plansFor = (options) => plansOf(options, model)
+  if (slate) {
     const drawn = plansFor(placementOn(slate))
     const url = new URL('/canvas/' + slate.shareId, deps.appOrigin()).href
     if (mode === 'preview') {
@@ -57,8 +93,6 @@ export async function drawImport(principal, input, model, source, { deps, mode, 
     const saved = await saveIntoSlate(principal, slate, drawn.plans, { deps, now, idempotencyKey, source: 'import-diagram', userMessage: USER_MESSAGE })
     return { status: 201, body: { ...told(drawn), mode, shareId: slate.shareId, url, revision: saved.revision } }
   }
-  const user = checked.user || (await deps.loadUser(principal.userId))
-  if (!user || user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
   const drawn = plansFor({ origin: IMPORT_ORIGIN })
   const stem = String(source.fileName || '').replace(/(\.drawio)?\.[A-Za-z0-9]{1,10}$/, '').trim()
   const name = (input.name ?? drawn.title ?? (stem || null) ?? 'Imported diagram').toString().trim().slice(0, 200) || 'Imported diagram'
@@ -87,9 +121,10 @@ export const IMPORT_OUTPUT = {
     notes: { type: 'integer' },
     frames: { type: 'integer' },
     lines: { type: 'integer' },
+    photos: { type: 'integer', description: 'The pictures brought in as photo notes.' },
     created: { type: 'array', items: { type: 'string' }, description: 'The ids of the notes drawn (frames first).' },
     fileSha256: { ...hash, description: 'SHA-256 of the file read.' },
-    warnings: { type: 'array', items: { type: 'string' }, description: 'What was left out (pictures, free-hand strokes, lines with a loose end) and why.' },
+    warnings: { type: 'array', items: { type: 'string' }, description: 'What was left out (an SVG or linked picture that could not be fetched, free-hand strokes, lines with a loose end) and why.' },
     message: { type: 'string' },
   },
   required: ['ok', 'mode', 'shareId', 'format', 'notes', 'lines', 'message'],
@@ -99,7 +134,7 @@ export default defineAction({
   id: 'slates.importDiagram',
   title: 'Import',
   description:
-    'Draw a diagram from another tool as real notes, lines and frames you can edit: draw.io (.drawio, .xml, .drawio.svg, .drawio.png; compressed or not), Visio (.vsdx), Lucidchart (its CSV export, or .vsdx), Excalidraw (.excalidraw), tldraw (.tldr), Graphviz (.dot, .gv), PlantUML (.puml: component, use case, deployment, state, simple activity, mind maps and work breakdowns), Mermaid (.mmd, or Markdown with a ```mermaid block), XMind (.xmind), FreeMind and Freeplane (.mm), OPML (.opml) and Markdown or text outlines (.md, .txt). Shapes keep where they were drawn, with their colors; connectors become lines with their labels, arrows and dashes; containers, frames, swimlanes and clusters become frames; files with no positions (Graphviz, PlantUML, Lucid CSV, outlines) are laid out again. Pictures are never imported as pictures: they are left out and named in warnings. The format comes from fileName, else from what the file holds (format names it outright). Give the file as data (base64), or a text format as text. With shareId the diagram is drawn beside what that slate holds (edit access; everyone on it sees it drawn); without, it becomes a new private slate named name (else the diagram\'s title, else the file name) that remembers the file\'s name and SHA-256. Refused with 415 diagram_unsupported for another kind of file (an older Visio .vsd names what to do), 413 diagram_too_large past 5 MB or a slate\'s limits (1,000 notes, 5,000 lines), 422 diagram_invalid for a damaged file, 422 diagram_empty for one with nothing to draw. mode "preview" says what would be drawn without saving.',
+    'Draw a diagram from another tool as real notes, lines and frames you can edit: draw.io (.drawio, .xml, .drawio.svg, .drawio.png; compressed or not), Visio (.vsdx), Lucidchart (its CSV export, or .vsdx), Excalidraw (.excalidraw), tldraw (.tldr), Graphviz (.dot, .gv), PlantUML (.puml: component, use case, deployment, state, simple activity, mind maps and work breakdowns), Mermaid (.mmd, or Markdown with a ```mermaid block), XMind (.xmind), FreeMind and Freeplane (.mm), OPML (.opml) and Markdown or text outlines (.md, .txt). Shapes keep where they were drawn, with their colors; connectors become lines with their labels, arrows and dashes; containers, frames, swimlanes and clusters become frames; files with no positions (Graphviz, PlantUML, Lucid CSV, outlines) are laid out again. Pictures come in as photo notes where they were drawn, their size: a PNG, JPEG, GIF or WebP the file holds (draw.io image shapes, Excalidraw files, tldraw assets, Visio media, XMind images) or links to over https (fetched from public addresses only), cleaned as photos are (no metadata, at most 2560 pixels) and stored once however often the file uses it; up to 50 pictures and 16 MB of them per import. An SVG, another kind of file, or a picture past those limits is left out and named in warnings. The format comes from fileName, else from what the file holds (format names it outright). Give the file as data (base64), or a text format as text. With shareId the diagram is drawn beside what that slate holds (edit access; everyone on it sees it drawn); without, it becomes a new private slate named name (else the diagram\'s title, else the file name) that remembers the file\'s name and SHA-256. Refused with 415 diagram_unsupported for another kind of file (an older Visio .vsd names what to do), 413 diagram_too_large past 5 MB or a slate\'s limits (1,000 notes, 5,000 lines), 422 diagram_invalid for a damaged file, 422 diagram_empty for one with nothing to draw. mode "preview" says what would be drawn without saving.',
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',
@@ -127,7 +162,7 @@ export default defineAction({
   tool: {
     name: 'import_diagram',
     title: 'Import a draw.io, Visio, Lucid, Excalidraw, PlantUML or other diagram',
-    description: 'Turn a diagram file from another tool (draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML, Markdown outline) into editable notes, lines and frames on a slate, keeping where its shapes were drawn. Returns the slate link.',
+    description: 'Turn a diagram file from another tool (draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML, Markdown outline) into editable notes, lines and frames on a slate, keeping where its shapes were drawn, its pictures as photo notes. Returns the slate link.',
   },
   async handler(principal, input, ctx) {
     if (input.shareId !== undefined && input.projectId !== undefined)

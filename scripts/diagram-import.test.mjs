@@ -1,6 +1,6 @@
 // Import a diagram from another tool (server/diagram-import, slates.importDiagram): every format Slatebox
 // reads, from a small real file of each (scripts/fixtures/diagram-import), drawn by the engine's own
-// applier as native notes, lines and frames (never a picture): shapes, words, colors, positions,
+// applier as native notes, lines and frames (pictures as photo notes: scripts/diagram-import-pictures.test.mjs): shapes, words, colors, positions,
 // labels, arrows, dashes and frames survive; what cannot be drawn is named; files past a slate's
 // limits, damaged files and other kinds of files are refused in plain words; nothing in a file is run
 // or fetched. Then the action: a new private slate that remembers the file, or a draw beside what a

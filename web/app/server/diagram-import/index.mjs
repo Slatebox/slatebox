@@ -1,5 +1,6 @@
 // Import a diagram from another tool: one registry of readers, each a file format Slatebox reads
-// into native notes, lines and frames (never a picture). A file's format comes from its name, or
+// into native notes, lines and frames, its pictures as photo notes (pictures.mjs, stored by the import
+// action; the file itself is never drawn as a picture). A file's format comes from its name, or
 // from what it holds when the name says nothing (sniffing), so a dropped file just works.
 //
 // Pure: bytes in, a model out (graph.mjs importPlans draws it). MIT, free for everyone.

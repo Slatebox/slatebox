@@ -1,12 +1,16 @@
 // Visio (.vsdx, and a Lucid, draw.io or OmniGraffle diagram exported as .vsdx): every page's shapes
 // where they were drawn (inches as 96 px, y down), with their fill and line colors, master shapes'
 // names and cells inherited, groups as frames, and connectors glued at both ends as lines with
-// their text, arrows and dashes. Theme colors Visio computes at draw time fall back to the
-// defaults. The old binary .vsd and XML .vdx are refused with what to do instead.
+// their text, arrows and dashes. A picture (a Foreign shape: its ForeignData names a media part of the
+// file, visio/media/...) is a photo note where it was drawn (pictures.mjs): a part larger than a
+// picture may be is never unpacked, and an EMF or other drawing is left out and named. Theme colors
+// Visio computes at draw time fall back to the defaults. The old binary .vsd and XML .vdx are refused
+// with what to do instead.
 import { parseXml, elements, first, descendants, textOf } from '../xml.mjs'
 import { readZip, ZipError } from '../zip.mjs'
 import { checkCounts, cleanText, color, refuse, sideBySide } from '../common.mjs'
 import { checkTime, IMPORT_BUDGET } from '../budget.mjs'
+import { pictureTaker } from '../pictures.mjs'
 
 const OLE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])
 export const isOle = (bytes) => Buffer.isBuffer(bytes) && bytes.length > 8 && bytes.subarray(0, 8).equals(OLE)
@@ -78,7 +82,7 @@ function readMasters(parts, read) {
 // A shape's words: XML text, already plain ("<" as written).
 const textOfShape = (shape) => cleanText(textOf(first(shape, 'Text') || { children: [] }))
 
-function visioPage(xml, page, masters, warnings, skipped) {
+function visioPage(xml, page, masters, warnings, pictures, media) {
   const contents = parseXml(xml)
   const notes = []
   const lines = []
@@ -96,16 +100,22 @@ function visioPage(xml, page, masters, warnings, skipped) {
       connectors.set(shape.attrs.ID, { id, label: textOfShape(shape), dashed: num('LinePattern', 1) > 1, endArrow: num('EndArrow') > 0, startArrow: num('BeginArrow') > 0 })
       return
     }
-    // A picture (an embedded image or object) is never drawn, nor drawn as an empty box.
-    if (shape.attrs.Type === 'Foreign') {
-      skipped.pictures += 1
-      return
-    }
     const width = num('Width')
     const height = num('Height')
     const left = origin.x + num('PinX') - num('LocPinX', width / 2)
     const bottom = origin.y + num('PinY') - num('LocPinY', height / 2)
     const box = { x: left * INCH, y: -(bottom + height) * INCH, width: width * INCH, height: height * INCH }
+    // A picture (an embedded image): a photo note its size, or left out and named (never an empty box).
+    if (shape.attrs.Type === 'Foreign') {
+      if (width <= 0 || height <= 0) return
+      const data = first(shape, 'ForeignData')
+      const relId = first(data, 'Rel')?.attrs['r:id']
+      const inline = !relId && data ? textOf(data).replace(/\s+/g, '') : ''
+      const part = relId ? media(relId) : null
+      const picture = part ? pictures.take({ part }) : inline ? pictures.take({ dataUrl: `data:;base64,${inline}` }) : pictures.leaveOut('missing')
+      if (!picture.missing) notes.push({ key: id, picture, text: '', ...box })
+      return
+    }
     const children = first(shape, 'Shapes')
     const group = shape.attrs.Type === 'Group'
     // A stencil shape (a group from a master: a server, a cloud service) or a group a line is glued
@@ -187,6 +197,27 @@ const byNumber = (files) => files
   .filter((name) => /^visio\/pages\/page\d+\.xml$/.test(name))
   .sort((a, b) => Number(/(\d+)\.xml$/.exec(a)[1]) - Number(/(\d+)\.xml$/.exec(b)[1]))
 
+// A page's media parts by relationship id (its _rels file: Target="../media/image1.png"), each the
+// zip's own part (unpacked only when taken, its declared size first). Only parts under visio/media/.
+function mediaOf(parts, read, file) {
+  const at = file.lastIndexOf('/')
+  const rels = `${file.slice(0, at)}/_rels/${file.slice(at + 1)}.rels`
+  const targets = new Map()
+  if (parts.has(rels)) {
+    for (const rel of descendants(parseXml(read(rels)), 'Relationship')) {
+      if (rel.attrs.TargetMode === 'External') continue
+      const resolved = []
+      for (const step of `${file.slice(0, at)}/${String(rel.attrs.Target || '')}`.split('/')) {
+        if (step === '..') resolved.pop()
+        else if (step && step !== '.') resolved.push(step)
+      }
+      const name = resolved.join('/')
+      if (name.startsWith('visio/media/') && parts.has(name)) targets.set(rel.attrs.Id, parts.get(name))
+    }
+  }
+  return (relId) => targets.get(relId) || null
+}
+
 export function parseVsdx(buffer) {
   let parts
   try {
@@ -207,13 +238,13 @@ export function parseVsdx(buffer) {
   if (pages.length > IMPORT_BUDGET.pages) refuse(`The Visio file has ${pages.length} pages; Slatebox imports up to ${IMPORT_BUDGET.pages}. Split it into smaller files.`, 'diagram_too_large')
   const masters = readMasters(parts, read)
   const warnings = new Set()
-  const skipped = { pictures: 0 }
+  const pictures = pictureTaker()
   const drawn = []
   let notes = 0
   let lines = 0
   pages.forEach(({ file, title }, k) => {
     checkTime()
-    const page = visioPage(read(file), k, masters, warnings, skipped)
+    const page = visioPage(read(file), k, masters, warnings, pictures, mediaOf(parts, read, file))
     notes += page.notes.length
     lines += page.lines.length
     checkCounts(notes, lines)
@@ -221,6 +252,6 @@ export function parseVsdx(buffer) {
   })
   const placed = sideBySide(drawn)
   checkCounts(placed.notes.length, placed.lines.length)
-  if (skipped.pictures) warnings.add(`${skipped.pictures} ${skipped.pictures === 1 ? 'picture is' : 'pictures are'} left out: a slate is notes and lines.`)
+  for (const warning of pictures.warnings()) warnings.add(warning)
   return { type: 'graph', title: pages[0].title || null, notes: placed.notes, lines: placed.lines, warnings: [...warnings], positioned: true }
 }

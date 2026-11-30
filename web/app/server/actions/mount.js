@@ -54,6 +54,8 @@ import { createPresentationFor } from '../methods/presentations'
 import { mediaLookup } from '../media/meteor'
 import { posterAllowedFor, createHourlyLimit } from '../media/media-lookup.mjs'
 import { cleanPhoto } from '../common/photo-clean.mjs'
+import { fetchPublicImage } from '../common/safe-fetch.mjs'
+import { PICTURE_KINDS } from '../diagram-import/pictures.mjs'
 import { deleteStoredFile, newUploadKey, storeFile, storedFileBase, storedFileKey } from '../common/fileStore'
 import { uploadKeyFor } from '../common/upload-keys.mjs'
 import { PHOTO_LIMITS } from './photos.mjs'
@@ -241,6 +243,8 @@ export const deps = {
     // under the editor's upload names, removed again when its note is not saved.
     photos: {
       clean: (bytes) => cleanPhoto(bytes),
+      // A diagram import's pictures (diagram-import/pictures.mjs): cleaned the same way, a GIF's first frame too.
+      cleanPicture: (bytes) => cleanPhoto(bytes, { kinds: PICTURE_KINDS }),
       async store({ userId, bytes, type, ext, dryRun = false }) {
         const key = newUploadKey(userId, ext)
         const url = dryRun ? `${storedFileBase()}/${key}` : await storeFile({ body: bytes, key, contentType: type })
@@ -249,6 +253,9 @@ export const deps = {
       remove: (key) => deleteStoredFile(key),
       limit: createHourlyLimit({ perHour: PHOTO_LIMITS.perHour }),
     },
+    // A picture an imported diagram links to: https and public addresses only, every redirect checked,
+    // an image type, capped in bytes and time (common/safe-fetch.mjs). Never another fetch.
+    fetchPicture: (url, { maxBytes, timeoutMs }) => fetchPublicImage(url, { maxBytes, timeoutMs: Math.min(timeoutMs, 10000) }),
     // A photo note's picture must be one a person uploaded to this app's file store (slate-operations.mjs).
     photoAllowed: (url) => {
       const full = typeof url === 'string' && url.startsWith('/files/') ? Meteor.absoluteUrl(url.slice(1)) : url

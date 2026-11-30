@@ -1,12 +1,15 @@
 // draw.io and diagrams.net (.drawio and its .xml export, compressed or not; .drawio.svg and
 // .drawio.png, which carry the diagram inside the picture): shapes where they were drawn, with
 // their fill, border and font colors, containers and swimlanes as frames, edges with their labels,
-// arrows and dashes, every page side by side. Only the diagram inside a picture is read, never
-// the picture.
+// arrows and dashes, every page side by side. A picture shape (shape=image) comes in as a photo
+// note where it was drawn: its image= style is a data: address the file holds or an https address it
+// links to (pictures.mjs). A .drawio.svg or .drawio.png is read for the diagram inside it, never as a
+// picture itself.
 import { inflateRawSync, inflateSync } from 'node:zlib'
 import { parseXml, elements, first, textOf, localName, decodeEntities } from '../xml.mjs'
 import { appendText, checkCounts, cleanText, color, plainText, refuse, safeLink, sideBySide, xmlBody } from '../common.mjs'
 import { checkTime, IMPORT_BUDGET, inflateWithin } from '../budget.mjs'
+import { pictureTaker } from '../pictures.mjs'
 
 export const sniffDrawio = (text) => /^<(mxfile|mxGraphModel)\b/.test(xmlBody(text))
 export const sniffDrawioSvg = (text) => /^\s*(<\?xml[^>]*\?>\s*)?(<!DOCTYPE[^>]*>\s*)?<svg\b[^>]*\scontent="[^"]*(mxfile|mxGraphModel)/.test(text)
@@ -23,6 +26,14 @@ function styleMap(style) {
     else map[part.slice(0, at).trim()] = part.slice(at + 1).trim()
   }
   return map
+}
+
+// A picture's address: the image= style, a data: address kept whole when it names ;base64 (whose
+// ";" the style's own split would cut; draw.io itself writes data:image/png,<base64> without it).
+function imageOf(raw, style) {
+  const data = /(?:^|;)\s*image=(data:[^,;]{0,200}(?:;base64)?,[^;]*)/i.exec(String(raw || ''))
+  if (data) return data[1]
+  return typeof style.image === 'string' ? style.image : ''
 }
 
 function drawioShape(style) {
@@ -57,7 +68,7 @@ function diagramModel(diagram) {
   return parseXml(xml)
 }
 
-function drawioPage(model, page, warnings, skipped) {
+function drawioPage(model, page, warnings, pictures) {
   const root = first(model, 'root')
   if (!root) return { notes: [], lines: [] }
   // Cells, each possibly wrapped in <UserObject> or <object> carrying the label.
@@ -109,13 +120,14 @@ function drawioPage(model, page, warnings, skipped) {
       }
       const g = geometry(cell)
       if (!g || g.width <= 0 || g.height <= 0) continue
-      // A picture is never drawn as a picture (nor as an empty box): left out and counted.
-      if (String(style.shape || '').toLowerCase() === 'image' || style.image === true) {
-        skipped.pictures += 1
-        continue
-      }
       const at = place(a.id)
       const text = words(label, style)
+      // A picture (shape=image, or a style that starts "image;"): a photo note its size, or left out and named.
+      if (String(style.shape || '').toLowerCase() === 'image' || /^\s*image\s*(;|$)/.test(String(a.style || ''))) {
+        const picture = pictures.take({ src: imageOf(a.style, style) })
+        if (!picture.missing) notes.push({ key: `${page}:${a.id}`, picture: { ...picture, ...(text && { alt: text }) }, text: '', x: at.x, y: at.y, width: g.width, height: g.height })
+        continue
+      }
       const noFill = !style.fillColor || style.fillColor === 'none'
       const isText = Boolean(style.text) && noFill
       const frame = Boolean(style.swimlane || style.container === '1' || style.group)
@@ -168,7 +180,7 @@ export function parseDrawio(text) {
   if (!pages.length) refuse('The draw.io file holds no pages.')
   if (pages.length > IMPORT_BUDGET.pages) refuse(`The draw.io file has ${pages.length} pages; Slatebox imports up to ${IMPORT_BUDGET.pages}. Split it into smaller files.`, 'diagram_too_large')
   const warnings = new Set()
-  const skipped = { pictures: 0 }
+  const pictures = pictureTaker()
   const drawnPages = []
   let notes = 0
   let lines = 0
@@ -176,7 +188,7 @@ export function parseDrawio(text) {
     checkTime()
     const model = diagramModel(page)
     if (!model) return
-    const drawn = drawioPage(model, k, warnings, skipped)
+    const drawn = drawioPage(model, k, warnings, pictures)
     // Counted page by page, so a file far past a slate's limits stops at the page that crosses them.
     notes += drawn.notes.length
     lines += drawn.lines.length
@@ -186,7 +198,7 @@ export function parseDrawio(text) {
   // Pages side by side, each from its own left edge, under its name.
   const placed = sideBySide(drawnPages)
   checkCounts(placed.notes.length, placed.lines.length)
-  if (skipped.pictures) warnings.add(`${skipped.pictures} ${skipped.pictures === 1 ? 'picture is' : 'pictures are'} left out: a slate is notes and lines.`)
+  for (const warning of pictures.warnings()) warnings.add(warning)
   return { type: 'graph', title: cleanText(pages[0].attrs?.name) || null, notes: placed.notes, lines: placed.lines, warnings: [...warnings], positioned: true }
 }
 
