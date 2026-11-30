@@ -284,8 +284,25 @@ test('the browser loads the enterprise chunk only where the server says enterpri
   const selfHostedSlots = createSlots()
   assert.equal((await loadEnterpriseClient({ settings: told({ unlocked: true, via: 'self-host', features: ['agents.invite'] }), load, slots: selfHostedSlots })).loaded, true)
   assert.equal(selfHostedSlots.get('agents.invite'), component)
-  const failing = await loadEnterpriseClient({ settings: told({ unlocked: true, via: 'self-host', features: [] }), load: async () => { throw new Error('chunk missing') }, slots: createSlots() })
+  const failedSlots = createSlots()
+  const failing = await loadEnterpriseClient({ settings: told({ unlocked: true, via: 'self-host', features: [] }), load: async () => { throw new Error('chunk missing') }, slots: failedSlots })
   assert.equal(failing.reason, 'missing')
+  // where loading stands, so a page waits instead of saying it is not here: idle, loading, then loaded or off
+  const { enterpriseStillLoading } = await import('../web/app/imports/api/client/enterprise-slots.mjs')
+  const unlocked = told({ unlocked: true, via: 'self-host', features: [] })
+  const watched = createSlots()
+  assert.equal(watched.status(), 'idle')
+  assert.equal(enterpriseStillLoading(unlocked, watched), true, 'not asked yet: still coming')
+  let release
+  const pending = loadEnterpriseClient({ settings: unlocked, load: () => new Promise((r) => { release = r }), slots: watched })
+  assert.equal(watched.status(), 'loading')
+  release({ register: () => {} })
+  await pending
+  assert.equal(watched.status(), 'loaded')
+  assert.equal(enterpriseStillLoading(unlocked, watched), false)
+  assert.equal(failedSlots.status(), 'off')
+  assert.equal(enterpriseStillLoading(unlocked, failedSlots), false, 'failed: the page says it is not here')
+  assert.equal(enterpriseStillLoading(selfHost, createSlots()), false, 'locked here: never waits')
 })
 
 test('MIT code reaches enterprise/ only through the two loaders', () => {

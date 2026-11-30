@@ -29,14 +29,20 @@ Every recipe installs through one wizard, at `/recipes/install/<key>`: a built-i
 `/recipes/install/pick?project=<id>`). slatebox.com's **Install this recipe** and **Build it in
 Slatebox**, the library's **Use this recipe**, a project's Recipes tab, a draft's **Finish setting
 up**, Ask Slatebox and **Make this a recipe** all open it. The older `/recipes/new?words=…` lands
-there too.
+there too. A setup link that has ended (after seven days, or someone else's) starts a new setup.
+
+Nothing is made from a link alone: the preview, which makes the project and the draft, runs on its
+own only after a click on the page, signing in there, or coming back from a vendor the setup sent
+you to. Words in a link are filled in for you to **Build it**; they are not drafted on load.
 
 It shows only the steps a recipe needs:
 
 1. **Your account**, when you are signed out: make an account or sign in right there, and the setup
    goes on at the same address.
 2. **Where it lives**: a new project named after the recipe, or the project you came from. One link
-   puts it in another project where you are an editor or above. Nothing is made yet.
+   puts it in another project where you are an editor or above. Nothing is made yet. This happens on
+   its own, so it is not a numbered step, except for **Project index**, which lists a project's
+   slates and so asks which project first.
 3. **Connect**, for each integration not connected yet, with a sentence saying what it is given.
    GitHub, Slack and Linear open in the same tab and come back to the wizard (GitHub's install
    screen carries the setup in Slatebox's signed state; Slack's and Linear's sign-in name it). Google
@@ -44,19 +50,27 @@ It shows only the steps a recipe needs:
    that comes back to the setup, and anyone else a link to send their admin.
 4. **Choose** its repositories, channels, teams or files. Every repository is ticked when the GitHub
    installation covers no more than the recipe takes; a single channel or team is ticked for you.
-5. **Options**: only the few settings the recipe names, set to its defaults. Living architecture
-   shows **Keep the diagrams in the repo too** (on), **Name modules with the agent** (on) and
-   **Update on every push and nightly** (on). The rest are under **More settings**.
+5. **Options**: only the few settings the recipe names, set to its defaults, each with what it does.
+   Living architecture shows **Keep the diagrams in the repo too** (on, with the pull request it lets
+   Slatebox open), **Name modules with the agent** (on, using your agent allowance) and **Update on
+   every push and nightly** (on). The rest are under **More settings**. Shown once; its button is
+   **Show what it makes**.
 6. **Preview**: the project (when new) and the draft are made now, once, and the first run is worked
-   out on your real data. Nothing is saved or posted.
+   out on your real data. Nothing is saved or posted, and nothing is allowed yet: the pull-request
+   permission keeping the diagrams in the repo names is given at Turn on.
 7. **Turn on**, with **Apply updates automatically** on: you just saw what it makes, so its first run
    saves directly, one undo per update (turn it off to keep each update by hand). The wizard follows
    the first run to **Your slates are ready**, with a link to each slate; you also get a note in the
    project when it finishes. A webhook recipe shows its address and secret once, with **Send a test**.
+   Living architecture keeping its diagrams in the repo says above the button that turning it on lets
+   Slatebox open one pull request per repository; when its slates are ready, **Also add PR impact**
+   installs that recipe in the same project (Linear roadmap board offers **Also map releases from
+   GitHub**).
 
-With everything connected already, that is two clicks: Connect (then GitHub's own screen) and Turn
-on. A setup in progress lasts seven days; leaving after the preview keeps its draft in the project,
-to finish later.
+Signed in with GitHub not connected yet, Living architecture is Connect (then GitHub's own screen),
+**Show what it makes** and **Turn on**; connected already, it is the last two. A setup in progress
+lasts seven days (at most 20 at once per person); leaving after the preview keeps its draft in the
+project, to finish later.
 
 ## Build your own recipe
 

@@ -67,9 +67,11 @@ const LibraryReview = lazy(() => import('./pages/LibraryReview'))
 const LibraryIntegrationReview = lazy(() => import('./pages/LibraryIntegrationReview'))
 
 // /recipes/new?words=… (older links): the install wizard building one from those words.
+// The address before the wizard (/recipes/new?words=…&from=<library item>): that item's wizard, else built from the words.
 function RecipeNewRedirect() {
   const [params] = useSearchParams()
-  return <Navigate to={recipeInstallPath('new', { words: params.get('words') || null })} replace />
+  const from = params.get('from')
+  return <Navigate to={recipeInstallPath(from || 'new', { words: from ? null : params.get('words') || null }) || recipeInstallPath('new', { words: params.get('words') || null })} replace />
 }
 
 function PrivateRoute({ children }) {

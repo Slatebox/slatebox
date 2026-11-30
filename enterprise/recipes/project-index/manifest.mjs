@@ -32,6 +32,6 @@ export const manifest = defineRecipe({
   intercepts: ['output.ready'],
   cost: { class: 'low', tokensPerRun: [0, 0], vendorCallsPerRun: [0, 0] },
   // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
-  install: { projectName: 'Project index', picks: [], options: [] },
+  install: { projectName: 'Project index', where: 'existing', picks: [], options: [] },
   idPrefix: 'xi',
 })

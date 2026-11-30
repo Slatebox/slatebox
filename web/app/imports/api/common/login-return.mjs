@@ -43,6 +43,16 @@ const allowed = (path) =>
     /^\/integrations\/slack\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || RECIPE_INSTALL.test(path)))
 
+/**
+ * The sign-in page's query that comes back to a place (only a recipe being set up), for a link to
+ * /login/<email> made somewhere else (an account that already exists, met while making one): '' otherwise.
+ */
+export function loginQueryFor(path) {
+  if (typeof path !== 'string' || !RECIPE_INSTALL.test(path)) return ''
+  const [where, query = ''] = path.split('?')
+  return `install=${where.slice('/recipes/install/'.length)}${query ? `&${query}` : ''}`
+}
+
 export function loginDestination(query) {
   const room = query.get('room')
   if (ROOM.test(room || '')) return `/workshops?room=${room}`
@@ -58,6 +68,9 @@ export function loginDestination(query) {
   // a recipe being set up: back to its wizard, where it was
   const recipe = query.get('install')
   if (INSTALL_KEY.test(recipe || '')) return recipeInstallPath(recipe, { i: query.get('i'), project: query.get('project'), words: query.get('words') })
+  // the sign-in links Build it in Slatebox made before the wizard (?recipe=new&words=…&from=<library item>):
+  // that item's wizard, else built from those words
+  if (query.get('recipe') === 'new') return recipeInstallPath(INSTALL_KEY.test(query.get('from') || '') ? query.get('from') : 'new', { words: INSTALL_KEY.test(query.get('from') || '') ? null : query.get('words') || null })
   // the phone app's Delete account (and its Profile row): Profile, where Delete My Account is. The
   // app's browser starts signed out, and a fresh visit to /profile itself starts a guest instead.
   if (query.get('to') === 'profile') return '/profile'

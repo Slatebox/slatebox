@@ -9,8 +9,8 @@ import { validateManifest, publicManifest } from '../enterprise/common/recipes/m
 import {
   accessWords, currentStep, defaultOptions, defaultPicks, installBlock, installPlan, picksDone, triggersFor, vendorsFor, wizardPath,
 } from '../enterprise/common/recipes/install-plan.mjs'
-import { adminSetupLink, returnNote, runLine, runFinished, stepHeading, whereLine } from '../enterprise/client/recipes/install/wizardModel.mjs'
-import { RECIPE_CHIPS, RECIPE_TEMPLATES } from '../web/app/imports/api/common/recipe-templates.mjs'
+import { RESTARTED, adminSetupLink, alsoOffer, returnNote, runLine, runFinished, setupGone, stepHeading, turnOnWrites, whereLine } from '../enterprise/client/recipes/install/wizardModel.mjs'
+import { RECIPE_CHIPS, RECIPE_TEMPLATES, recipeTemplate } from '../web/app/imports/api/common/recipe-templates.mjs'
 
 const ids = (plan) => plan.map((s) => s.id)
 const arch = manifestFor('github-architecture')
@@ -32,7 +32,7 @@ test('every built-in has a valid install block, named by its label (one name per
   assert.equal(chip.recipeId, 'github-architecture')
 })
 
-test('Living architecture: Connect, then straight to the preview with its repositories ticked and its options set', () => {
+test('Living architecture: Connect, then its options (keeping the diagrams in the repo, seen before anything is made), with its repositories ticked', () => {
   const block = installBlock(arch)
   assert.deepEqual(block.picks, ['repos'])
   assert.deepEqual(block.options, ['keepInRepo', 'labels'])
@@ -52,12 +52,16 @@ test('Living architecture: Connect, then straight to the preview with its reposi
   assert.equal(currentStep(fresh), 'connect')
   const back = installPlan(arch, { key: 'github-architecture', connected: { github: true }, connectSeen: true, config: { repos: ['acme/api'], keepInRepo: true, labels: true } })
   assert.deepEqual(ids(back), ['where', 'connect', 'choose', 'options', 'preview', 'turnOn'], 'Connect stays, done')
-  assert.equal(currentStep(back), 'preview', 'Connect, then Turn on: the preview runs on its own')
+  assert.equal(currentStep(back), 'options', 'Connect, then its options: the pull request it may open is seen before the preview makes anything')
+  assert.equal(back.find((s) => s.id === 'options').done, false)
+  const seen = installPlan(arch, { key: 'github-architecture', connected: { github: true }, connectSeen: true, optionsSeen: true, config: { repos: ['acme/api'], keepInRepo: true, labels: true } })
+  assert.equal(currentStep(seen), 'preview', 'options seen once: on to the preview')
+  assert.deepEqual(back.filter((s) => s.auto).map((s) => s.id), ['where'], 'a new project named after it happens on its own: the stepper leaves it out')
   const already = installPlan(arch, { key: 'github-architecture', connected: { github: true }, config: { repos: ['acme/api'] } })
   assert.deepEqual(ids(already), ['where', 'choose', 'options', 'preview', 'turnOn'], 'connected before: no Connect step at all')
-  assert.equal(currentStep(installPlan(arch, { connected: { github: true }, config: { repos: ['a/b'] }, previewed: true })), 'turnOn')
+  assert.equal(currentStep(installPlan(arch, { connected: { github: true }, config: { repos: ['a/b'] }, optionsSeen: true, previewed: true })), 'turnOn')
   assert.equal(currentStep(back, 'options'), 'options', 'a step asked for by name')
-  assert.equal(currentStep(back, 'describe'), 'preview', 'not one in its plan')
+  assert.equal(currentStep(back, 'describe'), 'options', 'not one in its plan')
   // the switch maps to its triggers: on, a push and nightly (and Run now); off, Run now only
   assert.deepEqual(triggersFor(arch, true).map((t) => t.kind), ['vendor', 'schedule', 'manual'])
   assert.deepEqual(triggersFor(arch, false), [{ kind: 'manual' }])
@@ -75,6 +79,17 @@ test('each built-in\'s steps, not connected', () => {
     'project-index': ['where', 'preview', 'turnOn'],
   }
   for (const [id, steps] of Object.entries(expect)) assert.deepEqual(ids(installPlan(manifestFor(id), { key: id })), steps, id)
+})
+
+test('Project index asks which project first (no new, empty one to index); the rest make a new project on their own', () => {
+  const index = manifestFor('project-index')
+  assert.equal(installBlock(index).where, 'existing')
+  const ask = installPlan(index, { key: 'project-index' })
+  assert.deepEqual(ask.find((s) => s.id === 'where'), { id: 'where', label: 'Where it lives', done: false })
+  assert.equal(currentStep(ask), 'where')
+  assert.equal(currentStep(installPlan(index, { key: 'project-index', whereProjectId: 'p1' })), 'preview')
+  assert.equal(installBlock(arch).where, 'new')
+  assert.match(validateManifest({ ...index, install: { ...index.install, where: 'somewhere' } }), /install\.where is new or existing/)
 })
 
 test('two vendors: the release map connects Linear and GitHub, one after the other; Connect is done only when both are', () => {
@@ -150,4 +165,19 @@ test('the wizard\'s words: vendor returns, headings, where it goes, the run', ()
     assert.doesNotMatch(words, /\bAI\b/)
     assert.doesNotMatch(words, /colour|organis|behaviour|licence|cancelled/i)
   }
+})
+
+test('the wizard\'s rules: a gone setup starts again; Turn on says the pull request it allows; the recipe often added beside it', () => {
+  assert.equal(setupGone({ error: 'not_found' }), true)
+  assert.equal(setupGone({ code: 'not_found' }), true)
+  assert.equal(setupGone({ error: 'forbidden' }), false)
+  assert.match(RESTARTED, /new one/)
+  const view = (keepInRepo) => ({ recipe: { install: installBlock(arch) }, options: { keepInRepo, labels: true } })
+  assert.match(turnOnWrites(view(true)), /open and update one pull request in each repository you picked, on the slatebox\/architecture branch and only in docs\/architecture\//)
+  assert.equal(turnOnWrites(view(false)), null, 'switched off: nothing to say')
+  assert.equal(turnOnWrites({ recipe: { install: installBlock(manifestFor('slack-digest')) }, options: {} }), null)
+  assert.deepEqual(alsoOffer(recipeTemplate('github-architecture'), 'p1'), { label: 'Also add PR impact', to: '/recipes/install/github-pr-impact?project=p1' })
+  assert.deepEqual(alsoOffer(recipeTemplate('linear-roadmap'), null), { label: 'Also map releases from GitHub', to: '/recipes/install/linear-release-map' })
+  assert.equal(alsoOffer(recipeTemplate('slack-digest'), 'p1'), null)
+  assert.equal(alsoOffer({ also: { id: '../evil', label: 'x' } }, 'p1'), null)
 })

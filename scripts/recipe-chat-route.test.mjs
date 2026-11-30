@@ -66,6 +66,17 @@ test('the recipe install wizard keeps where it was through sign-in, and nothing 
   assert.equal(loginDestination(new URLSearchParams({ install: 'github-architecture', i: '../x', project: '../p' })), '/recipes/install/github-architecture', 'only the shapes it takes')
   assert.equal(loginDestination(new URLSearchParams({ install: '../evil' })), '/')
   assert.equal(recipeInstallPath('../evil'), null)
+  // older sign-in links (Build it in Slatebox before the wizard): the wizard, from their words or their library item
+  assert.equal(loginDestination(new URLSearchParams({ recipe: 'new', words })), path)
+  assert.equal(loginDestination(new URLSearchParams({ recipe: 'new', words, from: 'builtin-recipe-slack-digest' })), '/recipes/install/builtin-recipe-slack-digest')
+  assert.equal(loginDestination(new URLSearchParams({ recipe: 'new', from: '../evil' })), '/recipes/install/new')
+  // an account that already exists, met while making one in the wizard: /login/<email> carries the way back
+  const { loginQueryFor } = await import('../web/app/imports/api/common/login-return.mjs')
+  const back = `/recipes/install/github-architecture?i=${setup}`
+  assert.equal(loginQueryFor(back), `install=github-architecture&i=${setup}`)
+  assert.equal(loginDestination(new URLSearchParams(loginQueryFor(back))), back)
+  assert.equal(loginDestination(new URLSearchParams(loginQueryFor(path))), path, 'words survive the round trip')
+  for (const bad of ['//evil.example/recipes/install/x', '/profile', '', null]) assert.equal(loginQueryFor(bad), '', String(bad))
   const store = new Map()
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }
   for (const kept of [path, `/recipes/install/github-architecture?i=${setup}`, '/recipes/install/pick?project=abc123', `/recipes/install/new?words=x&project=abc&i=${setup}`]) {

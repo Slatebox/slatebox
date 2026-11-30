@@ -314,7 +314,9 @@ export function createRecipeService(deps) {
       return { recipe: await publicInstance(doc, principal.userId), ...(await setupNeeds(principal, doc, entry)) }
     },
 
-    async update(principal, instanceId, { config, triggers, name, applyMode, spec, libraryVersion } = {}) {
+    // grant false (the install wizard's Preview): a switch turned on here gives no permission yet; the
+    // wizard's Turn on gives it (turnOnInstalled), once its person saw what it lets Slatebox write
+    async update(principal, instanceId, { config, triggers, name, applyMode, spec, libraryVersion, grant = true } = {}) {
       const { instance } = await instanceFor(principal, instanceId)
       ownerOnly(principal, instance, 'change it')
       const set = {}
@@ -388,7 +390,7 @@ export function createRecipeService(deps) {
       }
       // Living architecture's "Keep the diagrams in the repo too": its Diagrams as code, one per repository.
       // Turned on just now by the person it runs for: they get the permission the switch names.
-      const switchedOn = set.config?.keepInRepo === true && instance.config?.keepInRepo !== true
+      const switchedOn = grant !== false && set.config?.keepInRepo === true && instance.config?.keepInRepo !== true
       if (instance.recipeId === ARCHITECTURE && (set.config || set.applyMode || set.firstRunKept)) await refreshCompanions(instance._id, { principal, grant: switchedOn })
       return { recipe: await publicInstance({ ...instance, ...set }, principal.userId), ...(cancelled && { permissionsCancelled: cancelled }) }
     },
@@ -464,35 +466,16 @@ export function createRecipeService(deps) {
     },
 
     async activate(principal, instanceId) {
-      const { instance } = await instanceFor(principal, instanceId)
-      ownerOnly(principal, instance, 'turn it on')
-      // A recipe built from words (often someone else's, from the library) is turned on by its person, never an agent alone.
-      if (instance.recipeId === 'custom' && principal.kind !== 'person') refuse(403, 'session_required', 'Only you, signed in to Slatebox, can turn on a recipe built from words.')
-      await requireOn(instance.orgId)
-      if (!['draft', 'paused', 'needs_sign_in', 'blocked_limit', 'failed'].includes(instance.state)) refuse(409, 'already_on', 'This recipe is already on.')
-      const entry = recipeFor(instance)
-      if (!entry) refuse(409, 'unknown_recipe', 'This server no longer carries this recipe.')
-      const invalid = validate(entry.manifest.configSchema, instance.config || {})
-      if (invalid) refuse(400, 'bad_config', `Pick what it needs first: ${invalid.message}`, { pointer: pointerOf(invalid.path) })
-      // Its vendor match is filled in once its picks are made (a draft from the library waited for them).
-      if (instance.state === 'draft') {
-        const match = await resolveMatch(entry.manifest, matchOf(entry, instance.config || {}), instance.ownerId)
-        await instances.updateOne({ _id: instance._id }, { $set: { match } })
-      }
-      const nextDueAt = nextDueFor(instance.triggers, clock())
-      await instances.updateOne({ _id: instance._id }, { $set: { state: 'active', pausedBy: null, pausedReason: null, failures: 0, nextDueAt, updated: new Date(clock()) }, $inc: { rev: 1 } })
-      const active = { ...instance, state: 'active', nextDueAt }
-      const run = await queue.enqueue(active, { kind: 'manual', by: principal.userId, reason: instance.lastRun ? 'resumed' : 'first run' })
-      await record(instance.state === 'draft' ? 'recipe.enabled' : 'recipe.resumed', instance)
-      if (instance.recipeId === ARCHITECTURE && instance.config?.keepInRepo) await refreshCompanions(instance._id)
-      if (instance.state !== 'draft') await outbound.emit({ type: 'recipe.resumed', instance: active, data: { by: principal.userId } }).catch(() => {})
-      return { recipe: await publicInstance(active, principal.userId), runId: run._id }
+      return activateWith(principal, instanceId)
     },
 
     /**
      * Turn on, from the install wizard (install.mjs), once its person saw the preview: applyAuto (the
      * wizard's switch, on by default) lets its updates save on their own from the first run (firstRun
      * save: the preview stood in for keeping the first run's suggestions); off, the first run suggests.
+     * How it applies is written in the same update that turns it on, so a refused turn-on leaves the
+     * draft as it was. Living architecture keeping its diagrams in the repo: its person, who saw that on
+     * the wizard's Turn on, gives each Diagrams as code its pull-request permission now.
      * Signed-in people only, the person it runs for. → activate's answer
      */
     async turnOnInstalled(principal, instanceId, { applyAuto = true } = {}) {
@@ -502,11 +485,13 @@ export function createRecipeService(deps) {
       await requireOn(instance.orgId)
       if (instance.state !== 'draft') refuse(409, 'already_on', 'This recipe is already on.')
       const auto = Boolean(applyAuto)
-      const set = { applyMode: auto ? 'auto' : 'suggest', firstRun: auto ? 'save' : 'suggest', autoAsked: true, ...(auto && { firstRunKept: true }) }
-      await instances.updateOne({ _id: instance._id }, { $set: { ...set, updated: new Date(clock()) }, $inc: { rev: 1 } })
-      await record('recipe.updated', instance, { outcome: `applyMode=${set.applyMode}` })
-      return api.activate(principal, instanceId)
+      const how = { applyMode: auto ? 'auto' : 'suggest', firstRun: auto ? 'save' : 'suggest', autoAsked: true, ...(auto && { firstRunKept: true }) }
+      const on = await activateWith(principal, instanceId, how)
+      await record('recipe.updated', instance, { outcome: `applyMode=${how.applyMode}` })
+      if (instance.recipeId === ARCHITECTURE && instance.config?.keepInRepo) await grantCompanions(principal, instance._id)
+      return on
     },
+
 
     async runNow(principal, instanceId, { reason, data } = {}) {
       const { instance } = await instanceFor(principal, instanceId, 'editor', 'run recipes')
@@ -924,6 +909,46 @@ export function createRecipeService(deps) {
       missing.push({ integration, ...(url && { connectUrl: url }) })
     }
     return { slots, missing }
+  }
+
+  // Turns a recipe on (activate, and the wizard's turnOnInstalled with how it applies: written in the
+  // same update that turns it on).
+  async function activateWith(principal, instanceId, how = {}) {
+    const { instance } = await instanceFor(principal, instanceId)
+    ownerOnly(principal, instance, 'turn it on')
+    // A recipe built from words (often someone else's, from the library) is turned on by its person, never an agent alone.
+    if (instance.recipeId === 'custom' && principal.kind !== 'person') refuse(403, 'session_required', 'Only you, signed in to Slatebox, can turn on a recipe built from words.')
+    await requireOn(instance.orgId)
+    if (!['draft', 'paused', 'needs_sign_in', 'blocked_limit', 'failed'].includes(instance.state)) refuse(409, 'already_on', 'This recipe is already on.')
+    const entry = recipeFor(instance)
+    if (!entry) refuse(409, 'unknown_recipe', 'This server no longer carries this recipe.')
+    const invalid = validate(entry.manifest.configSchema, instance.config || {})
+    if (invalid) refuse(400, 'bad_config', `Pick what it needs first: ${invalid.message}`, { pointer: pointerOf(invalid.path) })
+    // Its vendor match is filled in once its picks are made (a draft from the library waited for them).
+    if (instance.state === 'draft') {
+      const match = await resolveMatch(entry.manifest, matchOf(entry, instance.config || {}), instance.ownerId)
+      await instances.updateOne({ _id: instance._id }, { $set: { match } })
+    }
+    const nextDueAt = nextDueFor(instance.triggers, clock())
+    await instances.updateOne({ _id: instance._id }, { $set: { ...how, state: 'active', pausedBy: null, pausedReason: null, failures: 0, nextDueAt, updated: new Date(clock()) }, $inc: { rev: 1 } })
+    const active = { ...instance, ...how, state: 'active', nextDueAt }
+    const run = await queue.enqueue(active, { kind: 'manual', by: principal.userId, reason: instance.lastRun ? 'resumed' : 'first run' })
+    await record(instance.state === 'draft' ? 'recipe.enabled' : 'recipe.resumed', instance)
+    if (instance.recipeId === ARCHITECTURE && instance.config?.keepInRepo) await refreshCompanions(instance._id)
+    if (instance.state !== 'draft') await outbound.emit({ type: 'recipe.resumed', instance: active, data: { by: principal.userId } }).catch(() => {})
+    return { recipe: await publicInstance(active, principal.userId), runId: run._id }
+  }
+
+  // The wizard's Turn on, with Living architecture keeping its diagrams in the repo: each of its Diagrams
+  // as code gets the pull-request permission the switch names, from its person (one already given stays).
+  async function grantCompanions(principal, archId) {
+    if (principal?.kind !== 'person') return
+    for (const companion of await instances.find({ companionOf: archId }).toArray()) {
+      if (companion.ownerId !== principal.userId || !companion.config?.repo) continue
+      const live = await permissions.liveGrants(companion._id).catch(() => [])
+      if (live.some((g) => g.kind === 'github.pull_request')) continue
+      await permissions.grant(principal.userId, companion, 'github.pull_request', companionScope(companion.config.repo, companion.config)).catch(() => null)
+    }
   }
 
   /**

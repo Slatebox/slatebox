@@ -916,3 +916,29 @@ test('a recipe built from words opens a pull request with its diagram: its own s
   assert.equal(done.permissionsCancelled, 1)
   assert.deepEqual(await w.store.grants.find({ instanceId: recipe.instanceId, revokedAt: null }).toArray(), [])
 })
+
+test('the install wizard: keeping the diagrams in the repo gives no permission at Preview; Turn on gives it; a refused Turn on leaves the draft as it was', async () => {
+  const { w, gh } = setup()
+  const ana = w.person('ana')
+  const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Living architecture' })
+  await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
+  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  // Preview: the draft made with nothing picked, then the wizard's settings saved without a grant
+  const { recipe: g1 } = await w.service.create(ana, drive, { recipeId: 'github-architecture', config: {}, partial: true })
+  const draftBefore = await instanceOf(w, g1.instanceId)
+  // a refused Turn on (nothing picked yet): how it applies is not written either
+  await assert.rejects(w.service.turnOnInstalled(ana, g1.instanceId, { applyAuto: true }), (e) => e.code === 'bad_config')
+  const refused = await instanceOf(w, g1.instanceId)
+  assert.deepEqual([refused.state, refused.applyMode, refused.firstRunKept, refused.autoAsked], ['draft', draftBefore.applyMode, draftBefore.firstRunKept, undefined])
+  await w.service.update(ana, g1.instanceId, { config: { repos: [REPO], labels: false, keepInRepo: true }, grant: false })
+  const companions = () => w.store.instances.find({ companionOf: g1.instanceId }).toArray()
+  const [companion] = await companions()
+  assert.equal(companion.state, 'draft')
+  assert.deepEqual(await w.store.grants.find({ instanceId: companion._id, revokedAt: null }).toArray(), [], 'nothing allowed before Turn on')
+  // Turn on (Apply updates automatically): the permission the switch names, once
+  await w.service.turnOnInstalled(ana, g1.instanceId, { applyAuto: true })
+  const on = await instanceOf(w, g1.instanceId)
+  assert.deepEqual([on.state, on.applyMode, on.firstRun, on.firstRunKept, on.autoAsked], ['active', 'auto', 'save', true, true])
+  const grants = await w.store.grants.find({ instanceId: companion._id, revokedAt: null }).toArray()
+  assert.deepEqual(grants.map((g) => [g.kind, g.scope]), [['github.pull_request', companionScope(REPO)]])
+})

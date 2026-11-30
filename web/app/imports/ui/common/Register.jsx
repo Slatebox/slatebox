@@ -38,6 +38,7 @@ import {
   markClaimFieldsInvalid,
 } from './guestRegistration.mjs'
 import { registrationCopy } from './accountCopy.mjs'
+import { loginQueryFor, rememberLoginReturn } from '../../api/common/login-return.mjs'
 import { PASSKEY_WORDS, browserErrorText } from '../passkeys/passkey-copy.mjs'
 import { passkeysAvailable, saveAccountWithPasskey } from '../passkeys/passkeys'
 
@@ -245,9 +246,11 @@ export default function Register({ user = null }) {
         if (identified.verificationEmailSent === false || getRegistrationDetails.returnAfterSave) handleClose()
         else setRegistrationDetails((current) => ({ ...current, registrationMessage: '' }))
         const signInWith = passkey ? 'your passkey' : 'your email and password'
+        // what opened it says what was saved (a recipe setup: the account itself, its work still ahead)
+        const saved = getRegistrationDetails.savedNote || 'Your work is saved.'
         setGlobalMessage({
           visible: true,
-          text: identified === true ? `Your work is saved. Check ${formVals.email.value.trim()} to confirm your email.` : `Your work is saved. You can sign in with ${signInWith}.`,
+          text: identified === true ? `${saved} Check ${formVals.email.value.trim()} to confirm your email.` : `${saved} You can sign in with ${signInWith}.`,
           severity: 'info',
           autoHide: 60000,
         })
@@ -272,13 +275,18 @@ export default function Register({ user = null }) {
     }
   }
 
+  // An account already there: sign in to it, or reset its password, then back to what opened this (a
+  // recipe setup's address rides along on the sign-in page and is remembered for the reset link).
   const handleExistingUser = async (email) => {
+    const back = getRegistrationDetails.loginReturn || ''
+    const backQuery = loginQueryFor(back)
+    if (backQuery) rememberLoginReturn(globalThis.localStorage, back, Date.now())
     const nextPath = await confirmService.show({
       theme,
       title: 'Account already exists',
       message: `There is already an account for ${email}. Sign in to keep working with that account, or reset its password.`,
       actionItems: [
-        { label: 'Sign in', return: `/login/${email}` },
+        { label: 'Sign in', return: `/login/${email}${backQuery ? `?${backQuery}` : ''}` },
         { label: 'Reset password', return: `/recover/${email}` },
         { label: 'Cancel', return: false },
       ],

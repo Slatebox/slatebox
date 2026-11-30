@@ -3,7 +3,8 @@
 //
 // Where it lives: by default a new project named after the recipe (made at Preview, not before), or the
 // project it was started from. Compact, it is one line with "Put it in another project"; the picker lists
-// the projects where the person is an editor or above, or names the new one.
+// the projects where the person is an editor or above, or names the new one. A recipe about a project's
+// own slates (install.where existing: Project index) asks which project first, with no new one offered.
 import React, { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
@@ -19,9 +20,10 @@ import StepActions from './StepActions'
 const NEW = '__new__'
 
 export default function Where({ view, busy, set, compact = false }) {
+  const existing = view.recipe?.install?.where === 'existing'
   const [open, setOpen] = useState(!compact)
   const [projects, setProjects] = useState(null)
-  const [choice, setChoice] = useState(view.where?.projectId || NEW)
+  const [choice, setChoice] = useState(view.where?.projectId || (existing ? '' : NEW))
   const [name, setName] = useState(view.where?.projectId ? '' : view.where?.newName || '')
   useEffect(() => {
     if (!open || projects) return
@@ -44,13 +46,14 @@ export default function Where({ view, busy, set, compact = false }) {
           <>
             <TextField select label="Project it keeps up to date" value={choice} onChange={(e) => setChoice(e.target.value)} disabled={projects === null}
               helperText="It runs for you there. People in the project see what it keeps.">
-              <MenuItem value={NEW}>A new project</MenuItem>
+              {!existing && <MenuItem value={NEW}>A new project</MenuItem>}
               {(projects || []).map((p) => <MenuItem key={p.projectId} value={p.projectId}>{p.name}</MenuItem>)}
             </TextField>
+            {existing && projects !== null && !projects.length && <Typography variant="body2" color="text.secondary">It lists a project&apos;s slates, and you edit no project yet. Make a project first, then come back.</Typography>}
             {choice === NEW && <TextField label="Name of the new project" value={name} placeholder={view.recipe?.install?.projectName || ''} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 80 } }} />}
             <StepActions>
               {compact && <Button onClick={() => setOpen(false)} disabled={Boolean(busy)}>Keep it as it was</Button>}
-              <Button variant="contained" disableElevation onClick={save} disabled={Boolean(busy)}>Continue</Button>
+              <Button variant="contained" disableElevation onClick={save} disabled={Boolean(busy) || !choice}>Continue</Button>
             </StepActions>
           </>
         )}

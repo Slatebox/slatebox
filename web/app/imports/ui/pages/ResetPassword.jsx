@@ -12,6 +12,7 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../api/common/constants'
+import { recalledLoginReturn } from '../../api/common/login-return.mjs'
 
 export default function ResetPassword({ asEnroll = false }) {
   const navigate = useNavigate()
@@ -55,7 +56,8 @@ export default function ResetPassword({ asEnroll = false }) {
         setSubmitError(error.reason || 'Your password could not be set. Please try again.')
         return
       }
-      navigate(Meteor.userId() ? (asEnroll ? '/team/slates' : '/') : '/login', { replace: true })
+      // a reset begun from somewhere that asked to come back (a recipe setup's Forgot password?): back there
+      navigate(Meteor.userId() ? (asEnroll ? '/team/slates' : recalledLoginReturn(globalThis.localStorage, Date.now())) : '/login', { replace: true })
     })
   }
 

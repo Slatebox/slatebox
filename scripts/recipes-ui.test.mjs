@@ -328,8 +328,18 @@ test('the UI calls the recipes.* actions by id; grant and revoke stay browser-on
 
 test('the install wizard: a preview that saves nothing, then one switch and Turn on; permissions stay off by default', () => {
   const wizard = ent('recipes/install/InstallWizard.jsx')
-  // the preview runs on its own when its step is reached
-  assert.match(wizard, /if \(current === 'preview' && view && !view\.previewed && !busy && !error\) runPreview\(\)/)
+  // the preview runs on its own when its step is reached by a click on the page (or signing in there, or a
+  // vendor's return to this setup), never from a link alone; words from a link are filled in, not drafted
+  assert.match(wizard, /if \(armed && current === 'preview' && view && !view\.previewed && !busy && !error\) runPreview\(\)/)
+  assert.match(wizard, /useState\(\(\) => signedInHere \|\| Boolean\(note\?\.tone === 'info' && new URLSearchParams\(location\.search\)\.get\('i'\)\)\)/)
+  assert.match(wizard, /act\('load', begin, \{ user: false \}\)/, 'loading the page is not a click')
+  assert.doesNotMatch(wizard, /recipesApi\.install\.describe/, 'no drafting on load')
+  assert.match(wizard, /if \(!setupGone\(e\)\) throw e/, 'a setup that is gone starts again')
+  const shown = ent('recipes/install/steps/Preview.jsx')
+  assert.match(shown, /\{error \? 'Try again' : 'Show what it makes'\}/)
+  const options = ent('recipes/install/steps/Options.jsx')
+  assert.match(options, /\{view\.previewed \? 'Continue' : 'Show what it makes'\}/)
+  assert.match(options, /props\[key\]\.description/, 'each option says what it does (keeping the diagrams in the repo names its pull request)')
   assert.match(wizard, /recipesApi\.install\.preview\(\{ installId \}\)/)
   assert.match(ent('recipes/install/steps/PreviewShown.jsx'), /<SnapSlate slate=\{s\.slate\}/)
   const on = ent('recipes/install/steps/TurnOn.jsx')
@@ -337,6 +347,8 @@ test('the install wizard: a preview that saves nothing, then one switch and Turn
   assert.match(on, /'Turn on'/)
   assert.match(on, /checked=\{view\.applyAuto !== false\}/, 'Apply updates automatically: on by default')
   assert.match(on, /Meteor\.subscribe\('recipes\.runsFor', view\.instanceId, 5\)/, 'its first run, live')
+  assert.match(on, /\{turnOnWrites\(view\) && <Typography/, 'what Turn on lets it write, above the button')
+  assert.match(on, /\{done && also && <Button component=\{RouterLink\} to=\{also\.to\}/, 'the recipe often added beside it, one click away')
   const perms = ent('recipes/RecipePermissions.jsx')
   assert.match(perms, /checked=\{row\.granted\}/)
   assert.match(perms, /Off unless you turn them on/)
@@ -437,7 +449,11 @@ test('build your own recipe: describe first in the wizard, chat and the slate me
   for (const slot of ['recipes.install', 'chat.recipeCard', 'slate.makeRecipe']) assert.match(index, new RegExp(`api\\.fill\\('${slot.replace('.', '\\.')}'`), slot)
   for (const gone of ['library.useRecipe', 'recipes.new']) assert.doesNotMatch(index, new RegExp(`'${gone.replace('.', '\\.')}'`), gone)
   assert.match(read('web/app/imports/ui/components/recipes/RecipeCardSlot.jsx'), /<EnterpriseSlot name="chat\.recipeCard"/)
-  assert.match(read('web/app/imports/ui/pages/InstallRecipe.jsx'), /<EnterpriseSlot key=\{signedIn \? 'in' : 'out'\} name="recipes\.install"/)
+  const page = read('web/app/imports/ui/pages/InstallRecipe.jsx')
+  assert.match(page, /<EnterpriseSlot key=\{`\$\{signedIn \? 'in' : 'out'\}:\$\{recipeKey\}`\} name="recipes\.install"/)
+  assert.match(page, /armed=\{signedIn && sawSignedOut\.current\}/, 'signing in on the page lets the preview run on its own')
+  assert.match(page, /\{!filled && waiting && <CircularProgress/, 'waits for the enterprise module instead of saying recipes are not here')
+  assert.match(handOff, /config: draft\.config/, 'what the draft already picked comes along')
   assert.match(read('web/app/imports/ui/pages/LibraryItem.jsx'), /onClick=\{\(\) => navigate\(recipeInstallPath\(item\.id\)\)\} data-library-use>Use this recipe</)
   assert.match(read('web/app/imports/ui/components/SlateMenu.jsx'), /<EnterpriseSlot name="slate\.makeRecipe"/)
   const routes = read('web/app/imports/ui/SBRoutes.jsx')

@@ -26,7 +26,8 @@ export function RecipeHandOff({ draft = null, projectId = null, words = null, on
     if (!draft?.spec) { navigate(wizardPath('new', { words, project: projectId })); return }
     setBusy(true); setError('')
     try {
-      const made = await recipesApi.install.start({ key: 'new', spec: draft.spec, ...(projectId && { projectId }), ...(words && { words }) })
+      // what the draft already picked (channels, teams) comes along: the wizard keeps only its picks
+      const made = await recipesApi.install.start({ key: 'new', spec: draft.spec, ...(draft.config && typeof draft.config === 'object' && { config: draft.config }), ...(projectId && { projectId }), ...(words && { words }) })
       navigate(made.path)
     } catch (e) { setError(recipeErrorWords(e)); setBusy(false) }
   }

@@ -137,6 +137,7 @@ function installProblem(m) {
     if (!install.picks.includes(key)) return `install.pickDefaults names ${key}, which it does not pick`
     if (!['all-if-at-most-max', 'only-one'].includes(rule)) return `install.pickDefaults.${key} is all-if-at-most-max or only-one`
   }
+  if (install.where !== undefined && !['new', 'existing'].includes(install.where)) return 'install.where is new or existing'
   if (install.access !== undefined && !isText(install.access, 300)) return 'install.access is at most 300 characters'
   if (install.updates !== undefined && !isText(install.updates, 60)) return 'install.updates is at most 60 characters'
   if (/\bAI\b/.test(`${install.access || ''} ${install.updates || ''}`)) return 'say "agent", not "AI"'

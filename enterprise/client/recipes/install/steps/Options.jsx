@@ -3,8 +3,10 @@
 //
 // Options: only the few settings the recipe names (manifest install.options), already set to its
 // defaults (Living architecture: keep the diagrams in the repo too, on; name modules with the agent, on),
-// and the updates switch ("Update on every push and nightly": its triggers). Everything else is the
-// recipe's full settings form, folded away under More settings.
+// and the updates switch ("Update on every push and nightly": its triggers), each with what it does in
+// its own words (keeping the diagrams in the repo names the pull request it lets Slatebox open). Shown
+// once, before anything is made: Show what it makes saves them and runs the preview. Everything else is
+// the recipe's full settings form, folded away under More settings.
 import React, { useState } from 'react'
 import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
@@ -38,7 +40,7 @@ export default function Options({ view, busy, set }) {
       {named.map((key) => (
         <Box key={key}>
           <FormControlLabel control={<Switch checked={switchOn(value[key], props[key].default)} onChange={(e) => setValue({ ...value, [key]: e.target.checked })} />} label={props[key].title || key} />
-          {key === 'keepInRepo' && access && <Typography variant="caption" color="text.secondary" component="div">{access}</Typography>}
+          {(props[key].description || (key === 'keepInRepo' && access)) && <Typography variant="caption" color="text.secondary" component="div">{props[key].description || access}</Typography>}
         </Box>
       ))}
       {updatesLabel && (
@@ -51,7 +53,7 @@ export default function Options({ view, busy, set }) {
         </Box>
       )}
       <StepActions>
-        <Button variant="contained" disableElevation onClick={next} disabled={Boolean(busy)}>Continue</Button>
+        <Button variant="contained" disableElevation onClick={next} disabled={Boolean(busy)} data-install-options-next="">{view.previewed ? 'Continue' : 'Show what it makes'}</Button>
       </StepActions>
     </Box>
   )

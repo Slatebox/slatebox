@@ -2,6 +2,7 @@
 // Not MIT: see enterprise/README.md.
 //
 // The install wizard's words and small rules (InstallWizard.jsx and its steps), pure so they are tested.
+import { INSTALL_KEY, wizardPath } from '../../../common/recipes/install-plan.mjs'
 
 /** Where an admin sets up an integration app, coming back to this setup after. */
 export const adminSetupLink = (path) => `/admin/ai?tab=integration-apps&return=${encodeURIComponent(path)}`
@@ -59,3 +60,23 @@ export function runLine(run) {
   return 'Its first run was skipped. See Runs in the project.'
 }
 export const runFinished = (run) => Boolean(run && ['done', 'partial', 'failed', 'skipped', 'cancelled'].includes(run.state))
+
+/** A setup that is gone (past its 7 days, someone else's, a shared link): the wizard starts a new one. */
+export const setupGone = (error) => (error?.error || error?.code) === 'not_found'
+export const RESTARTED = 'That setup had ended, so this is a new one.'
+
+/** What Turn on lets Slatebox write, in words, for the settings the person just saw (or null). */
+export function turnOnWrites(view) {
+  const named = view?.recipe?.install?.options || []
+  if (named.includes('keepInRepo') && view?.options?.keepInRepo === true) {
+    return 'Turning it on lets Slatebox open and update one pull request in each repository you picked, on the slatebox/architecture branch and only in docs/architecture/. You merge it. Take this back any time in its Settings.'
+  }
+  return null
+}
+
+/** The recipe offered next on "Your slates are ready" (a template's also), as a wizard address in the same project. */
+export function alsoOffer(template, projectId) {
+  const also = template?.also
+  if (!also?.id || !INSTALL_KEY.test(also.id)) return null
+  return { label: also.label, to: wizardPath(also.id, { project: projectId }) }
+}

@@ -10,11 +10,16 @@
 //   pick      choose a recipe (the project's "Add a recipe": key pick)
 //   describe  say it in words (key new): recipes.draft makes it, then the wizard goes on
 //   account   sign in or make an account, inside the wizard (signed out, or a guest)
-//   where     the project it keeps (default: a new project named after the recipe)
+//   where     the project it keeps (default: a new project named after the recipe, made on its own, so the
+//             stepper leaves it out; a recipe about a project's own slates, install.where 'existing',
+//             asks which project first)
 //   connect   one Connect per integration not connected yet (redirects, back to the wizard)
 //   choose    its pickers: repositories, channels, teams, files, slates
-//   options   the few settings the recipe names (manifest install.options), the rest folded away
-//   preview   its first run on real data, nothing saved or posted (the project and draft are made here)
+//   options   the few settings the recipe names (manifest install.options), the rest folded away: shown
+//             once (what it may write, such as a pull request, is seen before anything is made); its
+//             button is Show what it makes
+//   preview   its first run on real data, nothing saved or posted (the project and draft are made here):
+//             it runs on its own only after a click on the page, never from a link alone
 //   turnOn    one switch (apply updates automatically, on) and Turn on: the first run saves directly
 import { defaultTriggers, optionalInUse } from './manifest.mjs'
 
@@ -61,7 +66,7 @@ export const listedPicker = (picker) => (LISTED.includes(picker) ? picker : null
 /**
  * A recipe's install block: its own (manifest.install), or one made from its settings (a recipe built
  * from words: its slots are the picks, no options, named after itself).
- * → { projectName, picks, options, defaults, pickDefaults, access, updates }
+ * → { projectName, where, picks, options, defaults, pickDefaults, access, updates }
  */
 export function installBlock(manifest, { name = null } = {}) {
   const props = manifest?.configSchema?.properties || {}
@@ -76,6 +81,8 @@ export function installBlock(manifest, { name = null } = {}) {
   const defaults = own?.defaultTriggers === false ? [] : defaultTriggers(manifest || { triggers: [{ kind: 'manual' }] })
   return {
     projectName: String(own?.projectName || name || manifest?.label || 'Recipes').slice(0, 80),
+    // new: a new project named after it (default); existing: one of the person's projects, asked first
+    where: own?.where === 'existing' ? 'existing' : 'new',
     picks: (own?.picks || derivedPicks).filter((key) => props[key]),
     options: (own?.options || []).filter((key) => props[key]),
     defaults: { ...(own?.defaults || {}) },
@@ -161,31 +168,35 @@ export function triggersFor(manifest, updates = true, tz = 'UTC') {
 }
 
 /**
- * The steps, in order, each { id, label, done }. state: {
+ * The steps, in order, each { id, label, done, auto? } (auto: it happens on its own, so the stepper leaves
+ * it out). state: {
  *   key            the wizard's key (new, pick, a recipe id or a library item id)
  *   signedIn       false for someone signed out or a guest
  *   connected      { [vendor]: boolean }
  *   connectSeen    Connect was shown once (it stays, marked done, after coming back)
+ *   whereProjectId the project picked (a recipe that asks which project)
+ *   optionsSeen    its options were shown and continued from once
  *   config         the picks and options so far
  *   previewed, on  the preview ran; it is on
  * }
  * manifest is null until a recipe is picked (pick) or drafted (new).
  */
 export function installPlan(manifest, state = {}) {
-  const { key = null, signedIn = true, connected = {}, connectSeen = false, config = {}, previewed = false, on = false } = state
+  const { key = null, signedIn = true, connected = {}, connectSeen = false, whereProjectId = null, optionsSeen = false, config = {}, previewed = false, on = false } = state
   const steps = []
-  const add = (id, done) => steps.push({ id, label: STEP_LABELS[id], done: Boolean(done) })
+  const add = (id, done, auto = false) => steps.push({ id, label: STEP_LABELS[id], done: Boolean(done), ...(auto && { auto: true }) })
   if (key === 'pick') add('pick', Boolean(manifest))
   if (!signedIn) add('account', false)
   if (key === 'new') add('describe', Boolean(manifest))
-  add('where', true)
+  const block = manifest ? installBlock(manifest) : null
+  if (block?.where === 'existing') add('where', Boolean(whereProjectId))
+  else add('where', true, true)
   if (manifest) {
     const vendors = vendorsFor(manifest, config)
     const allConnected = vendors.every((v) => connected[v] === true)
     if (vendors.length && (!allConnected || connectSeen)) add('connect', allConnected)
-    const block = installBlock(manifest)
     if (block.picks.length) add('choose', picksDone(manifest, config))
-    if (block.options.length || block.updates) add('options', true)
+    if (block.options.length || block.updates) add('options', optionsSeen)
   }
   add('preview', previewed)
   add('turnOn', on)

@@ -4,8 +4,10 @@
 // Turn on: what the preview showed, one switch (Apply updates automatically, on: the person just saw
 // what it makes, so its first run saves directly, one undo per update; off: each update waits to be
 // kept), and Turn on. Then its first run live (recipes.runsFor) until "Your slates are ready", with a
-// link to each slate and the project. Living architecture keeping its diagrams in the repo says where
-// its pull request comes from. A recipe that runs from a webhook shows its address once, and Send a test.
+// link to each slate and the project. Living architecture keeping its diagrams in the repo says, above
+// the button, the pull request turning it on lets Slatebox open, and after, where it comes from; the
+// recipe often added beside it (a template's also) is one click away. A recipe that runs from a webhook
+// shows its address once, and Send a test.
 import React, { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
@@ -21,7 +23,8 @@ import { RecipeRuns } from '../../../collections'
 import recipesApi from '../../recipesApi'
 import WebhookShownOnce from '../../WebhookShownOnce'
 import { recipeErrorWords } from '../../recipesModel.mjs'
-import { APPLY_AUTO_HELP, APPLY_AUTO_LABEL, runFinished, runLine } from '../wizardModel.mjs'
+import { recipeTemplate } from '/imports/api/common/recipe-templates.mjs'
+import { APPLY_AUTO_HELP, APPLY_AUTO_LABEL, alsoOffer, runFinished, runLine, turnOnWrites } from '../wizardModel.mjs'
 import PreviewShown from './PreviewShown'
 import StepActions from './StepActions'
 
@@ -32,8 +35,9 @@ function Progress({ view, refresh }) {
   }, [view.instanceId])
   const done = runFinished(run)
   // the slates it made are listed once its first run is done
-  useEffect(() => { if (done && !(view.slates || []).length) refresh() }, [done]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (done && !(view.slates || []).length) refresh(false) }, [done]) // eslint-disable-line react-hooks/exhaustive-deps
   const keepsRepo = view.recipe?.id === 'github-architecture' && view.options?.keepInRepo !== false
+  const also = view.recipe?.id ? alsoOffer(recipeTemplate(view.recipe.id), view.projectId) : null
   return (
     <Box aria-live="polite" sx={{ display: 'grid', gap: 1 }} data-install-progress={run?.state || 'waiting'}>
       <Typography role="status" fontWeight={done ? 700 : 400} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>{!done && <CircularProgress size={18} />}{runLine(run)}</Typography>
@@ -43,7 +47,10 @@ function Progress({ view, refresh }) {
         </Box>
       )}
       {done && keepsRepo && <Typography variant="body2">Diagrams as code opens a pull request with these diagrams on the slatebox/architecture branch now that the first build is saved. It shows in the project&apos;s Recipes tab.</Typography>}
-      {view.projectId && <Button component={RouterLink} to={`/projects/${view.projectId}?tab=recipes`} sx={{ justifySelf: 'start' }}>Open the project</Button>}
+      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+        {done && also && <Button component={RouterLink} to={also.to} variant="outlined" data-install-also="">{also.label}</Button>}
+        {view.projectId && <Button component={RouterLink} to={`/projects/${view.projectId}?tab=recipes`}>Open the project</Button>}
+      </Box>
     </Box>
   )
 }
@@ -77,6 +84,7 @@ export default function TurnOn({ view, busy, set, act, refresh, installId, previ
       <Box aria-live="polite">
         {preview ? <PreviewShown preview={preview} /> : <Button size="small" onClick={onSeeAgain} disabled={Boolean(busy)}>See the preview again</Button>}
       </Box>
+      {turnOnWrites(view) && <Typography fontWeight={600} data-install-writes="">{turnOnWrites(view)}</Typography>}
       <Box>
         <FormControlLabel control={<Switch checked={view.applyAuto !== false} onChange={(e) => set({ applyAuto: e.target.checked })} disabled={Boolean(busy)} />} label={APPLY_AUTO_LABEL} data-install-apply-auto="" />
         <Typography variant="body2" color="text.secondary">{APPLY_AUTO_HELP}</Typography>

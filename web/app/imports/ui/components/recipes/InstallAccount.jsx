@@ -30,7 +30,12 @@ export default function InstallAccount({ returnTo }) {
     setBusy('signup'); setNote({ text: '', error: false })
     try {
       if (!Meteor.userId()) await createAnonymousUser()
-      setRegistration({ type: 'registration', registrationOpen: true, intent: 'signup', registrationMessage: 'Make your account, then this recipe setup goes on where you are.' })
+      // once the account is made the dialog closes and the wizard goes on behind it; an email that has an
+      // account already signs in (or resets its password) and comes back here
+      setRegistration({
+        type: 'registration', registrationOpen: true, intent: 'signup', returnAfterSave: true, loginReturn: returnTo,
+        registrationMessage: 'Make your account, then this recipe setup goes on where you are.', savedNote: 'Your account is ready, and the recipe setup goes on.',
+      })
     } catch {
       setNote({ text: 'Your account could not be started. Check your connection and try again.', error: true })
     } finally { setBusy('') }
@@ -61,7 +66,7 @@ export default function InstallAccount({ returnTo }) {
         <TextField size="small" label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'space-between' }}>
           <Button size="small" onClick={emailLink} disabled={Boolean(busy)}>Email me a sign-in link</Button>
-          <Button size="small" component={RouterLink} to="/recover">Forgot password?</Button>
+          <Button size="small" component={RouterLink} to="/recover" onClick={() => rememberLoginReturn(localStorage, returnTo, Date.now())}>Forgot password?</Button>
         </Box>
         <Button type="submit" variant="outlined" disabled={Boolean(busy) || !email.trim() || !password} data-install-signin="">Sign in</Button>
       </Box>

@@ -32,8 +32,15 @@ const refuse = (status, code, message, details) => {
 /** A new install id: 128 random bits, base64url (22 characters). */
 export const newInstallId = (random = randomBytes) => random(16).toString('base64url')
 
+/** At most this many setups in progress per person: starting another forgets the oldest. */
+export const MAX_OPEN_INSTALLS = 20
+// sizes: a drafted spec, one pick (a list of files or slates), all the picks together
+const MAX_SPEC = 24000
+const MAX_PICK = 8000
+const MAX_PICKS = 24000
+const size = (v) => { try { return JSON.stringify(v).length } catch { return Infinity } }
 const clean = (value, max = 200) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max)
-const isPick = (v) => typeof v === 'string' ? v.length <= 300 : Array.isArray(v) && v.length <= 50 && v.every((x) => (typeof x === 'string' && x.length <= 300) || (x && typeof x === 'object' && !Array.isArray(x)))
+const isPick = (v) => size(v) <= MAX_PICK && (typeof v === 'string' ? v.length <= 300 : Array.isArray(v) && v.length <= 50 && v.every((x) => (typeof x === 'string' && x.length <= 300) || (x && typeof x === 'object' && !Array.isArray(x))))
 const isOption = (v) => ['boolean', 'number', 'string'].includes(typeof v) || (v && typeof v === 'object' && JSON.stringify(v).length <= 4000)
 
 /**
@@ -149,7 +156,10 @@ export function createInstallService(deps) {
     }
     if (Object.keys(updates).length) await save(doc, updates)
     config = configOf(doc)
-    const plan = installPlan(manifest, { key: doc.key, signedIn: true, connected: links, connectSeen: Boolean(doc.connectSeen), config, previewed: Boolean(doc.previewedAt), on: Boolean(doc.onAt) })
+    const plan = installPlan(manifest, {
+      key: doc.key, signedIn: true, connected: links, connectSeen: Boolean(doc.connectSeen), whereProjectId: doc.projectId || doc.where?.projectId || null,
+      optionsSeen: Boolean(doc.optionsSeen), config, previewed: Boolean(doc.previewedAt), on: Boolean(doc.onAt),
+    })
     const connect = []
     for (const [vendor, isConnected] of Object.entries(links)) {
       // GitHub's install screen, back to this setup: Connect while not connected, "Add repos on GitHub" after
@@ -181,7 +191,7 @@ export function createInstallService(deps) {
     const options = manifest ? startingOptions(manifest, resolved.recipeId, resolved.preset) : {}
     return save(doc, {
       key: doc.key === 'pick' ? 'pick' : resolved.key, recipeId: resolved.recipeId ?? null, libraryItemId: resolved.libraryItemId ?? null, libraryVersion: resolved.libraryVersion ?? null,
-      title: resolved.title ?? null, draftSpec: resolved.draftSpec ?? doc.draftSpec ?? null, picks: {}, options, connectSeen: false, previewedAt: null,
+      title: resolved.title ?? null, draftSpec: resolved.draftSpec ?? doc.draftSpec ?? null, picks: {}, options, connectSeen: false, optionsSeen: false, previewedAt: null,
     })
   }
 
@@ -189,27 +199,32 @@ export function createInstallService(deps) {
     /**
      * Starts a setup. key: a built-in's id, a library item's id, new (words or a drafted spec) or pick;
      * projectId: where it goes (an editor's project); instanceId: a draft already in a project
-     * (Finish setting up: its own install, made once). → the view
+     * (Finish setting up: its own install, made once); config: what a drafted spec already picked (only
+     * its picks are kept). → the view
      */
-    async start(principal, { key, projectId = null, words = null, spec = null, instanceId = null } = {}) {
+    async start(principal, { key, projectId = null, words = null, spec = null, config = null, instanceId = null } = {}) {
       await requireOn()
       await person(principal)
+      if (spec !== null && spec !== undefined && size(spec) > MAX_SPEC) refuse(400, 'bad_spec', 'That recipe is too long. Describe it again, more briefly.')
       if (instanceId) return api.forDraft(principal, instanceId)
       if (typeof key !== 'string' || !INSTALL_KEY.test(key)) refuse(400, 'invalid_request', 'Name the recipe to set up.')
       if (projectId) await editorOf(principal, projectId)
+      await makeRoom(principal.userId)
       const resolved = await resolveKey(principal, key)
       const doc = {
         _id: newInstallId(random), userId: principal.userId, key, recipeId: resolved.recipeId ?? null,
         libraryItemId: resolved.libraryItemId ?? null, libraryVersion: resolved.libraryVersion ?? null, title: resolved.title ?? null,
         draftWords: key === 'new' ? clean(words, 2000) || null : null, draftSpec: resolved.draftSpec ?? null, draftProblems: [],
-        where: { projectId: projectId || null, newName: null }, picks: {}, options: {}, updates: true, applyAuto: true, connectSeen: false,
+        where: { projectId: projectId || null, newName: null }, picks: {}, options: {}, updates: true, applyAuto: true, connectSeen: false, optionsSeen: false,
         projectId: null, instanceId: null, previewedAt: null, onAt: null, runId: null, createdAt: now(), updatedAt: now(),
       }
       // a recipe drafted already (Ask Slatebox, Make this a recipe): its spec comes along, and its picks
       if (key === 'new' && spec && typeof spec === 'object') {
         doc.recipeId = 'custom'
         doc.draftSpec = spec
-        if (!manifestOf(doc)) refuse(400, 'bad_spec', 'That recipe does not check. Describe it again.')
+        const drafted = manifestOf(doc)
+        if (!drafted) refuse(400, 'bad_spec', 'That recipe does not check. Describe it again.')
+        doc.picks = picksFrom(drafted, config, doc.draftSpec?.name)
       }
       const manifest = manifestOf(doc)
       if (manifest) doc.options = startingOptions(manifest, doc.recipeId, resolved.preset)
@@ -224,6 +239,7 @@ export function createInstallService(deps) {
       if (recipe.state !== 'draft') refuse(409, 'already_on', 'This recipe is already on.')
       const had = await installs.findOne({ userId: principal.userId, instanceId })
       if (had && clock() - new Date(had.updatedAt).getTime() <= INSTALL_TTL_MS) return view(principal, had)
+      await makeRoom(principal.userId)
       const manifest = recipe.spec ? recipeFor({ recipeId: 'custom', spec: recipe.spec })?.manifest : recipeFor({ recipeId: recipe.recipeId })?.manifest
       const block = manifest ? installBlock(manifest) : { picks: [] }
       const picks = Object.fromEntries(Object.entries(recipe.config || {}).filter(([k]) => block.picks.includes(k)))
@@ -231,7 +247,7 @@ export function createInstallService(deps) {
       const doc = {
         _id: newInstallId(random), userId: principal.userId, key: recipe.spec ? (recipe.libraryItemId || 'new') : recipe.recipeId, recipeId: recipe.spec ? 'custom' : recipe.recipeId,
         libraryItemId: recipe.libraryItemId || null, libraryVersion: recipe.libraryVersion ?? null, title: recipe.name, draftWords: null, draftSpec: recipe.spec || null, draftProblems: [],
-        where: { projectId: recipe.projectId, newName: null }, picks, options: { ...(manifest ? defaultOptions(manifest) : {}), ...options }, updates: true, applyAuto: true, connectSeen: false,
+        where: { projectId: recipe.projectId, newName: null }, picks, options: { ...(manifest ? defaultOptions(manifest) : {}), ...options }, updates: true, applyAuto: true, connectSeen: false, optionsSeen: false,
         projectId: recipe.projectId, instanceId, previewedAt: null, onAt: null, runId: null, createdAt: now(), updatedAt: now(),
       }
       await installs.insertOne(doc)
@@ -274,6 +290,7 @@ export function createInstallService(deps) {
           if (value !== null && !isPick(value)) refuse(400, 'bad_config', 'Choose from the list.', { pointer: `/${key}` })
         }
         set.picks = Object.fromEntries(Object.entries({ ...(doc.picks || {}), ...picks }).filter(([, v]) => v !== null))
+        if (size(set.picks) > MAX_PICKS) refuse(400, 'bad_config', 'That is too much to choose at once.')
       }
       if (patch.options !== undefined) {
         if (!manifest) refuse(400, 'invalid_request', 'Pick or describe the recipe first.')
@@ -288,6 +305,8 @@ export function createInstallService(deps) {
         set.options = Object.fromEntries(Object.entries({ ...(doc.options || {}), ...options }).filter(([, v]) => v !== null))
       }
       if (patch.updates !== undefined) set.updates = Boolean(patch.updates)
+      // its options were shown (Options' Show what it makes sends them, and the updates switch)
+      if (patch.options !== undefined || patch.updates !== undefined) set.optionsSeen = true
       if (patch.tz !== undefined) set.tz = typeof patch.tz === 'string' && isValidTimeZone(patch.tz) ? patch.tz : 'UTC'
       if (patch.applyAuto !== undefined) set.applyAuto = Boolean(patch.applyAuto)
       if (set.picks || set.options || set.updates !== undefined || set.where) set.previewedAt = null
@@ -331,7 +350,8 @@ export function createInstallService(deps) {
       if (missing.length) refuse(409, 'connect_first', `Connect ${missing.join(' and ')} first.`)
       if (!picksDone(manifest, config)) refuse(400, 'bad_config', 'Choose what it reads first.')
       const instanceId = await made(principal, doc, manifest)
-      await saveSettings(principal, doc, manifest, instanceId)
+      // nothing is allowed yet: a permission a setting names (a pull request) is given at Turn on
+      await saveSettings(principal, doc, manifest, instanceId, { grant: false })
       const shown = await service.preview(principal, instanceId)
       await save(doc, { previewedAt: now() })
       return { ...(await view(principal, doc)), preview: shown }
@@ -348,7 +368,7 @@ export function createInstallService(deps) {
       if (doc.onAt) return view(principal, doc)
       const manifest = manifestOf(doc)
       if (!manifest || !doc.instanceId || !doc.previewedAt) refuse(409, 'preview_first', 'See the preview first: it shows what it makes before anything is saved.')
-      await saveSettings(principal, doc, manifest, doc.instanceId)
+      await saveSettings(principal, doc, manifest, doc.instanceId, { grant: false })
       const on = await service.turnOnInstalled(principal, doc.instanceId, { applyAuto: doc.applyAuto !== false })
       const inbound = doc.recipeId === 'custom' ? doc.draftSpec?.when?.kind === 'inbound' : triggersFor(manifest, doc.updates !== false).some((t) => t.kind === 'inbound')
       const hook = inbound ? await service.hooksAdd(principal, { instanceId: doc.instanceId, direction: 'inbound' }).catch(() => null) : null
@@ -404,14 +424,28 @@ export function createInstallService(deps) {
 
   // The draft's settings as the wizard has them: the picks and options on what it already holds (a
   // library preset), and a built-in's triggers from the updates switch (a recipe built from words keeps its own).
-  async function saveSettings(principal, doc, manifest, instanceId) {
+  async function saveSettings(principal, doc, manifest, instanceId, { grant = false } = {}) {
     const { recipe } = await service.get(principal, instanceId)
     const config = { ...(recipe.config || {}), ...configOf(doc) }
     if (manifest.id === 'github-mermaid-sync') delete config.followed
     const triggers = doc.recipeId === 'custom' ? undefined : triggersFor(manifest, doc.updates !== false, doc.tz || 'UTC')
     // a built-in named for what it watches, unless it came with a name of its own (a library item)
     const name = doc.recipeId !== 'custom' && !doc.title ? defaultName(manifest, config).slice(0, 120) : undefined
-    await service.update(principal, instanceId, { config, ...(triggers && { triggers }), ...(name && { name }) })
+    await service.update(principal, instanceId, { config, ...(triggers && { triggers }), ...(name && { name }), grant })
+  }
+
+  // The picks a drafted spec already resolved (channels, teams), checked as the wizard checks them.
+  function picksFrom(manifest, config, name) {
+    if (!config || typeof config !== 'object' || Array.isArray(config)) return {}
+    const block = installBlock(manifest, { name })
+    const picks = Object.fromEntries(Object.entries(config).filter(([key, v]) => block.picks.includes(key) && v !== null && v !== undefined && !(Array.isArray(v) && !v.length) && isPick(v)))
+    return size(picks) <= MAX_PICKS ? picks : {}
+  }
+
+  // At most MAX_OPEN_INSTALLS setups in progress per person: starting another forgets the oldest.
+  async function makeRoom(userId) {
+    const open = await installs.find({ userId, onAt: null }, { sort: { updatedAt: 1 } }).toArray()
+    for (const old of open.slice(0, Math.max(0, open.length - MAX_OPEN_INSTALLS + 1))) await installs.deleteOne({ _id: old._id })
   }
 
   return api

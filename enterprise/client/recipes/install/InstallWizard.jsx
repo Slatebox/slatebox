@@ -8,6 +8,9 @@
 // state is the server's (recipes.install.*), so a vendor's sign-in in this same tab comes back to the
 // step it left (?i=<installId>). Signed out, the Account step signs in or makes an account in place.
 // Focus moves to each step's heading; the stepper is a list with aria-current; progress is announced.
+// Nothing is made from a link alone: the preview (which makes the project and the draft) runs on its own
+// only once someone clicked on this page, signed in here, or came back from a vendor this setup sent them
+// to; otherwise its step waits on Show what it makes. Words from a link are filled in, not drafted.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -15,10 +18,10 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import CircularProgress from '@mui/material/CircularProgress'
 import { CATALOG } from '../../../common/recipes/catalog.mjs'
-import { STEP_LABELS, installPlan, wizardPath } from '../../../common/recipes/install-plan.mjs'
+import { installPlan, wizardPath } from '../../../common/recipes/install-plan.mjs'
 import recipesApi from '../recipesApi'
 import { recipeErrorWords } from '../recipesModel.mjs'
-import { returnNote, stepHeading } from './wizardModel.mjs'
+import { RESTARTED, returnNote, setupGone, stepHeading } from './wizardModel.mjs'
 import PickRecipe from './steps/PickRecipe'
 import Describe from './steps/Describe'
 import Where from './steps/Where'
@@ -30,11 +33,12 @@ import TurnOn from './steps/TurnOn'
 
 const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
 
-// A step already done can be opened again (to change it) until the recipe is on.
+// A step already done can be opened again (to change it) until the recipe is on. Steps that happen on
+// their own (a new project named after it) are left out.
 function Stepper({ plan, current, onOpen = null }) {
   return (
     <Box component="ol" aria-label="Steps" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, listStyle: 'none', p: 0, m: 0 }} data-install-steps="">
-      {plan.map((s, k) => {
+      {plan.filter((s) => !s.auto).map((s, k) => {
         const here = s.id === current
         return (
           <Box component="li" key={s.id} aria-current={here ? 'step' : undefined}
@@ -51,7 +55,7 @@ function Stepper({ plan, current, onOpen = null }) {
 }
 Stepper.propTypes = { plan: PropTypes.array.isRequired, current: PropTypes.string, onOpen: PropTypes.func }
 
-export default function InstallWizard({ recipeKey, signedIn, Account = null }) {
+export default function InstallWizard({ recipeKey, signedIn, Account = null, armed: signedInHere = false }) {
   const location = useLocation()
   const navigate = useNavigate()
   const params = useMemo(() => new URLSearchParams(location.search), [location.search])
@@ -62,6 +66,9 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [note] = useState(() => returnNote(new URLSearchParams(location.search)))
+  const [restarted, setRestarted] = useState(false)
+  // a click here (or signing in here, or a vendor's return to this setup) lets the preview run on its own
+  const [armed, setArmed] = useState(() => signedInHere || Boolean(note?.tone === 'info' && new URLSearchParams(location.search).get('i')))
   const heading = useRef(null)
   const started = useRef(false)
   const installId = view?.installId || params.get('i')
@@ -79,7 +86,8 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null }) {
     if (next?.hook) setHook(next.hook)
     return next
   }, [])
-  const act = useCallback(async (what, fn, { keepAsked = false } = {}) => {
+  const act = useCallback(async (what, fn, { keepAsked = false, user = true } = {}) => {
+    if (user) setArmed(true)
     setBusy(what); setError('')
     try {
       const next = take(await fn())
@@ -92,20 +100,23 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null }) {
   }, [take])
 
   // Signed in: the setup in progress (?i=), or a new one; the address then names it, so a reload or a
-  // vendor's return picks it up where it was.
+  // vendor's return picks it up where it was. A setup that is gone (past its 7 days, someone else's, a
+  // shared link) starts again from the beginning. Words from a link (Build it in Slatebox) wait, filled
+  // in, for Build it.
   useEffect(() => {
     if (!signedIn || started.current) return
     started.current = true
     const i = params.get('i')
-    const begin = i
-      ? recipesApi.install.get({ installId: i })
-      : recipesApi.install.start({ key: recipeKey, ...(params.get('project') && { projectId: params.get('project') }), ...(params.get('words') && { words: params.get('words') }) })
-        .then((made) => recipesApi.install.set({ installId: made.installId, patch: { tz: browserZone() } }))
-    act('load', () => begin).then((got) => {
-      if (got?.path) navigate(got.path, { replace: true })
-      // words from a link (Build it in Slatebox, a chat card): drafted at once
-      if (got && !i && recipeKey === 'new' && !got.recipe && params.get('words')) act('describe', () => recipesApi.install.describe({ installId: got.installId, words: params.get('words') }))
-    })
+    const fresh = () => recipesApi.install.start({ key: recipeKey, ...(params.get('project') && { projectId: params.get('project') }), ...(params.get('words') && { words: params.get('words') }) })
+      .then((made) => recipesApi.install.set({ installId: made.installId, patch: { tz: browserZone() } }))
+    const begin = () => (i
+      ? recipesApi.install.get({ installId: i }).catch((e) => {
+        if (!setupGone(e)) throw e
+        setRestarted(true)
+        return fresh()
+      })
+      : fresh())
+    act('load', begin, { user: false }).then((got) => { if (got?.path) navigate(got.path, { replace: true }) })
   }, [signedIn]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const plan = view?.plan || offline?.plan || []
@@ -113,13 +124,14 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null }) {
   // Focus follows the step: its heading, each time the step changes.
   useEffect(() => { heading.current?.focus() }, [current])
 
-  const refresh = () => installId && act('refresh', () => recipesApi.install.get({ installId }), { keepAsked: true })
+  const refresh = (user = true) => installId && act('refresh', () => recipesApi.install.get({ installId }), { keepAsked: true, user })
   const set = (patch, next = null) => act('set', () => recipesApi.install.set({ installId, patch })).then((got) => { if (got && next) setAsked(next); return got })
   const runPreview = () => act('preview', () => recipesApi.install.preview({ installId }))
-  // The preview runs on its own once its step is reached (nothing is saved or posted).
+  // The preview runs on its own once its step is reached by a click here (nothing is saved or posted);
+  // reached from a link alone, its step waits on Show what it makes.
   useEffect(() => {
-    if (current === 'preview' && view && !view.previewed && !busy && !error) runPreview()
-  }, [current, view?.previewed]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (armed && current === 'preview' && view && !view.previewed && !busy && !error) runPreview()
+  }, [armed, current, view?.previewed]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const recipe = view?.recipe || offline?.recipe || null
   const stepProps = { view, busy, set, refresh, act, setAsked, installId }
@@ -133,9 +145,10 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null }) {
       )}
       {plan.length > 0 && <Stepper plan={plan} current={current} onOpen={view && !view.on ? (id) => setAsked(['preview', 'turnOn', 'account'].includes(id) ? null : id) : null} />}
       {note && <Typography role={note.tone === 'error' ? 'alert' : 'status'} color={note.tone === 'error' ? 'error' : 'text.primary'} data-install-return={note.tone}>{note.text}</Typography>}
+      {restarted && <Typography role="status" data-install-restarted="">{RESTARTED}</Typography>}
       <Box component="section" aria-labelledby="install-step-heading" sx={{ display: 'grid', gap: 2 }}>
         <Typography id="install-step-heading" component="h2" variant="h6" fontWeight={700} tabIndex={-1} ref={heading} sx={{ outline: 'none' }}>
-          {current ? stepHeading(current, recipe) : STEP_LABELS.where}
+          {current ? stepHeading(current, recipe) : recipe?.label || 'Set up a recipe'}
         </Typography>
         {!signedIn && (Account ? <Account returnTo={wizardPath(recipeKey, { project: params.get('project'), words: params.get('words') })} recipeKey={recipeKey} /> : null)}
         {signedIn && !view && busy === 'load' && <CircularProgress size={22} aria-label="Getting the setup ready" />}
@@ -148,7 +161,7 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null }) {
             {current === 'connect' && <Connect {...stepProps} note={note} />}
             {current === 'choose' && <Choose {...stepProps} />}
             {current === 'options' && <Options {...stepProps} />}
-            {current === 'preview' && <Preview {...stepProps} preview={preview} onChange={() => setAsked(plan.some((s) => s.id === 'choose') ? 'choose' : 'options')} />}
+            {current === 'preview' && <Preview {...stepProps} preview={preview} error={error} onChange={() => setAsked(plan.some((s) => s.id === 'options') ? 'options' : 'choose')} />}
             {current === 'turnOn' && <TurnOn {...stepProps} preview={preview} hook={hook} onSeeAgain={() => runPreview()} />}
           </>
         )}
@@ -162,4 +175,5 @@ InstallWizard.propTypes = {
   recipeKey: PropTypes.string.isRequired,
   signedIn: PropTypes.bool.isRequired,
   Account: PropTypes.elementType,
+  armed: PropTypes.bool,
 }

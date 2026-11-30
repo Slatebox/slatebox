@@ -11,7 +11,16 @@ export function createSlots() {
   const components = new Map()
   const listeners = new Set()
   const notify = () => listeners.forEach((listener) => listener())
+  // where loading the enterprise module stands: idle (not asked yet), loading, loaded, or off (locked here,
+  // missing from this build, or it failed), so a page can wait instead of saying it is not here
+  let status = 'idle'
   return {
+    status: () => status,
+    setStatus(next) {
+      if (status === next) return
+      status = next
+      notify()
+    },
     api: Object.freeze({
       fill(name, component) {
         if (typeof name !== 'string' || !name) throw new Error('enterprise: a slot needs a name')
@@ -48,14 +57,26 @@ export const enterpriseSlots = createSlots()
 export async function loadEnterpriseClient({ settings, load, slots = enterpriseSlots }) {
   const edition = editionOf(settings)
   const state = enterpriseState(settings)
-  if (!state.unlocked) return { edition, loaded: false, reason: 'locked' }
+  const done = (status, out) => { slots.setStatus?.(status); return out }
+  if (!state.unlocked) return done('off', { edition, loaded: false, reason: 'locked' })
+  slots.setStatus?.('loading')
   let mod
   try {
     mod = await load()
   } catch {
-    return { edition, loaded: false, reason: 'missing' }
+    return done('off', { edition, loaded: false, reason: 'missing' })
   }
-  if (typeof mod?.register !== 'function') return { edition, loaded: false, reason: 'stub' }
-  mod.register(slots.api, { edition, via: state.via, features: state.features, agentInvite: state.features.includes('agents.invite') })
-  return { edition, loaded: true }
+  if (typeof mod?.register !== 'function') return done('off', { edition, loaded: false, reason: 'stub' })
+  try {
+    mod.register(slots.api, { edition, via: state.via, features: state.features, agentInvite: state.features.includes('agents.invite') })
+  } catch (error) {
+    slots.setStatus?.('off')
+    throw error
+  }
+  return done('loaded', { edition, loaded: true })
+}
+
+/** Whether the enterprise module may still fill slots on this page (the server unlocks it and it has not settled). */
+export function enterpriseStillLoading(settings, slots = enterpriseSlots) {
+  return enterpriseState(settings).unlocked && ['idle', 'loading'].includes(slots.status())
 }

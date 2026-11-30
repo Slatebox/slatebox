@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { defineRecipe } from '../enterprise/common/recipes/manifest.mjs'
-import { createInstallService, INSTALL_TTL_MS, newInstallId } from '../enterprise/server/recipes/install.mjs'
+import { createInstallService, INSTALL_TTL_MS, MAX_OPEN_INSTALLS, newInstallId } from '../enterprise/server/recipes/install.mjs'
 import { installReturn, setInstallReturn } from '../enterprise/server/recipes/install-return.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
 
@@ -46,13 +46,13 @@ const hookRecipe = {
   run: async () => ({ desired: { slates: [{ role: 'board', key: '', name: 'Posted', graph: { nodes: [{ key: 'a', text: 'a' }], edges: [], layout: 'layered' } }] }, summary: 'posted' }),
 }
 
-function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'], guests = [] } = {}) {
+function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'], guests = [], custom = null } = {}) {
   const w = createRecipeWorld({ recipes: [wizard, hookRecipe], vendors: { github: { tree: async () => ({ sha: 's', nodes: [], edges: [] }) } } })
   const made = []
   const forks = []
   let bytes = 0
   const install = createInstallService({
-    installs: w.store.installs, service: w.service, recipeFor: (i) => [wizard, hookRecipe].find((r) => r.manifest.id === i.recipeId) || (i.recipeId === 'custom' ? null : null),
+    installs: w.store.installs, service: w.service, recipeFor: (i) => [wizard, hookRecipe].find((r) => r.manifest.id === i.recipeId) || (i.recipeId === 'custom' ? custom : null),
     catalog: () => [wizard.manifest, hookRecipe.manifest], switches: { serverOff: async () => w.state.serverOff, installEnabled: async () => w.state.installEnabled }, clock: w.clock,
     connected: async (_userId, vendor) => connected[vendor] === true,
     connectUrl: async (_userId, vendor, { installId }) => (vendor === 'github' ? `https://github.test/apps/slatebox/installations/new?state=${installId}` : null),
@@ -88,7 +88,9 @@ test('start: a built-in, ticked by its rules, with its presets; nothing is made 
   assert.equal(view.updates, true)
   assert.equal(view.applyAuto, true)
   assert.deepEqual(view.plan.map((s) => s.id), ['where', 'choose', 'options', 'preview', 'turnOn'], 'connected already: no Connect step')
-  assert.equal(view.step, 'preview', 'the happy path goes straight to the preview')
+  assert.equal(view.step, 'options', 'the happy path: its options, seen once before anything is made')
+  const seen = await install.set(ana, { installId: view.installId, patch: { options: view.options, updates: true } })
+  assert.equal(seen.step, 'preview', 'then the preview')
   assert.equal(view.where.newName, 'Test wizard')
   assert.equal(view.where.projectId, null)
   assert.deepEqual(made, [])
@@ -113,7 +115,7 @@ test('not connected: Connect shows with its access sentence and GitHub\'s screen
   const back = await install.get(ana, { installId: view.installId })
   assert.equal(back.plan.find((s) => s.id === 'connect').done, true, 'Connect is still listed, done')
   assert.deepEqual(back.picks, { repos: ['acme/api', 'acme/web'] }, 'ticked once GitHub is connected')
-  assert.equal(back.step, 'preview')
+  assert.equal(back.step, 'options')
 })
 
 test('someone else\'s setup reads as not there, and so does one past its 7 days', async () => {
@@ -130,6 +132,7 @@ test('someone else\'s setup reads as not there, and so does one past its 7 days'
 test('preview makes the project and the draft once each, with the setup\'s settings; nothing saved on a slate', async () => {
   const { w, install, ana, made } = setup()
   const { installId } = await install.start(ana, { key: 'test-wizard' })
+  await install.set(ana, { installId, patch: { options: { tidy: true } } })
   const first = await install.preview(ana, { installId })
   assert.equal(made.length, 1)
   assert.equal(first.projectId, made[0])
@@ -306,4 +309,41 @@ test('Diagrams as code starts after the first saved build, whether saved directl
   assert.equal(companionReady({ state: 'active', applyMode: 'auto', firstRunKept: true }, []), false, 'no slates yet: nothing to follow')
   assert.equal(companionReady({ state: 'active', applyMode: 'suggest', firstRunKept: false }, followed), false, 'suggesting: waits for the first keep')
   assert.equal(companionReady({ state: 'active', applyMode: 'suggest', firstRunKept: true }, followed), true)
+})
+
+test('sizes and counts: a person keeps at most 20 setups in progress, a spec and its picks are capped', async () => {
+  const { w, install, ana } = setup()
+  const first = await install.start(ana, { key: 'test-wizard' })
+  for (let k = 1; k < MAX_OPEN_INSTALLS + 3; k += 1) {
+    w.advance(1000)
+    await install.start(ana, { key: 'test-wizard' })
+  }
+  assert.equal(await w.store.installs.countDocuments({ userId: 'ana' }), MAX_OPEN_INSTALLS)
+  await assert.rejects(() => install.get(ana, { installId: first.installId }), (e) => e.code === 'not_found', 'the oldest is forgotten')
+  await assert.rejects(() => install.start(ana, { key: 'new', spec: { name: 'x'.repeat(30000) } }), (e) => e.code === 'bad_spec')
+  const { installId } = await install.start(ana, { key: 'test-wizard' })
+  await assert.rejects(() => install.set(ana, { installId, patch: { picks: { repos: Array.from({ length: 40 }, () => ({ note: 'x'.repeat(250) })) } } }), (e) => e.code === 'bad_config')
+  const fine = await install.set(ana, { installId, patch: { picks: { repos: ['acme/api'] } } })
+  assert.deepEqual(fine.picks, { repos: ['acme/api'] })
+})
+
+test('options are seen once: start waits on them, and sending them (or the updates switch) goes on to the preview', async () => {
+  const { install, ana } = setup()
+  const view = await install.start(ana, { key: 'test-wizard' })
+  assert.equal(view.plan.find((s) => s.id === 'options').done, false)
+  const next = await install.set(ana, { installId: view.installId, patch: { updates: false } })
+  assert.equal(next.plan.find((s) => s.id === 'options').done, true)
+  assert.equal(next.step, 'preview')
+  assert.equal(next.updates, false)
+})
+
+test('a recipe drafted in chat brings what it already picked: only its picks are kept', async () => {
+  const { install, ana } = setup({ custom: wizard, repos: ['a/1', 'a/2', 'a/3', 'a/4'] })
+  const spec = { schema: 'slatebox.recipe/1', engine: 'custom', name: 'Chat drafted' }
+  const view = await install.start(ana, { key: 'new', spec, config: { repos: ['a/2'], tidy: false, depth: 4, stray: 'x' } })
+  assert.deepEqual(view.picks, { repos: ['a/2'] }, 'its pick comes along; settings and strays do not')
+  assert.notEqual(view.step, 'choose', 'not asked again')
+  const bare = await install.start(ana, { key: 'new', spec })
+  assert.deepEqual(bare.picks, {}, 'four repositories: nothing ticked for it')
+  assert.equal(bare.step, 'choose')
 })
