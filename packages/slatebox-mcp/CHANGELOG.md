@@ -13,6 +13,19 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-11-30
+
+### Added
+
+- **import:** pictures in imported diagrams come in as photo notes ([871dbe14](https://github.com/Slatebox/slatebox/commit/871dbe14f0ecba466ddf87105e1ff15dbe04dfae))
+- **feedback:** Send feedback in every Slatebox, Admin > Feedback, and Cloud's intake for self-hosted installs ([3b802346](https://github.com/Slatebox/slatebox/commit/3b8023462568dcfa00c82c18db05f146b973e9a1))
+
+### Fixed
+
+- **mcp:** no view token in exec results, a selected note labeled as data, the real revoke check tested, one refresh limit across servers ([c3a8280b](https://github.com/Slatebox/slatebox/commit/c3a8280bd9cbd145fcb383f6ce0579bcdcf49be9))
+- **feedback:** review findings: intake abuse limits, agent consent on self-host, Ask Slatebox takeovers, one-click button ([b500dca4](https://github.com/Slatebox/slatebox/commit/b500dca431a73817b53a41baf101c325cb2b9d42))
+- **deps:** patch the root workspace lock and raise slatebox-mcp's SDK floor ([e2f8fa5d](https://github.com/Slatebox/slatebox/commit/e2f8fa5d47b1076f61e03978cb205ac6d7f69f18))
+
 ## [0.5.2] - 2026-11-30
 
 ### Added
@@ -189,7 +202,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.3...HEAD
+[0.5.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.2...slatebox-mcp%400.5.3
 [0.5.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.1...slatebox-mcp%400.5.2
 [0.5.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.0...slatebox-mcp%400.5.1
 [0.5.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.4.1...slatebox-mcp%400.5.0
