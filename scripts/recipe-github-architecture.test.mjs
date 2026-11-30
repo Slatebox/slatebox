@@ -31,8 +31,11 @@ test('a first run reads the sample monorepo with one tarball call and keeps ever
 
   const map = slate(out, 'service-map')
   assert.deepEqual(keys(map.graph.nodes), ['svc:acme/platform:compose:api', 'svc:acme/platform:compose:postgres', 'svc:acme/platform:compose:redis', 'svc:acme/platform:compose:worker'])
-  const shapes = Object.fromEntries(map.graph.nodes.map((n) => [n.key.split(':').pop(), n.shape]))
-  assert.deepEqual(shapes, { api: 'roundedrectangle', postgres: 'ellipse', redis: 'ellipse', worker: 'roundedrectangle' })
+  // Each part drawn by its role (roles.mjs): a database a cylinder, a cache a short one, each with its icon.
+  const looks = Object.fromEntries(map.graph.nodes.map((n) => [n.key.split(':').pop(), `${n.role} ${typeof n.shape === 'string' ? n.shape : `custom:${n.shape.name}`}`]))
+  assert.deepEqual(looks, { api: 'service roundedrectangle', postgres: 'database custom:cylinder', redis: 'cache custom:disk', worker: 'worker roundedrectangle' })
+  assert.ok(map.graph.nodes.every((n) => n.icon?.d && n.colors.textYAlign === 'bottom'), 'every part has its icon above its words')
+  assert.match(map.notes.find((n) => n.key === 'icons').text, /^Icons from Noun Project \(public domain\): .*database by dw/)
   assert.deepEqual(map.graph.edges.map((e) => `${e.from.split(':').pop()}->${e.to.split(':').pop()}:${e.label}`).sort(), ['api->postgres:sql', 'api->redis:redis', 'worker->postgres:sql', 'worker->redis:redis'])
   assert.deepEqual(map.graph.frames, [{ key: `repo:${REPO}`, text: REPO, members: keys(map.graph.nodes) }])
   assert.equal(map.graph.layout, 'layered')

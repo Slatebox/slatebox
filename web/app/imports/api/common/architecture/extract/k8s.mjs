@@ -64,7 +64,7 @@ export function joinK8s(objects) {
     serviceTargets.set(`${svc.ns}/${svc.name}`, targets.length ? targets : svc.external ? [svc.name] : [])
   }
   const out = new Map()
-  for (const w of workloads) out.set(w.name, { name: w.name, kind: kindOf(w.image, w.name), image: w.image || null, refs: [], source: 'k8s' })
+  for (const w of workloads) out.set(w.name, { name: w.name, kind: kindOf(w.image, w.name), image: w.image || null, refs: [], source: 'k8s', workload: w.kind })
   for (const svc of services) if (svc.external && !out.has(svc.name)) out.set(svc.name, { name: svc.name, kind: 'external', image: null, refs: [], source: 'k8s' })
   const resolveHost = (host, ns) => {
     const parts = host.split('.')

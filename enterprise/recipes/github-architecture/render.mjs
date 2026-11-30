@@ -4,14 +4,24 @@
 // G1's models as the slates the project keeps (a DesiredSet, design B.2): by key, never by place,
 // so a run says what should be there and reconcile changes only what differs.
 //   service-map      one slate: a frame per repository, a layered diagram by tier (ways in, services,
-//                    queues, stores, outside), connections labeled with their protocol
+//                    queues, stores, outside), connections labeled with their protocol; each part drawn
+//                    by its role (roles.mjs: shape, colors, icon), and the people using it when the map
+//                    has a way in (a front end, an app, a CDN or a gateway)
 //   modules/<repo>   the modules (at most 60), import lines as wide as their count, cycles in red,
 //                    colors by owner; each module with more than 8 files links to its drill-down
 //   drill/<module>   one module's folders (at most 80) and the imports between them
 //   api/<repo>       a frame per tag or resource with its endpoints (each linking to its file and
 //                    line on GitHub), and a column of the services that call it
 //   changes          a lane board: This week, Last week, Earlier (24 cards; older ones on the archive)
-import { blobUrl, commitUrl, IMPACT, KIND_COLORS, LINE, MODULE_COLOR, ownerColors, SHAPES, shortSha, TIERS, weightWidth } from '../_github-code/look.mjs'
+import { blobUrl, commitUrl, iconCredits, IMPACT, KIND_COLORS, LINE, MODULE_COLOR, ownerColors, roleLook, roleOf, shortSha, TIERS, weightWidth } from '../_github-code/look.mjs'
+
+// The roles people reach first: the map's users point at those nothing else calls.
+const ENTRY_ROLES = new Set(['frontend', 'mobile', 'cdn', 'gateway'])
+/** The legend of a slate, with the icons' credit when it shows any. */
+const withCredits = (notes, nodes) => {
+  const credit = iconCredits(nodes)
+  return credit ? [...notes, credit] : notes
+}
 
 const DAY = 86400000
 // Links name the default branch, not a commit: a push changes a note's link only when that note's own
@@ -32,17 +42,26 @@ export function serviceMap(models, { deploys = {}, now = Date.now() } = {}) {
   const notes = legend(models)
   for (const m of models) {
     const members = []
+    const called = new Set(m.serviceEdges.map((e) => e.to))
+    const entries = []
     for (const s of m.services) {
       members.push(s.key)
-      nodes.push({ key: s.key, text: s.label, shape: SHAPES[s.kind] || SHAPES.service, colors: KIND_COLORS[s.kind] || KIND_COLORS.service, group: TIERS[s.kind] ?? 1, ...(s.file && refOf(m) && { link: { url: blobUrl(m.repo, refOf(m), s.file) } }) })
+      const role = roleOf(s)
+      if (ENTRY_ROLES.has(role) && !called.has(s.key)) entries.push(s.key)
+      nodes.push({ key: s.key, text: s.label, ...roleLook(role), group: TIERS[s.kind] ?? 1, ...(s.file && refOf(m) && { link: { url: blobUrl(m.repo, refOf(m), s.file) } }) })
     }
     for (const e of m.serviceEdges) edges.push({ from: e.from, to: e.to, ...(e.protocol && { label: e.protocol }) })
     if (members.length) frames.push({ key: `repo:${m.repo}`, text: m.repo, members })
+    // The people using it, outside the repository's frame, pointing at its ways in.
+    if (entries.length) {
+      nodes.push({ key: `actor:${m.repo}`, text: 'Users', ...roleLook('actor'), group: 0 })
+      for (const to of entries) edges.push({ from: `actor:${m.repo}`, to })
+    }
     for (const w of m.warnings.filter((x) => /^Helm/.test(x))) notes.push({ key: `warn:${m.repo}:${w.slice(0, 60)}`, text: w, anchor: 'legend' })
   }
   if (!nodes.length) notes.push({ key: 'empty', text: 'No services found yet: the map is drawn from docker-compose, Kubernetes, Terraform, Helm and serverless files.', anchor: 'top-left' })
   for (const [env, d] of Object.entries(deploys).sort()) notes.push({ key: `deploy:${env}`, text: `Deployed ${d.version} to ${env}${d.service ? ` (${d.service})` : ''} · ${new Date(d.at).toISOString().slice(0, 10)}`, anchor: 'legend' })
-  return { role: 'service-map', key: 'service-map', name: 'Service map', graph: { nodes, edges, frames, layout: 'layered' }, notes }
+  return { role: 'service-map', key: 'service-map', name: 'Service map', graph: { nodes, edges, frames, layout: 'layered' }, notes: withCredits(notes, nodes) }
 }
 
 export function moduleGraph(m, { labels = {}, colorByOwner = true, now = Date.now() } = {}) {
@@ -54,15 +73,14 @@ export function moduleGraph(m, { labels = {}, colorByOwner = true, now = Date.no
       key: mod.key,
       ...(carry.has(mod.key) && { carryFrom: carry.get(mod.key) }),
       text: label ? `${label}\n${mod.name}` : mod.name,
-      shape: SHAPES.module,
-      colors: (mod.owner && colors.get(mod.owner)) || MODULE_COLOR,
+      ...roleLook('module', { colors: (mod.owner && colors.get(mod.owner)) || MODULE_COLOR }),
       ...(mod.drill ? { link: { slate: { role: 'drill', key: mod.key } } } : mod.path && refOf(m) ? { link: { url: `https://github.com/${m.repo}/tree/${refOf(m)}/${mod.path}` } } : {}),
     }
   })
   const edges = m.moduleEdges.map((e) => ({ from: e.from, to: e.to, style: e.cycle ? { ...LINE.cycle } : { lineWidth: weightWidth(e.weight) }, ...(e.weight > 1 && { label: `${e.weight}` }) }))
   const frames = []
   if (m.externals.length) {
-    for (const x of m.externals) nodes.push({ key: x.key, text: `${x.name}\n${x.fanIn} imports`, shape: 'hexagon', colors: KIND_COLORS.external })
+    for (const x of m.externals) nodes.push({ key: x.key, text: `${x.name}\n${x.fanIn} imports`, ...roleLook('package') })
     frames.push({ key: `outside:${m.repo}`, text: 'Outside packages', members: m.externals.map((x) => x.key) })
   }
   const notes = legend([m])
@@ -71,7 +89,7 @@ export function moduleGraph(m, { labels = {}, colorByOwner = true, now = Date.no
   if (m.hotspots.fanIn.length) notes.push({ key: 'hot:in', text: `Most depended on: ${m.hotspots.fanIn.map((h) => `${name(h.key)} (${h.count})`).join(', ')}`, anchor: 'legend' })
   if (m.hotspots.fanOut.length) notes.push({ key: 'hot:out', text: `Depends on most: ${m.hotspots.fanOut.map((h) => `${name(h.key)} (${h.count})`).join(', ')}`, anchor: 'legend' })
   if (colorByOwner && colors.size) notes.push({ key: 'owners', text: `Owners: ${[...colors.keys()].join(', ')}`, anchor: 'legend' })
-  return { role: 'modules', key: m.repo, name: `Modules — ${m.repo}`, graph: { nodes, edges, frames, layout: 'layered' }, notes }
+  return { role: 'modules', key: m.repo, name: `Modules — ${m.repo}`, graph: { nodes, edges, frames, layout: 'layered' }, notes: withCredits(notes, nodes) }
 }
 
 export function drillDown(m, mod) {
@@ -82,11 +100,11 @@ export function drillDown(m, mod) {
     name: `Modules — ${m.repo} › ${mod.name}`,
     folder: ['Modules'],
     graph: {
-      nodes: drill.groups.map((g) => ({ key: g.key, text: `${g.name}\n${g.files} file${g.files === 1 ? '' : 's'}`, shape: SHAPES.module, colors: MODULE_COLOR, ...(refOf(m) && { link: { url: `https://github.com/${m.repo}/tree/${refOf(m)}/${mod.path ? `${mod.path}/` : ''}${g.name}` } }) })),
+      nodes: drill.groups.map((g) => ({ key: g.key, text: `${g.name}\n${g.files} file${g.files === 1 ? '' : 's'}`, ...roleLook('folder', { colors: MODULE_COLOR }), ...(refOf(m) && { link: { url: `https://github.com/${m.repo}/tree/${refOf(m)}/${mod.path ? `${mod.path}/` : ''}${g.name}` } }) })),
       edges: drill.edges.map((e) => ({ from: e.from, to: e.to, style: { lineWidth: weightWidth(e.weight) } })),
       layout: 'layered',
     },
-    notes: [{ key: 'back', text: `Part of ${mod.name} in ${m.repo}`, link: { slate: { role: 'modules', key: m.repo } }, anchor: 'top-left' }],
+    notes: withCredits([{ key: 'back', text: `Part of ${mod.name} in ${m.repo}`, link: { slate: { role: 'modules', key: m.repo } }, anchor: 'top-left' }], drill.groups.map(() => ({ role: 'folder', icon: true }))),
   }
 }
 
@@ -99,6 +117,7 @@ export function apiSurface(m, { now = Date.now() } = {}) {
     const members = []
     for (const e of list) {
       members.push(e.key)
+      // endpoints: plain boxes in the service color, no icon (an API has many)
       nodes.push({ key: e.key, text: `${e.method} ${e.path}`, shape: 'rectangle', colors: KIND_COLORS.service, ...(e.file && refOf(m) && { link: { url: blobUrl(m.repo, refOf(m), e.file, e.line) } }) })
     }
     frames.push({ key: `group:${m.repo}:${group}`, text: group, members })
@@ -114,14 +133,14 @@ export function apiSurface(m, { now = Date.now() } = {}) {
     const key = `consumer:${caller.key}`
     if (!consumers.includes(key)) {
       consumers.push(key)
-      nodes.push({ key, text: caller.label, shape: SHAPES[caller.kind] || SHAPES.service, colors: KIND_COLORS.external })
+      nodes.push({ key, text: caller.label, ...roleLook(roleOf(caller)) })
     }
     for (const f of frames) edges.push({ from: key, to: f.key })
   }
   if (consumers.length) frames.push({ key: `consumers:${m.repo}`, text: 'Consumers', members: consumers })
   const notes = legend([m])
   if (!nodes.length) notes.push({ key: 'empty', text: 'No endpoints found yet: the surface is read from OpenAPI, GraphQL and .proto files and from routes in code.', anchor: 'top-left' })
-  return { role: 'api', key: m.repo, name: `API surface — ${m.repo}`, graph: { nodes, edges, frames, layout: 'grid' }, notes }
+  return { role: 'api', key: m.repo, name: `API surface — ${m.repo}`, graph: { nodes, edges, frames, layout: 'grid' }, notes: withCredits(notes, nodes) }
 }
 
 /** The lane a change goes in, by age. */

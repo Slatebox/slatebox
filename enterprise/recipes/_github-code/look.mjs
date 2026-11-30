@@ -1,11 +1,14 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// How the GitHub recipes' notes look: a shape and colors per kind of thing (the engine's own
-// shapes: a store is an ellipse, a queue a parallelogram, something outside a hexagon, a way in an
-// arrow), tiers for the layered service map, owner colors, and the change colors of a PR's impact.
+// How the GitHub recipes' notes look: each part drawn by its role (roleLook: the shape, colors, size
+// and Noun Project icon of /imports/api/common/architecture/roles.mjs: a database a cylinder, a cache a
+// short one, a queue a parallelogram, a way in an arrow), tiers for the layered service map, owner
+// colors, and the change colors of a PR's impact.
+import { ROLE_LOOKS, roleIcon, roleOf, roleShape } from '/imports/api/common/architecture/roles.mjs'
 
-export const SHAPES = Object.freeze({ service: 'roundedrectangle', function: 'roundedrectangle', store: 'ellipse', queue: 'parallelogram', external: 'hexagon', ingress: 'rarrow', module: 'rectangle' })
+export { roleOf }
+
 export const TIERS = Object.freeze({ ingress: 0, service: 1, function: 1, queue: 2, store: 3, external: 4 })
 
 const look = (backgroundColor, borderColor, foregroundColor = '#0f172a') => Object.freeze({ backgroundColor, borderColor, foregroundColor })
@@ -40,6 +43,34 @@ export const weightWidth = (weight) => Math.min(8, Math.round((2 + Math.log2(Mat
 export function ownerColors(owners) {
   const sorted = [...new Set(owners.filter(Boolean))].sort()
   return new Map(sorted.map((o, k) => [o, OWNER_COLORS[k % OWNER_COLORS.length]]))
+}
+
+/**
+ * The graph-node fields a role is drawn with: its shape, colors (with a 2px border, dashed where the
+ * role says, and the words at the bottom under its icon), its least size, and its icon. colors
+ * overrides the role's own (an owner's, or a pull request's change colors).
+ */
+export function roleLook(role, { colors } = {}) {
+  const look = ROLE_LOOKS[role] || ROLE_LOOKS.service
+  const icon = roleIcon(role)
+  return {
+    role: ROLE_LOOKS[role] ? role : 'service',
+    shape: roleShape(role),
+    colors: { ...look.colors, ...colors, borderWidth: 2, ...(look.dashed && { borderStyle: 'dashed' }), ...(icon && { textYAlign: 'bottom' }) },
+    minSize: { ...look.size },
+    ...(icon && { icon: { name: icon.name, d: icon.d, fillRule: icon.fillRule, aspect: icon.aspect } }),
+  }
+}
+
+/** The legend note crediting the icons on a slate (public domain, credited all the same), or null. */
+export function iconCredits(nodes) {
+  const seen = new Map()
+  for (const n of nodes) {
+    const icon = n.role && roleIcon(n.role)
+    if (n.icon && icon && !seen.has(icon.key)) seen.set(icon.key, icon.credit.text.replace(/ from Noun Project$/, ''))
+  }
+  if (!seen.size) return null
+  return { key: 'icons', text: `Icons from Noun Project (public domain): ${[...seen.values()].sort().join(', ')}.`, link: { url: 'https://thenounproject.com' }, anchor: 'legend' }
 }
 
 export const shortSha = (sha) => `${sha ?? ''}`.slice(0, 7)

@@ -19,9 +19,13 @@
 //              from recipeNotes, never text or "all".
 //   R7         conflicts are the runner's (expectedRevision, one re-read and retry).
 //   R8, R9     receipts and approvals are the runner's.
+// A graph note may carry an icon (an outline, roles.mjs): a second note, `icon:<key>`, placed on its
+// note when either is new, in the same group (groupId), so the two move as one. An icon is never
+// added to a note a person has made theirs; a person who deletes an icon keeps it deleted.
 // Pure: no Meteor, no engine. Plans keep to the public limit of 50 operations each.
 import { createHash } from 'node:crypto'
 import { flipTouched } from './ownership.mjs'
+import { iconBox } from '/imports/api/common/architecture/roles.mjs'
 
 export const OPS_PER_PLAN = 50
 export const NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
@@ -29,8 +33,23 @@ export const FRAME_STYLE = Object.freeze({ backgroundColor: '#f3f6fa', borderCol
 export const LEGEND_STYLE = Object.freeze({ backgroundColor: '#fff8db', borderColor: '#e0c35a', foregroundColor: '#3d3418', fontSize: 13 })
 export const NOTE_STYLE = Object.freeze({ backgroundColor: '#23aad6', foregroundColor: '#000000' })
 const LAYOUT = Object.freeze({ gapX: 70, gapY: 90, noteHeight: 70, minWidth: 140, maxWidth: 320, charWidth: 7.5, margin: 40, frameTitle: 36 })
-const STYLE_KEYS = ['backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontSize', 'opacity']
-const SHAPES = new Set(['rectangle', 'roundedrectangle', 'ellipse', 'circle', 'diamond', 'hexagon', 'parallelogram', 'triangle', 'star', 'trapezium', 'rarrow', 'larrow'])
+const STYLE_KEYS = ['backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontSize', 'opacity', 'textYAlign', 'groupId']
+// What a run changes on a note of its own when its look moves on (never its place or size).
+const RESTYLE_KEYS = ['backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'textYAlign', 'groupId']
+// The engine's named shapes (slateboxjs ShapeRegistry). Anything else is a rectangle, unless it is an
+// outline { name, d, fillRule } the engine checks and stores on the note (read back as custom:<name>).
+const SHAPES = new Set(['rectangle', 'roundedrectangle', 'ellipse', 'circle', 'diamond', 'hexagon', 'octagon', 'pentagon', 'parallelogram', 'triangle', 'star', 'trapezium', 'rarrow', 'larrow', 'stickynote'])
+const OUTLINE_NAME = /^[\w .:-]{1,60}$/
+
+/** A desired shape as an operation takes it: a named shape, an outline { name, d, fillRule }, or rectangle. */
+export function shapeOf(shape) {
+  if (typeof shape === 'string') return SHAPES.has(shape) ? shape : 'rectangle'
+  if (shape && typeof shape === 'object' && typeof shape.d === 'string' && shape.d.length <= 8000 && OUTLINE_NAME.test(String(shape.name ?? '')))
+    return { name: String(shape.name), d: shape.d, fillRule: shape.fillRule === 'evenodd' ? 'evenodd' : 'nonzero' }
+  return 'rectangle'
+}
+/** A shape as a note reads back: its name, or custom:<name> for an outline. */
+export const shapeName = (shape) => (typeof shape === 'string' ? shape : `custom:${shape.name}`)
 
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 function base32(buffer) {
@@ -65,7 +84,7 @@ export function readSlate(slate) {
     const id = idOf(node)
     if (!id) continue
     notes.set(id, {
-      id, text: String(optionOf(node, 'text') ?? ''), shape: optionOf(node, 'shape') || optionOf(node, 'vectorPath') || 'rectangle',
+      id, text: String(optionOf(node, 'text') ?? ''), shape: storedShape(node),
       x: Number(optionOf(node, 'xPos') ?? optionOf(node, 'x') ?? 0), y: Number(optionOf(node, 'yPos') ?? optionOf(node, 'y') ?? 0),
       width: Number(optionOf(node, 'width') ?? 120), height: Number(optionOf(node, 'height') ?? 80),
       locked: Boolean(optionOf(node, 'locked') || optionOf(node, 'isLocked')),
@@ -83,6 +102,16 @@ export function readSlate(slate) {
   return { notes, lines }
 }
 
+// A stored outline reads as custom:<name> (the engine's own read of a note's shape), never its path.
+function storedShape(node) {
+  const raw = String(optionOf(node, 'shape') || optionOf(node, 'shapeHint') || optionOf(node, 'vectorPath') || 'rectangle')
+  if (raw === 'custom' || /^[Mm]/.test(raw.trim())) {
+    const name = optionOf(node, 'shapeRef')?.name
+    return typeof name === 'string' && name ? `custom:${name}` : 'custom'
+  }
+  return raw
+}
+
 export const noteWidth = (text) => Math.round(Math.max(LAYOUT.minWidth, Math.min(LAYOUT.maxWidth, String(text || '').split('\n').reduce((m, l) => Math.max(m, l.length), 0) * LAYOUT.charWidth + 40)))
 const noteHeight = (text) => Math.max(LAYOUT.noteHeight, Math.min(220, Math.ceil(String(text || '').length / 38) * 22 + 36))
 
@@ -93,7 +122,11 @@ const noteHeight = (text) => Math.max(LAYOUT.noteHeight, Math.min(220, Math.ceil
 export function layoutGraph(graph) {
   const keys = graph.nodes.map((n) => n.key)
   const known = new Set(keys)
-  const size = new Map(graph.nodes.map((n) => [n.key, { width: n.size?.width || noteWidth(n.text), height: n.size?.height || noteHeight(n.text) }]))
+  // minSize: a role's note is at least its role's size (an icon above its words), wider for long words.
+  const size = new Map(graph.nodes.map((n) => [n.key, {
+    width: n.size?.width || Math.max(n.minSize?.width || 0, noteWidth(n.text)),
+    height: n.size?.height || Math.max(n.minSize?.height || 0, noteHeight(n.text)),
+  }]))
   const places = new Map()
   if (graph.layout === 'grid') {
     const columns = Math.max(1, Math.ceil(Math.sqrt(keys.length)))
@@ -252,7 +285,7 @@ export function growFrame(frame, members) {
 const cleanText = (text) => String(text ?? '').replace(/\u0000/g, '').slice(0, 10000)
 const styleOf = (node) => {
   const style = { ...NOTE_STYLE }
-  for (const key of STYLE_KEYS) if (node.colors?.[key] !== undefined) style[key] = node.colors[key]
+  for (const key of STYLE_KEYS) if (key !== 'groupId' && node.colors?.[key] !== undefined) style[key] = node.colors[key]
   return style
 }
 
@@ -287,10 +320,25 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   // Desired items, keyed. Frames are notes too (`frame:` keys), and so are legend notes (`note:`).
   const graph = desired.graph || { nodes: [], edges: [], frames: [], layout: 'layered' }
   const items = new Map()
-  for (const n of graph.nodes) items.set(`node:${n.key}`, { kind: 'note', key: `node:${n.key}`, graphKey: n.key, text: cleanText(n.text), shape: SHAPES.has(n.shape) ? n.shape : 'rectangle', style: styleOf(n), link: n.link || null })
+  const idFor = (key) => noteId(prefix, key)
+  for (const n of graph.nodes) {
+    const icon = n.icon && shapeOf(n.icon) !== 'rectangle' ? n.icon : null
+    const style = styleOf(n)
+    // a note with an icon is grouped with it: the group is named by the note's id
+    if (icon) style.groupId = idFor(`node:${n.key}`)
+    items.set(`node:${n.key}`, { kind: 'note', key: `node:${n.key}`, graphKey: n.key, text: cleanText(n.text), shape: shapeOf(n.shape), style, link: n.link || null })
+  }
+  // Icons after every note, so each is drawn in front of its own.
+  for (const n of graph.nodes) {
+    if (!n.icon || shapeOf(n.icon) === 'rectangle') continue
+    const color = n.colors?.borderColor || n.colors?.foregroundColor || NOTE_STYLE.foregroundColor
+    items.set(`icon:${n.key}`, {
+      kind: 'note', icon: true, key: `icon:${n.key}`, of: `node:${n.key}`, role: n.role || null, aspect: Number(n.icon.aspect) || 1,
+      text: '', shape: shapeOf(n.icon), style: { backgroundColor: color, borderColor: color, borderWidth: 0, groupId: idFor(`node:${n.key}`) }, link: null,
+    })
+  }
   for (const f of graph.frames || []) items.set(`frame:${f.key}`, { kind: 'note', frame: true, key: `frame:${f.key}`, text: cleanText(f.text), shape: 'rectangle', style: { ...FRAME_STYLE }, members: f.members, link: null })
   for (const n of desired.notes || []) items.set(`note:${n.key}`, { kind: 'note', legend: true, key: `note:${n.key}`, text: cleanText(n.text), shape: 'rectangle', style: { ...LEGEND_STYLE }, link: n.link || null, anchor: n.anchor || 'legend' })
-  const idFor = (key) => noteId(prefix, key)
 
   // Places for new notes: the layout, moved to sit with the recipe's notes already on the slate
   // (the median shift of the ones placed), else to the right of everything on the slate.
@@ -317,6 +365,14 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   const frameOf = new Map()
   for (const f of graph.frames || []) for (const m of f.members || []) if (!frameOf.has(m)) frameOf.set(m, idFor(`frame:${f.key}`))
   const placeNew = (item) => {
+    if (item.icon) {
+      // on its own note, wherever that note is now
+      const of = placed.get(item.of) || onSlate.get(idFor(item.of))
+      if (!of) return null
+      const spot = iconBox(item.role, of, item.aspect)
+      placed.set(item.key, spot)
+      return spot
+    }
     let want
     const home = item.graphKey ? frameOf.get(item.graphKey) : null
     const homeBox = home && present.has(home) ? onSlate.get(home) : null
@@ -344,12 +400,15 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     const id = idFor(item.key)
     const hash = contentHash([item.text, item.shape, item.style, item.link])
     const mine = owned.get(id)
+    const ofId = item.icon ? idFor(item.of) : null
     if (isPersons(id)) {
       stats.keptByPerson += 1
       continue
     }
     if (!exists(id)) {
       if (mine && !mine.pending && !waiting.has(id)) continue // deleted by a person: flipped above
+      // an icon is added only to a note of the recipe's own, there or added now
+      if (item.icon && (isPersons(ofId) || onSlate.get(ofId)?.locked || !(placed.has(item.of) || (present.has(ofId) && owned.has(ofId))))) continue
       let box
       if (item.frame) {
         const members = (item.members || []).map((m) => placed.get(`node:${m}`) || onSlate.get(idFor(`node:${m}`))).filter(Boolean)
@@ -359,16 +418,23 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
         placed.set(item.key, box)
         for (const m of item.members || []) {
           const memberId = idFor(`node:${m}`)
-          if (!placed.has(`node:${m}`) && present.has(memberId) && !onSlate.get(memberId)?.locked) frontOf.push(memberId)
+          if (!placed.has(`node:${m}`) && present.has(memberId) && !onSlate.get(memberId)?.locked) {
+            frontOf.push(memberId)
+            // its icon stays in front of it
+            const iconId = idFor(`icon:${m}`)
+            if (items.has(`icon:${m}`) && present.has(iconId) && !onSlate.get(iconId)?.locked) frontOf.push(iconId)
+          }
         }
       } else box = placeNew(item)
+      if (!box) continue
       ;(item.frame ? frameAdds : ops.add).push({
         kind: 'add_nodes', count: 1, ids: [id], shape: item.shape, text: item.text,
         x: box.x, y: box.y, width: Math.round(Math.min(5000, box.width)), height: Math.round(Math.min(5000, box.height)),
         style: { ...item.style, ...(item.link && { link: item.link }) },
       })
       ownedUpdates.push(row(id, item.key, 'note', hash))
-      stats.added += 1
+      // an icon goes with its note: the counts people read name notes, not their icons
+      if (!item.icon) stats.added += 1
       continue
     }
     if (waiting.has(id) && !present.has(id)) continue // its suggestion still waits
@@ -390,8 +456,12 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     if (item.frame && !note.locked) Object.assign(changes, growFrame(note, (item.members || []).map((m) => placed.get(`node:${m}`)).filter(Boolean)))
     const grown = Object.keys(changes).length > 0
     if (note.text !== item.text) changes.text = item.text
-    if (!item.frame && note.shape !== item.shape) changes.shape = item.shape
-    for (const key of ['backgroundColor', 'foregroundColor', 'borderColor']) if (item.style[key] !== undefined && note.style[key] !== item.style[key]) changes[key] = item.style[key]
+    if (!item.frame && note.shape !== shapeName(item.shape)) {
+      changes.shape = item.shape
+      // an outline keeps the note's own size (the engine would otherwise keep the outline's proportions)
+      if (typeof item.shape === 'object') Object.assign(changes, { width: Math.round(note.width), height: Math.round(note.height) })
+    }
+    for (const key of RESTYLE_KEYS) if (item.style[key] !== undefined && note.style[key] !== item.style[key]) changes[key] = item.style[key]
     if (Object.keys(changes).length) {
       ops.update.push({ kind: 'update_nodes', target: { ids: [id] }, changes })
       if (!grown || Object.keys(changes).some((k) => !['x', 'y', 'width', 'height'].includes(k))) stats.updated += 1
@@ -441,7 +511,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     const stillWanted = mine.kind === 'connector' ? wantedLines.has(id) : items.has(mine.key)
     // incremental: only what the source said is gone (a line goes with either end, or by its own key)
     const removed = goneKeys
-      ? (mine.kind === 'connector' ? !stillWanted && (goneKeys.has(mine.key) || (mine.ends || []).some((k) => goneKeys.has(k))) : goneKeys.has(mine.key))
+      ? (mine.kind === 'connector' ? !stillWanted && (goneKeys.has(mine.key) || (mine.ends || []).some((k) => goneKeys.has(k))) : goneKeys.has(mine.key) || (String(mine.key).startsWith('icon:') && goneKeys.has(`node:${String(mine.key).slice(5)}`)))
       : !stillWanted
     if (!removed) continue
     if (mine.owner === 'person') {

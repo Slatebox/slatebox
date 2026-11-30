@@ -12,6 +12,15 @@ export const GRAPH_LIMITS = Object.freeze({ nodes: 1000, edges: 5000, frames: 10
 const MIND_TO_SLATE = { default: 'rectangle', square: 'rectangle', rounded: 'roundedrectangle', circle: 'circle', hexagon: 'hexagon', bang: 'star', cloud: 'ellipse' }
 
 const keyOf = (raw) => plain(raw, GRAPH_LIMITS.keyChars)
+// Mermaid's database ([(db)]) and a mind map's cloud have no engine shape: they are drawn with the
+// outlines Living architecture draws a database and a CDN with (architecture/roles.mjs OUTLINES,
+// kept equal by scripts/architecture-roles.test.mjs; copied here, as recipes reach only the Mermaid core).
+export const OUTLINES = Object.freeze({
+  cylinder: Object.freeze({ name: 'cylinder', d: 'M0 14A50 14 0 0 1 100 14V86A50 14 0 0 1 0 86ZM0 14A50 14 0 0 1 100 14A50 14 0 0 1 0 14Z', fillRule: 'nonzero' }),
+  cloud: Object.freeze({ name: 'cloud', d: 'M18 84H82A18 18 0 0 0 88 49A24 24 0 0 0 58 22A26 26 0 0 0 16 42A21 21 0 0 0 18 84Z', fillRule: 'nonzero' }),
+})
+const flowShape = (shape) => (shape === 'cylinder' ? { ...OUTLINES.cylinder } : SHAPE_TO_SLATE[shape] || 'rectangle')
+const mindShape = (shape) => (shape === 'cloud' ? { ...OUTLINES.cloud } : MIND_TO_SLATE[shape] || 'rectangle')
 
 /**
  * A Mermaid model (parseMermaid) as a desired graph. scope prefixes every key, so two diagrams on
@@ -20,7 +29,7 @@ const keyOf = (raw) => plain(raw, GRAPH_LIMITS.keyChars)
 export function graphFromMermaidModel(model, { scope = '' } = {}) {
   const k = (id) => (scope ? `${scope}/${id}` : String(id))
   if (model.type === 'flowchart') {
-    const nodes = model.nodes.map((n) => ({ key: k(n.id), text: plain(n.text || n.id, GRAPH_LIMITS.textChars), shape: SHAPE_TO_SLATE[n.shape] || 'rectangle' }))
+    const nodes = model.nodes.map((n) => ({ key: k(n.id), text: plain(n.text || n.id, GRAPH_LIMITS.textChars), shape: flowShape(n.shape) }))
     const edges = model.edges.map((e) => ({ from: k(e.from), to: k(e.to), ...(e.text && { label: plain(e.text, 80) }), ...(e.stroke && e.stroke !== 'normal' && { style: e.stroke }) }))
     const frames = (model.subgraphs || []).map((g) => ({ key: k('frame:' + g.id), text: plain(g.title || g.id, 120), members: g.nodes.map(k) }))
     return { nodes, edges, frames, layout: model.direction === 'LR' || model.direction === 'RL' ? 'layered' : 'tree' }
@@ -29,7 +38,7 @@ export function graphFromMermaidModel(model, { scope = '' } = {}) {
     const nodes = []
     const edges = []
     const walk = (node, parent, depth) => {
-      nodes.push({ key: k(node.id), text: plain(node.text, GRAPH_LIMITS.textChars), shape: MIND_TO_SLATE[node.shape] || 'rectangle', ...(depth === 0 && { size: 'large' }) })
+      nodes.push({ key: k(node.id), text: plain(node.text, GRAPH_LIMITS.textChars), shape: mindShape(node.shape), ...(depth === 0 && { size: 'large' }) })
       if (parent) edges.push({ from: k(parent.id), to: k(node.id) })
       for (const child of node.children || []) walk(child, node, depth + 1)
     }

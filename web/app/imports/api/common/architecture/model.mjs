@@ -12,6 +12,7 @@
 //   svc:<repo>:<compose|k8s|tf|helm|serverless>:<name>   mod:<repo>:<path>   api:<repo>:<METHOD> <path>
 //   ext:<repo>:<package>
 import { matchAny } from './glob.mjs'
+import { roleOf } from './roles.mjs'
 import { contextPath, readContext } from './context.mjs'
 import { moduleOwner } from './extract/codeowners.mjs'
 import { findCycles, hotspots } from './extract/cycles.mjs'
@@ -272,7 +273,11 @@ export function buildModel({ repo, sha = null, facts, context, config = {} }) {
     const key = `svc:${repo}:${s.source}:${s.name}`
     if (services.has(key)) continue
     const mod = s.build ? moduleKeyOfDir(s.build.replace(/\/$/, '')) : null
-    services.set(key, { key, name: s.name, label: s.label || s.name, kind: s.kind, source: s.source, image: s.image ?? null, provider: s.provider ?? null, module: mod, file: s.file, refs: s.refs })
+    const service = { key, name: s.name, label: s.label || s.name, kind: s.kind, source: s.source, image: s.image ?? null, provider: s.provider ?? null, module: mod, file: s.file, refs: s.refs, ...(s.workload && { workload: s.workload }) }
+    // what it is (roles.mjs), from what the scan knows and the frameworks of the package it is built from
+    const built = s.build ? s.build.replace(/\/$/, '').replace(/^\.$/, '') : null
+    service.role = roleOf(service, { markers: built !== null ? (context.markers || {})[built] || [] : [] })
+    services.set(key, service)
   }
   const serviceEdges = []
   for (const s of services.values())

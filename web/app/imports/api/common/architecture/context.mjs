@@ -5,7 +5,10 @@
 // The files that say how a repository is put together, read once per scan: JS workspaces
 // (package.json workspaces, pnpm-workspace.yaml) and their package names, tsconfig paths, go.mod
 // modules, Cargo workspace members, Python package roots and CODEOWNERS. A change to any of them
-// makes the next run a full scan (contextPath).
+// makes the next run a full scan (contextPath). Also each package's framework markers (roles.mjs
+// markersOf: next, react-native, bullmq, celery…), by folder, so a service built from it is drawn
+// as what it is (a front end, an app, a worker).
+import { markersOf, pythonMarkersOf } from './roles.mjs'
 import { matchGlob } from './glob.mjs'
 import { parseYaml } from './yaml.mjs'
 import { parseCodeowners, match as isCodeowners } from './extract/codeowners.mjs'
@@ -48,7 +51,7 @@ const tomlList = (text, section, key) => {
 
 /** files: Map<path, text> of context files. → context */
 export function readContext(files) {
-  const context = { packages: [], tsPaths: {}, tsBase: '', goModules: [], crates: [], pythonRoots: [], codeowners: [], workspaceGlobs: [] }
+  const context = { packages: [], tsPaths: {}, tsBase: '', goModules: [], crates: [], pythonRoots: [], codeowners: [], workspaceGlobs: [], markers: {} }
   const get = (path) => files.get(path) ?? null
   // JS workspaces: the globs, then each package.json under them.
   const root = json(get('package.json') || '') || {}
@@ -71,6 +74,8 @@ export function readContext(files) {
     context.tsBase = `${ts.compilerOptions.baseUrl ?? '.'}`.replace(/^\.\/?/, '')
   }
   for (const [path, text] of files) {
+    const marked = path.endsWith('package.json') ? markersOf(json(text)) : /(?:^|\/)pyproject\.toml$/.test(path) ? pythonMarkersOf(text) : []
+    if (marked.length) context.markers[dirname(path)] = [...new Set([...(context.markers[dirname(path)] || []), ...marked])].sort()
     if (path.endsWith('go.mod')) {
       const module = text.match(/^\s*module\s+(\S+)/m)?.[1]
       if (module) context.goModules.push({ module, dir: dirname(path) })
@@ -105,6 +110,10 @@ export function patchContext(context, changes) {
     if (['package.json', 'pnpm-workspace.yaml', 'pnpm-workspace.yml', 'Cargo.toml'].includes(path) || /(?:^|\/)(pyproject\.toml|setup\.cfg)$/.test(path)) return null
     const dir = dirname(path)
     if (path.endsWith('package.json')) {
+      const marked = text === null ? [] : markersOf(json(text))
+      next.markers = { ...(next.markers || {}) }
+      if (marked.length) next.markers[dir] = marked
+      else delete next.markers[dir]
       next.packages = next.packages.filter((p) => p.dir !== dir)
       const inWorkspace = next.workspaceGlobs.some((g) => matchGlob(`/${g.replace(/\/$/, '')}`, dir) && dir.split('/').length === `${g}`.replace(/\/$/, '').split('/').length)
       const pkg = text === null ? null : json(text)

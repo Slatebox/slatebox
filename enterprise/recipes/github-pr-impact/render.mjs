@@ -6,10 +6,11 @@
 // ones red; one summary note; the endpoint changes in a frame; a link back to the pull request) and
 // a GitHub comment (prComment: a Mermaid flowchart LR of the same, at most 40 nodes, GitHub draws it).
 import { impactMermaid, KIND_WORD } from '/imports/api/common/architecture/impact.mjs'
-import { IMPACT, KIND_COLORS, LINE, pullUrl, SHAPES, shortSha, weightWidth } from '../_github-code/look.mjs'
+import { iconCredits, IMPACT, LINE, pullUrl, roleLook, roleOf, shortSha, weightWidth } from '../_github-code/look.mjs'
 
 export function prSlate({ repo, pr, impact, summary, merged = false, closed = false, now = Date.now() }) {
-  const nodes = impact.modules.map((m) => ({ key: m.key, text: `${m.name}\n${KIND_WORD[m.kind]}`, shape: SHAPES.module, colors: IMPACT[m.kind] }))
+  // Modules and services keep their role's shape and icon, in the change's colors.
+  const nodes = impact.modules.map((m) => ({ key: m.key, text: `${m.name}\n${KIND_WORD[m.kind]}`, ...roleLook('module', { colors: IMPACT[m.kind] }) }))
   const edges = impact.edges.map((e) => ({
     from: e.from,
     to: e.to,
@@ -30,17 +31,19 @@ export function prSlate({ repo, pr, impact, summary, merged = false, closed = fa
   const serviceKeys = []
   for (const s of impact.services.added) {
     serviceKeys.push(s.key)
-    nodes.push({ key: s.key, text: `${s.label}\nadded`, shape: SHAPES[s.kind] || SHAPES.service, colors: KIND_COLORS[s.kind] || IMPACT.added })
+    nodes.push({ key: s.key, text: `${s.label}\nadded`, ...roleLook(roleOf(s), { colors: IMPACT.added }) })
   }
   for (const s of impact.services.removed) {
     serviceKeys.push(`gone:${s.key}`)
-    nodes.push({ key: `gone:${s.key}`, text: `${s.label}\nremoved`, shape: SHAPES[s.kind] || SHAPES.service, colors: IMPACT.removed })
+    nodes.push({ key: `gone:${s.key}`, text: `${s.label}\nremoved`, ...roleLook(roleOf(s), { colors: IMPACT.removed }) })
   }
   if (serviceKeys.length) frames.push({ key: 'services', text: 'Services', members: serviceKeys })
   const notes = [
     { key: 'pr', text: `#${pr.number} ${pr.title}\n${repo} @ ${shortSha(pr.head.sha)}${merged ? ' · merged' : closed ? ' · closed' : ''}`, link: { url: pullUrl(repo, pr.number) }, anchor: 'top-left' },
     { key: 'summary', text: summary || (impact.empty ? 'No architectural change.' : 'Changes shown on the diagram.'), anchor: 'legend' },
   ]
+  const credit = iconCredits(nodes)
+  if (credit) notes.push(credit)
   return {
     role: 'pr',
     key: `${repo}#${pr.number}`,
