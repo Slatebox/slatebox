@@ -29,7 +29,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'import_mermaid',
-    description: 'Draw an editable mind map, brainstorm, flowchart or Gantt project plan from Mermaid text (flowchart/graph, mindmap or gantt), or from a plain indented outline, on a new private slate or beside what an existing slate holds. Returns the slate link, where the team edits it live and can present it. mode "preview" saves nothing.',
+    description: 'Draw an editable mind map, brainstorm, flowchart or Gantt project plan from Mermaid text (flowchart/graph, mindmap or gantt), or from a plain indented outline, on a new private slate or beside what an existing slate holds. Returns the slate link, where the team edits it live and can present it. With sync, reads an exported flowchart back onto its slate: changed notes are updated and notes the diagram drops are deleted. mode "preview" saves nothing.',
   },
   {
     name: 'import_diagram',
@@ -41,11 +41,11 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'edit_slate',
-    description: 'Edit a slate: add, change, connect, lay out or remove notes and lines, or add a board (a retro, kanban lanes, a budget). Read the slate with get_slate first and send its revision as expectedRevision. One call saves all of its operations together; mode "preview" shows the result without saving. A plan that removes notes or changes other people\'s notes is held for the person to agree first.',
+    description: 'Edit a slate: add, change, connect, lay out or remove notes and lines, or add a board (a retro, kanban lanes, a budget). Read the slate with get_slate first and send its revision as expectedRevision. One call saves all of its operations together; mode "preview" shows the result without saving. A plan that removes notes or changes other people\'s notes is held for the person to agree first. Unless a person lets the agent edit directly, the changes appear on the slate as suggestions for people to keep or discard.',
   },
   {
     name: 'show_slate',
-    description: 'Show a slate (a diagram, mind map, plan or board) to the person in the conversation, with a link that opens it in Slatebox. Use it after creating or editing a slate.',
+    description: 'Show a slate (a diagram, mind map, plan or board) to the person in the conversation, with a link that opens it in Slatebox. Use it when the person wants to see the slate in the conversation.',
   },
   {
     name: 'copy_slate',
@@ -69,7 +69,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'add_comment',
-    description: 'Leave a comment on a note of a slate, under the person\'s name, where the team sees it live.',
+    description: 'Leave a comment on a note of a slate, under the person\'s name, where the team sees it live. A comment that starts with "@Slatebox" asks the Slatebox agent to act on the slate, if the person may edit it.',
   },
   {
     name: 'resolve_comments',
@@ -81,7 +81,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'create_slate_invite',
-    description: 'Turn on an unlisted invitation link to one of the person\'s slates so teammates can join and edit or view it live, or change the role it gives. Anyone holding the link gets that role, so it is held for the person to agree first.',
+    description: 'Turn on an unlisted invitation link to one of the person\'s slates so teammates can join and edit or view it live, or change the role it gives. Anyone holding the link gets that role, and a changed role applies to everyone who already has the link, so it is held for the person to agree first.',
   },
   {
     name: 'revoke_slate_invite',
@@ -89,7 +89,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'create_presentation',
-    description: 'Make a presentation (slides) from a slate: the Slatebox agent groups its notes into steps and picks each step\'s layout and caption, played with camera moves across the canvas. For slides about a topic, draw the points first with import_mermaid. Returns the steps and a link that plays it.',
+    description: 'Make a presentation (slides) from a slate: the Slatebox agent groups its notes into steps and picks each step\'s layout and caption, played with camera moves across the canvas. For slides about a topic, draw the points first with import_mermaid. Returns the steps and a link that plays it. Counts toward the person\'s agent use; each call saves a new version; mode "preview" saves nothing.',
   },
   {
     name: 'get_presentation',
@@ -105,7 +105,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'get_component',
-    description: 'Read one board in full (such as the retro, sales pipeline or budget): its lanes, its rules and the edits it takes, by the id list_components gives.',
+    description: 'Read one board in full (such as the retro, sales pipeline or budget): its lanes and its rules, by the id list_components gives.',
   },
   {
     name: 'search_icons',
@@ -191,6 +191,24 @@ export const DIRECTORY_RESOURCE_TEMPLATES = RESOURCE_TEMPLATES
 
 export const directoryPrompts = () => DIRECTORY_PROMPTS.map(servedPrompt)
 
+// Result keys a directory tool's caller cannot use: internal run, task and receipt ids no tool in
+// this profile takes, and the full saved plan undo and redo replayed. Ids callers need next
+// (shareId, revision, note ids, commentId, confirmation ids) stay.
+export const DIRECTORY_RESULT_DROP = Object.freeze({
+  undo_my_edit: Object.freeze(['undone', 'operations']),
+  redo_my_edit: Object.freeze(['redone', 'operations']),
+  edit_slate: Object.freeze(['receiptId']),
+  add_comment: Object.freeze(['agentTask']),
+})
+
+/** A completed directory tool's result, without the keys DIRECTORY_RESULT_DROP names for it. */
+export function directoryResult(toolName, result) {
+  const drop = DIRECTORY_RESULT_DROP[toolName]
+  if (result === undefined) return null
+  if (!drop || !result || typeof result !== 'object' || Array.isArray(result)) return result
+  return Object.fromEntries(Object.entries(result).filter(([key]) => !drop.includes(key)))
+}
+
 /**
  * What a directory tool call answers as structuredContent: what the caller acts on next, nothing
  * about the run itself. completed: the result (and truncated, when it was cut). Held: the
@@ -198,10 +216,10 @@ export const directoryPrompts = () => DIRECTORY_PROMPTS.map(servedPrompt)
  * the error's code, message and details, and the idempotencyKey only when a call was still running
  * when the run ended (repeating with it cannot save twice).
  */
-export function directoryOutput(output) {
+export function directoryOutput(output, toolName) {
   if (!output || typeof output !== 'object') return output
   if (output.status === 'completed')
-    return { status: 'completed', result: output.result ?? null, ...(output.truncated && { truncated: output.truncated }) }
+    return { status: 'completed', result: directoryResult(toolName, output.result), ...(output.truncated && { truncated: output.truncated }) }
   if (output.status === 'confirmation_required') {
     const { id, expiresAt, reasons } = output.confirmation || {}
     return { status: 'confirmation_required', confirmation: { id, expiresAt, reasons }, idempotencyKey: output.idempotencyKey }

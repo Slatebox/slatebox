@@ -29,7 +29,7 @@ import { EXEC_LIMITS } from "../web/app/server/exec/limits.mjs";
 import { principalFromToken } from "../web/app/server/actions/principal.mjs";
 import { API_TOKEN_SCOPES, ACTIVE_TOKEN_LIMIT, createApiTokenService, hashApiToken } from "../web/app/server/api-token-core.mjs";
 import {
-  ACCESS_TOKEN_SECONDS, CONNECTED_APP_LIMIT, DEFAULT_SCOPES, REFRESH_TOKEN_SECONDS, REQUEST_SECONDS,
+  ACCESS_TOKEN_SECONDS, CONNECTED_APP_LIMIT, DEFAULT_SCOPES, DIRECTORY_SCOPES, REFRESH_TOKEN_SECONDS, REQUEST_SECONDS,
   createOAuthCore, oauthUrls,
 } from "../web/app/server/oauth/core.mjs";
 import { mountOAuth } from "../web/app/server/oauth/routes.mjs";
@@ -508,8 +508,12 @@ test("the directory profile /mcp/apps: its own protected resource, the same sign
   const metadata = await (await fetch(`${origin}/.well-known/oauth-protected-resource/mcp/apps`)).json();
   assert.equal(metadata.resource, `${origin}/mcp/apps`);
   assert.deepEqual(metadata.authorization_servers, [origin]);
-  assert.deepEqual(metadata.scopes_supported, world.registry.neededScopes());
-  assert.equal((await (await fetch(`${origin}/.well-known/oauth-protected-resource/mcp`)).json()).resource, `${origin}/mcp`);
+  // It lists only the scopes its slate tools can need; /mcp's lists every scope the actions use.
+  assert.deepEqual(metadata.scopes_supported, ["slates:read", "slates:write", "slates:share", "slates:delete"]);
+  assert.deepEqual(metadata.scopes_supported, DIRECTORY_SCOPES.filter((scope) => world.registry.neededScopes().includes(scope)));
+  const fullMetadata = await (await fetch(`${origin}/.well-known/oauth-protected-resource/mcp`)).json();
+  assert.equal(fullMetadata.resource, `${origin}/mcp`);
+  assert.deepEqual(fullMetadata.scopes_supported, world.registry.neededScopes());
   // Its 401 points there.
   const unsigned = await rawMcp({}, "/mcp/apps");
   assert.equal(unsigned.status, 401);
@@ -535,6 +539,14 @@ test("the directory profile /mcp/apps: its own protected resource, the same sign
   assert.equal((await rawMcp({ authorization: `Bearer ${full.tokens.access_token}` }, "/mcp/apps")).status, 200);
   const unnamed = await grant({ resource: null });
   assert.equal(world.tokens.docs.find((doc) => doc.tokenHash === hashApiToken(unnamed.tokens.access_token)).resource, `${origin}/mcp`);
+  // A request for /mcp/apps may ask for its slate scopes only; any other is refused before consent.
+  const wide = (await register()).body;
+  for (const scope of ["slates:read ai:admin", "slates:read team:export", "audit:read"]) {
+    const asked = await authorize({ response_type: "code", client_id: wide.client_id, code_challenge: pkce().challenge, code_challenge_method: "S256", resource: core.urls.directoryResource, scope });
+    assert.equal(new URL(asked.location).searchParams.get("error"), "invalid_scope", scope);
+  }
+  const share = await grant({ resource: core.urls.directoryResource, scope: "slates:read slates:write slates:share slates:delete" });
+  assert.deepEqual([...world.tokens.docs.find((doc) => doc.tokenHash === hashApiToken(share.tokens.access_token)).scopes].sort(), ["slates:delete", "slates:read", "slates:share", "slates:write"]);
   // Anything else is still refused.
   const other = (await register()).body;
   const refused = await authorize({ response_type: "code", client_id: other.client_id, code_challenge: pkce().challenge, code_challenge_method: "S256", resource: `${origin}/mcp/other` });

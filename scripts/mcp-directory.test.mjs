@@ -19,7 +19,7 @@ import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 import { promotionalWords } from "../web/app/server/actions/agent-surface.mjs";
 import { isMcpPath, mountMcp } from "../web/app/server/mcp/endpoint.mjs";
 import {
-  DIRECTORY_INSTRUCTIONS, DIRECTORY_PATH, DIRECTORY_PROMPTS, DIRECTORY_TOOLS, EDIT_PLAN_DESCRIPTION, directoryOutput, directoryTools,
+  DIRECTORY_INSTRUCTIONS, DIRECTORY_PATH, DIRECTORY_PROMPTS, DIRECTORY_TOOLS, EDIT_PLAN_DESCRIPTION, directoryOutput, directoryResult, directoryTools,
 } from "../web/app/server/mcp/directory.mjs";
 import { VIEW_META_KEY, createSlateViews, slateViewModel, viewParentActive } from "../web/app/server/mcp/slate-view.mjs";
 import { drawnSlate } from "../web/app/server/actions/slate-view.mjs";
@@ -246,4 +246,63 @@ test("directoryOutput keeps the result, the hold or the error; a pending call ke
     { status: "failed", error: { code: "not_found", message: "No." } });
   assert.deepEqual(directoryOutput({ ...run, status: "failed", error: { code: "timeout", message: "Slow.", details: { s: 1 } }, calls: [{ n: 1, method: "slates.applyOperations", pending: true }] }),
     { status: "failed", error: { code: "timeout", message: "Slow.", details: { s: 1 } }, idempotencyKey: "k1" });
+});
+
+test("the profile's descriptions name each tool's side effects, and never ask for a call the person did not want", () => {
+  const listed = new Map(directoryTools(tools).map(({ served }) => [served.name, served]));
+  const words = (name) => listed.get(name).description;
+  // import_mermaid can delete and overwrite with sync: it says so, and its hints say destructive.
+  assert.match(words("import_mermaid"), /With sync, .*notes the diagram drops are deleted/);
+  assert.equal(listed.get("import_mermaid").annotations.destructiveHint, true);
+  assert.equal(listed.get("import_mermaid").annotations.readOnlyHint, false);
+  assert.match(words("add_comment"), /starts with "@Slatebox" asks the Slatebox agent to act on the slate/);
+  assert.match(words("create_presentation"), /Counts toward the person's agent use; each call saves a new version/);
+  assert.match(words("edit_slate"), /suggestions for people to keep or discard/);
+  assert.match(words("create_slate_invite"), /a changed role applies to everyone who already has the link/);
+  // show_slate is for when the person wants to see the slate, not after every change.
+  assert.match(words("show_slate"), /when the person wants to see the slate/);
+  for (const [name, tool] of listed) assert.doesNotMatch(tool.description, /\b(after (creating|editing|every)|always call|each time)\b/i, name);
+  // No promise of board edits this profile cannot make.
+  assert.doesNotMatch(words("get_component"), /edits it takes/);
+  assert.doesNotMatch(EDIT_PLAN_DESCRIPTION, /workshop_edits|undo_workshop_edit/);
+});
+
+test("a directory result drops ids no tool in the profile takes, and keeps the ones callers use next", async (t) => {
+  // Unit: each tool's dropped keys; ids for follow-up calls stay.
+  assert.deepEqual(directoryResult("undo_my_edit", { ok: true, shareId: "a", revision: 3, undone: "run_1", operations: [{ kind: "add_nodes" }], left: ["n1"] }),
+    { ok: true, shareId: "a", revision: 3, left: ["n1"] });
+  assert.deepEqual(directoryResult("redo_my_edit", { ok: true, shareId: "a", revision: 4, redone: "run_1", operations: [] }), { ok: true, shareId: "a", revision: 4 });
+  assert.deepEqual(directoryResult("edit_slate", { ok: true, shareId: "a", revision: 2, receiptId: "workshop-00", created: ["n2"] }), { ok: true, shareId: "a", revision: 2, created: ["n2"] });
+  assert.deepEqual(directoryResult("add_comment", { commentId: "c1", agentTask: "t1" }), { commentId: "c1" });
+  assert.deepEqual(directoryResult("get_slate", { shareId: "a", undone: "kept for tools that name it" }), { shareId: "a", undone: "kept for tools that name it" });
+  assert.equal(directoryResult("list_slates", undefined), null);
+  assert.deepEqual(directoryResult("list_slates", [{ shareId: "a" }]), [{ shareId: "a" }]);
+  assert.deepEqual(directoryOutput({ execId: "e", status: "completed", result: { commentId: "c1", agentTask: "t1" }, calls: [] }, "add_comment"),
+    { status: "completed", result: { commentId: "c1" } });
+
+  // End to end: a "@Slatebox" comment on /mcp/apps answers without the internal task id, in
+  // structuredContent and in the text; /mcp keeps it. An edit answers its shareId and revision.
+  const { connect, world } = await setup(t);
+  let tasks = 0;
+  let comments = 0;
+  world.deps.userName = async () => "Ada";
+  world.deps.comments = { ...world.deps.comments, add: async () => `comment_${++comments}` };
+  world.deps.agentTasks = {
+    labelOf: async () => "Owner",
+    store: { create: async () => ({ _id: `task_${++tasks}` }) },
+  };
+  const client = await connect();
+  const asked = await client.callTool({ name: "add_comment", arguments: { shareId: "demo", noteId: "welcome", text: "@Slatebox sort these notes" } });
+  assert.equal(asked.isError, false, asked.content[0].text);
+  assert.equal(tasks, 1, "the agent was asked");
+  assert.ok(asked.structuredContent.result.commentId);
+  assert.equal("agentTask" in asked.structuredContent.result, false);
+  assert.doesNotMatch(asked.content[0].text, /agentTask|task_1/);
+  const full = await connect("/mcp");
+  const fullAsked = await full.callTool({ name: "add_comment", arguments: { shareId: "demo", noteId: "welcome", text: "@Slatebox and again" } });
+  assert.equal(fullAsked.structuredContent.result.agentTask, "task_2");
+  const add = await client.callTool({ name: "edit_slate", arguments: { shareId: "demo", expectedRevision: world.slate("demo").revision ?? 0, plan: { message: "Add", operations: [{ kind: "add_nodes", count: 1, ids: ["third"], text: "Third", shape: "rectangle" }] } } });
+  assert.equal(add.isError, false, add.content[0].text);
+  assert.ok(add.structuredContent.result.shareId && Number.isInteger(add.structuredContent.result.revision));
+  assert.equal("receiptId" in add.structuredContent.result, false);
 });

@@ -9531,7 +9531,7 @@
         "annotations": {
           "title": "Draw a mind map, flowchart or Gantt plan",
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }

@@ -23,7 +23,7 @@ import { withAuditContext } from '../audit/recorder.mjs'
 import { cleanClient } from '../agent-reach/usage-core.mjs'
 import { VIEW_PATH, createViewHandler, listedApps, viewerMeta } from './slate-view.mjs'
 import { SLATE_VIEWER_HTML } from './slate-viewer-html.mjs'
-import { DIRECTORY_INSTRUCTIONS, DIRECTORY_PATH, DIRECTORY_PROMPTS, DIRECTORY_RESOURCE_TEMPLATES, directoryOutput, directoryPrompts, directoryTools } from './directory.mjs'
+import { DIRECTORY_INSTRUCTIONS, DIRECTORY_PATH, DIRECTORY_PROMPTS, DIRECTORY_RESOURCE_TEMPLATES, directoryOutput, directoryPrompts, directoryResult, directoryTools } from './directory.mjs'
 
 export const MCP_PATH = '/mcp'
 export const MCP_BODY_LIMIT = '128kb'
@@ -250,8 +250,11 @@ export function createMcpHandler({
           // moves the view token into _meta), so only show_slate's own run is given one.
           const output = await runExec({ ...principal, typedTool: typed.name }, typedExecArgs(typed, args ?? {}))
           challengeIf(output.error, output.calls)
-          const reply = typedToolResult(typed, output)
-          return directory ? { ...reply, structuredContent: directoryOutput(reply.structuredContent) } : reply
+          if (!directory) return typedToolResult(typed, output)
+          // The text the model reads carries the same lean result as structuredContent.
+          const lean = output?.status === 'completed' ? { ...output, result: directoryResult(typed.name, output.result) } : output
+          const reply = typedToolResult(typed, lean)
+          return { ...reply, structuredContent: directoryOutput(reply.structuredContent, typed.name) }
         } catch (error) {
           challengeIf(error)
           return { isError: true, content: [{ type: 'text', text: `${typed.name}: ${refusalText(error)}` }] }

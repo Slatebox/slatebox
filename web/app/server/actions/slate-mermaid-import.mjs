@@ -148,7 +148,7 @@ export default defineAction({
     required: ['ok', 'mode', 'shareId', 'kind', 'notes', 'lines', 'message'],
   },
   failure: { code: 'mermaid_import_failed', message: 'The diagram could not be drawn. Retry with the same key.' },
-  tool: { name: 'import_mermaid', title: 'Draw a mind map, flowchart or Gantt plan', description: 'Draw an editable mind map, brainstorm, flowchart or project plan (Gantt chart) on a shared slate, from an outline written in Mermaid (flowchart/graph, mindmap or gantt), on a new slate or beside what an existing slate holds. Returns the slate link, where the team edits it live and can present it.' },
+  tool: { name: 'import_mermaid', title: 'Draw a mind map, flowchart or Gantt plan', description: 'Draw an editable mind map, brainstorm, flowchart or project plan (Gantt chart) on a shared slate, from an outline written in Mermaid (flowchart/graph, mindmap or gantt), on a new slate or beside what an existing slate holds. Returns the slate link, where the team edits it live and can present it.', annotations: { destructiveHint: true } },
   handler(principal, input, ctx) {
     if (input.shareId !== undefined && input.projectId !== undefined)
       throw problem(400, 'invalid_request', 'projectId is for a new slate: leave out shareId, or move the slate with projects.moveSlate.')

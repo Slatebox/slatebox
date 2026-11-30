@@ -5,8 +5,8 @@
 // handlers: { authorizationHandler, tokenHandler, clientRegistrationHandler, revocationHandler,
 // metadataHandler } from @modelcontextprotocol/sdk/server/auth/handlers/*. rateLimit is passed to
 // each handler (express-rate-limit options, or false); the app keys it by the caller's address.
-import { hashApiToken } from '../api-token-core.mjs'
-import { OAUTH_PATHS, authorizationServerMetadata, protectedResourceMetadata } from './core.mjs'
+import { API_TOKEN_SCOPES, hashApiToken } from '../api-token-core.mjs'
+import { DIRECTORY_SCOPES, OAUTH_PATHS, authorizationServerMetadata, protectedResourceMetadata } from './core.mjs'
 import { DEVICE_GRANT, DEVICE_PATHS, deviceErrorBody, regionFrom } from './device.mjs'
 
 // Only the hash of a client secret is stored, so the secret a client sends is hashed before the
@@ -63,7 +63,9 @@ export function mountOAuth(app, { express, handlers, core, rateLimit, scopes = u
 
   const resourceMetadata = metadataHandler(protectedResourceMetadata(urls, scopes))
   // The directory profile's (/mcp/apps) first: the /mcp one is a prefix of its address.
-  app.use(OAUTH_PATHS.directoryResourceMetadata, metadataHandler(protectedResourceMetadata({ ...urls, resource: urls.directoryResource }, scopes)))
+  // It lists only the scopes its tools can need (DIRECTORY_SCOPES), of those this server offers.
+  const directoryScopes = DIRECTORY_SCOPES.filter((scope) => (scopes || API_TOKEN_SCOPES).includes(scope))
+  app.use(OAUTH_PATHS.directoryResourceMetadata, metadataHandler(protectedResourceMetadata({ ...urls, resource: urls.directoryResource }, directoryScopes)))
   app.use(OAUTH_PATHS.resourceMetadata, resourceMetadata)
   app.use('/.well-known/oauth-protected-resource', (req, res, next) => (req.path === '/' ? resourceMetadata(req, res, next) : notFound(req, res)))
   app.use('/.well-known/oauth-authorization-server', (req, res, next) =>

@@ -32,6 +32,9 @@ export const CODE_SECONDS = 2 * 60
 export const REQUEST_SECONDS = 10 * 60
 export const CONNECTED_APP_LIMIT = 25
 export const DEFAULT_SCOPES = ['slates:read', 'slates:write']
+// What the directory profile's tools (/mcp/apps, server/mcp/directory.mjs) can need: its metadata
+// lists these only, and a request for /mcp/apps may ask for nothing else.
+export const DIRECTORY_SCOPES = Object.freeze(['slates:read', 'slates:write', 'slates:share', 'slates:delete'])
 export const REQUEST_ID = /^[0-9a-f]{32}$/
 // Client ids Slatebox keeps for its own pre-registered clients: no registration takes one.
 export const RESERVED_CLIENT_PREFIX = 'slatebox-'
@@ -340,6 +343,10 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       if (!resource) {
         const served = first ? [await resourceOf(client.client_id)] : [urls.resource, urls.directoryResource]
         throw new InvalidTargetError(`This server issues tokens for ${served.join(' and ')} only.`)
+      }
+      if (resource === urls.directoryResource) {
+        const outside = asked.filter((scope) => !DIRECTORY_SCOPES.includes(scope))
+        if (outside.length) throw new InvalidScopeError(`${urls.directoryResource} takes ${DIRECTORY_SCOPES.join(', ')} only, not ${outside[0].slice(0, 40)}.`)
       }
       const id = random(16).toString('hex')
       await requests.insertAsync({
