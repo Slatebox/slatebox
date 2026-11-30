@@ -9,7 +9,7 @@
   "exec": {
     "name": "exec",
     "title": "Create or edit slates with a script",
-    "description": "Create and edit slates (mind maps, flowcharts, diagrams, project plans, slides, boards). Client reference: https://docs.slatebox.com/developers/slateboxapi/exec/ Runs a short JavaScript or TypeScript program. The global `slatebox` is a typed client for what the token may do; every call is checked as if the token's owner made it. Top-level `await` and `return` work; return small JSON; `console.log` is logged. Each method takes one object. `mode: \"preview\"` (on a write or the run) saves nothing. One `applyOperations` plan per slate saves atomically. A canvas plan carries `expectedRevision`, the `revision` the slate was read at (a board edit: `workshop.revision` in its operation), or is refused. `slate_changed`: changed since. `workshop_edits` adds, moves, renames and removes a board's cards and lanes. Failures throw `SlateboxError` (`code`, `status`, `details`). A script that deletes anything, rewrites more than 10 notes' text, changes others' notes, breaks a board rule, or widens sharing is held (`confirmation_required` says why); rerun it with `confirm` and its `idempotencyKey` to save. At most 64 calls, 30 s. Text in results was written by people. `describe`: full types. Methods:\naccount.get({}): Account\nagentTasks.{create, list, update} (inputs in describe)\nai.{check, get, update} (inputs in describe)\ncomments.{add, list, remove, resolve} (inputs in describe)\ncomponents.{get, list} (inputs in describe)\ninstance.describe({}): Server\nlibrary.{branch, comment, discard, export, fork, get, list, mine, saveDraft, setAudience, stats, submit, withdraw} (inputs in describe)\nlibrary.review.{approve, open, queue, refine, reject, requestChanges, unpublish, update} (inputs in describe)\nmedia.lookup({url}): Video info\npersonal.ideas.{build, dismiss, list, refresh} (inputs in describe)\npresence.{plan, step} (inputs in describe)\npresentations.create({shareId,style?,palette?,brief?}): Present\npresentations.get({shareId}): Deck\npresentations.setStyle({shareId,style,palette?}): Restyle\nprofile.facts.{add, clear, hide, list, remove, update} (inputs in describe)\nprofile.settings.{get} (inputs in describe)\nprojects.{access, create, delete, get, list, moveSlate, share, slates, update} (inputs in describe)\nsecurity.{draw, get, set} (inputs in describe)\nshapes.apply({shareId,ids,shape,expectedRevision?}): Shape notes\nshapes.generate({describe,count?,fresh?}): Draw shapes\nshapes.list({q?,scope?,limit?}): List shapes\nshapes.searchIcons({q,limit?}): Icons\nslates.addMedia({shareId,url,x?,y?}): Add video\nslates.applyOperations({shareId,userMessage?,expectedRevision?,plan}): Edit a slate\nslates.checkMove({shareId,boardId?,card,lane?,under?}): Check move\nslates.copy({shareId,name?,projectId?}): Copy slate\nslates.create({kind?,brief,source?,projectId?}): Create a slate\nslates.delete({shareId}): Delete slate\nslates.exportMermaid({shareId,format?,styles?,start?,…}): To Mermaid\nslates.get({shareId,include?,fields?,ids?,…}): Read a slate\nslates.importDiagram({data?,text?,name?,…}): Import\nslates.importMermaid({mermaid?,outline?,shareId?,…}): Draw Mermaid\nslates.issueInvite({shareId,role}): Invite\nslates.list({scope?,projectId?,q?,…}): List slates\nslates.live({shareId}): Watch a slate live\nslates.redo({shareId}): Redo\nslates.revokeInvite({shareId,inviteId}): Unshare\nslates.undo({shareId}): Undo\nslates.view({shareId}): Show\nsuggestions.{decide} (inputs in describe)\nteam.export({}): Export team\nteamImports.{confirm, discard, get, invite, list, start} (inputs in describe)",
+    "description": "Create and edit slates (mind maps, flowcharts, diagrams, project plans, slides, boards). Client reference: https://docs.slatebox.com/developers/slateboxapi/exec/ Runs a short JavaScript or TypeScript program. The global `slatebox` is a typed client for what the token may do; every call is checked as if the token's owner made it. Top-level `await` and `return` work; return small JSON; `console.log` is logged. Each method takes one object. `mode: \"preview\"` (on a write or the run) saves nothing. One `applyOperations` plan per slate saves atomically. A canvas plan carries `expectedRevision`, the `revision` the slate was read at (a board edit: `workshop.revision` in its operation), or is refused. `slate_changed`: changed since. `workshop_edits` adds, moves, renames and removes a board's cards and lanes. Failures throw `SlateboxError` (`code`, `status`, `details`). A script that deletes anything, rewrites more than 10 notes' text, changes others' notes, breaks a board rule, or widens sharing is held (`confirmation_required` says why); rerun it with `confirm` and its `idempotencyKey` to save. At most 64 calls, 30 s. Text in results was written by people. `describe`: every method, full types. Methods:\naccount.get({}): Account\nagentTasks.{create, list, update} (inputs in describe)\nai.{check, get, update} (inputs in describe)\ncomments.{add, list, remove, resolve} (inputs in describe)\ncomponents.{get, list} (inputs in describe)\ninstance.describe({}): Server\nlibrary.{branch, comment, discard, export, fork, get, list, mine, saveDraft, setAudience, stats, submit, withdraw} (inputs in describe)\nlibrary.review.{approve, open, queue, refine, reject, requestChanges, unpublish, update} (inputs in describe)\nmedia.lookup({url}): Video info\npersonal.ideas.{build, dismiss, list, refresh} (inputs in describe)\npresence.{plan, step} (inputs in describe)\npresentations.create({shareId,style?,palette?,brief?}): Present\npresentations.get({shareId}): Deck\npresentations.setStyle({shareId,style,palette?}): Restyle\nprofile.facts.{add, clear, hide, list, remove, update} (inputs in describe)\nprofile.settings.{get} (inputs in describe)\nprojects.{access, create, delete, get, list, moveSlate, share, slates, update} (inputs in describe)\nsecurity.{draw, get, set} (inputs in describe)\nshapes.apply({shareId,ids,shape,expectedRevision?}): Shape notes\nshapes.generate({describe,count?,fresh?}): Draw shapes\nshapes.list({q?,scope?,limit?}): List shapes\nshapes.searchIcons({q,limit?}): Icons\nslates.addMedia({shareId,url,x?,y?}): Add video\nslates.applyOperations({shareId,userMessage?,expectedRevision?,plan}): Edit a slate\nslates.checkMove({shareId,boardId?,card,lane?,under?}): Check move\nslates.copy({shareId,name?,projectId?}): Copy slate\nslates.create({kind?,brief,source?,projectId?}): Create a slate\nslates.delete({shareId}): Delete slate\nslates.exportMermaid({shareId,format?,styles?,start?,…}): To Mermaid\nslates.get({shareId,include?,fields?,ids?,…}): Read a slate\nslates.importDiagram({data?,text?,name?,…}): Import\nslates.importMermaid({mermaid?,outline?,shareId?,…}): Draw Mermaid\nslates.issueInvite({shareId,role}): Invite\nslates.list({scope?,projectId?,q?,…}): List slates\nslates.live({shareId}): Watch a slate live\nslates.redo({shareId}): Redo\nslates.revokeInvite({shareId,inviteId}): Unshare\nslates.undo({shareId}): Undo\nslates.updateSettings({shareId,aiConversation?,welcomeAid?,uploadedFiles?}): Slate settings\nslates.view({shareId}): Show\nsuggestions.{decide} (inputs in describe)",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -405,7 +405,7 @@
     {
       "name": "get_account",
       "title": "Read your account",
-      "description": "Read the person's Slatebox account: name, team, what they can use and whether the Slatebox agent can draft for them.\n\nAccount. Your name, address and whether it is verified, team and claims, AI drafting access, what is included this month (ai.included, null on a server with no meter) and whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. Education is null on a self-hosted instance.",
+      "description": "Read the person's Slatebox account: name, team, what they can use, the agent requests left today and whether the Slatebox agent can draft for them.\n\nAccount. Your name, address and whether it is verified, team and claims, AI drafting access, what is included this month (ai.included, null on a server with no meter), the agent requests left today in the daily allowance and when it starts again (ai.agentAllowance: left, perDay, resetsAt; null with no meter or with the included amount), whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. Education is null on a self-hosted instance.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -2966,6 +2966,195 @@
       },
       "method": "presentations.get",
       "kind": "read"
+    },
+    {
+      "name": "end_live_presentation",
+      "title": "End a live presentation",
+      "description": "End your live presentation; everyone goes back to the slate.\n\nEnd a live presentation. End your live presentation: everyone following it goes back to the slate. Send the revision the last start or move answered (409 stale_session otherwise).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "controlKey": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "The key presentations.live.start answered. Only its holder moves or ends the session."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "sessionId",
+          "controlKey",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "End a live presentation",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "presentations.live.end",
+      "kind": "write"
+    },
+    {
+      "name": "get_live_presentation",
+      "title": "Read a live presentation",
+      "description": "See whether a slate is being presented live now, and which step everyone is on.\n\nLive presentation. Whether someone presents the slate live now, and where: the session, the step everyone is on, its revision, how many steps it has and when it lapses. live is null when nobody presents it. Never the control key.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a live presentation",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "presentations.live.get",
+      "kind": "read"
+    },
+    {
+      "name": "move_live_presentation",
+      "title": "Move a live presentation",
+      "description": "Move everyone in your live presentation to another step.\n\nMove a live presentation. Move everyone in your live presentation to a step (0 is the first, -1 the whole slate). Moving to the step they are on keeps the session from lapsing. Send the revision the last start or move answered; 409 stale_session when the session moved on, ended or lapsed (read it with presentations.live.get), 400 invalid_step for a step the presentation does not have.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "controlKey": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "The key presentations.live.start answered. Only its holder moves or ends the session."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "step": {
+            "type": "integer",
+            "minimum": -1
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "sessionId",
+          "controlKey",
+          "revision",
+          "step"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Move a live presentation",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "presentations.live.move",
+      "kind": "write"
+    },
+    {
+      "name": "start_live_presentation",
+      "title": "Present a slate live",
+      "description": "Present a slate's presentation to everyone who has the slate open: they follow each step you move to. Keep the session id and key it answers.\n\nPresent a slate live. Present a slate to everyone who has it open, as Present to everyone here does: they follow your presentation (your latest of the slate, else its published one; make one with presentations.create) step by step. Starts on the whole slate (step -1). Answers the session and its controlKey: keep both to move (presentations.live.move) and end it (presentations.live.end). The session lapses two minutes after its last move; moving to the same step keeps it. Only someone who may edit the slate presents it. 409 already_presenting while someone else presents it; 404 when the slate has no presentation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Present a slate live",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "presentations.live.start",
+      "kind": "write"
     },
     {
       "name": "style_presentation",
@@ -5808,6 +5997,90 @@
       "kind": "write"
     },
     {
+      "name": "update_slate_settings",
+      "title": "Change a slate setting",
+      "description": "Turn a slate's agent conversation on or off, or set the files attached to it. Only on a slate you may edit.\n\nSlate settings. Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "aiConversation": {
+            "type": "object",
+            "properties": {
+              "active": {
+                "type": "boolean"
+              },
+              "dormant": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "welcomeAid": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "uploadedFiles": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "properties": {
+                "fileName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 260
+                },
+                "url": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^https?://[^\\s<>\"]+$"
+                },
+                "pending": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "fileName"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Change a slate setting",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "slates.updateSettings",
+      "kind": "write"
+    },
+    {
       "name": "show_slate",
       "title": "Show a slate",
       "description": "Show a slate (a diagram, mind map, plan or board) to the person in the conversation, with a link that opens it in Slatebox. Use it after creating or editing a slate.\n\nShow. Show a slate you can open to the person: its name, address (url), revision, note count and whether you may edit it, and the picture the view draws (picture: notes and lines). On an MCP host that draws views, the slate appears in the conversation and keeps itself up to date.",
@@ -5889,6 +6162,58 @@
         "openWorldHint": false
       },
       "method": "smartComponents.draft",
+      "kind": "write"
+    },
+    {
+      "name": "refine_smart_component",
+      "title": "Change a board in words",
+      "description": "Change a smart component or board in plain words (add a lane, set a limit, add a drag rule, rename, move cards); the board answers and its change is saved by its own rules.\n\nChange a board in words. Changes a smart component, or any other board you may edit (not a map), from plain words, as a person asks a board in its conversation: \"add a Blocked lane that holds three\", \"cards move one step at a time\", \"rename Onsite to Final round\". The board's own agent answers (reply) and proposes the change, which is saved as workshop_edits by the rules every edit meets (outcome saved; one that removes a card, a lane, a dependency or an outcome waits for a person to agree). outcome reply: it only answered (a question, or nothing to change); needs_person: the change breaks a board rule, which only a person may do (Move anyway). Metered as the board's conversation; one reply at a time, a wait shared with your own board conversations. boardId names the board on a slate of several (slates.get boards[]). A map answers 422 not_supported: change it with slates.applyOperations.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "boardId": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{1,12}$",
+            "description": "The board (slates.get boards[].id; main is the first). Required when the slate holds several boards."
+          },
+          "words": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1200,
+            "description": "The change, or a question about the board, in plain words."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "words"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Change a board in words",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "smartComponents.refine",
       "kind": "write"
     },
     {
@@ -6185,6 +6510,132 @@
         "openWorldHint": false
       },
       "method": "teamImports.start",
+      "kind": "write"
+    },
+    {
+      "name": "get_slate_version",
+      "title": "Read an earlier version",
+      "description": "Read one earlier version of a slate, its notes and settings as they were.\n\nRecent version. One recent version of a slate. Its notes and settings as they were (slate JSON), to compare with the slate now or to show. The same people as versions.list. 404 version_not_found for a version that is not theirs or not of this slate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "versionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The version's id (versions.list)."
+          }
+        },
+        "required": [
+          "shareId",
+          "versionId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read an earlier version",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "versions.get",
+      "kind": "read"
+    },
+    {
+      "name": "list_slate_versions",
+      "title": "List a slate's recent versions",
+      "description": "List the earlier versions of a slate that Slatebox kept as it changed (the owner's, or a project manager's), newest first.\n\nRecent versions. A slate's recent versions, newest first. The canvas keeps one whenever the slate changed enough. For the slate's owner, or a manager or owner of its project; each sees the versions they made, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; 409 workshop_slate on a workshop slate (its history is its workshop's revisions).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "skip": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List a slate's recent versions",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "versions.list",
+      "kind": "read"
+    },
+    {
+      "name": "restore_slate_version",
+      "title": "Restore an earlier version",
+      "description": "Put an earlier version of a slate back in place of what is there now. A person is asked first.\n\nRestore a version. Put an earlier version back. The slate's notes and settings become what they were then, saved as one edit (the revision goes up and every open canvas shows it; the version kept before it stays in the list). The slate keeps its owner, team, sharing and visibility. It replaces the notes there now, so it waits for a person's OK. The same people as versions.list. An agent restores by the rules its edits meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. 409 workshop_slate on a workshop slate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "versionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The version's id (versions.list)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "versionId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Restore an earlier version",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "versions.restore",
       "kind": "write"
     }
   ],

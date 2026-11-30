@@ -3,7 +3,7 @@
 // The global `slatebox` inside an exec script. Every method takes one object.
 
 declare namespace slatebox.account {
-  /** Account. Your name, address and whether it is verified, team and claims, AI drafting access, what is included this month (ai.included, null on a server with no meter) and whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. Education is null on a self-hosted instance. */
+  /** Account. Your name, address and whether it is verified, team and claims, AI drafting access, what is included this month (ai.included, null on a server with no meter), the agent requests left today in the daily allowance and when it starts again (ai.agentAllowance: left, perDay, resetsAt; null with no meter or with the included amount), whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. Education is null on a self-hosted instance. */
   function get(input: Record<string, unknown>): Promise<{
     id: string;
     name: string;
@@ -1903,6 +1903,93 @@ declare namespace slatebox.presentations {
   }>;
 }
 
+declare namespace slatebox.presentations.live {
+  /** End a live presentation. End your live presentation: everyone following it goes back to the slate. Send the revision the last start or move answered (409 stale_session otherwise). @scope slates:write */
+  function end(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** (1–128 characters) */
+    sessionId: string;
+    /** The key presentations.live.start answered. Only its holder moves or ends the session. */
+    controlKey: string;
+    /** (at least 0) */
+    revision: number;
+  }): Promise<({
+    ended: boolean;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.presentations.live {
+  /** Live presentation. Whether someone presents the slate live now, and where: the session, the step everyone is on, its revision, how many steps it has and when it lapses. live is null when nobody presents it. Never the control key. @scope slates:read */
+  function get(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<{
+    live: {
+      /** The live session: name it to move or end it. */
+      sessionId?: string;
+      /** The step everyone is on (0 is the first; -1 is the whole slate). (at least -1) */
+      step?: number;
+      /** The session's revision: send it with the next move or the end. (at least 0) */
+      revision?: number;
+      /** When the session lapses (ms since 1970) unless it is moved, or kept by moving to the same step. */
+      expiresAt?: number;
+      name?: string;
+      steps?: number;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.presentations.live {
+  /** Move a live presentation. Move everyone in your live presentation to a step (0 is the first, -1 the whole slate). Moving to the step they are on keeps the session from lapsing. Send the revision the last start or move answered; 409 stale_session when the session moved on, ended or lapsed (read it with presentations.live.get), 400 invalid_step for a step the presentation does not have. @scope slates:write */
+  function move(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** (1–128 characters) */
+    sessionId: string;
+    /** The key presentations.live.start answered. Only its holder moves or ends the session. */
+    controlKey: string;
+    /** (at least 0) */
+    revision: number;
+    /** (at least -1) */
+    step: number;
+  }): Promise<({
+    /** The live session: name it to move or end it. */
+    sessionId: string;
+    /** The step everyone is on (0 is the first; -1 is the whole slate). (at least -1) */
+    step: number;
+    /** The session's revision: send it with the next move or the end. (at least 0) */
+    revision: number;
+    /** When the session lapses (ms since 1970) unless it is moved, or kept by moving to the same step. */
+    expiresAt: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.presentations.live {
+  /** Present a slate live. Present a slate to everyone who has it open, as Present to everyone here does: they follow your presentation (your latest of the slate, else its published one; make one with presentations.create) step by step. Starts on the whole slate (step -1). Answers the session and its controlKey: keep both to move (presentations.live.move) and end it (presentations.live.end). The session lapses two minutes after its last move; moving to the same step keeps it. Only someone who may edit the slate presents it. 409 already_presenting while someone else presents it; 404 when the slate has no presentation. @scope slates:write */
+  function start(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<({
+    /** The live session: name it to move or end it. */
+    sessionId: string;
+    /** The step everyone is on (0 is the first; -1 is the whole slate). (at least -1) */
+    step: number;
+    /** The session's revision: send it with the next move or the end. (at least 0) */
+    revision: number;
+    /** When the session lapses (ms since 1970) unless it is moved, or kept by moving to the same step. */
+    expiresAt: number;
+    controlKey: string;
+    /** How many steps the presentation has. */
+    steps: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
 declare namespace slatebox.presentations {
   /** Restyle. Put another style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm) on a slate and your latest presentation of it, optionally with your own palette (3 to 6 colors). The slate itself wears the style (its background, its notes' look, and the style's title cards, captions and art as real notes), and the presentation is the camera over it: the same steps in the same order. No AI is asked and nothing is counted. Saved as your own edit of the slate (slates.undo takes it back). An agent wears a style by the rules slate settings meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. @scope slates:write @idempotent */
   function setStyle(input: {
@@ -3625,6 +3712,33 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.slates {
+  /** Slate settings. Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite). @scope slates:write */
+  function updateSettings(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    aiConversation?: {
+      active?: boolean;
+      dormant?: boolean;
+    };
+    /** (1–128 characters) */
+    welcomeAid?: string;
+    /** (at most 3 items) */
+    uploadedFiles?: Array<{
+      /** (1–260 characters) */
+      fileName: string;
+      /** (at most 2048 characters) */
+      url?: string;
+      pending?: boolean;
+    }>;
+  }): Promise<({
+    shareId: string;
+    /** (at least 0) */
+    revision: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.slates {
   /** Show. Show a slate you can open to the person: its name, address (url), revision, note count and whether you may edit it, and the picture the view draws (picture: notes and lines). On an MCP host that draws views, the slate appears in the conversation and keeps itself up to date. @scope slates:read */
   function view(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
@@ -3679,6 +3793,33 @@ declare namespace slatebox.smartComponents {
       rules?: number;
       [key: string]: unknown;
     };
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.smartComponents {
+  /** Change a board in words. Changes a smart component, or any other board you may edit (not a map), from plain words, as a person asks a board in its conversation: "add a Blocked lane that holds three", "cards move one step at a time", "rename Onsite to Final round". The board's own agent answers (reply) and proposes the change, which is saved as workshop_edits by the rules every edit meets (outcome saved; one that removes a card, a lane, a dependency or an outcome waits for a person to agree). outcome reply: it only answered (a question, or nothing to change); needs_person: the change breaks a board rule, which only a person may do (Move anyway). Metered as the board's conversation; one reply at a time, a wait shared with your own board conversations. boardId names the board on a slate of several (slates.get boards[]). A map answers 422 not_supported: change it with slates.applyOperations. @scope slates:write */
+  function refine(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The board (slates.get boards[].id; main is the first). Required when the slate holds several boards. */
+    boardId?: string;
+    /** The change, or a question about the board, in plain words. (1–1200 characters) */
+    words: string;
+  }): Promise<({
+    shareId: string;
+    boardId: string;
+    outcome: "saved" | "reply" | "needs_person";
+    /** The board's answer, in its own words. */
+    reply: string;
+    /** How many workshop_edits made the change. (at least 0) */
+    edits: number;
+    /** The board's revision after the change. */
+    revision?: number;
+    /** For undo_workshop_edit. */
+    receiptId?: string;
+    /** What the edits did, as slates.applyOperations reports it (anything waiting for a person included). */
+    report?: Record<string, unknown>;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -3884,6 +4025,69 @@ declare namespace slatebox.teamImports {
     passphraseHeaderBase64?: string;
     expiresAt: string;
     maxBytes?: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.versions {
+  /** Recent version. One recent version of a slate. Its notes and settings as they were (slate JSON), to compare with the slate now or to show. The same people as versions.list. 404 version_not_found for a version that is not theirs or not of this slate. @scope slates:read */
+  function get(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The version's id (versions.list). (1–40 characters) */
+    versionId: string;
+  }): Promise<{
+    shareId: string;
+    versionId: string;
+    created: string;
+    slate: {
+      options: Record<string, unknown>;
+      nodes: Array<Record<string, unknown>>;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.versions {
+  /** Recent versions. A slate's recent versions, newest first. The canvas keeps one whenever the slate changed enough. For the slate's owner, or a manager or owner of its project; each sees the versions they made, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; 409 workshop_slate on a workshop slate (its history is its workshop's revisions). @scope slates:read */
+  function list(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** (0 to 10000) */
+    skip?: number;
+    /** (1 to 50) */
+    limit?: number;
+  }): Promise<{
+    shareId: string;
+    /** (at least 0) */
+    count: number;
+    versions: Array<{
+      versionId: string;
+      created: string;
+      /** How many notes the slate had then. (at least 0) */
+      notes: number;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.versions {
+  /** Restore a version. Put an earlier version back. The slate's notes and settings become what they were then, saved as one edit (the revision goes up and every open canvas shows it; the version kept before it stays in the list). The slate keeps its owner, team, sharing and visibility. It replaces the notes there now, so it waits for a person's OK. The same people as versions.list. An agent restores by the rules its edits meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. 409 workshop_slate on a workshop slate. @scope slates:write @destructive */
+  function restore(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The version's id (versions.list). (1–40 characters) */
+    versionId: string;
+  }): Promise<({
+    ok: boolean;
+    shareId: string;
+    versionId: string;
+    /** The slate revision after the restore. (at least 0) */
+    revision: number;
+    /** How many notes the slate has now. (at least 0) */
+    notes: number;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

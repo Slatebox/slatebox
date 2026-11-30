@@ -4307,6 +4307,7 @@
                 "slate.renamed",
                 "slate.edited",
                 "slate.settingsChanged",
+                "slate.versionRestored",
                 "slate.deleted",
                 "diagram.attested",
                 "sharing.linkChanged",
@@ -4721,6 +4722,7 @@
                       "slate.renamed",
                       "slate.edited",
                       "slate.settingsChanged",
+                      "slate.versionRestored",
                       "slate.deleted",
                       "diagram.attested",
                       "sharing.linkChanged",
@@ -10456,7 +10458,7 @@
       "get": {
         "operationId": "getAccount",
         "summary": "Account",
-        "description": "Your name, address and whether it is verified, team and claims, AI drafting access, what is included this month (ai.included, null on a server with no meter) and whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. Education is null on a self-hosted instance.",
+        "description": "Your name, address and whether it is verified, team and claims, AI drafting access, what is included this month (ai.included, null on a server with no meter), the agent requests left today in the daily allowance and when it starts again (ai.agentAllowance: left, perDay, resetsAt; null with no meter or with the included amount), whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. Education is null on a self-hosted instance.",
         "x-slatebox": {
           "action": "account.get",
           "toolset": "account",
@@ -19578,6 +19580,213 @@
         }
       }
     },
+    "/slates/{shareId}/boards/refine": {
+      "post": {
+        "operationId": "refineBoard",
+        "summary": "Change a board in words",
+        "description": "Changes a smart component, or any other board you may edit (not a map), from plain words, as a person asks a board in its conversation: \"add a Blocked lane that holds three\", \"cards move one step at a time\", \"rename Onsite to Final round\". The board's own agent answers (reply) and proposes the change, which is saved as workshop_edits by the rules every edit meets (outcome saved; one that removes a card, a lane, a dependency or an outcome waits for a person to agree). outcome reply: it only answered (a question, or nothing to change); needs_person: the change breaks a board rule, which only a person may do (Move anyway). Metered as the board's conversation; one reply at a time, a wait shared with your own board conversations. boardId names the board on a slate of several (slates.get boards[]). A map answers 422 not_supported: change it with slates.applyOperations.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "smartComponents.refine",
+          "toolset": "drafting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "boardId": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]{1,12}$",
+                    "description": "The board (slates.get boards[].id; main is the first). Required when the slate holds several boards."
+                  },
+                  "words": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1200,
+                    "description": "The change, or a question about the board, in plain words."
+                  }
+                },
+                "required": [
+                  "words"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "boardId": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "saved",
+                        "reply",
+                        "needs_person"
+                      ]
+                    },
+                    "reply": {
+                      "type": "string",
+                      "description": "The board's answer, in its own words."
+                    },
+                    "edits": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "How many workshop_edits made the change."
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "description": "The board's revision after the change."
+                    },
+                    "receiptId": {
+                      "type": "string",
+                      "description": "For undo_workshop_edit."
+                    },
+                    "report": {
+                      "type": "object",
+                      "description": "What the edits did, as slates.applyOperations reports it (anything waiting for a person included)."
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "boardId",
+                    "outcome",
+                    "reply",
+                    "edits"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "boardId": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "saved",
+                        "reply",
+                        "needs_person"
+                      ]
+                    },
+                    "reply": {
+                      "type": "string",
+                      "description": "The board's answer, in its own words."
+                    },
+                    "edits": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "How many workshop_edits made the change."
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "description": "The board's revision after the change."
+                    },
+                    "receiptId": {
+                      "type": "string",
+                      "description": "For undo_workshop_edit."
+                    },
+                    "report": {
+                      "type": "object",
+                      "description": "What the edits did, as slates.applyOperations reports it (anything waiting for a person included)."
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "boardId",
+                    "outcome",
+                    "reply",
+                    "edits"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/slates/{shareId}/check-move": {
       "get": {
         "operationId": "checkMove",
@@ -23122,6 +23331,592 @@
         }
       }
     },
+    "/slates/{shareId}/presentation/live": {
+      "post": {
+        "operationId": "startLivePresentation",
+        "summary": "Present a slate live",
+        "description": "Present a slate to everyone who has it open, as Present to everyone here does: they follow your presentation (your latest of the slate, else its published one; make one with presentations.create) step by step. Starts on the whole slate (step -1). Answers the session and its controlKey: keep both to move (presentations.live.move) and end it (presentations.live.end). The session lapses two minutes after its last move; moving to the same step keeps it. Only someone who may edit the slate presents it. 409 already_presenting while someone else presents it; 404 when the slate has no presentation.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "presentations.live.start",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessionId": {
+                      "type": "string",
+                      "description": "The live session: name it to move or end it."
+                    },
+                    "step": {
+                      "type": "integer",
+                      "minimum": -1,
+                      "description": "The step everyone is on (0 is the first; -1 is the whole slate)."
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "The session's revision: send it with the next move or the end."
+                    },
+                    "expiresAt": {
+                      "type": "number",
+                      "description": "When the session lapses (ms since 1970) unless it is moved, or kept by moving to the same step."
+                    },
+                    "controlKey": {
+                      "type": "string"
+                    },
+                    "steps": {
+                      "type": "integer",
+                      "description": "How many steps the presentation has."
+                    }
+                  },
+                  "required": [
+                    "sessionId",
+                    "controlKey",
+                    "step",
+                    "revision",
+                    "expiresAt",
+                    "steps"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessionId": {
+                      "type": "string",
+                      "description": "The live session: name it to move or end it."
+                    },
+                    "step": {
+                      "type": "integer",
+                      "minimum": -1,
+                      "description": "The step everyone is on (0 is the first; -1 is the whole slate)."
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "The session's revision: send it with the next move or the end."
+                    },
+                    "expiresAt": {
+                      "type": "number",
+                      "description": "When the session lapses (ms since 1970) unless it is moved, or kept by moving to the same step."
+                    },
+                    "controlKey": {
+                      "type": "string"
+                    },
+                    "steps": {
+                      "type": "integer",
+                      "description": "How many steps the presentation has."
+                    }
+                  },
+                  "required": [
+                    "sessionId",
+                    "controlKey",
+                    "step",
+                    "revision",
+                    "expiresAt",
+                    "steps"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getLivePresentation",
+        "summary": "Live presentation",
+        "description": "Whether someone presents the slate live now, and where: the session, the step everyone is on, its revision, how many steps it has and when it lapses. live is null when nobody presents it. Never the control key.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "presentations.live.get",
+          "toolset": "presenting",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "live": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "sessionId": {
+                          "type": "string",
+                          "description": "The live session: name it to move or end it."
+                        },
+                        "step": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "description": "The step everyone is on (0 is the first; -1 is the whole slate)."
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "The session's revision: send it with the next move or the end."
+                        },
+                        "expiresAt": {
+                          "type": "number",
+                          "description": "When the session lapses (ms since 1970) unless it is moved, or kept by moving to the same step."
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "steps": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "live"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slates/{shareId}/presentation/live/end": {
+      "post": {
+        "operationId": "endLivePresentation",
+        "summary": "End a live presentation",
+        "description": "End your live presentation: everyone following it goes back to the slate. Send the revision the last start or move answered (409 stale_session otherwise).",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "presentations.live.end",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "controlKey": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "The key presentations.live.start answered. Only its holder moves or ends the session."
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "controlKey",
+                  "revision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ended": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ended"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ended": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ended"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slates/{shareId}/presentation/live/move": {
+      "post": {
+        "operationId": "moveLivePresentation",
+        "summary": "Move a live presentation",
+        "description": "Move everyone in your live presentation to a step (0 is the first, -1 the whole slate). Moving to the step they are on keeps the session from lapsing. Send the revision the last start or move answered; 409 stale_session when the session moved on, ended or lapsed (read it with presentations.live.get), 400 invalid_step for a step the presentation does not have.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "presentations.live.move",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "controlKey": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "The key presentations.live.start answered. Only its holder moves or ends the session."
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": -1
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "controlKey",
+                  "revision",
+                  "step"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessionId": {
+                      "type": "string",
+                      "description": "The live session: name it to move or end it."
+                    },
+                    "step": {
+                      "type": "integer",
+                      "minimum": -1,
+                      "description": "The step everyone is on (0 is the first; -1 is the whole slate)."
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "The session's revision: send it with the next move or the end."
+                    },
+                    "expiresAt": {
+                      "type": "number",
+                      "description": "When the session lapses (ms since 1970) unless it is moved, or kept by moving to the same step."
+                    }
+                  },
+                  "required": [
+                    "sessionId",
+                    "step",
+                    "revision",
+                    "expiresAt"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessionId": {
+                      "type": "string",
+                      "description": "The live session: name it to move or end it."
+                    },
+                    "step": {
+                      "type": "integer",
+                      "minimum": -1,
+                      "description": "The step everyone is on (0 is the first; -1 is the whole slate)."
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "The session's revision: send it with the next move or the end."
+                    },
+                    "expiresAt": {
+                      "type": "number",
+                      "description": "When the session lapses (ms since 1970) unless it is moved, or kept by moving to the same step."
+                    }
+                  },
+                  "required": [
+                    "sessionId",
+                    "step",
+                    "revision",
+                    "expiresAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/slates/{shareId}/presentation/style": {
       "post": {
         "operationId": "setPresentationStyle",
@@ -24429,6 +25224,183 @@
         }
       }
     },
+    "/slates/{shareId}/settings": {
+      "patch": {
+        "operationId": "updateSlateSettings",
+        "summary": "Slate settings",
+        "description": "Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite).",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "slates.updateSettings",
+          "toolset": "slates",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "aiConversation": {
+                    "type": "object",
+                    "properties": {
+                      "active": {
+                        "type": "boolean"
+                      },
+                      "dormant": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "welcomeAid": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "uploadedFiles": {
+                    "type": "array",
+                    "maxItems": 3,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "fileName": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 260
+                        },
+                        "url": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "pattern": "^https?://[^\\s<>\"]+$"
+                        },
+                        "pending": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "fileName"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "revision"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "revision"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/slates/{shareId}/shape": {
       "post": {
         "operationId": "applyShape",
@@ -25095,6 +26067,397 @@
                     "shareId",
                     "operations",
                     "left"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slates/{shareId}/versions": {
+      "get": {
+        "operationId": "listSlateVersions",
+        "summary": "Recent versions",
+        "description": "A slate's recent versions, newest first. The canvas keeps one whenever the slate changed enough. For the slate's owner, or a manager or owner of its project; each sees the versions they made, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; 409 workshop_slate on a workshop slate (its history is its workshop's revisions).",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "versions.list",
+          "toolset": "signoffs",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "query",
+            "name": "skip",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "versionId": {
+                            "type": "string"
+                          },
+                          "created": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "notes": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "How many notes the slate had then."
+                          }
+                        },
+                        "required": [
+                          "versionId",
+                          "created",
+                          "notes"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "count",
+                    "versions"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slates/{shareId}/versions/{versionId}": {
+      "get": {
+        "operationId": "getSlateVersion",
+        "summary": "Recent version",
+        "description": "One recent version of a slate. Its notes and settings as they were (slate JSON), to compare with the slate now or to show. The same people as versions.list. 404 version_not_found for a version that is not theirs or not of this slate.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "versions.get",
+          "toolset": "signoffs",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "path",
+            "name": "versionId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The version's id (versions.list)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "versionId": {
+                      "type": "string"
+                    },
+                    "created": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "slate": {
+                      "type": "object",
+                      "properties": {
+                        "options": {
+                          "type": "object"
+                        },
+                        "nodes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      },
+                      "required": [
+                        "options",
+                        "nodes"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "versionId",
+                    "created",
+                    "slate"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slates/{shareId}/versions/{versionId}/restore": {
+      "post": {
+        "operationId": "restoreSlateVersion",
+        "summary": "Restore a version",
+        "description": "Put an earlier version back. The slate's notes and settings become what they were then, saved as one edit (the revision goes up and every open canvas shows it; the version kept before it stays in the list). The slate keeps its owner, team, sharing and visibility. It replaces the notes there now, so it waits for a person's OK. The same people as versions.list. An agent restores by the rules its edits meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. 409 workshop_slate on a workshop slate.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "versions.restore",
+          "toolset": "signoffs",
+          "readOnly": false,
+          "destructive": true,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "path",
+            "name": "versionId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The version's id (versions.list)."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "versionId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "The slate revision after the restore."
+                    },
+                    "notes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "How many notes the slate has now."
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "versionId",
+                    "revision",
+                    "notes"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "versionId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "The slate revision after the restore."
+                    },
+                    "notes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "How many notes the slate has now."
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "versionId",
+                    "revision",
+                    "notes"
                   ]
                 }
               }
@@ -27431,7 +28794,7 @@
       "get": {
         "operationId": "listApiTokens",
         "summary": "List API tokens",
-        "description": "Signed in, lists every token of your account. Called with a token, lists that token only: a token never sees the others.",
+        "description": "Signed in, lists every token of your account. Called with a token, lists that token only: a token never sees the others. scopes: the permissions a token may hold on this server (the ones some action here checks).",
         "x-slatebox": {
           "action": "apiTokens.list",
           "toolset": "account",
@@ -27503,6 +28866,12 @@
                           "scopes",
                           "createdAt"
                         ]
+                      }
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
                       }
                     }
                   },
