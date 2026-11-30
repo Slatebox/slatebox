@@ -4,6 +4,7 @@ import Paper from '@mui/material/Paper'
 import SBRoutes from '../SBRoutes'
 import Register from '../common/Register'
 import VideoHelpGuides from '../common/VideoHelpGuides'
+import GuestSaveNudge from './GuestSaveNudge'
 
 function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
   const theme = useTheme()
@@ -24,6 +25,7 @@ function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
       <SBRoutes />
       <Register user={loadedUser} />
       <VideoHelpGuides />
+      <GuestSaveNudge />
     </Paper>
   )
 }

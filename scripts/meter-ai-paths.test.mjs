@@ -210,7 +210,7 @@ test('a fire-and-forget chain started inside an action is still charged to it', 
 
 test('anonymous accounts are refused in the legacy chat', async () => {
   installMeter(fakeMeter({ person: { id: 'g', anonymous: true } }).meter)
-  await assert.rejects(runAIAction({ feature: 'generation' }, async () => 'ran'), { message: 'Sign in to use AI.' })
+  await assert.rejects(runAIAction({ feature: 'generation' }, async () => 'ran'), { message: 'Save your work to ask the agent. Your slate comes with you.' })
   installMeter(null)
   const openai = source('server/methods/openai.js')
   assert.doesNotMatch(openai, /isMasterUser/)

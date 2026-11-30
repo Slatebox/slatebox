@@ -18,6 +18,7 @@ import { alert, meterOn, meterSettings, setProCardReader } from '../metering/met
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
 import { handleBusiness } from './business'
 import { requireCloudLicense } from '../cloud-lock-meteor'
+import { growthStep } from '../growth/meteor'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, proMergeLink as proMergeLinkEmail } from '../email/templates.mjs'
 
@@ -75,7 +76,10 @@ export const claimStore = {
         { _id: userId, isAnonymous: true, checkoutClaim: null },
         { $set: { emails: [{ address: email, verified: false }], isAnonymous: false, checkoutClaim: claim } },
       )
-      return result.modifiedCount === 1 ? 'attached' : 'skipped'
+      if (result.modifiedCount !== 1) return 'skipped'
+      // A guest who paid just became a member: the funnel's signup step (counted once per account).
+      growthStep(userId, 'signup')
+      return 'attached'
     } catch (error) {
       // the unique index on emails.address: someone took the address a moment ago
       if (error?.code === 11000) return 'taken'

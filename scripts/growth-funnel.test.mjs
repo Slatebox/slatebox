@@ -225,6 +225,22 @@ test('a guest who signs up, shares, comes back and pays: each step once, under t
   for (const row of stores.events.rows.values()) assert.deepEqual(Object.keys(row).sort(), ['_id', 'at', 'campaign', 'day', 'kind', 'source', 'step', 'week'])
 })
 
+test('a guest saving their work counts signup at once, on the server, once per account', async () => {
+  const { funnel, accounts, count } = setup({ accounts: { g2: { createdAt: new Date(T0), isAnonymous: true } } })
+  await funnel.visit({ userId: 'g2', input: { source: 'direct', first: true, since: '2026-11-27' } })
+  assert.equal(count('signup'), 0)
+  // users.identify / the passkey claim / a guest's paid checkout call growthStep(id, 'signup') as the account is saved
+  accounts.g2.isAnonymous = false
+  assert.equal(await funnel.step({ userId: 'g2', step: 'signup' }), true)
+  assert.equal(count('signup', 'direct'), 1)
+  // a second hook, or the next visit report, counts nothing more
+  assert.equal(await funnel.step({ userId: 'g2', step: 'signup' }), false)
+  funnel.recheck('g2')
+  const out = await funnel.visit({ userId: 'g2', input: { source: 'direct', first: false, since: '2026-11-27' } })
+  assert.ok(!out.counted.includes('signup'))
+  assert.equal(count('signup'), 1)
+})
+
 test('made-up labels cannot fill the database: past the day\'s cap a new label counts as "other"', async () => {
   const { funnel, stores, clock, count } = setup({ labelsPerDay: 3 })
   for (let i = 0; i < 10; i += 1) await funnel.visit({ input: { source: `spam${i}`, first: true, tagged: true, tagSource: `spam${i}`, since: '2026-11-27' } })
@@ -379,6 +395,10 @@ test('the steps are hooked where they happen, and removing an account removes it
   assert.match(access, /growthStep\(ownerId, 'share'\)/)
   const users = read('web/app/server/methods/users.js')
   assert.match(users, /if \(!resend\) growthStep\(actor\._id, 'invite'\)/)
+  // a guest becomes a member in three places, and each counts signup (funnel-core keeps it to once)
+  assert.match(users, /if \(user\.isAnonymous\) growthStep\(user\._id, 'signup'\)/)
+  assert.match(read('web/app/server/passkeys/meteor.js'), /if \(updated === 1\) growthStep\(id, 'signup'\)/)
+  assert.match(read('web/app/server/methods/pro.js'), /if \(result\.modifiedCount !== 1\) return 'skipped'\n\s*\/\/[^\n]*\n\s*growthStep\(userId, 'signup'\)/)
   assert.match(users, /await forgetGrowthOf\(user\._id\)/)
 })
 

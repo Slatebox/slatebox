@@ -13,6 +13,7 @@ import { generateImages, imageKind, IMAGE_TYPES } from './ai/image-connection.mj
 
 import fetch from 'node-fetch'
 import CONSTANTS from '../../imports/api/common/constants'
+import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 import { storeFile } from '../common/fileStore'
 
 const method = {}
@@ -159,7 +160,7 @@ export async function generateImagesFor(user, opts) {
     return images
     })
   }
-  throw new Meteor.Error('ai-denied', 'Sign in to use AI.')
+  throw new Meteor.Error('guest', GUEST_AGENT_REASON)
 }
 
 Meteor.methods(method)

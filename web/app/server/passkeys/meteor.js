@@ -18,6 +18,7 @@ import { Email } from 'meteor/email'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Audit } from '../../imports/api/common/models'
+import { growthStep } from '../growth/meteor'
 import { ssoSettings } from '../sso/policy.mjs'
 import { setupRequired } from '../self-host-setup/state.js'
 import { verificationMailAvailable } from '../instance/meteor'
@@ -92,6 +93,8 @@ export const passkeys = createPasskeys({
         },
         $unset: { 'services.password': '' },
       })
+      // A guest just became a member: the funnel's signup step (counted once per account).
+      if (updated === 1) growthStep(id, 'signup')
       return updated === 1
     },
   },

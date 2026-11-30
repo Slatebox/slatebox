@@ -56,7 +56,7 @@ test('route order is own key, then free, then balance, then a refusal', () => {
   const refused = ask({ usage: spent })
   assert.equal(refused.ok, false)
   assert.equal(refused.code, 'ai-today')
-  assert.match(refused.message, /^You have used today's free AI\. Add your own key or top up in your profile\.$/)
+  assert.match(refused.message, /^You've used today's free agent requests\. Get Pro, add a balance, or use your own key\.$/)
 })
 
 test('own keys work at every stage with no cap', () => {
@@ -70,7 +70,7 @@ test('own keys work at every stage with no cap', () => {
 
 test('guests are refused AI, image search and starting calls', () => {
   const guest = { id: 'g', anonymous: true, emailVerified: false }
-  assert.equal(ask({ person: guest }).message, 'Sign in to use AI.')
+  assert.equal(ask({ person: guest }).message, 'Save your work to ask the agent. Your slate comes with you.')
   assert.equal(ask({ person: guest, kind: 'imageSearch' }).code, 'guest')
   assert.equal(ask({ person: guest, kind: 'voice' }).message, 'Sign in to start a call. Anyone can join a call that is already running.')
   assert.equal(ask({ person: null }).code, 'guest')
@@ -90,7 +90,7 @@ test('30 drafts a day, and the hidden month ceiling ($0.9375) refuses a request 
   const nearMonth = { ...empty, aiMicrosMonth: 933_500 }
   const crossing = ask({ usage: nearMonth })
   assert.equal(crossing.code, 'ai-month')
-  assert.equal(crossing.message, "You have used this month's free AI. Add your own key or top up in your profile.")
+  assert.equal(crossing.message, "You've used this month's free agent requests. Get Pro, add a balance, or use your own key.")
   assert.equal(ask({ usage: nearMonth, estimateMicros: 4000 }).route, 'free')
 })
 

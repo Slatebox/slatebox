@@ -491,7 +491,7 @@ test('a guest cannot spend AI, and has no allowance to read', live, async () => 
   const r = await errorOf(g.call('openai.chat', { content: 'one-off', processImmediately: true }))
   // With the meter on, the request is refused before any provider call; without it, the scratch app has no AI key.
   assert.ok(r.error || r.value?.abort, 'a guest AI request went through')
-  if (r.value?.abortMessage?.startsWith('Sign in')) assert.equal(r.value.abortMessage, 'Sign in to use AI.')
+  if (r.value?.abortMessage?.startsWith('Save your work')) assert.equal(r.value.abortMessage, 'Save your work to ask the agent. Your slate comes with you.')
   g.close()
 })
 

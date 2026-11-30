@@ -12,6 +12,8 @@ import { workshopStarters } from '../../../api/common/workshop-starters.mjs'
 import { FIRST_RUN_GREETING, firstRunStarters } from '../../../api/common/first-slate-starters.mjs'
 import { asksWhatElse, boardSuggestions, editingLabel, focusContext, focusPlaceholder } from '../../../api/common/board-focus.mjs'
 import PayNotice, { isCreditRefusal } from '../PayNotice'
+import GuestSaveTurn, { useRerunWhenSaved } from '../GuestSaveTurn'
+import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { nativeRequestKind } from '../../../api/common/native-canvas-conversation.mjs'
 import AddStrip, { AddShort } from '../library/AddStrip'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
@@ -99,6 +101,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // Drafting this request is past this month's included amount (or needs Slatebox Pro); the notice offers the way on.
   // A refusal the pay sheet answers (Get Pro, top up…), with the message it refused, to send again after.
   const [payRefusal, setPayRefusal] = useState(null)
+  // A guest's refused request (kept as payRefusal, error 'guest') runs again, once, as soon as they save their work.
+  useRerunWhenSaved(isGuestRefusal(payRefusal) ? payRefusal : null, pending => submit(pending.message))
   // The library view in place of the conversation, and "What can this do?" for this board.
   const [view, setView] = useState(null)
   const [moves, setMoves] = useState(null)
@@ -333,7 +337,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       // no AI on this install): said as a turn of the conversation, with the way on.
       if (['sign-in', 'guest', 'drafting-off'].includes(err.error) || isCreditRefusal(err.error)) {
         setRequest('')
-        const pays = isCreditRefusal(err.error) || err.details?.pay
+        // A guest's turn carries Save your work (GuestSaveTurn) in place of the pay buttons.
+        const pays = isCreditRefusal(err.error) || err.details?.pay || isGuestRefusal(err)
         // The refusing turn is marked: only it carries the ways on, never a later turn ("Which board?", "what can it do?").
         append({ role: 'user', content: message }, { role: 'assistant', content: err.reason, ...(pays && { pay: true }) })
         setPayRefusal(pays ? { error: err.error, reason: err.reason, details: err.details, message } : null)
@@ -582,7 +587,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
             {turn.catalog && <Suspense fallback={null}><CatalogCards ids={turn.catalog} onAdd={addEntry} full={full} onOpen={entry => browse({ entry: entry.id })} /></Suspense>}
           </>}>{last && turn.pay && payRefusal && !hold
             // The refusal's ways on inside its own message: Pro or a balance, in the same pay sheet; the request runs again once paid.
-            ? <PayNotice refusal={payRefusal} from="draft" retry={() => submit(payRefusal.message)} inline />
+            ? isGuestRefusal(payRefusal) ? <GuestSaveTurn reason={payRefusal.reason} />
+              : <PayNotice refusal={payRefusal} from="draft" retry={() => submit(payRefusal.message)} inline ownKey />
             : turn.content}</ChatTurn>
       })}
       {busy && !preview && !drawing && <ChatThinking />}

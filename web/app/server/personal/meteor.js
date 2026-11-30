@@ -33,10 +33,10 @@ async function lock(userId) {
 
 // A Meteor.Error from the meter or the drafting, as an action's refusal: its own code and words, a status the
 // registry keeps (a 5xx would be answered without them).
-const STATUS = { busy: 409, 'sign-in': 403, 'draft-unavailable': 409, 'ai-unavailable': 409, 'invalid-brief': 422, 'invalid-format': 422 }
-// The drafting's own words were written for the board builder ("Sign in to use AI.", "Describe the decision in 10 to
+const STATUS = { busy: 409, 'sign-in': 403, guest: 403, 'draft-unavailable': 409, 'ai-unavailable': 409, 'invalid-brief': 422, 'invalid-format': 422 }
+// The drafting's own words were written for the board builder ("Save your work to ask the agent.", "Describe the decision in 10 to
 // 1,200 characters.", "...enable workshop generation..."): on a For you card they read in For you's words instead.
-const DRAFT_WORDS = { 'sign-in': IDEA_WORDS.guest, 'ai-unavailable': IDEA_WORDS.buildOff, 'invalid-brief': IDEA_WORDS.buildFailed, 'invalid-format': IDEA_WORDS.buildFailed }
+const DRAFT_WORDS = { 'sign-in': IDEA_WORDS.guest, guest: IDEA_WORDS.guest, 'ai-unavailable': IDEA_WORDS.buildOff, 'invalid-brief': IDEA_WORDS.buildFailed, 'invalid-format': IDEA_WORDS.buildFailed }
 function asRefusal(error, words = {}) {
   if (!(error instanceof Meteor.Error)) return error
   const code = String(error.error || 'unavailable').replace(/-/g, '_')

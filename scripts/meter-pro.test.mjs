@@ -228,7 +228,7 @@ test('a call started on Pro credits is marked so the budget never pauses it, and
   assert.equal(out.decision, 'extend')
 })
 
-test('guests: the sign-in words promise nothing about price', () => {
+test('guests: the save-your-work words promise nothing about price', () => {
   const guest = route({ kind: 'ai', person: { id: 'g', anonymous: true }, usage: {}, global: quiet, settings: switched, now: NOW })
-  assert.deepEqual([guest.code, guest.message], ['guest', 'Sign in to use AI.'])
+  assert.deepEqual([guest.code, guest.message], ['guest', 'Save your work to ask the agent. Your slate comes with you.'])
 })

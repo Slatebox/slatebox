@@ -3,6 +3,8 @@ import {Meteor} from 'meteor/meteor'
 import {Box,Button,Typography} from '@mui/material'
 import ConversationPanel,{ConversationComposer,focusMessageAfterReload} from './ConversationPanel'
 import PayNotice, { isCreditRefusal } from './PayNotice'
+import GuestSaveTurn,{useRerunWhenSaved} from './GuestSaveTurn'
+import {isGuestRefusal} from '../../api/common/guest-save.mjs'
 import {canvasStarters,nativeRequestKind} from '../../api/common/native-canvas-conversation.mjs'
 import {builderDescription} from '../../api/common/builder-freeform.mjs'
 import {agentLabel,firstNameOf} from '../../api/common/agent-label.mjs'
@@ -89,6 +91,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const [busy,setBusy]=useState(null)
   // A refusal the pay sheet answers (Get Pro, top up…), with the message it refused, to send again after.
   const [refusal,setRefusal]=useState(null)
+  // A guest's refused request runs again, once, as soon as they save their work (register).
+  useRerunWhenSaved(isGuestRefusal(refusal) ? refusal : null, pending => ask(pending.message))
   const inFlight=useRef(false), asked=useRef(0), before=useRef(''), input=useRef(null)
   // The turn waiting for its answer (its "thinking" bubble goes if the person cancels).
   const pendingTurn=useRef(null)
@@ -230,7 +234,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       if(turn===asked.current) {
         // A refusal the pay sheet answers is said in the conversation, its ways on inside the message. Anything else is
         // said as Slatebox's reply, with what to do next: never red words under the box.
-        const paying=isCreditRefusal(e.error) || Boolean(e.details?.pay)
+        // A guest is asked to save their work (Save your work in the message); the request runs again once they have.
+        const paying=isCreditRefusal(e.error) || Boolean(e.details?.pay) || isGuestRefusal(e)
         setRefusal(paying ? {error:e.error,reason:e.reason,details:e.details,message} : null)
         // The refused request is said once, in the refusal's own block: its waiting turn goes.
         if(paying) {forget(id);setText('')}
@@ -411,7 +416,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
               <Button size="small" variant="contained" data-hint-ask={turn.hint.name} disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:turn.hint.agentId,replace:turn.id})}>Ask @{turn.hint.name}</Button>
               <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:'slatebox',replace:turn.id})}>Ask Slatebox anyway</Button>
             </Box>
-            : turn.next?.kind==='pay' ? <PayNotice refusal={turn.next.refusal} from="draft" retry={() => ask(turn.message,{replace:turn.id})} inline />
+            : turn.next?.kind==='pay' ? <PayNotice refusal={turn.next.refusal} from="draft" retry={() => ask(turn.message,{replace:turn.id})} inline ownKey />
             : turn.next?.kind==='signIn' || turn.next?.kind==='chip' ? <Button size="small" data-turn-next={turn.next.kind} onClick={()=>openChip(turn.next.agentId)}>{turn.next.kind==='signIn' ? 'Sign in again' : 'Open its details'}</Button>
             : turn.next?.kind==='retry' ? <Box sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
               <Button size="small" data-turn-next="retry" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{replace:turn.id,to:turn.next.agentId || 'slatebox'})}>Try again</Button>
@@ -424,7 +429,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     {/* The refused request and the refusal, with Pro or a balance as buttons in the message (the same pay sheet); it runs again once paid. */}
     {refusal && !busy && <Box aria-label="Refused request" sx={{my:1}}>
       <ChatTurn who="you" as="div">{refusal.message}</ChatTurn>
-      <ChatTurn who="slatebox" as="div"><PayNotice refusal={refusal} from="draft" retry={() => ask(refusal.message)} inline /></ChatTurn>
+      <ChatTurn who="slatebox" as="div">{isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.reason} />
+        : <PayNotice refusal={refusal} from="draft" retry={() => ask(refusal.message)} inline ownKey />}</ChatTurn>
     </Box>}
     {draft && <Box aria-label="Review the preview" aria-live="polite" sx={{my:1}}>
       <ChatTurn who="you" as="div">{draft.message}</ChatTurn>

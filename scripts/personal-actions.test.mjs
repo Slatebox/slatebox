@@ -323,7 +323,7 @@ test("removed with the account; MIT core; the Meteor wiring: req inside runAIAct
   assert.match(meteor, /surfaceOff: \(userId\) => surfaceOffFor\(\{ feature: FEATURE, userId \}\)/);
   assert.match(meteor, /draft: refusing\(\(input\) => draftForYou\(input\), DRAFT_WORDS\)/);
   // the drafting's own words (written for the board builder) read in For you's words on a card
-  assert.match(meteor, /const DRAFT_WORDS = \{ 'sign-in': IDEA_WORDS\.guest, 'ai-unavailable': IDEA_WORDS\.buildOff, 'invalid-brief': IDEA_WORDS\.buildFailed, 'invalid-format': IDEA_WORDS\.buildFailed \}/);
+  assert.match(meteor, /const DRAFT_WORDS = \{ 'sign-in': IDEA_WORDS\.guest, guest: IDEA_WORDS\.guest, 'ai-unavailable': IDEA_WORDS\.buildOff, 'invalid-brief': IDEA_WORDS\.buildFailed, 'invalid-format': IDEA_WORDS\.buildFailed \}/);
   assert.match(app("server/actions/mount.js"), /deps\.personal = createAppPersonal\(deps\)/);
   // a person's calls per minute, and the two that ask a model are metered methods too
   assert.match(meteor, /for \(const \[name, count\] of Object\.entries\(PERSONAL_RATE_LIMITS\)\)/);

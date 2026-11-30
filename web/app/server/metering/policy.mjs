@@ -3,6 +3,7 @@
 import { proPriceWords } from '../../imports/api/pro/prices.mjs'
 import { CALL_PRICES, ESTIMATES } from './prices.mjs'
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
+import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 import { DEFAULT_GUEST_ALLOWANCE, DEFAULT_GUEST_ALLOWANCE_PER_ADDRESS, DEFAULT_PERSONAL_ALLOWANCE, GUEST_NO_ADDRESS, allowanceCheck, guestAllowanceCheck, guestUsedUpWords, resolveGuestAllowance, resolvePersonalAllowance, usedUpWords } from './allowance.mjs'
 
 // Pro's monthly price in words, from the one place it is written (pro/prices.mjs)
@@ -112,12 +113,13 @@ export const HOLDS = Object.freeze({ 'video-to-voice': 70, 'smaller-ai': 90, 'pa
 // AI and calls come with Slatebox Pro credits and a balance pays after them. Where own keys are on
 // (settings.ownKeys, own-keys.mjs) the same words name them too (OWN_KEY_COPY).
 export const COPY = Object.freeze({
-  // Slatebox's own AI comes with Pro once Pro is needed, so the guest copy promises nothing about price
-  guestAI: 'Sign in to use AI.',
+  // Slatebox's own AI comes with Pro once Pro is needed, so the guest copy promises nothing about price.
+  // A guest saves their work (registers) to ask the agent; the request runs again once they have (guest-save.mjs).
+  guestAI: GUEST_AGENT_REASON,
   guestCall: 'Sign in to start a call. Anyone can join a call that is already running.',
   unverified: 'Confirm your email address to use the free amount each month. Your balance still works.',
-  aiToday: "You have used today's free AI. Top up in your profile.",
-  aiMonth: "You have used this month's free AI. Top up in your profile.",
+  aiToday: "You've used today's free agent requests. Get Pro or add a balance.",
+  aiMonth: "You've used this month's free agent requests. Get Pro or add a balance.",
   aiPaused: "Free use of Slatebox's agent is paused until the 1st. Your balance still works.",
   callsToday: "You have used today's free amount for starting calls. Top up in your profile.",
   callsMonth: "You have used this month's free calls. Top up in your profile.",
@@ -151,8 +153,8 @@ export const COPY = Object.freeze({
 // their own AI and call keys, which spend no Slatebox credits and come first.
 export const OWN_KEY_COPY = Object.freeze({
   unverified: 'Confirm your email address to use the free amount each month. Your own key and your balance still work.',
-  aiToday: "You have used today's free AI. Add your own key or top up in your profile.",
-  aiMonth: "You have used this month's free AI. Add your own key or top up in your profile.",
+  aiToday: "You've used today's free agent requests. Get Pro, add a balance, or use your own key.",
+  aiMonth: "You've used this month's free agent requests. Get Pro, add a balance, or use your own key.",
   aiPaused: "Free use of Slatebox's agent is paused until the 1st. Your own key and your balance still work.",
   callsToday: "You have used today's free amount for starting calls. Add a Daily key or top up in your profile.",
   callsMonth: "You have used this month's free calls. Add a Daily key or top up in your profile.",

@@ -25,6 +25,7 @@ import { gridDraftCheck, gridTool, parseGridDraft } from './workshop-grid-draft.
 import { slateSaveCore, SlateEvents } from '../slate-save'
 import { readMoveLog, timeInLane, waitedLine } from '../workshop-move-log.mjs'
 import { MAIN_BOARD, boardIdPattern, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
+import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 
 // Anyone signed in may draft with AI. Who pays (own key, included amount (Pro credits) or balance) is the
 // meter's decision; on a server with no meter the operator's provider is used. A guest drafts only a start
@@ -49,7 +50,8 @@ async function chatTurn(input, map) {
   try { history = mapChatHistory(input.history ?? []) }
   catch { throw new Meteor.Error('invalid-history', 'Reopen the conversation and try again.') }
   const user = await Meteor.userAsync()
-  if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in to use AI.')
+  if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to ask the agent.')
+  if (user.isAnonymous) throw new Meteor.Error('guest', GUEST_AGENT_REASON)
   if (!await canGenerate(user)) throw new Meteor.Error('ai-unavailable', 'Ask your administrator to enable workshop generation for this instance.')
   let slateId = null
   const currentBoard = async () => {
@@ -140,7 +142,8 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
   if (forYou && (!['component', 'grid'].includes(format) || currentDraft !== undefined)) throw new Meteor.Error('invalid-format', 'Choose a workshop format.')
   const user = forYou ? forYou.user : await Meteor.userAsync()
   const guestTile = Boolean(forYou?.tile && forYou.feature === 'start.build')
-  if (!user || (user.isAnonymous && !guestTile)) throw new Meteor.Error('sign-in', 'Sign in to use AI.')
+  if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to ask the agent.')
+  if (user.isAnonymous && !guestTile) throw new Meteor.Error('guest', GUEST_AGENT_REASON)
   if (!await canGenerate(user, forYou?.feature || 'workshop')) throw new Meteor.Error('ai-unavailable', 'Ask your administrator to enable workshop generation for this instance.')
   let base
   if (currentDraft !== undefined) {

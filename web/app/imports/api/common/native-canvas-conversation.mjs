@@ -1,4 +1,5 @@
 import {validateWorkshop,workshopLanePlaces} from 'slateboxjs/workshops/model'
+import {GUEST_AGENT_REASON} from './guest-save.mjs'
 import {noteRequest,noteRequestProblem} from './note-requests.mjs'
 import {workshopOrigin} from './workshop-look.mjs'
 import {slateBoards} from './slate-boards.mjs'
@@ -60,7 +61,8 @@ export const CREDIT_REFUSALS = Object.freeze([
 ])
 export function draftingRefusal({selfHosted,aiOn=false,guest=false,meter=null}) {
   if(!selfHosted) {
-    if(guest || meter?.code==='guest') return {error:'sign-in',reason:'Sign in to use AI.'}
+    // A guest saves their work to ask the agent (guest-save.mjs): the page offers Save your work and runs it again after.
+    if(guest || meter?.code==='guest') return {error:'guest',reason:GUEST_AGENT_REASON}
     if(meter?.code && meter?.message) return {error:meter.code,reason:meter.message,...(meter.pay && {pay:meter.pay})}
     return {error:'ai-unavailable',reason:'AI drafting is not available just now. Try again in a moment.'}
   }

@@ -280,8 +280,8 @@ test('a request for too many notes, or notes with markup, is answered with what 
 
 test('a request that needs drafting is answered truthfully for the account and the install', async () => {
   const { draftingRefusal } = await import('../web/app/imports/api/common/native-canvas-conversation.mjs')
-  // Slatebox Cloud has no plans: a guest is asked to sign in, anyone else hears the meter's reason.
-  assert.deepEqual(draftingRefusal({ selfHosted: false, guest: true }), { error: 'sign-in', reason: 'Sign in to use AI.' })
+  // Slatebox Cloud has no plans: a guest is asked to save their work (the page offers Save your work), anyone else hears the meter's reason.
+  assert.deepEqual(draftingRefusal({ selfHosted: false, guest: true }), { error: 'guest', reason: 'Save your work to ask the agent. Your slate comes with you.' })
   const used = { code: 'ai-today', message: "You have used today's free AI. Add your own key or top up in your profile." }
   assert.deepEqual(draftingRefusal({ selfHosted: false, meter: used }), { error: 'ai-today', reason: used.message })
   for (const refusal of [draftingRefusal({ selfHosted: false }), draftingRefusal({ selfHosted: false, guest: true }), draftingRefusal({ selfHosted: false, meter: used })]) {

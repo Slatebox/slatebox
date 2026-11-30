@@ -187,6 +187,8 @@ method[CONSTANTS.methods.users.identify] = async (opts) => {
       { _id: Meteor.userId() },
       { $set: updateUser }
     )
+    // A guest just became a member: the funnel's signup step (counted once per account).
+    if (user.isAnonymous) growthStep(user._id, 'signup')
     return sendVerification(user._id)
   }
   return false
