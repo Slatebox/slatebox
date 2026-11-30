@@ -81,7 +81,7 @@ test('the panel says what the team gets on Cloud, and Compare goes to the side-b
   assert.ok(at('data-testid="free-here"') < at('data-testid="compare-link"'), 'the link sits in the footer line')
 })
 
-test('the header button is called Move to Cloud, and nothing it opens offers a trial, a license, an upgrade or a price', () => {
+test('the move panel is called Move to Cloud (the header says Do more: scripts/selfhost-reasons.test.mjs), and nothing it opens offers a trial, a license, an upgrade or a price', () => {
   assert.equal(MOVE_LABEL, 'Move to Cloud')
   assert.deepEqual(Object.keys(options).sort(), ['CLOUD_ORIGIN', 'COMPARE_LABEL', 'COMPARE_URL', 'FLOW_WORDS', 'FREE_HERE', 'MOVED_LABEL', 'MOVE_LABEL', 'MOVE_WHAT_CHANGES', 'MOVE_WHAT_MOVES', 'MOVE_WHAT_YOU_GET', 'cloudMoveOffer', 'moveLabel'])
   // After a finished move the header says where the team is, and still opens the panel.

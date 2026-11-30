@@ -1,5 +1,5 @@
-// What the header's self-host button looks like, drawn from headerEntry (selfhost-reasons.mjs): Move
-// to Cloud by default, Do more only with settings.public.selfhostDoMore on. Prop-driven (no Meteor),
+// What the header's self-host button looks like, drawn from headerEntry (selfhost-reasons.mjs): Do more
+// by default, Move to Cloud with settings.public.selfhostDoMore false. Prop-driven (no Meteor),
 // so scripts/selfhost-reasons.test.mjs renders it both ways. A quiet button, never a sales pill; on a
 // phone an icon with its name for screen readers, so the header never overflows.
 import React from 'react'

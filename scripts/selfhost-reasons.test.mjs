@@ -1,7 +1,6 @@
-// The header's Do more on a self-hosted install (owner, 2026-11-30), without Meteor. OFF by default
-// (settings.public.selfhostDoMore): the owner has not decided on it, so with the switch off the header
-// is Move to Cloud as before and nothing links to slatebox.com/enterprise/more/ (first tests below).
-// With the switch on:
+// The header's Do more on a self-hosted install (owner, 2026-11-30), without Meteor. ON by default; the
+// switch settings.public.selfhostDoMore false turns it off: then the header is Move to Cloud as before
+// and nothing links to slatebox.com/enterprise/more/ (first tests below). With it on (the default):
 // - who sees it: this server's administrator only, never on Slatebox Cloud, never a member or a guest;
 // - what it says: two paths; the three owner-picked reasons first and large, then every other reason
 //   ranked; each card an icon, a headline, a two-line proof and a "see it"; Show all when long; the
@@ -23,9 +22,10 @@ const {
   SITE_URL, dismissHint, doMoreOn, headerEntry, headerLabel, headerOpens, hintKey, hintShows, reasonsOffer, shownWords,
 } = reasons
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
-// A self-hosted install as it ships (the switch off), and one with Do more switched on.
+// A self-hosted install as it ships (no switch: Do more on), and one with Do more switched off.
 const selfHostDefault = { public: { env: 'selfhost', edition: 'self-host', baseUrl: 'https://boards.acme.test' } }
-const selfHost = { public: { ...selfHostDefault.public, selfhostDoMore: true } }
+const selfHost = selfHostDefault
+const selfHostOff = { public: { ...selfHostDefault.public, selfhostDoMore: false } }
 const cloud = { public: { edition: 'cloud' } }
 // The same words self-host copy never says as Move to Cloud's (scripts/selfhost-options.test.mjs), and payments.
 const NOT_SAID = /trial|licen[cs]e|unlock|upgrade|enterprise features|\bPro\b|Business|\$\s?\d|price|pay(ment)?s?\b|paid|stripe|plans\/|per month|per seat|credit|billing|subscri|meter/i
@@ -36,36 +36,39 @@ const SITE_PATH = /enterprise\/more/
 const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 const moved = [{ move: { state: 'moved' } }, { movedSaved: { url: 'https://app.slatebox.com/' } }]
 
-// ------------------------------------------------------------------ the switch off (the default)
+// ------------------------------------------------------------------ on by default; the switch off
 
-test('switch off (the default): only an exact true turns Do more on; nothing else does', () => {
-  assert.equal(doMoreOn(selfHostDefault), false)
-  assert.equal(doMoreOn(undefined), false)
-  assert.equal(doMoreOn({}), false)
-  for (const value of ['true', 1, 'on', 'yes', {}, null]) assert.equal(doMoreOn({ public: { selfhostDoMore: value } }), false, String(value))
-  assert.equal(doMoreOn(selfHost), true)
-  // No settings file the app or the self-host image ships switches it on.
+test('on by default: only an exact false switches Do more off', () => {
+  assert.equal(doMoreOn(selfHostDefault), true)
+  assert.equal(doMoreOn(undefined), true)
+  assert.equal(doMoreOn({}), true)
+  for (const value of [true, 'false', 0, 'off', 'no', null]) assert.equal(doMoreOn({ public: { selfhostDoMore: value } }), true, String(value))
+  assert.equal(doMoreOn(selfHostOff), false)
+  // On by default for an administrator, and the header says Do more, with no setting at all.
+  assert.equal(reasonsOffer({ settings: selfHostDefault, signedIn: true, serverAdmin: true }), true)
+  assert.equal(headerEntry({ settings: selfHostDefault, status: null }).opens, 'sheet')
+  // No settings file the app or the self-host image ships sets the switch (so every install gets the default).
   const shipped = ['web/app/settings.example.json', 'self-host/init.mjs', 'self-host/rootfs/opt/slatebox/lib/configure.mjs', 'self-host/compose.yaml', 'scripts/selfhost-options-e2e.mjs']
   for (const path of shipped) assert.doesNotMatch(read(path), /selfhostDoMore/, path)
 })
 
 test('switch off: the header is Move to Cloud as before (On Slatebox Cloud after a move), opening the move panel itself', () => {
-  const entry = headerEntry({ settings: selfHostDefault, status: null })
+  const entry = headerEntry({ settings: selfHostOff, status: null })
   assert.deepEqual(entry, { label: MOVE_LABEL, aria: MOVE_LABEL, icon: 'upload', opens: 'panel' })
-  assert.equal(headerEntry({ settings: selfHostDefault, status: { move: { state: 'review' } } }).label, MOVE_LABEL)
-  for (const status of moved) assert.deepEqual(headerEntry({ settings: selfHostDefault, status }), { label: MOVED_LABEL, aria: MOVED_LABEL, icon: 'upload', opens: 'panel' })
+  assert.equal(headerEntry({ settings: selfHostOff, status: { move: { state: 'review' } } }).label, MOVE_LABEL)
+  for (const status of moved) assert.deepEqual(headerEntry({ settings: selfHostOff, status }), { label: MOVED_LABEL, aria: MOVED_LABEL, icon: 'upload', opens: 'panel' })
   // Rendered: the old button, by its words, with the cloud-upload icon; on a phone, an icon named Move to Cloud.
-  const desk = renderEntry(selfHostDefault)
+  const desk = renderEntry(selfHostOff)
   assert.match(desk, /data-testid="header-move-to-cloud"/)
   assert.match(desk, /data-opens="panel"/)
   assert.match(words(desk), /Move to Cloud/)
   assert.doesNotMatch(words(desk), /Do more/)
   assert.doesNotMatch(desk, /aria-label=/, 'named by its visible words, as before')
   assert.match(desk, /data-testid="CloudUploadOutlinedIcon"/)
-  const phone = renderEntry(selfHostDefault, null, true)
+  const phone = renderEntry(selfHostOff, null, true)
   assert.match(phone, /aria-label="Move to Cloud"/)
   assert.match(phone, /data-testid="CloudUploadOutlinedIcon"/)
-  for (const status of moved) assert.match(words(renderEntry(selfHostDefault, status)), /On Slatebox Cloud/)
+  for (const status of moved) assert.match(words(renderEntry(selfHostOff, status)), /On Slatebox Cloud/)
   // The button draws the move panel itself when the switch is off (not the sheet's host).
   const button = read('web/app/imports/ui/components/selfhost/MoveToCloudButton.jsx')
   assert.match(button, /cloudMoveOffer\(/)
@@ -75,7 +78,7 @@ test('switch off: the header is Move to Cloud as before (On Slatebox Cloud after
 })
 
 test('switch off: no sheet, no hint, and no self-host surface links to slatebox.com/enterprise/more/', () => {
-  const admin = { settings: selfHostDefault, signedIn: true, serverAdmin: true }
+  const admin = { settings: selfHostOff, signedIn: true, serverAdmin: true }
   assert.equal(reasonsOffer(admin), false, 'not even for the administrator')
   for (const reason of Object.keys(HINTS)) assert.equal(hintShows({ ...admin, userId: 'u_admin', reason, storage: memory() }), false, reason)
   // The host (the only place the sheet is drawn) and the hints are gated on reasonsOffer, which needs the switch.
@@ -85,7 +88,7 @@ test('switch off: no sheet, no hint, and no self-host surface links to slatebox.
   assert.doesNotMatch(host, /cloudMoveOffer/)
   assert.match(read('web/app/imports/ui/components/selfhost/ReasonHint.jsx'), /const shows = !gone && hintShows\(/)
   // The header, either way it can be drawn, never carries the link.
-  for (const status of [null, ...moved]) for (const phone of [false, true]) assert.doesNotMatch(renderEntry(selfHostDefault, status, phone), SITE_PATH)
+  for (const status of [null, ...moved]) for (const phone of [false, true]) assert.doesNotMatch(renderEntry(selfHostOff, status, phone), SITE_PATH)
   // Only the sheet links there: the module's SITE_URL, used by ReasonsSheet.jsx, which only the gated host imports.
   const ui = (dir) => readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }).filter((f) => /\.(m?js|jsx)$/.test(f)).map((f) => `${dir}/${f}`)
   const files = [...ui('web/app/imports'), ...ui('web/app/client'), ...ui('enterprise/client')]
@@ -95,7 +98,7 @@ test('switch off: no sheet, no hint, and no self-host surface links to slatebox.
   assert.deepEqual(importers, ['web/app/imports/ui/components/selfhost/ReasonsSheetHost.jsx'])
 })
 
-// ------------------------------------------------------------------ the switch on
+// ------------------------------------------------------------------ the switch on (the default)
 
 test('who sees Do more: this server\'s administrator only; never on Cloud, signed out, or for a member', () => {
   for (const serverAdmin of [true, false, null]) assert.equal(reasonsOffer({ settings: cloud, signedIn: true, serverAdmin }), false, 'Cloud never')
@@ -103,8 +106,8 @@ test('who sees Do more: this server\'s administrator only; never on Cloud, signe
   assert.equal(reasonsOffer({ settings: selfHost, signedIn: true, serverAdmin: null }), false, 'not before the server answers')
   assert.equal(reasonsOffer({ settings: selfHost, signedIn: true, serverAdmin: false }), false, 'a member')
   assert.equal(reasonsOffer({ settings: selfHost, signedIn: true, serverAdmin: true }), true)
-  assert.equal(reasonsOffer({ settings: { public: { selfhostDoMore: true } }, signedIn: true, serverAdmin: true }), true, 'no edition is self-host')
-  assert.equal(reasonsOffer({ settings: selfHostDefault, signedIn: true, serverAdmin: true }), false, 'the switch off')
+  assert.equal(reasonsOffer({ settings: {}, signedIn: true, serverAdmin: true }), true, 'no edition is self-host')
+  assert.equal(reasonsOffer({ settings: selfHostOff, signedIn: true, serverAdmin: true }), false, 'the switch off')
 })
 
 test('the header says Do more, and On Slatebox Cloud after a move (which opens the move panel itself)', () => {

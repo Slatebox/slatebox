@@ -1,14 +1,12 @@
 // The header's button on a self-hosted install, for this server's administrator only (cloudMoveOffer):
 // nothing on Slatebox Cloud, for guests, for members, or before the server says who is admin.
 //
-// By default (every install today) it is Move to Cloud (owner, 2026-11-25): it opens the panel that
-// moves the team to Slatebox Cloud in one click (MoveToCloudPanel), drawn here. After a finished move
-// it reads On Slatebox Cloud and still opens the panel. Integrations are free on every install (owner,
-// 2026-11-26), so there is nothing else to offer here.
+// By default it is Do more (owner, 2026-11-30): it asks ReasonsSheetHost (Main.jsx) for the Do more
+// sheet, or for the move panel after a move.
 //
-// With settings.public.selfhostDoMore on (OFF by default, not decided by the owner; see
-// selfhost-reasons.mjs doMoreOn) it is Do more instead: it asks ReasonsSheetHost (Main.jsx) for the
-// Do more sheet, or for the move panel after a move.
+// With settings.public.selfhostDoMore false (see selfhost-reasons.mjs doMoreOn) it is Move to Cloud as
+// before (owner, 2026-11-25): it opens the panel that moves the team to Slatebox Cloud in one click
+// (MoveToCloudPanel), drawn here. After a finished move it reads On Slatebox Cloud and still opens it.
 // Who sees it: imports/api/common/selfhost-options.mjs cloudMoveOffer (scripts/selfhost-options.test.mjs);
 // what it says and opens: imports/api/common/selfhost-reasons.mjs headerEntry (scripts/selfhost-reasons.test.mjs).
 import React from 'react'

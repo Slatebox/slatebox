@@ -12,11 +12,10 @@
 // not on this server (no speech or model keys, Slatebox's registered vendor apps, calls with no Daily
 // account, nothing to run). The move itself is MoveToCloudPanel.
 //
-// OFF BY DEFAULT (2026-11-30). The sheet and its hints show only where settings.public.selfhostDoMore
-// is true. The owner has not decided on them: "upgrade" means adding enterprise features to this
-// install in place, which is not built yet, and the slatebox.com page the sheet links to
-// (SITE_URL) is not live. With the flag off (every install today) the header is Move to Cloud as it
-// was (selfhost-options.mjs cloudMoveOffer, MoveToCloudPanel) and nothing links to SITE_URL.
+// ON BY DEFAULT on a self-hosted install (owner, 2026-11-30), with a switch to turn it off:
+// settings.public.selfhostDoMore false. Switched off, the header is Move to Cloud as it was before the
+// sheet (selfhost-options.mjs cloudMoveOffer, MoveToCloudPanel), there are no hints, and nothing links
+// to SITE_URL. Slatebox Cloud never shows either (cloudMoveOffer).
 //
 // Self-host copy never names a price or a payment (owner rules): what anything costs on Cloud is on
 // slatebox.com, linked from the sheet. Who sees the sheet is who sees Move to Cloud (cloudMoveOffer):
@@ -33,8 +32,8 @@ export const headerLabel = (status) => (status?.movedSaved || status?.move?.stat
 /** Once the team has moved, the header opens the move panel itself (its banner switch), not the sheet. */
 export const headerOpens = (status) => (headerLabel(status) === MOVED_LABEL ? 'move' : 'sheet')
 
-/** The switch for the sheet and its hints: settings.public.selfhostDoMore, off unless exactly true. */
-export const doMoreOn = (settings) => settings?.public?.selfhostDoMore === true
+/** The switch for the sheet and its hints: settings.public.selfhostDoMore, on unless exactly false. */
+export const doMoreOn = (settings) => settings?.public?.selfhostDoMore !== false
 
 /**
  * Who sees the sheet and its hints: with the switch on, this server's administrator, never on Cloud
