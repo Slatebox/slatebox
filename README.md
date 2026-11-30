@@ -33,7 +33,7 @@ A live whiteboard where people and agents work together: diagrams, mind maps, sm
 </p>
 
 - **A whiteboard your agents can use.** Add `https://app.slatebox.com/mcp` as a remote MCP server in Claude, ChatGPT, Cursor, VS Code or any MCP client, and the agent joins your slate as a named cursor beside your team ([how to connect](#connect-your-agent)).
-- **Bring the diagrams you have.** Import draw.io, Visio (.vsdx), Lucidchart, Excalidraw, tldraw, Mermaid, PlantUML, Graphviz, XMind and FreeMind files as notes and lines you can edit, and export any slate as Mermaid.
+- **Bring the diagrams you have.** Import draw.io, Visio (.vsdx), Lucidchart (its Visio or CSV export), Excalidraw, tldraw, Mermaid, PlantUML, Graphviz, XMind and FreeMind files as notes and lines you can edit, and export any slate as Mermaid.
 - **Free to use, free to run.** The canvas is free on [Slatebox Cloud](https://app.slatebox.com), and guests don't need an account. `npx slatebox install` runs your own Slatebox in one container, with single sign-on (Keycloak) included.
 - **Diagrams that keep up.** [Recipes](https://slatebox.com/recipes/) keep a slate current from GitHub, Slack and Linear, and a diagram can be signed off as a reviewed version.
 

@@ -12,7 +12,7 @@
     "whiteboard",
     "open-source"
   ],
-  "homepage": "https://docs.slatebox.com/installation/",
+  "homepage": "https://docs.slatebox.com/installation/self-hosting/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Slatebox/slatebox.git",
