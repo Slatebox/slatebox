@@ -13,7 +13,48 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
+### Highlights
+
 - `show_slate` shows a slate inside the conversation in hosts that draw MCP Apps views (Claude, ChatGPT, VS Code). The view `ui://slatebox/slate-viewer.html` follows edits live with a read-only token for one slate that lasts 15 minutes and stays out of the model's context, and opens the slate in Slatebox.
+
+### Added
+
+- **present:** the slate is the presentation: a slate wears a style, Present only plays it ([c30139b4](https://github.com/Slatebox/slatebox/commit/c30139b432834f898f808a9bc28108acd430b3dd))
+- **integrations:** Existing and Custom tabs; suggest a custom MCP server for the library ([3ad11f12](https://github.com/Slatebox/slatebox/commit/3ad11f12a139852ff8baee920cad9c8695168358))
+- **builder:** printable pages are grid sheets: drafted, started, printed and saved as a PDF ([86cc5290](https://github.com/Slatebox/slatebox/commit/86cc52905ee689a1f90f06acec414584c7dd36c1))
+- **profile:** About you, the profile a person owns that personalization builds on ([6d26caa2](https://github.com/Slatebox/slatebox/commit/6d26caa21431801fe6305a8b2d74444f172c0ef9))
+- **interview:** talk with Slatebox about your work; kept facts go to About you ([c0da1786](https://github.com/Slatebox/slatebox/commit/c0da1786d61108fd489583582d1375b8a98a669f))
+- **ai:** bring your own AI keys on Slatebox Cloud too ([1dcf4a08](https://github.com/Slatebox/slatebox/commit/1dcf4a08b7158731bff12ccd2aa1d4d432fcf000))
+- **personal:** For you, smart components and grid sheets made for the person, built in one click ([cc4b1f69](https://github.com/Slatebox/slatebox/commit/cc4b1f699a567a83eb3c73d12ca15f6982792a4c))
+- **voice:** full-duplex voice through a server relay to Gemini Live or OpenAI Realtime, bound in AI control ([06cf89ad](https://github.com/Slatebox/slatebox/commit/06cf89ad63bbe1d5c947a3a993c1fe1a1f546250))
+- **integrations:** 73 verified official MCP integrations, grouped, with recipes and personalization reads ([cd690bfa](https://github.com/Slatebox/slatebox/commit/cd690bfa2414506c586b8ad464858598d51dc6b1))
+- **start:** talk it through with Slatebox on the start page; each talk becomes a repeatable personal tile ([25b12cc2](https://github.com/Slatebox/slatebox/commit/25b12cc21e9e54ec98f40f6e677cce7053f3cd18))
+- **profile:** learn from a data export in About you (profile.import, S3) ([74dd3f93](https://github.com/Slatebox/slatebox/commit/74dd3f93538ba92f3a118a028954b0d392673e0b))
+- **viewer-decks:** presentations.get returns each step's notes and camera frame ([feda9143](https://github.com/Slatebox/slatebox/commit/feda91432f7318c41af79434dd2b189de5860814))
+- **viewer-photos:** slates.addPhoto, the phone app's one write ([69548b99](https://github.com/Slatebox/slatebox/commit/69548b9984cbd76f4d52be41aca91deee3d5b17f))
+- **slate-style:** gradient and picture backgrounds in the style's Background control ([ba3f0046](https://github.com/Slatebox/slatebox/commit/ba3f004631fb361a58ceb608a6dbe1cf6ea52a8f))
+- **projects:** drives of slates people make, nest folders in and share ([370990e4](https://github.com/Slatebox/slatebox/commit/370990e45db9442047005e43432fe1a7c247cf69))
+- **mermaid:** canonical export and sync import, the base for diagrams kept in a repository ([2a85711b](https://github.com/Slatebox/slatebox/commit/2a85711b0e75fc6dcbe545ae88500e8d20a3d5a6))
+- **api:** slates.list sorts by creation; importMermaid takes an outline ([9a05d66b](https://github.com/Slatebox/slatebox/commit/9a05d66ba6fd9ad1fbad6cecee0586e1fbb1753a))
+- **mcp:** show_slate draws the slate inside the conversation (MCP Apps view) ([7707b654](https://github.com/Slatebox/slatebox/commit/7707b654ab19bd1bd1bfbd171343f45de4bd6127))
+
+### Fixed
+
+- **style:** canvas and player agree, captions sit like the posters, agents and old decks wear styles natively ([ac0168a3](https://github.com/Slatebox/slatebox/commit/ac0168a395757aef09ef0d4de3d67d35a4fee8d3))
+- **integrations:** no path secrets in the library, honest consent, Cloud cards age out ([34f67689](https://github.com/Slatebox/slatebox/commit/34f676895d310c5e7f47fe21ad32570acaf81cfa))
+- **builder:** a described smart component builds a board; agent plans repair themselves and fail in plain words ([32e1c745](https://github.com/Slatebox/slatebox/commit/32e1c745ce27dede02144f95498a59a99e687ebe))
+- **builder:** smart components drafted as working tools, held to a quality gate; agent wording ([d946620d](https://github.com/Slatebox/slatebox/commit/d946620db0026293d387b8872bbedad3a0e5a597))
+- **builder:** grid sheets print their own words; honest evals; Print docked on phones, hidden in Present ([315e905e](https://github.com/Slatebox/slatebox/commit/315e905e571f6367fcd1e06312bcb68e9883eadf))
+- **library:** list the categories there are; a tool description that asks for nothing ([64b82b67](https://github.com/Slatebox/slatebox/commit/64b82b67058efe034a3a4725b91e30e52a266872))
+- **recipes:** what the first local run found; docs for projects, recipes and webhooks ([ed937e37](https://github.com/Slatebox/slatebox/commit/ed937e37680bb516be620793e2e7c4000045593b))
+- **projects:** a project link's holder sees the slates the link grants ([0a181e82](https://github.com/Slatebox/slatebox/commit/0a181e824cf19fba4bce7dab637b116b4852273a))
+- **gallery:** retire the Microsoft Entra directory card; Slack keeps the neutral mark ([5fbb49f1](https://github.com/Slatebox/slatebox/commit/5fbb49f1cc43c4f874a7b8970ff6aed613497aca))
+
+### Security
+
+- **security:** typed notes and lines, threat model, CRA Annex VII and FDA templates ([2869d2c6](https://github.com/Slatebox/slatebox/commit/2869d2c6daabdb4a0e454822f0c107b7c9454ea0))
 
 ## [0.4.1] - 2026-11-25
 
@@ -123,7 +164,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.4.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.0...HEAD
+[0.5.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.4.1...slatebox-mcp%400.5.0
 [0.4.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.4.0...slatebox-mcp%400.4.1
 [0.4.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.3.5...slatebox-mcp%400.4.0
 [0.3.5]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.3.3...slatebox-mcp%400.3.5
