@@ -53,11 +53,16 @@ test("after signing in, a person waiting on consent goes back to it", () => {
   assert.equal(loginDestination(new URLSearchParams("oauth=../../evil")), "/");
   assert.equal(loginDestination(new URLSearchParams("room=abcdef0123")), "/workshops?room=abcdef0123");
   assert.equal(loginDestination(new URLSearchParams("")), "/");
+  // The phone app's Delete account signs in first, then lands on Profile.
+  assert.equal(loginDestination(new URLSearchParams("to=profile")), "/profile");
+  assert.equal(loginDestination(new URLSearchParams("to=/evil")), "/");
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
   rememberLoginReturn(storage, "/oauth/consent?request=0123456789abcdef0123456789abcdef", 1000);
   assert.equal(recalledLoginReturn(storage, 1000 + 60_000), "/oauth/consent?request=0123456789abcdef0123456789abcdef");
   assert.equal(recalledLoginReturn(storage, 1000 + 60_000), "/", "read once");
+  rememberLoginReturn(storage, "/profile", 1000);
+  assert.equal(recalledLoginReturn(storage, 1000 + 60_000), "/profile", "a login link opened from the phone app's Delete account");
   rememberLoginReturn(storage, "/workshops?room=abcdef0123", 1000);
   assert.equal(recalledLoginReturn(storage, 1000 + 31 * 60_000), "/", "lapses after thirty minutes");
   storage.setItem("slatebox.workshopLogin", "https://evil.example|1000");

@@ -3,7 +3,8 @@
 // slatebox command sent them to (?device=<code> or ?device=1), to the invitation to join a moved
 // team (?join=<token>, /team-move/join), to Slatebox Live's side panel inside Zoom (?zoom=panel), to
 // finishing Add to Slack begun at Slack (?slack=<flow id>, /integrations/slack/installed), to a recipe being built
-// from words (?recipe=new&words=…, /recipes/new: slatebox.com's Build it in Slatebox), or to the pay sheet a &pay= link
+// from words (?recipe=new&words=…, /recipes/new: slatebox.com's Build it in Slatebox), to Profile
+// (?to=profile: the phone app's Delete account, whose browser is never signed in), or to the pay sheet a &pay= link
 // asked for (Login.jsx adds billing/pay/pay-url.mjs loginReturn), otherwise home. A login
 // link opens in a new tab, so the place is also remembered (thirty minutes, read once). Only
 // these shapes of address are ever returned; anything else goes home.
@@ -32,7 +33,7 @@ const allowed = (path) =>
     /^\/device(\?code=[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4})?$/.test(path) ||
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/slack\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
-    /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || RECIPE_NEW.test(path)))
+    /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || RECIPE_NEW.test(path)))
 
 export function loginDestination(query) {
   const room = query.get('room')
@@ -48,6 +49,9 @@ export function loginDestination(query) {
   if (INSTALL_FLOW.test(install || '')) return `/integrations/slack/installed?flow=${install}`
   // a recipe being built from words: back to it, with its words
   if (query.get('recipe') === 'new') return recipeNewPath(query.get('words') || '', query.get('from') || '')
+  // the phone app's Delete account (and its Profile row): Profile, where Delete My Account is. The
+  // app's browser starts signed out, and a fresh visit to /profile itself starts a guest instead.
+  if (query.get('to') === 'profile') return '/profile'
   const device = query.get('device')
   if (device !== null) {
     const code = deviceCodeFromQuery(new URLSearchParams({ code: device }))
