@@ -18,6 +18,7 @@ import webhookRender from '../enterprise/recipes/webhook-render/index.mjs'
 import slackDigest from '../enterprise/recipes/slack-digest/index.mjs'
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
+import { manifestFor } from '../enterprise/common/recipes/catalog.mjs'
 
 const TEAM = '9f1c2d3e-1234-4abc-8def-0123456789ab'
 const CHANNEL = 'C0123ABCD45'
@@ -184,4 +185,21 @@ test('using a built-in from the library adds it with its preset, waiting for pic
   const d = await w.store.instances.findOne({ _id: digest.instanceId })
   assert.deepEqual(d.triggers.find((t) => t.kind === 'schedule').cron, '30 7 * * 1')
   assert.deepEqual(digest.slots.map((s) => s.slot), ['channels'], 'its channels are picked by the person who adds it')
+})
+
+test('a built-in\'s library summary claims no write its recipe does not make (Pull request impact writes a comment, not a check)', () => {
+  const claims = [
+    [/\bchecks?\b/i, 'github.check_run'],
+    [/\bcomment\b/i, 'github.pr_comment'],
+    [/\bpull request on\b|\bopens? a pull request\b/i, 'github.pull_request'],
+  ]
+  for (const t of RECIPE_TEMPLATES) {
+    const manifest = manifestFor(t.spec.engine)
+    if (!manifest) continue
+    const writes = (manifest.writes || []).map((w) => w.kind)
+    for (const [words, kind] of claims) if (words.test(t.spec.summary)) assert.ok(writes.includes(kind), `${t.id} says "${t.spec.summary}" but writes only ${writes.join(', ') || 'nothing'}`)
+  }
+  const pr = RECIPE_TEMPLATES.find((t) => t.id === 'github-pr-impact').spec.summary
+  assert.match(pr, /one diagram comment on the pull request/)
+  assert.doesNotMatch(pr, /check/i)
 })

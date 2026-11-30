@@ -14,7 +14,7 @@ export const RECIPE_TEMPLATES = Object.freeze([
   },
   {
     id: 'github-pr-impact', page: null,
-    spec: builtin('github-pr-impact', { name: 'Pull request impact', summary: 'On each pull request, the parts of the architecture it touches, as a slate and a short check on the pull request.', agentName: 'PR reviewer', category: 'map' }),
+    spec: builtin('github-pr-impact', { name: 'Pull request impact', summary: 'On each pull request, the parts of the architecture it touches, as a slate and one diagram comment on the pull request.', agentName: 'PR reviewer', category: 'map' }),
   },
   {
     id: 'github-mermaid-sync', page: 'mermaid-diagrams-in-your-repo',
