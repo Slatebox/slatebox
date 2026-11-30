@@ -25640,6 +25640,10 @@
           },
           "ownerName": {
             "type": "string"
+          },
+          "sharedByLink": {
+            "type": "boolean",
+            "description": "Anyone with the project's link can open it (and its slates)."
           }
         },
         "required": [

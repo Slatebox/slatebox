@@ -2111,6 +2111,8 @@ declare namespace slatebox.projects {
     /** (at least 0) */
     slateCount: number;
     ownerName?: string;
+    /** Anyone with the project's link can open it (and its slates). */
+    sharedByLink?: boolean;
     [key: string]: unknown;
   }>;
 }
