@@ -1,0 +1,112 @@
+// A slate's automatic versions (the Versions panel's "Recent" tab), without Meteor
+// (server/slate-versions/meteor.js wires the real stores; the tests use stand-ins). The canvas saves
+// one when the slate changed enough (slates.createSnapshot); the slate's owner, and a manager or
+// the owner of its project, list them, open one and put one back. An agent reads and restores
+// exactly what its person may: their own versions of a slate they manage, never another's.
+//
+// A version is the whole slate as it was. Putting one back keeps the open slate's own id, share
+// id, team, owner, sharing and visibility (as the canvas's applySnapshot does), saves through the
+// save core (one revision, one activity entry, every open canvas shows it) and is never offered on
+// a workshop slate, whose history is its workshop's revisions.
+import { hasWorkshop } from '../../imports/api/common/workshop-notes.mjs'
+import { protectedOptions, sharedSaveConditions, validOptionKey } from '../methods/native-slate-save.mjs'
+
+export const VERSION_LIMITS = Object.freeze({ page: 50 })
+export const VERSION_WORDS = Object.freeze({
+  notFound: 'Slate not found or unavailable.',
+  versionNotFound: 'That version was not found.',
+  notManaged: 'Only the slate\'s owner, or a manager of its project, can see and restore its versions.',
+  workshop: 'A workshop slate keeps its history as its workshop\'s revisions; it has no versions to restore.',
+  broken: 'That version could not be read, so it cannot be restored.',
+})
+
+const fail = (status, code, message) => Object.assign(new Error(message), { status, code })
+const iso = (value) => (value instanceof Date ? value : new Date(value ?? 0)).toISOString()
+
+function parseVersion(row) {
+  try {
+    const slate = typeof row.snapshot === 'string' ? JSON.parse(row.snapshot) : null
+    return slate && typeof slate === 'object' && Array.isArray(slate.nodes) ? slate : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * deps: {
+ *   snapshots: { find(query, { skip, limit }) → rows newest first, count(query), findOne(query) }
+ *   projectRoleOf(slate, principal) → the caller's role in the slate's project (an agent's is its person's), or null
+ *   projectCan(role, right) → boolean (imports/api/common/project-roles.mjs)
+ *   saveCore: the slate save core
+ * }
+ */
+export function createSlateVersions({ snapshots, projectRoleOf, projectCan, saveCore }) {
+  // The rule slates.createSnapshot uses: the slate's owner, or a manager or owner of its project.
+  async function manages(slate, principal) {
+    if (!principal?.userId || !slate) return false
+    if (slate.userId === principal.userId) return true
+    return Boolean(slate.projectId && projectCan(await projectRoleOf(slate, principal), 'snapshotSlates'))
+  }
+  async function checked(principal, slate) {
+    if (!slate) throw fail(404, 'not_found', VERSION_WORDS.notFound)
+    if (!await manages(slate, principal)) throw fail(403, 'forbidden', VERSION_WORDS.notManaged)
+    if (hasWorkshop(slate)) throw fail(409, 'workshop_slate', VERSION_WORDS.workshop)
+  }
+  // The person's own versions of this slate, as the Versions panel lists them (slates.getSnapshots).
+  const own = (principal, slate) => ({ slateId: slate._id, userId: principal.userId })
+  async function find(principal, slate, versionId) {
+    const row = await snapshots.findOne({ _id: versionId, ...own(principal, slate) })
+    if (!row) throw fail(404, 'version_not_found', VERSION_WORDS.versionNotFound)
+    return row
+  }
+
+  async function list(principal, slate, { skip = 0, limit = 20 } = {}) {
+    await checked(principal, slate)
+    const query = own(principal, slate)
+    const take = Math.min(Math.max(1, limit), VERSION_LIMITS.page)
+    const [count, rows] = await Promise.all([snapshots.count(query), snapshots.find(query, { skip: Math.max(0, skip), limit: take })])
+    return {
+      shareId: slate.shareId,
+      count,
+      versions: rows.map((row) => ({ versionId: row._id, created: iso(row.created), notes: parseVersion(row)?.nodes.length ?? 0 })),
+    }
+  }
+
+  async function get(principal, slate, { versionId }) {
+    await checked(principal, slate)
+    const row = await find(principal, slate, versionId)
+    const version = parseVersion(row)
+    if (!version) throw fail(422, 'version_unreadable', VERSION_WORDS.broken)
+    return { shareId: slate.shareId, versionId: row._id, created: iso(row.created), slate: { options: version.options ?? {}, nodes: version.nodes } }
+  }
+
+  async function restore(principal, slate, { versionId }) {
+    await checked(principal, slate)
+    const row = await find(principal, slate, versionId)
+    const version = parseVersion(row)
+    if (!version) throw fail(422, 'version_unreadable', VERSION_WORDS.broken)
+    // The version's settings, never the slate's identity, sharing or visibility (protectedOptions).
+    const fields = { 'options.collabBaseline': null }
+    for (const [key, value] of Object.entries(version.options ?? {}))
+      if (validOptionKey(key) && !protectedOptions.has(key)) fields['options.' + key] = value
+    try {
+      const saved = await saveCore.save({
+        slateId: slate._id,
+        actor: principal,
+        source: 'restore',
+        conditions: { userId: slate.userId ?? null, ...sharedSaveConditions(slate, principal.userId) },
+        build: (current) => {
+          // A slate that became a workshop since it was read is not restored over.
+          if (hasWorkshop(current)) throw fail(409, 'workshop_slate', VERSION_WORDS.workshop)
+          return { set: { nodes: version.nodes, ...fields } }
+        },
+      })
+      return { ok: true, shareId: slate.shareId, versionId: row._id, revision: saved.revision, notes: version.nodes.length }
+    } catch (error) {
+      if (error?.code === 'save_refused') throw fail(404, 'not_found', VERSION_WORDS.notFound)
+      throw error
+    }
+  }
+
+  return { list, get, restore, manages }
+}

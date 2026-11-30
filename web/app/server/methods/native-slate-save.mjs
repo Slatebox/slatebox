@@ -9,10 +9,14 @@ const retiredFlags = ['isTemplate', 'templateApproved', 'isCommunity', 'isFeatur
 
 // Visibility, tenant and identity change through their own workflows. Canvas
 // autosaves update content without replacing the persisted options document.
-const protectedOptions = new Set([
+export const protectedOptions = new Set([
   'id', 'shareId', 'userId', 'orgId', 'isPrivate', 'isUnlisted', 'isPublic',
   'allowCollaboration', 'isSharing', 'accessKey', 'url_name', ...retiredFlags,
 ])
+
+export function validOptionKey(key) {
+  return validKey(key)
+}
 
 function validKey(key) {
   return key && !key.includes('.') && !key.startsWith('$') &&

@@ -74,6 +74,7 @@ import { projectAccess } from '../projects/access-meteor'
 import { checkPlacement } from '../projects/place.mjs'
 import { attestations, mountAttestationRoutes } from '../attestations/meteor'
 import { feedbackService } from '../feedback/meteor'
+import { slateVersions } from '../slate-versions/meteor'
 
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
 // show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
@@ -305,6 +306,8 @@ deps.placeSlate = (user, projectId, options) => checkPlacement({ access: project
 deps.attestations = attestations
 // feedback.send (server/feedback): an idea, a problem or a question for the Slatebox team or this server's admin
 deps.feedback = feedbackService
+// slates.versions.* (server/slate-versions): a slate's automatic versions, listed, read and restored
+deps.slateVersions = slateVersions
 
 export const limiter = createRateLimiter({ collection: RateWindows.rawCollection() })
 // Longer allowances per person (an hour, a day: Import from Miro), in the same collection.

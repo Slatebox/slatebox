@@ -40,6 +40,7 @@ import presenceStep from './presence-step.mjs'
 import componentsList, { componentsGet } from './components-list.mjs'
 import slatesCheckMove from './slate-check-move.mjs'
 import { slatesUndo, slatesRedo } from './slate-undo.mjs'
+import slateVersionActions from './slate-versions.mjs'
 import teamTransfer from './team-transfer.mjs'
 import teamScimActions from './team-scim.mjs'
 import shapeActions from './shapes.mjs'
@@ -117,6 +118,8 @@ export const actions = [
   slatesCheckMove,
   slatesUndo,
   slatesRedo,
+  // a slate's automatic versions: list, read, restore (server/slate-versions)
+  ...slateVersionActions,
   ...teamTransfer,
   // SCIM for a team admin: tokens, groups mapped to roles, the departing members' recipient (server/scim)
   ...teamScimActions,

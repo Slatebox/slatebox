@@ -24,6 +24,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'slate.renamed': { group: 'slates', text: 'renamed {from} to {to}' },
   'slate.edited': { group: 'slates', text: 'edited {target}' },
   'slate.settingsChanged': { group: 'slates', text: 'changed the settings of {target}' },
+  'slate.versionRestored': { group: 'slates', text: 'restored an earlier version of {target}' },
   'slate.deleted': { group: 'slates', text: 'deleted {target}' },
   // Signed-off versions (server/attestations): a person marked a version as reviewed
   'diagram.attested': { group: 'slates', text: 'signed off a version of {target} (revision {revision}, SHA-256 {hash})' },
