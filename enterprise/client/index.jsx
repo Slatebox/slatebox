@@ -16,6 +16,10 @@ import RecipesAdmin from './recipes/RecipesAdmin'
 import TeamRecipes from './recipes/TeamRecipes'
 import ProfileRecipes from './recipes/ProfileRecipes'
 import CanvasRecipes from './recipes/CanvasRecipes'
+import InstallRecipeSheet from './recipes/InstallRecipeSheet'
+import NewRecipePanel from './recipes/NewRecipePanel'
+import ChatRecipeCard from './recipes/ChatRecipeCard'
+import MakeRecipeMenuItem from './recipes/MakeRecipeMenuItem'
 import { registerLive, ZoomImportEntry } from './live/index.js'
 import SlackInstalled from './SlackInstalled'
 
@@ -43,6 +47,11 @@ export function register(api, context) {
   api.fill('admin.recipes', RecipesAdmin)
   api.fill('team.recipes', TeamRecipes)
   api.fill('profile.recipes', ProfileRecipes)
+  // Build your own recipe: Use this recipe on a library item, /recipes/new, and the card Ask Slatebox answers with.
+  api.fill('library.useRecipe', InstallRecipeSheet)
+  api.fill('recipes.new', NewRecipePanel)
+  api.fill('chat.recipeCard', ChatRecipeCard)
+  api.fill('slate.makeRecipe', MakeRecipeMenuItem)
   // Slatebox Live: the agent that builds a slate from a call (./live). Not behind the invited agents' switch.
   registerLive(api, context)
   // /integrations/slack/installed: Add to Slack begun at Slack, finished here once signed in

@@ -32,6 +32,7 @@ const ResetPassword = lazy(() => import('./pages/ResetPassword'))
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'))
 const LoginLink = lazy(() => import('./pages/LoginLink'))
 const SignUp = lazy(() => import('./pages/SignUp'))
+const NewRecipe = lazy(() => import('./pages/NewRecipe'))
 const AdminTools = lazy(() => import('./pages/AdminTools'))
 const AIControl = lazy(() => import('./pages/admin/ai/AIControl'))
 // Admin › Updates, on a self-hosted server only (Slatebox Cloud has no such page)
@@ -240,6 +241,8 @@ export default function SBRoutes() {
       {selfHostedServer(Meteor.settings) && <Route path="/admin/registration" element={<PrivateRoute><AdminRoute><Registration /></AdminRoute></PrivateRoute>} />}
       {growthOn(Meteor.settings) && <Route path="/admin/growth" element={<PrivateRoute><AdminRoute><Growth /></AdminRoute></PrivateRoute>} />}
       {installStatsOn(Meteor.settings) && <Route path="/admin/installs" element={<PrivateRoute><AdminRoute><Installs /></AdminRoute></PrivateRoute>} />}
+      {/* Build a recipe from words (slatebox.com/recipes/ "Build it in Slatebox"): signed-in people; NewRecipe sends anyone else to sign in and back */}
+      <Route path="/recipes/new" element={<NewRecipe />} />
       <Route path="/library" element={<Library />} />
       <Route
         path="/library/mine"

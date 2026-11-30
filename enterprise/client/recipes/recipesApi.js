@@ -18,6 +18,10 @@ const call = async (method, input = {}) => {
 }
 
 const recipesApi = {
+  /** @param {{words: string, projectId?: string, spec?: object, from?: {shareId: string}}} input @returns {Promise<{spec, lines, slots, missing, problems, config, configSchema, changes?}>} a recipe built from words, nothing added */
+  draft: (input) => call('recipes.draft', input),
+  /** @param {{instanceId: string, projectId: string}} input @returns {Promise<{recipe, slots, missing}>} a copy in another project, nothing personal */
+  copyTo: (input) => call('recipes.copyTo', input),
   /** @returns {Promise<{recipes: Array<object>}>} manifests, each with `connected` for its integration */
   catalog: () => call('recipes.catalog', {}),
   /** @param {{projectId: string}} input */
@@ -28,7 +32,7 @@ const recipesApi = {
   create: (input) => call('recipes.create', input),
   /** @param {{instanceId: string, config?: object, triggers?: object[], name?: string, applyMode?: 'suggest'|'auto'}} input */
   update: (input) => call('recipes.update', input),
-  /** @param {{instanceId: string}} input @returns {Promise<{slates: Array<{role, name, slate, counts}>, tokens?: {in, out}, partial?: string}>} */
+  /** @param {{instanceId: string}|{spec: object, config: object, projectId: string}} input @returns {Promise<{slates: Array<{role, name, slate, counts}>, wouldWrite: Array<{kind, target, text}>, tokens?: {in, out}, partial?: string}>} nothing saved or posted */
   preview: (input) => call('recipes.preview', input),
   /** @param {{instanceId: string}} input  draft -> on, and queues the first run */
   activate: (input) => call('recipes.activate', input),

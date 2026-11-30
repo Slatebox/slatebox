@@ -5,7 +5,10 @@
 // (project.recipesTab) and "Add a recipe" on an empty project (project.addRecipe). Each instance card
 // says which agent runs it and for whom, its state, its last and next run, and offers Run now (and,
 // for a recipe that keeps slates in a repository, Save to repo now), Pause or Resume, and a menu
-// with Settings, Runs, Webhooks, Changes outside Slatebox and Delete. Changes outside Slatebox lists
+// with Settings, Runs, Webhooks, Changes outside Slatebox, Save to library, Share with my team, Make a
+// copy in my project and Delete. A recipe built from words shows its card (When, Reads, Keeps, Posts)
+// and, when the library item it came from has a newer version, "Update available · Review" (never
+// applied on its own). Changes outside Slatebox lists
 // the changes waiting for approval: approve or decline, and a pull request's files to download.
 // Managers pause every recipe in the project at once; a manager takes over a recipe whose owner
 // lost access. Where recipes are off, a server admin sees the one switch and everyone else nothing.
@@ -43,9 +46,12 @@ import RecipeRunsTable from './RecipeRuns'
 import RecipeHooks from './RecipeHooks'
 import RecipePermissions from './RecipePermissions'
 import ConfigForm from './ConfigForm'
+import { SaveToLibrary } from './RecipeReviewCard'
+import { libraryUpdate } from '/imports/api/common/library-model.mjs'
+import { describeSpec as describeLines, specChanges } from '/imports/api/common/recipe-spec.mjs'
 import { RecipesOffSwitch } from './RecipesAdmin'
 import {
-  INTEGRATION_WORDS, canPause, canResume, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, lastRunLine, nextRunLine, outputsLine, recipeErrorWords, runsFor, validateConfig, withoutEmptyMaps,
+  INTEGRATION_WORDS, canPause, canResume, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, lastRunLine, nextRunLine, outputsLine, recipeErrorWords, runsFor, updateLine, validateConfig, withoutEmptyMaps,
   writePermissionText,
 } from './recipesModel.mjs'
 
@@ -139,9 +145,11 @@ function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
   React.useEffect(() => { load() }, [instance._id]) // eslint-disable-line react-hooks/exhaustive-deps
   // The live list carries no settings: they come with recipes.get.
   React.useEffect(() => { if (got?.recipe?.config && !Object.keys(config || {}).length) setConfig(got.recipe.config) }, [got]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a recipe built from words: the settings its slots make come with recipes.get
+  const schema = got?.recipe?.configSchema || manifest?.configSchema
   async function saveSettings() {
     const sent = withoutEmptyMaps(config)
-    const check = validateConfig(manifest?.configSchema, sent)
+    const check = validateConfig(schema, sent)
     setErrors(check.errors)
     if (!check.ok) return
     try { await recipesApi.update({ instanceId: instance._id, config: sent }); setNote('Saved. The next run uses these settings.') } catch (e) { setNote(recipeErrorWords(e)) }
@@ -158,7 +166,7 @@ function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
           {tab === 'runs' && <RecipeRunsTable instance={instance} canEdit={canEdit} />}
           {tab === 'settings' && (
             <Box sx={{ display: 'grid', gap: 2, maxWidth: 640 }}>
-              <ConfigForm schema={manifest?.configSchema} recipeId={instance.recipeId} projectId={instance.projectId} value={config} onChange={setConfig} errors={errors} />
+              <ConfigForm schema={schema} recipeId={instance.recipeId} projectId={instance.projectId} value={config} onChange={setConfig} errors={errors} />
               <Button variant="contained" disableElevation sx={{ justifySelf: 'start' }} onClick={saveSettings}>Save settings</Button>
               {note && <Typography role="status" variant="body2">{note}</Typography>}
             </Box>
@@ -179,6 +187,94 @@ function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
   )
 }
 
+// Make a copy in my project: one of the projects the person edits, then the copy waits for their own picks there.
+function CopyToProject({ instance, onClose }) {
+  const [projects, setProjects] = useState(null)
+  const [note, setNote] = useState('')
+  React.useEffect(() => {
+    Meteor.callAsync('projects.list', {}).then((out) => setProjects((out?.projects || []).filter((p) => p.projectId !== instance.projectId && ['editor', 'manager', 'owner'].includes(p.role))), () => setProjects([]))
+  }, [instance.projectId])
+  async function copy(projectId) {
+    setNote('')
+    try {
+      const made = await recipesApi.copyTo({ instanceId: instance._id, projectId })
+      setNote(made.slots?.length ? 'Copied. Open that project and finish setting it up with your own picks.' : 'Copied. Open that project to turn it on.')
+    } catch (e) { setNote(recipeErrorWords(e)) }
+  }
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="xs" aria-labelledby="recipe-copy-title">
+      <DialogTitle id="recipe-copy-title">Make a copy in my project</DialogTitle>
+      <DialogContent dividers sx={{ display: 'grid', gap: 1 }}>
+        <Typography variant="body2" color="text.secondary">The copy runs for you. Its picks, permissions and webhooks stay here: you pick and connect your own.</Typography>
+        {projects === null && <CircularProgress size={20} aria-label="Finding your projects" />}
+        {projects?.length === 0 && <Typography variant="body2">You edit no other project yet.</Typography>}
+        {(projects || []).map((p) => <Button key={p.projectId} onClick={() => copy(p.projectId)} sx={{ justifyContent: 'flex-start' }}>{p.name}</Button>)}
+        {note && <Typography role="status" variant="body2">{note}</Typography>}
+      </DialogContent>
+      <DialogActions><Button onClick={onClose}>Done</Button></DialogActions>
+    </Dialog>
+  )
+}
+
+// Save to library, or straight to the team: who sees it (Just me, My team, Everyone reviewed).
+function SaveRecipe({ instance, onClose }) {
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="recipe-save-title">
+      <DialogTitle id="recipe-save-title">Save “{instance.name}” to the library</DialogTitle>
+      <DialogContent dividers><SaveToLibrary instanceId={instance._id} /></DialogContent>
+      <DialogActions><Button onClick={onClose}>Done</Button></DialogActions>
+    </Dialog>
+  )
+}
+
+// A newer version of the library item this recipe came from: what changed, line by line, and Update.
+function UpdateRecipe({ instance, newer, onClose }) {
+  const [item, setItem] = useState(null)
+  const [note, setNote] = useState('')
+  React.useEffect(() => { Meteor.callAsync('library.get', { itemId: instance.libraryItemId, version: newer }).then(setItem, (e) => setNote(recipeErrorWords(e))) }, [instance.libraryItemId, newer])
+  const next = item?.version?.content?.spec
+  const changes = next && instance.spec ? specChanges(instance.spec, next) : []
+  async function update() {
+    try { await recipesApi.update({ instanceId: instance._id, spec: next }); setNote('Updated. Its next run uses the new version.') } catch (e) { setNote(recipeErrorWords(e)) }
+  }
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="recipe-update-title">
+      <DialogTitle id="recipe-update-title">What changed in “{item?.item?.title || instance.name}”</DialogTitle>
+      <DialogContent dividers sx={{ display: 'grid', gap: 1 }}>
+        {!item && !note && <CircularProgress size={20} aria-label="Reading the new version" />}
+        {item && !changes.length && <Typography variant="body2">Nothing it does changed: only its words.</Typography>}
+        {changes.map((c) => (
+          <Box key={c.key}>
+            <Typography variant="body2" fontWeight={700}>{c.label}</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ textDecoration: 'line-through' }}>{c.before}</Typography>
+            <Typography variant="body2">{c.after}</Typography>
+          </Box>
+        ))}
+        <Typography variant="caption" color="text.secondary">Your picks and permissions stay. If it now reads or posts somewhere new, it asks you again.</Typography>
+        {note && <Typography role="status" variant="body2">{note}</Typography>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Not now</Button>
+        <Button variant="contained" disableElevation onClick={update} disabled={!next}>Update</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
+
+/** The newest version of the library item a recipe came from, when it is newer than the recipe's. */
+function useLibraryUpdate(instance) {
+  const [newer, setNewer] = useState(null)
+  React.useEffect(() => {
+    if (!instance.libraryItemId || !Number.isInteger(instance.libraryVersion)) return undefined
+    let live = true
+    Meteor.callAsync('library.get', { itemId: instance.libraryItemId }).then((got) => {
+      if (live) setNewer(libraryUpdate({ publishedVersion: got?.item?.publishedVersion, team: got?.version ? { version: got.version.n } : null }, instance.libraryVersion))
+    }, () => {})
+    return () => { live = false }
+  }, [instance.libraryItemId, instance.libraryVersion])
+  return newer
+}
+
 function InstanceCard({ instance, manifest, role, onSetUp, onOpen }) {
   const theme = useTheme()
   const userId = Meteor.userId()
@@ -193,6 +289,8 @@ function InstanceCard({ instance, manifest, role, onSetUp, onOpen }) {
   const [menu, setMenu] = useState(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
+  const [sheet, setSheet] = useState(null)
+  const newer = useLibraryUpdate(instance)
   const chip = instanceChip(instance)
   async function act(fn, done = '') {
     setBusy(true); setNote('')
@@ -214,6 +312,12 @@ function InstanceCard({ instance, manifest, role, onSetUp, onOpen }) {
         <Chip size="small" label={chip.label} color={chip.color} title={chip.help} />
         {canEdit && <IconButton size="small" aria-label={`Options for ${instance.name}`} onClick={(e) => setMenu(e.currentTarget)}><MoreVertIcon /></IconButton>}
       </Box>
+      {(instance.card || []).length > 0 && (
+        <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1, rowGap: 0.25 }} data-recipe-card-lines="">
+          {instance.card.map((l) => <React.Fragment key={l.key}><Typography component="dt" variant="caption" fontWeight={700}>{l.label}</Typography><Typography component="dd" variant="caption" sx={{ m: 0 }}>{l.text}</Typography></React.Fragment>)}
+        </Box>
+      )}
+      {newer && mine && <Button size="small" sx={{ justifySelf: 'start' }} onClick={() => setSheet('update')} data-recipe-update={instance._id}>{updateLine(newer)}</Button>}
       <Typography variant="body2">{instance.state === 'draft' ? 'Not turned on yet' : lastRunLine(instance.lastRun)}</Typography>
       <Typography variant="body2" color="text.secondary">{instance.state === 'draft' ? outputsLine(manifest) : nextRunLine(instance)}</Typography>
       {Number.isFinite(instance.tokensThisMonth) && instance.tokensThisMonth > 0 && (
@@ -245,8 +349,14 @@ function InstanceCard({ instance, manifest, role, onSetUp, onOpen }) {
         <MenuItem onClick={() => { setMenu(null); onOpen(instance, 'settings') }}>Settings</MenuItem>
         <MenuItem onClick={() => { setMenu(null); onOpen(instance, 'hooks') }}>Webhooks</MenuItem>
         {(manifest?.writes || []).length > 0 && <MenuItem onClick={() => { setMenu(null); onOpen(instance, 'outside') }}>Changes outside Slatebox</MenuItem>}
+        {mine && <MenuItem onClick={() => { setMenu(null); setSheet('save') }}>Save to library</MenuItem>}
+        {mine && <MenuItem onClick={() => { setMenu(null); setSheet('save') }}>Share with my team</MenuItem>}
+        <MenuItem onClick={() => { setMenu(null); setSheet('copy') }}>Make a copy in my project</MenuItem>
         <MenuItem onClick={remove} sx={{ color: 'error.main' }}>Delete</MenuItem>
       </Menu>
+      {sheet === 'copy' && <CopyToProject instance={instance} onClose={() => setSheet(null)} />}
+      {sheet === 'save' && <SaveRecipe instance={instance} onClose={() => setSheet(null)} />}
+      {sheet === 'update' && <UpdateRecipe instance={instance} newer={newer} onClose={() => setSheet(null)} />}
     </Box>
   )
 }
@@ -290,7 +400,7 @@ export default function ProjectRecipes({ projectId, project, role }) {
       {ready && instances.length > 0 && (
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
           {instances.map((i) => (
-            <InstanceCard key={i._id} instance={i} manifest={byId.get(i.recipeId)} role={role}
+            <InstanceCard key={i._id} instance={i.spec ? { ...i, card: describeLines(i.spec) } : i} manifest={i.spec ? customManifestOf(i) : byId.get(i.recipeId)} role={role}
               onSetUp={(d) => { setDraft(d); setAdding(true) }} onOpen={(inst, tab) => setOpen({ instance: inst, tab })} />
           ))}
         </Box>
@@ -308,7 +418,7 @@ export default function ProjectRecipes({ projectId, project, role }) {
         </Box>
       )}
       {editor && <AddRecipeDialog open={adding} projectId={projectId} draft={draft} onClose={() => setAdding(false)} onDone={() => setAdding(false)} />}
-      {open && <RecipeDetails instance={open.instance} manifest={byId.get(open.instance.recipeId)} initial={open.tab}
+      {open && <RecipeDetails instance={open.instance} manifest={open.instance.spec ? customManifestOf(open.instance) : byId.get(open.instance.recipeId)} initial={open.tab}
         canEdit={!phone && (open.instance.ownerId === Meteor.userId() || atLeast(role, 'manager'))} onClose={() => setOpen(null)} />}
     </Box>
   )

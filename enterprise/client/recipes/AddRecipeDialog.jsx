@@ -1,14 +1,16 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// Add a recipe to a project, in four steps:
-//  1. Pick a recipe: what it makes, when it runs and how much agent work it does.
-//  2. Connect its integration, in one click, when it is not connected yet (skipped otherwise).
-//  3. Set it up: the form its configSchema makes (ConfigForm), and which triggers it listens to.
-//  4. Preview the first run: still pictures of each slate it would make, the counts and a token
-//     estimate, nothing saved. Changes outside Slatebox are separate opt-in rows, off by default.
-//     Turn on activates it and queues the first run, which suggests (ghost notes with Keep all).
-// A draft made at step 3 stays in the project (Finish setting up) if the dialog closes before Turn on.
+// Add a recipe to a project, from words:
+//  1. Describe it: one box ("Describe what it should keep up to date") and six chips; Start from a
+//     recipe opens the library's recipes instead (Use this recipe there adds one).
+//  2. Its card (RecipeReviewCard): the four lines its spec says, each changed by clicking it or in words,
+//     Connect for what is not connected yet, Try it (nothing saved or posted), then Turn on, which
+//     activates it and queues the first run, which suggests (ghost notes with Keep all).
+// A recipe already in the project as a draft (from the library, a copy, or a dialog closed before Turn
+// on) is finished here too: Connect its integration in one click when needed, set it up (ConfigForm),
+// preview the first run (still pictures, counts, nothing saved; changes outside Slatebox are separate
+// opt-in rows, off by default), and Turn on.
 import React, { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import Dialog from '@mui/material/Dialog'
@@ -32,37 +34,24 @@ import { openSignInWindow } from '../signin'
 import { connectLinear } from '../linear'
 import { connectSlack } from '../slack'
 import { connectGoogle, preloadGoogle } from '../google'
+import { Link } from 'react-router-dom'
+import { RECIPE_CHIPS } from '/imports/api/common/recipe-templates.mjs'
 import { refreshCatalog, useCatalog } from './availability'
 import recipesApi from './recipesApi'
 import ConfigForm from './ConfigForm'
 import RecipePermissions from './RecipePermissions'
+import RecipeReviewCard from './RecipeReviewCard'
 import {
-  COST_WORDS, INTEGRATION_WORDS, addRecipeSteps, connectKind, connectWords, createdInstance, defaultConfig, defaultTriggers, grantsOf, groupCatalog, instanceName, needsConnection,
-  optionalTriggers, outputsLine, previewSummary, recipeErrorWords, triggerFrom, triggerKey, triggerWords, validateConfig, withoutEmptyMaps,
+  DESCRIBE_EXAMPLE, DESCRIBE_PROMPT, INTEGRATION_WORDS, NEW_RECIPE_STEPS, addRecipeSteps, connectKind, connectWords, customManifestOf, defaultTriggers, grantsOf, instanceName, needsConnection,
+  optionalTriggers, previewSummary, recipeErrorWords, triggerFrom, triggerKey, validateConfig, withoutEmptyMaps,
 } from './recipesModel.mjs'
 
 const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
 
-function RecipeChoice({ manifest, onPick }) {
-  return (
-    <Box component="button" type="button" onClick={() => onPick(manifest)} data-recipe-choice={manifest.id}
-      sx={{ textAlign: 'left', font: 'inherit', color: 'text.primary', bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 2,
-        cursor: 'pointer', display: 'grid', gap: 0.75, '&:hover': { borderColor: 'primary.main' }, '&:focus-visible': { outline: '3px solid', outlineColor: 'primary.main' } }}>
-      <Typography fontWeight={700}>{manifest.label}</Typography>
-      {manifest.summary && <Typography variant="body2">{manifest.summary}</Typography>}
-      <Typography variant="body2" color="text.secondary">{outputsLine(manifest)}</Typography>
-      <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-        {(manifest.triggers || []).filter((t) => t.kind !== 'inbound').map((t) => <Chip key={triggerKey(t)} size="small" variant="outlined" label={triggerWords(t)} />)}
-      </Box>
-      <Typography variant="caption" color="text.secondary">{COST_WORDS[manifest.cost?.class] || ''}</Typography>
-    </Box>
-  )
-}
-
 // Slatebox's own one-click sign-ins (Connect, Allow on the vendor's page, done).
 const SIGN_INS = { linear: connectLinear, slack: connectSlack }
 
-function ConnectStep({ manifest, projectId }) {
+export function ConnectStep({ manifest, projectId }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [google, setGoogle] = useState(null)
@@ -144,10 +133,12 @@ function ConnectStep({ manifest, projectId }) {
   )
 }
 
-export default function AddRecipeDialog({ open, projectId, draft = null, onClose, onDone }) {
-  const { state, recipes } = useCatalog()
+export default function AddRecipeDialog({ open, projectId, draft = null, words: initialWords = '', onClose, onDone }) {
+  const { recipes } = useCatalog()
   const [manifest, setManifest] = useState(null)
-  const [step, setStep] = useState('pick')
+  const [step, setStep] = useState('describe')
+  const [words, setWords] = useState('')
+  const [made, setMade] = useState(null)
   const [config, setConfig] = useState({})
   const [name, setName] = useState('')
   const [triggers, setTriggers] = useState([])
@@ -158,29 +149,40 @@ export default function AddRecipeDialog({ open, projectId, draft = null, onClose
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  // A recipe's manifest as the catalog has it now (connected changes after Connect).
+  // A draft's manifest as the catalog has it now (connected changes after Connect); a recipe built
+  // from words reads its own (its spec, and the settings its slots make, from recipes.get).
   const current = manifest ? recipes.find((r) => r.id === manifest.id) || manifest : null
 
   useEffect(() => {
     if (!open) return
-    setError(''); setBusy(false); setPreview(null); setErrors({})
+    setError(''); setBusy(false); setPreview(null); setErrors({}); setMade(null)
     if (draft) {
-      const m = recipes.find((r) => r.id === draft.recipeId) || null
-      setManifest(m); setConfig(draft.config || {}); setName(draft.name || ''); setTriggers(draft.triggers || []); setInstance(draft)
+      setConfig(draft.config || {}); setName(draft.name || ''); setTriggers(draft.triggers || []); setInstance(draft)
+      if (draft.recipeId === 'custom') {
+        setManifest(null)
+        recipesApi.get({ instanceId: draft._id }).then((got) => {
+          setManifest(customManifestOf(got.recipe))
+          if (got.recipe?.config) setConfig(got.recipe.config)
+        }, (e) => setError(recipeErrorWords(e)))
+      } else setManifest(recipes.find((r) => r.id === draft.recipeId) || null)
       setStep('configure')
     } else {
-      setManifest(null); setInstance(null); setStep('pick'); setGrants([])
+      setManifest(null); setInstance(null); setStep('describe'); setGrants([]); setWords(initialWords || '')
     }
   }, [open, draft?._id, recipes.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  function pick(m) {
-    setManifest(m)
-    setConfig(defaultConfig(m.configSchema))
-    setTriggers(defaultTriggers(m, tz()))
-    setName('')
-    setStep(needsConnection(m) ? 'connect' : 'configure')
-  }
+  useEffect(() => { if (draft && step === 'configure' && current && needsConnection(current) && current.integration) setStep('connect') }, [current?.connected]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (step === 'connect' && current && !needsConnection(current)) setStep('configure') }, [step, current?.connected]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function describe(text = words) {
+    const asked = String(text || '').trim()
+    if (!asked) return
+    setBusy(true); setError('')
+    try {
+      setMade(await recipesApi.draft({ words: asked, projectId }))
+      setStep('review')
+    } catch (e) { setError(recipeErrorWords(e)) } finally { setBusy(false) }
+  }
 
   const optional = current ? optionalTriggers(current) : []
   const on = (key) => triggers.some((t) => triggerKey(t) === key)
@@ -197,12 +199,10 @@ export default function AddRecipeDialog({ open, projectId, draft = null, onClose
     if (!check.ok) return
     setBusy(true); setError('')
     try {
-      const withManual = triggers.some((t) => t.kind === 'manual') ? triggers : [...triggers, { kind: 'manual' }]
-      const input = { config: sent, triggers: withManual, name: name.trim() || instanceName(current, sent) }
-      let made = instance
-      if (made) await recipesApi.update({ instanceId: made._id, ...input })
-      else made = createdInstance(await recipesApi.create({ projectId, recipeId: current.id, ...input }))
-      setInstance(made)
+      const custom = instance?.recipeId === 'custom'
+      const withManual = custom || triggers.some((t) => t.kind === 'manual') ? triggers : [...triggers, { kind: 'manual' }]
+      await recipesApi.update({ instanceId: instance._id, config: sent, ...(!custom && { triggers: withManual.length ? withManual : defaultTriggers(current, tz()) }), name: name.trim() || instanceName(current, sent) })
+      const made = instance
       setStep('preview')
       setPreview(null)
       const [shown, got] = await Promise.all([recipesApi.preview({ instanceId: made._id }), recipesApi.get({ instanceId: made._id })])
@@ -219,29 +219,37 @@ export default function AddRecipeDialog({ open, projectId, draft = null, onClose
     try { await recipesApi.activate({ instanceId: instance._id }); onDone(instance) } catch (e) { setError(recipeErrorWords(e)); setBusy(false) }
   }
 
-  const steps = addRecipeSteps(current)
+  const steps = draft ? addRecipeSteps(current) : NEW_RECIPE_STEPS
   const active = Math.max(0, steps.findIndex((s) => s.id === step))
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="md" aria-labelledby="add-recipe-title">
-      <DialogTitle id="add-recipe-title">{current ? current.label : 'Add a recipe'}</DialogTitle>
+      <DialogTitle id="add-recipe-title">{draft ? (current?.label || draft.name) : 'New recipe'}</DialogTitle>
       <DialogContent dividers sx={{ display: 'grid', gap: 2 }}>
         <Stepper activeStep={active} alternativeLabel>{steps.map((s) => <Step key={s.id}><StepLabel>{s.label}</StepLabel></Step>)}</Stepper>
-        {step === 'pick' && (state === 'loading'
-          ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress aria-label="Finding recipes" /></Box>
-          : groupCatalog(recipes).map((g) => (
-            <Box key={g.integration ?? 'none'} component="section" sx={{ display: 'grid', gap: 1 }}>
-              <Typography component="h3" variant="subtitle1" fontWeight={700}>{g.label}</Typography>
-              <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-                {g.recipes.map((m) => <RecipeChoice key={m.id} manifest={m} onPick={pick} />)}
-              </Box>
+        {step === 'describe' && (
+          <Box sx={{ display: 'grid', gap: 1.5 }} data-recipe-describe="">
+            <TextField autoFocus multiline minRows={3} label={DESCRIBE_PROMPT} placeholder={DESCRIBE_EXAMPLE} value={words} onChange={(e) => setWords(e.target.value)} disabled={busy}
+              onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) describe() }} slotProps={{ htmlInput: { maxLength: 2000 } }}
+              helperText="Say when it runs, what it reads, what it keeps and where it posts. Its agent drafts the recipe; you check it before anything runs." />
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+              {RECIPE_CHIPS.map((c) => <Chip key={c.label} label={c.label} variant="outlined" disabled={busy} onClick={() => { setWords(c.words); describe(c.words) }} data-recipe-chip={c.label} />)}
             </Box>
-          )))}
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+              <Typography variant="body2" color="text.secondary">Or</Typography>
+              <Button component={Link} to="/library?kind=recipe" onClick={onClose} size="small">Start from a recipe</Button>
+            </Box>
+            {busy && <Typography sx={{ display: 'flex', gap: 1, alignItems: 'center' }} color="text.secondary"><CircularProgress size={18} /> Drafting the recipe…</Typography>}
+          </Box>
+        )}
+        {step === 'review' && made && (
+          <RecipeReviewCard draft={made} projectId={projectId} onDraft={setMade} Connect={ConnectStep} onTurnedOn={(recipe) => onDone({ _id: recipe.instanceId, ...recipe })} />
+        )}
         {step === 'connect' && current && <ConnectStep manifest={current} projectId={projectId} />}
         {step === 'configure' && current && (
           <Box sx={{ display: 'grid', gap: 2 }}>
             <TextField label="Name" value={name} placeholder={instanceName(current, config)} onChange={(e) => setName(e.target.value)} helperText="Shown on the project page and in the run history." />
             <ConfigForm schema={current.configSchema} recipeId={current.id} projectId={projectId} value={config} onChange={setConfig} errors={errors} />
-            {optional.length > 0 && (
+            {optional.length > 0 && instance?.recipeId !== 'custom' && (
               <Box sx={{ display: 'grid' }}>
                 <Typography fontWeight={650}>When it runs</Typography>
                 {optional.map((t) => (
@@ -252,6 +260,7 @@ export default function AddRecipeDialog({ open, projectId, draft = null, onClose
             )}
           </Box>
         )}
+        {step === 'configure' && !current && <CircularProgress size={20} aria-label="Finding this recipe" />}
         {step === 'preview' && (
           <Box sx={{ display: 'grid', gap: 2 }} data-recipe-preview="">
             {!preview && busy && <Typography sx={{ display: 'flex', gap: 1, alignItems: 'center' }} color="text.secondary"><CircularProgress size={18} /> Working out the first run. Nothing is saved yet…</Typography>}
@@ -272,10 +281,11 @@ export default function AddRecipeDialog({ open, projectId, draft = null, onClose
                     </Box>
                   ))}
                 </Box>
+                {(preview.wouldWrite || []).map((w) => <Typography key={`${w.kind}:${w.target}`} variant="body2">Would post: “{w.text}”</Typography>)}
                 <Typography variant="body2" color="text.secondary">
                   The first run suggests its notes on each slate: keep them all or one by one. After you keep a first run you can let it apply updates by itself.
                 </Typography>
-                {instance && <RecipePermissions instanceId={instance._id} manifest={current} config={config} grants={grants} disabled={busy}
+                {instance && current && <RecipePermissions instanceId={instance._id} manifest={current} config={config} grants={grants} disabled={busy}
                   onChanged={async () => setGrants(grantsOf(await recipesApi.get({ instanceId: instance._id })))} />}
               </>
             )}
@@ -284,10 +294,11 @@ export default function AddRecipeDialog({ open, projectId, draft = null, onClose
         {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
       </DialogContent>
       <DialogActions>
-        {step !== 'pick' && !draft && <Button onClick={() => setStep(step === 'preview' ? 'configure' : 'pick')} disabled={busy} sx={{ mr: 'auto' }}>Back</Button>}
-        {step === 'preview' && draft && <Button onClick={() => setStep('configure')} disabled={busy} sx={{ mr: 'auto' }}>Back</Button>}
+        {step === 'review' && <Button onClick={() => setStep('describe')} disabled={busy} sx={{ mr: 'auto' }}>Back</Button>}
+        {step === 'preview' && <Button onClick={() => setStep('configure')} disabled={busy} sx={{ mr: 'auto' }}>Back</Button>}
         <Button onClick={onClose} disabled={busy}>{instance ? 'Finish later' : 'Cancel'}</Button>
-        {step === 'configure' && <Button variant="contained" disableElevation onClick={toPreview} disabled={busy}>Preview the first run</Button>}
+        {step === 'describe' && <Button variant="contained" disableElevation onClick={() => describe()} disabled={busy || !words.trim()} data-recipe-build="">Build it</Button>}
+        {step === 'configure' && current && <Button variant="contained" disableElevation onClick={toPreview} disabled={busy}>Preview the first run</Button>}
         {step === 'preview' && <Button variant="contained" disableElevation onClick={turnOn} disabled={busy || !preview}>Turn on</Button>}
       </DialogActions>
     </Dialog>
@@ -298,6 +309,7 @@ AddRecipeDialog.propTypes = {
   open: PropTypes.bool.isRequired,
   projectId: PropTypes.string.isRequired,
   draft: PropTypes.object,
+  words: PropTypes.string,
   onClose: PropTypes.func.isRequired,
   onDone: PropTypes.func.isRequired,
 }

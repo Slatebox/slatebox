@@ -22,6 +22,7 @@ import AuthManager from '../../api/common/AuthManager'
 
 import slateProps from '../propTypes/slateProps'
 import MoveToProjectDialog from './projects/MoveToProjectDialog'
+import EnterpriseSlot from '../common/EnterpriseSlot'
 import { ROLE_RANK } from './projects/projectsModel.mjs'
 
 import {
@@ -142,6 +143,10 @@ export default function SlateMenu({ slate, projectRole = null }) {
                 </ListItemIcon>
                 <Typography>Move to project…</Typography>
               </MenuItem>
+            )}
+            {/* A recipe that keeps this slate up to date, where recipes run (enterprise slot slate.makeRecipe) */}
+            {signedIn && slate.projectId && (
+              <EnterpriseSlot name="slate.makeRecipe" slate={slate} editor={Meteor.userId() === slate.userId || (ROLE_RANK[projectRole] ?? 0) >= ROLE_RANK.editor} onPicked={hideSlateMenu} />
             )}
             {(Meteor.userId() === slate.userId ||
                 AuthManager.userHasClaim(Meteor.userId(), [

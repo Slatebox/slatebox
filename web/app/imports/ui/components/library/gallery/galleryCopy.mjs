@@ -11,7 +11,26 @@ export const KIND_TABS = Object.freeze([
 ])
 export const CATEGORY_CHIPS = Object.freeze([{ id: null, label: 'All' }, ...LIBRARY_CATEGORIES.map(id => ({ id, label: CATEGORY_LABELS[id] }))])
 export const SORTS = Object.freeze([{ id: 'new', label: 'New' }, { id: 'popular', label: 'Most used' }])
-export const KIND_NAMES = Object.freeze({ component: 'Smart component', slate: 'Slate', presentation: 'Presentation' })
+export const KIND_NAMES = Object.freeze({ component: 'Smart component', slate: 'Slate', presentation: 'Presentation', recipe: 'Recipe' })
+/** The kind tabs: Recipes only where recipes run here (library.stats says so), so a locked install never shows a dead tab. */
+export const kindTabsFor = ({ recipes = false } = {}) => (recipes ? [...KIND_TABS, { id: 'recipe', label: 'Recipes' }] : [...KIND_TABS])
+const VENDOR_NAMES = Object.freeze({ github: 'GitHub', linear: 'Linear', slack: 'Slack', google: 'Google' })
+/**
+ * A recipe card's face: "Reads Linear · Keeps a Triage board · Posts to Slack (asks first)", from its
+ * card lines and the integrations it reads and posts through (library item preview).
+ */
+export function recipeFace(item) {
+  const p = item?.preview ?? {}
+  const [, readsLine = '', keepsLine = '', postsLine = ''] = p.lines || []
+  const vendors = (p.integrations || []).map((v) => VENDOR_NAMES[v] || v)
+  const reads = vendors.filter((v) => readsLine.includes(v))
+  const kept = keepsLine.split(/ on a new slate| on .*\(as suggestions\)/)[0]
+  const keeps = kept ? kept[0].toLowerCase() + kept.slice(1) : ''
+  const posts = postsLine && !postsLine.startsWith('Nothing') ? 'Posts to Slack (asks first)' : ''
+  return [(reads.length || vendors.length) && `Reads ${(reads.length ? reads : vendors).join(', ')}`, keeps && `Keeps ${keeps}`, posts].filter(Boolean).join(' · ')
+}
+/** When a recipe runs, as its card's icon says: schedule, event, webhook, saved slate, by hand, or built in. */
+export const recipeTrigger = (item) => ({ schedule: 'On a schedule', vendor: 'When something changes', inbound: 'From a webhook', slate_saved: 'When a slate is saved', manual: 'When you run it', call_ended: 'After a call', builtin: 'Built into Slatebox' })[item?.preview?.trigger] || 'A recipe'
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 const times = n => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`)
@@ -65,6 +84,7 @@ export function versionLine(item, _version) {
 /** What a card's picture shows in words, for a screen reader and while it draws. */
 export function previewLabel(item) {
   const p = item?.preview ?? {}
+  if (item?.kind === 'recipe') return `The recipe ${item?.title ?? ''}: ${recipeFace(item)}`.trim()
   const what = item?.kind === 'component' ? 'board' : item?.kind === 'presentation' ? 'presentation' : 'slate'
   return `A picture of the ${what} ${item?.title ?? ''}${p.notes ? `, ${plural(p.notes, item?.kind === 'component' ? 'card' : 'note')}` : ''}`.trim()
 }

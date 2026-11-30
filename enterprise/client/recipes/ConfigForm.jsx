@@ -69,8 +69,8 @@ function SlateMapsField({ field, recipeId, projectId, value, onChange, error }) 
   )
 }
 
-function PickerField({ field, recipeId, value, onChange, error }) {
-  const options = usePickerOptions(recipeId, field.kind)
+function PickerField({ field, recipeId, projectId = null, value, onChange, error }) {
+  const options = usePickerOptions(recipeId, field.kind, projectId)
   const byValue = new Map((options || []).map((o) => [o.value, o]))
   const picked = (Array.isArray(value) ? value : value ? [value] : []).map((v) => byValue.get(v) || { value: v, label: v })
   return (
@@ -78,7 +78,7 @@ function PickerField({ field, recipeId, value, onChange, error }) {
       getOptionLabel={(o) => o.label || o.value} isOptionEqualToValue={(a, b) => a.value === b.value}
       onChange={(e, next) => onChange(field.multiple ? next.map((o) => o.value) : next?.value ?? null)}
       renderInput={(params) => <TextField {...params} label={field.label} required={field.required} error={Boolean(error)}
-        helperText={error || field.help || (options?.length === 0 ? (field.kind === 'repos' ? 'No repos yet: add some to the Slatebox app on GitHub.' : field.kind === 'linear-teams' ? 'No teams yet: connect Linear first.' : 'No channels yet: invite Slatebox to a channel first.') : '')} />} />
+        helperText={error || field.help || (options?.length === 0 ? (field.kind === 'repos' ? 'No repos yet: add some to the Slatebox app on GitHub.' : field.kind === 'linear-teams' ? 'No teams yet: connect Linear first.' : field.kind === 'slates' ? 'This project has no slates yet. Add one, then pick it here.' : 'No channels yet: invite Slatebox to a channel first.') : '')} />} />
   )
 }
 
@@ -141,6 +141,8 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
         const v = value?.[f.key]
         const error = errors[f.key]
         if (f.kind === 'repos' || f.kind === 'channels' || f.kind === 'linear-teams') return <PickerField key={f.key} field={f} recipeId={recipeId} value={v} onChange={(x) => set(f.key, x)} error={error} />
+        // slates of this project a recipe built from words reads or keeps (its slatemaps slots): ids
+        if (f.kind === 'slates') return <PickerField key={f.key} field={f} recipeId={recipeId} projectId={projectId} value={v} onChange={(x) => set(f.key, x)} error={error} />
         if (f.kind === 'slatemaps') return <SlateMapsField key={f.key} field={f} recipeId={recipeId} projectId={projectId} value={v} onChange={(x) => set(f.key, x)} error={error} />
         if (f.kind === 'files') return <FilesField key={f.key} field={f} value={v} onChange={(x) => set(f.key, x)} error={error} />
         if (f.kind === 'cron') return <CronField key={f.key} field={f} value={v} onChange={(x) => set(f.key, x)} error={error} />

@@ -610,12 +610,45 @@ export function recipeErrorWords(error) {
 }
 
 /** The add-recipe dialog's steps; connecting is skipped when the integration is already connected. */
+/** Finishing a recipe already in the project (a draft): connect its integration when needed, set it up, preview and turn on. */
 export function addRecipeSteps(manifest) {
-  const steps = [{ id: 'pick', label: 'Pick a recipe' }]
+  const steps = []
   if (!manifest || needsConnection(manifest)) steps.push({ id: 'connect', label: 'Connect' })
   steps.push({ id: 'configure', label: 'Set it up' }, { id: 'preview', label: 'Preview and turn on' })
   return steps
 }
+
+// A new recipe starts from words (recipes.draft): describe it, then its card (pick, Try it, Turn on).
+export const NEW_RECIPE_STEPS = Object.freeze([{ id: 'describe', label: 'Describe it' }, { id: 'review', label: 'Check it, try it, turn it on' }])
+export const DESCRIBE_PROMPT = 'Describe what it should keep up to date'
+export const DESCRIBE_EXAMPLE = 'Every Monday at 9, put open Linear bugs for the Web team on a triage board and post the link in #eng.'
+
+/**
+ * What a recipe built from words reads as a manifest for the UI's cards and menus (its agent, its
+ * outputs, whether it posts), from the instance's own spec. Built-ins use the catalog's manifest.
+ */
+export function customManifestOf(instance) {
+  const spec = instance?.spec
+  if (!spec) return null
+  return {
+    id: 'custom', label: spec.name, summary: spec.summary, agentName: spec.agentName || 'Recipe agent', integration: null, connected: true,
+    outputs: [{ role: 'main', name: spec.into?.name || spec.name, kind: spec.make?.kind === 'board' ? 'board' : 'diagram' }],
+    writes: (spec.write || []).map((w) => ({ kind: w.kind })), triggers: [{ kind: spec.when?.kind || 'manual' }], configSchema: instance.configSchema || null,
+  }
+}
+
+/** The card line a picked slot shows: its label words, or what is still to pick. */
+export const slotWords = (slot, picked) => (picked?.length ? picked.join(', ') : `Pick ${slot.max === 1 ? 'a' : 'the'} ${String(slot.label || 'choice').toLowerCase()}`)
+
+/** "Update available · Review": a newer version of the library item a recipe was added from. */
+export const updateLine = (newer) => (newer ? `Update available (version ${newer}) · Review` : '')
+
+/** The audience choices of Save to library, in order. */
+export const AUDIENCE_CHOICES = Object.freeze([
+  { audience: 'private', label: 'Just me', help: 'Only you see it in your library.' },
+  { audience: 'team', label: 'My team', help: 'Everyone in your team can use it now. No review.' },
+  { audience: 'public', label: 'Everyone (reviewed)', help: 'Sent for review. Once approved, anyone can find and use it.' },
+])
 
 // The triggers the setup step offers as switches.
 const OPTIONAL_KINDS = Object.freeze(['vendor', 'schedule', 'slate_saved', 'recipe_event'])

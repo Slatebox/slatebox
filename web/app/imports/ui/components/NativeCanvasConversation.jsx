@@ -19,6 +19,7 @@ import {askableAgentsAtom,openChatWithAtom} from '../jotai/atoms'
 import {agentChatReply,agentErrorReply,agentOfTurn,routeMessage,sameAgentName} from '../../api/common/agent-mention.mjs'
 import {openAgentAtom} from './AgentPresenceListener'
 import {ANSWER,previewAnswer,replyAnswer} from '../../api/common/voice-answers.mjs'
+import RecipeCardSlot from './recipes/RecipeCardSlot'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -211,6 +212,13 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         const reply=local.all?'Here is everything you can add to this slate.':'These fit what you described.'
         remember({id,message,reply,attach:{type:'catalog',entries:local.entries}})
         return replyAnswer([reply,...local.entries.map(entry=>lib.catalogEntry(entry)?.title).filter(Boolean).slice(0,8)].join(' '))
+      }
+      // A recipe (an agent that keeps a slate up to date): drafted from the words and answered as its card.
+      if(nativeRequestKind(message)==='recipe') {
+        const res=await Meteor.callAsync('nativeCanvas.recipe',shareId,message)
+        if(turn!==asked.current) return
+        remember({id,message,reply:res.reply,...(res.recipe && {attach:{type:'recipe',draft:res.recipe,projectId:res.projectId}})})
+        return replyAnswer(res.reply)
       }
       const via=methodsFor(message,board)
       // The line selected on the canvas is what “this line” means.
@@ -412,6 +420,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         {turn.message!==brief && <ChatTurn who="you" as="div">{turn.message}</ChatTurn>}
         {turn.pending ? (turn.agent ? <ChatTurn who="agent" agent={turn.agent} as="div"><Typography variant="body2" color="text.secondary">Working on it…</Typography></ChatTurn> : <ChatThinking as="div" />)
           : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} as="div" after={turn.attach?.type==='catalog' ? <Suspense fallback={null}><CatalogTurn ids={turn.attach.entries} onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={()=>browse()} /></Suspense>
+            : turn.attach?.type==='recipe' ? <RecipeCardSlot draft={turn.attach.draft} projectId={turn.attach.projectId} />
             : turn.hint ? <Box sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
               <Button size="small" variant="contained" data-hint-ask={turn.hint.name} disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:turn.hint.agentId,replace:turn.id})}>Ask @{turn.hint.name}</Button>
               <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:'slatebox',replace:turn.id})}>Ask Slatebox anyway</Button>

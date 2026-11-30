@@ -19,6 +19,8 @@ import LibraryStill, { rememberContent } from '../components/library/gallery/Lib
 import AddToSlateDialog from '../components/library/gallery/AddToSlateDialog'
 import usePhoneView from '../common/usePhoneView'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
+import EnterpriseSlot from '../common/EnterpriseSlot'
+import { RecipeFace } from '../components/library/gallery/LibraryCard'
 import {
   authorLine, forkErrorText, KIND_NAMES, licenseLine, previewLabel, provenanceLine, readCopyRequest, actionLabel, usesLine, versionLine,
 } from '../components/library/gallery/galleryCopy.mjs'
@@ -35,7 +37,9 @@ async function sayItLikeThis(workshop) {
  * it is and who made it, where it came from, its license, and what to do with it. A slate or presentation opens as a
  * private copy; a component is added to a new slate or one of the person's slates, or branched off into a builder
  * slate. A visitor who acts becomes a guest first (libraryApi). slatebox.com links here with ?copy=1, which runs
- * "Open a copy" (a component: on a new slate) once and takes the flag out of the URL.
+ * "Open a copy" (a component: on a new slate) once and takes the flag out of the URL. A recipe shows its card (When, Reads,
+ * Keeps, Posts) and Use this recipe, which adds it to one of the person's projects as a draft that waits for their own picks
+ * and connections (enterprise slot library.useRecipe, where recipes run); ?use=1 opens that at once.
  */
 export default function LibraryItem() {
   const { slug } = useParams()
@@ -47,6 +51,8 @@ export default function LibraryItem() {
   const [failure, setFailure] = useState(null)
   const [picking, setPicking] = useState(false)
   const [moves, setMoves] = useState([])
+  // Use this recipe: its install sheet (?use=1, from slatebox.com/recipes/, opens it at once).
+  const [using, setUsing] = useState(() => new URLSearchParams(location.search).get('use') === '1')
   const copyAsked = useRef(readCopyRequest(location.search).copy)
   // A phone reads the library; using an item makes or changes a slate, so that waits for a computer or tablet.
   const phoneView = usePhoneView()
@@ -125,9 +131,16 @@ export default function LibraryItem() {
     >
       <Box sx={{ display: 'grid', gap: { xs: 2, md: 4 }, rowGap: { md: 2 }, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 3fr) minmax(280px, 2fr)' }, alignItems: 'start' }}>
         <Box sx={{ gridColumn: { md: 1 }, gridRow: { md: 1 } }}>
-          {item
-            ? <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 260, sm: 380, md: 480 }} eager fitShape />
-            : <Skeleton variant="rounded" height={420} />}
+          {item && item.kind === 'recipe' && (
+            <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }} data-recipe-item="">
+              <RecipeFace item={item} height={140} />
+              <Box component="dl" sx={{ m: 0, p: 2.5, display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 1 }}>
+                {(content?.card || []).map((line) => <React.Fragment key={line.key}><Typography component="dt" fontWeight={700}>{line.label}</Typography><Typography component="dd" sx={{ m: 0 }}>{line.text}</Typography></React.Fragment>)}
+              </Box>
+            </Box>
+          )}
+          {item && item.kind !== 'recipe' && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 260, sm: 380, md: 480 }} eager fitShape />}
+          {!item && <Skeleton variant="rounded" height={420} />}
           {item?.kind === 'presentation' && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
               {content?.deck?.viewpoints?.length ? `${content.deck.viewpoints.length} steps. ` : ''}Open a copy to play it, change it and present it as your own.
@@ -154,7 +167,9 @@ export default function LibraryItem() {
                 <Typography color="text.secondary" sx={{ mt: 2.5 }} data-library-phone>Open this on a computer to use it.</Typography>
               ) : (<>
               <Stack direction={{ xs: 'column', sm: 'row', md: 'column', lg: 'row' }} spacing={1} sx={{ mt: 2.5 }}>
-                {item.kind === 'component' ? (
+                {item.kind === 'recipe' ? (
+                  <Button variant="contained" startIcon={<AddIcon />} onClick={() => setUsing(true)} data-library-use>Use this recipe</Button>
+                ) : item.kind === 'component' ? (
                   <Button variant="contained" startIcon={<AddIcon />} onClick={() => setPicking(true)} disabled={busy} data-library-use>{actionLabel(item.kind)}</Button>
                 ) : (
                   <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => use(null)} disabled={busy} data-library-use>{busy ? 'Opening…' : actionLabel(item.kind)}</Button>
@@ -164,9 +179,11 @@ export default function LibraryItem() {
                 )}
               </Stack>
               <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-                {item.kind === 'component'
-                  ? 'Branch off to change how it works by chatting with Slatebox, then share your version with the library.'
-                  : 'Your copy is private to you until you share it.'}
+                {item.kind === 'recipe'
+                  ? 'It goes into one of your projects as a draft. You pick and connect your own; nothing of its author\'s comes along. Its first run only suggests.'
+                  : item.kind === 'component'
+                    ? 'Branch off to change how it works by chatting with Slatebox, then share your version with the library.'
+                    : 'Your copy is private to you until you share it.'}
               </Typography>
               </>)}
 
@@ -201,6 +218,7 @@ export default function LibraryItem() {
       {/* "Made with Slatebox" (made-with.mjs): a published item is open to everyone. */}
       {item && <Box sx={{ display: 'flex' }}><MadeWithSlatebox surface="library" placement="inline" /></Box>}
       {item && <AddToSlateDialog open={picking} title={item.title} busy={busy} onPick={use} onClose={() => setPicking(false)} />}
+      {item?.kind === 'recipe' && using && !phoneView && <EnterpriseSlot name="library.useRecipe" item={item} version={version} onClose={() => setUsing(false)} />}
     </AppPage>
   )
 }
