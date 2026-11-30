@@ -83,6 +83,13 @@ export function clientAddress(req, forwardedCount = 0) {
   return hops.length >= forwardedCount ? hops[hops.length - forwardedCount] : peer
 }
 
+/** The OpenAPI document as served at `origin`: servers names the absolute API base when the origin is known. */
+export function servedOpenApi(doc, origin) {
+  const base = typeof origin === 'string' ? origin.trim().replace(/\/+$/, '') : ''
+  if (!/^https?:\/\/[^\s/]+$/.test(base)) return doc
+  return { ...doc, servers: [{ url: base + '/api/v1' }] }
+}
+
 // authenticate(req) -> principal or null. express is passed in so this module loads without it.
 // forwardedCount: the number of proxies in front of the app (see clientAddress).
 // A public read (publicCache) answered to a visitor: cacheable, and readable from any origin
@@ -96,12 +103,15 @@ export function publicHeaders(res, action) {
 
 // onAgentCall(principal, action, req): told of every call a token makes (agent-reach counts it by
 // action and User-Agent); never fails the request.
-export function mountHttp(app, registry, { express, authenticate, forwardedCount = 0, onAgentCall = null }) {
+// origin(): this server's address. The served OpenAPI document names it in servers, so a client that
+// reads the document on its own (a code generator, an agent) gets an absolute base URL; the generated
+// copy in the repository keeps the relative /api/v1.
+export function mountHttp(app, registry, { express, authenticate, forwardedCount = 0, onAgentCall = null, origin = null }) {
   const router = express.Router()
   const openApi = buildOpenApi(registry) // a bad schema stops the server at start
   router.get('/openapi.json', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store')
-    res.json(openApi)
+    res.json(servedOpenApi(openApi, origin?.()))
   })
   // The actions' own routes sit in a router of their own, ahead of the 404 below.
   const actionRoutes = express.Router()

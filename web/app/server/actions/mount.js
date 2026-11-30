@@ -340,6 +340,8 @@ export function mountActions(app) {
     forwardedCount,
     // a token's calls, counted by action and User-Agent (agent-reach), for Admin › Overview
     onAgentCall: countApiCall,
+    // the served OpenAPI document's servers: this server's own address (self-hosted ones too)
+    origin: () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(),
   })
   // A public slate's Mermaid as plain text: /slates/<id>.mmd and .md.
   mountMermaidFiles(app, registry, { forwardedCount })

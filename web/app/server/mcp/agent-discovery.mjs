@@ -1,0 +1,88 @@
+// Where an agent that lands on this server's address finds its way in:
+//
+//   /llms.txt                       plain text: this server's MCP endpoint, API, OpenAPI document and
+//                                    where the documentation for agents is (https://llmstxt.org/)
+//   /.well-known/mcp, mcp.json      JSON: the same, as a server card in the MCP registry's server.json
+//                                    shape (name, remotes, packages), plus where the API is
+//
+// Until 2026-11-30 these paths answered 200 with the app's HTML page, which an agent reads as a
+// broken file. Every address is this server's own (its baseUrl or ROOT_URL), so a self-hosted
+// Slatebox describes itself, never Slatebox Cloud. Nothing here is secret, and nothing is read from
+// the database.
+//
+// MIT, runs without Meteor (scripts/agent-discovery.test.mjs); server/apiHooks.js mounts it.
+
+export const AGENT_DISCOVERY_PATHS = Object.freeze({
+  llms: '/llms.txt',
+  card: '/.well-known/mcp',
+  cardJson: '/.well-known/mcp.json',
+})
+
+const clean = (origin) => String(origin || '').trim().replace(/\/+$/, '')
+
+/** The addresses an agent needs, for a server at `origin`. */
+export function agentAddresses(origin) {
+  const base = clean(origin)
+  return {
+    origin: base,
+    mcp: `${base}/mcp`,
+    api: `${base}/api/v1`,
+    openapi: `${base}/api/v1/openapi.json`,
+    oauth: `${base}/.well-known/oauth-authorization-server`,
+    tokens: `${base}/profile?tab=developer`,
+  }
+}
+
+/** /llms.txt for this server. */
+export function llmsText(origin) {
+  const a = agentAddresses(origin)
+  return [
+    `# Slatebox at ${new URL(a.origin).host}`,
+    '',
+    '> The Slatebox app: a free, open-source (MIT) canvas where people and agents draw, sort and present together. This file says how an agent connects to this server.',
+    '',
+    `- MCP server: ${a.mcp} (Streamable HTTP; OAuth, or a personal token as a Bearer header). Tools: exec runs a short JavaScript or TypeScript script against the typed slatebox client on this server, describe lists the client's methods.`,
+    `- HTTP API: ${a.api}, described by ${a.openapi}. POST ${a.api}/exec runs the same scripts as the MCP exec tool.`,
+    `- Command line: npx slatebox exec --remote --base-url ${a.origin} -e 'return await slatebox.slates.list({})' (npm package slatebox), with SLATEBOX_API_TOKEN set.`,
+    `- Tokens: ${a.tokens} (Profile, then Developer access).`,
+    '- Documentation for agents: https://docs.slatebox.com/llms.txt',
+    '- About Slatebox: https://slatebox.com/llms.txt',
+    '',
+  ].join('\n')
+}
+
+/** The server card for /.well-known/mcp and /.well-known/mcp.json. */
+export function serverCard(origin) {
+  const a = agentAddresses(origin)
+  return {
+    name: 'com.slatebox/slatebox',
+    title: 'Slatebox',
+    description: 'A free, open-source team canvas for diagrams, plans and presentations. exec runs scripts against the typed Slatebox client; describe lists its methods.',
+    websiteUrl: 'https://slatebox.com',
+    repository: { url: 'https://github.com/Slatebox/slatebox', source: 'github', subfolder: 'packages/slatebox-mcp' },
+    remotes: [{ type: 'streamable-http', url: a.mcp }],
+    packages: [{ registryType: 'npm', registryBaseUrl: 'https://registry.npmjs.org', identifier: 'slatebox-mcp', transport: { type: 'stdio' } }],
+    api: { baseUrl: a.api, openapi: a.openapi, oauth: a.oauth },
+  }
+}
+
+// origin() is read on each request (the settings can be read before Meteor has its ROOT_URL).
+export function mountAgentDiscovery(app, { origin }) {
+  const only = (send) => (req, res) => {
+    if (req.path !== '/') {
+      res.setHeader('Cache-Control', 'no-store')
+      return res.status(404).json({ error: 'not_found', error_description: 'There is nothing here.' })
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.setHeader('Allow', 'GET, HEAD')
+      return res.status(405).json({ error: 'method_not_allowed', error_description: 'Use GET.' })
+    }
+    res.setHeader('Cache-Control', 'public, max-age=300')
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    return send(res, origin())
+  }
+  app.use(AGENT_DISCOVERY_PATHS.llms, only((res, at) => res.status(200).type('text/plain; charset=utf-8').send(llmsText(at))))
+  for (const path of [AGENT_DISCOVERY_PATHS.card, AGENT_DISCOVERY_PATHS.cardJson])
+    app.use(path, only((res, at) => res.status(200).json(serverCard(at))))
+}
