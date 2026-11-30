@@ -1,6 +1,6 @@
 {
   "name": "create-slatebox",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "npm create slatebox: the same as npx slatebox install.",
   "repository": {
     "type": "git",
@@ -22,7 +22,7 @@
     "node": ">=22.13"
   },
   "dependencies": {
-    "slatebox": "0.3.4"
+    "slatebox": "0.3.5"
   },
   "license": "MIT"
 }
