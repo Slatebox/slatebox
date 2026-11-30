@@ -9264,8 +9264,8 @@
     {
       "name": "slates.issueInvite",
       "id": "slates.issueInvite",
-      "title": "Share by invitation",
-      "summary": "The registered owner turns on an unlisted link. Changing its role keeps the address. Public slates are changed in the Share dialog. Anyone holding the address gets the role.",
+      "title": "Invite",
+      "summary": "The registered owner turns on an unlisted invitation link. Changing its role keeps the address. Public slates are changed in the Share dialog. Anyone holding the address gets the role.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -9287,15 +9287,15 @@
           "role"
         ]
       },
-      "index": "slates.issueInvite({shareId,role}): Share by invitation",
+      "index": "slates.issueInvite({shareId,role}): Invite",
       "types": [
         "Invitation"
       ],
-      "dts": "declare namespace slatebox.slates {\n  /** Share by invitation. The registered owner turns on an unlisted link. Changing its role keeps the address. Public slates are changed in the Share dialog. Anyone holding the address gets the role. @scope slates:share @openWorld @confirm @idempotent */\n  function issueInvite(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    role: \"read\" | \"comment\" | \"edit\";\n  }): Promise<(Invitation) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.slates {\n  /** Invite. The registered owner turns on an unlisted invitation link. Changing its role keeps the address. Public slates are changed in the Share dialog. Anyone holding the address gets the role. @scope slates:share @openWorld @confirm @idempotent */\n  function issueInvite(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    role: \"read\" | \"comment\" | \"edit\";\n  }): Promise<(Invitation) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "create_slate_invite",
         "title": "Invite people to a slate by link",
-        "description": "Turn on an unlisted invitation link to a slate so teammates can join and collaborate live, or change the role it gives. Anyone holding the link gets that role.\n\nShare by invitation. The registered owner turns on an unlisted link. Changing its role keeps the address. Public slates are changed in the Share dialog. Anyone holding the address gets the role.",
+        "description": "Turn on an unlisted invitation link to a slate so teammates can join and collaborate live, or change the role it gives. Anyone holding the link gets that role.\n\nInvite. The registered owner turns on an unlisted invitation link. Changing its role keeps the address. Public slates are changed in the Share dialog. Anyone holding the address gets the role.",
         "inputSchema": {
           "type": "object",
           "properties": {
