@@ -14,7 +14,115 @@ install). Projects, which recipes run in, are MIT core: see [projects.md](projec
 | `enterprise/server/recipes/` | The runtime: store, scheduler, queue, runner, reconcile, ownership, permissions, budgets, webhooks, actions |
 | `enterprise/server/recipes/vendors/<name>/` | GitHub, Slack, Google and Linear: sessions, routes, writes outside Slatebox |
 | `enterprise/recipes/<id>/` | One folder per built-in recipe: `manifest.mjs`, `run.mjs`, `render.mjs`, fixtures |
+| `enterprise/recipes/custom/` | The one engine that runs a recipe built from words: `compile.mjs`, `reads.mjs`, `run.mjs` |
+| `web/app/imports/api/common/recipe-spec.mjs` | The `slatebox.recipe/1` spec: check, card lines, strip (MIT) |
 | `enterprise/client/recipes/` | The Recipes tab, Add recipe, runs, webhooks, permissions, switches |
+
+## Build your own recipe
+
+Say in plain words what should stay up to date, and Slatebox drafts the recipe:
+
+> Every Monday at 9, put open Linear bugs for the Web team on a triage board and post the link in #eng.
+
+Start from a project's **Recipes** tab (**Add a recipe**), from Ask Slatebox on any slate in a
+project, from **Make this a recipe** on a slate's menu, or from a link
+(`/recipes/new?words=…`, which slatebox.com's **Build it in Slatebox** opens). The draft comes back
+as a card with four lines, each built from the recipe itself, never from the agent's words:
+
+| Line | What it says | Change it |
+|---|---|---|
+| **When** | A schedule (no more often than every 15 minutes, in your time zone), an event in one of your tools, a post to its webhook, a saved slate, or by hand | Click it, or say "run it on Tuesdays at 10 instead" |
+| **Reads** | What it reads: issues, projects or the current cycle in Linear; releases, new commits or a file on GitHub; decisions, commitments and questions in Slack channels; rows of a Google Sheet or a Google Doc; notes on slates in this project; what is posted to its webhook | Click it to pick the team, channel, repository or file, or say "also include bugs labeled urgent" |
+| **Keeps** | The board, diagram, Mermaid diagram or summary it keeps, and on which slate | Click it, or say "put the cards in lanes by assignee" |
+| **Posts** | The link or a short summary, posted to a Slack channel you pick. It asks you first each time, until you allow it to post on its own | Click it, or say "stop posting" |
+
+A line with something to pick is filled in for you when exactly one of your choices matches what
+you said. Integrations you have not connected show a **Connect** button (one click, then back to
+the card). Then:
+
+1. **Try it** runs it once for real (its reads, and its agent when it uses one) and shows the slate it
+   would make and what it would post. Nothing is written, saved, posted or remembered. Twenty tries
+   a day.
+2. **Turn on** adds it to the project. Its first run only suggests: keep them all, then you can let it
+   apply updates on its own (that switch is yours alone, never an agent's).
+3. **Save to library**: **Just me**, **My team** (everyone in your team can use it at once, no
+   review), or **Everyone (reviewed)** (it goes through the library's review queue first).
+
+What stays private: the library and every copy keep only what the recipe does (its spec). Your
+picks (channels, teams, repositories, files), the permissions you gave it, its webhooks and their
+secrets, and the slates it keeps never travel. Someone who uses your recipe picks and connects their
+own, in their own project. A recipe that runs keeps its own copy of its spec: when the library item
+it came from gets a new version, its card says **Update available · Review**, shows what changed
+line by line, and changes nothing until you press Update.
+
+People's edits still win: a recipe built from words reconciles its slate like every other recipe
+(see below), and a note a person changed is theirs.
+
+On a self-hosted install, an admin turns recipes on in **Admin, Recipes** (they are off until then).
+Drafting and a recipe's agent use your install's agent keys. On Slatebox Cloud they use your agent
+allowance, or your own key.
+
+### What it never does
+
+It runs no code, reads only from the fixed list above (read-only, and only from its own project's
+slates), and posts only a link or summary to Slack, asking first. A spec is refused when it holds an
+access token, a web address, an email address or phone number, a channel, team or file id instead of
+a slot, runs more often than every 15 minutes, posts into a channel it reads, runs when its own
+slate is saved, or runs after another recipe's events. Recipes that run on each other's changes stop
+after three in a row, and the run says why. A spec is at most 16 KB, reads at most four things,
+posts at most two, and asks its agent at most once a run.
+
+### The spec format
+
+A recipe built from words is a `slatebox.recipe/1` spec. `recipes.draft` writes one; you can also
+send one to `recipes.preview` and `recipes.create`.
+
+```json
+{
+  "schema": "slatebox.recipe/1",
+  "engine": "custom",
+  "name": "Monday bug triage",
+  "summary": "Every Monday at 9, the open Linear bugs for a team on a triage board, with the link posted in a channel.",
+  "agentName": "Triage keeper",
+  "category": "track",
+  "when": { "kind": "schedule", "cron": "0 9 * * 1" },
+  "read": [{ "op": "linear.issues", "slot": "team", "filter": { "state": "open", "label": "Bug" }, "as": "bugs" }],
+  "make": { "kind": "board", "component": "triage", "lanesBy": "status" },
+  "into": { "slate": "new", "name": "Bugs", "per": "run", "merge": "replace" },
+  "write": [{ "kind": "slack.post", "to": "{channel}", "text": "link", "mode": "approve" }],
+  "slots": {
+    "team": { "picker": "linear-teams", "label": "Linear team", "max": 1 },
+    "channel": { "picker": "slack-channels", "label": "Channel to post in", "max": 1 }
+  }
+}
+```
+
+| Field | Values |
+|---|---|
+| `when` | `schedule` (`cron`, `tz`), `vendor` (`event`: `github.push`, `github.pull_request`, `github.release`, `linear.issue`, `linear.project`, `linear.cycle`, `slack.message`, `google.file_changed`; optional `slot`, `filter`), `inbound`, `slate_saved` (`slot`), `manual` |
+| `read[].op` | `linear.issues`, `linear.projects`, `linear.active_cycle`, `github.releases`, `github.compare`, `github.contents` (`path`), `slack.channel_messages`, `google.sheet_values` (`range`), `google.document`, `inbound.payload`, `event`, `slate.notes`; `since`: `last_run`, `1d`, `7d`, `30d`; `filter`: `state`, `label`, `author` |
+| `make` | `board` (a component, `lanesBy` `status`, `assignee`, `label`, `project`, `channel` or `date`, or `cards` templates like `{bugs.label}`), or `via: "agent"` with `kind` `board`, `graph`, `mermaid` or `text` and an `instruction` of at most 1,200 characters |
+| `into` | `slate` `new` or `slot` (a `slatemaps` slot: changes arrive as suggestions), `name` (fills in only `{date}` and `{title}`), `per` `run` (one slate) or `key` (one a day), `merge` `replace` or `append` |
+| `write` | `slack.post`, `to` a `slack-channels` slot, `text` `link` or `summary`, `mode` `approve` |
+| `slots` | `picker`: `linear-teams`, `slack-channels`, `repos`, `google-file`, `slatemaps`; `label`, `max`, `optional` |
+
+A spec whose `engine` names a built-in recipe (`slack-digest`, `webhook-render`, …) carries only its
+preset (how it looks and when it runs) and runs as that recipe: the library's Slatebox recipes are
+these.
+
+| Action | HTTP | What |
+|---|---|---|
+| `recipes.draft` | `POST /recipes/drafts` | `{ words, projectId?, spec?, from? }`: the spec, its card, its slots, what to connect. 30 a day |
+| `recipes.preview` | `POST /recipes/previews` | `{ instanceId }`, or `{ spec, config, projectId }` before it is added: nothing saved or posted |
+| `recipes.create` | `POST /projects/{projectId}/recipes` | `{ recipeId: "custom", spec, config }` |
+| `recipes.update` | `PATCH /recipes/{instanceId}` | `{ spec }`: a change you confirmed |
+| `recipes.copyTo` | `POST /recipes/{instanceId}/copies` | `{ projectId }`: a copy with nothing personal, waiting for your picks |
+
+The MCP tools are `recipes_draft`, `recipes_preview`, `recipes_create`, `recipes_copy_to`, and in the
+library `save_library_draft` (`kind: "recipe"`, `audience`), `library_set_audience`,
+`use_library_item` (a recipe with `projectId`) and `submit_to_library`. An agent may draft, try,
+save, add and turn on a recipe; a recipe it turns on only suggests, and only the person lets it apply
+on its own or post without asking.
 
 ## The built-in recipes
 
@@ -304,7 +412,8 @@ The `recipes.*` actions are on `/api/v1` and over DDP (scopes `recipes:read`, `r
 | `recipes.catalog` | `GET /recipes/catalog` |
 | `recipes.list` | `GET /projects/{projectId}/recipes` |
 | `recipes.create` | `POST /projects/{projectId}/recipes` (`{ recipeId, config, triggers? }`, a draft) |
-| `recipes.preview` | `POST /recipes/{instanceId}/preview` (what it would make, nothing saved) |
+| `recipes.draft` | `POST /recipes/drafts` (a recipe built from words, nothing added) |
+| `recipes.preview` | `POST /recipes/previews` (`{ instanceId }` or `{ spec, config, projectId }`: what it would make and post, nothing saved) |
 | `recipes.activate` | `POST /recipes/{instanceId}/activate` |
 | `recipes.run` | `POST /recipes/{instanceId}/run` (`{ reason?, data? }`, 30 an hour) |
 | `recipes.saveNow` | `POST /recipes/{instanceId}/save-now` (`{ shareId? }`: a synced slate to its repository now; counted with Run now) |
@@ -352,7 +461,7 @@ Add it to `RECIPE_MODULES` in `enterprise/server/recipes/index.mjs` and to `CATA
 ## Tests
 
 ```sh
-npm run test:recipes                # the runtime: queue, scheduler, reconcile, webhooks, actions
+npm run test:recipes                # the runtime: queue, scheduler, reconcile, webhooks, actions, recipes built from words, banking them
 npm run test:recipes-github         # GitHub vendor, G1–G3, Mermaid, and G1 end to end through the runtime
 npm run test:recipes:slack-google   # Slack, Google and webhook recipes, end to end through the runtime
 npm run test:recipes-linear         # Linear connect, vendor (signed events, GraphQL, writes) and the three Linear recipes, end to end
