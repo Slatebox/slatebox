@@ -693,7 +693,10 @@ test('routes: the client document, the start (HttpOnly cookie, then the server\'
   const { signIn } = makeSignIn()
   const routes = signInRoutes({ signIn: () => signIn, origin: () => 'https://app.example', userFor: userFromToken })
   const byPath = Object.fromEntries(routes.map((r) => [r.path, r]))
-  assert.deepEqual(Object.keys(byPath).sort(), ['/connectors/oauth/callback', '/connectors/oauth/start', '/oauth/mcp-client.json'])
+  // the claim of an install begun at a vendor is a POST; with no installers there is no GET that starts anything
+  assert.deepEqual(Object.keys(byPath).sort(), ['/connectors/oauth/callback', '/connectors/oauth/claim', '/connectors/oauth/start', '/oauth/mcp-client.json'])
+  assert.deepEqual(routes.filter((r) => r.method === 'GET').map((r) => r.path).sort(), ['/connectors/oauth/callback', '/oauth/mcp-client.json'])
+  assert.equal(byPath['/connectors/oauth/claim'].method, 'POST')
   const doc = fakeRes()
   byPath['/oauth/mcp-client.json'].handler({}, doc)
   assert.equal(doc.body.client_id, 'https://app.example/oauth/mcp-client.json')

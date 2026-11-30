@@ -17,6 +17,7 @@ import TeamRecipes from './recipes/TeamRecipes'
 import ProfileRecipes from './recipes/ProfileRecipes'
 import CanvasRecipes from './recipes/CanvasRecipes'
 import { registerLive, ZoomImportEntry } from './live/index.js'
+import SlackInstalled from './SlackInstalled'
 
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite'] })
 
@@ -44,6 +45,8 @@ export function register(api, context) {
   api.fill('profile.recipes', ProfileRecipes)
   // Slatebox Live: the agent that builds a slate from a call (./live). Not behind the invited agents' switch.
   registerLive(api, context)
+  // /integrations/slack/installed: Add to Slack begun at Slack, finished here once signed in
+  api.fill('page.slackInstalled', SlackInstalled)
   if (!context?.agentInvite) return
   // The slate's invited agents: each one chip on the app's roster, "+ Invite agent" and the walkthrough.
   api.fill('canvas.agents', AgentsOnSlate)

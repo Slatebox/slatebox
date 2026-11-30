@@ -19,6 +19,15 @@
 //   startNative  a native integration's own sign-in (Slack's OAuth v2): the same flow, state,
 //           binding cookie and callback, with no MCP discovery; its callback hands the code to the
 //           integration's own finisher (natives[kind]) instead of exchanging it here
+//   startInstall  an install that starts at the vendor's listing, before anyone signs in to Slatebox
+//           (Slack Marketplace's direct install: GET <origin>/connectors/oauth/install/slack answers a
+//           302 to Slack): a flow with no owner yet, tied to this browser at once (the same HttpOnly
+//           cookie). Its callback's finisher checks the grant and hands back what it issued; that is
+//           held on the flow, sealed, until this same browser, signed in to Slatebox, claims it
+//   claimInstall  the claim (POST, from the signed-in page, with its login token and the browser's
+//           cookie): once, by whoever is signed in there, within INSTALL_LIMITS.claimMinutes of the
+//           vendor's Allow; claims[kind] keeps it as theirs. Held installs nobody claimed are given
+//           back to the vendor (drops[kind]: revoked) by sweepInstalls
 //
 // Flows expire after 10 minutes and are used once; a used or unknown state is refused.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
@@ -36,6 +45,9 @@ const fail = (code, message) => {
 }
 
 export const FLOW_ID = /^f[A-Za-z0-9_-]{20,64}$/
+// A held install: claimed within claimMinutes of the vendor's Allow, else revoked; the flow row goes
+// after keepMinutes (its TTL).
+export const INSTALL_LIMITS = Object.freeze({ claimMinutes: 30, keepMinutes: 60 })
 export const KEY_PATTERN = /^[\x21-\x7e]{8,4096}$/
 export const CLIENT_ID_PATTERN = /^[\x21-\x7e]{1,500}$/
 
@@ -66,10 +78,14 @@ export async function probe(address, fetch) {
 // natives: { [kind]: async (flow, code) -> { host } }: a native integration's callback (Slack's
 //   finishInstall), which exchanges the code and saves what it issued itself; it throws
 //   SignInProblem with plain words when it refuses.
-export function createSignIn({ flows, clients, vault, master, fetch, apps = () => ({}), origin, devOrigins = [], natives = {}, now = Date.now, random = randomBytes }) {
+// claims: { [kind]: async (flow, userId, held) -> { host, workspace? } }: keeps a held install as the
+//   person's (Slack's keepInstall); drops: { [kind]: async (held) -> void }: gives an unclaimed one back.
+// flows (installs): heldDue(at) -> [flow] (held, not claimed, claimBy passed)
+export function createSignIn({ flows, clients, vault, master, fetch, apps = () => ({}), origin, devOrigins = [], natives = {}, claims = {}, drops = {}, now = Date.now, random = randomBytes }) {
   const sealed = (owner, text) => seal({ master, owner, plaintext: text })
   const opened = (owner, cipher) => open({ master, owner, cipher })
   const flowOwner = (flow) => ({ ownerType: 'mcp-flow', ownerId: flow.userId, provider: flow._id })
+  const heldOwner = (flow) => ({ ownerType: 'install-flow', ownerId: flow._id, provider: flow.kind })
   const clientOwner = (issuer) => ({ ownerType: 'mcp-client', ownerId: issuer, provider: redirectUriFor(origin()) })
 
   async function discoverFor(address, challenge) {
@@ -213,6 +229,78 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
   }
 
   /**
+   * An install started at the vendor (Slack's direct install link), before anyone signs in here: a
+   * flow with no owner, opened at once and tied to this browser. → { authorizeUrl, binding, flowId }
+   * (binding goes in an HttpOnly cookie; the route answers a 302 to authorizeUrl)
+   */
+  async function startInstall({ kind, issuer, authorize }) {
+    if (!vault.available()) fail('vault_off', 'Agents that need sign-in are not available on this server.')
+    if (typeof natives[kind] !== 'function' || typeof claims[kind] !== 'function' || typeof authorize !== 'function') fail('not_configured', 'That sign-in is not set up on this server.')
+    const state = newState(random)
+    const flowId = 'f' + random(24).toString('base64url')
+    const binding = random(32).toString('base64url')
+    const redirectUri = redirectUriFor(origin())
+    const authorizeUrl = authorize(state, redirectUri)
+    const at = now()
+    await flows.insert({
+      _id: flowId,
+      kind,
+      install: true,
+      userId: null,
+      issuer,
+      issParameter: false,
+      redirectUri,
+      stateHash: hash(state),
+      // opened at once: the vendor's page is where it goes next, in this same window
+      status: 'opened',
+      bindingHash: hash(binding),
+      openedAt: new Date(at),
+      createdAt: new Date(at),
+      expiresAt: new Date(at + OAUTH_LIMITS.flowMinutes * 60000),
+    })
+    return { authorizeUrl, binding, flowId }
+  }
+
+  /**
+   * The claim: the signed-in person in the browser that started the install keeps it (once).
+   * → { ok: true, host, workspace? } or throws SignInProblem
+   */
+  async function claimInstall({ flowId, userId, binding }) {
+    if (typeof flowId !== 'string' || !FLOW_ID.test(flowId)) fail('unverified', 'This install link is not valid. Add Slatebox again.')
+    if (typeof userId !== 'string' || !userId) fail('signed_out', 'Sign in to Slatebox in this browser to finish.')
+    const flow = await flows.get(flowId)
+    // a flow that is not an install, or someone else's browser: as if there were none
+    if (!flow?.install || !binding || !sameHash(hash(binding), flow.bindingHash)) fail('unverified', 'This install link is not valid here. Add Slatebox again from this browser.')
+    if (flow.status === 'claimed') fail('used', 'This install was already finished. Open Integrations to see it.')
+    if (flow.status !== 'held' || !flow.held || now() > new Date(flow.claimBy).getTime()) fail('expired', 'That install took too long to finish. Add Slatebox again.')
+    const taken = await flows.claim(flowId, 'held', { status: 'claimed', claimedBy: userId, claimedAt: new Date(now()), held: null })
+    if (!taken) fail('used', 'This install was already finished. Open Integrations to see it.')
+    let held
+    try {
+      held = JSON.parse(opened(heldOwner(flow), flow.held))
+    } catch {
+      fail('expired', 'That install took too long to finish. Add Slatebox again.')
+    }
+    const done = await claims[flow.kind]({ ...flow, userId }, userId, held)
+    return { ok: true, host: done?.host || '', ...(done?.workspace && { workspace: done.workspace }) }
+  }
+
+  /** Held installs nobody claimed in time: given back to the vendor (revoked), then forgotten. → { dropped } */
+  async function sweepInstalls() {
+    let dropped = 0
+    for (const flow of (await flows.heldDue?.(new Date(now()))) || []) {
+      const taken = await flows.claim(flow._id, 'held', { status: 'dropped', held: null })
+      if (!taken) continue
+      try {
+        const held = JSON.parse(opened(heldOwner(flow), flow.held))
+        await drops[flow.kind]?.(held)
+      } catch {}
+      dropped += 1
+    }
+    return { dropped }
+  }
+
+  /**
    * The start route: once per flow, and only by the person it belongs to (userId: whoever the
    * request's login token signs in, or null). → { authorizeUrl, binding } (binding goes in an
    * HttpOnly cookie)
@@ -249,8 +337,20 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
     try {
       const binding = bindingFor(flow._id)
       if (!binding || !sameHash(hash(binding), flow.bindingHash)) fail('unverified', 'Sign-in couldn\'t be verified. Finish it in the window Slatebox opened.')
-      if (!flow.openedBy || flow.openedBy !== flow.userId) fail('unverified', 'Sign-in couldn\'t be verified. Start again from Slatebox.')
+      if (!flow.install && (!flow.openedBy || flow.openedBy !== flow.userId)) fail('unverified', 'Sign-in couldn\'t be verified. Start again from Slatebox.')
       const { code } = checkCallback(query, flow, now())
+      // An install from the vendor's side: what it issued is held, sealed, for this browser to claim.
+      if (flow.install) {
+        if (typeof natives[flow.kind] !== 'function') fail('not_configured', 'That sign-in is not set up on this server.')
+        const done = await natives[flow.kind](flow, code)
+        if (!done?.held) fail('token_failed', 'Sign-in didn\'t finish. Try again.')
+        const at = now()
+        await flows.update(flow._id, {
+          status: 'held', held: sealed(heldOwner(flow), JSON.stringify(done.held)), heldAt: new Date(at),
+          claimBy: new Date(at + INSTALL_LIMITS.claimMinutes * 60000), expiresAt: new Date(at + INSTALL_LIMITS.keepMinutes * 60000),
+        })
+        return { ok: true, flowId: flow._id, host: done.host || '', install: true, kind: flow.kind }
+      }
       // A native integration finishes its own sign-in (Slack: oauth.v2.access, both tokens sealed).
       if (flow.kind && flow.kind !== 'mcp') {
         if (typeof natives[flow.kind] !== 'function') fail('not_configured', 'That sign-in is not set up on this server.')
@@ -295,7 +395,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
     return { status: 'pending', opened: flow.status !== 'created' }
   }
 
-  return { plan, start, startNative, begin, finish, status }
+  return { plan, start, startNative, startInstall, claimInstall, sweepInstalls, begin, finish, status }
 }
 
 export { parseChallenge }

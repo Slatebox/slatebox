@@ -18,6 +18,8 @@ import { actsWithoutAsking, alwaysAsks, createConnectorService, memoryStore } fr
 import { createSlackService, parsePermalink, slackOnlyFetch, slackSettings, SLACK_ADDRESS, SLACK_MCP_ADDRESS, SLACK_TOOLS } from '../enterprise/server/slack/slack.mjs'
 import { slackManifest, SLACK_BOT_SCOPES, SLACK_USER_SCOPES } from '../enterprise/server/slack/manifest.mjs'
 import { slackRoutes } from '../enterprise/server/slack/routes.mjs'
+import { CLAIM_PATH, COOKIE_PREFIX, INSTALL_PATHS, signInRoutes } from '../enterprise/server/routes.mjs'
+import { INSTALL_LIMITS } from '../enterprise/server/signin.mjs'
 import { openMetadata, signatureOf, signMetadata, verifySlackRequest } from '../enterprise/server/slack/verify.mjs'
 import { slackActions } from '../enterprise/server/slack/actions.mjs'
 import { retireSlackMcp } from '../enterprise/server/integrations-migrate.mjs'
@@ -76,6 +78,7 @@ function flowMemory() {
       return structuredClone(row)
     },
     update: async (id, set) => void (rows.has(id) && Object.assign(rows.get(id), set)),
+    heldDue: async (at) => [...rows.values()].filter((r) => r.install && r.status === 'held' && new Date(r.claimBy) <= at).map((r) => structuredClone(r)),
   }
 }
 function rowsMemory() {
@@ -133,7 +136,9 @@ function makeWorld({ listed = false, configured = true } = {}) {
   const vault = createVault({ store: credentials, master, fetch, secretFor: (reg) => apps[reg.provider]?.clientSecret || null, now, sleep: async () => {} })
   const flows = flowMemory()
   const natives = {}
-  const signIn = createSignIn({ flows, clients: { get: async () => null, put: async () => {} }, vault, master, fetch, apps: () => apps, origin: () => ORIGIN, natives, now })
+  const claims = {}
+  const drops = {}
+  const signIn = createSignIn({ flows, clients: { get: async () => null, put: async () => {} }, vault, master, fetch, apps: () => apps, origin: () => ORIGIN, natives, claims, drops, now })
   const integrations = memoryStore()
   const connections = memoryStore()
   const outside = memoryStore()
@@ -163,6 +168,8 @@ function makeWorld({ listed = false, configured = true } = {}) {
     audit: (entry) => audits.push(entry), now, log: { warn: (line) => serviceLogs.push(line) },
   })
   natives.slack = (flow, code) => service.finishInstall(flow, code)
+  claims.slack = (flow, userId, held) => service.keepInstall(flow, userId, held)
+  drops.slack = (held) => service.dropInstall(held)
   const session = {
     discover: (address, f, o) => service.slackSession.discover(address, f, o),
     callTool: (address, f, call, o) => service.slackSession.callTool(address, f, call, o),
@@ -638,7 +645,139 @@ test('/slatebox: up to five of the person\'s slates whose names match, only they
   const res = await hit(world.routes.commands, signed({ team_id: 'T0ACME0001', user_id: 'U0ANA00001', command: '/slatebox', text: 'launch' }, { type: 'form' }))
   assert.deepEqual(res.body, { response_type: 'ephemeral', text: `<${ORIGIN}/canvas/shareA|Launch review>` })
   const stranger = await hit(world.routes.commands, signed({ team_id: 'T0ACME0001', user_id: 'U0STRANGER', text: '' }, { type: 'form' }))
-  assert.equal(stranger.body.text, `Connect Slack in Slatebox first: <${ORIGIN}/integrations|Integrations>.`)
+  assert.equal(stranger.body.text, `Connect Slack in Slatebox first: <${ORIGIN}/integrations|Integrations>. Then \`/slatebox help\` shows what you can do.`)
+})
+
+test('/slatebox help: what the app does in Slack, for anyone (connected or not), only they see it', async () => {
+  const world = makeWorld()
+  for (const user of ['U0ANA00001', 'U0STRANGER']) {
+    for (const text of ['help', 'HELP', '?']) {
+      const res = await hit(world.routes.commands, signed({ team_id: 'T0ACME0001', user_id: user, command: '/slatebox-test', text }, { type: 'form' }))
+      assert.equal(res.body.response_type, 'ephemeral')
+      assert.match(res.body.text, /^\*Slatebox in Slack\*/)
+      assert.match(res.body.text, /`\/slatebox-test \[slate name\]`/, 'the command as this app names it')
+      assert.match(res.body.text, /Send to slate/)
+      assert.match(res.body.text, /slatebox\.com\/integrations\/slack/)
+    }
+  }
+})
+
+// ---------- Add to Slack from Slack's side (the Marketplace's direct install) ----------
+
+/** Add to Slack at Slack: the install route's flow, Allow on Slack, the callback (in that browser). */
+async function installAtSlack(world, { grant = {} } = {}) {
+  const started = await world.slack.install()
+  const url = new URL(started.authorizeUrl)
+  const finished = await world.signIn.finish({ query: { state: url.searchParams.get('state'), code: slack.state.grant(grant) }, bindingFor: (id) => (id === started.flowId ? started.binding : null) })
+  return { ...started, url, finished }
+}
+
+test('direct install: Slack\'s Allow before anyone signs in here; the grant is held sealed, and only that browser, signed in, keeps it, once', async () => {
+  const world = makeWorld()
+  const { url, finished, flowId, binding } = await installAtSlack(world)
+  assert.equal(url.pathname, '/oauth/v2/authorize')
+  assert.deepEqual(url.searchParams.get('user_scope').split(','), [...SLACK_USER_SCOPES])
+  assert.deepEqual(url.searchParams.get('scope').split(','), [...SLACK_BOT_SCOPES])
+  assert.deepEqual([finished.ok, finished.install, finished.kind, finished.flowId], [true, true, 'slack', flowId])
+  // nothing is anyone's yet: no integration, no vault row, no workspace row; the grant is a cipher on the flow
+  const flow = world.flows.rows.get(flowId)
+  assert.equal(flow.status, 'held')
+  assert.equal(flow.userId, null)
+  assert.equal(flow.held.v, 1, 'sealed as the vault seals')
+  assert.deepEqual([world.credentials.rows.size, world.workspaces.rows.size, (await world.integrations.find({})).length], [0, 0, 0])
+  assertNoToken(flow, finished, world.audits)
+  // refused: no one signed in, another browser, an unknown flow
+  await refusedWith(world.signIn.claimInstall({ flowId, userId: null, binding }), 'signed_out')
+  await refusedWith(world.signIn.claimInstall({ flowId, userId: 'sam', binding: 'someone-elses-cookie' }), 'unverified')
+  await refusedWith(world.signIn.claimInstall({ flowId: 'f' + 'x'.repeat(30), userId: 'sam', binding }), 'unverified')
+  // the person signed in there keeps it: the same integration a connect makes
+  const out = await world.signIn.claimInstall({ flowId, userId: 'sam', binding })
+  assert.deepEqual(out, { ok: true, host: 'Slack', workspace: 'Acme' })
+  const row = await world.integrations.findOne({ ownerId: 'sam', address: SLACK_ADDRESS })
+  assert.deepEqual([row.kind, row.status, row.slackTeamId, row.slackUserId], ['slack', 'active', 'T0ACME0001', 'U0ANA00001'])
+  assert.ok(await world.vault.tokenFor('sam', SLACK_ADDRESS))
+  assert.equal(world.workspaces.rows.get('T0ACME0001').installedBy, 'sam')
+  // the held grant is gone from the flow; a second claim (or another person) finds it used
+  assert.equal(world.flows.rows.get(flowId).held, null)
+  await refusedWith(world.signIn.claimInstall({ flowId, userId: 'ada', binding }), 'used')
+  // a flow made by a person's own connect is never claimable as an install
+  const own = await connect(world, { userId: 'ada' })
+  await refusedWith(world.signIn.claimInstall({ flowId: own.started.flowId, userId: 'ada', binding: own.binding }), 'unverified')
+})
+
+test('direct install: a grant with the wrong scopes is refused at the callback and revoked; one nobody claims is revoked at Slack', async () => {
+  const world = makeWorld()
+  const revokedBefore = slack.state.revoked.length
+  const wrong = await installAtSlack(world, { grant: { userScope: USER_SCOPES + ',files:read' } })
+  assert.deepEqual([wrong.finished.ok, wrong.finished.code], [false, 'scope_wrong'])
+  assert.equal(slack.state.revoked.length, revokedBefore + 2)
+  // claimed too late: refused; the sweep hands both tokens back to Slack, once
+  const late = await installAtSlack(world)
+  world.clock.t += (INSTALL_LIMITS.claimMinutes + 1) * 60000
+  await refusedWith(world.signIn.claimInstall({ flowId: late.flowId, userId: 'sam', binding: late.binding }), 'expired')
+  assert.deepEqual(await world.signIn.sweepInstalls(), { dropped: 1 })
+  assert.equal(slack.state.revoked.length, revokedBefore + 4)
+  assert.deepEqual(await world.signIn.sweepInstalls(), { dropped: 0 })
+  assert.equal(world.flows.rows.get(late.flowId).held, null)
+  assert.deepEqual([world.credentials.rows.size, (await world.integrations.find({})).length], [0, 0])
+  // Slack off here, or not set up: the install does not start
+  world.state.enabled = false
+  await refusedWith(world.slack.install(), 'disabled')
+  await refusedWith(makeWorld({ configured: false }).slack.install(), 'not_configured')
+})
+
+/** An Express-shaped request and response for the sign-in routes. */
+async function hitRoute(handler, { query = {}, body = {}, cookie = '', headers = {} } = {}) {
+  const req = { query, body, headers: { cookie, ...headers }, get: (name) => ({ cookie, ...headers })[name.toLowerCase()] }
+  const res = {
+    statusCode: 200, body: null, headers: {}, sent: null,
+    status(code) { this.statusCode = code; return this },
+    json(value) { this.body = value; return this },
+    send(value) { this.sent = value; return this },
+    end() { return this },
+    setHeader(k, v) { this.headers[k] = v },
+  }
+  await handler(req, res)
+  return res
+}
+
+test('direct install through the routes: GET install answers a 302 to Slack with this browser\'s cookie; the callback goes on to the app; the claim keeps it', async () => {
+  const world = makeWorld()
+  const routes = signInRoutes({
+    signIn: () => world.signIn, origin: () => ORIGIN,
+    personFor: async (req) => (req.headers['x-slatebox-login-token'] === 'sam-login-token-0123456789' ? 'sam' : null),
+    installers: { slack: () => world.slack.install() }, log: () => {},
+  })
+  const route = (method, path) => routes.find((r) => r.method === method && r.path === path).handler
+  const start = await hitRoute(route('GET', INSTALL_PATHS.slack))
+  assert.equal(start.statusCode, 302)
+  const authorize = new URL(start.headers.Location)
+  assert.equal(authorize.origin + authorize.pathname, `${slack.origin}/oauth/v2/authorize`)
+  const [pair] = start.headers['Set-Cookie'].split(';')
+  assert.match(start.headers['Set-Cookie'], /; Path=\/connectors\/oauth; HttpOnly; SameSite=Lax; Max-Age=600; Secure$/)
+  const flowId = pair.slice(COOKIE_PREFIX.length, pair.indexOf('='))
+  // Allow on Slack, back to the callback in this browser: on to the app's page, the cookie kept
+  const back = await hitRoute(route('GET', '/connectors/oauth/callback'), { query: { state: authorize.searchParams.get('state'), code: slack.state.grant() }, cookie: pair })
+  assert.equal(back.statusCode, 302)
+  assert.equal(back.headers.Location, `${ORIGIN}/integrations/slack/installed?flow=${flowId}`)
+  assert.equal(back.headers['Set-Cookie'], undefined)
+  // the claim: signed out is refused; signed in, kept, and the cookie cleared
+  const signedOut = await hitRoute(route('POST', CLAIM_PATH), { body: { flow: flowId }, cookie: pair })
+  assert.deepEqual([signedOut.statusCode, signedOut.body.error], [401, 'signed_out'])
+  const claimed = await hitRoute(route('POST', CLAIM_PATH), { body: { flow: flowId }, cookie: pair, headers: { 'x-slatebox-login-token': 'sam-login-token-0123456789' } })
+  assert.deepEqual([claimed.statusCode, claimed.body], [200, { ok: true, host: 'Slack', workspace: 'Acme' }])
+  assert.match(claimed.headers['Set-Cookie'], /Max-Age=0/)
+  assertNoToken(start.headers, back.headers, claimed.body)
+  // a flow id that is not one never reaches a cookie name
+  const odd = await hitRoute(route('POST', CLAIM_PATH), { body: { flow: 'x; Path=/' }, cookie: pair, headers: { 'x-slatebox-login-token': 'sam-login-token-0123456789' } })
+  assert.equal(odd.statusCode, 400)
+  assert.equal(odd.headers['Set-Cookie'], undefined)
+  // Slack not set up: a plain page, never a redirect
+  const off = signInRoutes({ signIn: () => world.signIn, origin: () => ORIGIN, installers: { slack: () => makeWorld({ configured: false }).slack.install() } })
+  const refused = await hitRoute(off.find((r) => r.path === INSTALL_PATHS.slack).handler)
+  assert.equal(refused.statusCode, 503)
+  assert.equal(refused.headers.Location, undefined)
+  assert.match(refused.sent, /Slack is not set up on this server yet/)
 })
 
 // ---------- uninstall, revocation, disconnect, deletion ----------

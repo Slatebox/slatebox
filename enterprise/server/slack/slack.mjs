@@ -244,20 +244,39 @@ export function createSlackService({
     }
   }
 
-  /** Connect: a sign-in flow on Slack's own page (one click: Allow). → { flowId, authHost } for the popup. */
-  async function connect(principal) {
-    await requirePerson(principal)
+  // Slack's own Allow page for this app: the bot's scopes and the person's
+  const authorizeFor = (app) => (state, redirectUri) => `${cfg().apiBase}/oauth/v2/authorize?${new URLSearchParams({ client_id: app.clientId, scope: SLACK_BOT_SCOPES.join(','), user_scope: SLACK_USER_SCOPES.join(','), redirect_uri: redirectUri, state })}`
+
+  // Slack works here: on, its app set up, the vault key. → the app, or refuses
+  async function readyApp() {
     if (!(await enabled())) refuse(403, 'disabled', 'Slack integration is turned off on this server.')
     const app = await appOf()
     if (!app?.clientId || !app?.clientSecret) refuse(422, 'not_configured', 'Slack is not set up on this server yet.')
     if (!vault?.available?.()) refuse(422, 'vault_off', 'Slack needs the server\'s key-encryption key, which is not set.')
+    return app
+  }
+
+  /** Connect: a sign-in flow on Slack's own page (one click: Allow). → { flowId, authHost } for the popup. */
+  async function connect(principal) {
+    await requirePerson(principal)
+    const app = await readyApp()
     try {
-      return await signIn.startNative({
-        userId: principal.userId,
-        kind: 'slack',
-        issuer: SLACK_ISSUER,
-        authorize: (state, redirectUri) => `${cfg().apiBase}/oauth/v2/authorize?${new URLSearchParams({ client_id: app.clientId, scope: SLACK_BOT_SCOPES.join(','), user_scope: SLACK_USER_SCOPES.join(','), redirect_uri: redirectUri, state })}`,
-      })
+      return await signIn.startNative({ userId: principal.userId, kind: 'slack', issuer: SLACK_ISSUER, authorize: authorizeFor(app) })
+    } catch (error) {
+      if (error instanceof SignInProblem) refuse(422, error.code, error.message)
+      throw error
+    }
+  }
+
+  /**
+   * Add to Slack from Slack's side (the Marketplace's direct install link, the site's Add to Slack
+   * button): no one need be signed in here yet. → { authorizeUrl, binding, flowId } for the install
+   * route (a 302 to Slack); the person finishes in Slatebox once signed in (keepInstall).
+   */
+  async function install() {
+    const app = await readyApp()
+    try {
+      return await signIn.startInstall({ kind: 'slack', issuer: SLACK_ISSUER, authorize: authorizeFor(app) })
     } catch (error) {
       if (error instanceof SignInProblem) refuse(422, error.code, error.message)
       throw error
@@ -272,7 +291,9 @@ export function createSlackService({
   /**
    * The sign-in callback's code (signin.mjs finish, for flows of kind 'slack'): exchanged at
    * oauth.v2.access, checked (Slack's ok, both tokens, exactly the scopes asked for), sealed, and the
-   * person's Slack integration made or renewed. Throws SignInProblem with plain words.
+   * person's Slack integration made or renewed. An install that began at Slack (flow.install, no one
+   * signed in yet) hands back what Slack issued instead, for signin.mjs to hold until it is claimed
+   * (keepInstall). Throws SignInProblem with plain words.
    */
   async function finishInstall(flow, code) {
     const app = await appOf()
@@ -313,11 +334,42 @@ export function createSlackService({
       await revokeBoth()
       failSignIn('scope_wrong', SCOPE_WRONG('Slack'))
     }
+    const grant = {
+      userToken, botToken, teamId, enterpriseId, slackUserId, userScopes, botScopes, teamName: typeof json.team?.name === 'string' ? json.team.name.slice(0, 120) : null,
+      appId: typeof json.app_id === 'string' ? json.app_id.slice(0, 30) : null, botUserId: typeof json.bot_user_id === 'string' && ID.test(json.bot_user_id) ? json.bot_user_id : null,
+    }
+    if (flow.install) return { host: 'Slack', held: grant }
+    return keep(flow.userId, grant, app)
+  }
+
+  /** A held install (begun at Slack), claimed by the person signed in to Slatebox in that browser. */
+  async function keepInstall(flow, userId, held) {
+    const app = await appOf()
+    if (!app?.clientId) {
+      await Promise.all([revokeQuietly(held?.userToken), revokeQuietly(held?.botToken)])
+      failSignIn('not_configured', 'Slack is not set up on this server yet.')
+    }
+    if (!held?.userToken || !held?.botToken || !held?.teamId || !held?.slackUserId) failSignIn('token_failed', 'Slack didn\'t finish the sign-in. Try again.')
+    const done = await keep(userId, held, app)
+    return { ...done, workspace: plainText(held.teamName || 'Slack', 80) }
+  }
+
+  /** A held install nobody claimed in time: both tokens given back to Slack. */
+  async function dropInstall(held) {
+    await Promise.all([revokeQuietly(held?.userToken), revokeQuietly(held?.botToken)])
+    audit({ kind: 'slack_install_dropped' })
+  }
+
+  // What a checked grant becomes: the person's token in the vault, the workspace's bot token, and
+  // their Slack integration (made, renewed, or moved from the MCP card).
+  async function keep(userId, grant, app) {
+    const { userToken, botToken, teamId, enterpriseId, slackUserId, userScopes, botScopes } = grant
+    const flow = { userId }
     // The workspace's address, for links back to its messages (auth.test needs no scope).
     const who = await call(userToken, 'auth.test').catch(() => null)
     const site = safeLink(who?.url)
     const url = site && site.host.endsWith('.' + SLACK_HOST) ? site.url.replace(/\/?$/, '/') : null
-    const teamName = plainText(json.team?.name || who?.team || 'Slack', 80)
+    const teamName = plainText(grant.teamName || who?.team || 'Slack', 80)
     await vault.save({
       userId: flow.userId,
       address: SLACK_ADDRESS,
@@ -331,8 +383,8 @@ export function createSlackService({
     const at = new Date(now())
     // One bot token per workspace: each install overwrites it (the newest wins).
     await workspaces.put({
-      _id: (enterpriseId ? enterpriseId + ':' : '') + teamId, teamId, enterpriseId, teamName, appId: typeof json.app_id === 'string' ? json.app_id.slice(0, 30) : null,
-      botUserId: typeof json.bot_user_id === 'string' && ID.test(json.bot_user_id) ? json.bot_user_id : null,
+      _id: (enterpriseId ? enterpriseId + ':' : '') + teamId, teamId, enterpriseId, teamName, appId: grant.appId ?? null,
+      botUserId: grant.botUserId ?? null,
       botToken: seal({ master, owner: botOwner(teamId), plaintext: botToken }), botScopes, installedBy: flow.userId, installedAt: at, updatedAt: at,
     })
     const set = {
@@ -751,11 +803,26 @@ export function createSlackService({
     }
   }
 
-  /** /slatebox [words]: up to five of this person's slates whose names match, as links (only they see it). */
+  const commandName = (raw) => (typeof raw === 'string' && /^\/[a-z0-9_-]{1,32}$/.test(raw) ? raw : '/slatebox')
+  // /slatebox help: what the app does in Slack, in Slack's own words (only the person sees it)
+  const commandHelp = (raw) => {
+    const name = commandName(raw)
+    return [
+      '*Slatebox in Slack*',
+      `• \`${name} [slate name]\`: find one of your slates and open it.`,
+      '• *Send to slate*: on any message, open the ⋯ menu and choose Send to slate. It lands on the slate you pick as a suggestion you keep or discard.',
+      '• Slate links you post show a preview, but only for public slates.',
+      `• On a slate, ask the Slack agent about your channels and threads. Connect Slack first on <${origin()}/integrations|Integrations>.`,
+      'Help: <https://slatebox.com/integrations/slack/|slatebox.com/integrations/slack>',
+    ].join('\n')
+  }
+
+  /** /slatebox [words]: up to five of this person's slates whose names match, as links (only they see it); /slatebox help: how to use it. */
   async function command(form) {
-    const row = await personOf(form?.team_id, form?.user_id)
-    if (!row) return { response_type: 'ephemeral', text: `Connect Slack in Slatebox first: <${origin()}/integrations|Integrations>.` }
     const query = plainText(form?.text || '', 80)
+    if (/^(help|\?|-h|--help)$/i.test(query.trim())) return { response_type: 'ephemeral', text: commandHelp(form?.command) }
+    const row = await personOf(form?.team_id, form?.user_id)
+    if (!row) return { response_type: 'ephemeral', text: `Connect Slack in Slatebox first: <${origin()}/integrations|Integrations>. Then \`${commandName(form?.command)} help\` shows what you can do.` }
     const slates = await editableSlates(row.ownerId, { query, limit: SLACK_LIMITS.found }).catch(() => [])
     if (!slates.length) return { response_type: 'ephemeral', text: query ? `None of your slates is called "${escapeSlack(query)}".` : 'You have no slates yet.' }
     return { response_type: 'ephemeral', text: slates.slice(0, SLACK_LIMITS.found).map((s) => `<${origin()}/canvas/${encodeURIComponent(s.shareId)}|${escapeSlack(plainText(s.name || 'Untitled slate', 80))}>`).join('\n') }
@@ -810,7 +877,7 @@ export function createSlackService({
   const signingSecret = async () => (await appOf())?.signingSecret || null
 
   return {
-    usable, status, connect, finishInstall, slackSession, linkShared, messageAction, viewSubmission, command, uninstalled, tokensRevoked, forgetPerson, signingSecret,
+    usable, status, connect, install, finishInstall, keepInstall, dropInstall, slackSession, linkShared, messageAction, viewSubmission, command, uninstalled, tokensRevoked, forgetPerson, signingSecret,
     // what is held in memory (tests look): shortcut messages waiting for their modal, channel names
     _pending: pending, _channels: channels,
   }

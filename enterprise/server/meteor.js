@@ -194,6 +194,8 @@ const flowsStore = {
     return result && (result.value !== undefined ? result.value : result)
   },
   update: (id, set) => McpSignins.updateAsync({ _id: id }, { $set: set }),
+  // installs begun at the vendor, held for a claim that never came (signin.mjs sweepInstalls)
+  heldDue: (at) => McpSignins.find({ install: true, status: 'held', claimBy: { $lte: at } }, { limit: 200 }).fetchAsync(),
 }
 
 const clientsStore = {
@@ -309,6 +311,14 @@ async function userFor(req) {
   return user?._id || null
 }
 
+// The same, for a person only (an install begun at Slack is kept by a saved account, never a guest's).
+async function personFor(req) {
+  const userId = await userFor(req)
+  if (!userId) return null
+  const user = await Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1 } })
+  return user && !user.isAnonymous ? user._id : null
+}
+
 export const appOrigin = () => String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/+$/, '')
 
 // The gallery as administrators set it (aiAgents, /admin/ai › Gallery), read at most every few seconds.
@@ -368,8 +378,11 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     // Hosts and a reason only (credentials.mjs): never a token.
     log: (entry) => console.warn('[connectors]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
-  // A native integration's sign-in callback (Slack's OAuth v2), set once its service exists.
+  // A native integration's sign-in callback (Slack's OAuth v2), and for an install begun at the
+  // vendor its claim and its drop (revoked when nobody claimed it), set once its service exists.
   const natives = {}
+  const claims = {}
+  const drops = {}
   const signIn = createSignIn({
     flows: flowsStore,
     clients: clientsStore,
@@ -380,6 +393,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     origin: appOrigin,
     devOrigins: settings.devOrigins,
     natives,
+    claims,
+    drops,
   })
   // Google tells the connector service when it is connected again (set once the service exists).
   let resumeGoogle = async () => {}
@@ -436,6 +451,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     audit: (entry) => console.log('[slack]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
   natives.slack = (flow, code) => slackService.finishInstall(flow, code)
+  claims.slack = (flow, userId, held) => slackService.keepInstall(flow, userId, held)
+  drops.slack = (held) => slackService.dropInstall(held)
   // Linear, for recipes (its API, not its MCP server): Linear's own hosts only, no redirects.
   const linearFetch = linearOnlyFetch(createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['POST'], maxRedirects: 0, maxBytes: 4 * 1024 * 1024, timeoutMs: 20000 }), { devOrigins: settings.devOrigins })
   const linearService = createLinearService({
@@ -552,6 +569,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     await McpCredentials.rawCollection().createIndex({ ownerId: 1 })
     await McpSignins.rawCollection().createIndex({ stateHash: 1 })
     await McpSignins.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+    await McpSignins.rawCollection().createIndex({ install: 1, status: 1, claimBy: 1 }, { partialFilterExpression: { install: true } })
     await McpConnections.rawCollection().createIndex({ integrationId: 1, status: 1 })
     await Integrations.rawCollection().createIndex({ ownerId: 1, address: 1 }, { unique: true })
     await Integrations.rawCollection().createIndex({ ownerId: 1, rule: 1 })
@@ -586,6 +604,11 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     .catch((error) => console.warn('[connectors] sweep failed', error?.message))
   Meteor.setTimeout(sweep, 60000)
   Meteor.setInterval(sweep, 3600000)
+  // Add to Slack begun at Slack and never finished in Slatebox: Slack's grant is revoked (every 5 minutes)
+  const sweepInstalls = () => signIn.sweepInstalls()
+    .then(({ dropped }) => dropped && console.log('[connectors]', JSON.stringify({ kind: 'install_sweep', dropped })))
+    .catch((error) => console.warn('[connectors] install sweep failed', error?.message))
+  Meteor.setInterval(sweepInstalls, 5 * 60000)
 
   // Everyone who can read a slate sees its invited agents, live (their ghosts come with the app's
   // agentSuggestions.forSlate, like every agent's).
@@ -623,7 +646,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   })
   // Recipes read Slack and Google as the person who set them up, through the same vault, fetches and read gate.
   setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService } })
-  return { service, google: googleService, slack: slackService, linear: linearService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, findGallery, configured, community: () => communitySource(), integrationApps }
+  return { service, google: googleService, slack: slackService, linear: linearService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps }
 }
 
 // Slatebox Cloud's Community cards on a self-hosted install: pulled at start and every few hours by one

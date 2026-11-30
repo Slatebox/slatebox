@@ -90,6 +90,14 @@ export function register(api, context) {
     },
     origin: () => (started ? started.origin() : ''),
     userFor: async (req) => (started ? started.userFor(req) : null),
+    personFor: async (req) => (started ? started.personFor(req) : null),
+    // Add to Slack from Slack's side (the Marketplace's direct install link)
+    installers: {
+      slack: () => {
+        if (!started) throw starting()
+        return started.slack.install()
+      },
+    },
     log: (entry) => console.log('[connectors]', JSON.stringify(entry)),
   })) api.addRoute(route)
   // What Slack calls (signed by its signing secret, checked first): events, the Send to slate

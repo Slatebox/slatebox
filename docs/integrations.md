@@ -383,7 +383,14 @@ is connected. One Slack workspace per person; connecting another replaces the fi
   and picture only if the slate is public (or the presentation published); any other shows only
   *Private slate · Open in Slatebox*. **Send to slate** (a message's **…** menu) puts that message on
   a slate you can edit, as one suggestion with a link back. `/slatebox [words]` lists up to five of
-  your slates whose names match, only to you.
+  your slates whose names match, only to you. `/slatebox help` says all of this in Slack.
+- **Add to Slack from Slack's side.** `GET /connectors/oauth/install/slack` (the Slack Marketplace's
+  direct install link, and the Add to Slack button on slatebox.com) goes straight to Slack's Allow
+  page, before anyone signs in to Slatebox. After Allow, Slack's grant is checked and held, encrypted,
+  for 30 minutes, and the same browser lands on `/integrations/slack/installed`. There the person
+  creates an account or signs in, and the install becomes their Slack connection; the page then says
+  what to do next. The install is tied to that browser by an HttpOnly cookie and is kept only by a
+  saved account, never a guest. A grant nobody keeps in time is revoked at Slack.
 
 **Limits while unlisted.** Until Slatebox is listed in the Slack Marketplace, Slack lets it read a
 channel or a thread only once a minute per workspace, 15 messages at a time. Slatebox says so, with

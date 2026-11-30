@@ -10,7 +10,15 @@
 //                                     a link to Slatebox can never start someone's sign-in or send
 //                                     a browser on to another site.
 //   GET /connectors/oauth/callback    where the server sends the popup back: finishes the sign-in
-//                                     and tells the walkthrough (BroadcastChannel; it also polls)
+//                                     and tells the walkthrough (BroadcastChannel; it also polls);
+//                                     an install begun at the vendor goes on to INSTALLED_PAGE
+//   GET /connectors/oauth/install/slack  Add to Slack from Slack's side (the Marketplace's direct
+//                                     install link): the one GET that starts anything, and it starts
+//                                     only an install with no owner, tied to this browser's cookie;
+//                                     a 302 to Slack's own Allow page. Nobody's account is involved
+//                                     until that same browser, signed in, claims it
+//   POST /connectors/oauth/claim      from the signed-in page (its login token in a header, the
+//                                     install's cookie): keeps the held install as that person's
 // Pages carry no third-party content, a strict Content-Security-Policy with a nonce for their one
 // script, no referrer and no caching. Nothing the outside server sent is ever echoed.
 import { randomBytes } from 'node:crypto'
@@ -18,6 +26,10 @@ import { CALLBACK_PATH, CLIENT_DOCUMENT_PATH, clientDocument, START_PATH } from 
 
 export const COOKIE_PREFIX = 'sb_agent_signin_'
 export const CHANNEL = 'slatebox-agent-sign-in'
+export const INSTALL_PATHS = Object.freeze({ slack: '/connectors/oauth/install/slack' })
+export const CLAIM_PATH = '/connectors/oauth/claim'
+// where an install begun at the vendor finishes, in the app (signed in, or after signing in)
+export const INSTALLED_PAGE = Object.freeze({ slack: '/integrations/slack/installed' })
 
 /** Cookies from a request header (no dependency; values are opaque base64url). */
 export function readCookies(header) {
@@ -70,7 +82,9 @@ function sendPage(res, status, page) {
  * The routes, over a getter for the running sign-in service and this Slatebox's origin.
  * → [{ method, path, handler }] for api.addRoute.
  */
-export function signInRoutes({ signIn, origin, userFor = async () => null, log = () => {} }) {
+// installers: { [kind]: async () => { authorizeUrl, binding, flowId } } (Slack's install()); personFor(req)
+// → the signed-in person's id (never a guest's), for the claim.
+export function signInRoutes({ signIn, origin, userFor = async () => null, personFor = userFor, installers = {}, log = () => {} }) {
   const secure = () => /^https:/.test(origin())
   const cookie = (flowId, value, maxAge) =>
     `${COOKIE_PREFIX}${flowId}=${value}; Path=/connectors/oauth; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure() ? '; Secure' : ''}`
@@ -115,13 +129,60 @@ export function signInRoutes({ signIn, origin, userFor = async () => null, log =
         } catch {
           result = { ok: false, code: 'error', message: 'Sign-in didn\'t finish. Try again.' }
         }
-        log({ kind: 'sign_in_callback', ok: result.ok, code: result.code || null })
+        log({ kind: 'sign_in_callback', ok: result.ok, code: result.code || null, ...(result.install && { install: true }) })
+        // An install begun at the vendor: the cookie stays for the claim, and the window goes on to
+        // the app's page, which asks the person to sign in (or make an account) and finishes it.
+        if (result.ok && result.install) {
+          noStore(res)
+          const page = INSTALLED_PAGE[result.kind] || INSTALLED_PAGE.slack
+          res.setHeader('Location', `${origin()}${page}?flow=${encodeURIComponent(result.flowId)}`)
+          return res.status(302).end()
+        }
         if (result.flowId) res.setHeader('Set-Cookie', cookie(result.flowId, '', 0))
         if (result.ok) {
           return sendPage(res, 200, resultPage({ ok: true, title: 'Signed in', message: `You're signed in to ${result.host}. You can close this window and go back to your slate.`, flowId: result.flowId }))
         }
         const title = result.code === 'cancelled' ? 'Sign-in was cancelled' : 'Sign-in didn\'t finish'
         return sendPage(res, 400, resultPage({ ok: false, title, message: result.message, flowId: result.flowId, code: result.code }))
+      },
+    },
+    ...Object.entries(INSTALL_PATHS).filter(([kind]) => typeof installers[kind] === 'function').map(([kind, path]) => ({
+      method: 'GET',
+      path,
+      async handler(req, res) {
+        noStore(res)
+        try {
+          const { authorizeUrl, binding, flowId } = await installers[kind]()
+          res.setHeader('Set-Cookie', cookie(flowId, binding, 600))
+          res.setHeader('Location', authorizeUrl)
+          log({ kind: 'install_start', vendor: kind })
+          return res.status(302).end()
+        } catch (error) {
+          log({ kind: 'install_start_refused', vendor: kind, code: error?.code || 'error' })
+          const message = typeof error?.code === 'string' && error.message ? error.message : 'Adding Slatebox didn\'t start. Try again in a minute.'
+          return sendPage(res, 503, resultPage({ ok: false, title: 'Slatebox can\'t be added right now', message }))
+        }
+      },
+    })),
+    {
+      method: 'POST',
+      path: CLAIM_PATH,
+      async handler(req, res) {
+        noStore(res)
+        const flowId = typeof req.body?.flow === 'string' && /^f[A-Za-z0-9_-]{20,64}$/.test(req.body.flow) ? req.body.flow : ''
+        try {
+          const userId = await personFor(req).catch(() => null)
+          const cookies = readCookies(req.headers?.cookie)
+          const out = await signIn().claimInstall({ flowId, userId, binding: cookies[COOKIE_PREFIX + flowId] || null })
+          res.setHeader('Set-Cookie', cookie(flowId, '', 0))
+          log({ kind: 'install_claimed' })
+          return res.status(200).json(out)
+        } catch (error) {
+          const code = typeof error?.code === 'string' ? error.code : 'error'
+          log({ kind: 'install_claim_refused', code })
+          if (flowId && (code === 'used' || code === 'expired')) res.setHeader('Set-Cookie', cookie(flowId, '', 0))
+          return res.status(code === 'signed_out' ? 401 : 400).json({ error: code, message: error?.code ? error.message : 'That didn\'t finish. Add Slatebox again.' })
+        }
       },
     },
   ]
