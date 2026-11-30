@@ -165,6 +165,18 @@ export default function DeviceSignIn() {
           <Typography key={grant} variant="body1">{grant[0].toUpperCase() + grant.slice(1)}.</Typography>
         ))}
         <Typography variant="body2">{request.cannot}</Typography>
+        {request.shows?.dataFlows && (
+          <Box component="ul" sx={{ m: 0, pl: 3 }} data-testid="device-data-flows">
+            {request.shows.dataFlows.map((row) => (
+              <li key={row.id}><Typography variant="body2"><b>{row.flow}.</b> Slatebox Cloud sees: {row.sees}. It keeps: {row.stores}</Typography></li>
+            ))}
+          </Box>
+        )}
+        {request.shows?.terms && (
+          <Box component="ul" sx={{ m: 0, pl: 3 }} data-testid="device-terms">
+            {request.shows.terms.map((term) => <li key={term}><Typography variant="body2">{term}</Typography></li>)}
+          </Box>
+        )}
         <AccountNote>
           <Typography variant="subtitle2">Only approve if you started this yourself, just now.</Typography>
           <FinePrint>The code on this page must match the one in your terminal: {shown}.</FinePrint>

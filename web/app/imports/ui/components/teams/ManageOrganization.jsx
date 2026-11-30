@@ -37,9 +37,10 @@ import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
 
 import { Permissions, Claims, Organizations } from '../../../api/common/models'
 import CONSTANTS from '../../../api/common/constants'
-import { enterpriseState } from '../../../api/common/edition.mjs'
+import { enterpriseState, isCloudEdition } from '../../../api/common/edition.mjs'
 import { globalMessage } from '../../jotai/atoms'
 import BusinessPanel from './BusinessPanel'
+import ConnectedServersCard from './connect/ConnectedServersCard'
 import InvitePeopleDialog from './InvitePeopleDialog'
 import memberShape from './member-shape'
 import { AppPageHeader, PAGE_SPACE } from '../../common/AppPage'
@@ -365,6 +366,8 @@ export default function ManageOrganization() {
       />
 
       <BusinessPanel />
+
+      {isCloudEdition(Meteor.settings) && <ConnectedServersCard />}
 
       <Box component="section" aria-labelledby="team-people-title" sx={(theme) => ({ ...teamCard(theme), overflow: 'hidden' })}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', px: { xs: 1.75, sm: 2 }, pt: 1.75, pb: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>

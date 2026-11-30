@@ -17,6 +17,7 @@ export const AUDIT_GROUPS = Object.freeze({
   sso: 'Single sign-on',
   scim: 'Provisioning (SCIM)',
   feedback: 'Feedback',
+  cloudConnect: 'Slatebox Cloud Connect',
   log: 'Activity log',
 })
 

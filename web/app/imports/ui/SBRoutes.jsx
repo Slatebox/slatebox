@@ -17,6 +17,7 @@ import useServerAdmin from './common/useServerAdmin'
 import CONSTANTS from '../api/common/constants'
 import CSSUnicorn from './components/ai/Unicorn'
 import { enterpriseState } from '../api/common/edition.mjs'
+import { installConnectOn } from '../api/common/connect-protocol.mjs'
 import { signedOutPath } from '../api/client/signOut'
 import PhoneViewGate from './components/PhoneViewGate'
 import EnterpriseSlot from './common/EnterpriseSlot'
@@ -41,6 +42,8 @@ const Updates = lazy(() => import('./pages/admin/updates/Updates'))
 const Registration = lazy(() => import('./pages/admin/Registration'))
 // Send feedback's queue: Slatebox Cloud's for the Slatebox team, a self-hosted server's for its admin
 const AdminFeedback = lazy(() => import('./pages/admin/Feedback'))
+// Admin › Slatebox Cloud Connect, on a self-hosted server with settings.public.selfhost.cloudConnect on
+const CloudConnect = lazy(() => import('./pages/admin/CloudConnect'))
 const Growth = lazy(() => import('./pages/admin/Growth'))
 // Admin › Installs, on Slatebox Cloud only: self-host adoption from public download counts
 const Installs = lazy(() => import('./pages/admin/Installs'))
@@ -242,6 +245,7 @@ export default function SBRoutes() {
       <Route path="/admin/feedback" element={<PrivateRoute><AdminRoute><AdminFeedback /></AdminRoute></PrivateRoute>} />
       {selfHostedServer(Meteor.settings) && <Route path="/admin/updates" element={<PrivateRoute><AdminRoute><Updates /></AdminRoute></PrivateRoute>} />}
       {selfHostedServer(Meteor.settings) && <Route path="/admin/registration" element={<PrivateRoute><AdminRoute><Registration /></AdminRoute></PrivateRoute>} />}
+      {installConnectOn(Meteor.settings) && <Route path="/admin/cloud-connect" element={<PrivateRoute><AdminRoute><CloudConnect /></AdminRoute></PrivateRoute>} />}
       {growthOn(Meteor.settings) && <Route path="/admin/growth" element={<PrivateRoute><AdminRoute><Growth /></AdminRoute></PrivateRoute>} />}
       {installStatsOn(Meteor.settings) && <Route path="/admin/installs" element={<PrivateRoute><AdminRoute><Installs /></AdminRoute></PrivateRoute>} />}
       {/* Build a recipe from words (slatebox.com/recipes/ "Build it in Slatebox"): signed-in people; NewRecipe sends anyone else to sign in and back */}

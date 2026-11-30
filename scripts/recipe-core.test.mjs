@@ -76,7 +76,9 @@ test("a recipe is named on the canvas for the person it runs for", async (t) => 
 });
 
 test("signed webhook paths keep their raw body; everything else is parsed as before", () => {
-  assert.deepEqual([...RAW_BODY_PREFIXES], ["/hooks/recipes/", "/integrations/github/events", "/integrations/google/watch", "/integrations/slack/", "/integrations/linear/events", "/integrations/zoom/"]);
+  assert.deepEqual([...RAW_BODY_PREFIXES], ["/hooks/recipes/", "/integrations/github/events", "/integrations/google/watch", "/integrations/slack/", "/integrations/linear/events", "/integrations/zoom/", "/connect/v1/"]);
+  assert.equal(isRawBodyPath("/connect/v1/relay/chat/completions"), true, "Slatebox Cloud Connect: signed by the paired server's own key");
+  assert.equal(isRawBodyPath("/connect/consent"), false, "the consent page has no body to sign");
   assert.equal(isRawBodyPath("/integrations/linear/events"), true, "Linear's webhook, signed by Linear");
   assert.equal(isRawBodyPath("/integrations/zoom/events"), true, "Zoom's webhooks for Slatebox Live, signed by Zoom");
   assert.equal(isRawBodyPath("/integrations/slack/events"), true, "Slack's events, signed by Slack");

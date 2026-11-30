@@ -322,6 +322,10 @@ const usageIo = {
   },
 }
 
+// The meter's writes for Slatebox Cloud Connect's 'connect' route (enterprise/server/connect-hub/meter.mjs):
+// the same counters, wallets and events every other route uses.
+export const meterIo = usageIo
+
 export async function recordCallMinutes(call, charge, now) {
   const settings = await meterSettings()
   const out = await recordUsage(usageIo, {

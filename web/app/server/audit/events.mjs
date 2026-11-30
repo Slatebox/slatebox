@@ -139,6 +139,25 @@ export const AUDIT_ACTIONS = Object.freeze({
   'feedback.replied': { group: 'feedback', text: 'replied to a feedback item by email' },
   'feedback.deleted': { group: 'feedback', text: 'deleted a feedback item' },
   'feedback.centralChanged': { group: 'feedback', text: 'turned sending feedback to Slatebox {outcome} on this server' },
+  // Slatebox Cloud Connect, on a self-hosted server (web/app/server/cloud-connect, enterprise/server/connect):
+  // fixed codes and counts only
+  'cloudConnect.paired': { group: 'cloudConnect', text: 'paired this server with a Slatebox Cloud team' },
+  'cloudConnect.disconnected': { group: 'cloudConnect', text: 'disconnected this server from Slatebox Cloud' },
+  'cloudConnect.removedByCloud': { group: 'cloudConnect', text: 'this server was removed on Slatebox Cloud' },
+  'cloudConnect.serviceChanged': { group: 'cloudConnect', text: 'turned {service} from Slatebox Cloud {outcome}' },
+  'cloudConnect.providerSourceChanged': { group: 'cloudConnect', text: 'set {vendor} to connect through {source}' },
+  'cloudConnect.vendorConnected': { group: 'cloudConnect', text: 'connected a {vendor} account through Slatebox Cloud' },
+  'cloudConnect.vendorDisconnected': { group: 'cloudConnect', text: 'disconnected a {vendor} account made through Slatebox Cloud' },
+  'cloudConnect.relayBound': { group: 'cloudConnect', text: 'bound {surface} to agent models from Slatebox Cloud' },
+  // Slatebox Cloud Connect, in a Cloud team's log (enterprise/server/connect-hub): the team's paired servers
+  'connectInstall.paired': { group: 'cloudConnect', text: 'paired the server {target} with the team' },
+  'connectInstall.removed': { group: 'cloudConnect', text: 'removed the server {target} ({count} connections ended)' },
+  'connectInstall.suspended': { group: 'cloudConnect', text: 'paused or turned back on the server {target} ({reason})' },
+  'connectInstall.expired': { group: 'cloudConnect', text: 'the server {target} ended after 90 days unseen ({count} connections ended)' },
+  'connectInstall.keysRotated': { group: 'cloudConnect', text: 'the server {target} changed its keys' },
+  'connectInstall.limitChanged': { group: 'cloudConnect', text: 'changed the limits of the server {target}' },
+  'connectGrant.issued': { group: 'cloudConnect', text: 'a {vendor} account was connected on the server {target}' },
+  'connectGrant.revoked': { group: 'cloudConnect', text: 'a {vendor} connection on the server {target} ended ({reason})' },
   // The log itself
   'audit.exported': { group: 'log', text: 'exported the activity log ({format})' },
   'audit.viewedByStaff': { group: 'log', text: 'opened the activity log (Slatebox staff)' },
@@ -148,7 +167,7 @@ export const AUDIT_ACTIONS = Object.freeze({
 export const AUDIT_ACTION_IDS = Object.freeze(Object.keys(AUDIT_ACTIONS))
 export const ACTOR_KINDS = Object.freeze(['person', 'guest', 'agent', 'integration', 'scim', 'sso', 'system', 'staff'])
 export const VIAS = Object.freeze(['app', 'api', 'mcp', 'exec', 'scim', 'sso', 'system'])
-export const TARGET_TYPES = Object.freeze(['slate', 'team', 'person', 'token', 'comment', 'presentation', 'library', 'connection', 'domain', 'group', 'log', 'integration', 'project', 'recipe'])
+export const TARGET_TYPES = Object.freeze(['slate', 'team', 'person', 'token', 'comment', 'presentation', 'library', 'connection', 'domain', 'group', 'log', 'integration', 'project', 'recipe', 'server'])
 // The only details an entry may carry. Values: a string of at most DETAIL_MAX characters, a
 // number or a boolean.
 export const DETAIL_KEYS = Object.freeze([
@@ -167,6 +186,8 @@ export const DETAIL_KEYS = Object.freeze([
   // evidence sent to a compliance platform: the document it went into there (Vanta), or where in
   // the tool (a control, document, test or task id)
   'documentId', 'evidenceTarget',
+  // Slatebox Cloud Connect: which vendor, which service, which agent feature (fixed codes)
+  'vendor', 'service', 'surface',
 ])
 export const DETAIL_MAX = 120
 export const NAME_MAX = 120

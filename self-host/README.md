@@ -214,6 +214,18 @@ live when you say so. This server needs outbound https to `app.slatebox.com`
 for it. This server keeps its copy; you can show everyone here a banner
 pointing to Slatebox Cloud.
 
+## Slatebox Cloud Connect (not yet available)
+
+The other path keeps this server where it is: pair it with a team on Slatebox
+Cloud, and its people connect vendor accounts through Slatebox's own reviewed
+apps, and use Live listening and the agent's models with no keys to manage,
+through that team. Your own apps and keys stay free and keep working. It is
+off unless `settings.public.selfhost.cloudConnect` is `true`; then an
+administrator pairs the server in **Admin › Slatebox Cloud Connect**. It needs
+`SLATEBOX_KEY_ENCRYPTION_KEY` and outbound https to `app.slatebox.com`;
+Slatebox Cloud never connects to this server. What passes through Slatebox
+Cloud, and how to end it from either side: [docs/cloud-connect.md](../docs/cloud-connect.md).
+
 ## Everyday commands
 
 ```sh

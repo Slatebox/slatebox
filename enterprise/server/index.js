@@ -29,6 +29,7 @@ import { signInRoutes } from './routes.mjs'
 import { registerTeamAddresses } from '../team-addresses/index.mjs'
 import { registerRecipes } from './recipes/index.mjs'
 import { registerLive } from './live/index.mjs'
+import { registerConnectHub, registerConnectInstall } from './connect-hub/index.mjs'
 
 // library.cloud: a self-hosted install receives Slatebox Cloud's approved Community integrations (cloud-library.mjs).
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite', 'library.cloud'] })
@@ -44,6 +45,9 @@ export function register(api, context) {
   // Slatebox Live: the agent that builds a slate from a call (./live). Its own switch (settings.live.enabled).
   // Its Zoom pieces read the Zoom app and a person's Zoom connection from the connectors.
   registerLive(api, context, { connectors: () => started })
+  // Slatebox Cloud Connect (./connect-hub, ./connect): off by default on Cloud and on installs.
+  const connectHub = registerConnectHub(api, context, { connectors: () => started })
+  registerConnectInstall(api, context, { connectors: () => started })
   // Nothing a person can reach is added while the kill switch is on.
   if (!context?.agentInvite) return
   const starting = () => Object.assign(new Error('Outside agents are starting. Try again in a moment.'), { status: 409, code: 'starting' })
@@ -117,6 +121,8 @@ export function register(api, context) {
         return started.slack.install()
       },
     },
+    // Slatebox Cloud Connect's broker (Cloud only): its states, on the same registered callback
+    ...(connectHub && { connectCallback: connectHub.callback }),
     log: (entry) => console.log('[connectors]', JSON.stringify(entry)),
   })) api.addRoute(route)
   // What Slack calls (signed by its signing secret, checked first): events, the Send to slate

@@ -14,6 +14,12 @@
 // Refresh is lazy and runs under a lease (claim the row for leaseMs), so two app processes never
 // both spend a rotating refresh token. A refused refresh (invalid_grant) marks the sign-in as
 // needed and stops: no retry loop.
+//
+// A sign-in made through Slatebox Cloud Connect (via 'connect', enterprise/server/connect) holds an
+// access token only: its refresh token stays on Cloud, sealed with a key only this server holds
+// (grantKey, sealed here like any field). Renewing and revoking it go through Cloud (connect.refresh,
+// connect.revoke); when Cloud can't be reached the sign-in is renewing, never needs_sign_in, and is
+// tried again with backoff.
 import { randomBytes, createHash } from 'node:crypto'
 import { open, seal } from '/server/metering/vault.mjs'
 import { refreshTokens, revocationOf, revokesAccessOnly, revokeToken } from './oauth.mjs'
@@ -50,7 +56,11 @@ const ownerOf = (doc, field) => ({ ownerType: 'mcp', ownerId: doc.ownerId, provi
  * log: (entry) -> void, told when a server did not confirm a revocation: hosts and a reason only,
  *   never a token, a secret or the server's words
  */
-export function createVault({ store, master, fetch, secretFor = () => null, log = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), leaseMs = VAULT_LIMITS.leaseMs }) {
+// connect: { refresh({ grantId, grantKey }) → { accessToken, expiresAt, scopes }, revoke({ grantId, grantKey }) → boolean }
+//   Slatebox Cloud Connect's hand-off (enterprise/server/connect/refresh.mjs), or null where it is off
+export const CONNECT_RENEW_BACKOFF_MS = Object.freeze([30_000, 60_000, 120_000, 300_000, 600_000])
+
+export function createVault({ store, master, fetch, secretFor = () => null, log = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), leaseMs = VAULT_LIMITS.leaseMs, connect = null }) {
   const available = () => Boolean(master)
   const sealField = (doc, field, value) => (value ? seal({ master, owner: ownerOf(doc, field), plaintext: value }) : null)
   // A value sealed under another master key, or moved to another row, does not open: sign in again.
@@ -77,11 +87,13 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
   }
 
   /** Stores what a server issued. tokens: { accessToken, refreshToken?, expiresAt?, scopes? }. */
-  async function save({ userId, address, resource, issuer, kind, registration = null, server = null, tokens }) {
+  async function save({ userId, address, resource, issuer, kind, registration = null, server = null, tokens, via = null }) {
     if (!master) throw new SignInNeeded('vault_off', 'Agents that need sign-in are not available on this server.')
     const base = { _id: credentialId(userId, address), ownerId: userId, address, resource, issuer: issuer || 'key', kind }
+    const throughCloud = via && via.kind === 'connect' && typeof via.grantId === 'string' && typeof via.grantKey === 'string'
     const doc = {
       ...base,
+      ...(throughCloud && { via: 'connect', grantId: via.grantId, grantKey: sealField(base, 'grantKey', via.grantKey), vendor: via.vendor || null, renewAttempts: 0, renewAt: null }),
       registration: registration && { kind: registration.kind, clientId: registration.clientId, ...(registration.provider && { provider: registration.provider }) },
       server: server && {
         issuer: server.issuer,
@@ -121,6 +133,26 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
     throw new SignInNeeded('needs_sign_in', 'Sign in again to keep using this agent.')
   }
 
+  // A sign-in made through Slatebox Cloud: renewed by Cloud, which opens the refresh token with this
+  // server's grantKey for the length of the request. Cloud unreachable: renewing, with backoff.
+  async function renewThroughCloud(doc) {
+    if (!connect) return needsSignIn(doc)
+    if (doc.renewAt && new Date(doc.renewAt).getTime() > now()) throw new SignInNeeded('renewing', 'Renewing through Slatebox Cloud…')
+    let result
+    try {
+      result = await connect.refresh({ grantId: doc.grantId, grantKey: openField(doc, 'grantKey') })
+    } catch (error) {
+      // the vendor refused, the grant is gone on Cloud, or this server was removed: sign in again.
+      // Anything else (Cloud unreachable, Connect paused) is tried again with backoff.
+      if (['invalid_grant', 'grant_not_found', 'install_revoked', 'bad_grant_key'].includes(error?.code)) return needsSignIn(doc)
+      const attempts = (doc.renewAttempts || 0) + 1
+      const wait = CONNECT_RENEW_BACKOFF_MS[Math.min(attempts, CONNECT_RENEW_BACKOFF_MS.length) - 1]
+      await store.update(doc._id, { status: 'renewing', renewAttempts: attempts, renewAt: new Date(now() + wait), updatedAt: new Date(now()) })
+      throw new SignInNeeded('renewing', 'Renewing through Slatebox Cloud…')
+    }
+    return { accessToken: result.accessToken, refreshToken: null, expiresAt: result.expiresAt ?? null, scopes: result.scopes || [] }
+  }
+
   async function refreshUnderLease(doc) {
     const leaseId = randomBytes(9).toString('hex')
     const claimed = await store.claim(doc._id, leaseId, new Date(now() + leaseMs), new Date(now()))
@@ -137,7 +169,14 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
       throw new SignInNeeded('busy', 'This agent\'s sign-in is being renewed. Try again in a moment.')
     }
     let result
-    try {
+    if (doc.via === 'connect') {
+      try {
+        result = await renewThroughCloud(doc)
+      } catch (error) {
+        await store.release(doc._id, leaseId)
+        throw error
+      }
+    } else try {
       result = await refreshTokens({
         server: doc.server,
         client: await clientOf(doc),
@@ -162,6 +201,7 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
       expiresAt: result.expiresAt ? new Date(result.expiresAt) : null,
       ...(result.scopes.length && { scopes: result.scopes }),
       status: 'ok',
+      ...(doc.via === 'connect' && { renewAttempts: 0, renewAt: null }),
       lease: null,
       updatedAt: new Date(now()),
     }
@@ -184,7 +224,7 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
       return openField(doc, 'access')
     }
     if (!force && fresh(doc)) return openField(doc, 'access')
-    if (!doc.refresh) return needsSignIn(doc)
+    if (!doc.refresh && doc.via !== 'connect') return needsSignIn(doc)
     return refreshUnderLease(doc)
   }
 
@@ -200,6 +240,15 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
     if (!doc) return { removed: false, revoked: false }
     let revoked = false
     let failed = false
+    // Made through Slatebox Cloud: Cloud ends it at the vendor (it holds the refresh token, sealed
+    // with this server's grantKey) and forgets it.
+    if (revoke && doc.via === 'connect') {
+      try {
+        revoked = Boolean(await connect?.revoke({ grantId: doc.grantId, grantKey: openField(doc, 'grantKey') }))
+      } catch {}
+      await store.remove(doc._id)
+      return { removed: true, revoked, ...(!revoked && { revokeFailed: true }) }
+    }
     // Telling the server to end the sign-in is best effort: a refusal, a timeout or a broken
     // client never keeps the sign-in here.
     if (revoke && doc.kind === 'oauth') {
@@ -232,5 +281,26 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
     return { removed: true, revoked, ...(failed && { revokeFailed: true }) }
   }
 
-  return { available, save, describe, tokenFor, remove }
+  /** The sign-ins made through Slatebox Cloud Connect (store.list needed): who and where, never a token. */
+  async function listConnect() {
+    if (typeof store.list !== 'function') return []
+    return (await store.list({ via: 'connect' })).map((doc) => ({ userId: doc.ownerId, address: doc.address, vendor: doc.vendor || null }))
+  }
+
+  /**
+   * Cloud removed this server: every sign-in made through it goes here at once. revokeAccess(doc,
+   * accessToken) ends an access token at its vendor where the vendor takes one alone (best effort).
+   */
+  async function wipeConnect({ revokeAccess = null } = {}) {
+    if (typeof store.list !== 'function') return 0
+    const docs = await store.list({ via: 'connect' })
+    for (const doc of docs) {
+      const access = revokeAccess && master ? openQuietly(doc, 'access') : null
+      if (access) await Promise.resolve(revokeAccess({ vendor: doc.vendor, server: doc.server }, access)).catch(() => {})
+      await store.remove(doc._id)
+    }
+    return docs.length
+  }
+
+  return { available, save, describe, tokenFor, remove, listConnect, wipeConnect }
 }

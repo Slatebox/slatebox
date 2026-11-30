@@ -23,6 +23,8 @@
 import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto'
 import { hashApiToken } from '../api-token-core.mjs'
 import { CONNECTED_APP_LIMIT } from './core.mjs'
+import { CONNECT_DATA_FLOWS, CONNECT_PATHS, CONNECT_SCOPE } from '../../imports/api/common/connect-protocol.mjs'
+import { HUB_WORDS } from '../../imports/api/common/connect-words.mjs'
 
 export const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
 // RFC 8628 §6.1: twenty consonants, no vowels (no words), no look-alikes.
@@ -48,6 +50,22 @@ export const MOVE_RESOURCE_PATH = '/api/v1/team/moves'
 // team-addresses: never an action scope, so no personal token, MCP tool or exec call carries it.
 export const LICENSE_SCOPE = 'license:trial'
 export const LICENSE_RESOURCE_PATH = '/licenses'
+
+// Slatebox Cloud Connect (web/app/server/cloud-connect, enterprise/server/connect-hub): a self-hosted
+// server pairs with the approver's Cloud team. Its token registers the server's public keys once
+// (POST /connect/v1/installs) and is then thrown away; the server signs everything after with its own
+// key. /device shows what passes through Cloud and the Connect terms beside the approval.
+export const CONNECT_RESOURCE_PATH = CONNECT_PATHS.installs
+const CONNECT_PURPOSE = Object.freeze({
+  title: 'Pair your server with Slatebox Cloud',
+  scopes: Object.freeze([CONNECT_SCOPE]),
+  resourcePath: CONNECT_RESOURCE_PATH,
+  tokenSeconds: 15 * 60,
+  grants: Object.freeze({ [CONNECT_SCOPE]: 'pair that server with your team on Slatebox Cloud, so its people can use Slatebox\'s apps, Live listening and agent models through your team' }),
+  cannot: 'It will not be able to read or change your slates on Slatebox Cloud, and you or another team admin can remove the server at any time.',
+  reportsOutcome: true,
+  shows: Object.freeze({ dataFlows: CONNECT_DATA_FLOWS, terms: HUB_WORDS.deviceTerms }),
+})
 
 const MOVE_PURPOSE = {
   scopes: MOVE_SCOPES,
@@ -99,6 +117,7 @@ export const DEVICE_CLIENTS = Object.freeze({
         reportsOutcome: true,
       }),
       move: Object.freeze({ title: 'Move your team to Slatebox Cloud', ...MOVE_PURPOSE }),
+      connect: CONNECT_PURPOSE,
     }),
   }),
 })
@@ -378,6 +397,7 @@ export function createDeviceFlow({
       region: grant.region,
       grants: grant.scopes.map((scope) => purpose.grants[scope] || scope),
       cannot: purpose.cannot,
+      ...(purpose.shows && { shows: purpose.shows }),
       expiresAt: grant.expiresAt,
     }
   }

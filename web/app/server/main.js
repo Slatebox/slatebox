@@ -86,6 +86,8 @@ import './installs/registrations-meteor' // opted-in install registrations (Clou
 import './feedback/meteor' // Send feedback: Admin › Feedback, Cloud's intake for self-hosted installs, the self-host switch
 // The header's Move to Cloud on a self-hosted install: move the team to Slatebox Cloud
 import './selfhost-options/meteor'
+// Slatebox Cloud Connect on a self-hosted install: pair with a Cloud team (off unless settings.public.selfhost.cloudConnect)
+import './cloud-connect/meteor'
 // The "Made with Slatebox" mark's setting (server/made-with/meteor.js)
 import './made-with/meteor'
 import './agent-reach/sov-meteor' // share of voice: the weekly job (Cloud) and its admin methods

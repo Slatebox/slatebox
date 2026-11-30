@@ -1,0 +1,133 @@
+# Slatebox Cloud Connect
+
+> **Not yet available.** Cloud Connect ships dark: every switch is off by default, on Slatebox Cloud
+> and on self-hosted servers. It is being tried with a few teams first.
+
+Cloud Connect pairs a self-hosted Slatebox server with a team on Slatebox Cloud. The server stays
+where it is. The Cloud team covers what Connect adds:
+
+- **Slatebox's own vendor apps.** People connect vendor accounts (HubSpot, Dropbox and Box first)
+  through apps Slatebox registered and had reviewed, with nothing for your admin to register.
+- **Live listening and agent models with no keys.** Speech to text for Slatebox Live and the agent's
+  models run on Slatebox Cloud, paid through your Cloud team.
+
+Everything your server already does stays free and unchanged. Integrations stay free for anyone who
+registers their own apps, and an app you registered yourself always wins over Connect. Connect is the
+managed path, not a gate.
+
+## Pairing
+
+1. In **Admin › Slatebox Cloud Connect**, an administrator of your server clicks **Connect to Slatebox
+   Cloud**. Your server makes two key pairs (Ed25519 for signing, X25519 for receiving sealed
+   hand-offs) and seals the private halves with `SLATEBOX_KEY_ENCRYPTION_KEY`. Without that key,
+   pairing is refused.
+2. The page shows a code, a link and the key's fingerprint. An owner or admin of your Cloud team opens
+   the link on Slatebox Cloud, checks the server's name, address and fingerprint, reads what passes
+   through Cloud (below) and the Connect terms, and approves.
+3. Your server registers its **public** keys once with the short-lived sign-in it was given, then
+   throws that sign-in away. From then on it signs each request itself: a 60-second assertion bound to
+   the method, the address and the exact body, used once. Cloud stores no secret of yours.
+
+Every connection is opened by your server (outbound https), so Connect works behind NAT and
+firewalls that allow outbound https to `app.slatebox.com`. Slatebox Cloud never connects to your
+server. Your people are known to Cloud only by a pseudonymous id (an HMAC of their account id with a
+salt that stays on your server); no email address or name is sent.
+
+## What passes through Slatebox Cloud
+
+| Flow | What Slatebox Cloud sees | What it keeps |
+|---|---|---|
+| Pairing | The server name, its address, its public keys, its version and the Slatebox Cloud admin who approves it | The server record |
+| Every request | The server id, a pseudonymous person id, the route, the status, the size and the duration | The time it was last seen and counters. Logs keep the route only, never bodies or headers. |
+| Connecting a vendor account | The vendor, the scopes, the vendor account id, and the tokens while they are exchanged | A record that the connection exists, and the refresh token encrypted with a key only your server holds. No access token is kept. |
+| Renewing and revoking | The refresh token while the request runs | The renewed refresh token, encrypted the same way |
+| Vendor API calls (HubSpot, Dropbox, Box) | Nothing. They go straight from your server to the vendor. | Nothing |
+| Agent models (only if you turn them on) | Prompts and answers, in memory only | Counts and cost |
+| Live listening (only if you turn it on) | Call audio and transcripts, in memory only | Minutes |
+
+**Never sent to Slatebox Cloud:** email addresses and names, slate contents (except inside an agent or
+listening request a person makes), your server's database, and your server's own keys and apps.
+
+## Connecting a vendor account
+
+The token stays with your server. Cloud keeps the refresh token under a **split key**: it is encrypted
+with a key derived from Cloud's own key and a per-connection key (`grantKey`) that only your server
+holds. Cloud alone cannot open it; your server alone holds no refresh token.
+
+1. A person clicks Connect. Your server asks Cloud to start (signed), with the person's pseudonymous
+   id and a state tied to that person and their browser.
+2. The first time per browser, Cloud shows whose server the sign-in is passed to and that the data
+   goes straight there. Then the vendor's own sign-in page.
+3. The vendor returns to Slatebox's registered callback. Cloud exchanges the code with Slatebox's app
+   secret, refuses (and hands back) any grant wider than asked, and seals the access token and the
+   `grantKey` to your server's key.
+4. The browser comes back to your server with a single-use code (never a token). Your server redeems
+   it (signed), opens it with its own key and keeps the token in its vault.
+
+Your server then calls the vendor directly. Renewals go through Cloud with the `grantKey`; if Cloud
+can't be reached, the connection shows "Renewing through Slatebox Cloud…" and tries again from 30
+seconds up to 10 minutes. It is not marked as needing a new sign-in.
+
+Only vendors whose access tokens expire within 12 hours are offered this way (HubSpot about 30
+minutes, Dropbox 4 hours, Box 1 hour), so a token already handed out stops working soon after a
+server is removed.
+
+## Agent models and Live listening
+
+- **Agent models.** A provider named "Slatebox Cloud" appears in AI control while paired and switched
+  on. It speaks the OpenAI chat protocol your server already uses; its model names are agent features
+  (`slatebox:workshop`, `slatebox:generation`, ...) and Cloud picks the real model. Text only:
+  pictures, audio and tools other than Slatebox's own are refused. Each feature bound to it keeps a
+  fallback to one of your own providers.
+- **Live listening.** Speech to text for Slatebox Live from Cloud's provider, with its model-training
+  opt-out. Audio and transcripts stay in memory.
+
+Your server's admin page shows what your Cloud team includes and this month's use, and links to
+slatebox.com for plans. It shows no prices.
+
+## Revocation
+
+- **Disconnect on your server.** Each connection made through Cloud is ended at the vendor, Cloud is
+  told, and your server wipes its keys, salt and those connections whatever Cloud answered. If Cloud
+  can't be reached, the delete is retried for 7 days; the wiped keys already stop all use.
+- **Remove server on Slatebox Cloud** (a team owner or admin, or Slatebox for abuse). Cloud deletes the
+  server's public keys and every sealed refresh token at once, so nothing can be renewed. Access
+  tokens already handed out keep working until they expire: at most a few hours, never more than 12.
+  On its next request your server learns it was removed, deletes those connections, ends Dropbox
+  tokens itself, and shows when it happened. Pausing a server is reversible and wipes nothing.
+- **The vendor revokes.** The next renewal is refused and the connection needs a new sign-in.
+- **A person leaves your server.** Cloud forgets their connections.
+- **A server not seen for 90 days** ends, and its sealed refresh tokens are deleted.
+
+## Limits
+
+3 servers per Cloud team (Slatebox can raise it), 5 pairing starts an hour per address, 30 vendor
+sign-ins an hour per server and 5 per person, hand-off codes single use for 2 minutes, 12 renewals an
+hour per connection, 60 agent requests a minute per server and 10 per person, 2 MB per request, 2
+listening streams per server and 4 per team. A team admin sets a daily ceiling, and a share of it per
+server.
+
+## When Slatebox Cloud is down
+
+- Pairing and new connections say Cloud can't be reached and to check outbound https.
+- Connected vendor accounts keep working until their access token expires, then renew with backoff.
+- Agent features bound to Cloud use their fallback provider, or say they are unavailable.
+- Live listening marks the gap on the slate and uses your own speech-to-text binding if one is set.
+- A server that is not paired never contacts Cloud. Connections through your own apps are unaffected.
+
+## Switches
+
+- **On a self-hosted server:** `settings.public.selfhost.cloudConnect: true` shows the admin page.
+  Each service (agent models, Live listening, vendor accounts) is switched on there by an administrator.
+- **On Slatebox Cloud:** `settings.cloudConnect` with `enabled`, `orgs` (the teams allowed to pair),
+  `services.{models,listen,broker}` and `vendors.{hubspot,dropbox,box}`. Box stays off until its terms
+  are read.
+
+## Phase 1 status
+
+Built: pairing and revocation from both sides, the assertion check, the broker for HubSpot, Dropbox
+and Box, renewals through Cloud, the model relay, the team meter route, the listen relay's session and
+metering, abuse limits, audit entries, and both admin pages. Not yet wired: the Live listening socket on
+Cloud (the session core is built and tested), the AI control binding of the "Slatebox Cloud" provider
+in the request path (the key hook and fallback choice are built), and calls through Cloud's video
+provider.

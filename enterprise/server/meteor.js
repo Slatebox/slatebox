@@ -41,6 +41,8 @@ import { cardFor, retiredFor } from '../common/gallery.mjs'
 import { communityCard, liveGallery } from './gallery-admin.mjs'
 import { CLOUD_LIBRARY_LIMITS, CLOUD_ORIGIN, cloudLibraryOn, createCloudCatalog } from './cloud-library.mjs'
 import { createVault } from './credentials.mjs'
+import { connectGrantHooks, connectRefresher } from './connect/refresh.mjs'
+import { connectHost } from '/server/cloud-connect/host.mjs'
 import { vendorAccountSeen } from './vendor-accounts.mjs'
 import { addCredentialUser, credentialInUse } from './credential-users.mjs'
 import { createSignIn, probe } from './signin.mjs'
@@ -67,6 +69,8 @@ export const McpConnections = new Mongo.Collection('mcpConnections')
 // Never published: sealed tokens, sign-in flows and registrations stay on the server.
 const McpCredentials = new Mongo.Collection('mcpCredentials')
 const McpSignins = new Mongo.Collection('mcpSignins')
+// Slatebox Cloud Connect's sign-ins under way on a self-hosted install (./connect/broker-client.mjs): 10 minutes each
+const ConnectSignins = new Mongo.Collection('connectSignins')
 const McpClients = new Mongo.Collection('mcpClients')
 // Each person's connected agent servers, apart from any slate (never published: the Integrations
 // page reads them through integrations.list), and each slate owner's outsideAgents choice.
@@ -198,6 +202,8 @@ const credentialsStore = {
   },
   release: (id, leaseId) => McpCredentials.updateAsync({ _id: id, 'lease.id': leaseId }, { $set: { lease: null } }),
   remove: (id) => McpCredentials.removeAsync({ _id: id }),
+  // Slatebox Cloud Connect's sign-ins (via 'connect'): listed for Disconnect and for a removal on Cloud
+  list: (match) => McpCredentials.find(match).fetchAsync(),
 }
 
 const flowsStore = {
@@ -424,7 +430,21 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     secretFor: async (registration) => (registration.provider === 'google' ? google().clientSecret : (await integrationApps.apps())[registration.provider]?.clientSecret || null),
     // Hosts and a reason only (credentials.mjs): never a token.
     log: (entry) => console.warn('[connectors]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
+    // Sign-ins made through Slatebox Cloud Connect renew and revoke through Cloud (./connect/refresh.mjs);
+    // with no pairing running (Connect off: the default) there is none to renew.
+    connect: connectRefresher({ pairing: connectHost.pairing }),
   })
+  const connectFlows = {
+    insert: (doc) => ConnectSignins.insertAsync(doc),
+    take: (id) => ConnectSignins.rawCollection().findOneAndDelete({ _id: id }, { includeResultMetadata: false }),
+  }
+  ConnectSignins.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch(() => {})
+  // Disconnect and a removal on Cloud end every sign-in made through Cloud (web/app/server/cloud-connect).
+  connectHost.setGrantHooks(connectGrantHooks({
+    vault,
+    fetch: signInFetch,
+    audit: (entry) => activityLog.record({ ...entry, actor: entry.userId ? { kind: 'person', userId: entry.userId } : { kind: 'system' }, userId: undefined, via: 'app', scope: 'server', target: { type: 'server', name: 'This server' } }),
+  }))
   // A native integration's sign-in callback (Slack's OAuth v2), and for an install begun at the
   // vendor its claim and its drop (revoked when nobody claimed it), set once its service exists.
   const natives = {}
@@ -772,7 +792,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   })
   // Recipes read Slack and Google as the person who set them up, through the same vault, fetches and read gate.
   setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService } })
-  return { service, google: googleService, slack: slackService, linear: linearService, miro: miroService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps }
+  return { service, google: googleService, slack: slackService, linear: linearService, miro: miroService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps, vault, signInFetch, connectFlows }
 }
 
 // Slatebox Cloud's Community cards on a self-hosted install: pulled at start and every few hours by one

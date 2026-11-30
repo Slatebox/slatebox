@@ -87,7 +87,11 @@ function sendPage(res, status, page) {
  */
 // installers: { [kind]: async () => { authorizeUrl, binding, flowId } } (Slack's install()); personFor(req)
 // → the signed-in person's id (never a guest's), for the claim.
-export function signInRoutes({ signIn, origin, userFor = async () => null, personFor = userFor, installers = {}, log = () => {} }) {
+// connectCallback(query): Slatebox Cloud Connect's broker on Cloud (connect-hub/broker.mjs callback):
+// null for a state that is not a Connect state (every other sign-in goes on as before), else
+// { location } (back to the paired server, with a code only) or { status, html }. The vendors' consoles
+// keep the one registered callback.
+export function signInRoutes({ signIn, origin, userFor = async () => null, personFor = userFor, installers = {}, connectCallback = null, log = () => {} }) {
   const secure = () => /^https:/.test(origin())
   const cookie = (flowId, value, maxAge) =>
     `${COOKIE_PREFIX}${flowId}=${value}; Path=/connectors/oauth; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure() ? '; Secure' : ''}`
@@ -125,6 +129,21 @@ export function signInRoutes({ signIn, origin, userFor = async () => null, perso
       method: 'GET',
       path: CALLBACK_PATH,
       async handler(req, res) {
+        if (connectCallback) {
+          const brokered = await connectCallback(req.query || {}).catch(() => ({ page: resultPage({ ok: false, title: 'Sign-in didn\'t finish', message: 'Sign-in didn\'t finish. Try again.' }) }))
+          if (brokered) {
+            noStore(res)
+            log({ kind: 'connect_callback', ok: Boolean(brokered.location) })
+            if (brokered.location) {
+              res.setHeader('Location', brokered.location)
+              return res.status(302).end()
+            }
+            if (brokered.page) return sendPage(res, 400, brokered.page)
+            res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+            res.setHeader('Content-Type', 'text/html; charset=utf-8')
+            return res.status(brokered.status || 400).send(brokered.html)
+          }
+        }
         const cookies = readCookies(req.headers?.cookie)
         let result
         try {

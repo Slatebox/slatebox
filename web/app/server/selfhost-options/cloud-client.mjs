@@ -6,6 +6,8 @@
 //                    'slatebox-server' ("Your Slatebox server"); a Cloud that does not know that
 //                    client yet answers invalid_client, and a move then signs in as 'slatebox-cli'
 //                    (the installer's client, which Cloud has offered moves to since 0.2).
+//   connect          Slatebox Cloud Connect pairs through the same device sign-in (scope connect:pair)
+//                    and sends its signed requests through send() (web/app/server/cloud-connect/client.mjs).
 //   moves            the /api/v1 team move actions the CLI's `slatebox migrate --to cloud` uses, and
 //                    the one-time upload address they hand out.
 // Every answer that is not a success becomes a CloudError with Cloud's own code and words.
@@ -17,6 +19,8 @@ export const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
 export const SERVER_CLIENT = 'slatebox-server'
 export const CLI_CLIENT = 'slatebox-cli'
 export const MOVE_SCOPE = 'team:export team:move'
+// Slatebox Cloud Connect's pairing (web/app/server/cloud-connect): the same device sign-in, its own scope.
+export { CONNECT_SCOPE } from '../../imports/api/common/connect-protocol.mjs'
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 export class CloudError extends Error {
@@ -125,6 +129,8 @@ export function createCloudClient({ origin, fetch: fetchImpl = globalThis.fetch,
 
   return {
     origin: base,
+    // Any request to Cloud with these errors and words (Cloud Connect signs its own: cloud-connect/client.mjs).
+    send,
     deviceAuthorize: ({ clientId = SERVER_CLIENT, scope, label }) => send('/oauth/device_authorization', { form: { client_id: clientId, scope, ...(label && { device_label: label }) } }).then((r) => r.data),
     deviceToken: ({ clientId = SERVER_CLIENT, deviceCode }) => send('/oauth/token', { form: { grant_type: DEVICE_GRANT, device_code: deviceCode, client_id: clientId } }).then((r) => r.data),
     startMove: (token, key) => action('POST', '/team/moves', token, {}, { key }),

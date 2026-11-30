@@ -72,7 +72,9 @@ export function testSigner(kid = 'test-cloud-2026') {
  * @param {{ port?: number, signer?: ReturnType<typeof testSigner>, trialDays?: number, now?: () => number,
  *           account?: { _id: string, email: string, firstName: string }, autoApprove?: boolean }} [options]
  */
-export async function startFakeCloud({ port = 0, signer = testSigner(), trialDays = 30, now = Date.now, account = { _id: 'cloudAlice0000001', email: 'alice@acme.test', firstName: 'Alice' }, hostOrigins = {} } = {}) {
+// connect: true mounts Slatebox Cloud Connect's hub (scripts/fake-connect-hub.mjs: enterprise code, so
+// only under scripts/enterprise-resolve.mjs, as the connect tests run).
+export async function startFakeCloud({ port = 0, signer = testSigner(), trialDays = 30, now = Date.now, account = { _id: 'cloudAlice0000001', email: 'alice@acme.test', firstName: 'Alice' }, hostOrigins = {}, connect: withConnect = false } = {}) {
   const app = express()
   // 'up', 'down' (drop every connection but these controls) or 'no-trials' (no signing key).
   let mode = 'up'
@@ -183,6 +185,8 @@ export async function startFakeCloud({ port = 0, signer = testSigner(), trialDay
     },
   })
 
+  const connect = withConnect ? (await import('./fake-connect-hub.mjs')).mountFakeConnectHub({ app, origin, device, tokens, account, now }) : null
+
   mountTeamTransfer(app, transfer, { express })
   const moveResource = origin + MOVE_RESOURCE_PATH
   const registry = createAppRegistry({ deps: { teamTransfer: transfer }, idempotency: createIdempotencyStore({ collection: memoryDriverCollection(), now }), now })
@@ -216,6 +220,7 @@ export async function startFakeCloud({ port = 0, signer = testSigner(), trialDay
     device,
     approve,
     outcomes,
+    connect,
     hostOrigins,
     setMode: (next) => {
       mode = next

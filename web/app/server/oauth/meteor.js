@@ -19,6 +19,7 @@ import { mountOAuth as mount } from './routes.mjs'
 import { viewerClient } from './viewer.mjs'
 import { integrationClients } from './integrations-meteor'
 import { licenseIssuerConfigured } from '../licenses/issuer.mjs'
+import { connectHubFlags } from '../../imports/api/common/connect-protocol.mjs'
 
 /* eslint-disable camelcase, no-undef */
 const load = createRequire(
@@ -65,7 +66,8 @@ export const device = createDeviceFlow({
   users: Meteor.users,
   origin: appOrigin(),
   counter: createWindowCounter({ collection: OAuthDeviceCounters.rawCollection() }),
-  enabled: (purpose) => cloudOn() && (purpose === 'move' || (purpose === 'license' ? licenseIssuerConfigured(Meteor.settings) : teamClaimsConfigured(Meteor.settings))),
+  // connect: Slatebox Cloud Connect, only while settings.cloudConnect.enabled (off by default)
+  enabled: (purpose) => cloudOn() && (purpose === 'move' || (purpose === 'connect' ? connectHubFlags(Meteor.settings).enabled : purpose === 'license' ? licenseIssuerConfigured(Meteor.settings) : teamClaimsConfigured(Meteor.settings))),
   pepper: Meteor.settings.cloudflare?.teamClaims?.auditPepper || 'slatebox-device',
 })
 
