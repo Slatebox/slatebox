@@ -10575,6 +10575,88 @@
       }
     },
     {
+      "name": "smartComponents.draft",
+      "id": "smartComponents.draft",
+      "title": "Draft a smart component",
+      "summary": "Builds a custom smart component from plain words: say what the board is for, its lanes, what the cards are and the drag rules (\"a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time\"). The agent drafts it (metered as a board draft, one a minute, like the board builder), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/smart-components/drafts",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "description",
+          "title",
+          "kind"
+        ]
+      },
+      "index": "smartComponents.draft({description,title?,kind?}): Draft a smart component",
+      "toolset": "drafting",
+      "types": [],
+      "dts": "declare namespace slatebox.smartComponents {\n  /** Draft a smart component. Builds a custom smart component from plain words: say what the board is for, its lanes, what the cards are and the drag rules (\"a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time\"). The agent drafts it (metered as a board draft, one a minute, like the board builder), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again. @scope slates:write */\n  function draft(input: {\n    /** What the component is for, in plain words: its lanes, its cards and the rules for moving them. (10–1200 characters) */\n    description: string;\n    /** Its name (the draft names it otherwise). (1–120 characters) */\n    title?: string;\n    /** component (by default): a board of lanes with drag rules; grid: a printable page. */\n    kind?: \"component\" | \"grid\";\n  }): Promise<({\n    /** The new private builder slate it opened on. */\n    shareId: string;\n    revision: number;\n    /** Its board on that slate (for workshop_edits and library.saveDraft). */\n    boardId: string;\n    kind: \"component\" | \"grid\";\n    title: string;\n    /** What was drafted, in brief: its lanes, and how many cards and rules. */\n    outline: {\n      lanes?: string[];\n      cards?: number;\n      rules?: number;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "draft_smart_component",
+        "title": "Build a smart component from words",
+        "description": "Build a custom smart component (a board of lanes, cards and drag rules) or a printable page from plain words, on a new private builder slate; then change it with workshop_edits and save it with save_library_draft.\n\nDraft a smart component. Builds a custom smart component from plain words: say what the board is for, its lanes, what the cards are and the drag rules (\"a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time\"). The agent drafts it (metered as a board draft, one a minute, like the board builder), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "description": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 1200,
+              "description": "What the component is for, in plain words: its lanes, its cards and the rules for moving them."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "Its name (the draft names it otherwise)."
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "component",
+                "grid"
+              ],
+              "description": "component (by default): a board of lanes with drag rules; grid: a printable page."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "description"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Build a smart component from words",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "suggestions.decide",
       "id": "suggestions.decide",
       "title": "Keep/discard/undo",

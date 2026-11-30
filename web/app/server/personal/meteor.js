@@ -42,7 +42,7 @@ function asRefusal(error, words = {}) {
   const code = String(error.error || 'unavailable').replace(/-/g, '_')
   return Object.assign(new Error(words[error.error] || error.reason || error.message), { status: STATUS[error.error] ?? 402, code, ...(error.details && { details: error.details }) })
 }
-const refusing = (fn, words) => async (...args) => {
+export const refusing = (fn, words) => async (...args) => {
   try { return await fn(...args) } catch (error) { throw asRefusal(error, words) }
 }
 

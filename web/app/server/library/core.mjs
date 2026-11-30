@@ -541,6 +541,20 @@ export function createLibraryCore(deps) {
     return { shareId: made.shareId, revision: made.revision }
   }
 
+  /**
+   * Server only, never an action of its own (smartComponents.draft, server/library/component-draft.mjs): a board Slatebox
+   * drafted from the words of the person's agent, opened on a new private builder slate of theirs, as library.branch
+   * opens a branch: grown there with workshop_edits, then library.saveDraft and library.submit. Spends a branch.
+   * → { shareId, revision, boardId }
+   */
+  async function buildDrafted(principal, { workshop, title }) {
+    if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', 'Sign up to keep your own smart components.')
+    const board = validateWorkshop(structuredClone(workshop))
+    await spend(principal, 'branch')
+    const made = await newSlate(principal, boardSlateContent(board, title || board.title || 'Untitled smart component'), { library: { mode: 'build', boardId: MAIN_BOARD } })
+    return { shareId: made.shareId, revision: made.revision, boardId: MAIN_BOARD }
+  }
+
   // ---------- author writes ----------
   async function builderSlate(principal, shareId) {
     const slate = await slates.findOne({ shareId })
@@ -1263,7 +1277,7 @@ export function createLibraryCore(deps) {
   }
 
   return {
-    isReviewer, list, get, stats, export: exportPage, mine, fork, branch, saveDraft, saveMade, submit, withdraw, discard, comment, setAudience,
+    isReviewer, list, get, stats, export: exportPage, mine, fork, branch, buildDrafted, saveDraft, saveMade, submit, withdraw, discard, comment, setAudience,
     review: {
       queue, open, refine, update, approve,
       requestChanges: (principal, input) => decide(principal, input, 'review.requestChanges', 'changes_requested', 'sent back'),

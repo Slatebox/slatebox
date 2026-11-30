@@ -23267,6 +23267,131 @@
       }
     },
     {
+      "id": "smartComponents.draft",
+      "title": "Draft a smart component",
+      "description": "Builds a custom smart component from plain words: say what the board is for, its lanes, what the cards are and the drag rules (\"a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time\"). The agent drafts it (metered as a board draft, one a minute, like the board builder), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again.",
+      "action": "smartComponents.draft",
+      "toolset": "drafting",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/smart-components/drafts",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "description",
+          "title",
+          "kind"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1200,
+            "description": "What the component is for, in plain words: its lanes, its cards and the rules for moving them."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Its name (the draft names it otherwise)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "component",
+              "grid"
+            ],
+            "description": "component (by default): a board of lanes with drag rules; grid: a printable page."
+          }
+        },
+        "required": [
+          "description"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "description": "The new private builder slate it opened on."
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "boardId": {
+            "type": "string",
+            "description": "Its board on that slate (for workshop_edits and library.saveDraft)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "component",
+              "grid"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "outline": {
+            "type": "object",
+            "properties": {
+              "lanes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "cards": {
+                "type": "integer"
+              },
+              "rules": {
+                "type": "integer"
+              }
+            },
+            "description": "What was drafted, in brief: its lanes, and how many cards and rules."
+          }
+        },
+        "required": [
+          "shareId",
+          "revision",
+          "boardId",
+          "kind",
+          "title",
+          "outline"
+        ]
+      },
+      "tool": {
+        "name": "draft_smart_component",
+        "title": "Build a smart component from words",
+        "description": "Build a custom smart component (a board of lanes, cards and drag rules) or a printable page from plain words, on a new private builder slate; then change it with workshop_edits and save it with save_library_draft.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "id": "profile.facts.list",
       "title": "About you",
       "description": "What Slatebox knows about you, so it can make boards and slates for your work: every fact, each with its kind and where it came from (you, your first slate, and later an interview with the agent), hidden ones included, and whether personalization is on. Only you see this.",

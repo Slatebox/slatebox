@@ -202,7 +202,8 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
     // a For you draft names its person: it may run outside any Meteor method (an agent's token), where there is no caller
     ...(forYou && { userId: user._id }),
     // a For you brief is the agent's words from the person's facts and tools: it goes in as data (workshop.draft.personal says so)
-    prompts: [{ role: 'user', content: base ? JSON.stringify({ currentWorkshop: base, requestedChange: brief.trim() }) : forYou ? wrapData('brief', brief.trim()) : brief.trim() }],
+    // (an agent's smartComponents.draft is the person's own request, sent as the board builder sends it)
+    prompts: [{ role: 'user', content: base ? JSON.stringify({ currentWorkshop: base, requestedChange: brief.trim() }) : forYou && !forYou.agent ? wrapData('brief', brief.trim()) : brief.trim() }],
     system: special?.instructions || promptText('workshop.draft.system'),
     functions: [tool], function_call: { name: tool.name },
     // A lane board or a component drafted with a model that now and then writes its call as text in its own markup
@@ -267,6 +268,20 @@ export function draftForYou({ userId, brief, format, personal }) {
   return runAIAction({ feature: 'personal.build', userId }, async () => {
     const user = userId ? await Meteor.users.findOneAsync({ _id: userId }) : null
     return draftWorkshop(brief, format, undefined, { user, personal })
+  })
+}
+
+/**
+ * smartComponents.draft (server/library/component-draft.mjs): a smart component or printable page drafted from the words of
+ * the person's agent, through the same drafting as the board builder's workshops.draft (its switch, its
+ * one-draft-a-minute lock, its quality gate and retry), metered under 'workshop' like it. It runs outside any Meteor
+ * method (a token's call), so it names its person. Server only. → the drafted board
+ */
+export function draftForAgent({ userId, brief, format }) {
+  if (!['component', 'grid'].includes(format)) throw new Meteor.Error('invalid-format', 'Choose a workshop format.')
+  return runAIAction({ feature: 'workshop', userId }, async () => {
+    const user = userId ? await Meteor.users.findOneAsync({ _id: userId }) : null
+    return draftWorkshop(brief, format, undefined, { user, agent: true })
   })
 }
 

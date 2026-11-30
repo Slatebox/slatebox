@@ -24489,6 +24489,221 @@
         }
       }
     },
+    "/smart-components/drafts": {
+      "post": {
+        "operationId": "draftSmartComponent",
+        "summary": "Draft a smart component",
+        "description": "Builds a custom smart component from plain words: say what the board is for, its lanes, what the cards are and the drag rules (\"a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time\"). The agent drafts it (metered as a board draft, one a minute, like the board builder), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "smartComponents.draft",
+          "toolset": "drafting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 1200,
+                    "description": "What the component is for, in plain words: its lanes, its cards and the rules for moving them."
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "Its name (the draft names it otherwise)."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "component",
+                      "grid"
+                    ],
+                    "description": "component (by default): a board of lanes with drag rules; grid: a printable page."
+                  }
+                },
+                "required": [
+                  "description"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string",
+                      "description": "The new private builder slate it opened on."
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "boardId": {
+                      "type": "string",
+                      "description": "Its board on that slate (for workshop_edits and library.saveDraft)."
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "component",
+                        "grid"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "outline": {
+                      "type": "object",
+                      "properties": {
+                        "lanes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "cards": {
+                          "type": "integer"
+                        },
+                        "rules": {
+                          "type": "integer"
+                        }
+                      },
+                      "description": "What was drafted, in brief: its lanes, and how many cards and rules."
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "revision",
+                    "boardId",
+                    "kind",
+                    "title",
+                    "outline"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string",
+                      "description": "The new private builder slate it opened on."
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "boardId": {
+                      "type": "string",
+                      "description": "Its board on that slate (for workshop_edits and library.saveDraft)."
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "component",
+                        "grid"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "outline": {
+                      "type": "object",
+                      "properties": {
+                        "lanes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "cards": {
+                          "type": "integer"
+                        },
+                        "rules": {
+                          "type": "integer"
+                        }
+                      },
+                      "description": "What was drafted, in brief: its lanes, and how many cards and rules."
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "revision",
+                    "boardId",
+                    "kind",
+                    "title",
+                    "outline"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/team/export": {
       "post": {
         "operationId": "exportTeam",

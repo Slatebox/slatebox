@@ -63,6 +63,7 @@ import { createAppLibrary } from '../library/meteor'
 import { countApiCall, noticingFirstAction } from '../agent-reach/usage-meteor'
 import { profileStore } from '../profile/meteor'
 import { createAppPersonal } from '../personal/meteor'
+import { createAppComponentDrafts } from '../library/component-draft-meteor'
 import { createAppStartTiles } from '../start/meteor'
 import { audit } from '../audit/recorder.mjs'
 import { auditService, mountAuditExport } from '../audit/meteor'
@@ -286,6 +287,8 @@ deps.auditDownloads = {
 deps.library = createAppLibrary(deps)
 // personal.ideas.* (server/personal): For you, which saves to the library and opens slates through the same doors.
 deps.personal = createAppPersonal(deps)
+// smartComponents.draft (server/library/component-draft.mjs): a smart component from an agent's words, on a builder slate.
+deps.componentDrafts = createAppComponentDrafts(deps)
 // start.tiles.* (server/start): the start page's tiles, built through the same drafting, library and slate doors.
 deps.startTiles = createAppStartTiles(deps)
 // oauthIntegrations.*: the automation services that sign in to Slatebox (server/oauth/integrations.mjs)

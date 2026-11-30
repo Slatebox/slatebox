@@ -3449,6 +3449,34 @@ declare namespace slatebox.slates {
   }>;
 }
 
+declare namespace slatebox.smartComponents {
+  /** Draft a smart component. Builds a custom smart component from plain words: say what the board is for, its lanes, what the cards are and the drag rules ("a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time"). The agent drafts it (metered as a board draft, one a minute, like the board builder), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again. @scope slates:write */
+  function draft(input: {
+    /** What the component is for, in plain words: its lanes, its cards and the rules for moving them. (10–1200 characters) */
+    description: string;
+    /** Its name (the draft names it otherwise). (1–120 characters) */
+    title?: string;
+    /** component (by default): a board of lanes with drag rules; grid: a printable page. */
+    kind?: "component" | "grid";
+  }): Promise<({
+    /** The new private builder slate it opened on. */
+    shareId: string;
+    revision: number;
+    /** Its board on that slate (for workshop_edits and library.saveDraft). */
+    boardId: string;
+    kind: "component" | "grid";
+    title: string;
+    /** What was drafted, in brief: its lanes, and how many cards and rules. */
+    outline: {
+      lanes?: string[];
+      cards?: number;
+      rules?: number;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
 declare namespace slatebox.suggestions {
   /** Keep/discard/undo. Decide what an agent's work on a slate becomes, as the canvas does. keep or discard: what it suggested, as Keep and Discard on each ghost: name the action (actionId, from your edit or slates.get include=suggestions), optionally some of its items (itemIds); Keep all on an agent's chip decides each of its actions. Keeping saves them as one change (a line brings the new notes at its ends); an item whose note is gone is refused and says why. Discarding saves nothing. undo: one action (actionId) that was kept or saved directly, as Undo in the agent's activity list: only that action, and only what nobody changed since (left[] says what stayed and why), so it never undoes another agent's work or a person's. Needs the edit right on the slate. Only people keep: an agent never keeps suggestions, and undoes only its own work. An invited agent's action card (a waiting note that stands for a change outside Slatebox, such as a new Linear issue) is approved by keeping that note on its own (itemIds) and declined by discarding it; Keep all never approves one, and held[] says why a card waits. @scope slates:write @destructive */
   function decide(input: {

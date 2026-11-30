@@ -54,6 +54,7 @@ import photoActions from './photos.mjs'
 import libraryRead from './library-read.mjs'
 import libraryAuthor from './library-author.mjs'
 import libraryReview from './library-review.mjs'
+import smartComponentDraftActions from './smart-components-draft.mjs'
 import profileActions from './profile.mjs'
 import personalActions from './personal.mjs'
 import startTileActions from './start-tiles.mjs'
@@ -133,6 +134,8 @@ export const actions = [
   ...libraryReview,
   ...libraryAuthor,
   ...libraryRead,
+  // build a smart component from plain words, on a builder slate (server/library/component-draft.mjs)
+  ...smartComponentDraftActions,
   ...profileActions,
   // For you: ideas made for the person, from About you (server/personal)
   ...personalActions,

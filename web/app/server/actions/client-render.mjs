@@ -39,8 +39,9 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // description (its budget is spent on the methods scripts chain together): feedback.send is one call an
 // agent makes on its own (send_feedback), never part of a canvas script; so is tidying a project's folders
 // (organize: projects.organize.moveSlates, projects.view.set and Auto-organize's projects.organize.*), which a
-// script can still call (describe names them).
-export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize'])
+// script can still call (describe names them). So is drafting (smartComponents.draft, 2026-11-30):
+// one slow, metered model call that makes a builder slate (draft_smart_component), which a script then edits.
+export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting'])
 const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 export const DESCRIBE_BUDGET = 40000
 const REF = '#/components/schemas/'
