@@ -1,0 +1,176 @@
+// The header's Do more on a self-hosted install (owner, 2026-11-30), without Meteor:
+// - who sees it: this server's administrator only, never on Slatebox Cloud, never a member or a guest;
+// - what it says: two paths; the three owner-picked reasons first and large, then every other reason
+//   ranked; each card an icon, a headline, a two-line proof and a "see it"; Show all when long; the
+//   honest "already yours here" footnote; one primary button to slatebox.com;
+// - truth: path 1 claims only what a self-hosted server does today; path 2 adds only what Cloud adds;
+//   no price, payment, plan, license, unlock or upgrade words, "agent" rather than "AI";
+// - the hints where a reason comes up: admin only, dismissed for good per administrator, never on Cloud;
+// - the sheet rendered (React to HTML): the cards, the focus a hint asks for, Show all, the links.
+// Run: node --test scripts/selfhost-reasons.test.mjs
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
+import { React, renderToStaticMarkup } from './jsx-render.mjs'
+import * as reasons from '../web/app/imports/api/common/selfhost-reasons.mjs'
+import { MOVED_LABEL } from '../web/app/imports/api/common/selfhost-options.mjs'
+
+const {
+  ALREADY_FREE, CLOUD_ADDS, DO_MORE_ARIA, DO_MORE_LABEL, HINTS, LEAD_REASONS, MORE_HERE, MORE_SHOWN, PATH_CLOUD, PATH_HERE, REASON_IDS,
+  SITE_URL, dismissHint, headerLabel, headerOpens, hintKey, hintShows, reasonsOffer, shownWords,
+} = reasons
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+const selfHost = { public: { env: 'selfhost', edition: 'self-host', baseUrl: 'https://boards.acme.test' } }
+const cloud = { public: { edition: 'cloud' } }
+// The same words self-host copy never says as Move to Cloud's (scripts/selfhost-options.test.mjs), and payments.
+const NOT_SAID = /trial|licen[cs]e|unlock|upgrade|enterprise features|\bPro\b|Business|\$\s?\d|price|pay(ment)?s?\b|paid|stripe|plans\/|per month|per seat|credit|billing|subscri|meter/i
+const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m } }
+
+test('who sees Do more: this server\'s administrator only; never on Cloud, signed out, or for a member', () => {
+  for (const serverAdmin of [true, false, null]) assert.equal(reasonsOffer({ settings: cloud, signedIn: true, serverAdmin }), false, 'Cloud never')
+  assert.equal(reasonsOffer({ settings: selfHost, signedIn: false, serverAdmin: true }), false, 'signed out or a guest')
+  assert.equal(reasonsOffer({ settings: selfHost, signedIn: true, serverAdmin: null }), false, 'not before the server answers')
+  assert.equal(reasonsOffer({ settings: selfHost, signedIn: true, serverAdmin: false }), false, 'a member')
+  assert.equal(reasonsOffer({ settings: selfHost, signedIn: true, serverAdmin: true }), true)
+  assert.equal(reasonsOffer({ settings: {}, signedIn: true, serverAdmin: true }), true, 'no edition is self-host')
+})
+
+test('the header says Do more, and On Slatebox Cloud after a move (which opens the move panel itself)', () => {
+  assert.equal(DO_MORE_LABEL, 'Do more')
+  assert.ok(DO_MORE_ARIA.startsWith(DO_MORE_LABEL), 'the accessible name holds the visible words')
+  assert.equal(headerLabel(null), 'Do more')
+  assert.equal(headerOpens(null), 'sheet')
+  assert.equal(headerLabel({ move: { state: 'review' } }), 'Do more')
+  for (const moved of [{ move: { state: 'moved' } }, { movedSaved: { url: 'https://app.slatebox.com/' } }]) {
+    assert.equal(headerLabel(moved), MOVED_LABEL)
+    assert.equal(headerOpens(moved), 'move')
+  }
+  const button = read('web/app/imports/ui/components/selfhost/MoveToCloudButton.jsx')
+  assert.match(button, /cloudMoveOffer/)
+  assert.match(button, /headerLabel\(status\)/)
+  assert.match(button, /onReasonsSheetRequest/)
+  assert.match(button, /<ReasonsSheet open /)
+  assert.match(button, /<MoveToCloudPanel open /)
+  assert.match(read('web/app/imports/ui/Main.jsx'), /\{signedIn && <MoveToCloudButton \/>\}/)
+})
+
+test('two paths: the three owner-picked reasons lead, then every other reason here, then what Cloud adds', () => {
+  assert.deepEqual(LEAD_REASONS.map((r) => r.id), ['audit', 'meetings', 'workforce'])
+  assert.deepEqual(LEAD_REASONS.map((r) => r.title), ['Audit-ready architecture, on autopilot', 'Every meeting becomes a living plan', 'Your own agent workforce'])
+  assert.ok(MORE_HERE.length > MORE_SHOWN, 'enough more reasons for Show all')
+  assert.ok(CLOUD_ADDS.length >= 3)
+  assert.equal(new Set(REASON_IDS).size, REASON_IDS.length, 'ids are unique (a hint focuses one)')
+  for (const r of [...LEAD_REASONS, ...MORE_HERE, ...CLOUD_ADDS]) {
+    assert.ok(r.icon && r.title && r.proof, r.id)
+    assert.ok(r.title.length <= 48, `${r.id}: a one-line headline`)
+    assert.ok(r.proof.length <= 180, `${r.id}: a two-line proof`)
+    assert.ok(Object.isFrozen(r), r.id)
+  }
+  // Path 1 is what this server can switch on today, so each card says where.
+  for (const r of [...LEAD_REASONS, ...MORE_HERE]) {
+    assert.ok(r.see?.label && (r.see.href || r.see.to), `${r.id}: has a see-it link`)
+    if (r.see.to) assert.match(r.see.to, /^\/(admin|integrations)/, r.id)
+    if (r.see.href) assert.match(r.see.href, /^https:\/\/(docs\.)?slatebox\.com\//, r.id)
+  }
+  // Path 2 adds only what this server lacks: nothing in it repeats a path 1 card.
+  const here = new Set([...LEAD_REASONS, ...MORE_HERE].map((r) => r.title))
+  for (const r of CLOUD_ADDS) assert.ok(!here.has(r.title), r.id)
+  assert.match(PATH_CLOUD.lead, /Everything above, plus/)
+  assert.match(PATH_HERE.lead, /today/)
+  assert.equal(SITE_URL, 'https://slatebox.com/enterprise/more/')
+})
+
+test('truthful and plain: no price or payment, no upgrade or unlock, "agent" not "AI", US spelling, nothing unbuilt', () => {
+  const words = shownWords()
+  assert.ok(words.length > 30)
+  for (const w of words) {
+    assert.doesNotMatch(w, NOT_SAID, w)
+    assert.doesNotMatch(w, /\bAI\b/, w)
+    assert.doesNotMatch(w, /colour|organis|licence|behaviour|favourite|cancelled/i, w)
+    assert.doesNotMatch(w, /\b(?!SCIM\b|SAML\b|LDAP\b)[A-Z]{4,}\b/, w) // no all-caps placeholder tokens (acronyms aside)
+  }
+  // Not built or not offered (facts, 2026-11-30): Vanta and other evidence connectors are not on main,
+  // there is no priority support offer, and nothing connects a self-hosted server to Cloud's services.
+  for (const w of words) assert.doesNotMatch(w, /vanta|drata|sprinto|priority support|support plan|always-on runner/i, w)
+  // What path 1 says is free here is free here (the same list Move to Cloud says once).
+  assert.match(ALREADY_FREE, /^Already yours here, free: /)
+  assert.match(ALREADY_FREE, /slatebox\.com/)
+})
+
+test('the hints: admin only, never on Cloud, dismissed for good per administrator and per reason', () => {
+  assert.deepEqual(Object.keys(HINTS).sort(), ['audit', 'meetings', 'workforce'])
+  const storage = memory()
+  const admin = { settings: selfHost, signedIn: true, serverAdmin: true, userId: 'u_admin', storage }
+  for (const reason of Object.keys(HINTS)) assert.equal(hintShows({ ...admin, reason }), true, reason)
+  assert.equal(hintShows({ ...admin, reason: 'nope' }), false, 'an unknown reason shows nothing')
+  assert.equal(hintShows({ ...admin, userId: null, reason: 'audit' }), false)
+  assert.equal(hintShows({ ...admin, serverAdmin: false, reason: 'audit' }), false, 'a member')
+  assert.equal(hintShows({ ...admin, settings: cloud, reason: 'audit' }), false, 'Cloud')
+  dismissHint({ userId: 'u_admin', reason: 'audit', storage })
+  assert.equal(storage.m.get(hintKey('u_admin', 'audit')), 'dismissed')
+  assert.equal(hintShows({ ...admin, reason: 'audit' }), false, 'dismissed stays dismissed')
+  assert.equal(hintShows({ ...admin, reason: 'meetings' }), true, 'other reasons still show')
+  assert.equal(hintShows({ ...admin, userId: 'u_other_admin', reason: 'audit' }), true, 'another administrator still sees it')
+  // Storage refused (private browsing): the hint shows, and dismissing does not throw.
+  const refusing = { getItem() { throw Error('denied') }, setItem() { throw Error('denied') } }
+  assert.equal(hintShows({ ...admin, storage: refusing, reason: 'audit' }), true)
+  assert.doesNotThrow(() => dismissHint({ userId: 'u_admin', reason: 'audit', storage: refusing }))
+  // Wired where each reason comes up.
+  const admin_ = read('web/app/imports/ui/pages/AdminTools.jsx')
+  assert.match(admin_, /id="recipes"[\s\S]*<ReasonHint reason="workforce"[\s\S]*name="admin.recipes"/)
+  assert.match(admin_, /id="live"[\s\S]*<ReasonHint reason="meetings"[\s\S]*name="admin.live"/)
+  assert.match(read('web/app/imports/ui/components/slate/SignedOffVersions.jsx'), /list\.length > 0 && <ReasonHint reason="audit"/)
+  const hint = read('web/app/imports/ui/components/selfhost/ReasonHint.jsx')
+  assert.match(hint, /hintShows\(/)
+  assert.match(hint, /dismissHint\(/)
+  assert.match(hint, /openReasonsSheet\(reason\)/)
+})
+
+// ------------------------------------------------------------------ rendered
+
+const { ReasonsSheetBody } = await import('../web/app/imports/ui/components/selfhost/ReasonsSheet.jsx')
+const render = (props = {}) => renderToStaticMarkup(React.createElement(ReasonsSheetBody, { onMove() {}, onNavigate() {}, onClose() {}, ...props }))
+const text = (html) => html.replace(/<style[^>]*>[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, '\'').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
+const count = (html, pattern) => (html.match(pattern) || []).length
+
+test('rendered: two paths, three large cards first, a compact grid with Show all, one primary button to slatebox.com', () => {
+  const html = render()
+  const words = text(html)
+  assert.ok(html.indexOf('data-testid="path-here"') < html.indexOf('data-testid="path-cloud"'), 'path 1 first')
+  assert.equal(count(html, /data-size="large"/g), 3)
+  const order = ['reason-audit', 'reason-meetings', 'reason-workforce'].map((id) => html.indexOf(`data-testid="${id}"`))
+  assert.deepEqual([...order].sort((a, b) => a - b), order, 'the owner\'s order')
+  assert.ok(order.every((at) => at > 0))
+  // The compact grid shows the first few; Show all says how many more; the rest are not drawn yet.
+  assert.equal(count(html, /data-size="small"/g), MORE_SHOWN + CLOUD_ADDS.length)
+  assert.match(words, new RegExp(`Show all \\( ?${MORE_HERE.length - MORE_SHOWN} more ?\\)`))
+  for (const r of MORE_HERE.slice(MORE_SHOWN)) assert.ok(!html.includes(`data-testid="reason-${r.id}"`), r.id)
+  for (const r of CLOUD_ADDS) assert.ok(html.includes(`data-testid="reason-${r.id}"`), r.id)
+  // Each path 1 card has its see-it link; outside links open a new tab, app paths stay in the app.
+  assert.equal(count(html, /data-testid="reason-see"/g), LEAD_REASONS.length + MORE_SHOWN)
+  assert.match(html, /href="\/admin#live"/)
+  assert.match(html, /href="https:\/\/slatebox\.com\/recipes\/architecture-diagram-from-code\/" target="_blank"/)
+  // One primary (contained) button, to the page for self-hosted teams; Move your team opens the move.
+  assert.equal(count(html, /class="[^"]*\bMuiButton-contained\b/g), 1, 'one contained button')
+  assert.match(html, /data-testid="reasons-site"[^>]*href="https:\/\/slatebox\.com\/enterprise\/more\/"|href="https:\/\/slatebox\.com\/enterprise\/more\/"[^>]*data-testid="reasons-site"/)
+  assert.match(html, /data-testid="sheet-move"/)
+  assert.match(words, /Already yours here, free:/)
+  assert.match(html, /aria-label="Close"/)
+  assert.doesNotMatch(words, NOT_SAID)
+  assert.doesNotMatch(words, /\bAI\b/)
+  assert.equal(count(html, /data-focused="true"/g), 0)
+})
+
+test('rendered: a hint\'s focus marks its card, and a focus past Show all draws them all', () => {
+  const meetings = render({ focus: 'meetings' })
+  assert.match(meetings, /data-testid="reason-meetings" data-size="large" data-focused="true"/)
+  assert.equal(count(meetings, /data-focused="true"/g), 1)
+  assert.match(text(meetings), /On Slatebox Cloud, Live needs no speech or model keys\./)
+  const last = MORE_HERE.at(-1).id
+  const all = render({ focus: last })
+  for (const r of MORE_HERE) assert.ok(all.includes(`data-testid="reason-${r.id}"`), r.id)
+  assert.match(all, new RegExp(`data-testid="reason-${last}" data-size="small" data-focused="true"`))
+  assert.ok(!all.includes('data-testid="reasons-show-all"'))
+  // Without a move handler (nothing to move), there is no Move your team button.
+  assert.ok(!renderToStaticMarkup(React.createElement(ReasonsSheetBody, {})).includes('sheet-move'))
+})

@@ -12,6 +12,7 @@ import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined'
 import ContentCopy from '@mui/icons-material/ContentCopy'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import ImportedFrom from './ImportedFrom'
+import ReasonHint from '../selfhost/ReasonHint'
 
 const when = (iso) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -75,6 +76,8 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
           Sign-off {result.chain.problem?.seq} does not check out: a record was changed or removed after it was written.
         </Alert>
       )}
+      {/* Once a version is signed off, on a self-hosted server and for its administrator only: the Do more sheet on audit-ready architecture. */}
+      {list.length > 0 && <ReasonHint reason="audit" sx={{ mb: 2 }} />}
       <Stack spacing={1.5}>
         {list.map((item) => (
           <Box key={item.attestationId} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2 }} data-testid="signed-off-version">

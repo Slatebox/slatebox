@@ -4,7 +4,7 @@
 // dashboard comes first, then the tools. The route shows this page to administrators only
 // (SBRoutes AdminRoute) and every method on it checks the claim again on the server.
 import React, { useEffect } from 'react'
-import { Link as RouterLink } from 'react-router-dom'
+import { Link as RouterLink, useLocation } from 'react-router-dom'
 import { Meteor } from 'meteor/meteor'
 import { useAtom } from 'jotai'
 import AppPage from '../common/AppPage'
@@ -31,6 +31,7 @@ import UpdatesCard from './admin/updates/UpdatesCard'
 import MadeWithCard from './admin/MadeWithCard'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { sectionLabel } from './admin/feedback-view.mjs'
+import ReasonHint from '../components/selfhost/ReasonHint'
 
 export default function AdminTools() {
   const [txtSearch, setSearch] = React.useState('')
@@ -47,6 +48,13 @@ export default function AdminTools() {
   )
   const [, setGlobalMessage] = useAtom(globalMessage)
   const hasUberMenschClaim = useServerAdmin() === true
+  // /admin#recipes and /admin#live (the Do more sheet's Switch it on): scroll to that section once it is drawn.
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (!hash || !hasUberMenschClaim) return undefined
+    const timer = setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 400)
+    return () => clearTimeout(timer)
+  }, [hash, hasUberMenschClaim])
 
   const searchUsers = async () => {
     const allUsers = await Meteor.callAsync(CONSTANTS.methods.users.search, {
@@ -163,11 +171,15 @@ export default function AdminTools() {
               <EnterpriseSlot name="admin.teamAddresses" />
             </Grid>
             {/* Admin › Recipes: the install's switch for recipes (enterprise/client/recipes/RecipesAdmin.jsx); empty elsewhere */}
-            <Grid size={12}>
+            <Grid size={12} id="recipes" sx={{ scrollMarginTop: 80 }}>
+              {/* Self-hosted only, for this server's administrator: the Do more sheet on its agent workforce reason. */}
+              <ReasonHint reason="workforce" sx={{ mb: 1.5 }} />
               <EnterpriseSlot name="admin.recipes" />
             </Grid>
             {/* Admin › Listening to calls: the install's switches for Slatebox Live (enterprise/client/live); empty elsewhere */}
-            <Grid size={12}>
+            <Grid size={12} id="live" sx={{ scrollMarginTop: 80 }}>
+              {/* Self-hosted only, for this server's administrator: the Do more sheet on its meetings reason. */}
+              <ReasonHint reason="meetings" sx={{ mb: 1.5 }} />
               <EnterpriseSlot name="admin.live" />
             </Grid>
             <Grid size={12}>
