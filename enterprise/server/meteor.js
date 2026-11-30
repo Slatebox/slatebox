@@ -51,6 +51,9 @@ import { createSlackService, slackOnlyFetch, slackSettings, SLACK_ADDRESS } from
 import { setRecipeConnectors } from './recipes/vendors/connectors-hand-off.mjs'
 import { createLinearService, linearOnlyFetch } from './linear/linear.mjs'
 import { createMiroService, miroOnlyFetch, resolveMiroLimits, MIRO_ADDRESS, MIRO_RETENTION } from './miro/miro.mjs'
+import { createEvidenceDestinations } from './evidence/service.mjs'
+import { evidenceConnectors } from './evidence/connectors/index.mjs'
+import { hostOnlyFetch } from './evidence/http.mjs'
 import { fetchPublicImage } from '/server/common/safe-fetch.mjs'
 import { createVantaService, vantaOnlyFetch } from './vanta/vanta.mjs'
 import { audit as activityLog } from '/server/audit/recorder.mjs'
@@ -94,6 +97,11 @@ const MiroAccounts = new Mongo.Collection('miroAccounts')
 // each file they sent into a Vanta document. Never published: read through vanta.status and vanta.sent.
 const VantaAccounts = new Mongo.Collection('vantaAccounts')
 const VantaDeliveries = new Mongo.Collection('vantaDeliveries')
+// Compliance tools (evidence destinations): each person's connection to each tool (its non-secret
+// fields and status; never a key: the vault holds it), and each signed-off version they sent. Never
+// published: read through evidence.destinations and evidence.sent.
+const EvidenceAccounts = new Mongo.Collection('evidenceAccounts')
+const EvidenceDeliveries = new Mongo.Collection('evidenceDeliveries')
 const oauthAppRows = {
   get: (provider) => ConnectorOAuthApps.findOneAsync({ _id: provider }),
   all: () => ConnectorOAuthApps.find({}).fetchAsync(),
@@ -254,6 +262,18 @@ const linearAccountsStore = {
   put: ({ _id, ...doc }) => LinearAccounts.upsertAsync({ _id }, { $set: doc }),
   remove: (userId) => LinearAccounts.removeAsync({ _id: userId }),
   inOrganization: (organizationId) => LinearAccounts.find({ organizationId }, { limit: 5000 }).fetchAsync(),
+}
+const evidenceAccountsStore = {
+  get: (userId, destination) => EvidenceAccounts.findOneAsync({ _id: `${userId}:${destination}` }),
+  put: ({ _id, ...doc }) => EvidenceAccounts.upsertAsync({ _id }, { $set: doc }),
+  remove: (userId, destination) => EvidenceAccounts.removeAsync({ _id: `${userId}:${destination}` }),
+  forUser: (userId) => EvidenceAccounts.find({ ownerId: userId }, { limit: 100 }).fetchAsync(),
+  removeFor: (userId) => EvidenceAccounts.removeAsync({ ownerId: userId }),
+}
+const evidenceDeliveriesStore = {
+  insert: (doc) => EvidenceDeliveries.insertAsync(doc),
+  forAttestation: (ownerId, attestationId) => EvidenceDeliveries.find({ ownerId, attestationId }, { sort: { sentAt: -1 }, limit: 50 }).fetchAsync(),
+  removeFor: (ownerId) => EvidenceDeliveries.removeAsync({ ownerId }),
 }
 const miroAccountsStore = {
   get: (userId) => MiroAccounts.findOneAsync({ _id: userId }),
@@ -542,6 +562,24 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     .catch((error) => console.warn('[miro] sweep failed', error?.message))
   Meteor.setTimeout(sweepMiro, 5 * 60000)
   Meteor.setInterval(sweepMiro, MIRO_RETENTION.sweepHours * 3600000)
+  // Compliance tools (Send to compliance tool on a signed-off version): each connection reaches
+  // only its own tool's hosts, no redirects, a minute and a half at most for an upload (a signed-off
+  // version's file is at most 20 MB, server/evidence/bundles.mjs). Vanta plugs in over its own
+  // service (connectors/vanta.mjs): its history and Connect stay Vanta's.
+  const evidenceFetch = createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['GET', 'POST'], maxRedirects: 0, maxBytes: 4 * 1024 * 1024, timeoutMs: 90000 })
+  const evidenceService = createEvidenceDestinations({
+    connectors: evidenceConnectors({ vanta: () => vantaService }),
+    vault,
+    accounts: evidenceAccountsStore,
+    deliveries: evidenceDeliveriesStore,
+    fetch: evidenceFetch,
+    restrict: (f, hosts, name) => hostOnlyFetch(f, hosts, { devOrigins: settings.devOrigins, name }),
+    settings: () => Meteor.settings.connectors?.evidence || {},
+    signIn,
+    apps: () => integrationApps.apps(),
+    audit: (entry) => console.log('[evidence]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
+  })
+  natives.thoropass = (flow, code, extra) => evidenceService.finishInstall(flow, code, extra)
   // The Drive and Slack agents are native sessions beside the MCP one: the same service asks them all.
   const nativeSession = (address) => (address === GOOGLE_ADDRESS ? googleService.driveSession : address === SLACK_ADDRESS ? slackService.slackSession : null)
   const session = {
@@ -640,12 +678,15 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
         await linearService.forgetPerson(id)
         await miroService.forgetPerson(id)
         await vantaService.forgetPerson(id)
+        await evidenceService.forgetPerson(id)
       },
     }),
   })
   Meteor.startup(async () => {
     await McpConnections.rawCollection().createIndex({ slateId: 1, status: 1 })
     await VantaDeliveries.rawCollection().createIndex({ ownerId: 1, attestationId: 1, sentAt: -1 })
+    await EvidenceAccounts.rawCollection().createIndex({ ownerId: 1 })
+    await EvidenceDeliveries.rawCollection().createIndex({ ownerId: 1, attestationId: 1, sentAt: -1 })
     await McpConnections.rawCollection().createIndex({ ownerId: 1, address: 1 })
     await McpCredentials.rawCollection().createIndex({ ownerId: 1 })
     await McpSignins.rawCollection().createIndex({ stateHash: 1 })
@@ -731,7 +772,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   })
   // Recipes read Slack and Google as the person who set them up, through the same vault, fetches and read gate.
   setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService } })
-  return { service, google: googleService, slack: slackService, linear: linearService, miro: miroService, vanta: vantaService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps }
+  return { service, google: googleService, slack: slackService, linear: linearService, miro: miroService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps }
 }
 
 // Slatebox Cloud's Community cards on a self-hosted install: pulled at start and every few hours by one

@@ -22,6 +22,7 @@ import { slackActions } from './slack/actions.mjs'
 import { linearActions } from './linear/actions.mjs'
 import { miroActions } from './miro/actions.mjs'
 import { vantaActions } from './vanta/actions.mjs'
+import { evidenceActions } from './evidence/actions.mjs'
 import { slackRoutes } from './slack/routes.mjs'
 import { slackRecipeIngest } from './recipes/vendors/slack/hand-off.mjs'
 import { signInRoutes } from './routes.mjs'
@@ -82,6 +83,11 @@ export function register(api, context) {
   api.addActions(vantaActions(() => {
     if (!started) throw starting()
     return started.vanta
+  }))
+  // Compliance tools: send a signed-off version to Vanta, Drata, Sprinto and the rest (evidence.*).
+  api.addActions(evidenceActions(() => {
+    if (!started) throw starting()
+    return started.evidence
   }))
   // /admin/ai › Gallery: the invite gallery's cards, order and recipes (aiAgents, audited), the
   // Community cards (suggested integrations approved in the library's review queue) among them.

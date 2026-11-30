@@ -200,13 +200,16 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
    * address is cleared when the callback takes the flow, so the finisher cannot read it back).
    * → { flowId, authHost }
    */
-  async function startNative({ userId, kind, issuer, authorize, scopes = null }) {
+  async function startNative({ userId, kind, issuer, authorize, scopes = null, pkce = false }) {
     if (!vault.available()) fail('vault_off', 'Agents that need sign-in are not available on this server.')
     if (typeof natives[kind] !== 'function' || typeof authorize !== 'function') fail('not_configured', 'That sign-in is not set up on this server.')
     const state = newState(random)
     const flowId = 'f' + random(24).toString('base64url')
     const redirectUri = redirectUriFor(origin())
-    const authorizeUrl = authorize(state, redirectUri)
+    // pkce: the vendor wants a code challenge (S256); the verifier is sealed on the flow and handed
+    // to the finisher with the code (natives[kind](flow, code, { verifier })).
+    const pair = pkce ? pkcePair(random) : null
+    const authorizeUrl = authorize(state, redirectUri, pair?.challenge)
     const flow = {
       _id: flowId,
       kind,
@@ -221,6 +224,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
       createdAt: new Date(now()),
       expiresAt: new Date(now() + OAUTH_LIMITS.flowMinutes * 60000),
     }
+    if (pair) flow.verifier = sealed(flowOwner(flow), pair.verifier)
     await flows.insert(flow)
     let authHost = ''
     try {
@@ -395,8 +399,8 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
       // A native integration finishes its own sign-in (Slack: oauth.v2.access, both tokens sealed).
       if (flow.kind && flow.kind !== 'mcp') {
         if (typeof natives[flow.kind] !== 'function') fail('not_configured', 'That sign-in is not set up on this server.')
-        const done = await natives[flow.kind](flow, code)
-        await flows.update(flow._id, { status: 'done', doneAt: new Date(now()) })
+        const done = await natives[flow.kind](flow, code, flow.verifier ? { verifier: opened(flowOwner(flow), flow.verifier) } : {})
+        await flows.update(flow._id, { status: 'done', verifier: null, doneAt: new Date(now()) })
         return { ok: true, flowId: flow._id, host: done?.host || '' }
       }
       const verifier = opened(flowOwner(flow), flow.verifier)

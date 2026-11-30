@@ -1,8 +1,9 @@
 // Versions › Signed off: a slate's signed-off versions (server/attestations), newest first, each
 // with who signed it off, when, their note, the hash, a flag when the reviewer changed the slate
 // themselves, the public page that checks a file, and the files (JSON, picture, PDF, evidence
-// bundle). Free for everyone. Restore loads a signed-off version onto the canvas, with its
-// security properties (attestations.restoreSecurity).
+// bundle; Send to compliance tool where enterprise code fills attestation.sendEvidence). Free for
+// everyone. Restore loads a signed-off version onto the canvas, with its security properties
+// (attestations.restoreSecurity).
 import React, { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
@@ -120,8 +121,10 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
               )}
               {canRestore && !item.slateDeleted && <Button size="small" onClick={() => restore(item.attestationId)}>Restore</Button>}
             </Stack>
-            {/* Send to Vanta (an enterprise connector; nothing shows until an admin sets it up) */}
-            {item.downloads && <EnterpriseSlot name="attestation.sendToVanta" attestationId={item.attestationId} />}
+            {/* Send to compliance tool (enterprise/client/SendToCompliance.jsx): only where enterprise code runs */}
+            {item.downloads && !item.slateDeleted && (
+              <Box sx={{ '&:not(:empty)': { mt: 1.5 } }}><EnterpriseSlot name="attestation.sendEvidence" attestationId={item.attestationId} /></Box>
+            )}
           </Box>
         ))}
       </Stack>

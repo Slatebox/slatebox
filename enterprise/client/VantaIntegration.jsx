@@ -3,7 +3,7 @@
 //
 // The Integrations page's Vanta section (enterprise/server/vanta): connect once (pick the region of
 // your Vanta account, Connect, Allow on Vanta), what Slatebox may do there, and disconnect. Sending
-// a signed-off version happens from that version (SendToVanta). Shows only once an admin has
+// a signed-off version happens from that version (Send to compliance tool, SendToCompliance). Shows only once an admin has
 // entered Vanta's app in Admin › AI control › Integration apps.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'

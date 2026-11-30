@@ -14,9 +14,14 @@
 //   vanta  the public Vanta integration (Build Integrations › Public, "Uploads documents") that
 //          sends signed-off versions into Vanta documents: client id and client secret
 //          (enterprise/server/vanta/).
+//   thoropass  the Thoropass partner app (its Integration Partner Program) that sends signed-off
+//          versions to Thoropass in one click: client id and client secret
+//          (enterprise/server/evidence/connectors/thoropass.mjs). Hidden until it and the Partner
+//          API's addresses are entered.
 export const NATIVE_APPS = Object.freeze({
   slack: Object.freeze({ name: 'Slack', signingSecret: true }),
   linear: Object.freeze({ name: 'Linear', signingSecret: true }),
   miro: Object.freeze({ name: 'Miro', signingSecret: false }),
   vanta: Object.freeze({ name: 'Vanta', signingSecret: false }),
+  thoropass: Object.freeze({ name: 'Thoropass', signingSecret: false }),
 })

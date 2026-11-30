@@ -49,6 +49,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'export.download': { group: 'exports', text: 'downloaded {target} as {format}' },
   'export.google': { group: 'exports', text: 'sent {target} to Google ({format})' },
   'export.vanta': { group: 'exports', text: 'sent a signed-off version of {target} to Vanta ({format}, document {documentId})' },
+  'export.evidence': { group: 'exports', text: 'sent a signed-off version of {target} to {provider} ({format})' },
   'import.team': { group: 'exports', text: 'imported a team ({method})' },
   'move.team': { group: 'exports', text: 'moved a team to this server ({method})' },
   // Publishing
@@ -163,8 +164,9 @@ export const DETAIL_KEYS = Object.freeze([
   // signed-off versions: the record, the hash of the version, its revision, whether the person
   // who signed off also changed it, and the record's place in the slate's chain (seq, chain)
   'attestationId', 'hash', 'revision', 'selfReview', 'seq', 'chain',
-  // evidence sent to a compliance platform: the document it went into there
-  'documentId',
+  // evidence sent to a compliance platform: the document it went into there (Vanta), or where in
+  // the tool (a control, document, test or task id)
+  'documentId', 'evidenceTarget',
 ])
 export const DETAIL_MAX = 120
 export const NAME_MAX = 120

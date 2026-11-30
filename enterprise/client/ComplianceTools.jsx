@@ -1,0 +1,153 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// The Integrations page's Compliance tools section (enterprise/server/evidence): each tool a
+// signed-off version can be sent to (Drata, Sprinto, Strike Graph, Oneleet and the rest), connected
+// with the key the person makes in that tool (sealed on the server, never shown again) or in one
+// click where the tool offers it, and Disconnect. Sending happens beside each signed-off version
+// (SendToCompliance). Free for everyone; renders nothing until signed-off versions can be sent.
+import React, { useEffect, useState } from 'react'
+import { Meteor } from 'meteor/meteor'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import MenuItem from '@mui/material/MenuItem'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
+import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
+import { followSignIn, openSignInWindow } from './signin'
+
+export const errorText = (error) => {
+  enterpriseSlots.lockIfRefused(error)
+  return error?.reason || error?.message || 'That did not work. Try again.'
+}
+
+/** The tools and this person's connections; refresh() asks again. */
+export function useComplianceTools() {
+  const [state, setState] = useState(null)
+  const refresh = () => Meteor.callAsync('evidence.destinations', {}).then(setState).catch((e) => {
+    enterpriseSlots.lockIfRefused(e)
+    setState(null)
+  })
+  useEffect(() => { refresh() }, [])
+  return { state, refresh }
+}
+
+/** One-click tools: the window opens inside the click, then follows the tool's sign-in. */
+async function connectOAuth(destination) {
+  const win = openSignInWindow()
+  try {
+    const started = await Meteor.callAsync('evidence.connect', { destination })
+    const outcome = await followSignIn(win, started).promise
+    try { if (win && !win.closed) win.close() } catch {}
+    return outcome
+  } catch (error) {
+    try { win?.close() } catch {}
+    throw error
+  }
+}
+
+function ConnectForm({ tool, onDone, onCancel }) {
+  const [values, setValues] = useState(() => Object.fromEntries(tool.fields.map((f) => [f.id, f.options?.[0]?.id || ''])))
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const missing = tool.fields.some((f) => f.required && !String(values[f.id] || '').trim())
+  const submit = (e) => {
+    e.preventDefault()
+    setBusy(true)
+    setNote('')
+    Meteor.callAsync('evidence.connect', { destination: tool.id, fields: values })
+      .then((r) => onDone(r.account ? `${tool.name} is connected (${r.account}).` : `${tool.name} is connected.`))
+      .catch((err) => setNote(errorText(err)))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <Box component="form" onSubmit={submit} data-compliance-connect-form={tool.id} sx={{ display: 'grid', gap: 1.25, mt: 1.25 }}>
+      {tool.fields.map((f) => (f.options ? (
+        <TextField key={f.id} select size="small" label={f.label} value={values[f.id]} helperText={f.help} onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))}>
+          {f.options.map((o) => <MenuItem key={o.id} value={o.id}>{o.name}</MenuItem>)}
+        </TextField>
+      ) : (
+        <TextField key={f.id} size="small" label={f.label} required={f.required} type={f.mask ? 'password' : 'text'} autoComplete="off" placeholder={f.placeholder}
+          value={values[f.id]} helperText={f.help} onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))}
+          inputProps={{ spellCheck: false, 'data-compliance-field': f.id }} />
+      )))}
+      <Typography variant="caption" color="text.secondary">Slatebox checks it with {tool.name}, then keeps it sealed on the server. It is never shown again.</Typography>
+      <Box sx={{ display: 'flex', gap: 1 }}>
+        <Button type="submit" variant="contained" disabled={busy || missing} data-compliance-connect-save="">{busy ? 'Checking…' : `Connect ${tool.name}`}</Button>
+        <Button onClick={onCancel} disabled={busy}>Cancel</Button>
+      </Box>
+      {note && <Typography role="status" variant="body2">{note}</Typography>}
+    </Box>
+  )
+}
+
+function ToolRow({ tool, onChanged }) {
+  const [open, setOpen] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const needsReconnect = tool.status === 'needs_reconnect' || tool.status === 'needs_sign_in'
+  const connect = () => {
+    setNote('')
+    if (tool.auth === 'delegate') {
+      setNote(tool.setup || `Connect ${tool.name} on its own card.`)
+      return
+    }
+    if (tool.auth !== 'oauth') {
+      setOpen(true)
+      return
+    }
+    setBusy(true)
+    connectOAuth(tool.id).then((outcome) => {
+      if (!outcome.ok) setNote(outcome.message || `${tool.name} didn't finish connecting. Try again.`)
+      return onChanged()
+    }).catch((e) => setNote(errorText(e))).finally(() => setBusy(false))
+  }
+  const disconnect = () => Meteor.callAsync('evidence.disconnect', { destination: tool.id })
+    .then(() => { setNote(`${tool.name} is disconnected. Files already sent stay in ${tool.name}.`); onChanged() })
+    .catch((e) => setNote(errorText(e)))
+  let state = 'none'
+  if (tool.connected) state = 'connected'
+  else if (needsReconnect) state = 'needs_reconnect'
+  return (
+    <Box data-compliance-tool={tool.id} data-state={state} sx={{ borderTop: '1px solid', borderColor: 'divider', pt: 1.25 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+        <Typography variant="subtitle1" component="h3" sx={{ flex: 1, fontWeight: 600, minWidth: 140 }}>{tool.name}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ flex: '2 1 200px' }}>
+          {tool.connected && (tool.account ? `Connected (${tool.account}).` : 'Connected.')}
+          {needsReconnect && `${tool.name} needs you to connect again.`}
+          {!tool.connected && !needsReconnect && `Sends to a ${tool.target.label.toLowerCase()}, as ${tool.formats.map((f) => f.toUpperCase()).join(' or ')}.`}
+        </Typography>
+        {(!tool.connected || needsReconnect) && !open && <Button size="small" variant="outlined" disabled={busy} data-compliance-connect={tool.id} onClick={connect}>{needsReconnect ? 'Connect again' : 'Connect'}</Button>}
+        {tool.connected && tool.auth !== 'delegate' && !confirming && <Button size="small" color="error" data-compliance-disconnect={tool.id} onClick={() => setConfirming(true)}>Disconnect</Button>}
+      </Box>
+      {open && <ConnectForm tool={tool} onCancel={() => setOpen(false)} onDone={(text) => { setOpen(false); setNote(text); onChanged() }} />}
+      {confirming && (
+        <Box role="alertdialog" aria-label={`Disconnect ${tool.name}?`} sx={{ mt: 1 }}>
+          <Typography variant="body2">Disconnect {tool.name}? Slatebox forgets your key. Files already sent stay in {tool.name}.</Typography>
+          <Box sx={{ display: 'flex', gap: 1, mt: 0.5 }}>
+            <Button size="small" variant="contained" color="error" onClick={() => { setConfirming(false); disconnect() }}>Disconnect</Button>
+            <Button size="small" onClick={() => setConfirming(false)}>Cancel</Button>
+          </Box>
+        </Box>
+      )}
+      {note && <Typography role="status" variant="body2" sx={{ mt: 0.75 }}>{note}</Typography>}
+    </Box>
+  )
+}
+
+/** The Integrations page's Compliance tools section. */
+export default function ComplianceTools() {
+  const { state, refresh } = useComplianceTools()
+  if (!state?.enabled || !state.ready || !state.destinations?.length) return null
+  return (
+    <Box data-compliance-tools="" sx={(t) => ({ bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 1.75, sm: 2 }, display: 'grid', gap: 1.25, ...t.applyStyles('dark', { bgcolor: '#23362d', borderColor: '#3a5244' }) })}>
+      <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>Compliance tools</Typography>
+      <Typography variant="body2">
+        Send a signed-off version of a diagram (who reviewed it, when, and its content hash) to the control it is evidence for, from Versions › Signed off on any slate.
+      </Typography>
+      {!state.vault && <Typography variant="body2">Connecting needs the server&apos;s key-encryption key, which is not set.</Typography>}
+      {state.destinations.map((tool) => <ToolRow key={tool.id} tool={tool} onChanged={refresh} />)}
+    </Box>
+  )
+}
