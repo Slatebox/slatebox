@@ -213,6 +213,7 @@ its card (`leftOut`).
 | Weekly channel digest (`slack-digest`) | Digest writer | Mondays 07:30, Run now | Last week on one slate and a presentation. Pick Linear teams to add a Linear frame: projects that slipped, got less healthy or are overdue, and the week's project updates (Linear is read only then). Can post it to a channel you allow. |
 | Sheet-backed live board (`google-sheet-board`) | Sheet sync | the sheet changes (Drive push, with a poll behind it) | An org chart, kanban, hiring plan, pipeline or timeline driven by a sheet. |
 | Design doc to diagram (`google-design-doc`) | Design doc reader | the doc changes | The doc's Mermaid diagrams, outline and components, each note linked to its section. |
+| SharePoint diagram, kept in sync (`sharepoint-diagram`) | SharePoint diagram reader | the file changes in SharePoint or OneDrive (Microsoft Graph notifications, with a poll behind them), Run now | Each Visio, draw.io or other diagram file you give it, drawn where its shapes are, and drawn again when the file changes. Changes nothing in Microsoft 365 ([SharePoint and OneDrive](integrations.md#sharepoint-and-onedrive)). |
 | Render from a webhook (`webhook-render`) | Webhook renderer | inbound data, Run now with data | A slate drawn from the graph, Mermaid, board or prose your systems post. |
 | Project index (`project-index`) | Project librarian | hourly (change it in Settings) | One slate listing every slate in the project and which agent keeps it. |
 

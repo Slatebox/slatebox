@@ -271,15 +271,18 @@ administrator does, for their own install. Each one needs:
 | `dropbox` | Dropbox, Dropbox Dash | Dropbox App Console (dropbox.com/developers/apps) › Create app: *Scoped access*, *Full Dropbox*, the redirect URL; on the Permissions tab enable `account_info.read`, `files.metadata.read`, `files.content.read` and `dash/content.read` | read-only: `account_info.read files.metadata.read files.content.read` for Dropbox; `account_info.read dash/content.read` for Dash |
 | `lovable` | Lovable | Lovable › Workspace settings › API keys & OAuth › OAuth clients › New, with the redirect URL (project and workspace scopes need a Business or Enterprise plan) | what the server names |
 | `salesforce` | Salesforce | one External Client App (not a Connected App) with the `mcp_api` and `refresh_token` scopes, PKCE and a client secret, packaged so every org can install it (Slatebox Cloud's is listed under Salesforce below) | `mcp_api refresh_token` |
-| `microsoft` | Microsoft 365 (and a pasted Azure DevOps address) | Microsoft Entra admin center: App registrations › New, *Accounts in any organizational directory* (multi-tenant), platform *Web* with the redirect URL, a client secret; API permissions (delegated): Work IQ `WorkIQAgent.Ask` (its only permission; it reads and writes, so the card's write tools start off), Azure DevOps if you want it, and `offline_access` | Work IQ `fdcc1f02-fc51-4226-8753-f668596af7f7/WorkIQAgent.Ask`; Azure DevOps `https://mcp.dev.azure.com/.default`; each with `offline_access` |
+| `microsoft` | Microsoft 365 (and a pasted Azure DevOps address); SharePoint and OneDrive (import and recipes, [below](#sharepoint-and-onedrive)) | Microsoft Entra admin center: App registrations › New, *Accounts in any organizational directory* (multi-tenant), platform *Web* with the redirect URL and a second one, `<your Slatebox address>/integrations/microsoft/admin-consent` (where an organization's one-time approval lands), a client secret; API permissions (delegated): Work IQ `WorkIQAgent.Ask` (its only permission; it reads and writes, so the card's write tools start off), Azure DevOps if you want it, Microsoft Graph `Files.Read.All`, `Sites.Read.All`, `User.Read`, and `offline_access` | Work IQ `fdcc1f02-fc51-4226-8753-f668596af7f7/WorkIQAgent.Ask`; Azure DevOps `https://mcp.dev.azure.com/.default`; SharePoint and OneDrive `https://graph.microsoft.com/Files.Read.All https://graph.microsoft.com/Sites.Read.All https://graph.microsoft.com/User.Read` (a sign-in of their own); each with `offline_access` |
 | `google` | Gmail, Google Calendar, Google Docs, Google Sheets, Google Chat | Google Cloud console: an OAuth client of type *Web application* with *Use this client for an AI-powered agent* checked, the redirect URL; enable each API and its MCP API (`gmailmcp`, `calendarmcp`, `docsmcp`, `sheetsmcp`, `chatmcp` `.googleapis.com`) | read-only by default: `gmail.readonly`; `calendar.calendarlist.readonly calendar.events.readonly`; `documents.readonly drive.readonly`; `spreadsheets.readonly drive.readonly`; `chat.spaces.readonly chat.messages.readonly` (Slatebox also asks Google for offline access) |
 
 Each tenant or workspace decides for itself too:
 
-- **Microsoft**: every permission above needs a tenant administrator's consent, and the tenant must
-  turn on Work IQ (Microsoft 365 admin center › Agents › Tools). Personal Microsoft accounts are
+- **Microsoft**: every Work IQ permission needs a tenant administrator's consent, and the tenant must
+  turn on Work IQ (Microsoft 365 admin center › Agents › Tools) and set up Microsoft's usage-based
+  billing for it (Microsoft bills the organization for each question). Personal Microsoft accounts are
   not supported by these servers. Microsoft says to use Work IQ for Microsoft 365 rather than its older
-  per-workload Agent 365 servers, so Slatebox lists Work IQ only.
+  per-workload Agent 365 servers, so Slatebox lists Work IQ only. SharePoint and OneDrive import does
+  not use Work IQ: it needs no Copilot plan and no billing, only the Graph permissions above (see
+  [SharePoint and OneDrive](#sharepoint-and-onedrive)).
 - **Google**: Gmail and Drive scopes are restricted, so a public Google app needs Google's OAuth
   verification and a yearly security assessment; a Google Workspace organization can instead mark the
   app internal or trusted for its own users.
@@ -415,6 +418,57 @@ Google's OAuth verification plus a yearly third-party security assessment; Slate
 for it.
 
 Your Google sign-in is kept encrypted on the server for you alone. It never reaches your browser,
+another person, an agent's prompt or a log.
+
+## SharePoint and OneDrive
+
+Bring a diagram file from SharePoint or OneDrive into Slatebox, and keep a slate in sync with it.
+People's guide: [Use SharePoint and OneDrive with Slatebox](sharepoint.md).
+
+- **Import from SharePoint or OneDrive** (Import a diagram): connect your work Microsoft account once
+  (Accept on Microsoft's page), then pick a recent file, search, open a SharePoint site's document
+  libraries, or paste a file's link. Visio (`.vsdx`, `.vssx`, `.vstx`), draw.io, Mermaid, PlantUML,
+  Graphviz, XMind, FreeMind, OPML, Excalidraw, tldraw, a Lucidchart CSV and Markdown or text outlines
+  are drawn as notes, lines and frames, exactly as an uploaded file is. The new slate links back to
+  the file (*Open original*). Word documents, spreadsheets and PDFs are not read yet. At most 5 MB.
+- **SharePoint diagram, kept in sync** (a recipe, `sharepoint-diagram`): give it links to diagram
+  files and each becomes a slate that is drawn again whenever the file changes. Notes people move or
+  edit on the slate stay theirs.
+- **The Microsoft 365 card** (Work IQ) is separate: it answers questions about mail, meetings, Teams
+  and files as linked notes, and needs Work IQ turned on in the tenant.
+
+**What Slatebox can read.** Microsoft Graph has no permission that covers only the files a person
+picks inside another app, so Slatebox asks for delegated read access to the files the person can
+already open (`Files.Read.All`, `Sites.Read.All` to list SharePoint sites, `User.Read` for their
+name and organization, `offline_access` so recipes keep working). It reads only the file the person
+chooses, when they choose it, and the files a recipe was given. It never asks for a permission that
+changes anything; a sign-in that carries one (granted to the app in the tenant for another reason) is
+refused and not kept. Everything is read as the person: they can open only what their own Microsoft
+365 access allows.
+
+**Your organization's approval.** Many organizations let only an administrator approve apps from
+other companies, and Microsoft asks every organization's administrator until an app's publisher is
+verified. Then Microsoft says *Need admin approval* and Slatebox says who approves it. The Import
+dialog shows the administrator a one-time **Approve Slatebox for your organization** link (Microsoft's
+admin consent page, `…/organizations/v2.0/adminconsent`), which lands on
+`/integrations/microsoft/admin-consent`; after that, people connect without asking. An administrator
+can also approve or remove Slatebox in Microsoft Entra › Enterprise applications.
+
+**Disconnect.** Microsoft has no way for an app to end one sign-in, so Disconnect forgets the sign-in
+on the server and points to myapps.microsoft.com, where the person removes Slatebox from their
+account. Removing a Slatebox account forgets it too.
+
+**Keeping a slate in sync.** Microsoft Graph notifies Slatebox when something on a drive changes
+(a subscription on the drive's root, one per person and drive, made with their own sign-in). Each
+notification carries a value only this server can make (`clientState`, an HMAC under the server's
+watch secret) and the organization's tenant id, and both must match before anything is read. Then
+each watched file's content tag is read; a new one runs the recipe (debounced, so a burst of saves is
+one run). Subscriptions last 28 days and are renewed 3 days before they end; Graph's lifecycle
+notices (re-approval needed, subscription removed, notifications missed) are handled. Behind it, every
+5 minutes, each file's tag is read anyway, which is all a server Graph cannot reach (a self-hosted
+install behind a firewall) relies on.
+
+Your Microsoft sign-in is kept encrypted on the server for you alone. It never reaches your browser,
 another person, an agent's prompt or a log.
 
 ## Slack
@@ -586,6 +640,31 @@ Slatebox may already open (ones it made, or ones picked before).
 5. `SLATEBOX_KEY_ENCRYPTION_KEY` must be set (the same key that seals agents' sign-ins).
 
 /admin/ai › Gallery shows each of these as set or missing, and turns Google on or off.
+
+## Self-hosting: setting up SharePoint and OneDrive
+
+1. In the Microsoft Entra admin center (entra.microsoft.com), open **App registrations › New
+   registration**. Name it (for example *Slatebox*), choose **Accounts in any organizational
+   directory** (or *this organizational directory only* if only your own organization will use it),
+   and add a **Web** redirect URI: `<your Slatebox address>/connectors/oauth/callback`.
+2. Under **Authentication**, add a second Web redirect URI:
+   `<your Slatebox address>/integrations/microsoft/admin-consent`.
+3. Under **Certificates & secrets**, make a client secret and copy its **Value**.
+4. Under **API permissions › Add a permission › Microsoft Graph › Delegated permissions**, add
+   `Files.Read.All`, `Sites.Read.All`, `User.Read` and `offline_access`. If your organization lets
+   only administrators approve apps, choose **Grant admin consent for <your organization>**.
+5. In Admin › AI control › Integration apps › Microsoft, enter the **Application (client) ID** from
+   the app's Overview page and the client secret, and save. The same app serves the Microsoft 365
+   card, if you use it.
+6. `SLATEBOX_KEY_ENCRYPTION_KEY` must be set (it seals the secret and every Microsoft sign-in).
+7. For recipes: Microsoft Graph reaches this server at `<your Slatebox address>/integrations/microsoft/notify`
+   and `/integrations/microsoft/lifecycle`, so it must be reachable from the internet over https.
+   Set `settings.recipes.microsoftWatchSecret` (at least 16 characters; without it one is derived
+   from `settings.recipes.googleWatchSecret`). Without either, or behind a firewall, recipes still
+   notice a change within 5 minutes.
+
+Until step 5, nothing about SharePoint or OneDrive shows. Your app's client secret expires (Entra
+allows at most two years); make a new one before it does and enter it in step 5 again.
 
 ## Self-hosting: setting up Linear for recipes
 

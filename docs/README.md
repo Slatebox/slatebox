@@ -15,7 +15,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Slatebox Live: the agent that builds a slate from a call](live.md) (listening to calls, Zoom, privacy, settings)
   - [Sharing safety](sharing-safety.md) (a password and an end date on a slate's link, and the 30-day trash; free for everyone)
   - [Do everything by conversation](conversation.md) (Ask Slatebox phrasings, the matching MCP tools, and why consent and outward writes stay your click) and [Agent tools on Slatebox Cloud and enterprise installs](agent-tools-cloud.md) (generated: the integration, recipe and Live tools hosted MCP serves)
-  - [Recipes](recipes.md) (and [building your own](recipes.md#build-your-own-recipe)), [The library](library.md), [Projects](projects.md), [Classes and school rosters](classes.md), [Integrations](integrations.md), [Canva](canva.md), [Webhooks](webhooks.md)
+  - [Recipes](recipes.md) (and [building your own](recipes.md#build-your-own-recipe)), [The library](library.md), [Projects](projects.md), [Classes and school rosters](classes.md), [Integrations](integrations.md) (and [SharePoint and OneDrive](sharepoint.md)), [Canva](canva.md), [Webhooks](webhooks.md)
   - [The architecture GitHub Action](architecture-action.md) (a diagram of each pull request's architecture change, with an optional review check)
   - [LMSs: opening Slatebox from Canvas, Moodle and others (LTI 1.3)](lti.md) (Dynamic Registration or by hand in Admin › Integration apps, the content picker, class lists, grades; what Slatebox checks)
   - [Zapier and Make: the server side](zapier.md) (how Zapier and Make sign in, and the API they call)
