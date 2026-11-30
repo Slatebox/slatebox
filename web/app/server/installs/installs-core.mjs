@@ -104,6 +104,17 @@ export function parseReleases(json) {
   return { releases, feedChecks }
 }
 
+/**
+ * The last day npm has counted: its last-day point's end, when that is a day no later than
+ * yesterday; else (no answer) the day before yesterday, which npm has always counted.
+ */
+export function lastCountedDay(point, nowMs) {
+  const end = String(point?.end ?? '')
+  const yesterday = dayOf(nowMs - DAY_MS)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(end) && end <= yesterday) return end
+  return dayOf(nowMs - 2 * DAY_MS)
+}
+
 /** Totals from a daily series: the last day, 7 and 30 days, and the 7 and 30 before them. */
 export function npmTotals(daily) {
   const n = (from, to) => sum(daily.slice(Math.max(0, daily.length - to), daily.length - from).map((r) => r.downloads))
@@ -123,10 +134,12 @@ export function npmTotals(daily) {
  */
 export function createInstallStats({ stats, get, enabled = () => true, now = () => Date.now(), log = console }) {
   async function fetchNpm(pkg) {
-    // npm counts a day once it is over (UTC): the range ends yesterday, so today's 0 is not shown as a day
-    const end = dayOf(now() - DAY_MS)
-    const start = dayOf(now() - RANGE_DAYS * DAY_MS)
+    // npm counts a day some hours after it ends (UTC), and pads a range with 0 for days it has not
+    // counted yet: the range ends on the last day npm says it has counted (its last-day point).
     const name = encodeURIComponent(pkg)
+    const point = await get(`https://api.npmjs.org/downloads/point/last-day/${name}`).catch(() => null)
+    const end = lastCountedDay(point, now())
+    const start = dayOf(new Date(`${end}T00:00:00Z`).getTime() - (RANGE_DAYS - 1) * DAY_MS)
     const [range, versions] = await Promise.all([
       get(`https://api.npmjs.org/downloads/range/${start}:${end}/${name}`),
       get(`https://api.npmjs.org/versions/${name}/last-week`).catch(() => null),

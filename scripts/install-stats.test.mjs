@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  ALLOW_HOSTS, GHCR_NOT_AVAILABLE, LEASE_MS, NPM_PACKAGES, REFRESH_MS, STATE_ID, createInstallStats, dayOf, npmTotals, parseNpmRange, parseNpmVersions, parseReleases, releaseKind,
+  ALLOW_HOSTS, GHCR_NOT_AVAILABLE, LEASE_MS, NPM_PACKAGES, REFRESH_MS, STATE_ID, createInstallStats, dayOf, lastCountedDay, npmTotals, parseNpmRange, parseNpmVersions, parseReleases, releaseKind,
 } from '../web/app/server/installs/installs-core.mjs'
 import { INSTALLS_SECTION, installStatsOn } from '../web/app/imports/api/common/server-admin.mjs'
 
@@ -88,7 +88,7 @@ const releasesReply = (manifest = 15, feed = 2) => [
 ]
 const rangeReply = (pkg, perDay = (i) => i) => ({ package: pkg, downloads: Array.from({ length: 90 }, (_, i) => ({ day: dayOf(Date.parse('2026-08-31T00:00:00Z') + i * DAY), downloads: perDay(i) })) })
 
-function world({ fail = new Set(), manifest = () => 15 } = {}) {
+function world({ fail = new Set(), manifest = () => 15, counted = '2026-11-28' } = {}) {
   const stats = fakeCollection()
   let now = T0
   const asked = []
@@ -102,6 +102,7 @@ function world({ fail = new Set(), manifest = () => 15 } = {}) {
     }
     if (fail.has('npm')) throw new Error('api.npmjs.org answered 503')
     const pkg = decodeURIComponent(pathname.split('/').at(-1) === 'last-week' ? pathname.split('/').at(-2) : pathname.split('/').at(-1))
+    if (pathname.startsWith('/downloads/point/last-day/')) return { downloads: 28, start: counted, end: counted, package: pkg }
     if (pathname.startsWith('/versions/')) return { package: pkg, downloads: { '0.3.2': 158, '0.1.0': 221, 'bad version!': 5 } }
     return rangeReply(pkg)
   }
@@ -131,12 +132,21 @@ test('npm totals: the last day, 7 and 30 days, and the periods before them (null
   assert.equal(npmTotals([]).lastDay, 0)
 })
 
-test('a refresh asks npm (both packages) and GitHub once each, ends the npm range yesterday, and stores today\'s row', async () => {
+test('the last day npm has counted: its last-day point, never today or later; the day before yesterday without an answer', () => {
+  assert.equal(lastCountedDay({ end: '2026-11-28' }, T0), '2026-11-28')
+  assert.equal(lastCountedDay({ end: '2026-11-27' }, T0), '2026-11-27', 'npm has not counted yesterday yet: no padded 0 shown as a day')
+  assert.equal(lastCountedDay({ end: '2026-11-29' }, T0), '2026-11-27', 'today is never a counted day')
+  assert.equal(lastCountedDay(null, T0), '2026-11-27')
+  assert.equal(lastCountedDay({ end: 'soon' }, T0), '2026-11-27')
+})
+
+test('a refresh asks npm (both packages) and GitHub once each, ends the npm range on the last counted day, and stores today\'s row', async () => {
   const w = world()
   assert.deepEqual(await w.s.refresh(), { refreshed: true, day: '2026-11-29' })
   const github = w.asked.filter((u) => u.includes('api.github.com'))
   assert.deepEqual(github, ['https://api.github.com/repos/Slatebox/slatebox/releases?per_page=100'], 'one GitHub request a refresh: far inside 60 an hour')
   for (const pkg of NPM_PACKAGES) {
+    assert.ok(w.asked.includes(`https://api.npmjs.org/downloads/point/last-day/${pkg}`), pkg)
     assert.ok(w.asked.includes(`https://api.npmjs.org/downloads/range/2026-08-31:2026-11-28/${pkg}`), pkg)
     assert.ok(w.asked.includes(`https://api.npmjs.org/versions/${pkg}/last-week`), pkg)
   }
@@ -145,6 +155,10 @@ test('a refresh asks npm (both packages) and GitHub once each, ends the npm rang
   assert.equal(row.npm.slatebox.daily.length, 90)
   assert.equal(row.github.feedChecks, 2)
   assert.ok(w.stats.docs.get(STATE_ID).nextRefreshAt.getTime() === T0 + REFRESH_MS)
+  // just after midnight, before npm has counted yesterday: the range ends the day before
+  const early = world({ counted: '2026-11-27' })
+  await early.s.refresh()
+  assert.ok(early.asked.includes('https://api.npmjs.org/downloads/range/2026-08-30:2026-11-27/slatebox'))
 })
 
 test('at most every 6 hours, one process at a time; off means no request at all', async () => {
