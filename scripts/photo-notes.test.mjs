@@ -229,6 +229,21 @@ test("cleaning: only a JPEG, PNG or WebP by its first bytes is read; anything el
   await assert.rejects(cleanPhoto(Buffer.alloc(PHOTO_CLEAN_LIMITS.maxBytes + 1, 0xff)), (error) => error.status === 413);
 });
 
+// Decided 2026-11-30 (sharp 0.35's libpng refuses a broken chunk CRC): a damaged photo is refused
+// with 415 rather than cleaned from pixels sharp only half read. The camera sends files the browser
+// encoded itself, so a damaged one is not something a person's own photo turns into.
+test("cleaning: a PNG with a damaged chunk (a wrong IDAT CRC) is refused, not half read", async () => {
+  const good = await png(false);
+  assert.equal((await cleanPhoto(good)).type, "image/jpeg");
+  const bad = Buffer.from(good);
+  let at = 8;
+  while (bad.subarray(at + 4, at + 8).toString("latin1") !== "IDAT") at += 12 + bad.readUInt32BE(at);
+  const crcAt = at + 8 + bad.readUInt32BE(at);
+  bad[crcAt] ^= 0xff;
+  assert.deepEqual(pngChunks(bad), pngChunks(good), "only the CRC changed");
+  await assert.rejects(cleanPhoto(bad), (error) => error.status === 415);
+});
+
 // ---- the action -------------------------------------------------------------------------------
 
 test("one action: POST /slates/{shareId}/photos, the narrow slates:add-photo scope, a 12 MB body, save and preview", async () => {

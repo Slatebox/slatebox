@@ -63,6 +63,9 @@ export async function cleanPhoto(bytes, { limits = PHOTO_CLEAN_LIMITS, kinds = P
   // A raster image by its first bytes (the rule every sharp caller keeps), and of the three kinds a photo may be.
   if (!isRasterImage(bytes) || !kinds.includes(kindOf(bytes))) throw new PhotoRefused(415, 'unsupported_photo', PHOTO_TYPE_TEXT)
   try {
+    // failOn 'error': a damaged file (since sharp 0.35's libpng, also a PNG with a wrong chunk CRC)
+    // is refused with 415, not cleaned from pixels sharp only half read. Decided 2026-11-30; the
+    // camera sends files the browser encoded itself (scripts/photo-notes.test.mjs pins this).
     const source = sharp(bytes, { limitInputPixels: limits.maxPixels, failOn: 'error' })
     const { hasAlpha } = await source.metadata()
     // rotate() with no angle turns the picture upright by its EXIF orientation, then drops the tag.
