@@ -43,6 +43,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import CookieNotice from './components/CookieNotice'
 import ChatWootConfig from './components/ChatWootConfig'
 import HelpMenu from './components/HelpMenu'
+import FeedbackDialog from './components/feedback/FeedbackDialog'
 import CanvasToolbar from './components/CanvasToolbar'
 import ConnectionStatus from './components/ConnectionStatus'
 import MessageListener from './components/MessageListener'
@@ -542,6 +543,8 @@ export default function Main() {
           loadedUser={loadedUser}
         />
         <MessageListener />
+        {/* Send feedback: opened from Help and support or from Ask Slatebox (feedbackOpenAtom) */}
+        {!embeddedSlate && <FeedbackDialog />}
         {/* After a move to Slatebox Cloud, when the administrator switched it on */}
         {!embeddedSlate && !isOnCanvas && <MovedBanner />}
         {!slate?.options?.isEmbedded && !embeddedSlate && (

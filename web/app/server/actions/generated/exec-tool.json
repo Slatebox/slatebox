@@ -1125,6 +1125,119 @@
       "kind": "read"
     },
     {
+      "name": "send_feedback",
+      "title": "Send feedback",
+      "description": "Send the person's idea, problem or question to the Slatebox team (or, on a self-hosted server, to its admin). Waits for the person to agree first. Text only.\n\nSend feedback. Send an idea, a problem or a question to the people who make Slatebox, in the person's own words. On Slatebox Cloud it goes to the Slatebox team. On a self-hosted server it goes to that server's admin (to: \"admin\", the default there), or to the Slatebox team (to: \"slatebox\") when the person chose that and the admin allows it. It waits for the person to agree before it is sent. contactOk: true only if the person said the team may reply by email (their account's address unless email is given). An agent sends text only: no picture and nothing from a slate unless the person wrote it in.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "What the person wants to say, in their words."
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "idea",
+              "problem",
+              "question",
+              null
+            ],
+            "description": "idea, problem or question; leave out when unsure."
+          },
+          "to": {
+            "type": "string",
+            "enum": [
+              "slatebox",
+              "admin"
+            ],
+            "description": "slatebox: the Slatebox team. admin: this self-hosted server's admin (not on Slatebox Cloud)."
+          },
+          "contactOk": {
+            "type": "boolean",
+            "description": "true only if the person agreed to be contacted about it by email."
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "description": "Where to reply, when contactOk; else their account's address."
+          },
+          "screenshot": {
+            "type": "object",
+            "description": "The app only: a picture of the slate the person attached (a JPEG of at most 1 MB, base64). Never from an agent.",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "image/jpeg"
+                ]
+              },
+              "data": {
+                "type": "string",
+                "maxLength": 1333336
+              }
+            },
+            "required": [
+              "type",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          "page": {
+            "type": "string",
+            "enum": [
+              "canvas",
+              "home",
+              "admin",
+              "other"
+            ],
+            "description": "Where in the app it was sent from."
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "app",
+              "chat"
+            ],
+            "description": "The app only: the dialog (app) or Ask Slatebox (chat)."
+          },
+          "browser": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "The app only: the browser's name, major version and system, such as \"Chrome 131 on macOS\"."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Send feedback",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "feedback.send",
+      "kind": "write"
+    },
+    {
       "name": "describe_instance",
       "title": "Describe this instance",
       "description": "Describe the Slatebox server these tools talk to: its name, version, what it can do and where its API is.\n\nServer. What this Slatebox instance is and can do. Without a token: its id, name, contract version and where to sign in. With a token: also the build, capability flags, limits, the canvas and workshop vocabularies, the routes it serves and your account.",

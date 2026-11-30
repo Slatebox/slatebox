@@ -17,6 +17,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Zapier: the server side](zapier.md) (how Zapier signs in, and the API it calls)
   - [Security architecture on a slate](security-architecture.md) (typed notes and lines, trust boundaries, STRIDE, the threat model, CRA Annex VII and FDA templates)
   - [Install registration](install-registration.md) (opt-in: what the installer sends, the Cloud endpoint, removal, retention)
+  - [Send feedback](feedback.md) (the button in every Slatebox, Ask Slatebox and `send_feedback`, Admin › Feedback, what a self-hosted install sends and how to turn it off)
   - [The slate in the conversation](mcp-apps.md) (show_slate's MCP Apps view, its view tokens and its security)
   - [Signed-off diagram versions](signed-off-versions.md) (Mark as reviewed, the check page, evidence bundles, draw.io, Visio and Lucid imports)
   - [Evidence](evidence.md) (signed-off diagrams into Vanta and Hyperproof)

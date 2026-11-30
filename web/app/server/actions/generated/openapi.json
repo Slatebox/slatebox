@@ -4019,6 +4019,7 @@
                 "signin",
                 "sso",
                 "scim",
+                "feedback",
                 "log",
                 "slate.created",
                 "slate.copied",
@@ -4120,6 +4121,11 @@
                 "project.access_changed",
                 "project.link_changed",
                 "project.recipes_paused",
+                "feedback.sent",
+                "feedback.statusChanged",
+                "feedback.replied",
+                "feedback.deleted",
+                "feedback.centralChanged",
                 "audit.exported",
                 "audit.viewedByStaff",
                 "audit.gap"
@@ -4405,6 +4411,7 @@
                       "signin",
                       "sso",
                       "scim",
+                      "feedback",
                       "log",
                       "slate.created",
                       "slate.copied",
@@ -4506,6 +4513,11 @@
                       "project.access_changed",
                       "project.link_changed",
                       "project.recipes_paused",
+                      "feedback.sent",
+                      "feedback.statusChanged",
+                      "feedback.replied",
+                      "feedback.deleted",
+                      "feedback.centralChanged",
                       "audit.exported",
                       "audit.viewedByStaff",
                       "audit.gap"
@@ -5545,6 +5557,223 @@
                     "surface",
                     "status",
                     "calls"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/feedback": {
+      "post": {
+        "operationId": "sendFeedback",
+        "summary": "Send feedback",
+        "description": "Send an idea, a problem or a question to the people who make Slatebox, in the person's own words. On Slatebox Cloud it goes to the Slatebox team. On a self-hosted server it goes to that server's admin (to: \"admin\", the default there), or to the Slatebox team (to: \"slatebox\") when the person chose that and the admin allows it. It waits for the person to agree before it is sent. contactOk: true only if the person said the team may reply by email (their account's address unless email is given). An agent sends text only: no picture and nothing from a slate unless the person wrote it in.",
+        "x-slatebox": {
+          "action": "feedback.send",
+          "toolset": "feedback",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": true,
+          "confirm": true,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "description": "What the person wants to say, in their words."
+                  },
+                  "kind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "idea",
+                      "problem",
+                      "question",
+                      null
+                    ],
+                    "description": "idea, problem or question; leave out when unsure."
+                  },
+                  "to": {
+                    "type": "string",
+                    "enum": [
+                      "slatebox",
+                      "admin"
+                    ],
+                    "description": "slatebox: the Slatebox team. admin: this self-hosted server's admin (not on Slatebox Cloud)."
+                  },
+                  "contactOk": {
+                    "type": "boolean",
+                    "description": "true only if the person agreed to be contacted about it by email."
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "description": "Where to reply, when contactOk; else their account's address."
+                  },
+                  "screenshot": {
+                    "type": "object",
+                    "description": "The app only: a picture of the slate the person attached (a JPEG of at most 1 MB, base64). Never from an agent.",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "image/jpeg"
+                        ]
+                      },
+                      "data": {
+                        "type": "string",
+                        "maxLength": 1333336
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "page": {
+                    "type": "string",
+                    "enum": [
+                      "canvas",
+                      "home",
+                      "admin",
+                      "other"
+                    ],
+                    "description": "Where in the app it was sent from."
+                  },
+                  "via": {
+                    "type": "string",
+                    "enum": [
+                      "app",
+                      "chat"
+                    ],
+                    "description": "The app only: the dialog (app) or Ask Slatebox (chat)."
+                  },
+                  "browser": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "description": "The app only: the browser's name, major version and system, such as \"Chrome 131 on macOS\"."
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string",
+                      "enum": [
+                        "slatebox",
+                        "admin"
+                      ]
+                    },
+                    "received": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "to",
+                    "received"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string",
+                      "enum": [
+                        "slatebox",
+                        "admin"
+                      ]
+                    },
+                    "received": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "to",
+                    "received"
                   ]
                 }
               }

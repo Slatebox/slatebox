@@ -70,6 +70,7 @@ import projectsMoveSlate from './projects-move-slate.mjs'
 import projectsAccess from './projects-access.mjs'
 import projectsShare from './projects-share.mjs'
 import attestationActions from './attestations.mjs'
+import feedbackActions from './feedback.mjs'
 
 export const actions = [
   slatesGet,
@@ -150,6 +151,8 @@ export const actions = [
   projectsShare,
   // signed-off diagram versions and diagram imports (server/attestations), free for everyone
   ...attestationActions,
+  // Send feedback: ideas, problems and questions for the Slatebox team, or a self-hosted server's admin (server/feedback)
+  ...feedbackActions,
 ]
 
 export const components = { ...slateComponents }

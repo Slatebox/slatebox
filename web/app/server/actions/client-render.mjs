@@ -35,6 +35,11 @@ export const DESCRIPTION_BUDGET = 3500
 // are in the client and in describe; they are not typed tools or exec description lines.
 export const ADMIN_TOOLSET = 'admin'
 export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
+// Toolsets whose methods are typed MCP tools, client methods and in describe, but not lines of the exec
+// description (its budget is spent on the methods scripts chain together): feedback.send is one call an
+// agent makes on its own (send_feedback), never part of a canvas script.
+export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback'])
+const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 export const DESCRIBE_BUDGET = 40000
 const REF = '#/components/schemas/'
 
@@ -392,7 +397,7 @@ export function buildClientManifest(registry) {
         index: indexLine(action, action.id),
         // An administrator's method (AI control): a client method and in describe, but not a typed
         // MCP tool and not a line of the exec description, so nobody else's tools change.
-        ...(action.toolset === ADMIN_TOOLSET && { toolset: ADMIN_TOOLSET }),
+        ...((action.toolset === ADMIN_TOOLSET || TOOL_ONLY_TOOLSETS.includes(action.toolset)) && { toolset: action.toolset }),
         types: rendered.types,
         dts: rendered.dts,
       }
@@ -447,7 +452,7 @@ export const compactLine = (namespace, names) =>
 
 export function execDescription(manifest, budget = DESCRIPTION_BUDGET) {
   const head = `${EXEC_LEAD} ${manifest.rules} Methods:`
-  const methods = manifest.methods.filter(listedForEveryone)
+  const methods = manifest.methods.filter(inExecDescription)
   const compacted = new Set()
   const render = () => {
     const out = []

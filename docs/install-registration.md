@@ -1,7 +1,10 @@
 # Install registration
 
 Registering a self-hosted install is optional. It tells Slatebox who runs it. Nothing else
-reports: there is no anonymous ping, and a self-hosted server never sends anything itself.
+reports: there is no anonymous ping, and a self-hosted server never sends anything itself, except
+feedback a person chooses to send to Slatebox; admins can turn that off ([Send feedback](feedback.md)).
+While an install is registered, that feedback carries its install id and a proof signed with its
+removal token, so Slatebox Cloud knows it came from a registered install. The token itself is never sent.
 
 ## In the installer
 

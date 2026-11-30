@@ -1,7 +1,8 @@
 // Help and support: a row in the navigation that opens a short menu (common/supportLinks.mjs): the help center, the
 // community, a bug report filled in with the app version and browser, and the contact form. When the support chat is
 // loaded on this deployment, it is offered first. What's new (common/whatsNew.mjs) opens slatebox.com/changelog at this
-// release line, with a dot on it and on the row until it has been opened on this line.
+// release line, with a dot on it and on the row until it has been opened on this line. Send feedback (signed in,
+// guests too) opens the feedback dialog (components/feedback/FeedbackDialog.jsx), first after the support chat.
 import React, { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
@@ -19,7 +20,10 @@ import BugReportOutlinedIcon from '@mui/icons-material/BugReportOutlined'
 import MailOutlineIcon from '@mui/icons-material/MailOutline'
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline'
 import NewReleasesOutlinedIcon from '@mui/icons-material/NewReleasesOutlined'
-import { helpLinks } from '../common/supportLinks.mjs'
+import RateReviewOutlinedIcon from '@mui/icons-material/RateReviewOutlined'
+import { useSetAtom } from 'jotai'
+import { feedbackItem, helpLinks } from '../common/supportLinks.mjs'
+import { feedbackOpenAtom } from '../jotai/atoms'
 import { isUnread, markSeen, readSeen, whatsNewUrl } from '../common/whatsNew.mjs'
 import release from '../common/release.json'
 
@@ -42,6 +46,8 @@ export default function HelpMenu({ collapsed = false, onDone }) {
   useEffect(() => { setUnread(isUnread(readSeen(storage()), release.version)) }, [])
   const openWhatsNew = () => { markSeen(storage(), release.version); setUnread(false); done() }
   const links = anchor ? helpLinks({ commit: Meteor.gitCommitHash, userAgent: navigator.userAgent, host: window.location.hostname }) : []
+  const openFeedback = useSetAtom(feedbackOpenAtom)
+  const feedback = Meteor.userId() ? feedbackItem({ host: typeof window === 'undefined' ? '' : window.location.hostname }) : null
   return <Box component="li" sx={{ listStyle: 'none' }}>
     <Tooltip placement="right" title={collapsed ? `Help and support${unread ? ': something new' : ''}` : ''}>
       <ListItemButton id="help-menu-button" aria-haspopup="menu" aria-expanded={anchor ? 'true' : undefined} aria-controls={anchor ? 'help-menu' : undefined}
@@ -60,6 +66,10 @@ export default function HelpMenu({ collapsed = false, onDone }) {
       {chat && <MenuItem onClick={() => { done(); window.$chatwoot.toggle() }}>
         <ListItemIcon><ChatBubbleOutlineIcon fontSize="small" /></ListItemIcon>
         <ListItemText primary="Chat with us" secondary="Talk to a person now" />
+      </MenuItem>}
+      {feedback && <MenuItem onClick={() => { done(); openFeedback({ via: 'app' }) }} data-help={feedback.id}>
+        <ListItemIcon><RateReviewOutlinedIcon fontSize="small" /></ListItemIcon>
+        <ListItemText primary={feedback.label} secondary={feedback.detail} />
       </MenuItem>}
       <MenuItem component="a" href={whatsNewUrl(release.version)} target="_blank" rel="noopener noreferrer" onClick={openWhatsNew}
         data-help="whats-new" data-unread={unread ? 'true' : 'false'} aria-label={unread ? "What's new, unread" : undefined}>

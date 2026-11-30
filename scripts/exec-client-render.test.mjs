@@ -11,7 +11,7 @@ import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { boundActions, NEVER_BOUND } from "../web/app/server/actions/exec-binding.mjs";
 import {
   buildClientManifest, compactLine, describeClient, firstSentence, DESCRIPTION_BUDGET, execDescription, renderClientFiles,
-  renderDeclarations, renderExecTool, renderPrelude, wrapScript,
+  renderDeclarations, renderExecTool, renderPrelude, TOOL_ONLY_TOOLSETS, wrapScript,
 } from "../web/app/server/actions/client-render.mjs";
 
 const registry = createAppRegistry();
@@ -138,11 +138,15 @@ test("the exec description stays within 3,500 characters and sends the rest to d
   // Every method stays named in the description: its own line, or, once every line no longer fits, its
   // namespace's one line (the busiest namespaces first; the canvas methods, slates.*, keep theirs longest).
   // Restated (AI control S2): the admin toolset's methods are in describe instead (spec 4), never in the description.
-  const listed = manifest.methods.filter((m) => m.toolset !== "admin");
+  // Restated (send feedback): a tool-only toolset's methods (TOOL_ONLY_TOOLSETS: feedback.send) are typed tools and in
+  // describe, never lines of the description: an agent calls send_feedback on its own, never inside a canvas script.
+  const offDescription = (m) => m.toolset === "admin" || TOOL_ONLY_TOOLSETS.includes(m.toolset);
+  const listed = manifest.methods.filter((m) => !offDescription(m));
   for (const method of manifest.methods) {
     const namespace = method.name.slice(0, method.name.lastIndexOf("."));
     const names = listed.filter((m) => m.name.slice(0, m.name.lastIndexOf(".")) === namespace).map((m) => m.name);
-    if (method.toolset === "admin") assert.ok(!tool.exec.description.includes(method.index) && !names.length, method.name);
+    if (TOOL_ONLY_TOOLSETS.includes(method.toolset)) assert.ok(tool.typed.some((typed) => typed.method === method.name), `${method.name} is a typed tool`);
+    if (offDescription(method)) assert.ok(!tool.exec.description.includes(method.index) && !names.length, method.name);
     else assert.ok(tool.exec.description.includes(method.index) || tool.exec.description.includes(compactLine(namespace, names)), method.name);
   }
   for (const method of manifest.methods.filter((m) => m.name.startsWith("slates."))) assert.ok(tool.exec.description.includes(method.index), method.name);

@@ -1,6 +1,7 @@
 // Admin › Registration (/admin/registration), on a self-hosted server: whether the person who
 // installed it chose to register it with Slatebox, exactly what was sent, and Remove. This server
-// never sends anything to Slatebox: the installer sent the registration (opt-in), and Remove here
+// never sends anything to Slatebox (except feedback a person chooses to send there, which an admin can
+// turn off in Admin > Feedback): the installer sent the registration (opt-in), and Remove here
 // goes from this browser straight to Slatebox Cloud with the install's removal token
 // (server/installs/registration-local.mjs).
 import React, { useEffect, useState } from 'react'
@@ -58,7 +59,7 @@ export default function Registration() {
 
   const removeUrl = view?.removeUrl
   return (
-    <AppPage title="Registration" subtitle="Registering is optional. It tells Slatebox who runs this install, so we can reach you about security fixes and new releases. This server never sends anything itself.">
+    <AppPage title="Registration" subtitle="Registering is optional. It tells Slatebox who runs this install, so we can reach you about security fixes and new releases. This server sends nothing itself, except feedback someone here chooses to send to Slatebox (you can turn that off in Feedback).">
       <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }} data-admin-sections="">
         {[...ADMIN_SECTIONS, ...SELF_HOST_SECTIONS].map((section) => (
           <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
@@ -99,7 +100,7 @@ export default function Registration() {
           )}
           {view.state === 'none' && (
             <AccountSection title="Not registered">
-              <Typography>This install is not registered, and it sends nothing to Slatebox.</Typography>
+              <Typography>This install is not registered. It sends nothing to Slatebox, except feedback someone here chooses to send there.</Typography>
               <FinePrint>{'To register, run slatebox register you@example.com on the computer that installed it. It sends your email, an optional company, the installer version, how it was installed, the computer\'s operating system and processor type, the install size and a random install id.'}</FinePrint>
             </AccountSection>
           )}

@@ -25,6 +25,9 @@ import { drawingHeading, previewKeepSentence } from '../../../api/common/convers
 import { ANSWER, previewAnswer, replyAnswer } from '../../../api/common/voice-answers.mjs'
 import { reloadPage } from '../../voice/voiceReload'
 import useAgentLeft from '../billing/useAgentLeft'
+import { useSetAtom } from 'jotai'
+import { feedbackOpenAtom } from '../../jotai/atoms'
+import { feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
 
 const LibraryView = lazy(loadLibrary)
 const LibraryCards = lazy(() => loadLibrary().then(m => ({ default: m.LibraryCards })))
@@ -94,6 +97,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const spoken = turns => turns.map(({ role, content }) => ({ role, content }))
   const [history, setHistory] = useState(() => loadHistory(storageKey, 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId, keep))
   const [request, setRequest] = useState('')
+  // Feedback said here ("feedback: …", "I wish it could …") opens Send feedback with it, never an agent call.
+  const openFeedback = useSetAtom(feedbackOpenAtom)
   const [access, setAccess] = useState(null)
   const [error, setError] = useState('')
   // Few of today's free agent requests left (or none): said under the conversation after the agent answers.
@@ -281,6 +286,13 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   async function submit(again = null, chosenId = null) {
     const said = (typeof again === 'string' ? again : request).trim()
     if (!said || locked || running.current || boards.some(item => item.preview) || drawing || access === null) return undefined
+    if (isFeedbackRequest(said)) {
+      setRequest('')
+      const reply = 'That sounds like feedback for the people who make Slatebox. It is open in Send feedback: check it, then send it.'
+      append({ role: 'user', content: said }, { role: 'assistant', content: reply })
+      openFeedback({ ...feedbackDraft(said), via: 'chat' })
+      return replyAnswer(reply)
+    }
     // "Add a retro": a library entry, added beside the boards (no board to choose).
     const lib = await libraryModule().catch(() => null)
     const add = lib?.catalogAddRequest(said)

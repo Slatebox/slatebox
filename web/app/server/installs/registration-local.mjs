@@ -3,7 +3,9 @@
 // The installer (packages/slatebox/src/register.mjs) writes it into this server's database, in the
 // systemSettings row REGISTRATION_ID, when the person who installed it chose to register (and
 // again at each upgrade while registered). The server only reads it: it never sends a
-// registration, a ping or anything else to Slatebox Cloud.
+// registration, a ping or anything else to Slatebox Cloud, except feedback a person chooses to send
+// to Slatebox (server/feedback/relay.mjs, signed with removeToken while registered); admins can turn
+// that off (Admin > Feedback).
 //
 // The row: { state: 'registered' | 'removed', installId, email, company, version, method, os, arch,
 //   teamSize, cloud (the Slatebox Cloud address it went to), removeToken, removeUrl, registeredAt,

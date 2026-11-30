@@ -50,6 +50,8 @@ const { makeLibrary } = await import(new URL("../../scripts/library-test-stores.
 // Projects: the real projects core over in-memory stores (scripts/project-test-stores.mjs), with the
 // probe's owner as one more person in it.
 const { projectWorld } = await import(new URL("../../scripts/project-test-stores.mjs", app));
+// Send feedback: the real feedback service over in-memory stores (scripts/feedback-test-stores.mjs), as on Slatebox Cloud.
+const { makeFeedback } = await import(new URL("../../scripts/feedback-test-stores.mjs", app));
 
 const at = (doc, path) => path.split(".").reduce((value, key) => value?.[key], doc);
 function put(doc, path, value) {
@@ -184,7 +186,9 @@ async function instance(t) {
   // Projects (drives of slates): the core's rules have their own tests (scripts/project-core.test.mjs,
   // project-actions-contract.test.mjs). Here: the routes and the calls, on the core's own stores.
   const projectsWorld = projectWorld({ users: [{ _id: "owner", profile: { firstName: "Owner" }, emails: [{ address: "owner@example.test", verified: true }] }] });
+  const feedbackWorld = makeFeedback({ cloud: true });
   const registry = createAppRegistry({ deps: {
+    feedback: feedbackWorld.service,
     projects: projectsWorld.core,
     library: library.library,
     listSlates: async ({ userId, limit }) => slates.rows.filter((row) => row.userId === userId).slice(0, limit),
@@ -737,6 +741,11 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   assert.equal(unknownDrive.error?.status, 404);
   const removedDrive = await confirmed(P(`return slatebox.projects.delete({ projectId: DRIVE })`), ["removes"]);
   assert.deepEqual([removedDrive.deleted, removedDrive.deletedSlates], [true, 0]);
+
+  // Send feedback: an agent's send_feedback waits for the person to agree (held, as it reaches outside), then goes to
+  // the Slatebox team.
+  const sentFeedback = await confirmed(`return slatebox.feedback.send({ text: "The person asked for PDF export", kind: "idea" })`, ["widens_access"]);
+  assert.deepEqual([sentFeedback.to, sentFeedback.received], ["slatebox", true]);
 
   assert.deepEqual([...called].sort(), [...defaultGenerated().methods.keys()].sort(), "every client method was called");
 });

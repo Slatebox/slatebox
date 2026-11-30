@@ -16,6 +16,7 @@ export const AUDIT_GROUPS = Object.freeze({
   signin: 'Sign-in',
   sso: 'Single sign-on',
   scim: 'Provisioning (SCIM)',
+  feedback: 'Feedback',
   log: 'Activity log',
 })
 

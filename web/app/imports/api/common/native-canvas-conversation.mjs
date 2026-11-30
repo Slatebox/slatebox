@@ -7,6 +7,7 @@ import {nativeBriefPaths,nativeSlateFromBrief} from './native-diagram-brief.mjs'
 import {workshopFromTeamBrief} from './team-map-brief.mjs'
 
 import {workshopFromLaneBrief} from './native-lane-brief.mjs'
+import {isFeedbackRequest} from './feedback.mjs'
 
 const playWords = /\b(?:interactive|playable|play through)\b/i
 const existing = /\b(?:this|these|existing|current|it|my (?:drawing|diagram))\b/i
@@ -45,6 +46,8 @@ export function isRecipeRequest(message) {
 }
 
 export function nativeRequestKind(message) {
+  // Feedback for the Slatebox team ("feedback: …", "I wish it could …"): answered as a card to send, no agent call.
+  if (isFeedbackRequest(message)) return 'feedback'
   if (library?.catalogAddRequest(String(message ?? '').trim())) return 'component'
   if (isRecipeRequest(message)) return 'recipe'
   if (/^(?:make|create|build|start|add)\s+(?:an?\s+)?(?:interactive\s+)?(?:lane\s+)?workshop\b/i.test(message.trim())) return 'lanes'

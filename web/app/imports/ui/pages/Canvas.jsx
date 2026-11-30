@@ -66,6 +66,7 @@ import { sheetBackAfterDrop, watchNoteDrag } from '../../api/common/sheet-drag.m
 import KeepNativeSlate from '../components/KeepNativeSlate'
 import useCanvasTheme from '../common/useCanvasTheme'
 import { withNativeInk } from '../common/canvasTheme.mjs'
+import { registerCapture } from '../components/feedback/capture.mjs'
 // Ask Slatebox loads when the page is idle (or when it opens first): a page that never opens it never waits for it.
 const loadNativeConversation = () => import('../components/NativeCanvasConversation')
 const NativeCanvasConversation = React.lazy(loadNativeConversation)
@@ -189,6 +190,13 @@ export default function Canvas() {
     const idle = typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(go, { timeout: 3000 }) : setTimeout(go, 1500)
     return () => { if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idle); else clearTimeout(idle) }
   }, [])
+  // Send feedback's "Attach a picture of this slate": this slate draws itself only when the person asks
+  // (components/feedback/capture.mjs). Never a cloud link: the picture goes with the feedback only.
+  useEffect(() => registerCapture(() => new Promise((resolve) => {
+    const drawing = slate.current
+    if (!drawing) return resolve(null)
+    return withNativeInk(() => drawing.png({ base64: true }, resolve))
+  })), [])
   // "Browse all boards" on the first run opens the new slate with the library showing.
   // The state is cleared once acted on, so a reload of the slate does not open the library again.
   const routeLocation = useLocation()

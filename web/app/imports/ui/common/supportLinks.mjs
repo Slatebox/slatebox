@@ -46,3 +46,14 @@ export function helpLinks(context = {}) {
     { id: 'contact', label: 'Contact us', detail: 'Private questions, answered by a person', href: CONTACT },
   ]
 }
+
+// Send feedback: not a link. It opens the feedback dialog (components/feedback/FeedbackDialog.jsx), first in the menu
+// after the support chat. On Slatebox Cloud it goes to the Slatebox team; on a self-hosted install the person picks the
+// Slatebox team or this install's admin.
+export function feedbackItem({ host } = {}) {
+  return {
+    id: 'feedback',
+    label: 'Send feedback',
+    detail: host === CLOUD_HOST ? 'Ideas, problems and questions, to the Slatebox team' : 'Ideas, problems and questions, to Slatebox or your admin',
+  }
+}

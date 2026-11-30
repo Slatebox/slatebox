@@ -63,6 +63,7 @@ export const ADMIN_SECTIONS = Object.freeze([
   Object.freeze({ id: 'ai', to: '/admin/ai', title: 'AI control', detail: 'Models, providers, bindings and prompts' }),
   Object.freeze({ id: 'library', to: '/admin/library', title: 'Library review', detail: 'Submissions waiting for review' }),
   Object.freeze({ id: 'audit', to: '/admin/audit', title: 'Activity log', detail: "What people did on this server's slates, team by team" }),
+  Object.freeze({ id: 'feedback', to: '/admin/feedback', title: 'Feedback', detail: 'What people asked for and reported, and what became of it' }),
 ])
 
 /** Pages only a self-hosted server has (settings.public.env 'selfhost', not the Cloud edition). */

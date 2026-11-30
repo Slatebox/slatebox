@@ -1,7 +1,8 @@
 // Install registrations (Slatebox Cloud only): the people who chose, at the end of `npx slatebox
 // install`, to tell Slatebox who they are. Opt-in only. There is no anonymous ping: an install that
 // did not opt in sends nothing, and a self-hosted server never sends anything itself (only the
-// installer does, once at the install and once at each `slatebox upgrade` while opted in).
+// installer does, once at the install and once at each `slatebox upgrade` while opted in), except
+// feedback a person chooses to send to Slatebox (server/feedback/relay.mjs); admins can turn that off.
 //
 // What a registration holds, and nothing more:
 //   installId   a random id the installer made (a UUID), not derived from the computer
@@ -31,6 +32,7 @@
 // Pure: the Meteor glue (registrations-meteor.js) hands in the store, the key and the clock; the
 // tests hand in fakes.
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { proofMessage } from '../../imports/api/common/feedback.mjs'
 
 export const RETENTION_DAYS = 730
 export const RETENTION_MS = RETENTION_DAYS * 86_400_000
@@ -180,8 +182,20 @@ export function createRegistrations({ store, key, origin, mail = null, log = () 
     if (!(await tokenOk(installId, token))) throw new RegistrationError(401, 'unauthorized', 'This removal token is not valid for that registration.')
   }
 
+  // Feedback from a registered install (server/feedback/intake.mjs): the install signs what it sends
+  // with its removal token, which Slatebox Cloud works out again from the install id. No token is
+  // stored or sent.
+  const proofOk = async (installId, ts, textSha256, proof) => {
+    if (!isInstallId(installId) || !Number.isFinite(ts) || typeof textSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(textSha256)) return false
+    if (typeof proof !== 'string' || !TOKEN.test(proof)) return false
+    const want = Buffer.from(createHmac('sha256', await tokenFor(installId)).update(proofMessage(installId, ts, textSha256)).digest('base64url'))
+    const got = Buffer.from(proof)
+    return want.length === got.length && timingSafeEqual(want, got)
+  }
+
   return {
     tokenOk,
+    proofOk,
     removalLink,
 
     /** A new registration. The installer sends a fresh installId; a known one needs its token. */

@@ -220,3 +220,8 @@ export const askableAgentsAtom = atom([])
 // "Ask in chat" on an invited agent's chip: open Ask Slatebox replying to that agent. { agentId, nonce },
 // taken (set back to null) by the conversation once it has read it.
 export const openChatWithAtom = atom(null)
+
+// Send feedback (components/feedback/FeedbackDialog.jsx, mounted once in Main.jsx): null while closed;
+// open with { text?, kind?, via?: 'app' | 'chat' } (Help and support opens it empty, Ask Slatebox's
+// feedback card opens it with the draft to edit).
+export const feedbackOpenAtom = atom(null)

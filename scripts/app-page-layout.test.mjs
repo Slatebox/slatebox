@@ -29,6 +29,7 @@ const LAYOUT = {
   Registration: ['pages/admin/Registration.jsx'],
   TeamAudit: ['pages/TeamAudit.jsx', 'components/audit/ActivityLog.jsx'],
   AdminAudit: ['pages/admin/AdminAudit.jsx', 'components/audit/ActivityLog.jsx'],
+  AdminFeedback: ['pages/admin/Feedback.jsx'],
   Library: ['pages/Library.jsx'],
   MyLibrary: ['pages/MyLibrary.jsx'],
   LibraryItem: ['pages/LibraryItem.jsx'],

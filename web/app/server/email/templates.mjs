@@ -375,3 +375,20 @@ export function meterAlert({ text, adminUrl, logoUrl }) {
     logoUrl,
   })
 }
+
+/**
+ * A reply to feedback (server/feedback): sent by an administrator from Admin › Feedback, one item at a
+ * time, only to someone who ticked "OK to contact me". The person's own words are quoted back short.
+ */
+export function feedbackReply({ firstName, excerpt, reply, logoUrl }) {
+  return renderEmail({
+    subject: 'A reply to your Slatebox feedback',
+    preheader: String(reply || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+    headline: 'Thanks for your feedback',
+    firstName,
+    quote: { lead: 'You wrote:', text: String(excerpt || '') },
+    paragraphs: String(reply || '').split(/\n{2,}/).map((part) => part.trim()).filter(Boolean),
+    reason: 'You got this email because you sent feedback to Slatebox and said we could contact you.',
+    logoUrl,
+  })
+}

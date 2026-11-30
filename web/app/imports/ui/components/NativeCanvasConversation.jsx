@@ -15,12 +15,14 @@ import {loadLibrary} from './library/libraryBus'
 import BoardRules from './workshop/BoardRules'
 import {previewAsksForCards,previewHeading,previewKeepSentence,previewSaidLine} from '../../api/common/conversation-preview.mjs'
 import {useAtom,useAtomValue,useSetAtom} from 'jotai'
-import {askableAgentsAtom,openChatWithAtom} from '../jotai/atoms'
+import {askableAgentsAtom,feedbackOpenAtom,openChatWithAtom} from '../jotai/atoms'
 import {agentChatReply,agentErrorReply,agentOfTurn,routeMessage,sameAgentName} from '../../api/common/agent-mention.mjs'
 import {openAgentAtom} from './AgentPresenceListener'
 import {ANSWER,previewAnswer,replyAnswer} from '../../api/common/voice-answers.mjs'
 import RecipeCardSlot from './recipes/RecipeCardSlot'
 import useAgentLeft from './billing/useAgentLeft'
+import FeedbackChatCard from './feedback/FeedbackChatCard'
+import {KINDS as FEEDBACK_KINDS,feedbackDraft} from '../../api/common/feedback.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -99,7 +101,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     try {
       const rows = JSON.parse(localStorage.getItem(historyKey) || '[]')
       return Array.isArray(rows) ? rows.filter(turn => typeof turn?.message === 'string' && typeof turn?.reply === 'string')
-        .map(({id,message,reply,attach,agent,failed,added}) => ({id,message,reply,...(agentOfTurn(agent) && addedOf(added) && {added:addedOf(added)}),...(attach?.type==='catalog' && Array.isArray(attach.entries) && {attach:{type:'catalog',entries:attach.entries.filter(e=>typeof e==='string').slice(0,10)}}),...(agentOfTurn(agent) && {agent:agentOfTurn(agent)}),...(failed===true && {failed:true})})).slice(-6) : []
+        .map(({id,message,reply,attach,agent,failed,added}) => ({id,message,reply,...(agentOfTurn(agent) && addedOf(added) && {added:addedOf(added)}),...(attach?.type==='catalog' && Array.isArray(attach.entries) && {attach:{type:'catalog',entries:attach.entries.filter(e=>typeof e==='string').slice(0,10)}}),...(attach?.type==='feedback' && typeof attach.draft?.text==='string' && {attach:{type:'feedback',draft:{text:attach.draft.text.slice(0,4000),kind:FEEDBACK_KINDS.includes(attach.draft.kind) ? attach.draft.kind : null}}}),...(agentOfTurn(agent) && {agent:agentOfTurn(agent)}),...(failed===true && {failed:true})})).slice(-6) : []
     } catch {return []}
   })
   const brief=board.options?.creationBrief
@@ -107,6 +109,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // and only here (its chip shows what it did and opens this conversation, never a box of its own).
   const agents=useAtomValue(askableAgentsAtom)
   const openChip=useSetAtom(openAgentAtom)
+  // Edit on a feedback card: the Send feedback dialog, with the draft (components/feedback/FeedbackDialog.jsx).
+  const openFeedback=useSetAtom(feedbackOpenAtom)
   // Who the conversation is with: after "@GitHub", follow-ups go to GitHub until the person clears it
   // ("Replying to GitHub ×") or names someone else ("@Slatebox", "@Linear"). For this visit only: a
   // reload starts with Slatebox, so a message is never sent to an agent the person can't see chosen.
@@ -199,6 +203,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       if(route.kind==='hint') {
         const reply=`Slatebox can't read ${route.agent.name}. ${route.agent.name} can answer that: ask @${route.agent.name}.`
         remember({id,message,reply,hint:{agentId:route.agent.agentId,name:route.agent.name}})
+        return replyAnswer(reply)
+      }
+      // Feedback for the Slatebox team ("feedback: …", "I wish it could …"): a card to send, edit or dismiss. No agent call.
+      if(nativeRequestKind(message)==='feedback') {
+        const reply='That sounds like feedback for the people who make Slatebox. Check it, then send it.'
+        remember({id,message,reply,attach:{type:'feedback',draft:feedbackDraft(message)}})
         return replyAnswer(reply)
       }
       remember({id,message,reply:'',pending:true})
@@ -416,6 +426,10 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         {turn.pending ? (turn.agent ? <ChatTurn who="agent" agent={turn.agent} as="div"><Typography variant="body2" color="text.secondary">Working on it…</Typography></ChatTurn> : <ChatThinking as="div" />)
           : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} as="div" after={turn.attach?.type==='catalog' ? <Suspense fallback={null}><CatalogTurn ids={turn.attach.entries} onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={()=>browse()} /></Suspense>
             : turn.attach?.type==='recipe' ? <RecipeCardSlot draft={turn.attach.draft} projectId={turn.attach.projectId} />
+            : turn.attach?.type==='feedback' ? <FeedbackChatCard draft={turn.attach.draft}
+              onSent={to=>remember({id:turn.id,message:turn.message,reply:to==='admin' ? 'Sent to your admin. Thanks for your feedback.' : 'Sent to the Slatebox team. Thanks for your feedback.'})}
+              onEdit={()=>{openFeedback({...turn.attach.draft,via:'chat'});remember({id:turn.id,message:turn.message,reply:'Opened in Send feedback to finish there.'})}}
+              onDismiss={()=>remember({id:turn.id,message:turn.message,reply:'Not sent.'})} />
             : turn.hint ? <Box sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
               <Button size="small" variant="contained" data-hint-ask={turn.hint.name} disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:turn.hint.agentId,replace:turn.id})}>Ask @{turn.hint.name}</Button>
               <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:'slatebox',replace:turn.id})}>Ask Slatebox anyway</Button>

@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { createApiTokenService } from "../web/app/server/api-token-core.mjs";
 import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 import { boundActions } from "../web/app/server/actions/exec-binding.mjs";
-import { buildClientManifest, compactLine, renderExecTool, DESCRIPTION_BUDGET, KEEP_WHOLE } from "../web/app/server/actions/client-render.mjs";
+import { buildClientManifest, compactLine, renderExecTool, DESCRIPTION_BUDGET, KEEP_WHOLE, TOOL_ONLY_TOOLSETS } from "../web/app/server/actions/client-render.mjs";
 import { buildOpenApi } from "../web/app/server/actions/openapi.mjs";
 import { slateListSelector, slateListEntry } from "../web/app/server/actions/slate-list.mjs";
 import { createGate } from "../web/app/server/exec/gate.mjs";
@@ -104,13 +104,15 @@ test("every action a token may call is on every surface: an HTTP route in OpenAP
   // 20 methods every index line no longer fits, so the renderer names a namespace's methods in one line (compactLine),
   // the largest namespaces first and never the slates methods; every other method keeps its whole index line.
   // Restated (AI control S2): the admin toolset's methods are in describe instead, never in the description.
+  // Restated (send feedback): so are a tool-only toolset's (TOOL_ONLY_TOOLSETS: feedback.send), which keep their typed tool.
   const description = tools.exec.description;
   const namespaceOf = (name) => name.slice(0, name.lastIndexOf("."));
-  const listed = manifest.methods.filter((method) => method.toolset !== "admin");
+  const offDescription = (method) => method.toolset === "admin" || TOOL_ONLY_TOOLSETS.includes(method.toolset);
+  const listed = manifest.methods.filter((method) => !offDescription(method));
   const compacted = new Set(listed.map((m) => namespaceOf(m.name)).filter((namespace) =>
     description.includes(compactLine(namespace, listed.filter((m) => namespaceOf(m.name) === namespace).map((m) => m.name)))));
   for (const method of manifest.methods) {
-    if (method.toolset === "admin") assert.ok(!description.includes(method.index) && !description.includes(method.name + ")") && !compacted.has(namespaceOf(method.name)), method.name);
+    if (offDescription(method)) assert.ok(!description.includes(method.index) && !description.includes(method.name + ")") && !compacted.has(namespaceOf(method.name)), method.name);
     else assert.ok(description.includes(method.index) || compacted.has(namespaceOf(method.name)), method.name);
   }
   assert.ok(manifest.methods.some((method) => method.toolset === "admin"));

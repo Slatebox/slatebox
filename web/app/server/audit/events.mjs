@@ -132,6 +132,12 @@ export const AUDIT_ACTIONS = Object.freeze({
   'project.access_changed': { group: 'projects', text: 'shared {target} ({mode}): {role}' },
   'project.link_changed': { group: 'projects', text: 'set the link to {target}: people with it can {role}' },
   'project.recipes_paused': { group: 'projects', text: 'set the recipes in {target}: {mode}' },
+  // Feedback (server/feedback): never the text, only its kind and where it went
+  'feedback.sent': { group: 'feedback', text: 'sent feedback ({kind}) to {to}' },
+  'feedback.statusChanged': { group: 'feedback', text: 'marked a feedback item {to}' },
+  'feedback.replied': { group: 'feedback', text: 'replied to a feedback item by email' },
+  'feedback.deleted': { group: 'feedback', text: 'deleted a feedback item' },
+  'feedback.centralChanged': { group: 'feedback', text: 'turned sending feedback to Slatebox {outcome} on this server' },
   // The log itself
   'audit.exported': { group: 'log', text: 'exported the activity log ({format})' },
   'audit.viewedByStaff': { group: 'log', text: 'opened the activity log (Slatebox staff)' },

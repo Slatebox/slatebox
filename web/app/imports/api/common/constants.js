@@ -261,6 +261,27 @@ const CONSTANTS = {
       // The orphan photo sweep (server/upload-removal.js): a dry run unless apply
       orphanPhotos: 'admin.orphanPhotos',
     },
+    // Send feedback (server/feedback/meteor.js; sending itself is the feedback.send action): where this
+    // server's feedback can go, Admin › Feedback (the server administrator only), and a self-hosted
+    // server's switch for sending feedback to Slatebox
+    feedback: {
+      options: 'feedback.options',
+      admin: {
+        list: 'feedback.admin.list',
+        get: 'feedback.admin.get',
+        counts: 'feedback.admin.counts',
+        digest: 'feedback.admin.digest',
+        setStatus: 'feedback.admin.setStatus',
+        setTags: 'feedback.admin.setTags',
+        reply: 'feedback.admin.reply',
+        remove: 'feedback.admin.remove',
+        shot: 'feedback.admin.shot',
+      },
+      settings: {
+        get: 'feedback.settings.get',
+        set: 'feedback.settings.set',
+      },
+    },
     // Admin › Registration on a self-hosted server: what the installer recorded when it was registered
     registration: {
       status: 'registration.status',

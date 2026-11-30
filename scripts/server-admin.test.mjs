@@ -91,7 +91,7 @@ test('/admin, /admin/ai and /admin/library open for a team-less administrator an
   assert.equal(adminRouteState({ userId: null, admin: false }), 'notfound')
 
   const routes = read('imports/ui/SBRoutes.jsx')
-  for (const [path, page] of [['/admin', 'AdminTools'], ['/admin/library', 'LibraryReview'], ['/admin/ai', 'AIControl']]) {
+  for (const [path, page] of [['/admin', 'AdminTools'], ['/admin/library', 'LibraryReview'], ['/admin/ai', 'AIControl'], ['/admin/feedback', 'AdminFeedback']]) {
     assert.ok(routes.includes(`<Route path="${path}" element={<PrivateRoute><AdminRoute><${page} /></AdminRoute></PrivateRoute>} />`), path)
   }
   assert.doesNotMatch(routes, /isElevatedUser/, 'routes are always defined; the gate decides')
@@ -103,11 +103,11 @@ test('/admin, /admin/ai and /admin/library open for a team-less administrator an
 
 // ---------- the account menu and the profile ----------
 test('the Admin item and the profile\'s Server admin section are for administrators only', () => {
-  assert.deepEqual(adminLinksFor(true).map((s) => s.to), ['/admin', '/admin/ai', '/admin/library', '/admin/audit'])
+  assert.deepEqual(adminLinksFor(true).map((s) => s.to), ['/admin', '/admin/ai', '/admin/library', '/admin/audit', '/admin/feedback'])
   assert.deepEqual(adminLinksFor(false), [])
   assert.deepEqual(adminLinksFor(null), [], 'nothing while the server has not answered')
   assert.deepEqual(adminLinksFor('yes'), [])
-  assert.deepEqual(ADMIN_SECTIONS.map((s) => s.title), ['Admin overview', 'AI control', 'Library review', 'Activity log'])
+  assert.deepEqual(ADMIN_SECTIONS.map((s) => s.title), ['Admin overview', 'AI control', 'Library review', 'Activity log', 'Feedback'])
   assert.match(ADMIN_SECTIONS[1].detail, /models, providers, bindings and prompts/i)
 
   const menu = read('imports/ui/components/AccountMenu.jsx')
