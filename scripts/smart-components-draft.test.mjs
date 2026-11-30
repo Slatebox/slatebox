@@ -215,6 +215,26 @@ test("refine: an answer changes nothing; a rule only a person may break is never
   assert.equal(w.world.slate(made.shareId).creative.revision, revision, "nothing saved");
 });
 
+test("refine removes nothing: a proposal's removals are answered (held) for a person, the rest is saved", async (t) => {
+  const w = await makeWorld(t);
+  const owner = await w.as("owner");
+  const made = await owner("smartComponents.draft", { description: WORDS });
+  // add a Blocked lane, and drop the last candidate: the lane is made, the removal is not
+  w.stand.turn = (workshop) => ({ reply: "Added Blocked and took Jo Kim off.", workshop: { ...workshop, lanes: [...workshop.lanes, { id: "blocked", label: "Blocked" }], cards: workshop.cards.filter((card) => card.id !== "c5") } });
+  const changed = await owner("smartComponents.refine", { shareId: made.shareId, words: "Add a Blocked lane and take Jo Kim off the board." });
+  assert.equal(changed.outcome, "saved");
+  assert.deepEqual(changed.held, [{ kind: "remove_card", card: { id: "c5" } }]);
+  const board = w.world.slate(made.shareId).creative.model.workshop;
+  assert.ok(board.lanes.some((lane) => lane.label === "Blocked"));
+  assert.ok(board.cards.some((card) => card.id === "c5"), "the card is still there");
+  // only removals: nothing saved, all of it held
+  const revision = w.world.slate(made.shareId).creative.revision;
+  w.stand.turn = (workshop) => ({ reply: "Took Jo Kim off.", workshop: { ...workshop, cards: workshop.cards.filter((card) => card.id !== "c5") } });
+  const only = await owner("smartComponents.refine", { shareId: made.shareId, words: "Take Jo Kim off the board." });
+  assert.deepEqual([only.outcome, only.edits, only.held.length], ["needs_person", 0, 1]);
+  assert.equal(w.world.slate(made.shareId).creative.revision, revision);
+});
+
 test("refine refused: without slates:write (before any model is asked), on another person's slate, for a guest", async (t) => {
   const w = await makeWorld(t);
   const owner = await w.as("owner");

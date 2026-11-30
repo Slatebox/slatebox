@@ -67,13 +67,16 @@ export const smartComponentsDraft = defineAction({
 // for their agent (a map's conversation, workshops.mapChat, stays the person's: an agent edits a map's stations
 // directly with workshop_edits). The board answers in its own words and proposes its change; the change is
 // made as workshop_edits through slates.applyOperations, so it meets every rule an agent's edit meets: people
-// pausing agents (423), the board's rules (409 edit_refused), and an edit that removes a card, a lane, a dependency
-// or an outcome waiting for a person to agree. A move the rules refuse is never made here (needsPerson).
+// pausing agents (423) and the board's rules (409 edit_refused). It removes nothing: an edit that would remove a card,
+// a lane, a rule or a link is not made but answered (held), for a person to agree to, as a script's removal is held
+// (an agent may make it with slates.applyOperations, which a script holds for the person). A move the rules refuse is
+// never made here (needs_person).
+const REMOVING = /^(remove_|disconnect_|unlink_)/
 export const smartComponentsRefine = defineAction({
   id: 'smartComponents.refine',
   title: 'Change a board in words',
   description:
-    'Changes a smart component, or any other board you may edit (not a map), from plain words, as a person asks a board in its conversation: "add a Blocked lane that holds three", "cards move one step at a time", "rename Onsite to Final round". The board\'s own agent answers (reply) and proposes the change, which is saved as workshop_edits by the rules every edit meets (outcome saved; one that removes a card, a lane, a dependency or an outcome waits for a person to agree). outcome reply: it only answered (a question, or nothing to change); needs_person: the change breaks a board rule, which only a person may do (Move anyway). Metered as the board\'s conversation; one reply at a time, a wait shared with your own board conversations. boardId names the board on a slate of several (slates.get boards[]). A map answers 422 not_supported: change it with slates.applyOperations.',
+    'Changes a smart component, or any other board you may edit (not a map), from plain words, as a person asks a board in its conversation: "add a Blocked lane that holds three", "cards move one step at a time", "rename Onsite to Final round". The board\'s own agent answers (reply) and proposes the change, which is saved as workshop_edits by the rules every edit meets (outcome saved). It removes nothing: an edit that would remove a card, a lane, a rule or a link is answered in held, not made, for a person to agree to (slates.applyOperations makes it, held for the person in a script). outcome reply: it only answered (a question, or nothing to change); needs_person: what it proposed breaks a board rule (Move anyway) or only removes, which a person agrees to first. Metered as the board\'s conversation; one reply at a time, a wait shared with your own board conversations. boardId names the board on a slate of several (slates.get boards[]). A map answers 422 not_supported: change it with slates.applyOperations.',
   toolset: 'drafting',
   kind: 'write',
   scope: 'slates:write',
@@ -102,7 +105,8 @@ export const smartComponentsRefine = defineAction({
       edits: { type: 'integer', minimum: 0, description: 'How many workshop_edits made the change.' },
       revision: { type: 'integer', description: "The board's revision after the change." },
       receiptId: { type: 'string', description: 'For undo_workshop_edit.' },
-      report: { type: 'object', description: 'What the edits did, as slates.applyOperations reports it (anything waiting for a person included).' },
+      report: { type: 'object', description: 'What the edits did, as slates.applyOperations reports it.' },
+      held: { type: 'array', items: { type: 'object' }, description: 'workshop_edits it proposed that remove something, not made: a person agrees first.' },
     },
     required: ['shareId', 'boardId', 'outcome', 'reply', 'edits'],
   },
@@ -126,17 +130,20 @@ export const smartComponentsRefine = defineAction({
     const said = { shareId: slate.shareId, boardId, reply: turn.reply }
     if (turn.needsPerson) return { status: 200, body: { ...said, outcome: 'needs_person', edits: 0, revision } }
     if (!turn.edits.length) return { status: 200, body: { ...said, outcome: 'reply', edits: 0, revision } }
-    if (turn.edits.length > 50) throw problem(422, 'too_many_edits', 'That change is more than 50 edits. Ask for it in smaller steps.')
+    const held = turn.edits.filter((edit) => REMOVING.test(edit.kind))
+    const edits = turn.edits.filter((edit) => !REMOVING.test(edit.kind))
+    if (!edits.length) return { status: 200, body: { ...said, outcome: 'needs_person', edits: 0, revision, held } }
+    if (edits.length > 50) throw problem(422, 'too_many_edits', 'That change is more than 50 edits. Ask for it in smaller steps.')
     // Saved as the agent's workshop_edits, by the rules every edit meets; the key keeps a retry from saving twice.
     const saved = await applyOperations.handler(principal, {
       shareId: slate.shareId,
       userMessage: input.words,
-      plan: { message: (turn.reply || 'Changed the board.').slice(0, 400), operations: [{ kind: 'workshop_edits', ...(input.boardId && { boardId }), edits: turn.edits, expectedRevision: revision }] },
+      plan: { message: (turn.reply || 'Changed the board.').slice(0, 400), operations: [{ kind: 'workshop_edits', ...(input.boardId && { boardId }), edits, expectedRevision: revision }] },
     }, { ...ctx, action: applyOperations, mode: 'save', idempotencyKey: ctx.idempotencyKey ?? `refine-${randomUUID()}` })
     const body = saved.body || {}
     return {
       status: saved.status || 200,
-      body: { ...said, outcome: 'saved', edits: turn.edits.length, ...(Number.isInteger(body.revision) && { revision: body.revision }), ...(body.receiptId && { receiptId: body.receiptId }), ...(body.report && { report: body.report }) },
+      body: { ...said, outcome: 'saved', edits: edits.length, ...(Number.isInteger(body.revision) && { revision: body.revision }), ...(body.receiptId && { receiptId: body.receiptId }), ...(body.report && { report: body.report }), ...(held.length && { held }) },
     }
   },
 })

@@ -3798,7 +3798,7 @@ declare namespace slatebox.smartComponents {
 }
 
 declare namespace slatebox.smartComponents {
-  /** Change a board in words. Changes a smart component, or any other board you may edit (not a map), from plain words, as a person asks a board in its conversation: "add a Blocked lane that holds three", "cards move one step at a time", "rename Onsite to Final round". The board's own agent answers (reply) and proposes the change, which is saved as workshop_edits by the rules every edit meets (outcome saved; one that removes a card, a lane, a dependency or an outcome waits for a person to agree). outcome reply: it only answered (a question, or nothing to change); needs_person: the change breaks a board rule, which only a person may do (Move anyway). Metered as the board's conversation; one reply at a time, a wait shared with your own board conversations. boardId names the board on a slate of several (slates.get boards[]). A map answers 422 not_supported: change it with slates.applyOperations. @scope slates:write */
+  /** Change a board in words. Changes a smart component, or any other board you may edit (not a map), from plain words, as a person asks a board in its conversation: "add a Blocked lane that holds three", "cards move one step at a time", "rename Onsite to Final round". The board's own agent answers (reply) and proposes the change, which is saved as workshop_edits by the rules every edit meets (outcome saved). It removes nothing: an edit that would remove a card, a lane, a rule or a link is answered in held, not made, for a person to agree to (slates.applyOperations makes it, held for the person in a script). outcome reply: it only answered (a question, or nothing to change); needs_person: what it proposed breaks a board rule (Move anyway) or only removes, which a person agrees to first. Metered as the board's conversation; one reply at a time, a wait shared with your own board conversations. boardId names the board on a slate of several (slates.get boards[]). A map answers 422 not_supported: change it with slates.applyOperations. @scope slates:write */
   function refine(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -3818,8 +3818,10 @@ declare namespace slatebox.smartComponents {
     revision?: number;
     /** For undo_workshop_edit. */
     receiptId?: string;
-    /** What the edits did, as slates.applyOperations reports it (anything waiting for a person included). */
+    /** What the edits did, as slates.applyOperations reports it. */
     report?: Record<string, unknown>;
+    /** workshop_edits it proposed that remove something, not made: a person agrees first. */
+    held?: Array<Record<string, unknown>>;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
