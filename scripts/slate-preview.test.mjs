@@ -25,10 +25,14 @@ test('a workshop slate is previewed as its canvas draws it: the same notes, in t
   const caption = preview.nodes.find(n => n.options.id === 'caption-reserve').options
   assert.equal(caption.text, '$400 · unallocated')
   const card = preview.nodes.find(n => n.options.id === 'card-fund-1').options
-  // A slate with no notes of its own draws its cards as a plain canvas note, and its lanes in the
-  // app's lane style. (Restated 2026-11-19: cards used to take the lane style.)
-  assert.equal(card.fontFamily, 'Arial, sans-serif')
-  assert.equal(card.backgroundColor, '#f0f0f0')
+  // A slate with no notes of its own draws its cards in the card look (the sticky paper, a deeper 2px
+  // edge, a soft shadow) in the app's note type, and its lanes in the app's lane style. (Restated
+  // 2026-11-19: cards used to take the lane style. Restated 2026-11-30, owner: the sticky/card look
+  // everywhere; cards were the plain grey Arial canvas note.)
+  assert.equal(card.fontFamily, 'Manrope')
+  assert.equal(card.backgroundColor, '#fdeea6')
+  assert.equal(card.borderColor, '#9d9467')
+  assert.deepEqual(card.filters, { vect: 'dropShadow' })
   assert.equal(preview.nodes.find(n => n.options.id === 'lane-reserve').options.fontFamily, 'Manrope')
   assert.equal(preview.options.containerStyle.backgroundColor, '#ffffff')
   assert.equal(preview.drawnFromModel, true)
@@ -103,7 +107,7 @@ test('a slate whose own notes already carry workshop names is previewed with all
 })
 
 
-test('cards are drawn as the slate’s own notes: the first note with words on it, or a plain canvas note on a slate with none', async () => {
+test('cards are drawn as the slate’s own notes: the first note with words on it, or the card look on a slate with none', async () => {
   const { workshopCardLook, workshopStyle } = await import('../web/app/imports/api/common/workshop-look.mjs')
   // The note a new slate starts with (createSlate.js): stored in v1 form.
   const welcome = { options: { id: 'w', text: 'Welcome!', xPos: 0, yPos: 0, width: 140, height: 60, backgroundColor: '#699bc3',
@@ -114,9 +118,11 @@ test('cards are drawn as the slate’s own notes: the first note with words on i
   // A live note, as the engine holds it.
   assert.deepEqual(workshopCardLook([{ options: { text: 'Hi', backgroundColor: '#f0f0f0', fontColor: '#000000', fontFamily: 'Arial, sans-serif', fontSize: 14, borderColor: '#cccccc', borderWidth: 1, shape: 'rectangle' } }]),
     { backgroundColor: '#f0f0f0', textColor: '#000000', fontFamily: 'Arial, sans-serif', fontSize: 14, borderColor: '#cccccc', borderWidth: 1, cornerRadius: 0 })
-  // A slate with no notes: the engine's plain note, the one a double-click makes.
-  assert.deepEqual(workshopCardLook([]), { backgroundColor: '#f0f0f0', textColor: '#000000', fontFamily: 'Arial, sans-serif', fontSize: workshopNoteStyle.fontSize, borderColor: '#cccccc', borderWidth: 1, cornerRadius: 0 })
-  assert.equal(workshopStyle([]).card.backgroundColor, '#f0f0f0')
+  // A slate with no notes: the card look (the engine's DEFAULT_CARD_LOOK) in the app's note type. (Restated
+  // 2026-11-30, owner: the sticky/card look everywhere; it was the engine's plain grey Arial note.)
+  assert.deepEqual(workshopCardLook([]), { backgroundColor: '#fdeea6', textColor: '#1b1f1d', fontFamily: 'Manrope', fontSize: workshopNoteStyle.fontSize,
+    borderColor: '#9d9467', borderWidth: 2, cornerRadius: 10, effect: 'dropShadow' })
+  assert.equal(workshopStyle([]).card.backgroundColor, '#fdeea6')
   // The preview of a slate with a note draws its cards in that note's look, as the canvas does.
   const preview = slatePreview({ ...stored(), nodes: [welcome], nativeCanvasDrawing: true })
   const card = preview.nodes.find(n => n.options.id === 'card-fund-1').options

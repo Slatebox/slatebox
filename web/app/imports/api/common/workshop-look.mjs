@@ -1,4 +1,4 @@
-import { DEFAULT_NOTE_STYLE, workshopCardLookOf } from 'slateboxjs/workshops/model'
+import { DEFAULT_CARD_LOOK, workshopCardLookOf } from 'slateboxjs/workshops/model'
 
 // How a workshop's lanes are drawn on the app's canvas: the family, size and corners of the
 // note a new slate starts with (createSlate.js), with dark text because lanes keep the
@@ -50,15 +50,15 @@ function pixels(size) {
 
 // What a card looks like on this slate: the slate's own first note with words on it (the note a
 // new slate starts with, say), so a card and a note side by side are the same kind of thing. A
-// slate with no notes yet draws its cards as the canvas draws a note made there by a double-click.
-// Accepts stored notes (xPos, foregroundColor, vectorPath) and live ones (x, fontColor, shape).
+// slate with no notes yet draws its cards in the card look (the engine's DEFAULT_CARD_LOOK: the sticky
+// paper, a 2px edge in a deeper shade of it, rounded corners, a soft shadow; common/note-look.mjs),
+// in the app's note type. Accepts stored notes (xPos, foregroundColor, vectorPath) and live ones
+// (x, fontColor, shape).
 export function workshopCardLook(nodes) {
   const note = (nodes ?? []).map(node => node?.options ?? {}).find(o => String(o.text ?? '').trim() && !o.isComment && !o.image)
   if (!note) {
-    const plain = DEFAULT_NOTE_STYLE
     // At the app's reading size, so a card on a phone stays readable at 100%.
-    return { backgroundColor: plain.backgroundColor, textColor: plain.fontColor, fontFamily: plain.fontFamily, fontSize: workshopNoteStyle.fontSize,
-      borderColor: plain.borderColor, borderWidth: plain.borderWidth, cornerRadius: 0 }
+    return { ...DEFAULT_CARD_LOOK, fontFamily: workshopNoteStyle.fontFamily, fontSize: workshopNoteStyle.fontSize }
   }
   const rounded = [note.vectorPath, note.shape, note.shapeHint].some(value => /rounded/i.test(String(value ?? '')))
   const look = workshopCardLookOf({

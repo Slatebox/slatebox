@@ -1,6 +1,7 @@
 import signInOutage from './sign-in-outage.mjs'
 import interviews from './interview-notes-slate.mjs'
 import callStatus from './call-status-slate.mjs'
+import { cardOptions } from './note-look.mjs'
 
 const maxBriefLength = 1200
 const invalidText = /[<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u
@@ -90,8 +91,8 @@ export function nativeSlateFromBrief(input, source = null) {
         node = {
           options: {
             id: 'step-' + (existing.size + 1), text: label, xPos: x, yPos: y + 32, width, height,
-            fontSize: 18, shapeHint: 'rectangle', backgroundColor: previous ? '#d8e7df' : '#f2d695',
-            foregroundColor: '#243b32', borderColor: '#789082', borderWidth: 1,
+            // A drawn step is a card (note-look.mjs): rounded, its fill with a deeper 2px edge, Manrope, a soft shadow.
+            fontSize: 18, ...cardOptions(previous ? '#d8e7df' : '#f2d695'), foregroundColor: '#243b32',
           },
           relationships: { associations: [] },
         }

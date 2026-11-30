@@ -127,8 +127,12 @@ test('note text meets AA in both modes: the default note, and the old default sh
   // A new slate's notes take the shared default (a slate starts empty; its notes are made in this style).
   const create = app('imports/api/client/createSlate.js')
   assert.match(create, /slate\.noteStyle = presetNoteStyle\(defaultPreset\?\.value, fonts\)/)
+  // Restated 2026-11-30 (owner: the sticky/card look everywhere): a new slate's default note is the sticky note,
+  // dark words on the Lemon paper at AA, standing off the dark canvas, and off the light one by its post-it shadow.
   const plain = presetNoteStyle(null)
-  assert.deepEqual([plain.backgroundColor, plain.foregroundColor], [DEFAULT_NOTE.backgroundColor, DEFAULT_NOTE.foregroundColor])
+  assert.deepEqual([plain.backgroundColor, plain.foregroundColor, plain.effect], ['#fdeea6', '#1b1f1d', 'postItNote'])
+  assert.ok(contrast(plain.foregroundColor, plain.backgroundColor) >= 4.5)
+  assert.ok(contrast(plain.backgroundColor, CANVAS.dark.background) >= 3)
   assert.doesNotMatch(create, /#699bc3|rgba\(255, 255, 255, 0\.87\)/)
   // The stored background stays white: it is what "follows the theme" means, and exports stay as they were.
   // (createSlate reads it from slateBackground.mjs, as My slates' pictures do.)

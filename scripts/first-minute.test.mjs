@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { catalog } from 'slateboxjs/catalog'
 import { searchEntries, inGroup } from '../web/app/imports/api/common/library.mjs'
 import { keptReply, asSentence, listWords } from '../web/app/imports/api/common/chat-words.mjs'
-import { presetNoteStyle, dockNoteStyle } from '../web/app/imports/ui/common/noteStyle.mjs'
+import { presetNoteStyle, dockNoteStyle, STICKY_NOTE } from '../web/app/imports/ui/common/noteStyle.mjs'
 import { addNoteAt, addNoteInView } from '../web/app/imports/ui/common/newNote.mjs'
 import { DEFAULT_NOTE } from '../web/app/imports/ui/common/canvasTheme.mjs'
 import { newestTop } from '../web/app/imports/ui/common/newestTurn.mjs'
@@ -235,8 +235,11 @@ test('#6 a new note takes the organisation\'s default preset: colours, font and 
   assert.equal(presetNoteStyle({ categoryStyles: [{ backgroundColor: '#1d2b2a' }] }).foregroundColor, '#ffffff')
   // A font name with no typography setting is used as it is.
   assert.equal(presetNoteStyle({ categoryFont: 'Georgia' }).fontFamily, 'Georgia')
-  // Without a preset: the default note, white on a calm blue, Manrope at the style bar's M (18px).
-  assert.deepEqual(presetNoteStyle(null), { ...DEFAULT_NOTE, fontFamily: 'Manrope', fontSize: 18 })
+  // Without a preset: the default note is a sticky note, the palette's Lemon with dark words and the post-it
+  // shadow, Manrope at the style bar's M (18px). (Restated 2026-11-30, owner: the sticky/card look everywhere;
+  // it was DEFAULT_NOTE, white on a calm blue, which older slates' notes keep.)
+  assert.deepEqual(presetNoteStyle(null), { ...STICKY_NOTE, fontFamily: 'Manrope', fontSize: 18, effect: 'postItNote' })
+  assert.notDeepEqual([STICKY_NOTE.backgroundColor, STICKY_NOTE.foregroundColor], [DEFAULT_NOTE.backgroundColor, DEFAULT_NOTE.foregroundColor])
   assert.deepEqual(sizeChoice(presetNoteStyle(null).fontSize), { key: 'M' })
   assert.equal(dockNoteStyle(null).fontSize, 18)
   // The tool dock's first note on an empty slate is the same look.
@@ -285,11 +288,12 @@ test('#6 a preset\'s style reaches the welcome\'s note, which opens for typing',
   await new Promise((resolve) => setTimeout(resolve))
   assert.deepEqual(v2.selected, [added[0]])
   assert.equal(added[0].typing, true)
-  // Without a preset it is the default note at 18px (the bar's M), 160 by 68.
+  // Without a preset it is the default note, a sticky note (restated 2026-11-30), at 18px (the bar's M), 160 by 68.
   const plain = fakeSlate(undefined)
   addNoteAt(plain.slate, { x: 100, y: 100 })
   assert.deepEqual(plain.added[0].opts, { x: 20, y: 66, width: 160, height: 68, text: '', shape: 'roundedrectangle',
-    backgroundColor: DEFAULT_NOTE.backgroundColor, fontColor: DEFAULT_NOTE.foregroundColor, fontFamily: 'Manrope', fontSize: 18, borderWidth: 0 })
+    backgroundColor: STICKY_NOTE.backgroundColor, fontColor: STICKY_NOTE.foregroundColor, fontFamily: 'Manrope', fontSize: 18, borderWidth: 0,
+    filters: { vect: 'postItNote' } })
 })
 
 test('#6 a double-click on empty canvas makes the welcome\'s note, where it landed, before the engine\'s grey one', () => {

@@ -1,11 +1,13 @@
 // The look of a new note on a slate: the organisation's default preset (its first category style,
-// category font and size, set on the branding page) or, without one, the default note (white on a
-// calm blue, Manrope at the style bar's Medium, 18px). One answer for every way a note is made on
-// a fresh slate: the welcome's Add a note, a double-click on the canvas and the tool dock.
+// category font and size, set on the branding page) or, without one, the default note: a sticky note
+// (the palette's Lemon with dark words, Manrope at the style bar's Medium, 18px, the post-it shadow;
+// owner 2026-11-30, the sticky/card look everywhere; it was white on a calm blue, DEFAULT_NOTE, which
+// older slates' notes keep). One answer for every way a note is made on a fresh slate: the welcome's
+// Add a note, a double-click on the canvas and the tool dock (the dock's shapes take the colours).
 // Sizes are pixels, as numbers: the engine wraps and grows a note's words only for a pixel size
 // (a "14pt" string is drawn on one line, past the note's edge), and the branding page's preview
 // draws a preset's size in pixels too.
-import { DEFAULT_NOTE, contrast } from './canvasTheme.mjs'
+import { contrast } from './canvasTheme.mjs'
 import { DEFAULT_SWATCHES, DARK_TEXT } from '../../api/common/note-style.mjs'
 
 export const NOTE_FONT = 'Manrope'
@@ -24,9 +26,11 @@ export function inkFor(background) {
  */
 export function presetNoteStyle(preset, fonts = {}) {
   const first = preset?.categoryStyles?.[0]
-  const backgroundColor = first?.backgroundColor || DEFAULT_NOTE.backgroundColor
+  // No fill chosen: the sticky note (its paper, its dark words and its post-it shadow).
+  const sticky = !first?.backgroundColor
+  const backgroundColor = first?.backgroundColor || STICKY_NOTE.backgroundColor
   const foregroundColor = first?.foregroundColor
-    || (first?.backgroundColor ? inkFor(first.backgroundColor) : DEFAULT_NOTE.foregroundColor)
+    || (first?.backgroundColor ? inkFor(first.backgroundColor) : STICKY_NOTE.foregroundColor)
   const font = preset?.categoryFont
   const size = Number(preset?.categoryFontSize)
   return {
@@ -34,6 +38,7 @@ export function presetNoteStyle(preset, fonts = {}) {
     foregroundColor,
     fontFamily: (font && (fonts[font] || font)) || NOTE_FONT,
     fontSize: size > 0 ? size : NOTE_SIZE,
+    ...(sticky && { effect: STICKY_EFFECT }),
   }
 }
 
@@ -49,6 +54,8 @@ export function noteAt(style, at) {
     x: Math.round(at.x - width / 2), y: Math.round(at.y - height / 2), width, height, text: '',
     shape: 'roundedrectangle', backgroundColor: s.backgroundColor, fontColor: s.foregroundColor,
     fontFamily: s.fontFamily, fontSize: s.fontSize, borderWidth: 0,
+    // The default note is a sticky note: the post-it shadow on.
+    ...(s.effect && { filters: { vect: s.effect } }),
   }
 }
 
@@ -75,6 +82,8 @@ export const STICKY_NOTE = Object.freeze({
   backgroundColor: DEFAULT_SWATCHES.find((s) => s.name === 'Lemon').colour,
   foregroundColor: DARK_TEXT,
 })
+/** The sticky note's effect (the engine's post-it shadow). */
+export const STICKY_EFFECT = 'postItNote'
 
 /**
  * The sticky note's own options (the rest, its font and place, come from the caller). `fontSize` is

@@ -6,6 +6,7 @@ import { labelSize, layoutDiagram, noteSize } from './layout.mjs'
 import { syncModelPlans } from './sync.mjs'
 import { boardOfChart } from './boards.mjs'
 import { BOARD_KINDS, DRAWN_KINDS } from './kinds.mjs'
+import { STICKY_PAPER, DARK_TEXT, cardEdge, cardStyle, stickyStyle } from '../note-look.mjs'
 
 export const OPERATIONS_PER_PLAN = 50
 
@@ -37,9 +38,12 @@ const MIND_TO_SLATE = {
   cloud: 'ellipse',
 }
 
-// A note as the app draws a new one on a slate with no notes yet (ui/components/node/addNote.js
-// noteBase): the import's notes look like the notes a person adds, not the engine's fallback.
-export const NOTE_STYLE = Object.freeze({ backgroundColor: '#23aad6', foregroundColor: '#000000' })
+// The colours of an imported note on a slate with no notes yet: the product's default note look, the
+// sticky paper with dark words (common/note-look.mjs), not the engine's fallback. On such a slate a
+// flowchart's steps are drawn as cards (a deeper 2px edge, a soft shadow) and a mind map's ideas as
+// sticky notes (no border, the post-it shadow), in Manrope (dressed below). Owner, 2026-11-30: the
+// sticky/card look everywhere; it was a flat blue (#23aad6) note.
+export const NOTE_STYLE = Object.freeze({ backgroundColor: STICKY_PAPER, foregroundColor: DARK_TEXT })
 
 // A subgraph is drawn as a frame: a light note behind its notes, its title at the top.
 export const FRAME_STYLE = {
@@ -104,6 +108,11 @@ export function newNoteStyle(look) {
   return style
 }
 
+/** Whether a slate's last note look names a colour an import takes after. */
+function lastLookHasColour(look) {
+  return ['backgroundColor', 'borderColor', 'foregroundColor'].some((key) => COLOR.test(look?.[key] ?? ''))
+}
+
 /**
  * The look a slate's next note takes after: its last own note that is drawn as a note (not an
  * imported frame, not an invisible text note). Undefined when it has none.
@@ -127,6 +136,20 @@ function noteStyle(look = {}) {
   return style
 }
 
+/**
+ * A note's style on a slate with no note to take after: the default look (common/note-look.mjs) under what the
+ * diagram itself says. `look` is 'sticky' or 'card'. The diagram's own fill, stroke and text colour win; a fill of
+ * its own without a stroke gets its edge from that fill, and without a text colour lets the canvas pick one.
+ */
+function dressed(base, own, look) {
+  const fill = own.backgroundColor ?? base.backgroundColor
+  const style = { ...(look === 'sticky' ? stickyStyle(fill) : cardStyle(fill)), ...base, ...own }
+  if (look === 'card' && !own.borderColor) style.borderColor = cardEdge(fill) ?? style.borderColor
+  if (own.borderColor && look === 'sticky') Object.assign(style, { borderWidth: 2, borderOpacity: 1 })
+  if (own.backgroundColor && !own.foregroundColor) delete style.foregroundColor
+  return style
+}
+
 /** A picture in a mind map: 200 on its longer side, its proportions kept (at least 20 on each). */
 function photoLeafSize({ width, height }) {
   const w = Math.max(1, Number(width) || 1)
@@ -139,8 +162,13 @@ function photoLeafSize({ width, height }) {
  * A diagram model (parse.mjs) as a drawing: notes, frames and lines with their positions,
  * before any ids are given.
  */
-export function drawingOf(model, base = NOTE_STYLE) {
+export function drawingOf(model, base = NOTE_STYLE, { dress = base === NOTE_STYLE } = {}) {
   const warnings = [...(model.warnings || [])]
+  // On a slate with no note to take after, the default look: a flowchart's steps (and a gantt's tasks) as cards, a
+  // mind map's ideas as sticky notes (its circles, clouds and other shapes as cards). Otherwise the colours taken
+  // after the slate's last note, as before.
+  const wear = (own, look) => (dress ? dressed(base, own, look) : { ...base, ...own })
+  const mindLook = (shape) => (shape === 'rectangle' || shape === 'roundedrectangle' ? 'sticky' : 'card')
   // What the source writes first comes first: steps and subgraphs by the line they start on.
   const sourceOrder = (item, k) => (Number.isFinite(item.line) ? item.line * 100000 : 0) + k
   // A flowchart, and the kinds read into its model (kinds.mjs: class, state, ER, C4, architecture; a board drawn as frames).
@@ -155,7 +183,7 @@ export function drawingOf(model, base = NOTE_STYLE) {
         text: node.text,
         shape,
         order: sourceOrder(node, k),
-        style: { ...base, ...noteStyle(node.style), ...node.slateStyle },
+        style: wear({ ...noteStyle(node.style), ...node.slateStyle }, 'card'),
         ...(node.link && { link: node.link }),
         width: size.width,
         height: size.height,
@@ -172,7 +200,7 @@ export function drawingOf(model, base = NOTE_STYLE) {
       const shape = MIND_TO_SLATE[item.shape] || 'rectangle'
       // A mind-map app's picture (an imported XMind topic's image, stored as a photo): a photo note.
       if (item.photo) notes.push({ name: item.id, text: '', shape: 'rectangle', style: {}, photo: item.photo, ...photoLeafSize(item.photo) })
-      else notes.push({ name: item.id, text: item.text, shape, style: { ...base, ...noteStyle(item.style) }, ...noteSize(item.text, shape) })
+      else notes.push({ name: item.id, text: item.text, shape, style: wear(noteStyle(item.style), mindLook(shape)), ...noteSize(item.text, shape) })
       for (const child of item.children) {
         lines.push({ from: item.id, to: child.id, style: { showParentArrow: false, showChildArrow: false } })
         walk(child)
@@ -190,7 +218,7 @@ export function drawingOf(model, base = NOTE_STYLE) {
       const length = task.duration ? `\n${task.duration}` : ''
       const text = `${task.name}${length}`
       const shape = task.tags.includes('milestone') ? 'diamond' : 'rectangle'
-      return { name: task.id, text, shape, style: { ...base }, ...noteSize(text, shape) }
+      return { name: task.id, text, shape, style: wear({}, 'card'), ...noteSize(text, shape) }
     })
     const frames = model.sections.map((section) => ({
       name: section.id,
@@ -240,7 +268,8 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
       }
     }
   }
-  const drawing = drawingOf(model, newNoteStyle(look))
+  // A slate with a note to take after keeps its colours; one without wears the default look (drawingOf).
+  const drawing = drawingOf(model, newNoteStyle(look), { dress: !lastLookHasColour(look) })
   const idFor = noteIds(existingIds)
   const frameIds = new Map(drawing.frames.map((frame) => [frame.name, idFor(frame.name)]))
   const noteId = new Map(drawing.notes.map((note) => [note.name, idFor(note.name)]))

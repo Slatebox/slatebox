@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- **sticky notes by default:** where nothing names a look, Slatebox draws the sticky/card look the
+  website shows. A new note on a slate with no house style is a sticky note (Lemon paper, dark words,
+  Manrope, the post-it shadow). A smart board's cards, a drawn brief's steps and a Mermaid
+  flowchart's steps are cards (their fill, a 2px edge in a deeper shade, a soft shadow); a Mermaid
+  mind map's ideas are sticky notes. Your own colours and fonts, your organisation's preset and a
+  slate's last note still win, and slates you already made keep their look.
 - **signed-off versions:** Mark as reviewed (slate menu) signs off the slate as it is saved now: the
   version is frozen and kept for at least 24 months, with the reviewer, the date, a required review
   note, source links and commits, and the SHA-256 of its canonical JSON. Records are chained, written
