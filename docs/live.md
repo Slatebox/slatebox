@@ -66,7 +66,9 @@ else shows you never signs them in as you. Ten wrong codes from one Zoom user lo
 minutes. A disabled or guest account is never signed in, and a server that signs in with single
 sign-on only refuses both the code and the pairing. Removing the Slatebox app from Zoom, or the
 account, deletes the pairing; a password reset, or single sign-on taking the account's sessions
-away, ends it.
+away, ends it. An account covered by a team's single sign-on (linked to it, or under the team's
+**Require single sign-on**) keeps signing in with single sign-on inside Zoom too: the server's sign-in
+rules refuse every other way for it (`server/sso/policy.mjs`), this one included.
 
 ### Trying it before Zoom approves (`zoom.pilot`)
 
