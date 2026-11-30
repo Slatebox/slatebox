@@ -13,6 +13,19 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-11-30
+
+### Added
+
+- **library:** bank recipes in the library, and who sees any item (just me, my team, everyone) ([674ca1d2](https://github.com/Slatebox/slatebox/commit/674ca1d2d922c04b939497b978a1ecfeef7761b4))
+- **import:** import diagrams from draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz, PlantUML, XMind, FreeMind, OPML and Miro as native notes ([39c7f1dd](https://github.com/Slatebox/slatebox/commit/39c7f1ddddebb34abd89318ac8a1b87181fa6361))
+
+### Fixed
+
+- **recipes:** build your own recipe does what was asked, and what is shared stays safe (review fixes) ([cdd0845f](https://github.com/Slatebox/slatebox/commit/cdd0845ff3012a02a5da2c3817dfc7bf77c391a0))
+- **exec:** slates.* keeps its lines in the exec description with library.setAudience named; the prompt golden recorded again ([158f82c6](https://github.com/Slatebox/slatebox/commit/158f82c64c12e5aa568e11847ab625db53a955fd))
+- **slatebox-mcp:** README installs from npm, and every link in it is checked ([2ee4c5ce](https://github.com/Slatebox/slatebox/commit/2ee4c5ce2fb28f55e354be3faa43d65c77c31496))
+
 ## [0.5.1] - 2026-11-30
 
 ### Highlights
@@ -176,7 +189,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.2...HEAD
+[0.5.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.1...slatebox-mcp%400.5.2
 [0.5.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.0...slatebox-mcp%400.5.1
 [0.5.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.4.1...slatebox-mcp%400.5.0
 [0.4.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.4.0...slatebox-mcp%400.4.1
