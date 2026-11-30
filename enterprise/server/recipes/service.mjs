@@ -921,8 +921,11 @@ export function createRecipeService(deps) {
   async function activateWith(principal, instanceId, how = {}) {
     const { instance } = await instanceFor(principal, instanceId)
     ownerOnly(principal, instance, 'turn it on')
-    // A recipe built from words (often someone else's, from the library) is turned on by its person, never an agent alone.
-    if (instance.recipeId === 'custom' && principal.kind !== 'person') refuse(403, 'session_required', 'Only you, signed in to Slatebox, can turn on a recipe built from words.')
+    // A recipe built from words is turned on by its person, never an agent alone, when it posts anything outside Slatebox
+    // or was taken from the library (someone else's words). One the agent built from its person's words whose parts all
+    // stay inside Slatebox (it reads and keeps slates, posts nothing) the agent may turn on, as the person would.
+    if (instance.recipeId === 'custom' && principal.kind !== 'person' && ((instance.spec?.write || []).length || instance.libraryItemId))
+      refuse(403, 'session_required', 'Only you, signed in to Slatebox, can turn on a recipe built from words that posts outside Slatebox or came from the library.')
     await requireOn(instance.orgId)
     if (!['draft', 'paused', 'needs_sign_in', 'blocked_limit', 'failed'].includes(instance.state)) refuse(409, 'already_on', 'This recipe is already on.')
     const entry = recipeFor(instance)

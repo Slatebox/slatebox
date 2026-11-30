@@ -184,6 +184,26 @@ test('only its own person banks a recipe; an agent adds one but never turns on o
   await lib.w.service.activate(person('ana'), made.recipe.instanceId)
 })
 
+// Agent parity 2 (2026-11-30): an agent turns on a recipe it built from its person's words when every part stays inside
+// Slatebox (reads, keeps slates, posts nothing): the parts that only read. Posting outside, or a spec from the library
+// (someone else's words), still waits for the person; and only the recipe's own person's agent.
+test('an agent turns on a recipe built from words that posts nothing outside Slatebox; one that posts, or from the library, waits for its person', async () => {
+  const lib = library()
+  const inside = { ...urgent(), name: 'Urgent issues, kept on a board' }
+  assert.equal(inside.write, undefined, 'it posts nothing outside Slatebox')
+  const mine = await lib.w.service.create(lib.w.agent('ana'), lib.anaDrive, { recipeId: 'custom', spec: inside, config: { team: [TEAM] } })
+  const on = await lib.w.service.activate(lib.w.agent('ana'), mine.recipe.instanceId)
+  assert.equal(on.recipe.state, 'active')
+  const posts = await lib.w.service.create(lib.w.agent('ana'), lib.anaDrive, { recipeId: 'custom', spec: triage(), config: { team: [TEAM], channel: [CHANNEL] } })
+  assert.ok(triage().write?.length, 'the triage recipe posts to Slack')
+  await assert.rejects(lib.w.service.activate(lib.w.agent('ana'), posts.recipe.instanceId), { status: 403, code: 'session_required' })
+  const fromLibrary = await lib.w.service.create(lib.w.agent('ana'), lib.anaDrive, { recipeId: 'custom', spec: inside, config: { team: [TEAM] }, libraryItemId: 'item1', libraryVersion: 1 })
+  await assert.rejects(lib.w.service.activate(lib.w.agent('ana'), fromLibrary.recipe.instanceId), { status: 403, code: 'session_required' })
+  // another person's agent never turns on ana's
+  const other = await lib.w.service.create(lib.w.agent('ana'), lib.anaDrive, { recipeId: 'custom', spec: inside, config: { team: [TEAM] } })
+  await assert.rejects(lib.w.service.activate(lib.w.agent('ben'), other.recipe.instanceId), (error) => error.status === 403 || error.status === 404)
+})
+
 test('an update taken from the library records the version it follows', async () => {
   const lib = library()
   const made = await lib.w.service.create(person('ana'), lib.anaDrive, { recipeId: 'custom', spec: triage(), config: { team: [TEAM], channel: [CHANNEL] }, libraryItemId: 'item1', libraryVersion: 1 })
