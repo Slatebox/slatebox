@@ -34,7 +34,8 @@ test("the Developer tab shows the base address, contract version and install lin
 });
 
 test("the token list is read from the registry action's answer", () => {
-  assert.match(source, /\(await Meteor\.callAsync\(CONSTANTS\.methods\.apiTokens\.list\)\)\.tokens/);
+  // Restated (agent parity 2, 2026-11-30): the answer carries the scopes a token may hold here too, which the form offers.
+  assert.match(source, /const listed = await Meteor\.callAsync\(CONSTANTS\.methods\.apiTokens\.list\)\n\s+setTokens\(listed\.tokens\)/);
 });
 
 test("new API secrets are explicitly one-time and copyable", () => {

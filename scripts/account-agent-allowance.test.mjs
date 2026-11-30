@@ -61,4 +61,5 @@ test("the Meteor wiring: the meter's own count, the same as meter.agentAllowance
   assert.match(meter, /export async function agentAllowanceFor\(user\)/);
   assert.match(app("server/instance/meteor.js"), /agentAllowance: agentAllowanceFor,/);
   assert.match(app("server/actions/account-get.mjs"), /ai\.agentAllowance: left, perDay, resetsAt/);
+  assert.doesNotMatch(app("server/actions/account-get.mjs"), /\bfree\b/i, "tool text carries no promotional words");
 });
