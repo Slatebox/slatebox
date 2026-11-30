@@ -118,7 +118,12 @@ test('a slate that changes mid-run is read again once; the status slate says wha
   const text = w.slates.notesOf(statusId).map((n) => n.text).join('\n')
   assert.match(text, /Test cartographer · runs for Ana/)
   assert.match(text, /Last run .*: Done/)
-  assert.match(text, /Keeps Service map: acme\/api/)
+  // the slates it keeps sit in a "Slates it keeps" frame, one link note each, with no lines to a hub
+  assert.match(text, /^Slates it keeps$/m)
+  assert.match(text, /^Service map: acme\/api$/m)
+  const status = w.projects.slates.get(statusId)
+  assert.ok(status.nodes?.length >= 5)
+  assert.ok((status.nodes || []).every((n) => !(n.relationships?.associations || []).length), 'no lines on the status slate')
 })
 
 test('the board output: cards added once, a card a person moved stays where they put it', async () => {

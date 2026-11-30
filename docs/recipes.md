@@ -443,7 +443,11 @@ slow down ends the run early with what it has, to carry on at the next look.
 7. **Writes outside Slatebox** (a check run, a PR comment, a Slack post) happen only under a
    standing permission (below).
 8. **Finish:** the status slate is refreshed, events go to webhooks, and the activity log gets one
-   `recipe.run` entry per recipe per hour.
+   `recipe.run` entry per recipe per hour. The status slate reads at fit-to-screen on a laptop: a
+   frame about the recipe (who it runs for, when it runs, how its updates land, its next run), a
+   frame of its runs (the last one, the latest five in a list, and a count of the rest), the approvals
+   waiting, and the slates it keeps in a grid, a frame per repository. When what it holds changes,
+   the recipe's own notes on it are laid out again; notes you add stay where you put them.
 
 ## People's edits always win
 

@@ -31,7 +31,7 @@ import { isRetryable, logLine, RECIPE_LIMITS } from './queue.mjs'
 import { reconcileBoard, reconcileSlate, matchNewItems, contentHash } from './reconcile.mjs'
 import { takesOwnership, touchedSince } from './ownership.mjs'
 import { targetLine } from './permissions.mjs'
-import { statusDesired, STATUS_ROLE } from './status-slate.mjs'
+import { statusDesired, STATUS_LIMITS, STATUS_ROLE } from './status-slate.mjs'
 import { applyGraphPatch, applyOutputNotes, InterceptFailed } from './webhooks/intercept.mjs'
 
 export const EDITOR_ROLES = Object.freeze(['editor', 'manager', 'owner'])
@@ -655,7 +655,10 @@ export function createRunner(deps) {
         if (read) slateRows.push({ name: read.name || roleKey, shareId: read.shareId })
       }
       const cards = await store.cards.find({ instanceId: instance._id, state: 'waiting' }, { limit: 20 }).toArray()
-      const desired = statusDesired({ instance: fresh, manifest, ownerFirstName: await firstName(instance.ownerId), lastRun, slates: slateRows, cards, origin: origin(), tz: fresh.triggers?.find((t) => t.tz)?.tz || 'UTC' })
+      // its latest runs (the status slate draws a few and counts the rest)
+      const runs = await store.runs.find({ instanceId: instance._id, state: { $in: ['done', 'partial', 'failed', 'skipped'] } }, { sort: { created: -1 }, limit: STATUS_LIMITS.runs }).toArray()
+      const runCount = await store.runs.countDocuments({ instanceId: instance._id, state: { $in: ['done', 'partial', 'failed', 'skipped'] } })
+      const desired = statusDesired({ instance: fresh, manifest, ownerFirstName: await firstName(instance.ownerId), lastRun, runs, runCount, slates: slateRows, cards, origin: origin(), tz: fresh.triggers?.find((t) => t.tz)?.tz || 'UTC' })
       const budget = createBudget({ vendorCalls: 0, tokensIn: 0, tokensOut: 0, ops: 2000 })
       await applySlate({ instance: fresh, manifest, run, principal: recipePrincipal(fresh, run._id, manifest), desired, gone: null, sourceLine: 'the recipe', log: () => {}, budget, revisionBySlate: {}, statusSlate: true })
     } catch {
