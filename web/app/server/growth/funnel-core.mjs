@@ -16,7 +16,7 @@
 // - for a request whose headers say Do Not Track or Global Privacy Control,
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
-import { PAID_KINDS, STEPS, DIRECT, EXISTING, OTHER, cleanLabel, dayOf, privacySignalFromHeaders, weekOf } from '../../imports/api/common/growth.mjs'
+import { AGENT_STEPS, PAID_KINDS, STEPS, DIRECT, EXISTING, OTHER, cleanLabel, dayOf, privacySignalFromHeaders, weekOf } from '../../imports/api/common/growth.mjs'
 
 export const RAW_TTL_DAYS = 90
 export const AGGREGATE_TTL_DAYS = 800
@@ -39,6 +39,7 @@ const NO_CAMPAIGN = '-'
 const NO_KIND = '-'
 
 const emptySteps = () => Object.fromEntries(STEPS.map((step) => [step, 0]))
+const emptyAgent = () => Object.fromEntries(AGENT_STEPS.map((step) => [step, 0]))
 const emptyPaid = () => Object.fromEntries(PAID_KINDS.map((kind) => [kind, 0]))
 
 /** What a browser's visit report may carry, cleaned; anything else is dropped. */
@@ -97,7 +98,7 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
   }
 
   async function reach(person, step, kind = null) {
-    if (!STEPS.includes(step)) return false
+    if (!STEPS.includes(step) && !AGENT_STEPS.includes(step)) return false
     if (step === 'paid' && !PAID_KINDS.includes(kind)) return false
     // an account from before the funnel counts only what it pays
     if (person.source === EXISTING && step !== 'paid') return false
@@ -236,11 +237,19 @@ export function growthSummary(rows, { now = Date.now(), weeks = SUMMARY_WEEKS, t
   const weekList = []
   for (let i = weeks - 1; i >= 0; i -= 1) weekList.push(dayOf(Date.parse(`${thisWeek}T00:00:00Z`) - i * 7 * DAY))
   const since = weekList[0]
-  const totals = { steps: emptySteps(), paid: emptyPaid() }
+  const totals = { steps: emptySteps(), paid: emptyPaid(), agent: emptyAgent() }
   const bySource = new Map()
-  const byWeek = new Map(weekList.map((week) => [week, { week, steps: emptySteps(), paid: emptyPaid() }]))
+  const byWeek = new Map(weekList.map((week) => [week, { week, steps: emptySteps(), paid: emptyPaid(), agent: emptyAgent() }]))
   const campaigns = new Map()
   for (const row of Array.isArray(rows) ? rows : []) {
+    // the free agent allowance's side steps: totals and weeks only, never in the funnel's shares
+    if (row && typeof row.day === 'string' && row.day >= since && AGENT_STEPS.includes(row.step)) {
+      const n = Number(row.n) || 0
+      totals.agent[row.step] += n
+      const w = byWeek.get(row.week || weekOf(row.day))
+      if (w) w.agent[row.step] += n
+      continue
+    }
     if (!row || typeof row.day !== 'string' || row.day < since || !STEPS.includes(row.step)) continue
     const n = Number(row.n) || 0
     if (!n) continue
@@ -284,6 +293,7 @@ export function growthSummary(rows, { now = Date.now(), weeks = SUMMARY_WEEKS, t
     weeks: weekList.length,
     steps: STEPS,
     paidKinds: PAID_KINDS,
+    agentSteps: AGENT_STEPS,
     totals,
     bySource: top,
     byWeek: [...byWeek.values()],

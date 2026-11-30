@@ -26,6 +26,8 @@ import { NOT_AVAILABLE, describeKey, keyDocument, loadMasterKey, open as openKey
 import { minutesLeftFor, roomRequest, tick, transcriptionAllowed } from './calls.mjs'
 import { runM1, runM2, runM4 } from './migrations.mjs'
 import { GUEST_FEATURES, allowanceUsage } from './allowance.mjs'
+import { AGENT_FEATURES, agentAllowanceSummary, agentUsage, checkAgentAllowance } from './agent-allowance.mjs'
+import { growthStep } from '../growth/meteor.js'
 import { aiSettings, auxCredential } from '../methods/ai/ai-settings'
 import { dailyClient } from '../methods/huddle-provider.mjs'
 import { TOP_UP_AMOUNTS, cardFeeMode } from '../../imports/api/billing/top-up.mjs'
@@ -93,6 +95,8 @@ export async function usageFor(userId, now, pool = null) {
     aiMicrosMonth: (month.aiMicros || 0) + (month.heldAiMicros || 0), voiceMinutesMonth: month.voiceMinutes || 0, videoMinutesMonth: month.videoMinutes || 0,
     // the personalization allowance's uses today (UTC), by feature (allowance.mjs)
     allowanceToday: allowanceUsage(day),
+    // the free agent allowance today: uses and spend (agent-allowance.mjs)
+    agentToday: agentUsage(day),
   }
 }
 
@@ -408,18 +412,28 @@ installMeter(createMeter({
     return { decision, userId: user?._id ?? null, address: callerAddress() }
   },
   credentials: (keyOwner, feature, userId) => credentialsFor(keyOwner, 'ai', feature, userId),
+  // a free agent request was taken (agent-allowance.mjs): the growth funnel's side steps, once per account
+  onAgentAllowance({ userId, left }) {
+    if (!userId) return
+    growthStep(userId, 'agent')
+    if (left <= 0) growthStep(userId, 'agent-limit')
+  },
   onSpend({ route: spentOn, now }) {
     // the personalization allowance and the paid plans' own features count in the shared budget too (record.mjs)
     if (spentOn === 'free' || spentOn === 'allowance' || spentOn === 'plan') checkAlerts(now).catch(error => console.error('meter alert check failed', error.message))
   },
 }))
 
+// The features a guest may ask for at all, each within its own allowance (the meter decides how many).
+const guestMayAsk = feature => GUEST_FEATURES.includes(feature) || AGENT_FEATURES.includes(feature)
+
 // Whether this person can start an AI request now (used to offer AI drafting at all).
 export async function canStartAI(user, feature = 'workshop') {
   if (!user) return false
-  // A guest uses the agent only through the guest allowance (the start page's interview and its build), and only
-  // where the meter runs: with no meter there is no allowance to bound it, so a guest saves the account first.
-  if (user.isAnonymous && (!GUEST_FEATURES.includes(feature) || !meterOn())) return false
+  // A guest uses the agent only through the guest allowance (the start page's interview and its build) and the
+  // free agent allowance (agent-allowance.mjs AGENT_FEATURES), and only where the meter runs: with no meter there
+  // is no allowance to bound it, so a guest saves the account first.
+  if (user.isAnonymous && (!guestMayAsk(feature) || !meterOn())) return false
   if (!meterOn()) {
     // A server with no meter uses its operator's provider. Self-hosted operators opt in to workshop AI;
     // a person (or team) who connected their own AI may use it there too.
@@ -437,7 +451,7 @@ export async function canStartAI(user, feature = 'workshop') {
 // or null when they can. A conversation shows this message as it is.
 export async function aiRefusal(user, feature = 'workshop') {
   if (await canStartAI(user, feature)) return null
-  if (!user || (user.isAnonymous && (!GUEST_FEATURES.includes(feature) || !meterOn()))) return { code: 'guest', message: COPY.guestAI }
+  if (!user || (user.isAnonymous && (!guestMayAsk(feature) || !meterOn()))) return { code: 'guest', message: COPY.guestAI }
   if (!meterOn()) return null
   const { decision } = await routeFor({ user, kind: 'ai', feature, estimateMicros: ESTIMATES[feature] ?? ESTIMATES.workshop })
   return decision.ok ? null : { code: decision.code, message: decision.message, pay: await payFor(user, decision.code) }
@@ -568,6 +582,8 @@ Meteor.methods({
     return {
       metered: true,
       ...allowanceSummary({ person: personOf(user, settings, now, pool), usage, wallets: { personal, team }, global, settings: pool ? creditsForPool(settings, pool) : settings, now, teamId: user.orgId, keys: { ai: label('ai'), daily: label('daily') } }),
+      // the free agent allowance today (agent-allowance.mjs): null for anyone with the included amount
+      agentAllowance: agentAllowanceSummary({ person: personOf(user, settings, now, pool), usage, settings, level: budgetLevel({ ...global, budget: settings.budget }).level }),
       firstTopUp: !personal.firstTopUpAt,
       refundableCents: refundableCents(personal),
       ...(team && { teamFirstTopUp: !team.firstTopUpAt, teamAdmin: await isTeamAdmin(user), teamRefundableCents: refundableCents(team) }),
@@ -642,6 +658,8 @@ Meteor.methods({
       personalAllowance: settings.personalAllowance,
       // the guest allowance (allowance.mjs): the start page's interview and its build, a day per guest and per address
       guestAllowance: settings.guestAllowance, guestAllowancePerAddress: settings.guestAllowancePerAddress,
+      // the free agent allowance (agent-allowance.mjs): its settings and today's spend and uses
+      agentAllowance: settings.agentAllowance, agentToday: await agentToday(now),
       todayMicros: global.todayFreeMicros, dailyCeilingMicros: Math.floor(settings.budget.monthlyMicros / settings.budget.dailyCeilingDivisor),
       sevenDayAverageMicros: Math.round(past.reduce((s, r) => s + (r.freeMicros || 0), 0) / 7),
       projectedMicros: Math.round(global.monthFreeMicros / elapsedDays * daysInMonth),
@@ -661,6 +679,54 @@ Meteor.methods({
       creditCostMicros: settings.free.creditCostMicrosPerMonth,
       fullUseMicros: fullUseMicros(settings.free),
     }
+  },
+
+  // The free agent allowance for this person (a guest too), today: { tier, perDay, left, words }, or null
+  // with no meter, or for anyone with the included amount (Pro credits).
+  async 'meter.agentAllowance'() {
+    const user = await Meteor.userAsync()
+    if (!user || !meterOn()) return null
+    const now = Date.now()
+    const settings = await meterSettings()
+    const [usage, global] = await Promise.all([usageFor(user._id, now), globalTotals(now)])
+    return agentAllowanceSummary({ person: personOf(user, settings, now), usage, settings, level: budgetLevel({ ...global, budget: settings.budget }).level })
+  },
+
+  // Admin → AI control → Free agent allowance: its settings in force, where they come from, and today's spend.
+  async 'meter.agentAllowanceAdmin'() {
+    if (!await isUberMensch(Meteor.userId())) throw new Meteor.Error('denied', 'Only an administrator can see the free agent allowance.')
+    if (!meterOn()) return { metered: false }
+    const now = Date.now()
+    const settings = await meterSettings()
+    const stored = await SystemSettings.findOneAsync({ _id: 'metering' }, { fields: { agentAllowance: 1 } })
+    return {
+      metered: true, allowance: settings.agentAllowance, stored: stored?.agentAllowance || {},
+      deploy: Meteor.settings.metering?.agentAllowance || {}, today: await agentToday(now), features: AGENT_FEATURES,
+    }
+  },
+
+  // Changes the free agent allowance (stored in the meter's settings, which win over the deploy settings).
+  // input: any of its keys, a whole number (0 turns that part off), or null to go back to the deploy value or the default.
+  async 'meter.setAgentAllowance'(input) {
+    check(input, Object)
+    const userId = Meteor.userId()
+    if (!await isUberMensch(userId)) throw new Meteor.Error('denied', 'Only an administrator can change the free agent allowance.')
+    const set = {}, unset = {}
+    for (const [key, value] of Object.entries(input)) {
+      if (value === null) {
+        checkAgentAllowance({ [key]: 0 })
+        unset[`agentAllowance.${key}`] = ''
+        continue
+      }
+      try { Object.assign(set, Object.fromEntries(Object.entries(checkAgentAllowance({ [key]: value }, 'agentAllowance')).map(([k, v]) => [`agentAllowance.${k}`, v]))) } catch (error) {
+        throw new Meteor.Error('invalid', error.message.replace(/^settings /, ''))
+      }
+    }
+    if (!Object.keys(set).length && !Object.keys(unset).length) return false
+    await SystemSettings.rawCollection().updateOne({ _id: 'metering' }, { ...(Object.keys(set).length && { $set: set }), ...(Object.keys(unset).length && { $unset: unset }) }, { upsert: true })
+    await Audit.insertAsync({ type: 'agent-allowance-changed', userId, change: { set, unset: Object.keys(unset) }, created: Date.now() })
+    forgetSettings()
+    return true
   },
 
   // Stops (or allows again) one account's included amount (free or Pro credits): for accounts that look made to drain the budget.
@@ -707,6 +773,17 @@ Meteor.methods({
     return true
   },
 })
+
+// Today's free agent allowance on Cloud (the global day row): spend, held, uses by tier, and the day's cap.
+async function agentToday(now) {
+  const row = await MeterTotals.findOneAsync({ _id: `global:${dayKey(now)}` }, { fields: { agentMicros: 1, agentHeldMicros: 1, agentUses: 1, agentUsesBy: 1 } }) || {}
+  const settings = await meterSettings()
+  return {
+    day: dayKey(now), spentMicros: row.agentMicros || 0, heldMicros: row.agentHeldMicros || 0, uses: row.agentUses || 0,
+    usesBy: { guest: row.agentUsesBy?.guest || 0, unconfirmed: row.agentUsesBy?.unconfirmed || 0, member: row.agentUsesBy?.member || 0 },
+    capMicros: settings.agentAllowance.cloudMicrosPerDay,
+  }
+}
 
 // ---------- the call tick (one replica at a time) ----------
 const tickLeaseId = Random.id()
@@ -785,8 +862,8 @@ const STALE_HOLD_MS = 15 * 60_000
 async function sweepStaleHolds(now) {
   const before = now - STALE_HOLD_MS
   await MeterTotals.rawCollection().updateMany(
-    { heldAt: { $lt: before }, $or: [{ heldMicros: { $ne: 0, $exists: true } }, { heldAiMicros: { $ne: 0, $exists: true } }] },
-    { $set: { heldMicros: 0, heldAiMicros: 0, updated: now } },
+    { heldAt: { $lt: before }, $or: [{ heldMicros: { $ne: 0, $exists: true } }, { heldAiMicros: { $ne: 0, $exists: true } }, { agentHeldMicros: { $ne: 0, $exists: true } }] },
+    { $set: { heldMicros: 0, heldAiMicros: 0, agentHeldMicros: 0, updated: now } },
   )
   await Wallets.rawCollection().updateMany({ heldAt: { $lt: before }, heldMicros: { $gt: 0 } }, { $set: { heldMicros: 0, updated: now } })
   // a refund lock from a server that stopped mid-refund

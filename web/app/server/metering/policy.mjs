@@ -5,6 +5,7 @@ import { CALL_PRICES, ESTIMATES } from './prices.mjs'
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
 import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 import { DEFAULT_GUEST_ALLOWANCE, DEFAULT_GUEST_ALLOWANCE_PER_ADDRESS, DEFAULT_PERSONAL_ALLOWANCE, GUEST_NO_ADDRESS, allowanceCheck, guestAllowanceCheck, guestUsedUpWords, resolveGuestAllowance, resolvePersonalAllowance, usedUpWords } from './allowance.mjs'
+import { DEFAULT_AGENT_ALLOWANCE, agentAllowanceCheck, agentPausedWords, agentUsedUpWords, resolveAgentAllowance } from './agent-allowance.mjs'
 
 // Pro's monthly price in words, from the one place it is written (pro/prices.mjs)
 const PRO_MONTH = proPriceWords('month').label
@@ -101,6 +102,9 @@ export const DEFAULT_METERING = Object.freeze({
   // the guest allowance (allowance.mjs): the start page's use-case interview and its build, per guest and per address
   guestAllowance: DEFAULT_GUEST_ALLOWANCE,
   guestAllowancePerAddress: DEFAULT_GUEST_ALLOWANCE_PER_ADDRESS,
+  // the free agent allowance (agent-allowance.mjs): agent requests a day for guests and people without
+  // the included amount, per address, and what they may cost a person and all of Cloud a day
+  agentAllowance: DEFAULT_AGENT_ALLOWANCE,
   marginPercent: 5,
   // cardFee: 'included' (processing folded into the price) or 'absorb' (imports/api/billing/top-up.mjs)
   topUp: Object.freeze({ minCents: 1000, firstMaxCents: 2500, maxBalanceCents: 50000, holdHours: 24, cardFee: 'included' }),
@@ -212,7 +216,7 @@ function creditCost(value, where) {
 
 /**
  * The meter's settings: the defaults, then the deploy settings (Meteor.settings.metering:
- * proRequiredFrom, creditCostMicrosPerMonth, personalAllowance, guestAllowance and guestAllowancePerAddress, e.g. 'now'
+ * proRequiredFrom, creditCostMicrosPerMonth, personalAllowance, guestAllowance, guestAllowancePerAddress and agentAllowance, e.g. 'now'
  * on Cloud), then what an administrator
  * stored (SystemSettings 'metering', the admin page). The credit size resizes every allowance
  * (sizeCredits) unless that allowance is itself set. Throws for a wrong deploy value.
@@ -234,6 +238,8 @@ export function resolveMetering({ stored = {}, deploy = {}, ownKeys = false } = 
     personalAllowance: resolvePersonalAllowance({ deploy: deploy?.personalAllowance, stored: stored?.personalAllowance }),
     // deploy settings metering.guestAllowance and metering.guestAllowancePerAddress, then an administrator's (checked the same way)
     ...resolveGuestAllowance({ deploy: deploy?.guestAllowance, stored: stored?.guestAllowance, deployPerAddress: deploy?.guestAllowancePerAddress, storedPerAddress: stored?.guestAllowancePerAddress }),
+    // deploy settings metering.agentAllowance, then an administrator's (AI control → Free agent allowance; checked the same way)
+    agentAllowance: resolveAgentAllowance({ deploy: deploy?.agentAllowance, stored: stored?.agentAllowance }),
     // whether own AI and call keys pay here (own-keys.mjs): the vault and the administrator's switch
     // say so at each read (meteor.js), never a stored meter setting
     ownKeys: ownKeys === true,
@@ -459,8 +465,10 @@ export const isPlanPaid = input => input?.planPaid === true && PLAN_PAID_FEATURE
  * → { ok: true, route: 'plan'|'byok'|'allowance'|'free'|'balance', payer, kind, keyOwner?, fellBackToVoice?, notice?,
  *     guest?, draftsPerDay?, perAddressPerDay?, pro?, creditShare?, allowance? }  (guest… on the guest route: see guestRoute)
  * → { ok: false, code, message, allowance?: 'used-up' }
- * Order: the plan route (planPaid, its features only), own key, the personalization allowance (its
- * features only), the included amount (Pro credits), balance. Video that cannot run falls back to voice.
+ * Order: the plan route (planPaid, its features only), the guest allowance (the start page's features), own key,
+ * the personalization allowance (its features only), the free agent allowance (agent features, for a guest or a
+ * person without the included amount: agent-allowance.mjs), the included amount (Pro credits), balance. Video
+ * that cannot run falls back to voice. usage.agentToday: { uses, micros } (agent-allowance.mjs agentUsage).
  */
 export function route(input) {
   if (isPlanPaid(input)) return planRoute(input)
@@ -487,6 +495,18 @@ export function route(input) {
   if (allowance?.ok) {
     return { ok: true, route: 'allowance', payer: { type: 'user', id: person.id }, kind, allowance: { feature: allowance.feature, perDay: allowance.perDay } }
   }
+  // The free agent allowance (agent-allowance.mjs): a guest's or a person's without the included amount
+  // (no Pro where Pro is needed) few agent requests a day, on Slatebox's own models, paid by Slatebox.
+  const agent = ownKey || !settings ? null : agentAllowanceCheck({
+    kind, feature: input.feature, person, usage: input.usage || {}, settings, taken: input.allowanceTaken ?? null, countsAsDraft: input.countsAsDraft,
+    level: budgetLevel({ ...(input.global || {}), budget: settings.budget }).level,
+  })
+  if (agent?.ok) {
+    return {
+      ok: true, route: 'allowance', payer: { type: 'user', id: person.id }, kind,
+      allowance: { feature: input.feature, agent: true, tier: agent.tier, perDay: agent.perDay, perAddress: agent.perAddress, left: agent.left, counts: agent.counts },
+    }
+  }
   const decision = meterRoute(input)
   // Today's allowance is used up and the meter has nothing else for this person (no Pro, no balance):
   // the words say so plainly, and the way on is the same (Get Pro, top up, an own key).
@@ -495,7 +515,30 @@ export function route(input) {
     const rest = decision.message.startsWith(base) ? decision.message.slice(base.length) : ''
     return { ...decision, message: usedUpWords(input.feature, settings) + rest, allowance: 'used-up' }
   }
+  if (!decision.ok && agent) return agentRefusal(agent, decision, settings)
   return decision
+}
+
+// The meter's refusal for a person whose free agent requests are used up (or not given today): what
+// was free and why it is not now, then the way on (save your work, confirm your email, Pro, a balance,
+// an own key). The meter's own code and pay sheet action stay.
+function agentRefusal(agent, decision, settings) {
+  const paused = agentPausedWords(agent.reason)
+  if (agent.tier === 'guest') {
+    // a guest has no other way to pay: the pay sheet asks them to save their work (code guest)
+    if (agent.usedUp) return { ...decision, message: agentUsedUpWords('guest', agent.perDay, settings), allowance: 'used-up' }
+    return paused ? { ...decision, message: `${paused} Save your work to keep your slate.` } : decision
+  }
+  if (agent.usedUp) {
+    const bases = [messageFor('pro', null, settings), copyFor(settings).getProUnverified]
+    const base = decision.code === 'pro' ? bases.find(b => decision.message.startsWith(b)) : null
+    const words = agentUsedUpWords(agent.tier, agent.perDay, settings)
+    const message = base !== null && base !== undefined
+      ? words + decision.message.slice(base.length)
+      : `You've used today's free agent requests. ${decision.message}`
+    return { ...decision, message, allowance: 'used-up' }
+  }
+  return paused ? { ...decision, message: `${paused} ${decision.message}` } : decision
 }
 
 // The meter's own decision, without the allowance.

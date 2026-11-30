@@ -8,6 +8,7 @@ import { holdFree, holdPlan, holdWallet, releaseHold } from './holds.mjs'
 import { addressBucket, isProxyAddress } from './client-address.mjs'
 import { creditsForPool, poolMonthKey } from './pool.mjs'
 import { holdAllowance } from './allowance.mjs'
+import { DEFAULT_AGENT_ALLOWANCE, agentAddressKey, holdAgentAllowance } from './agent-allowance.mjs'
 
 const defaultError = (code, message) => Object.assign(new Error(message), { error: code, reason: message })
 
@@ -19,9 +20,10 @@ const defaultError = (code, message) => Object.assign(new Error(message), { erro
  *           allowance's hold was refused, so the meter decides without it: policy.mjs route),
  *         credentials(keyOwner, feature, userId), onSpend?({ costMicros, route, kind, now }),
  *         makeError?(code, message, { userId, wallet? }) → error, or a promise of one,
+ *         onAgentAllowance?({ userId, tier, left, feature }) (a free agent request was taken: the growth funnel),
  *         now?(), newId() }
  */
-export function createMeter({ enabled, io, settings: loadSettings, decide, credentials, onSpend = () => {}, makeError = defaultError, now = Date.now, newId }) {
+export function createMeter({ enabled, io, settings: loadSettings, decide, credentials, onSpend = () => {}, onAgentAllowance = () => {}, makeError = defaultError, now = Date.now, newId }) {
   const meter = {
     enabled,
     async begin(opts) {
@@ -50,6 +52,30 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         action.ceilingMicros = Math.min(action.ceilingMicros, hold.holdMicros)
       } else if (decision.route === 'byok') {
         action.credentials = await credentials(decision.keyOwner, opts.feature, userId)
+      } else if (decision.route === 'allowance' && decision.allowance.agent === true) {
+        // The free agent allowance (agent-allowance.mjs): one of today's agent requests, the person's and
+        // their address's, with the request's most possible spend set aside on the person's day, Cloud's day
+        // and the shared budget's month. A guest or an unconfirmed member whose address is not known gets
+        // none (accounts like theirs cost nothing to make). Refused: the meter decides again without it.
+        const { budget } = settings
+        const agentAllowance = settings.agentAllowance || DEFAULT_AGENT_ALLOWANCE
+        const { tier, perDay, perAddress, counts } = decision.allowance
+        const place = address && !isProxyAddress(address) ? addressBucket(address) : null
+        if (tier !== 'member' && !place) return meter.begin({ ...opts, allowanceTaken: 'no-address' })
+        const hold = await holdAgentAllowance(io, {
+          tier, perDay, perAddress, counts,
+          keys: { day: `user:${decision.payer.id}:${dayKey(at)}`, global: `global:${monthKey(at)}`, globalDay: `global:${dayKey(at)}`, ...(place && { address: agentAddressKey(tier, place, dayKey(at)) }) },
+          ceilingMicros: action.ceilingMicros, estimateMicros, globalCap: Math.floor(budget.monthlyMicros * budget.pauseAiAt / 100),
+          personMicrosPerDay: agentAllowance.personMicrosPerDay, cloudMicrosPerDay: agentAllowance.cloudMicrosPerDay, now: at,
+        })
+        if (!hold.ok) return meter.begin({ ...opts, allowanceTaken: hold.code })
+        action.hold = hold
+        action.ceilingMicros = Math.min(action.ceilingMicros, hold.holdMicros)
+        if (hold.counted) {
+          // how many are left after this one (a slate's conversation says so when few are left: openai.js)
+          action.agentAllowance = { tier, perDay, left: hold.left }
+          try { await onAgentAllowance({ userId, tier, left: hold.left, feature: opts.feature }) } catch { /* never stops the request */ }
+        }
       } else if (decision.route === 'allowance') {
         // The personalization allowance (allowance.mjs): one of today's uses, taken atomically, and the
         // request's most possible spend set aside on the shared budget. Lost to a request running at the

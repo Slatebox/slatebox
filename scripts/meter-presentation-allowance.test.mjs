@@ -30,10 +30,19 @@ test('a guest and an unconfirmed account get a presentation plan from the free b
 })
 
 test('only the presentation plan: other AI, image search and calls stay refused to a guest', () => {
+  // the agent's own features are the free agent allowance's since 2026-11-30 (agent-allowance.mjs); with it
+  // turned off they are refused to a guest and an unconfirmed account as before
+  const agentOff = { ...DEFAULT_METERING, agentAllowance: { ...DEFAULT_METERING.agentAllowance, guestPerDay: 0, unconfirmedPerDay: 0 } }
   for (const feature of ['workshop', 'generation', 'welcome', undefined]) {
-    assert.equal(ask({ feature }).code, 'guest', String(feature))
-    assert.equal(ask({ person: unverified, feature }).code, 'unverified', String(feature))
+    assert.equal(ask({ feature, settings: agentOff }).code, 'guest', String(feature))
+    assert.equal(ask({ person: unverified, feature, settings: agentOff }).code, 'unverified', String(feature))
   }
+  for (const feature of ['workshop', 'generation', 'welcome']) {
+    assert.deepEqual([ask({ feature }).route, ask({ feature }).allowance.tier], ['allowance', 'guest'], feature)
+    assert.deepEqual([ask({ person: unverified, feature }).route, ask({ person: unverified, feature }).allowance.tier], ['allowance', 'unconfirmed'], feature)
+  }
+  assert.equal(ask({ feature: undefined }).code, 'guest')
+  assert.equal(ask({ person: unverified, feature: undefined }).code, 'unverified')
   assert.equal(ask({ kind: 'imageSearch' }).code, 'guest')
   assert.equal(ask({ kind: 'voice' }).ok, false)
   assert.equal(ask({ person: null }).code, 'guest')

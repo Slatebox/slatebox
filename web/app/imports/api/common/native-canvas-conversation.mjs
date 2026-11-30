@@ -87,8 +87,10 @@ export const CREDIT_REFUSALS = Object.freeze([
 ])
 export function draftingRefusal({selfHosted,aiOn=false,guest=false,meter=null}) {
   if(!selfHosted) {
-    // A guest saves their work to ask the agent (guest-save.mjs): the page offers Save your work and runs it again after.
-    if(guest || meter?.code==='guest') return {error:'guest',reason:GUEST_AGENT_REASON}
+    // A guest past today's free agent requests (server/metering/agent-allowance.mjs) is told so in the meter's words, which
+    // say what saving their work brings; with no meter's words, the plain line. The page offers Save your work and runs it again after.
+    if(meter?.code==='guest') return {error:'guest',reason:meter.message||GUEST_AGENT_REASON}
+    if(guest) return {error:'guest',reason:GUEST_AGENT_REASON}
     if(meter?.code && meter?.message) return {error:meter.code,reason:meter.message,...(meter.pay && {pay:meter.pay})}
     return {error:'ai-unavailable',reason:'AI drafting is not available just now. Try again in a moment.'}
   }

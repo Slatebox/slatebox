@@ -10,7 +10,7 @@ import { WorkshopRooms } from '../../imports/api/common/workshopRooms'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Slates } from '../../imports/api/common/models'
 import { runAIAction } from '../metering/context.mjs'
-import { canStartAI } from '../metering/meteor'
+import { aiRefusal, canStartAI } from '../metering/meteor'
 import req from './ai/req'
 import { surfaceOffFor } from './ai/ai-settings'
 import { prepareConstraintProposal } from '../../imports/api/common/workshop-constraints.mjs'
@@ -32,6 +32,14 @@ import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 // page tile's boards, from the guest allowance (feature start.build).
 const canGenerate = (user, feature = 'workshop') => canStartAI(user, feature)
 
+// A guest asks the agent within today's free agent requests (server/metering/agent-allowance.mjs); past
+// them, or where no meter runs, the refusal (code guest) says so and the page offers Save your work.
+async function guestRefused(user, feature) {
+  if (!user.isAnonymous || await canGenerate(user, feature)) return null
+  const refusal = await aiRefusal(user, feature)
+  return new Meteor.Error('guest', refusal?.code === 'guest' && refusal.message ? refusal.message : GUEST_AGENT_REASON, refusal?.pay ? { pay: refusal.pay } : undefined)
+}
+
 function workshopChatTurn(input, map) {
   return runAIAction({ feature: map ? 'map-chat' : 'lane-chat' }, () => chatTurn(input, map))
 }
@@ -51,7 +59,8 @@ async function chatTurn(input, map) {
   catch { throw new Meteor.Error('invalid-history', 'Reopen the conversation and try again.') }
   const user = await Meteor.userAsync()
   if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to ask the agent.')
-  if (user.isAnonymous) throw new Meteor.Error('guest', GUEST_AGENT_REASON)
+  const guest = await guestRefused(user, map ? 'map-chat' : 'lane-chat')
+  if (guest) throw guest
   if (!await canGenerate(user)) throw new Meteor.Error('ai-unavailable', 'Ask your administrator to enable workshop generation for this instance.')
   let slateId = null
   const currentBoard = async () => {
@@ -143,7 +152,8 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
   const user = forYou ? forYou.user : await Meteor.userAsync()
   const guestTile = Boolean(forYou?.tile && forYou.feature === 'start.build')
   if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to ask the agent.')
-  if (user.isAnonymous && !guestTile) throw new Meteor.Error('guest', GUEST_AGENT_REASON)
+  const guest = guestTile ? null : await guestRefused(user, forYou?.feature || 'workshop')
+  if (guest) throw guest
   if (!await canGenerate(user, forYou?.feature || 'workshop')) throw new Meteor.Error('ai-unavailable', 'Ask your administrator to enable workshop generation for this instance.')
   let base
   if (currentDraft !== undefined) {

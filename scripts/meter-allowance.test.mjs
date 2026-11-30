@@ -154,8 +154,11 @@ test('guests get none; a person whose free use was stopped, or a shared budget a
   assert.notEqual(stopped.message, USED_UP)
   const paused = ask({ id: 'p1', anonymous: false, emailVerified: true, ...fresh }, { global: { monthFreeMicros: 1_100_000_000 } })
   assert.equal(paused.ok, false)
-  // other features and other kinds are metered as before
-  assert.equal(ask({ id: 'p1', anonymous: false, emailVerified: true, ...fresh }, { feature: 'workshop' }).code, 'pro')
+  // other features and other kinds are metered as before (an agent feature such as 'workshop' is the free agent
+  // allowance's since 2026-11-30, agent-allowance.mjs; outside it, and with it used up, the meter's as before)
+  assert.equal(ask({ id: 'p1', anonymous: false, emailVerified: true, ...fresh }, { feature: 'library-refine' }).code, 'pro')
+  assert.equal(ask({ id: 'p1', anonymous: false, emailVerified: true, ...fresh }, { feature: 'workshop', usage: { agentToday: { uses: 15 } } }).code, 'pro')
+  assert.equal(ask({ id: 'p1', anonymous: false, emailVerified: true, ...fresh }, { feature: 'workshop', settings: cloud({ agentAllowance: { ...DEFAULT_METERING.agentAllowance, memberPerDay: 0 } }) }).code, 'pro')
   assert.equal(ask({ id: 'p1', anonymous: false, emailVerified: true, ...fresh }, { kind: 'imageSearch' }).code, 'pro-images')
 })
 
@@ -382,10 +385,14 @@ test('a For you build is metered under personal.build; every other board draft s
   assert.match(draft, /gridDraftCheck\(toolCall/)
   // and its model request is board drafting's (the workshop.draft surface)
   assert.match(draft, /req\(\{\n\s*feature: 'workshop',/)
-  // an ordinary board draft past nothing: the meter, never the allowance
-  const w = await meterWorld({ person: fresh, settings: cloud() })
+  // an ordinary board draft past nothing: the meter, never the personalization allowance (with the free agent
+  // allowance turned off, as before 2026-11-30; with it on, the agent allowance's own count only)
+  const w = await meterWorld({ person: fresh, settings: cloud({ agentAllowance: { ...DEFAULT_METERING.agentAllowance, memberPerDay: 0 } }) })
   await assert.rejects(forYouRun('workshop'), error => error.error === 'pro' && error.reason === OWN_KEY_COPY.getPro)
   assert.deepEqual(Object.keys(dayRow(w)).filter(key => key.startsWith('allowance_')), [])
+  const agentOn = await meterWorld({ person: fresh, settings: cloud() })
+  await forYouRun('workshop')
+  assert.deepEqual(Object.keys(dayRow(agentOn)).filter(key => key.startsWith('allowance_')), ['allowance_agent'])
   // the For you suggestion stays metered under its own key
   assert.match(read('web/app/server/personal/meteor.js'), /const FEATURE = 'personal\.suggest'[\s\S]*run: refusing\(\(userId, fn\) => runAIAction\(\{ feature: FEATURE, userId \}, fn\)\)/)
 })
@@ -427,10 +434,18 @@ test('a guest: 12 turns of the talk and 1 build a day from the guest allowance; 
   const build = ask({ feature: 'start.build' })
   assert.deepEqual([build.route, build.allowance.perDay, build.allowance.perAddress], ['allowance', 1, 3])
   assert.equal(ask({ feature: 'start.build', usage: { allowanceToday: { 'start.build': 1 } } }).code, 'guest')
-  // nothing else: the interview in About you, For you, a board draft, a For you build stay an account's
-  for (const feature of ['interview', 'personal.suggest', 'personal.build', 'workshop', 'welcome']) {
+  // nothing else from this allowance: the interview in About you, For you and a For you build stay an account's;
+  // a board draft and a conversation turn are the free agent allowance's since 2026-11-30 (agent-allowance.mjs),
+  // and with that turned off they are refused to a guest as before
+  for (const feature of ['interview', 'personal.suggest', 'personal.build']) {
     const refused = ask({ feature })
     assert.deepEqual([refused.ok, refused.code, refused.message], [false, 'guest', COPY.guestAI], feature)
+  }
+  for (const feature of ['workshop', 'welcome']) {
+    const agent = ask({ feature })
+    assert.deepEqual([agent.ok, agent.route, agent.allowance.agent, agent.allowance.tier], [true, 'allowance', true, 'guest'], feature)
+    const off = ask({ feature, settings: cloud({ agentAllowance: { ...DEFAULT_METERING.agentAllowance, guestPerDay: 0 } }) })
+    assert.deepEqual([off.ok, off.code, off.message], [false, 'guest', COPY.guestAI], feature)
   }
   // a stopped guest, a shared budget at its pause, a taken hold, or the allowance turned off: none
   assert.equal(ask({ person: { ...guest, freeStopped: true } }).code, 'guest')

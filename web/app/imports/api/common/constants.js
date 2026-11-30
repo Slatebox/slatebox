@@ -483,6 +483,10 @@ const CONSTANTS = {
       adminSummary: 'meter.adminSummary',
       setBudget: 'meter.setBudget',
       setFreeStopped: 'meter.setFreeStopped',
+      // the free agent allowance (server/metering/agent-allowance.mjs): a person's (or guest's) today, and the admin's
+      agentAllowance: 'meter.agentAllowance',
+      agentAllowanceAdmin: 'meter.agentAllowanceAdmin',
+      setAgentAllowance: 'meter.setAgentAllowance',
     },
     keys: {
       save: 'keys.save',

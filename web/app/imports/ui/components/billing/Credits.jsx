@@ -52,6 +52,8 @@ export default function Credits() {
   let heading = 'Free this month'
   if (summary.pro) heading = 'Pro credits this month'
   else if (summary.needsPro) heading = 'Included AI and calls'
+  // with the free agent allowance shown above it, the rest is what comes past it
+  const pastFree = summary.agentAllowance ? 'Past that, the' : 'The'
   const aiLine = summary.aiMonthUsedUp
     ? `AI: this month's ${summary.pro ? 'Pro credits for AI are' : 'free AI is'} used up.`
     : `AI: ${summary.aiLeftToday} of ${summary.aiPerDay} drafts left today.`
@@ -62,13 +64,19 @@ export default function Credits() {
         <ProPanel summary={summary} onChange={load} />
       )}
       <AccountSection title={heading}>
-        {!summary.included ? (
+        {!summary.included ? (<>
+          {/* the free agent allowance (server/metering/agent-allowance.mjs): what is free today and what is left */}
+          {summary.agentAllowance && (
+            <Typography data-agent-allowance="">
+              Free every day: {summary.agentAllowance.perDay} agent requests on Slatebox’s own models. {summary.agentAllowance.words}
+            </Typography>
+          )}
           <Typography>
             {summary.ownKeysAvailable
-              ? 'AI on Slatebox’s own models, image search and image generation, and calls you start come with Slatebox Pro, or are paid from your balance. Or use your own AI and call keys: optional, free to use, and they spend no Slatebox credits. Joining someone else’s call uses nothing of yours.'
-              : 'AI, image search and image generation, and calls you start come with Slatebox Pro, or are paid from your balance. Joining someone else’s call uses nothing of yours.'}
+              ? `${pastFree} agent on Slatebox’s own models, image search and image generation, and calls you start come with Slatebox Pro, or are paid from your balance. Or use your own AI and call keys: optional, free to use, and they spend no Slatebox credits. Joining someone else’s call uses nothing of yours.`
+              : `${pastFree} agent, image search and image generation, and calls you start come with Slatebox Pro, or are paid from your balance. Joining someone else’s call uses nothing of yours.`}
           </Typography>
-        ) : (<>
+        </>) : (<>
           {!summary.emailVerified && (
             <AccountNote>
               <Typography>Confirm your email address to use the {amount} each month. Until then, none of it is available.</Typography>

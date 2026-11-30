@@ -144,6 +144,11 @@ export default function FreeBudget() {
       <Typography>Today: {usd(data.todayMicros)} of the {usd(data.dailyCeilingMicros)} daily ceiling. 7-day average {usd(data.sevenDayAverageMicros)}. Projected month end {usd(data.projectedMicros)}.</Typography>
       <Typography>People at a cap: {data.atCapToday} today, {data.atCapMonth} this month. Own-key share {(data.ownKeyShare * 100).toFixed(0)}%. Balance spend {usd(data.balanceSpendMicros)}. Pro credits spent {usd(data.proSpentMicros || 0)} (outside the shared budget).</Typography>
       <Typography data-admin-allowance="">Free talks with the agent (the personalization allowance, a day a person: {data.personalAllowance?.interview ?? 0} interview turns, {data.personalAllowance?.['personal.suggest'] ?? 0} runs of For you ideas, {data.personalAllowance?.['personal.build'] ?? 0} builds of an idea or a tile, {data.personalAllowance?.['start.interview'] ?? 0} turns of the start page talk; and the guest allowance, a day a guest: {data.guestAllowance?.['start.interview'] ?? 0} start page turns and {data.guestAllowance?.['start.build'] ?? 0} build, at most {data.guestAllowancePerAddress?.['start.interview'] ?? 0} turns and {data.guestAllowancePerAddress?.['start.build'] ?? 0} builds a day from one network address): {usd(data.allowanceSpentMicros || 0)} this month, inside the shared budget.</Typography>
+      {data.agentAllowance && (
+        <Typography data-admin-agent-allowance="">
+          Free agent requests (a day: {data.agentAllowance.guestPerDay} for a guest, {data.agentAllowance.unconfirmedPerDay} saved but unconfirmed, {data.agentAllowance.memberPerDay} for a confirmed member): today {data.agentToday?.uses ?? 0} requests, {usd(data.agentToday?.spentMicros || 0)} of the {usd(data.agentAllowance.cloudMicrosPerDay)} daily cap, inside the shared budget. Set it in AI control, Free agent allowance.
+        </Typography>
+      )}
       <Typography>Top-ups {data.topUps.count} ({usd(data.topUps.micros)}), refunds {data.refunds.count} ({usd(-data.refunds.micros)}).</Typography>
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', my: 2, flexWrap: 'wrap' }}>
         <TextField label="Budget for this month ($)" type="number" size="small" value={budget} onChange={e => setBudget(e.target.value)} />

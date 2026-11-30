@@ -23,7 +23,9 @@ const MONEY = ['wallet.refund', 'pro.portal',
   'pro.switchInterval', 'pro.renewal']
 // what Your Pro reads when it opens (the switch's preview, receipts) and the bank step's secret,
 // asked again until the payment is in: reads that change nothing the webhook would not
-const MANAGE_READS = ['pro.preview', 'pro.invoices', 'pro.actionSecret']
+const MANAGE_READS = ['pro.preview', 'pro.invoices', 'pro.actionSecret',
+  // how many free agent requests are left today (a guest's too): a read of the person's own day
+  'meter.agentAllowance']
 // payment sessions: the pay sheet makes one per amount or interval chosen (idempotent per attempt;
 // nothing is charged until the person pays), so a person trying the amounts is not refused
 const SESSIONS = ['wallet.createTopUp', 'pro.checkout', 'pro.cardSession']

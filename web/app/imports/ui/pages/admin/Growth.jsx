@@ -17,7 +17,7 @@ import Refresh from '@mui/icons-material/Refresh'
 import AppPage from '../../common/AppPage'
 import CONSTANTS from '../../../api/common/constants'
 import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION, installStatsOn } from '../../../api/common/server-admin.mjs'
-import { PAID_KINDS, PAID_LABELS, STEPS, STEP_LABELS, funnelRows, rate } from '../../../api/common/growth.mjs'
+import { AGENT_STEPS, AGENT_STEP_LABELS, PAID_KINDS, PAID_LABELS, STEPS, STEP_LABELS, funnelRows, rate } from '../../../api/common/growth.mjs'
 
 const cardSx = (theme) => ({
   bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 2, sm: 2.5 }, minWidth: 0,
@@ -155,6 +155,32 @@ function Campaigns({ rows }) {
 }
 Campaigns.propTypes = { rows: PropTypes.arrayOf(PropTypes.object).isRequired }
 
+// The free agent allowance's side steps (server/metering/agent-allowance.mjs): accounts that asked the agent for
+// free, and that used up a day's free requests, beside signups and payments. Once per account.
+function FreeAgent({ totals, byWeek }) {
+  const agent = totals.agent || {}
+  return (
+    <Section title="Free agent requests" detail="Each counted once per account: asked the agent within the free agent allowance, and used up a day's free requests. Beside the funnel, not part of its shares.">
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(4, 1fr)' }, gap: 2, mb: 2 }} data-growth-agent="">
+        {AGENT_STEPS.map((k) => (
+          <Box key={k}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(agent[k])}</Typography><Typography variant="body2" color="text.secondary">{AGENT_STEP_LABELS[k]}</Typography></Box>
+        ))}
+        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{pct(rate(totals.steps.signup, agent.agent))}</Typography><Typography variant="body2" color="text.secondary">Signups as a share of free askers</Typography></Box>
+        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{pct(rate(totals.steps.paid, agent['agent-limit']))}</Typography><Typography variant="body2" color="text.secondary">Paid as a share of used-up accounts</Typography></Box>
+      </Box>
+      <Box component="table" sx={{ ...tableSx, minWidth: 420 }}>
+        <thead><tr><th scope="col">Week of</th>{AGENT_STEPS.map((k) => <th scope="col" key={k}>{AGENT_STEP_LABELS[k]}</th>)}</tr></thead>
+        <tbody>
+          {[...byWeek].reverse().filter((row) => AGENT_STEPS.some((k) => row.agent?.[k])).map((row) => (
+            <tr key={row.week}><th scope="row" style={{ fontWeight: 600 }}>{weekLabel(row.week)}</th>{AGENT_STEPS.map((k) => <td key={k}>{num(row.agent[k])}</td>)}</tr>
+          ))}
+        </tbody>
+      </Box>
+    </Section>
+  )
+}
+FreeAgent.propTypes = { totals: PropTypes.object.isRequired, byWeek: PropTypes.arrayOf(PropTypes.object).isRequired }
+
 export default function Growth() {
   const [weeks, setWeeks] = useState(12)
   const [data, setData] = useState(null)
@@ -199,6 +225,7 @@ export default function Growth() {
           <Funnel totals={data.totals} />
           <BySource rows={data.bySource} />
           <ByWeek rows={data.byWeek} />
+          <FreeAgent totals={data.totals} byWeek={data.byWeek} />
           <Paid totals={data.totals} bySource={data.bySource} byWeek={data.byWeek} />
           <Campaigns rows={data.campaigns} />
           <Typography variant="caption" color="text.secondary">

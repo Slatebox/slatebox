@@ -10,6 +10,7 @@
 import { dayKey, monthKey } from './policy.mjs'
 import { debit } from './ledger.mjs'
 import { releaseAllowance } from './allowance.mjs'
+import { releaseAgentAllowance } from './agent-allowance.mjs'
 
 // A guard is { sum: { field: weight }, max } (the weighted sum, missing fields as 0, is at most
 // max), { absent: field } or { notTrue: field }.
@@ -156,7 +157,7 @@ export function takeFromHold(hold, { costMicros, chargeMicros }) {
 export async function releaseHold(io, hold, { ok }, now) {
   if (!hold || hold.released) return
   hold.released = true
-  if (hold.route === 'allowance') return releaseAllowance(io, hold, { ok }, now)
+  if (hold.route === 'allowance') return hold.agent ? releaseAgentAllowance(io, hold, { ok }, now) : releaseAllowance(io, hold, { ok }, now)
   if (hold.route === 'plan') {
     const left = hold.leftMicros
     hold.leftMicros = 0

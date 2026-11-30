@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import AppPage from '../../../common/AppPage'
@@ -15,6 +16,7 @@ import Audit from './Audit'
 import Gallery from './Gallery'
 import IntegrationApps from './IntegrationApps'
 import SignInApps from './SignInApps'
+import AgentAllowance from './AgentAllowance'
 
 // Admin › AI control (/admin/ai): which model answers each part of Slatebox, the providers and
 // their keys (kept only in the backend), the models with their prices, one choice per part, the
@@ -24,7 +26,8 @@ import SignInApps from './SignInApps'
 // ai.providers.*, ai.keys.*, ai.models.*, ai.bindings.*, ai.prompts.*, ai.agents.gallery.*,
 // connectors.apps.*, oauthIntegrations.* and ai.audit.* actions, the same
 // ones an administrator's token, exec, MCP and the CLI call; the server checks the administrator on
-// every call.
+// every call. On Slatebox Cloud (where the meter runs) it also sets the free agent allowance
+// (meter.agentAllowanceAdmin and meter.setAgentAllowance, server/metering/agent-allowance.mjs).
 const TABS = [
   { id: 'overview', label: 'Overview', Panel: Overview },
   { id: 'providers', label: 'Providers and keys', Panel: Providers },
@@ -35,22 +38,25 @@ const TABS = [
   { id: 'prompts', label: 'Prompts', Panel: Prompts },
   { id: 'gallery', label: 'Agent gallery', Panel: Gallery },
   { id: 'effective', label: 'What a person gets', Panel: Effective },
+  // only where the meter runs (Slatebox Cloud): a self-hosted server has no allowance to set
+  { id: 'agent-allowance', label: 'Free agent allowance', Panel: AgentAllowance, metered: true },
   { id: 'audit', label: 'Changes', Panel: Audit },
 ]
 
 export default function AIControl() {
+  const tabs = TABS.filter((t) => !t.metered || Meteor.settings.public?.metered === true)
   // ?tab= opens a section (GitHub sends an admin back to Integration apps after making the App).
   const [tab, setTab] = useState(() => {
     const asked = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('tab')
-    return TABS.some((t) => t.id === asked) ? asked : 'overview'
+    return tabs.some((t) => t.id === asked) ? asked : 'overview'
   })
-  const { Panel } = TABS.find((t) => t.id === tab) || TABS[0]
+  const { Panel } = tabs.find((t) => t.id === tab) || tabs[0]
   return (
     <AppPage title="AI control"
       eyebrow={<Link component={RouterLink} to="/admin" underline="hover" variant="body2">Server admin</Link>}
       subtitle="Which model answers each part of Slatebox on this server, the providers and keys it uses, and who changed what.">
       <Tabs variant="scrollable" scrollButtons={false} value={tab} onChange={(_event, next) => setTab(next)} aria-label="AI control sections" sx={{ borderBottom: 1, borderColor: 'divider' }}>
-        {TABS.map((t) => <Tab key={t.id} value={t.id} label={t.label} id={`ai-control-tab-${t.id}`} aria-controls={`ai-control-panel-${t.id}`} />)}
+        {tabs.map((t) => <Tab key={t.id} value={t.id} label={t.label} id={`ai-control-tab-${t.id}`} aria-controls={`ai-control-panel-${t.id}`} />)}
       </Tabs>
       <Box role="tabpanel" id={`ai-control-panel-${tab}`} aria-labelledby={`ai-control-tab-${tab}`} py={3}>
         <Panel />

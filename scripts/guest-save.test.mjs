@@ -18,9 +18,14 @@ test('the guest refusal: one code and one reason from the meter, the drafting ch
   const guest = route({ kind: 'ai', person: { id: 'g', anonymous: true }, usage: {}, settings: undefined })
   assert.deepEqual([guest.ok, guest.code, guest.message], [false, 'guest', GUEST_AGENT_REASON])
   assert.deepEqual(draftingRefusal({ selfHosted: false, guest: true }), { error: 'guest', reason: GUEST_AGENT_REASON })
-  assert.deepEqual(draftingRefusal({ selfHosted: false, meter: { code: 'guest', message: 'x' } }), { error: 'guest', reason: GUEST_AGENT_REASON })
+  // the meter's own words for a guest (2026-11-30: how many free agent requests were used, and what saving brings)
+  // reach the page; with none, the plain line
+  assert.deepEqual(draftingRefusal({ selfHosted: false, meter: { code: 'guest', message: 'x' } }), { error: 'guest', reason: 'x' })
+  assert.deepEqual(draftingRefusal({ selfHosted: false, meter: { code: 'guest' } }), { error: 'guest', reason: GUEST_AGENT_REASON })
   const workshops = read('web/app/server/methods/workshops.js')
-  assert.equal(workshops.match(/throw new Meteor\.Error\('guest', GUEST_AGENT_REASON\)/g)?.length, 2)
+  // both workshop entry points refuse a guest past the free agent allowance with code guest, in the meter's words or the plain line
+  assert.match(workshops, /return new Meteor\.Error\('guest', refusal\?\.code === 'guest' && refusal\.message \? refusal\.message : GUEST_AGENT_REASON/)
+  assert.equal(workshops.match(/await guestRefused\(user, /g)?.length, 2)
   assert.match(read('web/app/server/methods/stabilityai.js'), /throw new Meteor\.Error\('guest', GUEST_AGENT_REASON\)/)
   // For you's card says its own words for the same refusal
   assert.match(read('web/app/server/personal/meteor.js'), /guest: IDEA_WORDS\.guest/)

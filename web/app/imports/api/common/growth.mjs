@@ -27,6 +27,14 @@ export const STEP_LABELS = Object.freeze({
   invite: 'Invited their team',
   paid: 'Paid or added their own key',
 })
+// Side steps beside the funnel (counted once per account, never in its shares): the free agent allowance
+// (server/metering/agent-allowance.mjs), so the funnel shows how many asked the agent for free and how many
+// used up a day's free requests, beside how many signed up and paid.
+export const AGENT_STEPS = Object.freeze(['agent', 'agent-limit'])
+export const AGENT_STEP_LABELS = Object.freeze({
+  agent: 'Asked the agent for free',
+  'agent-limit': "Used up a day's free agent requests",
+})
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

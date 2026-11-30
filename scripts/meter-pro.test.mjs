@@ -192,14 +192,21 @@ test('Pro spend alone never raises the shared budget\'s level, its daily rule or
 })
 
 test('without Pro through the real meter: refused before anything is sent, and a balance pays instead', async () => {
-  const w = await meterWorld({ person: { included: false, pro: false }, settings: structuredClone(switched) })
+  // past the free agent allowance (agent-allowance.mjs, 2026-11-30), here turned off, the meter refuses as before
+  const agentOff = { ...structuredClone(switched), agentAllowance: { ...DEFAULT_METERING.agentAllowance, memberPerDay: 0 } }
+  const w = await meterWorld({ person: { included: false, pro: false }, settings: agentOff })
   let sent = false
   await assert.rejects(runAIAction({ feature: 'workshop' }, async () => { sent = true }), error => error.error === 'pro')
   assert.equal(sent, false)
   assert.equal(w.spent().drafts, 0)
-  const paid = await meterWorld({ person: { included: false, pro: false }, wallet: { balanceMicros: 5_000_000, refundableMicros: 5_000_000 }, settings: structuredClone(switched) })
+  const paid = await meterWorld({ person: { included: false, pro: false }, wallet: { balanceMicros: 5_000_000, refundableMicros: 5_000_000 }, settings: structuredClone(agentOff) })
   assert.equal(await runAIAction({ feature: 'workshop' }, async () => 'drafted'), 'drafted')
   assert.equal(paid.spent().drafts, 0, 'a balance-paid draft never uses the included count')
+  assert.ok(paid.wallet().heldMicros === 0 || paid.wallet().heldMicros === undefined, 'the balance hold is released')
+  // with the free agent allowance on (the default), the same draft is Slatebox's, and the balance is not touched
+  const free = await meterWorld({ person: { included: false, pro: false }, wallet: { balanceMicros: 5_000_000, refundableMicros: 5_000_000 }, settings: structuredClone(switched) })
+  assert.equal(await runAIAction({ feature: 'workshop' }, async action => action.route), 'allowance')
+  assert.equal(free.wallet().balanceMicros, 5_000_000)
   installMeter(null)
 })
 

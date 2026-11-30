@@ -22,6 +22,8 @@ import req from './ai/req'
 import { keepActionOpen, pinnedEngine, runAIAction } from '../metering/context.mjs'
 import { refusalAnswer } from '../metering/refusal-pay.mjs'
 import { mayPostRefusal } from '../metering/refusal-notice.mjs'
+import { AGENT_LOW_NOTICE, agentLeftWords, agentUsedUpWords } from '../metering/agent-allowance.mjs'
+import { meterSettings } from '../metering/meteor'
 import {
   pruneEmptyTemplateCatalog,
   resolveTemplateFromText,
@@ -63,7 +65,11 @@ import {
 function metered(options, handler) {
   return async (args, ...rest) => {
     try {
-      return await runAIAction(options, () => handler(args, ...rest))
+      return await runAIAction(options, async (action) => {
+        const result = await handler(args, ...rest)
+        await agentLeftNotice(action, args?.shareId)
+        return result
+      })
     } catch (error) {
       if (!(error instanceof Meteor.Error) || !error.reason || !args?.shareId || error.error === 'not-authorized') throw error
       // A meter refusal names its code and whom it refused, so the chat shows that person (only)
@@ -78,6 +84,23 @@ function metered(options, handler) {
       }
       return answer
     }
+  }
+}
+
+// A request the free agent allowance paid for (server/metering/agent-allowance.mjs) that leaves few of
+// today's free agent requests: the slate's chat says how many are left, to the person who asked, on a
+// slate they may change (the same rule as a refusal there).
+async function agentLeftNotice(action, shareId) {
+  const left = action?.agentAllowance?.left
+  if (typeof left !== 'number' || left > AGENT_LOW_NOTICE || !shareId) return
+  try {
+    if (!await mayPostRefusal({ userId: Meteor.userId(), shareId, findSlate, canEditSlate })) return
+    await Messages.insertAsync({
+      author: 'Slatebox AI', timestamp: Date.now(), slateShareId: shareId, userId: 'ai', type: CONSTANTS.messageTypes.chat,
+      text: left > 0 ? agentLeftWords(left) : agentUsedUpWords(action.agentAllowance.tier, action.agentAllowance.perDay, await meterSettings()),
+    })
+  } catch (error) {
+    console.warn('free agent allowance notice not posted', error.message)
   }
 }
 
