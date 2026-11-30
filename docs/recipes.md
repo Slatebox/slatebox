@@ -35,6 +35,8 @@ install). Projects, which recipes run in, are MIT core: see [projects.md](projec
 | Render from a webhook (`webhook-render`) | Webhook renderer | inbound data, Run now with data | A slate drawn from the graph, Mermaid, board or prose your systems post. |
 | Project index (`project-index`) | Project librarian | hourly | One slate listing every slate in the project and which agent keeps it. |
 
+Without a recipe, the free [architecture GitHub Action](architecture-action.md) posts the same kind of diagram comment from a workflow, with an optional review check. It uses the same MIT extractors.
+
 ### Diagrams as code
 
 Set it up with the repository, a folder (default `docs/architecture/`), which slates of the project
