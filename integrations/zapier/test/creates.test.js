@@ -41,12 +41,14 @@ test('Create Slate passes on Slatebox\'s sentence for content that is too large'
 
 // ---- Add Notes to Slate ----
 
-test('Add Notes sends one sticky note per item, each after the one before, connected when asked', async () => {
+test('Add Notes reads the slate\'s revision, then sends one sticky note per item, each after the one before, connected when asked', async () => {
   let sent
+  api().get('/api/v1/slates/q8Zt3LmP').query({ fields: 'text', limit: '1' }).reply(200, fx.boardSlate)
   api().post('/api/v1/slates/q8Zt3LmP/operations', (body) => { sent = body; return true }).matchHeader('idempotency-key', KEY)
     .reply(202, { ok: true, mode: 'save', shareId: 'q8Zt3LmP', revision: 7, message: 'Added 2 notes as suggestions.', operations: [], report: {}, outcome: 'suggested' })
   const result = await run('add_notes', { share_id: 'q8Zt3LmP', notes: ['First idea', '  ', 'Second idea'], connect: true })
   const [a, b] = sent.plan.operations
+  assert.equal(sent.expectedRevision, fx.boardSlate.revision)
   assert.equal(sent.plan.message, 'Added from Zapier')
   assert.equal(sent.plan.operations.length, 2)
   assert.deepEqual({ ...a, ids: undefined }, { kind: 'add_nodes', count: 1, ids: undefined, text: 'First idea', preset: 'sticky' })
@@ -65,6 +67,7 @@ test('Add Notes refuses an empty list, more than 20 notes and a note over 10,000
 })
 
 test('Add Notes asks the person to reconnect when the connection lacks a scope', async () => {
+  api().get('/api/v1/slates/q8Zt3LmP').query(true).reply(200, fx.boardSlate)
   api().post('/api/v1/slates/q8Zt3LmP/operations').reply(403, { error: { code: 'insufficient_scope', message: 'This token cannot change slates.', details: { requiredScope: 'slates:write' } } })
   await assert.rejects(run('add_notes', { share_id: 'q8Zt3LmP', notes: 'One note' }), (error) => {
     assert.equal(appError(error).message, 'Reconnect Slatebox and allow Zapier to change your slates. This token cannot change slates.')
@@ -73,6 +76,7 @@ test('Add Notes asks the person to reconnect when the connection lacks a scope',
 })
 
 test('Add Notes halts (rather than fails) when Slatebox needs a person to confirm', async () => {
+  api().get('/api/v1/slates/q8Zt3LmP').query(true).reply(200, fx.boardSlate)
   api().post('/api/v1/slates/q8Zt3LmP/operations').reply(409, { error: { code: 'confirmation_required', message: 'Someone on the slate must agree first.' } })
   await assert.rejects(run('add_notes', { share_id: 'q8Zt3LmP', notes: 'One note' }), (error) => {
     assert.equal(error.name, 'HaltedError')
@@ -82,6 +86,7 @@ test('Add Notes halts (rather than fails) when Slatebox needs a person to confir
 })
 
 test('a 429 from Slatebox is retried later by Zapier', async () => {
+  api().get('/api/v1/slates/q8Zt3LmP').query(true).reply(200, fx.boardSlate)
   api().post('/api/v1/slates/q8Zt3LmP/operations').reply(429, { error: { code: 'rate_limited', message: 'Slow down.' } }, { 'Retry-After': '30' })
   await assert.rejects(run('add_notes', { share_id: 'q8Zt3LmP', notes: 'One note' }), (error) => {
     assert.equal(error.name, 'ThrottledError')

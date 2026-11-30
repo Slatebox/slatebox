@@ -2,7 +2,7 @@
 
 const crypto = require('node:crypto')
 const { call, enc, slateUrl } = require('../lib/api')
-const { slateField } = require('../lib/fields')
+const { slateField, readSlate } = require('../lib/fields')
 const samples = require('../lib/samples')
 
 const MAX_NOTES = 20
@@ -22,6 +22,8 @@ async function perform(z, bundle) {
   const long = texts.findIndex((text) => text.length > MAX_TEXT)
   if (long >= 0) throw new z.errors.Error(`Note ${long + 1} is longer than ${MAX_TEXT.toLocaleString('en-US')} characters.`, 'note_too_long', 400)
   const connect = bundle.inputData.connect === true || bundle.inputData.connect === 'true'
+  // A canvas plan names the revision it was made on (adding notes never conflicts with later edits).
+  const slate = await readSlate(z, shareId)
 
   const ids = texts.map(() => `zap_${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`)
   const operations = texts.map((text, index) => ({
@@ -37,7 +39,7 @@ async function perform(z, bundle) {
     method: 'POST',
     path: `/slates/${enc(shareId)}/operations`,
     write: true,
-    body: { plan: { message: bundle.inputData.message || 'Added from Zapier', operations } },
+    body: { expectedRevision: slate.revision, plan: { message: bundle.inputData.message || 'Added from Zapier', operations } },
   })
   return {
     id: `${shareId}:${data.revision ?? ids[0]}`,
