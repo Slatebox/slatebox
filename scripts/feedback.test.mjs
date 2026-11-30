@@ -14,6 +14,7 @@ import { FEEDBACK_SIGNED_OUT, feedbackItem, helpLinks } from '../web/app/imports
 import { ADMIN_SECTIONS, adminLinksFor } from '../web/app/imports/api/common/server-admin.mjs'
 import { FEEDBACK_PAGE, forDiscussions, itemLine, listQuery, sectionLabel, statusTabs } from '../web/app/imports/ui/pages/admin/feedback-view.mjs'
 import { AUDIT_ACTIONS, AUDIT_GROUPS } from '../web/app/server/audit/events.mjs'
+import { asDataUrl } from '../web/app/imports/ui/components/feedback/capture.mjs'
 
 const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 const jpeg = (bytes) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(Math.max(0, bytes - 4))]).toString('base64')
@@ -185,6 +186,11 @@ test('the dialog: one box, optional kinds, a picture only on a slate, contact on
   assert.match(dialog, /setShot\(null\)\n\s*setError\(''\)/, 'a new try at the picture clears the old error')
   assert.equal(FEEDBACK_WORDS.selfHostLine, 'This goes to the Slatebox team, not your admin.')
   assert.equal(FEEDBACK_WORDS.unreachable, "Couldn't reach Slatebox. Send it to your admin instead?")
+  // The engine's png({ base64: true }) answers the base64 alone: the picture is drawn from it all the same.
+  assert.equal(asDataUrl('iVBORw0KGgo='), 'data:image/png;base64,iVBORw0KGgo=')
+  assert.equal(asDataUrl('data:image/png;base64,iVBORw0KGgo='), 'data:image/png;base64,iVBORw0KGgo=')
+  assert.equal(asDataUrl(''), null, 'an empty slate draws nothing')
+  assert.equal(asDataUrl('not a picture!'), null)
   const capture = app('imports/ui/components/feedback/capture.mjs')
   assert.doesNotMatch(capture.replace(/^\/\/.*$/gm, ''), /getCloudLink/, 'a feedback picture is never a public cloud link')
   assert.match(app('imports/ui/pages/Canvas.jsx'), /useEffect\(\(\) => registerCapture\(/)

@@ -9,7 +9,7 @@ export const MAX_SIDE = 1600
 export const QUALITY = 0.8
 let draw = null
 
-/** pages/Canvas.jsx: register the slate's own drawing (() => Promise<data URL of a PNG>). → unregister */
+/** pages/Canvas.jsx: register the slate's own drawing (() => Promise<a PNG: a data URL or its base64>). → unregister */
 export function registerCapture(fn) {
   draw = fn
   return () => { if (draw === fn) draw = null }
@@ -39,13 +39,24 @@ const loadImage = (src) => new Promise((resolve, reject) => {
 })
 
 /**
+ * The drawing as a data URL. The engine's png({ base64: true }) answers the base64 part only (no
+ * "data:image/png;base64," head); a full data URL is kept as it is; anything else (an empty slate
+ * answers '') is null.
+ */
+export function asDataUrl(png) {
+  if (typeof png !== 'string' || !png) return null
+  if (png.startsWith('data:image/')) return png
+  return /^[A-Za-z0-9+/]+={0,2}$/.test(png) ? `data:image/png;base64,${png}` : null
+}
+
+/**
  * A picture of the open slate: { type: 'image/jpeg', data (base64), url (a data URL to preview) }, or
  * null when no slate is open. Drawn smaller until it fits LIMITS.shotBytes.
  */
 export async function captureSlate() {
   if (!canCapture()) return null
-  const png = await draw()
-  if (typeof png !== 'string' || !png.startsWith('data:image/')) return null
+  const png = asDataUrl(await draw())
+  if (!png) return null
   const image = await loadImage(png)
   let size = fitSize(image.naturalWidth || image.width, image.naturalHeight || image.height)
   for (let attempt = 0; attempt < 5; attempt += 1) {
