@@ -1,11 +1,23 @@
-%% slatebox:c11bdda8b8 rev:10 hash:97f9165953b3971e
+%% slatebox:c11bdda8b8 rev:12 hash:537e5a57882311ed
 flowchart LR
-  ga_chglnptswgrv["index.js<br>1 file"]
-  ga_egi7wepg4nrd["creates<br>6 files"]
-  ga_kci3utb7gpju["lib<br>5 files"]
-  ga_nvc7yi2rnm5p["searches<br>2 files"]
-  ga_s3tbjrtcvcds["triggers<br>6 files"]
-  ga_xkkzp2l2julj["authentication.js<br>1 file"]
+  subgraph ga_chglnptswgrv["index.js<br>1 file"]
+    ga_y5ghfcbsxlzg[" "]
+  end
+  subgraph ga_egi7wepg4nrd["creates<br>6 files"]
+    ga_5aftbxraoyld[" "]
+  end
+  subgraph ga_kci3utb7gpju["lib<br>5 files"]
+    ga_r56og3j4ztxe[" "]
+  end
+  subgraph ga_nvc7yi2rnm5p["searches<br>2 files"]
+    ga_zsidqdtlvwfj[" "]
+  end
+  subgraph ga_s3tbjrtcvcds["triggers<br>6 files"]
+    ga_2ywbbplpuusr[" "]
+  end
+  subgraph ga_xkkzp2l2julj["authentication.js<br>1 file"]
+    ga_xl2d6nkac4kt[" "]
+  end
   ga_chglnptswgrv --> ga_egi7wepg4nrd
   ga_chglnptswgrv --> ga_kci3utb7gpju
   ga_chglnptswgrv --> ga_nvc7yi2rnm5p
@@ -16,9 +28,3 @@ flowchart LR
   ga_nvc7yi2rnm5p --> ga_s3tbjrtcvcds
   ga_s3tbjrtcvcds --> ga_kci3utb7gpju
   ga_xkkzp2l2julj --> ga_kci3utb7gpju
-  click ga_chglnptswgrv "https://github.com/Slatebox/slatebox/tree/main/integrations/zapier/index.js" _blank
-  click ga_egi7wepg4nrd "https://github.com/Slatebox/slatebox/tree/main/integrations/zapier/creates" _blank
-  click ga_kci3utb7gpju "https://github.com/Slatebox/slatebox/tree/main/integrations/zapier/lib" _blank
-  click ga_nvc7yi2rnm5p "https://github.com/Slatebox/slatebox/tree/main/integrations/zapier/searches" _blank
-  click ga_s3tbjrtcvcds "https://github.com/Slatebox/slatebox/tree/main/integrations/zapier/triggers" _blank
-  click ga_xkkzp2l2julj "https://github.com/Slatebox/slatebox/tree/main/integrations/zapier/authentication.js" _blank

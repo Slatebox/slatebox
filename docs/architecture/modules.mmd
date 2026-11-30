@@ -1,32 +1,81 @@
-%% slatebox:00811187d5 rev:20 hash:722c39affee91d87
+%% slatebox:00811187d5 rev:23 hash:d8aafa91dd321755
 flowchart LR
-  ga_2g3pgdwdshzu["Test and Utility Scripts<br>scripts"]
-  ga_2mtoqh3blozv["Child Exec Runner<br>private"]
-  ga_6zrijqepqbyt["Shared Content and Recipes<br>common"]
-  ga_74qeisipi3hv["Self Host Initialization<br>self-host"]
-  ga_7iycz4uktx7h["Slate Client API<br>imports"]
-  ga_bnl2di54dnlf["Smart Components Evaluation<br>evals"]
-  ga_cqlj6oyeus4i["Web Client Entry<br>web/app/client"]
-  ga_cvoxtybzu5jk["Cloudflare Leftovers Cleanup<br>team-address-e2e"]
-  ga_ddegspxan5ch["Web Server Actions<br>web/app/server"]
-  ga_dfurre7putm3["Test Fakes and Mocks<br>fakes"]
-  ga_fjjohwtcpni3["Enterprise Live Listening<br>live"]
-  ga_fpps2dejmsem["Application Deployment CLI<br>slatebox"]
-  ga_i72tsc4yzedc["Slatebox Administration CLI Tools<br>rootfs"]
-  ga_iwav7plydwob["API Common Models<br>api"]
-  ga_kh2g4frqeqmd["Slatebox n8n Nodes<br>n8n-nodes-slatebox"]
-  ga_kmsvpcbozsdf["Web App ESLint Config<br>app"]
-  ga_m64yttgjkoyu["Enterprise Integration Recipes<br>recipes"]
-  ga_pltw2fbehz53["Slatebox MCP Server<br>slatebox-mcp"]
-  ga_ra3clb6hresq["Enterprise Connect Hub Server<br>enterprise/server"]
-  ga_rptqn2dogrg2["Zapier Integration for Slatebox<br>zapier"]
-  ga_rrtl4epujof6["Test and Evaluation Scripts<br>web/app/scripts"]
-  ga_v6ri34jgk623["Team Address Management<br>team-addresses"]
-  ga_vdubdqfbx4tl["Slatebox Project Creator<br>create-slatebox"]
-  ga_wdqij2lf2kuh["Enterprise Client Integrations<br>enterprise/client"]
-  ga_wknra2bgdng6["Voice Worklet<br>public"]
-  ga_2g3pgdwdshzu --> ga_6zrijqepqbyt
-  ga_2g3pgdwdshzu -->|"5"| ga_7iycz4uktx7h
+  subgraph ga_2g3pgdwdshzu["Test and Utility Scripts<br>scripts"]
+    ga_m44f4gytgug3[" "]
+  end
+  subgraph ga_2mtoqh3blozv["Child Exec Runner<br>private"]
+    ga_cohsna6cpe7q[" "]
+  end
+  subgraph ga_6zrijqepqbyt["Shared Content and Recipes<br>common"]
+    ga_ge47aqvc2s7w[" "]
+  end
+  subgraph ga_74qeisipi3hv["Self Host Initialization<br>self-host"]
+    ga_xhvhqzfbxl5z[" "]
+  end
+  subgraph ga_7iycz4uktx7h["Slatebox API Client<br>imports"]
+    ga_7qtco3cd6za6[" "]
+  end
+  subgraph ga_bnl2di54dnlf["Smart Components Evaluation<br>evals"]
+    ga_nntaljmag4yu[" "]
+  end
+  subgraph ga_cqlj6oyeus4i["Web Client Entry<br>web/app/client"]
+    ga_rt5nbl3ey3aq[" "]
+  end
+  subgraph ga_cvoxtybzu5jk["Cloudflare Leftovers Cleanup<br>team-address-e2e"]
+    ga_ocaye4gyuj34[" "]
+  end
+  subgraph ga_ddegspxan5ch["Server Actions Layer<br>web/app/server"]
+    ga_vfdluvziaxau[" "]
+  end
+  subgraph ga_dfurre7putm3["Test Fakes and Mocks<br>fakes"]
+    ga_c4xdihm7dx2o[" "]
+  end
+  subgraph ga_fjjohwtcpni3["Enterprise Live Listening<br>live"]
+    ga_7gbgorp6hwpw[" "]
+  end
+  subgraph ga_fpps2dejmsem["Application Deployment CLI<br>slatebox"]
+    ga_vs3koupcufsi[" "]
+  end
+  subgraph ga_i72tsc4yzedc["Slatebox Administration CLI Tools<br>rootfs"]
+    ga_2wdaecmtfcwo[" "]
+  end
+  subgraph ga_iwav7plydwob["API Common Models<br>api"]
+    ga_z4r6jfjk2bxg[" "]
+  end
+  subgraph ga_kh2g4frqeqmd["Slatebox n8n Nodes<br>n8n-nodes-slatebox"]
+    ga_3mog7sfbgqxw[" "]
+  end
+  subgraph ga_kmsvpcbozsdf["Web App ESLint Config<br>app"]
+    ga_oss3ttyeehsc[" "]
+  end
+  subgraph ga_m64yttgjkoyu["Enterprise Integration Recipes<br>recipes"]
+    ga_ykaedb4ze7eq[" "]
+  end
+  subgraph ga_pltw2fbehz53["Slatebox MCP Server<br>slatebox-mcp"]
+    ga_m77ax5rcvtji[" "]
+  end
+  subgraph ga_ra3clb6hresq["Enterprise Connect Hub Server<br>enterprise/server"]
+    ga_wrqxia5ynvor[" "]
+  end
+  subgraph ga_rptqn2dogrg2["Zapier Integration for Slatebox<br>zapier"]
+    ga_tmzrb7glk32n[" "]
+  end
+  subgraph ga_rrtl4epujof6["Test and Evaluation Scripts<br>web/app/scripts"]
+    ga_snaca7axsnt4[" "]
+  end
+  subgraph ga_v6ri34jgk623["Team Address Management<br>team-addresses"]
+    ga_utfyddvsmrxy[" "]
+  end
+  subgraph ga_vdubdqfbx4tl["Slatebox Project Creator<br>create-slatebox"]
+    ga_r4p6wffvofmu[" "]
+  end
+  subgraph ga_wdqij2lf2kuh["Enterprise Client Integrations<br>enterprise/client"]
+    ga_6vcy3lyzfton[" "]
+  end
+  subgraph ga_wknra2bgdng6["Voice Worklet<br>public"]
+    ga_oiwkarxktk4g[" "]
+  end
+  ga_2g3pgdwdshzu -->|"6"| ga_7iycz4uktx7h
   ga_2g3pgdwdshzu -->|"59"| ga_ddegspxan5ch
   ga_2g3pgdwdshzu -->|"3"| ga_fpps2dejmsem
   ga_2g3pgdwdshzu -->|"5"| ga_ra3clb6hresq
@@ -57,12 +106,3 @@ flowchart LR
   ga_vdubdqfbx4tl --> ga_fpps2dejmsem
   ga_wdqij2lf2kuh -->|"41"| ga_6zrijqepqbyt
   ga_wdqij2lf2kuh --> ga_fjjohwtcpni3
-  click ga_2mtoqh3blozv "https://github.com/Slatebox/slatebox/tree/main/web/app/private" _blank
-  click ga_74qeisipi3hv "https://github.com/Slatebox/slatebox/tree/main/self-host" _blank
-  click ga_cqlj6oyeus4i "https://github.com/Slatebox/slatebox/tree/main/web/app/client" _blank
-  click ga_cvoxtybzu5jk "https://github.com/Slatebox/slatebox/tree/main/scripts/team-address-e2e" _blank
-  click ga_iwav7plydwob "https://github.com/Slatebox/slatebox/tree/main/web/app/api" _blank
-  click ga_kh2g4frqeqmd "https://github.com/Slatebox/slatebox/tree/main/packages/n8n-nodes-slatebox" _blank
-  click ga_kmsvpcbozsdf "https://github.com/Slatebox/slatebox/tree/main/web/app" _blank
-  click ga_vdubdqfbx4tl "https://github.com/Slatebox/slatebox/tree/main/packages/create-slatebox" _blank
-  click ga_wknra2bgdng6 "https://github.com/Slatebox/slatebox/tree/main/web/app/public" _blank
