@@ -3,7 +3,7 @@
 // (mermaid/plan.mjs diagramPlans draws and lays out the parts), plus the security model that
 // types them. Used by the templates (templates.mjs), by Draw from code (componentView) and by
 // STRIDE prompts on any slate (stridePlans). Pure: the engine's applier is passed in.
-import { diagramPlans, importOrigin } from '../mermaid/index.mjs'
+import { diagramPlans, importOrigin, lastNoteLook } from '../mermaid/index.mjs'
 import { buildModel, scanFiles } from '../architecture/model.mjs'
 import { cleanProps, LINE_FIELDS, lineSummary, NOTE_FIELDS, readSecurity, SECURITY_VERSION, slateParts, stridePrompts } from './model.mjs'
 
@@ -150,15 +150,16 @@ export function stickyPlans(stickies, { prefix, box, maxHeight, message }) {
  * Draw a spec onto a slate (stored JSON). apply(slate, plan) is the engine's applier
  * (slateboxjs/operations applyPlanToJSON). → { slate, plans, security, created, prefix }: the
  * slate with the notes drawn and its security model merged, and the plans as drawn (in order),
- * for the canvases that replay them.
+ * for the canvases that replay them. `preset`: the team's note look, for a slate with no note to take after.
  */
-export function drawSpec(spec, slate, apply) {
+export function drawSpec(spec, slate, apply, { preset } = {}) {
   const start = slate && typeof slate === 'object' ? slate : { options: { name: spec.name }, nodes: [] }
   const existing = (start.nodes || []).map((n) => n?.options?.id).filter((x) => typeof x === 'string')
   const prefix = freePrefix(existing)
   const { model, id } = specModel(spec, prefix)
   const message = spec.message || `Drew ${spec.name}`
-  const drawn = diagramPlans(model, { existingIds: existing, origin: importOrigin(start.nodes || []) })
+  // Its notes take after the slate's last note (or the team's preset), as an import's do; else the default look.
+  const drawn = diagramPlans(model, { existingIds: existing, origin: importOrigin(start.nodes || []), noteStyle: lastNoteLook(start.nodes || []), preset })
   const plans = drawn.plans.map((p) => ({ ...p, message }))
   let current = start
   const applied = []

@@ -41,15 +41,19 @@ export function applyAll(deps, target, plans, userMessage) {
   return { slate, applied }
 }
 
-/** Where an import goes on this slate, and the ids already on it (so nothing drawn clashes). */
-export function placementOn(slate) {
+/**
+ * Where an import goes on this slate, and the ids already on it (so nothing drawn clashes). `preset`: the team's note
+ * look (deps.teamNoteLook), which the new notes take on a slate with no note of its own to take after.
+ */
+export function placementOn(slate, { preset } = {}) {
   const drawnNow = slatePreview(slate).nodes
   return {
     existingIds: drawnNow.map((node) => node?.options?.id).filter((id) => typeof id === 'string'),
     existingConnectorIds: drawnNow.flatMap((node) => (node?.relationships?.associations || []).map((a) => a.id).filter(Boolean)),
     origin: importOrigin(drawnNow),
-    // The new notes take after the slate's own last note, as a note a person adds does.
+    // The new notes take after the slate's own last note, as a note a person adds does; else the team's preset.
     noteStyle: lastNoteLook(slate.nodes),
+    ...(preset && { preset }),
   }
 }
 

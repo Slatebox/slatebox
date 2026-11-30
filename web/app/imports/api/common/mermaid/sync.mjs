@@ -12,7 +12,7 @@
 // Plans keep to the public limits (50 operations each). A diagram that already matches the slate
 // gives no plans at all: import, canonical export and sync import is zero operations.
 import { canonicalFromModel, canonicalGraph, mermaidShapeOf } from './canonical.mjs'
-import { diagramPlans, importOrigin, lastNoteLook, newNoteStyle, OPERATIONS_PER_PLAN } from './plan.mjs'
+import { diagramPlans, importNoteStyle, importOrigin, lastNoteLook, OPERATIONS_PER_PLAN } from './plan.mjs'
 import { noteSize } from './layout.mjs'
 
 const NOTE_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -189,8 +189,9 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
     out.disconnected.push(id)
   }
 
-  // What the diagram adds.
-  const look = newNoteStyle(lastNoteLook(slateNodes))
+  // What the diagram adds: notes in the look of the slate's last note (colours, type, border, shadow), or the
+  // default look's card on a slate with none.
+  const look = importNoteStyle(lastNoteLook(slateNodes))
   const adds = []
   const insideFrames = new Map()
   const loose = []

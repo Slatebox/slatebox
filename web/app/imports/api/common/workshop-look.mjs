@@ -1,4 +1,4 @@
-import { DEFAULT_CARD_LOOK, workshopCardLookOf } from 'slateboxjs/workshops/model'
+import { DEFAULT_CARD_LOOK, DEFAULT_NOTE_STYLE, workshopCardLookOf } from 'slateboxjs/workshops/model'
 
 // How a workshop's lanes are drawn on the app's canvas: the family, size and corners of the
 // note a new slate starts with (createSlate.js), with dark text because lanes keep the
@@ -48,29 +48,56 @@ function pixels(size) {
   return Math.round(Number(match[1]) * (match[2] === 'pt' ? 4 / 3 : 1))
 }
 
+// When the card look (the engine's DEFAULT_CARD_LOOK) became the board's default (owner 2026-11-30: the
+// sticky/card look everywhere). A board's cards are never stored: they are drawn from its model each time
+// a slate opens or its picture is drawn. So a slate made before this keeps the look its boards had then
+// (cardsPredateLook), and only slates made since wear the card look.
+export const CARD_LOOK_SINCE = Date.UTC(2026, 11, 1, 2, 0)
+
+/**
+ * Whether a slate's boards were made before the card look: its creation time (`created`, milliseconds or a
+ * Date) is earlier than CARD_LOOK_SINCE, or it holds a board and has no creation time at all (a slate so old
+ * the event log cannot date it). A new slate not saved yet holds no board and has none: it wears the card look.
+ */
+export function cardsPredateLook(slate) {
+  const created = slate?.created instanceof Date ? slate.created.getTime() : Number(slate?.created)
+  if (slate?.created !== undefined && slate?.created !== null && Number.isFinite(created)) return created < CARD_LOOK_SINCE
+  const holdsBoard = slate?.creative?.model?.kind === 'workshop' || Object.values(slate?.boards ?? {}).some(b => b?.model?.kind === 'workshop')
+  return holdsBoard
+}
+
+// The shadows a card takes from the slate's note it follows.
+const CARD_EFFECTS = ['postItNote', 'dropShadow']
+
 // What a card looks like on this slate: the slate's own first note with words on it (the note a
-// new slate starts with, say), so a card and a note side by side are the same kind of thing. A
-// slate with no notes yet draws its cards in the card look (the engine's DEFAULT_CARD_LOOK: the sticky
-// paper, a 2px edge in a deeper shade of it, rounded corners, a soft shadow; common/note-look.mjs),
-// in the app's note type. Accepts stored notes (xPos, foregroundColor, vectorPath) and live ones
-// (x, fontColor, shape).
-export function workshopCardLook(nodes) {
+// new slate starts with, say), so a card and a note side by side are the same kind of thing, its
+// shadow included. A slate with no notes yet draws its cards in the card look (the engine's
+// DEFAULT_CARD_LOOK: the sticky paper, a 2px edge in a deeper shade of it, rounded corners, a soft
+// shadow; common/note-look.mjs), in the app's note type. A slate made before the card look
+// (`plainCards`, cardsPredateLook) draws them as it did then: the engine's plain note, no shadow.
+// Accepts stored notes (xPos, foregroundColor, vectorPath) and live ones (x, fontColor, shape).
+export function workshopCardLook(nodes, { plainCards = false } = {}) {
   const note = (nodes ?? []).map(node => node?.options ?? {}).find(o => String(o.text ?? '').trim() && !o.isComment && !o.image)
   if (!note) {
     // At the app's reading size, so a card on a phone stays readable at 100%.
-    return { ...DEFAULT_CARD_LOOK, fontFamily: workshopNoteStyle.fontFamily, fontSize: workshopNoteStyle.fontSize }
+    if (!plainCards) return { ...DEFAULT_CARD_LOOK, fontFamily: workshopNoteStyle.fontFamily, fontSize: workshopNoteStyle.fontSize }
+    const plain = DEFAULT_NOTE_STYLE
+    return { backgroundColor: plain.backgroundColor, textColor: plain.fontColor, fontFamily: plain.fontFamily, fontSize: workshopNoteStyle.fontSize,
+      borderColor: plain.borderColor, borderWidth: plain.borderWidth, cornerRadius: 0 }
   }
   const rounded = [note.vectorPath, note.shape, note.shapeHint].some(value => /rounded/i.test(String(value ?? '')))
   const look = workshopCardLookOf({
     backgroundColor: note.backgroundColor, textColor: note.fontColor ?? note.foregroundColor, fontFamily: note.fontFamily,
     fontSize: pixels(note.fontSize), borderColor: note.borderColor, borderWidth: note.borderWidth,
   })
-  return look || rounded ? { ...look, cornerRadius: rounded ? workshopNoteStyle.cornerRadius : 0 } : undefined
+  const effect = !plainCards && CARD_EFFECTS.includes(note.filters?.vect) ? note.filters.vect : undefined
+  return look || rounded ? { ...look, cornerRadius: rounded ? workshopNoteStyle.cornerRadius : 0, ...(effect && { effect }) } : undefined
 }
 
 // The style a workshop is drawn in on a slate holding `nodes`: the lanes in the app's lane style,
-// the cards as the slate's own notes.
-export function workshopStyle(nodes) {
-  const card = workshopCardLook(nodes)
-  return card ? { ...workshopNoteStyle, card } : workshopNoteStyle
+// the cards as the slate's own notes. `plainCards`: the slate was made before the card look, and
+// every board on it (a kit's too) draws its cards as it did then.
+export function workshopStyle(nodes, { plainCards = false } = {}) {
+  const card = workshopCardLook(nodes, { plainCards })
+  return { ...workshopNoteStyle, ...(card && { card }), ...(plainCards && { plainCards: true }) }
 }

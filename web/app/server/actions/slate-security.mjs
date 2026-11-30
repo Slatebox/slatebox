@@ -328,6 +328,11 @@ export const securityDraw = defineAction({
     }
     if (input.what === 'architecture' && !spec.parts.length)
       throw problem(422, 'nothing_to_draw', input.files ? 'No services found: the view is drawn from docker-compose, Kubernetes, Terraform, Helm and serverless files.' : 'The architecture model names no services.')
+    // The team's note look (its preset), for a slate with no note to take after; read once its team is known.
+    let preset
+    const teamLook = async (orgId) => {
+      try { preset = (await deps.teamNoteLook?.(orgId)) ?? undefined } catch { preset = undefined }
+    }
     // Draw onto what the slate holds (stride: the prompts for its parts).
     const draw = (target) => {
       if (input.what === 'stride') {
@@ -341,7 +346,7 @@ export const securityDraw = defineAction({
         })
         return { slate: current, applied, security: securityReport(current).security, message: `Added STRIDE prompts for ${count} part${count === 1 ? '' : 's'} and flows.` }
       }
-      const drawn = drawSpec(spec, target, apply)
+      const drawn = drawSpec(spec, target, apply, { preset })
       return { ...drawn, message: spec.message }
     }
     const counts = (s, drawnFrom) => {
@@ -354,6 +359,7 @@ export const securityDraw = defineAction({
       const user = await deps.loadUser(principal.userId)
       if (!user || user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
       const name = (input.name ?? spec.name).toString().trim().slice(0, 200) || spec.name
+      await teamLook(user.orgId)
       const drawn = draw({ options: { name, description: '' }, nodes: [] })
       const report = securityReport(drawn.slate)
       const sizes = counts(drawn.slate, { nodes: [] })
@@ -369,6 +375,7 @@ export const securityDraw = defineAction({
     }
     const slate = await securitySlate(principal, input.shareId, deps, true)
     plainSlate(slate)
+    await teamLook(slate.orgId)
     const first = draw(slate)
     if (mode === 'preview') {
       const report = securityReport(first.slate)

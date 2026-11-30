@@ -42,6 +42,17 @@ export function presetNoteStyle(preset, fonts = {}) {
   }
 }
 
+/**
+ * The team's own note look, when its preset chooses one: the colours and type a new note takes (presetNoteStyle),
+ * for what the canvas does not draw itself (an import on the server, say). Undefined when the preset chooses no fill:
+ * then the default look stands, as it does for a new note.
+ */
+export function presetLook(preset, fonts = {}) {
+  const style = presetNoteStyle(preset, fonts)
+  if (style.effect) return undefined
+  return { backgroundColor: style.backgroundColor, foregroundColor: style.foregroundColor, fontFamily: style.fontFamily }
+}
+
 /** The options for the engine's addNode: a rounded note of the style, centred on a point, empty. */
 export function noteAt(style, at) {
   const s = style || presetNoteStyle(null)
@@ -59,7 +70,10 @@ export function noteAt(style, at) {
   }
 }
 
-/** The style in the tool dock's own terms (the classic note options). */
+/**
+ * The style in the tool dock's own terms (the classic note options). On a slate whose new notes are sticky notes (the
+ * default), the dock's first shape is one too: no border (not the engine's grey one) and the post-it shadow.
+ */
 export function dockNoteStyle(style) {
   const s = style || presetNoteStyle(null)
   return {
@@ -67,6 +81,7 @@ export function dockNoteStyle(style) {
     foregroundColor: s.foregroundColor,
     fontFamily: s.fontFamily,
     fontSize: s.fontSize,
+    ...(s.effect && { borderWidth: 0, filters: { vect: s.effect } }),
     lineColor: '#333',
     lineWidth: 3,
   }

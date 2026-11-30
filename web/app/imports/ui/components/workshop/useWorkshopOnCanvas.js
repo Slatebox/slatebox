@@ -71,7 +71,7 @@ function changedLane(change, workshop) {
  * boards keep, which a note put "beside the board" goes past.
  */
 export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded, guestAdmitted, namesSlate, onTitle, origin, onPlaced,
-  boardId = MAIN, serial = alone, avoid, frames = true, controls = 'selected' }) {
+  boardId = MAIN, serial = alone, avoid, frames = true, controls = 'selected', plainCards = false }) {
   const main = boardId === MAIN
   const { state, subscribed, connected } = useTracker(() => {
     if (!enabled || !shareId || !boardId) return { state: null, subscribed: false, connected: true }
@@ -443,8 +443,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     const layoutFor = width => kit ? kits.boardLayoutFor(width) : { lanesPerRow: lanesPerRow(width, first.model.workshop) }
     let board
     ensureBoardChromeStyles()
-    // Cards are drawn as this slate's own notes are.
-    const style = workshopStyle(engine.freeNodes?.() ?? [])
+    // Cards are drawn as this slate's own notes are; on a slate made before the card look, as they were then.
+    const style = workshopStyle(engine.freeNodes?.() ?? [], { plainCards })
     roundCards.current = ((style.card?.cornerRadius ?? style.cornerRadius) ?? 0) > 0
     try {
       board = attachWorkshop(engine, first.model.workshop, {
@@ -713,7 +713,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       setShapeNotice(null)
       setFocus(null)
     }
-  }, [engine, ready, reconcile, kits, boardId])
+  }, [engine, ready, reconcile, kits, boardId, plainCards])
 
   // The board's notes say it is in focus (the engine's mark, the hook for a kit's focused-only parts), and the
   // canvas carries `focusing` meanwhile, which brings everything that is not this board down to 32%.

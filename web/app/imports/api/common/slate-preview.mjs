@@ -1,5 +1,5 @@
 import { workshopToSlate } from 'slateboxjs/workshops/model'
-import { workshopOrigin, workshopStyle } from './workshop-look.mjs'
+import { cardsPredateLook, workshopOrigin, workshopStyle } from './workshop-look.mjs'
 import { slateBoards } from './slate-boards.mjs'
 
 // A slate's notes with its boards' notes beside them, for readers that want words and places (the
@@ -20,11 +20,13 @@ export function slatePreview(slate) {
       const own = preview.nodes
       const origin = workshopOrigin(preview.options, own)
       const beside = own.map(node => node?.options?.id).filter(id => typeof id === 'string')
-      preview.nodes = [...own, ...workshopToSlate(model.workshop, { native: true, origin, style: workshopStyle(own), beside }).nodes]
+      // A slate made before the card look draws its cards as it did then (workshop-look.mjs cardsPredateLook).
+      const style = workshopStyle(own, { plainCards: cardsPredateLook(slate) })
+      preview.nodes = [...own, ...workshopToSlate(model.workshop, { native: true, origin, style, beside }).nodes]
       // A slate of many boards draws each further board where it sits, its notes named in its scope (b2:lane-…).
       for (const board of slateBoards(slate).slice(1)) {
         if (!board.origin) continue
-        try { preview.nodes.push(...workshopToSlate(board.model.workshop, { native: true, origin: board.origin, style: workshopStyle(own), scope: board.id }).nodes) }
+        try { preview.nodes.push(...workshopToSlate(board.model.workshop, { native: true, origin: board.origin, style, scope: board.id }).nodes) }
         catch { /* A board this build cannot draw is left off the card. */ }
       }
       preview.drawnFromModel = true

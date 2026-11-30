@@ -75,6 +75,7 @@ import CreativeSlate from '../components/CreativeSlate'
 import useWorkshopOnCanvas from '../components/workshop/useWorkshopOnCanvas'
 import MoveAnywayDialog from '../components/workshop/MoveAnywayDialog'
 import useConversationPreview from '../components/useConversationPreview'
+import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 // A board's conversation (its lane, rule and map sentences) loads only on a slate that holds a board.
 const loadWorkshopConversation = () => import('../components/workshop/WorkshopConversation')
 const WorkshopConversation = React.lazy(loadWorkshopConversation)
@@ -233,6 +234,8 @@ export default function Canvas() {
   const newerDrawing = Boolean(nativeBoard && drawingState && !boardArrived && drawingState.revision > (nativeBoard.nativeConversationRevision ?? 0))
   useEffect(()=>{const open=()=>setNativeChatOpen(true);window.addEventListener('slatebox:open-canvas-conversation',open);return ()=>window.removeEventListener('slatebox:open-canvas-conversation',open)},[])
   const [creativeKind, setCreativeKind] = React.useState(null)
+  // Whether this slate was made before the card look: its boards then draw their cards as they did (workshop-look.mjs).
+  const [plainCards, setPlainCards] = React.useState(false)
   // A board kept on this slate becomes part of the page as it is, with no reload: the slate's own
   // notes stay where they are and the board is drawn beside them (useWorkshopOnCanvas), at the place
   // the server stored. `nativeConversationRevision` is the revision the page's saves name from now on.
@@ -1090,6 +1093,7 @@ export default function Canvas() {
         !Meteor.user() ||
         (!isNew && Meteor.user() && Meteor.user().orgId !== slateBase.orgId)
 
+      setPlainCards(cardsPredateLook(slateBase))
       await loadSlate(slateBase, isNew, requiresTracking)
     } // prep
 
@@ -1255,7 +1259,7 @@ export default function Canvas() {
   const rooms = React.useRef({})
   const avoidFor = React.useCallback(boardId => () => Object.entries(rooms.current).filter(([other, box]) => other !== boardId && box).map(([, box]) => box), [])
   const boardOptions = boardId => ({ engine: workshopSlate && boardId ? slate.current?.v2 : null, shareId: id, enabled: Boolean(workshopSlate && boardId),
-    embedded: Boolean(asEmbed), guestAdmitted: guestEditLink === id, boardId: boardId ?? 'main', serial, avoid: avoidFor(boardId), frames: boardId === framer,
+    embedded: Boolean(asEmbed), guestAdmitted: guestEditLink === id, boardId: boardId ?? 'main', serial, avoid: avoidFor(boardId), frames: boardId === framer, plainCards,
     // A builder slate of the shared library shows its board's rule controls at all times; any other, on a selected board.
     controls: nativeBoard?.library?.mode === 'build' ? 'always' : 'selected' })
   const workshop = useWorkshopOnCanvas({
@@ -1333,7 +1337,7 @@ export default function Canvas() {
   const workshopFocus = workshopFrame ? previewed.changed : null
   const workshopPreview = React.useMemo(() => workshopFrame ? { frame: workshopFrame, focus: workshopFocus } : null,
     [workshopFrame?.x, workshopFrame?.y, workshopFrame?.width, workshopFrame?.height, JSON.stringify(workshopFocus)])
-  useConversationPreview(boardLoaded ? slate.current?.v2 : null, drawingPreview ?? workshopPreview)
+  useConversationPreview(boardLoaded ? slate.current?.v2 : null, drawingPreview ?? workshopPreview, { plainCards })
   // Viewing only: on a phone (whatever the sharing grants), or with read access.
   const viewOnly = phoneView || Boolean(accessLevel.current.isReadOnly)
   const commentOnly = !phoneView && Boolean(accessLevel.current.isCommentOnly)

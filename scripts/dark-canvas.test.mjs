@@ -128,7 +128,8 @@ test('note text meets AA in both modes: the default note, and the old default sh
   const create = app('imports/api/client/createSlate.js')
   assert.match(create, /slate\.noteStyle = presetNoteStyle\(defaultPreset\?\.value, fonts\)/)
   // Restated 2026-11-30 (owner: the sticky/card look everywhere): a new slate's default note is the sticky note,
-  // dark words on the Lemon paper at AA, standing off the dark canvas, and off the light one by its post-it shadow.
+  // dark words on the Lemon paper at AA, standing off the dark canvas, and off the light one by its post-it shadow
+  // (no border: the owner's sticky). That shadow's 3:1 on the light canvas is checked in note-look.test.mjs.
   const plain = presetNoteStyle(null)
   assert.deepEqual([plain.backgroundColor, plain.foregroundColor, plain.effect], ['#fdeea6', '#1b1f1d', 'postItNote'])
   assert.ok(contrast(plain.foregroundColor, plain.backgroundColor) >= 4.5)

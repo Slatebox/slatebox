@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createBudgetWorkshop, nightTransfer, workshopToSlate } from 'slateboxjs/workshops/model'
 import { slatePreview } from '../web/app/imports/api/common/slate-preview.mjs'
-import { workshopNoteStyle, workshopStyle } from '../web/app/imports/api/common/workshop-look.mjs'
+import { CARD_LOOK_SINCE, cardsPredateLook, workshopNoteStyle, workshopStyle } from '../web/app/imports/api/common/workshop-look.mjs'
 
 const stored = () => ({
   shareId: 'abc', options: { name: 'Design partner pilot · $600 launch budget' }, nodes: [],
@@ -13,8 +13,10 @@ const ids = preview => preview.nodes.map(n => n.options.id)
 test('a workshop slate is previewed as its canvas draws it: the same notes, in the app’s note style, where the canvas puts them', () => {
   const slate = stored(), before = structuredClone(slate)
   const preview = slatePreview(slate)
-  // Exactly the artwork attachWorkshop keeps on the live canvas, at the place an empty slate gives it.
-  const canvas = workshopToSlate(slate.creative.model.workshop, { native: true, origin: { x: 40, y: 40 }, style: workshopStyle([]) })
+  // Exactly the artwork attachWorkshop keeps on the live canvas, at the place an empty slate gives it. This stored
+  // slate has no creation time: it was made before the card look, and its boards keep the look they had.
+  assert.equal(cardsPredateLook(slate), true)
+  const canvas = workshopToSlate(slate.creative.model.workshop, { native: true, origin: { x: 40, y: 40 }, style: workshopStyle([], { plainCards: true }) })
   assert.deepEqual(preview.nodes, canvas.nodes)
   assert.deepEqual(ids(preview).filter(id => /^(lane|card)-/.test(id)),
     ['lane-reserve', 'card-fund-1', 'card-fund-2', 'lane-calls', 'card-fund-0', 'lane-newsletter', 'lane-pilot'])
@@ -25,18 +27,32 @@ test('a workshop slate is previewed as its canvas draws it: the same notes, in t
   const caption = preview.nodes.find(n => n.options.id === 'caption-reserve').options
   assert.equal(caption.text, '$400 · unallocated')
   const card = preview.nodes.find(n => n.options.id === 'card-fund-1').options
-  // A slate with no notes of its own draws its cards in the card look (the sticky paper, a deeper 2px
-  // edge, a soft shadow) in the app's note type, and its lanes in the app's lane style. (Restated
-  // 2026-11-19: cards used to take the lane style. Restated 2026-11-30, owner: the sticky/card look
-  // everywhere; cards were the plain grey Arial canvas note.)
-  assert.equal(card.fontFamily, 'Manrope')
-  assert.equal(card.backgroundColor, '#fdeea6')
-  assert.equal(card.borderColor, '#9d9467')
-  assert.deepEqual(card.filters, { vect: 'dropShadow' })
+  // A slate with no notes of its own draws its cards as a plain canvas note, and its lanes in the
+  // app's lane style. (Restated 2026-11-19: cards used to take the lane style.) A slate made before
+  // the card look keeps this (review 2026-11-30): its cards are drawn from its model each time.
+  assert.equal(card.fontFamily, 'Arial, sans-serif')
+  assert.equal(card.backgroundColor, '#f0f0f0')
+  assert.equal(card.filters, undefined)
   assert.equal(preview.nodes.find(n => n.options.id === 'lane-reserve').options.fontFamily, 'Manrope')
   assert.equal(preview.options.containerStyle.backgroundColor, '#ffffff')
   assert.equal(preview.drawnFromModel, true)
   assert.deepEqual(slate, before, 'the stored slate is not changed')
+})
+
+// Owner 2026-11-30 (the sticky/card look everywhere), and the review: a slate made since the card look draws its cards
+// in it; one made before keeps its look, its picture too.
+test('a slate made since the card look previews its cards in it (the sticky paper, a 3:1 edge, a shadow); one made before keeps its look', () => {
+  const made = (created) => ({ ...stored(), created })
+  const card = (slate) => slatePreview(slate).nodes.find(n => n.options.id === 'card-fund-1').options
+  const fresh = card(made(CARD_LOOK_SINCE + 60_000))
+  assert.deepEqual([fresh.backgroundColor, fresh.borderColor, fresh.borderWidth, fresh.fontFamily, fresh.filters], ['#fdeea6', '#90885f', 2, 'Manrope', { vect: 'dropShadow' }])
+  for (const old of [made(CARD_LOOK_SINCE - 60_000), made(new Date(CARD_LOOK_SINCE - 86_400_000)), stored()]) {
+    const plain = card(old)
+    assert.deepEqual([plain.backgroundColor, plain.fontFamily, plain.filters], ['#f0f0f0', 'Arial, sans-serif', undefined])
+  }
+  // A new slate not saved yet (no creation time, no board) wears the card look when a board is added.
+  assert.equal(cardsPredateLook({ shareId: 'n', options: {}, nodes: [] }), false)
+  assert.equal(cardsPredateLook({ ...stored(), created: CARD_LOOK_SINCE }), false)
 })
 
 test('the preview follows the saved model after a move', () => {
@@ -118,11 +134,20 @@ test('cards are drawn as the slate’s own notes: the first note with words on i
   // A live note, as the engine holds it.
   assert.deepEqual(workshopCardLook([{ options: { text: 'Hi', backgroundColor: '#f0f0f0', fontColor: '#000000', fontFamily: 'Arial, sans-serif', fontSize: 14, borderColor: '#cccccc', borderWidth: 1, shape: 'rectangle' } }]),
     { backgroundColor: '#f0f0f0', textColor: '#000000', fontFamily: 'Arial, sans-serif', fontSize: 14, borderColor: '#cccccc', borderWidth: 1, cornerRadius: 0 })
-  // A slate with no notes: the card look (the engine's DEFAULT_CARD_LOOK) in the app's note type. (Restated
-  // 2026-11-30, owner: the sticky/card look everywhere; it was the engine's plain grey Arial note.)
+  // A slate with no notes, made before the card look: the engine's plain note, the one a double-click makes.
+  assert.deepEqual(workshopCardLook([], { plainCards: true }), { backgroundColor: '#f0f0f0', textColor: '#000000', fontFamily: 'Arial, sans-serif', fontSize: workshopNoteStyle.fontSize, borderColor: '#cccccc', borderWidth: 1, cornerRadius: 0 })
+  assert.equal(workshopStyle([], { plainCards: true }).card.backgroundColor, '#f0f0f0')
+  assert.equal(workshopStyle([], { plainCards: true }).plainCards, true)
+  // Made since (owner 2026-11-30, the sticky/card look everywhere): the card look (the engine's DEFAULT_CARD_LOOK)
+  // in the app's note type.
   assert.deepEqual(workshopCardLook([]), { backgroundColor: '#fdeea6', textColor: '#1b1f1d', fontFamily: 'Manrope', fontSize: workshopNoteStyle.fontSize,
-    borderColor: '#9d9467', borderWidth: 2, cornerRadius: 10, effect: 'dropShadow' })
+    borderColor: '#90885f', borderWidth: 2, cornerRadius: 10, effect: 'dropShadow' })
   assert.equal(workshopStyle([]).card.backgroundColor, '#fdeea6')
+  assert.equal(workshopStyle([]).plainCards, undefined)
+  // A note's shadow comes with its look, on a slate made since the card look only.
+  const sticky = [{ options: { text: 'Hi', backgroundColor: '#fdeea6', fontColor: '#1b1f1d', filters: { vect: 'postItNote' } } }]
+  assert.equal(workshopCardLook(sticky).effect, 'postItNote')
+  assert.equal(workshopCardLook(sticky, { plainCards: true }).effect, undefined)
   // The preview of a slate with a note draws its cards in that note's look, as the canvas does.
   const preview = slatePreview({ ...stored(), nodes: [welcome], nativeCanvasDrawing: true })
   const card = preview.nodes.find(n => n.options.id === 'card-fund-1').options

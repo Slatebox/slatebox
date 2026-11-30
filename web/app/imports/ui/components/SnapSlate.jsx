@@ -10,6 +10,7 @@ import { Collaboration } from '../../api/common/models'
 import slateProps from '../propTypes/slateProps'
 import promisify from '../../api/client/promisify'
 import { drawSlateBoards } from './workshop/boardRender'
+import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 import useCanvasTheme from '../common/useCanvasTheme'
 import { stillPicture } from './stillPicture.mjs'
 import { shownContainerStyle } from '../../api/common/slateBackground.mjs'
@@ -132,7 +133,8 @@ export default function SnapSlate({
         if (gone.current) return
         snap.loadJSON(JSON.stringify(ss))
         if (boards) {
-          drawn.current = await drawSlateBoards(snap.v2 ?? snap, ss)
+          // A slate made before the card look keeps its boards' look (workshop-look.mjs cardsPredateLook).
+          drawn.current = await drawSlateBoards(snap.v2 ?? snap, ss, { plainCards: cardsPredateLook(slate) })
           if (gone.current) return
         }
         if (ss.nodes.length < 25 || boards) {

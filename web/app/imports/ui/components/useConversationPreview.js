@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { compat } from 'slateboxjs'
 import { PREVIEW_CAPTION, boundsOf, draftShownBox, previewArtwork, previewBoardOf, previewCaption, previewShown, previewView } from '../../api/common/conversation-preview.mjs'
-import { workshopNoteStyle, workshopStyle } from '../../api/common/workshop-look.mjs'
+import { workshopStyle } from '../../api/common/workshop-look.mjs'
 import { drawBoard } from './workshop/boardRender'
 
 // A preview note is drawn but not part of the slate: nobody can select, move, edit, connect or
@@ -19,17 +19,18 @@ const inert = Object.freeze({ canMove: false, canResize: false, canRotate: false
  * changes (boxes, most context first; see previewShown), brought into view when the whole cannot be
  * read at once (stacked lanes on a phone).
  */
-export default function useConversationPreview(engine, preview) {
+export default function useConversationPreview(engine, preview, { plainCards = false } = {}) {
   useEffect(() => {
     if (!engine || !preview || typeof engine.setDragPolicy !== 'function') return undefined
     const existing = engine.freeNodes().map(({ id, options: o }) => ({ id, x: o.x, y: o.y, width: o.width, height: o.height }))
     // A whole board (a library add, an interactive route) is drawn by the board renderer itself, see-through in
     // its dashed "Preview · not added yet" frame: every kind of board shows, a plan's bars and grid included.
     const draftBoard = preview.canvas ? previewBoardOf(preview.canvas, existing) : null
-    if (draftBoard) return drawBoardDraft(engine, draftBoard, preview)
+    if (draftBoard) return drawBoardDraft(engine, draftBoard, preview, plainCards)
     let artwork
     try {
-      artwork = preview.canvas ? previewArtwork(preview.canvas, existing, workshopNoteStyle) : { notes: [], links: [], bounds: preview.frame }
+      // A workshop draft's cards are drawn as the kept board's will be: as this slate's own notes (workshop-look.mjs).
+      artwork = preview.canvas ? previewArtwork(preview.canvas, existing, workshopStyle(engine.freeNodes?.() ?? [], { plainCards })) : { notes: [], links: [], bounds: preview.frame }
     } catch (err) {
       console.warn('The preview could not be drawn on the canvas.', err)
       return undefined
@@ -154,14 +155,14 @@ export default function useConversationPreview(engine, preview) {
       giveViewBack()
       engine.notifyNodeChanged?.()
     }
-  }, [engine, preview])
+  }, [engine, preview, plainCards])
 }
 
 /**
  * Draw a board draft with attachWorkshop (`draft: true`, view-only, in the scope `pv`) where Keep will put it, bring its
  * frame into view, and take it away (and give the view back) when the preview goes. Its kit and rules load first.
  */
-function drawBoardDraft(engine, { workshop, origin }, preview) {
+function drawBoardDraft(engine, { workshop, origin }, preview, plainCards = false) {
   let gone = false
   let board = null
   let before = null
@@ -169,7 +170,7 @@ function drawBoardDraft(engine, { workshop, origin }, preview) {
     try {
       // The one renderer (boardRender.js): the same kit, rules and layout as the kept board, drawn as a draft.
       const width = engine.element?.clientWidth || window.innerWidth
-      const drawn = await drawBoard(engine, workshop, { how: 'draft', origin, width, style: workshopStyle(engine.freeNodes?.() ?? []) })
+      const drawn = await drawBoard(engine, workshop, { how: 'draft', origin, width, style: workshopStyle(engine.freeNodes?.() ?? [], { plainCards }) })
       if (gone) { drawn.destroy(); return }
       board = drawn
       await board.whenDrawn()

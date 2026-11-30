@@ -25,7 +25,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   Manrope, the post-it shadow). A smart board's cards, a drawn brief's steps and a Mermaid
   flowchart's steps are cards (their fill, a 2px edge in a deeper shade, a soft shadow); a Mermaid
   mind map's ideas are sticky notes. Your own colours and fonts, your organisation's preset and a
-  slate's last note still win, and slates you already made keep their look.
+  slate's last note still win, in an import too (its type and shadow as well as its colours). Slates
+  made before 1 December 2026 keep their boards' look, their pictures in My slates too; a board added
+  to such a slate matches the boards already on it. A card's edge stands at least 3:1 off its paper.
+  On a large board the shadows rest while you pan or zoom, so moving stays smooth.
 - **signed-off versions:** Mark as reviewed (slate menu) signs off the slate as it is saved now: the
   version is frozen and kept for at least 24 months, with the reviewer, the date, a required review
   note, source links and commits, and the SHA-256 of its canonical JSON. Records are chained, written

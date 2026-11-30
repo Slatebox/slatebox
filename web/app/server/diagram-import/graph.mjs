@@ -268,10 +268,11 @@ export function graphAsFlowchart(graph) {
 
 /**
  * The plans that draw a read diagram.
- * options: { origin, existingIds, existingConnectorIds, noteStyle (the slate's last note look), label (the tool's name) }
+ * options: { origin, existingIds, existingConnectorIds, noteStyle (the slate's last note look), preset (the team's note look,
+ * for a slate with no note to take after), label (the tool's name) }
  * → { kind, plans, mindMap, title, notes, frames, lines, created, warnings }
  */
-export function importPlans(model, { origin = IMPORT_ORIGIN, existingIds = [], existingConnectorIds = [], noteStyle, label = 'diagram' } = {}) {
+export function importPlans(model, { origin = IMPORT_ORIGIN, existingIds = [], existingConnectorIds = [], noteStyle, preset, label = 'diagram' } = {}) {
   if (!model || typeof model !== 'object') refuse('The file holds no diagram.', 'diagram_empty')
   // A graph from an older caller may come without its type.
   if (!model.type && Array.isArray(model.notes)) model = { ...model, type: 'graph' }
@@ -284,7 +285,7 @@ export function importPlans(model, { origin = IMPORT_ORIGIN, existingIds = [], e
   }
   let photos = 0
   if (model.type === 'mindmap') ({ model, photos } = mindMapPictures(model))
-  const drawn = diagramPlans(model, { origin, existingIds, existingConnectorIds, noteStyle })
+  const drawn = diagramPlans(model, { origin, existingIds, existingConnectorIds, noteStyle, preset })
   // Mermaid's own plans say what kind of Mermaid diagram they draw; another tool's say its name.
   const notes = drawn.notes - photos
   if (label !== 'Mermaid') for (const [k, plan] of drawn.plans.entries()) plan.message = message(label, notes, k === 0, model.type === 'mindmap' ? 'mind map' : 'diagram')

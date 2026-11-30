@@ -96,26 +96,45 @@ function lineStyle(edge) {
   return style
 }
 
+// The shadows a note's look carries over (the engine's shape effects a note takes after).
+const EFFECTS = ['postItNote', 'dropShadow']
+
 /**
  * The look an imported note starts from: the app's new-note look, or on a slate that already has
- * notes, its last note's colours (a new note takes after it, as addNote does in the app).
+ * notes, its last note's look (a new note takes after it, as addNote does in the app): its colours,
+ * type, border width and shadow.
  */
 export function newNoteStyle(look) {
   const style = { ...NOTE_STYLE }
   for (const key of ['backgroundColor', 'borderColor', 'foregroundColor']) if (COLOR.test(look?.[key] ?? '')) style[key] = look[key]
   // Another fill without its text colour: the canvas picks a text colour that reads on it.
   if (COLOR.test(look?.backgroundColor ?? '') && !COLOR.test(look?.foregroundColor ?? '')) delete style.foregroundColor
+  if (typeof look?.fontFamily === 'string' && look.fontFamily.trim() && look.fontFamily.length <= 200) style.fontFamily = look.fontFamily
+  if (Number.isFinite(look?.borderWidth) && look.borderWidth >= 0 && look.borderWidth <= 20) {
+    style.borderWidth = look.borderWidth
+    style.borderOpacity = look.borderWidth > 0 ? 1 : 0
+  }
+  if (EFFECTS.includes(look?.effect)) style.effect = look.effect
   return style
 }
 
-/** Whether a slate's last note look names a colour an import takes after. */
+/** Whether a note look names a colour an import takes after. */
 function lastLookHasColour(look) {
   return ['backgroundColor', 'borderColor', 'foregroundColor'].some((key) => COLOR.test(look?.[key] ?? ''))
 }
 
 /**
+ * The style of a note an import adds on its own (a step synced into a frame, say): the look it takes after
+ * (`look`, the slate's last note or the team's preset) when there is one, else the default look's card.
+ */
+export function importNoteStyle(look) {
+  return lastLookHasColour(look) ? newNoteStyle(look) : dressed(NOTE_STYLE, {}, 'card')
+}
+
+/**
  * The look a slate's next note takes after: its last own note that is drawn as a note (not an
- * imported frame, not an invisible text note). Undefined when it has none.
+ * imported frame, not an invisible text note): its colours, type, border width and shadow.
+ * Undefined when it has none.
  */
 export function lastNoteLook(nodes = []) {
   for (let k = nodes.length - 1; k >= 0; k -= 1) {
@@ -123,7 +142,11 @@ export function lastNoteLook(nodes = []) {
     if (!o) continue
     const frame = o.backgroundColor === FRAME_STYLE.backgroundColor && o.borderStyle === FRAME_STYLE.borderStyle
     if (frame || o.opacity === 0) continue
-    return { backgroundColor: o.backgroundColor, borderColor: o.borderColor, foregroundColor: o.foregroundColor }
+    const look = { backgroundColor: o.backgroundColor, borderColor: o.borderColor, foregroundColor: o.foregroundColor ?? o.fontColor }
+    if (typeof o.fontFamily === 'string' && o.fontFamily) look.fontFamily = o.fontFamily
+    if (Number.isFinite(Number(o.borderWidth)) && o.borderWidth !== null && o.borderWidth !== '') look.borderWidth = Number(o.borderWidth)
+    if (EFFECTS.includes(o.filters?.vect)) look.effect = o.filters.vect
+    return look
   }
   return undefined
 }
@@ -238,11 +261,14 @@ export function drawingOf(model, base = NOTE_STYLE, { dress = base === NOTE_STYL
  * Plans that draw a diagram model on a slate.
  * options.existingIds: note and connector ids already on the slate.
  * options.origin: where the diagram's top-left corner goes.
+ * options.noteStyle: the slate's last note look (lastNoteLook), which new notes take after.
+ * options.preset: the team's note look (its default preset's colours and type), for a slate with no
+ * note to take after; without either, the default look (common/note-look.mjs).
  * options.sync: { current, base?, touched?, idMap? }: read the diagram back onto the slate
  * current instead (adds, text and shape changes, line changes, deletions of what base held;
  * never a move). See sync.mjs.
  */
-export function diagramPlans(model, { existingIds = [], existingConnectorIds = [], origin = { x: 0, y: 0 }, noteStyle: look, sync = null } = {}) {
+export function diagramPlans(model, { existingIds = [], existingConnectorIds = [], origin = { x: 0, y: 0 }, noteStyle: last, preset, sync = null } = {}) {
   // Sync: the diagram read back onto the slate it came from, changing only what it changed (sync.mjs).
   if (sync) return syncModelPlans(model, sync)
   // A kanban or quadrant chart is a smart component's board, saved as the library adds one; past a board's limits, frames of notes.
@@ -268,7 +294,9 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
       }
     }
   }
-  // A slate with a note to take after keeps its colours; one without wears the default look (drawingOf).
+  // A slate with a note to take after keeps its look; one without takes the team's preset (its colours and type);
+  // with neither, the default look (drawingOf).
+  const look = lastLookHasColour(last) ? last : preset
   const drawing = drawingOf(model, newNoteStyle(look), { dress: !lastLookHasColour(look) })
   const idFor = noteIds(existingIds)
   const frameIds = new Map(drawing.frames.map((frame) => [frame.name, idFor(frame.name)]))

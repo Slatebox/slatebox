@@ -8,6 +8,7 @@ import {
   Comments,
   GuestViews,
   Messages,
+  OrganizationSettings,
   SlateAccess,
   SlateApiTokens,
   SlateOperationRuns,
@@ -26,6 +27,8 @@ import { canCommentSlate } from '../common/slate-access'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { slateSaveCore } from '../slate-save'
 import CONSTANTS from '../../imports/api/common/constants'
+import { DEFAULT_PRESET_QUERY, defaultPreset } from '../../imports/api/common/brandSettings.mjs'
+import { presetLook } from '../../imports/ui/common/noteStyle.mjs'
 import AuthManager from '../../imports/api/common/AuthManager'
 import { slateListSelector, slateListSort } from './slate-list.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
@@ -168,6 +171,21 @@ export const deps = {
       })
     },
     loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isAnonymous: 1 } }),
+    // A team's note look (its brand kit's default preset: colours and type), which an import's notes take on a slate
+    // with no note to take after; undefined when the team chose none (the default look stands). Its font is named by
+    // a typography setting, read as createSlate.js reads it.
+    async teamNoteLook(orgId) {
+      if (!orgId) return undefined
+      const preset = defaultPreset(await OrganizationSettings.find({ orgId, ...DEFAULT_PRESET_QUERY }).fetchAsync())
+      if (!preset?.value) return undefined
+      const fonts = {}
+      if (preset.value.categoryFont) {
+        for (const setting of await OrganizationSettings.find({ orgId, type: 'typography' }).fetchAsync()) {
+          if (setting?.value?.name && setting.value.value) fonts[setting.value.name] = setting.value.value
+        }
+      }
+      return presetLook(preset.value, fonts)
+    },
     generateShareId: generateSlateShareId,
     appOrigin,
     instance: describer,

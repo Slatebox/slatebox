@@ -17,7 +17,8 @@ test('a slate\'s card draws its boards with the one renderer, not as notes', () 
   const snap = read('SnapSlate.jsx')
   assert.doesNotMatch(snap, /slatePreview\(|slate-preview|workshopToSlate/)
   assert.match(snap, /import \{ drawSlateBoards \} from '\.\/workshop\/boardRender'/)
-  assert.match(snap, /drawSlateBoards\(snap\.v2 \?\? snap, ss\)/)
+  // A slate made before the card look keeps its boards' look (workshop-look.mjs cardsPredateLook).
+  assert.match(snap, /drawSlateBoards\(snap\.v2 \?\? snap, ss, \{ plainCards: cardsPredateLook\(slate\) \}\)/)
   // The boards it drew go with the card.
   assert.match(snap, /board\.destroy\(\)/)
 })

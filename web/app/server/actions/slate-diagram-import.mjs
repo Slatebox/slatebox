@@ -93,8 +93,11 @@ export async function drawImport(principal, input, model, source, { deps, mode, 
 
 async function drawOnto(principal, input, model, source, { deps, mode, now, idempotencyKey }, { slate, user, plansFor: plansOf, told }) {
   const plansFor = (options) => plansOf(options, model)
+  // The team's note look (its preset), for notes with no note of the slate's own to take after.
+  let preset
+  try { preset = (await deps.teamNoteLook?.(slate ? slate.orgId : user?.orgId)) ?? undefined } catch { preset = undefined }
   if (slate) {
-    const drawn = plansFor(placementOn(slate))
+    const drawn = plansFor(placementOn(slate, { preset }))
     const url = new URL('/canvas/' + slate.shareId, deps.appOrigin()).href
     if (mode === 'preview') {
       applyAll(deps, slate, drawn.plans, USER_MESSAGE)
@@ -103,7 +106,7 @@ async function drawOnto(principal, input, model, source, { deps, mode, now, idem
     const saved = await saveIntoSlate(principal, slate, drawn.plans, { deps, now, idempotencyKey, source: 'import-diagram', userMessage: USER_MESSAGE })
     return { status: 201, body: { ...told(drawn), mode, shareId: slate.shareId, url, revision: saved.revision } }
   }
-  const drawn = plansFor({ origin: IMPORT_ORIGIN })
+  const drawn = plansFor({ origin: IMPORT_ORIGIN, preset })
   const stem = String(source.fileName || '').replace(/(\.drawio)?\.[A-Za-z0-9]{1,10}$/, '').trim()
   const name = (input.name ?? drawn.title ?? (stem || null) ?? 'Imported diagram').toString().trim().slice(0, 200) || 'Imported diagram'
   const start = { options: { name, description: '', ...(drawn.mindMap && { mindMapMode: true }) }, nodes: [] }

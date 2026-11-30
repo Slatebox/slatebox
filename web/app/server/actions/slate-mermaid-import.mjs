@@ -20,6 +20,15 @@ function planned(model, options) {
   }
 }
 
+// The team's note look (its default preset's colours and type), when the team chose one; never a reason to fail.
+async function teamLook(deps, orgId) {
+  try {
+    return orgId ? (await deps.teamNoteLook?.(orgId)) ?? undefined : undefined
+  } catch {
+    return undefined
+  }
+}
+
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 // A kanban or quadrant chart is a board: the library's component it became, and its lanes and cards.
 const COMPONENT_NAME = { 'team-board': 'team board', 'impact-effort': 'impact × effort board' }
@@ -78,7 +87,7 @@ function syncDrawn(slate, model, input) {
 async function importInto(principal, input, model, { deps, mode, now, idempotencyKey }) {
   const slate = await editableSlate(principal, input.shareId, deps)
   refuseOwnDrawing(slate, 'Mermaid')
-  const drawn = input.sync ? syncDrawn(slate, model, input) : planned(model, placementOn(slate))
+  const drawn = input.sync ? syncDrawn(slate, model, input) : planned(model, placementOn(slate, { preset: await teamLook(deps, slate.orgId) }))
   const url = new URL('/canvas/' + slate.shareId, deps.appOrigin()).href
   if (drawn.board) {
     const workshop = checkedBoard(drawn.board)
@@ -99,7 +108,7 @@ async function importInto(principal, input, model, { deps, mode, now, idempotenc
 async function importNew(principal, input, model, { deps, mode, now }) {
   const user = await deps.loadUser(principal.userId)
   if (!user || user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
-  const drawn = planned(model, { origin: importOrigin([]) })
+  const drawn = planned(model, { origin: importOrigin([]), preset: await teamLook(deps, user.orgId) })
   const name = (input.name ?? drawn.title ?? 'Imported diagram').toString().trim().slice(0, 200) || 'Imported diagram'
   if (drawn.board) {
     const workshop = checkedBoard(drawn.board)
