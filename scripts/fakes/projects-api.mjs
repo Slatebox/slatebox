@@ -4,7 +4,8 @@
 //   get(projectId)  roleFor(userId, projectId)  listSlates(projectId, { folders })
 //   ensureFolder(userId, parentId, name)  createSlate(userId, projectId, { name, source })
 //   moveSlate(userId, shareId, projectId)  isRecipesPaused(projectId)  setRecipesPaused(userId, projectId, paused)
-//   onDeleted(fn)
+//   onDeleted(fn)  ensureManagedFolder(userId, parentId, { key, name, instanceId, known })  folders(projectId)
+//   removeEmptyFolder(userId, folderId)
 // Test helpers (not part of A.6): addDrive, share, unshare, deleteDrive, slates (the made slates).
 const RANK = { none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 }
 
@@ -41,10 +42,37 @@ export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
       const parent = projects.get(parentId)
       const found = [...projects.values()].find((p) => p.parentId === parentId && p.name === name)
       if (found) return { ...found }
-      if (parent.depth >= 3) throw refuse(400, 'too_deep', 'Folders nest at most 3 deep.')
+      if (parent.depth >= 6) throw refuse(400, 'too_deep', 'Folders nest at most 6 deep.')
       const folder = { _id: `f${++n}`, ownerId: parent.ownerId, orgId: parent.orgId, rootId: parent.rootId, parentId, depth: parent.depth + 1, name, description: '', color: null, recipesPaused: false }
       projects.set(folder._id, folder)
       return { ...folder }
+    },
+    // a recipe's folder by its key (even renamed), made once
+    async ensureManagedFolder(userId, parentId, { key, name, instanceId = null, known = null } = {}) {
+      const parent = projects.get(parentId)
+      if (!parent) throw refuse(404, 'not_found', 'No such project.')
+      const mine = (p) => p && p.rootId === parent.rootId && p.managedBy?.key === key
+      const found = (known && mine(projects.get(known)) && projects.get(known)) || [...projects.values()].find(mine)
+      if (found) {
+        if (!(await roleFor(userId, found._id))) throw refuse(404, 'not_found', 'No such project.')
+        return { ...found }
+      }
+      if (!(await atLeast(userId, parentId, 'editor'))) throw refuse(403, 'forbidden', 'You cannot add folders here.')
+      if (parent.depth >= 6) throw refuse(400, 'too_deep', 'Folders nest at most 6 deep.')
+      const folder = { _id: `f${++n}`, ownerId: parent.ownerId, orgId: parent.orgId, rootId: parent.rootId, parentId, depth: parent.depth + 1, name, description: '', color: null, recipesPaused: false, managedBy: { key, instanceId } }
+      projects.set(folder._id, folder)
+      return { ...folder }
+    },
+    async folders(projectId) {
+      const drive = driveOf(projectId)
+      return drive ? [...projects.values()].filter((p) => p.rootId === drive._id && p._id !== drive._id).map((p) => ({ ...p })) : []
+    },
+    async removeEmptyFolder(userId, folderId) {
+      const folder = projects.get(folderId)
+      if (!folder?.parentId || !(await atLeast(userId, folderId, 'manager'))) return false
+      if ([...slates.values()].some((s) => s.projectId === folderId) || [...projects.values()].some((p) => p.parentId === folderId)) return false
+      projects.delete(folderId)
+      return true
     },
     async createSlate(userId, projectId, { name, source }) {
       if (!(await atLeast(userId, projectId, 'editor'))) throw refuse(403, 'forbidden', 'You cannot add slates here.')

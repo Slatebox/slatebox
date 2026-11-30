@@ -7,6 +7,10 @@
 //   roleFor(userId, projectId) -> 'owner'|'manager'|'editor'|'commenter'|'viewer'|null
 //   listSlates(projectId, { folders = true }) -> [{ _id, shareId, name, userId, lastSaved, projectId }]
 //   ensureFolder(userId, parentId, name) -> Project      idempotent by (parentId, name); needs editor
+//   ensureManagedFolder(userId, parentId, { key, name, instanceId, known }) -> Project
+//                                                         a recipe's folder, found by its key (even renamed)
+//   folders(projectId) -> [{ _id, parentId, name, depth, managedBy }]   every folder of the drive
+//   removeEmptyFolder(userId, folderId) -> boolean         deletes it only while it is empty (a manager may)
 //   createSlate(userId, projectId, { name, source }) -> { slateId, shareId, revision }
 //   moveSlate(userId, shareId, projectId) -> void
 //   isRecipesPaused(projectId) -> boolean                 the drive's switch (folders read the drive)
@@ -45,6 +49,26 @@ export function createProjectsApi(core, { hooks = null } = {}) {
       return rows.map((row) => ({ _id: row._id, shareId: row.shareId, name: row.options?.name || '', userId: row.userId, lastSaved: row.lastSaved, projectId: row.projectId }))
     },
     ensureFolder: (userId, parentId, name) => live().ensureFolder(asAgent(userId), parentId, name),
+    ensureManagedFolder: (userId, parentId, options = {}) => live().ensureManagedFolder(asAgent(userId), parentId, options),
+    async folders(projectId) {
+      const c = live()
+      const drive = await c.access.driveOf(projectId)
+      if (!drive) return []
+      return (await c.driveTree(drive._id)).filter((row) => row._id !== drive._id)
+    },
+    async removeEmptyFolder(userId, folderId) {
+      const c = live()
+      const { stores } = c
+      const folder = typeof folderId === 'string' ? await stores.projects.findOne({ _id: folderId }) : null
+      if (!folder || !folder.parentId) return false
+      if (await stores.slates.countDocuments({ projectId: folderId }) || await stores.projects.countDocuments({ parentId: folderId })) return false
+      try {
+        await c.remove(asAgent(userId), folderId)
+        return true
+      } catch {
+        return false
+      }
+    },
     createSlate: (userId, projectId, options = {}) => live().createSlate(asAgent(userId), projectId, options),
     async moveSlate(userId, shareId, projectId) {
       await live().moveSlate(asAgent(userId), shareId, projectId)

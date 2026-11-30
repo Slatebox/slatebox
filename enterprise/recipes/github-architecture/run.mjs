@@ -14,6 +14,7 @@ import { buildModel, diffModels } from '/imports/api/common/architecture/model.m
 import { factsAt } from '/imports/api/common/architecture/scan.mjs'
 import { commitUrl, shortSha } from '../_github-code/look.mjs'
 import { apiSurface, changeBoards, changeRows, drillDown, moduleGraph, serviceMap } from './render.mjs'
+import { repoFolders } from './folders.mjs'
 
 const LABEL_SCHEMA = Object.freeze({
   type: 'object',
@@ -185,11 +186,13 @@ export default async function run(ctx) {
   const slates = []
   if (views.serviceMap) slates.push(serviceMap(models, { deploys: cursor.deploys, now }))
   for (const m of models) {
+    // each repository's slates in a folder tree that mirrors it (folders.mjs)
+    const folders = repoFolders(m)
     if (views.modules) {
-      slates.push(moduleGraph(m, { labels, colorByOwner: config.colorByOwner !== false, now }))
-      for (const mod of m.modules.filter((x) => x.drill && m.drills[x.key])) slates.push(drillDown(m, mod))
+      slates.push({ ...moduleGraph(m, { labels, colorByOwner: config.colorByOwner !== false, now }), folder: folders.repo })
+      for (const mod of m.modules.filter((x) => x.drill && m.drills[x.key])) slates.push(drillDown(m, mod, { folder: folders.drill.get(mod.key) || folders.repo }))
     }
-    if (views.api) slates.push(apiSurface(m, { now }))
+    if (views.api) slates.push({ ...apiSurface(m, { now }), folder: folders.repo })
   }
   slates.push(...changeBoards(await ctx.ledger.since(now - 365 * 86400000, 'change'), { now }))
   const summary = models.length

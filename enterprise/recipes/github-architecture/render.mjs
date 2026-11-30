@@ -92,13 +92,15 @@ export function moduleGraph(m, { labels = {}, colorByOwner = true, now = Date.no
   return { role: 'modules', key: m.repo, name: `Modules — ${m.repo}`, graph: { nodes, edges, frames, layout: 'layered' }, notes: withCredits(notes, nodes) }
 }
 
-export function drillDown(m, mod) {
+// folder: where it goes in the project (folders.mjs repoFolders: the repository's tree), a path of
+// { key, name } from the project down.
+export function drillDown(m, mod, { folder = null } = {}) {
   const drill = m.drills[mod.key]
   return {
     role: 'drill',
     key: mod.key,
     name: `Modules — ${m.repo} › ${mod.name}`,
-    folder: ['Modules'],
+    folder: folder || [{ key: `repo:${m.repo}`, name: String(m.repo).split('/').pop() }],
     graph: {
       nodes: drill.groups.map((g) => ({ key: g.key, text: `${g.name}\n${g.files} file${g.files === 1 ? '' : 's'}`, ...roleLook('folder', { colors: MODULE_COLOR }), ...(refOf(m) && { link: { url: `https://github.com/${m.repo}/tree/${refOf(m)}/${mod.path ? `${mod.path}/` : ''}${g.name}` } }) })),
       edges: drill.edges.map((e) => ({ from: e.from, to: e.to, style: { lineWidth: weightWidth(e.weight) } })),

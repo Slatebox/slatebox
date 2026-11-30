@@ -199,6 +199,86 @@ export function createRunner(deps) {
     return read ? { slateId: hit._id, roleKey: roleKeyOf(desired), ...read, shareId: read.shareId || hit.shareId, made: false, mapped: true } : null
   }
 
+  // Folders a desired slate names (desired.folder, from the project down): a name (a folder found by
+  // its name, as recipes always did) or { key, name } (a folder the recipe keeps, found by its key even
+  // after a person renamed it: Living architecture's repository tree). → the folder's id.
+  const keyedFolders = (desired) => (desired.folder || []).some((item) => item && typeof item === 'object' && typeof item.key === 'string')
+  const mapKey = (key) => encodeURIComponent(key).replace(/\./g, '%2E')
+  async function folderOf(instance, desired) {
+    let parent = instance.projectId
+    for (const item of desired.folder || []) {
+      if (item && typeof item === 'object' && typeof item.key === 'string' && projects.ensureManagedFolder) {
+        const known = instance.folderMap?.[mapKey(item.key)] || null
+        const folder = await projects.ensureManagedFolder(instance.ownerId, parent, { key: item.key, name: String(item.name || 'Folder').slice(0, 120), instanceId: instance._id, known })
+        if (folder._id !== known) {
+          await store.instances.updateOne({ _id: instance._id }, { $set: { [`folderMap.${mapKey(item.key)}`]: folder._id } })
+          instance.folderMap = { ...(instance.folderMap || {}), [mapKey(item.key)]: folder._id }
+        }
+        parent = folder._id
+      } else {
+        const name = item && typeof item === 'object' ? item.name : item
+        parent = (await projects.ensureFolder(instance.ownerId, parent, String(name || 'Folder').slice(0, 120)))._id
+      }
+    }
+    return parent
+  }
+
+  // A slate the recipe keeps goes where desired.folder says, but only while it is where the recipe
+  // last put it (instance.placedIn): a slate a person (or Auto-organize) moved is theirs to place from
+  // then on (placedIn null), and the recipe still keeps its content. The first run after folders came
+  // (no placedIn yet) counts a slate as the recipe's where the recipe used to put it: drill-downs in
+  // the "Modules" folder it made, the rest at the top of the project.
+  const placements = new WeakMap()
+  async function keepPlace(instance, desired, roleKey, slateId) {
+    if (!keyedFolders(desired) || typeof projects.moveSlate !== 'function') return
+    const hit = (await projectSlates(instance)).find((s) => s._id === slateId)
+    if (!hit) return
+    const placed = instance.placedIn ? instance.placedIn[roleKey] : undefined
+    if (placed === null) return
+    let ours
+    if (typeof placed === 'string') ours = hit.projectId === placed
+    else if (desired.role === 'drill') {
+      const folder = (await foldersOf(instance)).find((f) => f._id === hit.projectId)
+      ours = Boolean(folder && folder.name === 'Modules' && folder.parentId === instance.projectId && !folder.managedBy)
+    } else ours = hit.projectId === instance.projectId
+    const setPlaced = async (value) => {
+      await store.instances.updateOne({ _id: instance._id }, { $set: { [`placedIn.${roleKey}`]: value } })
+      instance.placedIn = { ...(instance.placedIn || {}), [roleKey]: value }
+    }
+    if (!ours) { await setPlaced(null); return }
+    const target = await folderOf(instance, desired)
+    if (target !== hit.projectId) {
+      await projects.moveSlate(instance.ownerId, hit.shareId, target)
+      const tally = placements.get(instance) || { moved: 0, emptied: new Set() }
+      tally.moved += 1
+      tally.emptied.add(hit.projectId)
+      placements.set(instance, tally)
+      hit.projectId = target
+    }
+    if (placed !== target) await setPlaced(target)
+  }
+  const folderLists = new WeakMap()
+  async function foldersOf(instance) {
+    if (!folderLists.has(instance)) folderLists.set(instance, (projects.folders ? projects.folders(instance.projectId) : Promise.resolve([])).catch(() => []))
+    return folderLists.get(instance)
+  }
+  // After a run's slates: say how many moved into the tree, and take away a folder the recipe emptied
+  // that was its own (its legacy "Modules", or one it made), while it is empty.
+  async function settlePlaces(instance, say, repoLabel) {
+    const tally = placements.get(instance)
+    if (!tally?.moved) return
+    placements.delete(instance)
+    say('info', 'folders_placed', `Moved ${tally.moved} ${tally.moved === 1 ? 'slate' : 'slates'} into a folder tree that mirrors ${repoLabel || 'the repository'}.`)
+    folderLists.delete(instance)
+    const folders = await foldersOf(instance)
+    for (const id of tally.emptied) {
+      const folder = folders.find((f) => f._id === id)
+      const legacy = folder && folder.name === 'Modules' && folder.parentId === instance.projectId && !folder.managedBy
+      const own = folder?.managedBy?.instanceId === instance._id
+      if ((legacy || own) && projects.removeEmptyFolder) await projects.removeEmptyFolder(instance.ownerId, id).catch(() => false)
+    }
+  }
+
   // The slate a desired entry lands on: a mapped slate (desired.slateId), the instance's own, else a
   // new one in the project (its folder).
   async function slateFor(instance, desired, { create }) {
@@ -207,14 +287,17 @@ export function createRunner(deps) {
     const known = instance.slateMap?.[roleKey]
     if (known) {
       const read = await slates.read(known)
-      if (read) return { slateId: known, roleKey, ...read, made: true }
+      if (read) {
+        await keepPlace(instance, desired, roleKey, known).catch((error) => console.error('[recipes] keeping a slate in its folder', error?.message)) // eslint-disable-line no-console
+        return { slateId: known, roleKey, ...read, made: true }
+      }
     }
     if (!create) return { slateId: null, roleKey, slate: { nodes: [] }, revision: 0, made: false }
-    let parent = instance.projectId
-    for (const name of desired.folder || []) parent = (await projects.ensureFolder(instance.ownerId, parent, String(name).slice(0, 120)))._id
+    const parent = await folderOf(instance, desired)
     const made = await projects.createSlate(instance.ownerId, parent, { name: String(desired.name || 'Untitled').slice(0, 120), source: `recipe:${instance.recipeId}` })
-    await store.instances.updateOne({ _id: instance._id }, { $set: { [`slateMap.${roleKey}`]: made.slateId } })
+    await store.instances.updateOne({ _id: instance._id }, { $set: { [`slateMap.${roleKey}`]: made.slateId, ...(keyedFolders(desired) && { [`placedIn.${roleKey}`]: parent }) } })
     instance.slateMap = { ...(instance.slateMap || {}), [roleKey]: made.slateId }
+    if (keyedFolders(desired)) instance.placedIn = { ...(instance.placedIn || {}), [roleKey]: parent }
     const read = await slates.read(made.slateId)
     return { slateId: made.slateId, roleKey, ...(read || { slate: { nodes: [] }, revision: made.revision, shareId: made.shareId }), made: true, fresh: true }
   }
@@ -621,6 +704,7 @@ export function createRunner(deps) {
         }
       }
     }
+    await settlePlaces(instance, say, (instance.config?.repos || []).map((r) => String(r).split('/').pop()).join(', '))
     // The owner kept the first run's suggestions: "Apply future updates automatically" is offered.
     if (keptAny && !instance.firstRunKept) {
       await setInstance(instance._id, { firstRunKept: true })
