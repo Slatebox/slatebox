@@ -182,3 +182,38 @@ test('the first run after the upgrade moves drill-downs out of the old Modules f
   const after = await rerun()
   assert.doesNotMatch(JSON.stringify(after.run?.log || []), /folder tree that mirrors/)
 })
+
+// Review of train 25 (2026-11-30).
+test('a repository folder a person moved deep does not stop the run: new slates go in the deepest folder that can be made', async () => {
+  const { w, rerun, instance, recipe, folderNamed, placeOf } = await installed()
+  const repoFolder = folderNamed('platform')
+  // a manager drags the repository's folder six levels down (the cap), and the packages folder is gone
+  w.projects.projects.get(repoFolder._id).depth = 6
+  const packages = folderNamed('packages')
+  const state = await instance()
+  const drills = Object.keys(state.slateMap).filter((k) => k.startsWith('drill/'))
+  for (const roleKey of drills) w.projects.slates.delete(state.slateMap[roleKey])
+  w.projects.projects.delete(packages._id)
+  const slateMap = Object.fromEntries(Object.entries(state.slateMap).filter(([k]) => !k.startsWith('drill/')))
+  const placedIn = Object.fromEntries(Object.entries(state.placedIn || {}).filter(([k]) => !k.startsWith('drill/')))
+  await w.store.instances.updateOne({ _id: recipe.instanceId }, { $set: { slateMap, placedIn } })
+  const done = await rerun()
+  assert.equal(done.state, 'done', why(done))
+  for (const roleKey of drills) assert.equal(await placeOf(roleKey), repoFolder._id, `${roleKey}: made in the deepest folder it could reach`)
+  assert.equal(folderNamed('packages'), undefined)
+})
+
+test('a slate put back in the recipe\'s own folder (an Auto-organize undone) is the recipe\'s to place again', async () => {
+  const { w, drive, slateIdOf, placeOf, rerun, instance, folderNamed } = await installed()
+  const packages = folderNamed('packages')
+  const roleKey = Object.keys((await instance()).slateMap).find((k) => k.startsWith('drill/'))
+  const slate = w.projects.slates.get(await slateIdOf(roleKey))
+  await w.projects.api.moveSlate('ana', slate.shareId, drive)
+  await rerun()
+  assert.equal((await instance()).placedIn[roleKey], null)
+  // the undo puts it back where the recipe keeps it
+  await w.projects.api.moveSlate('ana', slate.shareId, packages._id)
+  await rerun()
+  assert.equal((await instance()).placedIn[roleKey], packages._id, 'placed by the recipe again')
+  assert.equal(await placeOf(roleKey), packages._id)
+})

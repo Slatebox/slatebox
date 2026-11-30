@@ -204,23 +204,36 @@ export function createRunner(deps) {
   // after a person renamed it: Living architecture's repository tree). → the folder's id.
   const keyedFolders = (desired) => (desired.folder || []).some((item) => item && typeof item === 'object' && typeof item.key === 'string')
   const mapKey = (key) => encodeURIComponent(key).replace(/\./g, '%2E')
+  // A folder that cannot be made there (a person moved the repository's folder so deep that the next
+  // level would pass the project's depth cap, or a role changed) does not stop the run: the slate
+  // goes in the deepest folder of its path that could be reached.
   async function folderOf(instance, desired) {
     let parent = instance.projectId
     for (const item of desired.folder || []) {
-      if (item && typeof item === 'object' && typeof item.key === 'string' && projects.ensureManagedFolder) {
-        const known = instance.folderMap?.[mapKey(item.key)] || null
-        const folder = await projects.ensureManagedFolder(instance.ownerId, parent, { key: item.key, name: String(item.name || 'Folder').slice(0, 120), instanceId: instance._id, known })
-        if (folder._id !== known) {
-          await store.instances.updateOne({ _id: instance._id }, { $set: { [`folderMap.${mapKey(item.key)}`]: folder._id } })
-          instance.folderMap = { ...(instance.folderMap || {}), [mapKey(item.key)]: folder._id }
+      try {
+        if (item && typeof item === 'object' && typeof item.key === 'string' && projects.ensureManagedFolder) {
+          const known = instance.folderMap?.[mapKey(item.key)] || null
+          const folder = await projects.ensureManagedFolder(instance.ownerId, parent, { key: item.key, name: String(item.name || 'Folder').slice(0, 120), instanceId: instance._id, known })
+          if (folder._id !== known) {
+            await store.instances.updateOne({ _id: instance._id }, { $set: { [`folderMap.${mapKey(item.key)}`]: folder._id } })
+            instance.folderMap = { ...(instance.folderMap || {}), [mapKey(item.key)]: folder._id }
+          }
+          parent = folder._id
+        } else {
+          const name = item && typeof item === 'object' ? item.name : item
+          parent = (await projects.ensureFolder(instance.ownerId, parent, String(name || 'Folder').slice(0, 120)))._id
         }
-        parent = folder._id
-      } else {
-        const name = item && typeof item === 'object' ? item.name : item
-        parent = (await projects.ensureFolder(instance.ownerId, parent, String(name || 'Folder').slice(0, 120)))._id
+      } catch (error) {
+        if (!(Number.isInteger(error?.status) && error.status >= 400 && error.status < 500)) throw error
+        break
       }
     }
     return parent
+  }
+  // The folder the recipe's key for this slate last named (no folder is made to find it).
+  const keyedHome = (instance, desired) => {
+    const last = [...(desired.folder || [])].reverse().find((item) => item && typeof item === 'object' && typeof item.key === 'string')
+    return last ? instance.folderMap?.[mapKey(last.key)] || null : null
   }
 
   // A slate the recipe keeps goes where desired.folder says, but only while it is where the recipe
@@ -233,8 +246,15 @@ export function createRunner(deps) {
     if (!keyedFolders(desired) || typeof projects.moveSlate !== 'function') return
     const hit = (await projectSlates(instance)).find((s) => s._id === slateId)
     if (!hit) return
-    const placed = instance.placedIn ? instance.placedIn[roleKey] : undefined
-    if (placed === null) return
+    let placed = instance.placedIn ? instance.placedIn[roleKey] : undefined
+    const wasNull = placed === null
+    if (placed === null) {
+      // a slate a person moved away and that is back in the recipe's own folder (an Auto-organize
+      // undone, a move undone) is the recipe's to place again
+      const home = keyedHome(instance, desired)
+      if (!home || hit.projectId !== home) return
+      placed = home
+    }
     let ours
     if (typeof placed === 'string') ours = hit.projectId === placed
     else if (desired.role === 'drill') {
@@ -255,7 +275,7 @@ export function createRunner(deps) {
       placements.set(instance, tally)
       hit.projectId = target
     }
-    if (placed !== target) await setPlaced(target)
+    if (placed !== target || wasNull) await setPlaced(target)
   }
   const folderLists = new WeakMap()
   async function foldersOf(instance) {
