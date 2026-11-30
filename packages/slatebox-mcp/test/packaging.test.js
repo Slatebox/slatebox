@@ -29,9 +29,12 @@ const KEYWORDS = [
 const REPOSITORY = "https://github.com/Slatebox/slatebox";
 const HOMEPAGE = "https://docs.slatebox.com/developers/slateboxapi/mcp/";
 
-test("the npm manifest carries the listing fields for a 0.4.x release", () => {
+test("the npm manifest carries the listing fields for a 0.4.0 or later release", () => {
   // 0.4.0 gave the `slatebox` command to the slatebox package; a 0.3.x version would reinstate the clash.
-  assert.match(manifest.version, /^0\.4\.\d+$/);
+  // Any later version keeps it given away (the bin check below), so a minor or major release passes.
+  const [major, minor] = manifest.version.split(".").map(Number);
+  assert.match(manifest.version, /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/);
+  assert.ok(major > 0 || minor >= 4, `${manifest.version} is below 0.4.0, which would give back the \`slatebox\` command`);
   assert.equal(manifest.mcpName, "com.slatebox/slatebox");
   assert.equal(manifest.description, DESCRIPTION);
   assert.deepEqual(manifest.keywords, KEYWORDS);
