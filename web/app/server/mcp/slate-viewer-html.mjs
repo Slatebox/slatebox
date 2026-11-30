@@ -12,7 +12,7 @@
 //   ui/notifications/size-changed, ui/request-display-mode
 // It refreshes the picture every 5 seconds from view.url with the token in the Authorization
 // header (never a URL, a cookie, storage or the page). Data is drawn with DOM calls and
-// textContent only. It shows no plans, prices or upgrade prompts.
+// textContent only. It shows no plans, prices or upsell prompts.
 //
 // Rules for this file: the document has no backtick and no dollar-brace (it is one String.raw).
 export const SLATE_VIEWER_HTML = String.raw`<!DOCTYPE html>
