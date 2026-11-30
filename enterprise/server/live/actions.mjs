@@ -327,6 +327,8 @@ export function liveActions(service) {
       title: 'Listening to calls: sign out and forget this Zoom',
       description: 'Inside Zoom ("Not you? Sign out and forget this Zoom"): this Zoom user no longer signs in to Slatebox by itself, whichever accounts it was paired with. Needs Zoom\'s app context, so only Slatebox inside Zoom calls it; to remove a pairing from anywhere else use live.zoom.unpair.',
       kind: 'write',
+      // Forgetting a Zoom user twice forgets it once: a retried call is safe.
+      idempotency: 'optional',
       changesNoSlate: true,
       input: obj({ appContext: { type: 'string', minLength: 1, maxLength: 8000 } }, ['appContext']),
       output: obj({ forgotten: { type: 'boolean' } }, ['forgotten']),
@@ -355,6 +357,9 @@ export function liveActions(service) {
       title: 'Listening to calls: remove a Zoom sign-in',
       description: 'Stops a Zoom account signing in to Slatebox as you inside Zoom: one pairing by its id from live.zoom.pairings, or every one with all true. That Zoom account then needs a new code from your browser. Recorded in the activity log.',
       kind: 'write',
+      // Removing a pairing is idempotent (a removed pairing stays removed). Bound into the exec
+      // client (an HTTP mount, agents allowed), so it must say so (server/actions/exec-binding.mjs).
+      idempotency: 'optional',
       changesNoSlate: true,
       input: obj({ id: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[a-f0-9]+$' }, all: { type: 'boolean' } }),
       output: obj({ removed: { type: 'integer', minimum: 0 } }, ['removed']),
