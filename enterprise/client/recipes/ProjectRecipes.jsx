@@ -51,7 +51,7 @@ import { libraryUpdate } from '/imports/api/common/library-model.mjs'
 import { describeSpec as describeLines, specChanges } from '/imports/api/common/recipe-spec.mjs'
 import { RecipesOffSwitch } from './RecipesAdmin'
 import {
-  INTEGRATION_WORDS, canPause, canResume, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, lastRunLine, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runsFor, scheduleOf, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
+  INTEGRATION_WORDS, canPause, canResume, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
   writePermissionText,
 } from './recipesModel.mjs'
 
@@ -164,6 +164,8 @@ function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
   // a built-in's schedule is its own to change (Living architecture runs at 03:00 unless you pick another time)
   const scheduled = scheduleOf(instance.triggers)
   const [cron, setCron] = useState(scheduled?.cron || null)
+  // a schedule saved in another zone (made before the setup asked for yours) moves to yours on request
+  const [useMine, setUseMine] = useState(false)
   const canSchedule = offersSchedule(manifest) && !instance.spec
   const [errors, setErrors] = useState({})
   const [note, setNote] = useState('')
@@ -179,7 +181,7 @@ function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
     setErrors(check.errors)
     if (!check.ok) return
     if (canSchedule && cron && !validateCron(cron).ok) { setNote(validateCron(cron).error); return }
-    const scheduleChanged = canSchedule && (cron || null) !== (scheduled?.cron || null)
+    const scheduleChanged = canSchedule && ((cron || null) !== (scheduled?.cron || null) || (useMine && Boolean(cron)))
     // a schedule picked here is in this person's time zone
     const triggers = scheduleChanged ? withSchedule(instance.triggers, cron, browserZone()) : undefined
     try { await recipesApi.update({ instanceId: instance._id, config: sent, ...(triggers && { triggers }) }); setNote('Saved. The next run uses these settings.') } catch (e) { setNote(recipeErrorWords(e)) }
@@ -200,7 +202,11 @@ function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
               {canSchedule && (
                 <Box sx={{ display: 'grid', gap: 1 }} data-recipe-schedule="">
                   <FormControlLabel control={<Switch checked={Boolean(cron)} onChange={(e) => setCron(e.target.checked ? (scheduled?.cron || manifest.triggers.find((t) => t.kind === 'schedule').cron) : null)} />} label="On a schedule" />
-                  {cron && <CronField field={{ label: 'When', required: true, help: `Times are in ${scheduled?.tz && cron === scheduled.cron ? scheduled.tz : browserZone()}${scheduled?.tz && cron === scheduled.cron && scheduled.tz !== browserZone() ? ` (yours is ${browserZone()}; change the time to use yours)` : ''}.` }} value={cron} onChange={setCron} />}
+                  {/* a time picked here, or a schedule moved to your zone, is saved in your zone; one left as it is keeps its own */}
+                  {cron && <CronField field={{ label: 'When', required: true, help: scheduleZoneWords(useMine || cron !== scheduled?.cron ? { tz: browserZone() } : scheduled, browserZone()) }} value={cron} onChange={setCron} />}
+                  {cron && cron === scheduled?.cron && !useMine && (scheduled?.tz || 'UTC') !== browserZone() && (
+                    <Button size="small" sx={{ justifySelf: 'start' }} onClick={() => setUseMine(true)} data-recipe-use-my-zone="">Use my time zone ({browserZone()})</Button>
+                  )}
                 </Box>
               )}
               <Button variant="contained" disableElevation sx={{ justifySelf: 'start' }} onClick={saveSettings}>Save settings</Button>
@@ -343,7 +349,8 @@ function InstanceCard({ instance, manifest, role, onSetUp, onOpen }) {
   }
   return (
     <Box component="article" data-recipe-instance={instance._id} aria-label={instance.name}
-      sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2, display: 'grid', gap: 1 }}>
+      // a grid cell's min-width is its content's: long names, repositories and links wrap inside the card instead of running into the next one
+      sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2, display: 'grid', gap: 1, minWidth: 0, overflow: 'hidden', overflowWrap: 'anywhere' }}>
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography fontWeight={700} noWrap>{instance.name}</Typography>
@@ -354,11 +361,11 @@ function InstanceCard({ instance, manifest, role, onSetUp, onOpen }) {
       </Box>
       {(instance.card || []).length > 0 && (
         <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1, rowGap: 0.25 }} data-recipe-card-lines="">
-          {instance.card.map((l) => <React.Fragment key={l.key}><Typography component="dt" variant="caption" fontWeight={700}>{l.label}</Typography><Typography component="dd" variant="caption" sx={{ m: 0 }}>{l.text}</Typography></React.Fragment>)}
+          {instance.card.map((l) => <React.Fragment key={l.key}><Typography component="dt" variant="caption" fontWeight={700}>{l.label}</Typography><Typography component="dd" variant="caption" sx={{ m: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{l.text}</Typography></React.Fragment>)}
         </Box>
       )}
       {newer && mine && <Button size="small" sx={{ justifySelf: 'start' }} onClick={() => setSheet('update')} data-recipe-update={instance._id}>{updateLine(newer)}</Button>}
-      <Typography variant="body2">{instance.state === 'draft' ? 'Not turned on yet' : lastRunLine(instance.lastRun)}</Typography>
+      <Typography variant="body2" data-recipe-run-status={instance.running ? 'running' : instance.state}>{runStatusLine(instance)}</Typography>
       <Typography variant="body2" color="text.secondary">{instance.state === 'draft' ? (instance.companionOf ? COMPANION_WAITS : outputsLine(manifest)) : nextRunLine(instance)}</Typography>
       {instance.companionOf && <Typography variant="caption" color="text.secondary" data-recipe-companion={instance.companionOf}>{COMPANION_LINE}</Typography>}
       {Number.isFinite(instance.tokensThisMonth) && instance.tokensThisMonth > 0 && (
@@ -439,7 +446,7 @@ export default function ProjectRecipes({ projectId, project, role }) {
       {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
       {!ready && <CircularProgress size={20} aria-label="Finding this project’s recipes" />}
       {ready && instances.length > 0 && (
-        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
+        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))' }}>
           {instances.map((i) => (
             <InstanceCard key={i._id} instance={i.spec ? { ...i, card: describeLines(i.spec) } : i} manifest={i.spec ? customManifestOf(i) : byId.get(i.recipeId)} role={role}
               onSetUp={(d) => recipesApi.install.start({ instanceId: d._id }).then((v) => navigate(v.path), (e) => setNote(recipeErrorWords(e)))} onOpen={(inst, tab) => setOpen({ instance: inst, tab })} />

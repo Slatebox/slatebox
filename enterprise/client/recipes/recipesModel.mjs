@@ -87,6 +87,17 @@ export function until(at, now = Date.now()) {
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
+/**
+ * An instance card's run line: a run under way first (running is on the live list while a run holds
+ * its lock), and an active recipe with no run yet is starting its first (Turn on queues it at once).
+ */
+export function runStatusLine(instance, now = Date.now()) {
+  if (instance?.state === 'draft') return 'Not turned on yet'
+  if (instance?.running) return instance.lastRun?.at ? `Running now · last run ${ago(instance.lastRun.at, now)}` : 'Its first run is under way…'
+  if (instance?.state === 'active' && !instance.lastRun?.at) return 'Its first run is starting…'
+  return lastRunLine(instance?.lastRun, now)
+}
+
 /** "2 min ago · 3 notes changed" for an instance card. */
 export function lastRunLine(lastRun, now = Date.now()) {
   if (!lastRun?.at) return 'No runs yet'
@@ -700,6 +711,21 @@ export function withSchedule(triggers = [], cron, tz = 'UTC') {
   const out = [...rest]
   out.splice(at >= 0 ? Math.min(at, out.length) : out.length, 0, next)
   return out
+}
+
+/**
+ * A draft's triggers as its setup shows them: a draft is not on yet, so the schedule it came with
+ * (Living architecture's 03:00, made on the server in UTC) is a time in the person's own zone. The
+ * dialog says "In your time zone", so that is what is saved, and the schedule runs there.
+ */
+export function draftTriggers(triggers = [], tz = 'UTC') {
+  return (triggers || []).map((t) => (t?.kind === 'schedule' ? { ...t, tz: tz || 'UTC' } : t))
+}
+
+/** The time zone words a schedule shows: its own zone, and the person's when theirs is another. */
+export function scheduleZoneWords(scheduled, mine) {
+  const zone = scheduled?.tz || 'UTC'
+  return zone === mine ? `Times are in your time zone (${zone}).` : `Times are in ${zone}. Yours is ${mine}.`
 }
 
 /** Whether a recipe's setup offers a schedule to change (a built-in that runs on one). */

@@ -594,3 +594,39 @@ test('a recipe built from words that opens a pull request: its permission row na
   assert.deepEqual(row.scope, { repos: ['acme/api'], branchPrefix: 'slatebox/recipe-uc7Kq2', paths: ['docs/architecture/overview.mmd'] })
   assert.equal(row.text, 'Open pull requests in acme/api from slatebox/recipe-uc7Kq2, changing only docs/architecture/overview.mmd')
 })
+
+// Dogfood 2026-11-30 (Living architecture set up on Slatebox's own repositories, on prod).
+
+test('a draft\'s schedule is saved in the person\'s time zone, as the dialog says; Settings shows the zone it runs in', () => {
+  const made = [{ kind: 'vendor', event: 'github.push' }, { kind: 'schedule', cron: '0 3 * * *', tz: 'UTC' }, { kind: 'manual' }]
+  assert.deepEqual(living.draftTriggers(made, 'America/Puerto_Rico'), [{ kind: 'vendor', event: 'github.push' }, { kind: 'schedule', cron: '0 3 * * *', tz: 'America/Puerto_Rico' }, { kind: 'manual' }])
+  assert.deepEqual(living.draftTriggers(null, 'America/Puerto_Rico'), [])
+  assert.equal(living.scheduleZoneWords({ tz: 'America/Puerto_Rico' }, 'America/Puerto_Rico'), 'Times are in your time zone (America/Puerto_Rico).')
+  assert.equal(living.scheduleZoneWords({ tz: 'UTC' }, 'America/Puerto_Rico'), 'Times are in UTC. Yours is America/Puerto_Rico.')
+  const details = ent('recipes/ProjectRecipes.jsx')
+  assert.match(details, /data-recipe-use-my-zone=""/)
+  assert.match(details, /\(useMine && Boolean\(cron\)\)/, 'Use my time zone saves the same time in the person\'s zone')
+})
+
+test('a recipe just turned on says its first run is under way, never "No runs yet"', () => {
+  const NOW_ = Date.parse('2026-11-30T18:00:00Z')
+  assert.equal(living.runStatusLine({ state: 'active', lastRun: null }, NOW_), 'Its first run is starting…')
+  assert.equal(living.runStatusLine({ state: 'active', running: true, lastRun: null }, NOW_), 'Its first run is under way…')
+  assert.equal(living.runStatusLine({ state: 'active', running: true, lastRun: { at: '2026-11-30T17:58:00Z' } }, NOW_), 'Running now · last run 2 min ago')
+  assert.equal(living.runStatusLine({ state: 'draft' }, NOW_), 'Not turned on yet')
+  assert.equal(living.runStatusLine({ state: 'active', lastRun: { at: '2026-11-30T17:58:00Z', outcome: 'done', changed: 3 } }, NOW_), lastRunLine({ at: '2026-11-30T17:58:00Z', outcome: 'done', changed: 3 }, NOW_))
+  assert.match(ent('recipes/ProjectRecipes.jsx'), /\{runStatusLine\(instance\)\}/)
+  // the live list says whether a run holds the lock (running), never the lock itself
+  const pub = read('enterprise/server/recipes/meteor.js')
+  assert.match(pub, /running: Boolean\(lock\?\.runId\)/)
+  assert.match(pub, /const \{ lock, \.\.\.rest \} = given/)
+})
+
+test('a recipe card\'s words stay inside the card', () => {
+  const card = ent('recipes/ProjectRecipes.jsx')
+  const article = card.slice(card.indexOf('<Box component="article" data-recipe-instance'), card.indexOf('<Box sx={{ display: \'flex\', gap: 1, alignItems: \'flex-start\' }}>'))
+  assert.match(article, /minWidth: 0/)
+  assert.match(article, /overflowWrap: 'anywhere'/)
+  assert.match(card, /<Typography component="dd" variant="caption" sx=\{\{ m: 0, minWidth: 0, overflowWrap: 'anywhere' \}\}>/)
+  assert.match(card, /minmax\(min\(300px, 100%\), 1fr\)/)
+})
