@@ -399,7 +399,7 @@ export default function DisplaySlates({
         data-slates-scroll=""
         // Ctrl or Cmd+A selects the page's slates (a project page that keeps a selection)
         onKeyDown={onSelectAll ? (event) => {
-          const field = event.target?.closest?.('input, textarea, select, [contenteditable="true"]')
+          const field = event.target?.closest?.('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]')
           if (!field && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
             event.preventDefault()
             onSelectAll(slates.map((slate) => slate.shareId))

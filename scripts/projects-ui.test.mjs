@@ -476,6 +476,8 @@ test('the project page: tree, crumbs, tiles and rows take drops; every drag has 
   assert.match(page, /aria-live="polite"/)
   assert.match(page, /projectsApi\.setView\(/)
   assert.match(page, /event\.key !== 'm' && event\.key !== 'M'/, 'M opens Move to… for the selection')
+  // test.slatebox.com, 2026-11-30: Space on a slate's checkbox then M did nothing (the checkbox counted as a text field)
+  assert.match(page, /input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\)/)
   const tree = ui('components/projects/ProjectTree.jsx')
   for (const bit of ['role="tree"', 'role="treeitem"', 'aria-level=', 'aria-expanded=', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Home', 'End', 'Enter']) assert.ok(tree.includes(bit), bit)
   const folders = ui('components/projects/ProjectFolders.jsx')

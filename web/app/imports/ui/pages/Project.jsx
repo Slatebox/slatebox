@@ -170,7 +170,8 @@ export default function Project() {
     const onKey = (event) => {
       if (event.key !== 'm' && event.key !== 'M') return
       if (event.metaKey || event.ctrlKey || event.altKey) return
-      if (event.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+      // typing in a field, never a checkbox: Space on a slate's box then M is the keyboard way
+      if (event.target?.closest?.('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"], [role="dialog"]')) return
       if (!selected.length) return
       event.preventDefault()
       openMove(selected.map((id) => pageSlates.current.get(id)).filter(Boolean))
