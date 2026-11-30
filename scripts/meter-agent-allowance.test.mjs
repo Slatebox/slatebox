@@ -410,6 +410,45 @@ test('abuse: many guests on one address making only routing calls (no use taken)
   assert.equal(used.code, 'address')
 })
 
+test('abuse, end to end: many guests on one address whose messages are only routed to edits move the address\'s count and never drain Cloud\'s day', async () => {
+  // the review's drain: fresh guests from one place, each sending slate-edit messages only (routeSlateMessage,
+  // feature 'welcome', countsAsDraft false, then countAgentRequest when the edit is chosen), through the real meter
+  const person = { ...guestPerson, id: 'g0' }
+  const w = await meterWorld({ person, settings: cloud(), address: ADDRESS })
+  const d = DEFAULT_AGENT_ALLOWANCE
+  let edits = 0, refusedEdits = 0, refused = 0
+  for (let g = 0; g < 200; g++) {
+    person.id = 'g' + g
+    for (let i = 0; i < 6; i++) {
+      try {
+        const counted = await runAIAction({ feature: 'welcome', countsAsDraft: false }, async () => {
+          await chargeProviderCall({ ref: 'drain-' + refs++, provider: 'p', model: 'm', usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 }, costMicros: 5000 })
+          return countAgentRequest()
+        })
+        if (counted) edits++
+        else refusedEdits++
+      } catch (error) {
+        assert.equal(error.error, 'guest', error.reason)
+        refused++
+      }
+    }
+  }
+  const day = dayKey(NOW)
+  // the address's count moved with every edit, and stopped at its 20
+  assert.equal(counter(w, `address:agent-guest:${ADDRESS}:${day}`)[AGENT_FIELD], d.guestPerAddressPerDay)
+  assert.equal(edits, d.guestPerAddressPerDay)
+  assert.ok(refused > 1000, `then the address is refused: ${refused}`)
+  // what the whole place cost stays inside its own $1, far from Cloud's day or the new accounts' part
+  const today = counter(w, `global:${day}`)
+  assert.ok(today.agentMicros <= d.guestMicrosPerAddressPerDay, String(today.agentMicros))
+  assert.ok(today.agentMicros < d.guestCloudMicrosPerDay && today.agentMicros < d.cloudMicrosPerDay)
+  assert.equal(today.agentUses, edits)
+  assert.ok(refusedEdits <= 1, 'routing needs one left at the address, so an edit is almost never refused after the fact')
+  // a confirmed member at the same address still gets theirs
+  Object.assign(person, member, { anonymous: false, id: 'm1' })
+  assert.equal(await ask(), 'allowance')
+})
+
 test('abuse: guests and unconfirmed members have their own part of Cloud\'s day, so they can never lock out confirmed members', async () => {
   const rows = new Map()
   const io = {
