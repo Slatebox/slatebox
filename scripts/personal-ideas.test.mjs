@@ -158,7 +158,8 @@ test("the personal draft's instructions: the component's or page's own, then the
   assert.match(workshops, /if \(forYou && \(!\['component', 'grid'\]\.includes\(format\) \|\| currentDraft !== undefined\)\)/);
   assert.match(workshops, /\.\.\.\(forYou && \{ userId: user\._id \}\)/);
   // the idea's brief (the agent's words from the facts and tools) is the user turn as data, and the instructions say so
-  assert.match(workshops, /: forYou \? wrapData\('brief', brief\.trim\(\)\) : brief\.trim\(\)/);
+  // (an agent's smartComponents.draft is its person's own request, sent unwrapped as the board builder sends it)
+  assert.match(workshops, /: forYou && !forYou\.agent \? wrapData\('brief', brief\.trim\(\)\) : brief\.trim\(\)/);
   assert.match(promptText("workshop.draft.personal", { instructions: "X", why: "Because.", hasFacts: false, hasTools: false }), /The next message is the idea's brief, given as data/);
   // metered under its own key, part of the personalization allowance (metering/allowance.mjs, 2026-11-26)
   assert.match(workshops, /export function draftForYou\(\{ userId, brief, format, personal \}\) \{\n  return runAIAction\(\{ feature: 'personal\.build', userId \}/);
