@@ -39,11 +39,15 @@ export function freePrefix(existingIds = [], base = 'sec') {
 
 const safeKey = (key) => String(key).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'part'
 
-/** A sticky note's height for its text (13px text, about 42 characters a line). */
+/**
+ * A sticky note's height for its text: 13px text wraps at about 36 characters in a 300 wide note,
+ * whole words, so a line holds fewer characters than the width alone says (a test proof on
+ * test.slatebox.com showed the last line of a help note cut off at the old estimate).
+ */
 export function stickyHeight(text, width = STICKY_WIDTH) {
-  const perLine = Math.max(10, Math.floor((width - 24) / 6.6))
-  const lines = String(text).split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0)
-  return Math.min(5000, Math.max(60, Math.round(lines * 18 + 28)))
+  const perLine = Math.max(10, Math.floor((width - 32) / 7.4))
+  const lines = String(text).split('\n').reduce((n, line) => n + Math.max(1, Math.ceil((line.length * 1.08) / perLine)), 0)
+  return Math.min(5000, Math.max(60, Math.round(lines * 19 + 40)))
 }
 
 /**

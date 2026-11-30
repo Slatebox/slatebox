@@ -21,7 +21,7 @@ import {
   securityTables, SecurityError, stridePrompts, strideQuestions, zonesOf,
 } from '../web/app/imports/api/common/security/model.mjs'
 import { FILES as ACME_FILES, REPO as ACME_REPO, BASE_SHA as ACME_SHA } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
-import { componentView, componentViewFromFiles, drawSpec, freePrefix, stridePlans } from '../web/app/imports/api/common/security/views.mjs'
+import { componentView, componentViewFromFiles, drawSpec, freePrefix, stickyHeight, stridePlans } from '../web/app/imports/api/common/security/views.mjs'
 import { CRA_SECTIONS, FDA_VIEWS, SECURITY_TEMPLATES, craSpec, fdaSpec, threatModelSpec } from '../web/app/imports/api/common/security/templates.mjs'
 import { CRA, FDA } from '../web/app/imports/api/common/security/sources.mjs'
 import { changeFor, panelFor, toggled } from '../web/app/imports/api/common/security/panel.mjs'
@@ -277,6 +277,14 @@ test('the component view straight from a repository\'s files, read by the MIT ex
   const { slate } = drawSpec(spec, null, apply)
   assert.ok(securityReport(slate).findings.some((f) => /postgres: say what data it holds/.test(f.text)), 'what the code does not say is asked for')
   assert.throws(() => componentViewFromFiles(Array.from({ length: 2001 }, (_, k) => ({ path: `f${k}.js`, text: '' }))), (e) => e.status === 413)
+})
+
+test('a sticky note is tall enough for its text: about 36 characters a line at 13px in a 300 wide note', () => {
+  const help = threatModelSpec().stickies[1].text
+  const lines = Math.ceil(help.length / 36)
+  assert.ok(stickyHeight(help) >= lines * 19 + 24, `${stickyHeight(help)} for ${help.length} characters`)
+  assert.equal(stickyHeight(''), 60)
+  assert.ok(stickyHeight('x'.repeat(100000)) <= 5000)
 })
 
 test('STRIDE prompts go beside a slate\'s typed parts, one sticky note each, to the right of everything', () => {
