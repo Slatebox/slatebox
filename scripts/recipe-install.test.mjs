@@ -347,3 +347,16 @@ test('a recipe drafted in chat brings what it already picked: only its picks are
   assert.deepEqual(bare.picks, {}, 'four repositories: nothing ticked for it')
   assert.equal(bare.step, 'choose')
 })
+
+test('an account deleted takes its setups in progress with it, and only its own', async () => {
+  const { w, install, ana, bo } = setup()
+  await install.start(ana, { key: 'test-wizard' })
+  await install.start(ana, { key: 'test-hooked' })
+  const kept = await install.start(bo, { key: 'test-wizard' })
+  assert.equal(await install.forgetPerson('ana'), 2)
+  assert.equal(await w.store.installs.countDocuments({ userId: 'ana' }), 0)
+  assert.equal((await install.get(bo, { installId: kept.installId })).installId, kept.installId)
+  assert.equal(await install.forgetPerson(''), 0)
+  const { readFileSync } = await import('node:fs')
+  assert.match(readFileSync(new URL('../enterprise/server/recipes/meteor.js', import.meta.url), 'utf8'), /addRemovalHooks\(\{ accountRemoved: \(userId\) => install\.forgetPerson\(userId\) \}\)/, 'wired to users.delete and member removal')
+})

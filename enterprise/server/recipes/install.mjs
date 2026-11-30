@@ -45,7 +45,7 @@ const isOption = (v) => ['boolean', 'number', 'string'].includes(typeof v) || (v
 
 /**
  * deps: {
- *   installs                the recipeInstalls collection (findOne, insertOne, updateOne, deleteOne)
+ *   installs                the recipeInstalls collection (findOne, find, insertOne, updateOne, deleteOne, deleteMany)
  *   service                 the recipes service (service.mjs): create, update, preview, turnOnInstalled, get, draft, hooksAdd
  *   recipeFor, catalog()    the built-ins (manifests)
  *   switches                { serverOff, installEnabled }
@@ -381,6 +381,12 @@ export function createInstallService(deps) {
       const doc = await load(principal, installId)
       await installs.deleteOne({ _id: doc._id })
       return { abandoned: true, instanceId: doc.instanceId || null, projectId: doc.projectId || null }
+    },
+
+    /** An account deleted: every setup of that person's goes (users.delete, a member removed). */
+    async forgetPerson(userId) {
+      if (typeof userId !== 'string' || !userId) return 0
+      return (await installs.deleteMany({ userId }))?.deletedCount ?? 0
     },
 
     /** GitHub's return (signed state { userId, installId }): the wizard's address, only for the install's own person. */

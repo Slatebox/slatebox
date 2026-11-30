@@ -62,6 +62,7 @@ import { libraryRecipeHooks } from './library.mjs'
 import { setLibraryRecipes } from '/server/library/recipe-hooks.mjs'
 import { setChatRecipes } from '/server/recipes-chat-hooks.mjs'
 import { seedLibraryRecipes } from '/server/library/meteor.js'
+import { addRemovalHooks } from '/server/removal-hooks.mjs'
 
 const collections = Object.fromEntries(Object.values(COLLECTIONS).map((name) => [name, new Mongo.Collection(name)]))
 const store = createRecipeStore((name) => collections[name].rawCollection())
@@ -402,6 +403,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   })
   // Slack's and Linear's sign-ins (enterprise/server/slack, linear) ask where a wizard's person goes back to
   setInstallReturn((principal, installId) => install.returnTo(principal, installId))
+  // an account deleted: its setups in progress go with it (what it picked, where it was going)
+  addRemovalHooks({ accountRemoved: (userId) => install.forgetPerson(userId) })
   const inbound = createInbound({ store, clock, sealer, hookAllowed, manifestFor: (instance) => recipeFor(instance)?.manifest || null, enqueue: (instance, t) => queue.enqueue(instance, t), isOn: async () => !(await switches.serverOff()) && (await switches.installEnabled()) })
 
   // A person's sign-in a recipe runs on stays while the recipe is live (the connectors' sweep).
