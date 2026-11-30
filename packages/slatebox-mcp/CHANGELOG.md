@@ -13,7 +13,27 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+### Highlights
+
 With a token set, the server (when it starts) and `slatebox exec` (before a script runs on your machine) read which methods your Slatebox serves (`GET /api/v1/client.json`), so recipes, integrations, board imports, sign-offs and Slatebox Live reach your agent wherever your Slatebox runs them. If your Slatebox doesn't answer, the package uses its own list. `slatebox describe`, help and a command with a usage mistake send nothing; `--remote` runs on the server with its own methods. New typed tools: `draft_smart_component` (a custom smart component from plain words), `list_signed_off_versions` and `get_signed_off_version`. Release this as a minor (0.6.0), and `slatebox` as a patch that runs it.
+
+### Added
+
+- **mcp:** directory profile at /mcp/apps, honest tool hints, lean results ([f4fb2ce5](https://github.com/Slatebox/slatebox/commit/f4fb2ce527e5e2f86d91198ceb805f9da31963cc))
+- **projects:** folders six deep, counts, sorted lists, moving many slates and a person's view, through the action contract ([8fea482b](https://github.com/Slatebox/slatebox/commit/8fea482b6e467ca1ce8f67c4f6e5650f9ff177fc))
+- **agents:** build a custom smart component from plain words (smartComponents.draft) ([d3a2046c](https://github.com/Slatebox/slatebox/commit/d3a2046cf6a8165671be901bfe91d380fc56d2ad))
+- **agents:** the npm MCP server and CLI reach everything the server serves ([410b1d72](https://github.com/Slatebox/slatebox/commit/410b1d7224e85f6adbd305fb07ba8d7d28ff72f1))
+- **agents:** agents read signed-off versions (attestations.list, attestations.get) ([7c202aec](https://github.com/Slatebox/slatebox/commit/7c202aecba3f9a27ce25c4b79a7aa334b62ee0a4))
+
+### Fixed
+
+- **mcp:** directory profile review: honest import hint, side effects named, slate scopes only, leaner results ([31648fc0](https://github.com/Slatebox/slatebox/commit/31648fc0462a8fa586bd44ae89ce35a7b14eeec8))
+- **agents:** smartComponents.draft is a token's door only, with its own MCP tool counted ([861e0ead](https://github.com/Slatebox/slatebox/commit/861e0ead74f9b1fc590e8464884a3b0511d4f119))
+- **agents:** review fixes: no connected app reads calls or Zoom, agents get their person's sign-off files, drafts check the allowance first ([d16a2ac6](https://github.com/Slatebox/slatebox/commit/d16a2ac6d8c94255e0a4ac401d86ebef9e4476f2))
+- **cli:** help, describe and bad usage stay offline; only a script run here asks for the server's methods ([8f5cc963](https://github.com/Slatebox/slatebox/commit/8f5cc96397f64756b7074935398c60c6ffcbd925))
+- **exec:** describe's index fits its 40,000 with project folders and parity both bound ([92f61abb](https://github.com/Slatebox/slatebox/commit/92f61abb0c01a15f17f0bde73908e06a2d607ae3))
 
 ## [0.5.3] - 2026-11-30
 
@@ -204,7 +224,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.0...HEAD
+[0.6.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.3...slatebox-mcp%400.6.0
 [0.5.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.2...slatebox-mcp%400.5.3
 [0.5.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.1...slatebox-mcp%400.5.2
 [0.5.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.0...slatebox-mcp%400.5.1
