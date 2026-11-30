@@ -1,5 +1,5 @@
 // The shapes the library.* actions share (server/library/core.mjs does the work).
-import { INTEGRATION_AUTH, INTEGRATION_CATEGORIES, INTEGRATION_LIMITS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LIMITS, LIBRARY_STATUSES } from '../../imports/api/common/library-model.mjs'
+import { INTEGRATION_AUTH, INTEGRATION_CATEGORIES, INTEGRATION_LIMITS, LIBRARY_AUDIENCES, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LIMITS, LIBRARY_STATUSES } from '../../imports/api/common/library-model.mjs'
 import { problem } from './errors.mjs'
 
 export const itemRef = { type: 'string', minLength: 1, maxLength: 120, pattern: '^[A-Za-z0-9_-]+$', description: 'The item: its id or its slug (library.list items[].id or .slug).' }
@@ -11,6 +11,12 @@ export const integrationInputs = {
   homepage: { type: 'string', maxLength: INTEGRATION_LIMITS.homepage, description: 'kind integration: its homepage or docs (https).' },
   auth: { type: 'string', enum: [...INTEGRATION_AUTH], description: 'kind integration: how it signs people in: none, oauth or key.' },
   consent: { type: 'boolean', description: 'kind integration: the person agrees its address, name and description become public if approved.' },
+}
+export const audienceInput = { type: 'string', enum: [...LIBRARY_AUDIENCES], description: 'Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved).' }
+// A recipe built from words or one of yours (kind recipe): its spec, or the recipe in your project it is saved from.
+export const recipeInputs = {
+  instanceId: { type: 'string', minLength: 1, maxLength: 80, pattern: '^[A-Za-z0-9_:.-]+$', description: 'kind recipe: one of your recipes (recipes.list instanceId) to save; nothing personal of it is kept.' },
+  spec: { type: 'object', maxProperties: 14, description: 'kind recipe: a spec (recipes.draft) to save instead.' },
 }
 export const versionInput = { type: 'integer', minimum: 1, description: 'A version number (item.publishedVersion by default).' }
 export const cursorInput = { type: 'string', maxLength: 12, pattern: '^[0-9]+$', description: 'The next value the previous page gave.' }
@@ -30,7 +36,8 @@ export const itemSummary = {
     id: { type: 'string' }, slug: { type: 'string' }, kind: kindInput, origin: { type: 'string', enum: ['builtin', 'user'] },
     title: { type: 'string' }, summary: { type: 'string' }, category: categoryInput, authorName: { type: 'string' },
     publishedAt: { type: 'string' }, counts, provenance: { type: 'object', description: 'branchedFrom or forkedFrom: { itemId, version, title }; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page.' },
-    url: { type: 'string' }, preview: { type: 'object', properties: { kind: kindInput, boardKind: { type: 'string' }, notes: { type: 'integer' } } },
+    url: { type: 'string' }, preview: { type: 'object', properties: { kind: kindInput, boardKind: { type: 'string' }, notes: { type: 'integer' }, trigger: { type: ['string', 'null'] }, integrations: { type: 'array', items: { type: 'string' } }, lines: { type: 'array', items: { type: 'string' } } } },
+    audience: audienceInput,
   },
   required: ['id', 'slug', 'kind', 'origin', 'title', 'summary', 'authorName', 'counts', 'url'],
 }
@@ -48,12 +55,12 @@ export const itemDetail = {
 }
 export const versionOutput = {
   type: 'object',
-  properties: { n: { type: 'integer' }, meta: { type: 'object' }, content: { type: 'object', description: '{ kind: component, workshop } | { kind: slate, slate } | { kind: presentation, slate, deck }' }, createdAt: { type: 'string' } },
+  properties: { n: { type: 'integer' }, meta: { type: 'object' }, content: { type: 'object', description: '{ kind: component, workshop } | { kind: slate, slate } | { kind: presentation, slate, deck } | { kind: recipe, spec, card }' }, createdAt: { type: 'string' } },
   required: ['n', 'meta', 'content'],
 }
 export const statusOutput = {
   type: 'object',
-  properties: { itemId: { type: 'string' }, slug: { type: 'string' }, status: { type: 'string' }, reviewStatus: { type: ['string', 'null'] }, version: { type: 'integer' } },
+  properties: { itemId: { type: 'string' }, slug: { type: 'string' }, status: { type: 'string' }, reviewStatus: { type: ['string', 'null'] }, version: { type: 'integer' }, audience: audienceInput },
   required: ['itemId', 'status'],
 }
 export const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false })

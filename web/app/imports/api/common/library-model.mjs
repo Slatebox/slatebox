@@ -1,15 +1,32 @@
-// The shared library (smart components, slates, presentations and integrations): the pure model the
+// The shared library (smart components, slates, presentations, recipes and integrations): the pure model the
 // server and the browser share. An integration is a custom MCP server someone connected and suggested
 // for everyone: approved, it becomes a Community card in Connect an integration › Existing
 // (enterprise/: Slatebox as an MCP client). Only its address and the words people wrote travel, never
-// a sign-in or what the server says about itself. Kinds, categories, statuses, the metadata limits, slugs and the one lifecycle
+// a sign-in or what the server says about itself. A recipe is a spec (recipe-spec.mjs): what it runs, never
+// whose picks, permissions or webhooks it had; each person who uses it picks and connects their own.
+// Kinds, categories, statuses, audiences, the metadata limits, slugs and the one lifecycle
 // table. No database and no Meteor here: server/library/core.mjs stores what this module checks.
 
-export const LIBRARY_KINDS = Object.freeze(['component', 'slate', 'presentation', 'integration'])
+export const LIBRARY_KINDS = Object.freeze(['component', 'slate', 'presentation', 'integration', 'recipe'])
 // The engine catalogue's groups less "All", which is a filter, not a category (slateboxjs/catalog catalogGroups).
 export const LIBRARY_CATEGORIES = Object.freeze(['plan', 'decide', 'meetings', 'track', 'map', 'make'])
 export const CATEGORY_LABELS = Object.freeze({ plan: 'Plan', decide: 'Decide', meetings: 'Meetings', track: 'Track', map: 'Map', make: 'Make & print' })
-export const KIND_LABELS = Object.freeze({ component: 'smart component', slate: 'slate', presentation: 'presentation', integration: 'integration' })
+export const KIND_LABELS = Object.freeze({ component: 'smart component', slate: 'slate', presentation: 'presentation', integration: 'integration', recipe: 'recipe' })
+// Who sees an item: only its author (private), the author's team (team: no review, the team's own
+// trust, as sharing a project is), or everyone once a reviewer approved it (public). Any kind.
+export const LIBRARY_AUDIENCES = Object.freeze(['private', 'team', 'public'])
+export const AUDIENCE_LABELS = Object.freeze({ private: 'Just me', team: 'My team', public: 'Everyone (reviewed)' })
+/**
+ * Whether a newer version of a library item waits for a copy made from it (a recipe someone added):
+ * the item's current version (published, else the one shared with the team) is past the copy's.
+ * Never applied on its own: the copy's owner reviews what changed first ("Update available · Review").
+ */
+export const libraryUpdate = (item, copiedVersion) => {
+  const current = item?.publishedVersion ?? item?.team?.version ?? null
+  return Boolean(current && Number.isInteger(copiedVersion) && current > copiedVersion) ? current : null
+}
+/** Who sees an item now: public once published, team while shared with its team, else private. */
+export const audienceOf = (item) => (item?.status === 'published' ? 'public' : item?.team?.orgId && item.team.version ? 'team' : 'private')
 // An integration's categories: the agent gallery's chips (enterprise/common/gallery.mjs GROUPS, same ids and words).
 export const INTEGRATION_CATEGORIES = Object.freeze(['work', 'workspace', 'dev', 'design', 'business', 'research', 'web'])
 export const INTEGRATION_CATEGORY_LABELS = Object.freeze({ work: 'Work', workspace: 'Docs, chat and meetings', dev: 'Developer tools', design: 'Design', business: 'Business', research: 'Research', web: 'Web and facts' })
@@ -81,6 +98,8 @@ export const secretInPathSentence = (found) =>
 // The kinds the public library lists and exports unless one is asked for by name: an integration is a
 // card in Connect an integration, not something to open on a canvas.
 export const LISTED_KINDS = Object.freeze(['component', 'slate', 'presentation'])
+/** The kinds listed here: recipes too where recipes run (their hooks are filled), so a locked install never shows a dead filter. */
+export const listedKinds = ({ recipesOn = false } = {}) => (recipesOn ? [...LISTED_KINDS, 'recipe'] : [...LISTED_KINDS])
 export const LIBRARY_STATUSES = Object.freeze(['draft', 'submitted', 'in_review', 'changes_requested', 'published', 'rejected', 'unpublished'])
 export const LIBRARY_ORIGINS = Object.freeze(['builtin', 'user'])
 // The license every published item is shared under. One constant: the owner can change it.
@@ -99,7 +118,7 @@ export const LIBRARY_LIMITS = Object.freeze({
   versionBytes: 1000000,
   submissionsPerDay: 10,
   // What one person may do in a day (server/library/uses.mjs spendAllowance).
-  perDay: Object.freeze({ submit: 10, saveDraft: 200, branch: 50, fork: 100, comment: 100 }),
+  perDay: Object.freeze({ submit: 10, saveDraft: 200, branch: 50, fork: 100, comment: 100, recipeSubmit: 3, share: 50 }),
   listLimit: 48,
   exportPage: 50,
   history: 6,
@@ -283,10 +302,14 @@ export function transition(item, action, role) {
 /** The state a reviewer sees an item in: its waiting version's state, or its own status. */
 export const reviewStateOf = (item) => item?.reviewStatus || item?.status || null
 
-/** Whether a person may read an item: published is public; anything else only its author and reviewers. */
-export function canReadItem(item, { userId = null, reviewer = false } = {}) {
+/**
+ * Whether a person may read an item: published is public; one shared with a team, its members (orgId);
+ * anything else only its author and reviewers.
+ */
+export function canReadItem(item, { userId = null, reviewer = false, orgId = null } = {}) {
   if (!item) return false
   if (item.status === 'published') return true
+  if (orgId && item.team?.orgId === orgId && item.team.version) return true
   return Boolean(reviewer || (userId && item.authorId === userId))
 }
 

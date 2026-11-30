@@ -22,6 +22,8 @@ const since = (ctx, read) => {
 }
 const after = (at, floor) => !floor || (at && Date.parse(at) >= floor)
 const picks = (ctx, read) => (Array.isArray(ctx.instance.config?.[read.slot]) ? ctx.instance.config[read.slot] : [])
+// a Google file slot holds what the Google Picker chose ({ id, name }); every other slot holds ids
+const fileIds = (ctx, read) => picks(ctx, read).map((f) => (typeof f === 'string' ? f : f?.id)).filter(Boolean)
 const day = (at) => (at ? new Date(at).toISOString().slice(0, 10) : null)
 const item = (fields) => ({ key: String(fields.key).slice(0, 120), label: plain(fields.label ?? fields.key, 200), ...Object.fromEntries(Object.entries(fields).filter(([k, v]) => k !== 'key' && k !== 'label' && v !== null && v !== undefined && v !== '')) })
 
@@ -125,7 +127,7 @@ export const READS = Object.freeze({
   'google.sheet_values': {
     calls: ['sheetValues'],
     async read(ctx, r) {
-      const [fileId] = picks(ctx, r)
+      const [fileId] = fileIds(ctx, r)
       if (!fileId) return { items: [], complete: true }
       const rows = await ctx.vendor.google.sheetValues(fileId, r.range || 'A1:Z201')
       const [head = [], ...body] = rows
@@ -143,7 +145,7 @@ export const READS = Object.freeze({
   'google.document': {
     calls: ['document'],
     async read(ctx, r) {
-      const [fileId] = picks(ctx, r)
+      const [fileId] = fileIds(ctx, r)
       if (!fileId) return { items: [], complete: true }
       const doc = await ctx.vendor.google.document(fileId)
       const blocks = (doc.blocks || []).filter((b) => b.type === 'paragraph' && b.text?.trim())

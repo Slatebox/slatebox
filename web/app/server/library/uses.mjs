@@ -13,6 +13,8 @@ const LIMIT_WORDS = {
   branch: (n) => `You can start ${n} smart components a day. Try again tomorrow.`,
   fork: (n) => `You can copy ${n} library items a day. Try again tomorrow.`,
   comment: (n) => `You can write ${n} messages a day in library threads. Try again tomorrow.`,
+  recipeSubmit: (n) => `You can send ${n} recipes a day for review. Try again tomorrow.`,
+  share: (n) => `You can share ${n} library items a day with your team. Try again tomorrow.`,
 }
 
 /**

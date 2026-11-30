@@ -65,7 +65,7 @@ export const libraryList = defineAction({
   id: 'library.list',
   title: 'Library',
   description:
-    `Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy. Filter by kind, category (${LIBRARY_CATEGORIES.join(', ')}), origin (builtin or user) or words (q); sort new or popular. 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.`,
+    `Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (${LIBRARY_CATEGORIES.join(', ')}), origin (builtin or user), audience (public or team) or words (q); sort new or popular. 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.`,
   toolset: 'library',
   kind: 'read',
   scope: 'slates:read',
@@ -79,11 +79,12 @@ export const libraryList = defineAction({
     q: { type: 'string', minLength: 1, maxLength: 100 },
     sort: { type: 'string', enum: ['new', 'popular'], default: 'new' },
     origin: { type: 'string', enum: ['builtin', 'user'] },
+    audience: { type: 'string', enum: ['public', 'team'], description: 'public: the published library only; team: only what your team shared with you.' },
     cursor: cursorInput,
     limit: { type: 'integer', minimum: 1, maximum: 48 },
   }),
   output: { type: 'object', properties: { items: { type: 'array', items: itemSummary }, next: { type: 'string' }, total: { type: 'integer' } }, required: ['items', 'total'] },
-  tool: { name: 'list_library', title: 'Browse the library of boards, slates and decks', description: 'Browse the shared Slatebox library: smart components (boards with rules, such as retro, planning and pipeline boards, built in or made by people), and slates and presentations anyone can copy, by kind, category or words.' },
+  tool: { name: 'list_library', title: 'Browse the library of boards, slates, decks and recipes', description: 'Browse the shared Slatebox library: smart components (boards with rules, such as retro, planning and pipeline boards), slates and presentations anyone can copy, recipes that keep slates up to date, and what your team shared, by kind, category or words.' },
   handler: (principal, input, { deps }) => deps.library.list(principal, input),
 })
 

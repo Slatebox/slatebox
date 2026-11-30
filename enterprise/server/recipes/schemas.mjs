@@ -38,7 +38,7 @@ export const recipeOutput = open({
   lastRun: { type: ['object', 'null'] }, slates: { type: 'array', items: open({ role: { type: 'string' }, slateId: { type: 'string' } }) },
   colorIndex: { type: 'integer' }, mine: { type: 'boolean' }, created: { type: 'string' },
   spec: { type: 'object', description: 'A recipe built from words: its own copy of the spec (slatebox.recipe/1).' },
-  specHash: { type: 'string' }, card: { type: 'array', items: { type: 'object' }, description: 'Its card: When, Reads, Keeps and Posts, from the spec.' },
+  specHash: { type: 'string' }, configSchema: { type: 'object', description: 'A recipe built from words: the settings its slots make (each person picks their own).' }, card: { type: 'array', items: { type: 'object' }, description: 'Its card: When, Reads, Keeps and Posts, from the spec.' },
   libraryItemId: { type: 'string', description: 'The library item it was added from.' }, libraryVersion: { type: ['integer', 'null'] },
 })
 
@@ -49,7 +49,7 @@ export const draftOutput = open({
   spec: { type: ['object', 'null'] }, lines: { type: 'array', items: open({ key: { type: 'string' }, label: { type: 'string' }, text: { type: 'string' }, slots: { type: 'array', items: { type: 'string' } } }) },
   slots: { type: 'array', items: open({ slot: { type: 'string' }, picker: { type: 'string' }, label: { type: 'string' }, optional: { type: 'boolean' }, picked: { type: 'array', items: { type: 'string' } } }) },
   missing: { type: 'array', items: open({ integration: { type: 'string' }, connectUrl: { type: 'string' } }) },
-  problems: { type: 'array', items: { type: 'string' } }, config: { type: 'object', description: 'The picks it could fill in (one match each): pass them as config to recipes.preview or recipes.create.' },
+  problems: { type: 'array', items: { type: 'string' } }, configSchema: { type: 'object', description: 'The settings its slots make, for a form that picks them.' }, config: { type: 'object', description: 'The picks it could fill in (one match each): pass them as config to recipes.preview or recipes.create.' },
   changes: { type: 'array', items: open({ key: { type: 'string' }, before: { type: ['string', 'null'] }, after: { type: 'string' } }) },
 })
 export const setupOutput = {

@@ -1,0 +1,41 @@
+// Ask Slatebox, a recipe request (native-canvas-conversation.mjs isRecipeRequest): its words, on the
+// slate's project, drafted as a recipe built from words (recipes-chat-hooks.mjs: enterprise's
+// recipes.draft), answered with its card. Nothing is added: the card's Try it previews it and Turn on
+// adds it. "Make this a recipe" (the slate menu) drafts one that keeps this slate up to date.
+import { Meteor } from 'meteor/meteor'
+import { resolvePresentationSlate } from './creative-slates'
+import { chatRecipes, recipesOffReply } from '../recipes-chat-hooks.mjs'
+import { isRecipeRequest } from '../../imports/api/common/native-canvas-conversation.mjs'
+import { principalFromUser } from '../actions/principal.mjs'
+
+const selfHosted = () => Meteor.settings.public?.env === 'selfhost'
+
+Meteor.methods({
+  async 'nativeCanvas.recipe'(shareId, message, options = {}) {
+    if (!this.userId) throw new Meteor.Error('unavailable', 'Sign in to build a recipe.')
+    if (typeof shareId !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(shareId)) throw new Meteor.Error('unavailable')
+    const fromSlate = options?.fromSlate === true
+    if (!fromSlate && (typeof message !== 'string' || !isRecipeRequest(message))) throw new Meteor.Error('invalid-turn', 'Ask for a recipe here.')
+    const access = await resolvePresentationSlate(shareId, this.userId)
+    if (!access?.slateBase || !access.accessLevel) throw new Meteor.Error('unavailable', 'Open a slate you can see.')
+    const projectId = access.slateBase.projectId || null
+    if (!projectId) return { reply: 'Recipes keep a project\'s slates up to date. Move this slate into a project first, then ask again.' }
+    const hooks = chatRecipes()
+    if (!hooks) return { reply: recipesOffReply({ selfHosted: selfHosted() }) }
+    const user = await Meteor.users.findOneAsync(this.userId)
+    if (!user || user.isAnonymous) return { reply: 'Sign in to build a recipe: it runs for you, with your own connections.' }
+    try {
+      const draft = await hooks.draft(principalFromUser(user, ['recipes:read', 'recipes:write', 'recipes:run']), { words: fromSlate ? '' : message, projectId, ...(fromSlate && { from: { shareId } }) })
+      const reply = draft.spec && !draft.problems.length
+        ? `Here is the recipe. Check each line, pick what it needs, then Try it or Turn on.${draft.missing.length ? ' Connect what it reads first.' : ''}`
+        : draft.problems[0] || 'That could not be made into a recipe.'
+      return { reply, recipe: draft, projectId }
+    } catch (error) {
+      const code = error?.code || error?.error || null
+      if (code === 'recipes_off' || code === 'ai_refused' || code === 'pay_required' || code === 'ai-today' || code === 'ai-month') return { reply: recipesOffReply({ selfHosted: selfHosted(), code, reason: error?.message || error?.reason }) }
+      if (error?.status === 429 || code === 'rate_limited') return { reply: error.message }
+      if (error?.status === 403 || error?.status === 404) return { reply: 'Only editors of this project can add recipes to it.' }
+      throw new Meteor.Error('failed', 'The recipe could not be drafted just now. Try again in a moment.')
+    }
+  },
+})

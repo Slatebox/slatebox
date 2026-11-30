@@ -18,12 +18,14 @@
 //   generateShareId(), newId(), now() (ms), appOrigin(), samples (slateboxjs/workshops/samples catalogSamples)
 //   integrations()             → the suggested-integration hooks (integration-hooks.mjs), or null where enterprise
 //                                code is not running: then no integration is taken, listed or opened
+//   recipes()                  → the banked-recipe hooks (recipe-hooks.mjs), or null where recipes do not run:
+//                                then no recipe is taken, listed or opened (404 recipes_off)
 import {
   BUILTIN_AUTHOR, INTEGRATION_CATEGORIES, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LICENSE, LIBRARY_LIMITS, LISTED_KINDS, QUEUE_STATUSES, QUEUE_WAITING,
   UNNAMED_AUTHOR, canReadItem, categoryLabel, categoryLockSentence, libraryError, readIntegrationFields, readMessage, readMeta, reviewStateOf, slugify, transition,
-  secretInPath, secretInPathSentence,
+  secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES,
 } from '../../imports/api/common/library-model.mjs'
-import { checkSize, contentHash, snapshotDeck, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
+import { checkSize, contentHash, snapshotDeck, snapshotRecipe, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { checkProposal, localRefinement } from './refine.mjs'
 import { personalDataChecks } from './refine-ai.mjs'
 import { countUse, spendAllowance } from './uses.mjs'
@@ -63,6 +65,8 @@ const builtinRefusal = (item) => fail(409, 'builtin', item?.kind === 'component'
 export function previewOf(content) {
   if (!content) return { kind: 'component', notes: 0 }
   if (content.kind === 'integration') return { kind: 'integration', notes: 0, tools: content.probe?.tools?.length ?? 0 }
+  // a recipe's card face: its trigger and the integrations it reads and posts through
+  if (content.kind === 'recipe') return { kind: 'recipe', notes: 0, trigger: content.spec?.when?.kind || (content.spec?.engine ? 'builtin' : null), integrations: content.integrations || [], lines: (content.card || []).map((l) => l.text).slice(0, 4) }
   if (content.kind === 'component') return { kind: 'component', boardKind: boardKindOf(content.workshop), notes: content.workshop?.cards?.length ?? 0 }
   const board = slateBoards(content.slate)[0]
   return { kind: content.kind, ...(board && { boardKind: boardKindOf(board.model.workshop) }), notes: content.slate?.nodes?.length ?? 0 }
@@ -130,6 +134,7 @@ export function createLibraryCore(deps) {
     listingGate = null, generateShareId, newId, now = Date.now, appOrigin = () => '', samples = {},
     countReviewers = async () => Number.POSITIVE_INFINITY,
     integrations = () => null,
+    recipes = () => null,
     // Whether people on a slate paused its agents (agents.control): an agent's call that changes that slate is refused,
     // as its slates.applyOperations is (423 agents_paused).
     agentsPaused = async () => false,
@@ -138,6 +143,14 @@ export function createLibraryCore(deps) {
 
   const isReviewer = async (userId) => Boolean(userId && (await isLibraryReviewer(userId)))
   const integrationsOff = () => fail(404, 'integrations_off', 'Integrations are not available on this server.')
+  const recipesOff = () => fail(404, 'recipes_off', 'Recipes are not available on this server.')
+  const recipeHooks = () => {
+    const hooks = recipes()
+    if (!hooks) throw recipesOff()
+    return hooks
+  }
+  // The team a person is in (an item shared with a team is theirs to read and use).
+  const orgOf = async (principal) => (principal?.userId && principal.kind !== 'guest' ? (await loadUser(principal.userId))?.orgId ?? null : null)
   const hooksOrRefuse = () => {
     const hooks = integrations()
     if (!hooks) throw integrationsOff()
@@ -159,8 +172,9 @@ export function createLibraryCore(deps) {
   async function readableItem(principal, ref) {
     const item = await findItem(ref)
     const reviewer = await isReviewer(principal?.userId)
-    if (!canReadItem(item, { userId: principal?.userId, reviewer })) throw notFound()
+    if (!canReadItem(item, { userId: principal?.userId, reviewer, orgId: item?.team?.orgId ? await orgOf(principal) : null })) throw notFound()
     if (item.kind === 'integration' && !integrations()) throw notFound()
+    if (item.kind === 'recipe' && !recipes()) throw notFound()
     return { item, reviewer, privileged: reviewer || Boolean(principal?.userId && item.authorId === principal.userId) }
   }
   async function authoredItem(principal, ref) {
@@ -194,12 +208,13 @@ export function createLibraryCore(deps) {
   // and by default see the one waiting for review (or the author's draft when nothing was submitted).
   async function visibleVersion(item, privileged, n) {
     if (n !== undefined && n !== null) {
-      if (!privileged && n !== item.publishedVersion) throw notFound()
+      if (!privileged && n !== item.publishedVersion && n !== item.team?.version) throw notFound()
       const found = await versionOf(item, n)
       if (!found) throw fail(404, 'not_found', 'There is no such version.')
       return found
     }
-    const chosen = privileged ? item.pendingVersion ?? item.publishedVersion : item.publishedVersion
+    // A team member reads the version shared with the team when the item is not published.
+    const chosen = privileged ? item.pendingVersion ?? item.publishedVersion ?? item.team?.version : item.publishedVersion ?? item.team?.version
     if (chosen) return versionOf(item, chosen)
     if (privileged && item.draft) return { n: 0, meta: metaOf(item), content: item.draft, source: 'draft' }
     throw fail(404, 'not_found', 'This item has no version yet.')
@@ -238,6 +253,12 @@ export function createLibraryCore(deps) {
       authorName: item.authorName, ...(item.publishedAt && { publishedAt: new Date(item.publishedAt).toISOString() }),
       counts: { copies: item.counts?.copies ?? 0, adds: item.counts?.adds ?? 0, branches: item.counts?.branches ?? 0 },
       provenance: item.provenance || {}, url: url(item), preview: item.preview || { kind: item.kind, notes: 0 },
+      audience: audienceOf(item),
+      // a Slatebox recipe's install sheet: a toggle for the one that goes with it, the line it pairs with, its webhook
+      ...(item.kind === 'recipe' && item.recipeAlso && { also: item.recipeAlso }),
+      ...(item.kind === 'recipe' && item.pairsWith && { pairsWith: item.pairsWith }),
+      ...(item.kind === 'recipe' && item.recipeHook && { recipeHook: true }),
+      ...(item.kind === 'recipe' && item.recipePage && { page: item.recipePage }),
       ...(item.kind === 'integration' && item.integration && { integration: integrationShape(item.integration) }),
     }
   }
@@ -300,17 +321,23 @@ export function createLibraryCore(deps) {
   }
 
   // ---------- reads ----------
-  async function list(_principal, input = {}) {
-    const selector = { status: 'published' }
-    // An integration is listed only when asked for by name, and only where integrations run.
+  async function list(principal, input = {}) {
+    // An integration is listed only when asked for by name, and only where integrations run; a recipe only where recipes run.
     if (input.kind === 'integration' && !integrations()) return { items: [], total: 0 }
-    selector.kind = input.kind || { $in: [...LISTED_KINDS] }
+    if (input.kind === 'recipe' && !recipes()) return { items: [], total: 0 }
+    // Public (published) items, and the ones shared with the caller's team. audience narrows to one.
+    const orgId = await orgOf(principal)
+    const team = orgId ? { 'team.orgId': orgId, 'team.version': { $exists: true }, status: { $ne: 'published' } } : null
+    const seen = input.audience === 'team' ? (team ? [team] : []) : input.audience === 'public' || !team ? [{ status: 'published' }] : [{ status: 'published' }, team]
+    if (!seen.length) return { items: [], total: 0 }
+    const selector = { $and: [{ $or: seen }] }
+    selector.kind = input.kind || { $in: listedKinds({ recipesOn: Boolean(recipes()) }) }
     if (input.category) selector.category = input.category
     if (input.origin) selector.origin = input.origin
     const q = typeof input.q === 'string' ? input.q.trim().slice(0, 100) : ''
     if (q) {
       const pattern = { $regex: escapeRegex(q), $options: 'i' }
-      selector.$or = [{ title: pattern }, { summary: pattern }, { synonyms: pattern }, { description: pattern }]
+      selector.$and.push({ $or: [{ title: pattern }, { summary: pattern }, { synonyms: pattern }, { description: pattern }] })
     }
     const sort = input.sort === 'popular' ? { popularity: -1, publishedAt: -1, _id: 1 } : { publishedAt: -1, _id: 1 }
     const limit = Math.min(Math.max(Number(input.limit) || 24, 1), LIBRARY_LIMITS.listLimit)
@@ -337,8 +364,11 @@ export function createLibraryCore(deps) {
     const categories = {}
     for (const category of LIBRARY_CATEGORIES) categories[category] = await count({ category })
     const [latest] = await items.find({ status: 'published' }, { sort: { publishedAt: -1 }, limit: 1 }).toArray()
+    // Recipes are counted, and their tab shown, only where recipes run here.
+    const recipesN = recipes() ? await count({ kind: 'recipe' }) : null
     return {
       components: { builtin, community, total: builtin + community }, slates: slatesN, presentations, categories,
+      ...(recipesN !== null && { recipes: recipesN }),
       ...(latest?.publishedAt && { updatedAt: new Date(latest.publishedAt).toISOString() }),
     }
   }
@@ -347,6 +377,7 @@ export function createLibraryCore(deps) {
     // kind: one kind (integration is exported only when named: a self-hosted install's catalog reads it,
     // enterprise/server/cloud-library.mjs); without it, what the public gallery is built from.
     if (input.kind === 'integration' && !integrations()) return { items: [] }
+    if (input.kind === 'recipe' && !recipes()) return { items: [] }
     const selector = { status: 'published', kind: input.kind || { $in: [...LISTED_KINDS] } }
     const { rows, next } = await page(selector, { _id: 1 }, input.cursor, LIBRARY_LIMITS.exportPage)
     const out = []
@@ -401,6 +432,7 @@ export function createLibraryCore(deps) {
     const { item, privileged } = await readableItem(principal, input.itemId)
     if (item.kind === 'integration') throw fail(400, 'invalid_request', 'An integration is connected from Connect an integration, not copied.', { field: 'itemId' })
     const version = await visibleVersion(item, privileged, input.version)
+    if (item.kind === 'recipe') return installRecipe(principal, item, version, input, mode)
     // Kept on the copy and every later copy: the credit its licence asks for (whose it is, and where from).
     const origin = { itemId: item._id, version: version.n, kind: item.kind, title: item.title, ...(item.authorName && { authorName: item.authorName }) }
     if (item.kind !== 'component') {
@@ -459,6 +491,26 @@ export function createLibraryCore(deps) {
     return { shareId: slate.shareId, revision: saved.revision, boardId: made.boardId, itemId: item._id, version: version.n }
   }
 
+  // Using a recipe: a draft in one of the person's projects, from the item's spec, that waits for their own
+  // picks and connections. Nothing of its author's comes along (the spec never held any of it).
+  async function installRecipe(principal, item, version, input, mode) {
+    const hooks = recipeHooks()
+    if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_use', 'Sign up to add recipes to your projects.')
+    if (input.targetShareId) throw fail(400, 'invalid_request', 'A recipe goes into a project (projectId), not onto a slate.', { field: 'targetShareId' })
+    if (!input.projectId) throw fail(400, 'invalid_request', 'Pick the project it keeps up to date (projectId).', { field: 'projectId' })
+    const spec = version.content?.spec
+    if (mode === 'preview') return { shareId: null, itemId: item._id, version: version.n, name: item.title, card: version.content?.card || [] }
+    await spend(principal, 'fork')
+    let made
+    try {
+      made = await hooks.install(principal, { itemId: item._id, version: version.n, spec, projectId: input.projectId, title: input.name || item.title })
+    } catch (error) {
+      throw asLibraryError(error)
+    }
+    await bump(item, 'copies', principal)
+    return { shareId: null, itemId: item._id, version: version.n, instanceId: made.instanceId, slots: made.slots || [], missing: made.missing || [] }
+  }
+
   async function branch(principal, input = {}) {
     if (!input.itemId || input.itemId === 'new') {
       await spend(principal, 'branch')
@@ -499,7 +551,103 @@ export function createLibraryCore(deps) {
     return true
   }
 
+  // A recipe saved to the library (Save to library on its row, or a spec from chat): its spec, stripped and
+  // checked, as the author's draft; the first save makes the item, later ones update it (itemId, or the
+  // same recipe again). audience team shares it with the author's team at once; public sends it for review.
+  async function saveRecipe(principal, input) {
+    const hooks = recipeHooks()
+    if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', 'Sign up to keep your own recipes.')
+    if (!input.instanceId && !input.spec) throw fail(400, 'invalid_request', 'Name the recipe to save (instanceId), or give its spec.', { field: 'instanceId' })
+    // Widening who sees it is the person's yes: an agent saves it privately, then asks with library.setAudience (confirmed).
+    if (input.audience && input.audience !== 'private' && principal.kind === 'agent') throw fail(403, 'confirm_required', 'An agent saves a recipe for its person only. Share it with library_set_audience, which asks them first.', { field: 'audience' })
+    let spec
+    try {
+      spec = await hooks.snapshot(principal, { instanceId: input.instanceId ?? null, spec: input.spec ?? null })
+    } catch (error) {
+      throw asLibraryError(error)
+    }
+    const draft = snapshotRecipe(spec, hooks.validate)
+    checkSize(draft)
+    const meta = readMeta({ title: input.title ?? spec.name, summary: input.summary ?? spec.summary, ...(input.description !== undefined && { description: input.description }), ...(input.category !== undefined ? { category: input.category } : spec.category && { category: spec.category }) }, { kind: 'recipe' })
+    await spend(principal, 'saveDraft')
+    const actor = await authorActor(principal)
+    const ref = input.itemId || (input.instanceId && (await items.findOne({ kind: 'recipe', authorId: principal.userId, sourceInstanceId: input.instanceId }))?._id)
+    let item
+    if (ref) {
+      item = await authoredItem(principal, ref)
+      if (item.kind !== 'recipe') throw fail(400, 'invalid_request', 'That item is not a recipe.', { field: 'itemId' })
+      if (['submitted', 'in_review'].includes(item.reviewStatus)) throw fail(409, 'invalid_transition', 'It is waiting for review. Withdraw it first to change it.')
+      const details = item.status === 'published' ? { draftMeta: meta } : meta
+      await items.updateOne({ _id: item._id }, { $set: { ...details, draft, ...(input.instanceId && { sourceInstanceId: input.instanceId }), ...(item.status !== 'published' && { preview: previewOf(draft) }), updatedAt: at() } })
+      await log(item, 'draft_saved', actor)
+      item = await items.findOne({ _id: item._id })
+    } else {
+      const id = newId()
+      item = {
+        _id: id, kind: 'recipe', origin: 'user', status: 'draft', reviewStatus: null, slug: slugify(meta.title, id),
+        title: meta.title, summary: meta.summary, ...(meta.description && { description: meta.description }), ...(meta.category && { category: meta.category }),
+        categoryLocked: false, synonyms: [], authorId: principal.userId, authorName: actor.name, provenance: input.fromItemId ? { forkedFrom: { itemId: input.fromItemId } } : {},
+        ...(input.instanceId && { sourceInstanceId: input.instanceId }), draft, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0,
+        license: LIBRARY_LICENSE, preview: previewOf(draft), createdAt: at(), updatedAt: at(),
+      }
+      await items.insertOne(item)
+      await log(item, 'created', actor)
+    }
+    const audience = input.audience || 'private'
+    if (audience === 'team') return { ...(await setAudience(principal, { itemId: item._id, audience: 'team' })), slug: item.slug }
+    if (audience === 'public') return submit(principal, { kind: 'recipe', itemId: item._id })
+    return { itemId: item._id, slug: item.slug, status: item.status, audience: audienceOf(item) }
+  }
+
+  /**
+   * Who sees an item: private (only you), team (your team, at once, no review: the same trust as sharing a
+   * project; it needs a team, and the team's admins can take it back), or public (sent for review, as
+   * library.submit; the reviewed version is what everyone sees). Any kind. Team sharing writes a version of
+   * what the item holds now, checked as a submission would be.
+   */
+  async function setAudience(principal, input) {
+    if (!LIBRARY_AUDIENCES.includes(input.audience)) throw fail(400, 'invalid_request', `audience is ${LIBRARY_AUDIENCES.join(', ')}.`, { field: 'audience' })
+    const found = await findItem(input.itemId)
+    if (!found) throw notFound()
+    // A team's admin may take an item back from their team (private), never change anything else of it.
+    if (found.authorId !== principal?.userId && input.audience === 'private' && found.team?.orgId && (await isTeamAdmin(principal?.userId, found.team.orgId))) {
+      await items.updateOne({ _id: found._id }, { $unset: { team: '' }, $set: { updatedAt: at() } })
+      await log(found, 'unshared', await authorActor(principal), { message: 'Taken back from the team by a team admin.' })
+      return { itemId: found._id, status: found.status, audience: audienceOf({ ...found, team: null }) }
+    }
+    const item = await authoredItem(principal, input.itemId)
+    if (item.kind === 'integration') throw fail(400, 'invalid_request', 'A suggested integration is for everyone once approved; it has no team audience.', { field: 'itemId' })
+    if (item.kind === 'recipe') recipeHooks()
+    if (input.audience === 'public') return submit(principal, { kind: item.kind, itemId: item._id, ...(item.sourceShareId && item.kind !== 'component' && { shareId: item.sourceShareId }), ...(input.note && { note: input.note }) })
+    if (input.audience === 'private') {
+      if (item.status === 'published') throw fail(409, 'invalid_transition', 'It is in the public library. Withdraw it to take it out.')
+      await items.updateOne({ _id: item._id }, { $unset: { team: '' }, $set: { updatedAt: at() } })
+      if (item.team) await log(item, 'unshared', await authorActor(principal))
+      return { itemId: item._id, status: item.status, audience: 'private' }
+    }
+    const orgId = await orgOf(principal)
+    if (!orgId) throw fail(409, 'no_team', 'You are not in a team yet. Keep it to yourself, or send it for review to share it with everyone.')
+    let content = item.draft || (item.pendingVersion || item.publishedVersion || item.team?.version ? (await versionOf(item, item.pendingVersion ?? item.publishedVersion ?? item.team?.version))?.content : null)
+    if (!content && item.sourceShareId) {
+      const source = await resolveSlateForUser(item.sourceShareId, principal.userId)
+      if (source?.canRead) content = { kind: item.kind, slate: snapshotSlate(source.slate) }
+    }
+    if (!content) throw fail(409, 'no_board', 'There is nothing saved to share yet. Save it first.')
+    if (item.kind === 'recipe') content = snapshotRecipe(content.spec, recipeHooks().validate)
+    if (item.kind === 'component') validateWorkshop(structuredClone(content.workshop))
+    checkSize(content)
+    await spend(principal, 'share')
+    const meta = { ...metaOf(item), ...(item.draftMeta || {}) }
+    const version = await writeVersion(item, { source: 'team', content, createdBy: principal.userId, meta })
+    await items.updateOne({ _id: item._id }, { $set: { team: { orgId, version: version.n, sharedAt: at(), sharedBy: principal.userId }, versionCount: version.n, ...(item.status !== 'published' && { preview: previewOf(content) }), updatedAt: at() } })
+    await log(item, 'shared_with_team', await authorActor(principal), { version: version.n })
+    if (item.kind === 'recipe') await recipes()?.changed?.()
+    return { itemId: item._id, slug: item.slug, status: item.status, audience: 'team', version: version.n }
+  }
+
   async function saveDraft(principal, input) {
+    if (input.kind === 'recipe') return saveRecipe(principal, input)
+    if (!input.shareId) throw fail(400, 'invalid_request', 'Name the builder slate whose board you save (shareId).', { field: 'shareId' })
     const slate = await builderSlate(principal, input.shareId)
     const board = boardOn(slate, input.boardId)
     if (!board) throw fail(409, 'no_board', 'There is no board to save yet. Make one by chat first.')
@@ -575,7 +723,7 @@ export function createLibraryCore(deps) {
 
   async function submit(principal, input) {
     if (principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', 'Sign up to publish to the library (/signup). Your slates come with you.')
-    if (!LIBRARY_KINDS.includes(input.kind)) throw fail(400, 'invalid_request', 'kind is component, slate, presentation or integration.', { field: 'kind' })
+    if (!LIBRARY_KINDS.includes(input.kind)) throw fail(400, 'invalid_request', 'kind is component, slate, presentation, recipe or integration.', { field: 'kind' })
     const note = readMessage(input.note, { required: false })
     const actor = await authorActor(principal)
     let item, content, created = false
@@ -613,6 +761,15 @@ export function createLibraryCore(deps) {
         }
         created = true
       }
+    } else if (input.kind === 'recipe') {
+      const hooks = recipeHooks()
+      if (!input.itemId) throw fail(400, 'invalid_request', 'Name the recipe to submit (itemId, from library.saveDraft).', { field: 'itemId' })
+      item = await authoredItem(principal, input.itemId)
+      if (item.kind !== 'recipe') throw fail(400, 'invalid_request', 'That item is not a recipe.', { field: 'itemId' })
+      const base = item.draft || (await versionOf(item, item.pendingVersion ?? item.publishedVersion ?? item.team?.version))?.content
+      if (!base?.spec) throw fail(409, 'no_board', 'There is no recipe to submit yet. Save it first.')
+      content = snapshotRecipe(base.spec, hooks.validate)
+      await spend(principal, 'recipeSubmit')
     } else if (input.kind === 'component') {
       if (!input.itemId) throw fail(400, 'invalid_request', 'Name the smart component to submit (itemId, from library.saveDraft).', { field: 'itemId' })
       item = await authoredItem(principal, input.itemId)
@@ -660,7 +817,7 @@ export function createLibraryCore(deps) {
     if (!meta.title) throw fail(400, 'invalid_request', 'Give it a title.', { field: 'title' })
     if (!meta.summary) throw fail(400, 'invalid_request', 'Give it a one-line summary.', { field: 'summary' })
     if (item.categoryLocked && given.category && given.category !== item.category) throw fail(409, 'category_locked', categoryLockSentence(item.category))
-    if (item.kind === 'component' && !meta.category) throw fail(400, 'category_required', `Choose a category: ${LIBRARY_CATEGORIES.map(categoryLabel).join(', ')}.`, { field: 'category' })
+    if ((item.kind === 'component' || item.kind === 'recipe') && !meta.category) throw fail(400, 'category_required', `Choose a category: ${LIBRARY_CATEGORIES.map(categoryLabel).join(', ')}.`, { field: 'category' })
     if (item.kind === 'integration' && !meta.category) throw fail(400, 'category_required', `Choose a category: ${INTEGRATION_CATEGORIES.map(categoryLabel).join(', ')}.`, { field: 'category' })
     checkSize(content)
     // Today's allowance is taken atomically, just before anything is written: parallel submits can't beat it.
@@ -690,7 +847,7 @@ export function createLibraryCore(deps) {
     // taken back too: the published version stays live, the update is the author's draft again).
     if ((next.status === 'draft' || next.status === 'published') && item.pendingVersion) {
       const pending = await versionOf(item, item.pendingVersion)
-      if (pending && item.kind === 'component') set.draft = pending.content
+      if (pending && (item.kind === 'component' || item.kind === 'recipe')) set.draft = pending.content
     }
     await items.updateOne({ _id: item._id }, { $set: set, $unset: { pendingVersion: '', pendingMeta: '', pendingIntegration: '' } })
     await log(item, 'withdrawn', await authorActor(principal))
@@ -746,6 +903,8 @@ export function createLibraryCore(deps) {
       ...(next && { next }), total,
       // Whether this server takes integrations (enterprise code running): the Integrations chip shows only then.
       integrations: Boolean(integrations()),
+      // Whether recipes run here: the Recipes chip shows only then.
+      recipes: Boolean(recipes()),
     }
   }
 
@@ -755,6 +914,7 @@ export function createLibraryCore(deps) {
     if (!item) throw notFound()
     if (item.origin === 'builtin') throw builtinRefusal(item)
     if (item.kind === 'integration' && !integrations()) throw integrationsOff()
+    if (item.kind === 'recipe' && !recipes()) throw recipesOff()
     return item
   }
   // A second person reviews what someone publishes: an administrator never opens, refines, edits or
@@ -784,6 +944,7 @@ export function createLibraryCore(deps) {
     if (!next || !item.pendingVersion) throw refused(item, 'opened for review')
     const version = await versionOf(item, item.pendingVersion)
     if (item.kind === 'integration') return openIntegration(principal, item, version, next, self)
+    if (item.kind === 'recipe') return openRecipe(principal, item, version, next, self)
     const existing = item.reviewShareId ? await slates.findOne({ shareId: item.reviewShareId }) : null
     let reviewShareId = existing?.shareId
     let archived = null
@@ -837,6 +998,25 @@ export function createLibraryCore(deps) {
     return { itemId: item._id, status: next.status, reviewStatus: next.reviewStatus, version: version.n, reviewProbe }
   }
 
+  // A recipe has no canvas to review: opening it reads its facts (what it connects to, what it may post and
+  // how, how often it runs, its computed cost, whether it asks its agent) and the findings (secrets,
+  // personal data, addresses, loops), with a dry run on fixture samples: never the reviewer's own sign-ins.
+  async function openRecipe(principal, item, version, next, self) {
+    const hooks = recipeHooks()
+    const spec = item.reviewSpec || version.content?.spec
+    let facts
+    try {
+      facts = await hooks.check(spec)
+    } catch (error) {
+      facts = { findings: [String(error?.message || 'It could not be checked.').slice(0, 300)] }
+    }
+    const reviewCheck = { at: at().toISOString(), version: version.n, ...structuredClone(facts || {}) }
+    await items.updateOne({ _id: item._id }, { $set: { status: next.status, reviewStatus: next.reviewStatus, reviewCheck, reviewerId: principal.userId, updatedAt: at() } })
+    const words = `Checked: ${(facts?.integrations || []).join(', ') || 'no integrations'}; ${(facts?.findings || []).length ? `${facts.findings.length} findings` : 'nothing found'}`
+    await log(item, 'review_opened', await reviewerActor(principal), { version: version.n, ...(self && { selfReview: true }), diff: { notes: words } })
+    return { itemId: item._id, status: next.status, reviewStatus: next.reviewStatus, version: version.n, reviewCheck }
+  }
+
   async function reviewSlate(item) {
     const slate = item.reviewShareId ? await slates.findOne({ shareId: item.reviewShareId }) : null
     if (!slate || slate.archivedDate || slate.library?.mode !== 'review') throw fail(409, 'open_first', 'Open it for review first (library.review.open).')
@@ -847,6 +1027,7 @@ export function createLibraryCore(deps) {
     const item = await reviewItem(principal, input.itemId)
     await checkNotOwn(principal, item, input)
     if (reviewStateOf(item) !== 'in_review') throw refused(item, 'refined')
+    if (item.kind === 'recipe') return refineRecipe(principal, item, input, mode)
     // An integration is words only: there is no review canvas, and the AI never touches its address.
     const slate = item.kind === 'integration' ? null : await reviewSlate(item)
     const board = item.kind === 'component' ? boardOn(slate, slate.library.boardId) : null
@@ -919,6 +1100,26 @@ export function createLibraryCore(deps) {
     return { ...out, kept: Boolean(Object.keys(proposal.meta).length || proposal.edits.length), ...(applied?.body?.revision !== undefined && { revision: applied.body.revision }) }
   }
 
+  // A reviewer refines a recipe in plain words: recipes.draft over its spec (hooks.refine). Kept, the changed
+  // spec is what approve publishes; the change is checked again like any spec.
+  async function refineRecipe(principal, item, input, mode) {
+    const hooks = recipeHooks()
+    if (!hooks.refine) throw fail(409, 'no_board', 'Refining a recipe in words is not available here. Request changes instead.')
+    const message = readMessage(input.message)
+    const pending = item.pendingVersion ? await versionOf(item, item.pendingVersion) : null
+    const before = item.reviewSpec || pending?.content?.spec
+    let out
+    try {
+      out = await hooks.refine(principal, { spec: before, message })
+    } catch (error) {
+      throw asLibraryError(error)
+    }
+    const kept = mode === 'save' && out?.spec && !(out.problems || []).length
+    if (kept) await items.updateOne({ _id: item._id }, { $set: { reviewSpec: snapshotRecipe(out.spec, hooks.validate).spec, updatedAt: at() } })
+    await log(item, kept ? 'refine_kept' : 'refine_proposed', kept ? await reviewerActor(principal) : { kind: 'ai', userId: null, name: 'Slatebox' }, { message, ...((out?.changes || []).length && { diff: { notes: out.changes.map((c) => `${c.label}: ${c.after}`).join('; ').slice(0, 1000) } }) })
+    return { itemId: item._id, reply: (out?.problems || []).join(' ') || 'Here is the recipe with that change.', proposal: { meta: {}, edits: [], check: out?.problems || [], card: out?.lines || [] }, diff: {}, ...(mode === 'save' && { kept: Boolean(kept) }) }
+  }
+
   async function update(principal, input) {
     const item = await reviewItem(principal, input.itemId)
     await checkNotOwn(principal, item, input)
@@ -941,11 +1142,16 @@ export function createLibraryCore(deps) {
     const next = transition(item, 'review.approve', 'reviewer')
     if (!next) throw refused(item, 'approved')
     const message = readMessage(input.message, { required: false })
-    const slate = item.kind === 'integration' ? null : await reviewSlate(item)
+    const slate = item.kind === 'integration' || item.kind === 'recipe' ? null : await reviewSlate(item)
     const pending = item.pendingVersion ? await versionOf(item, item.pendingVersion) : null
     let content
     let integrationSet = null
-    if (item.kind === 'integration') {
+    if (item.kind === 'recipe') {
+      // Never published unchecked: the reviewer opened this version (its facts and dry run), and it checks again now.
+      const hooks = recipeHooks()
+      if (!item.reviewCheck || (pending && item.reviewCheck.version !== pending.n)) throw fail(409, 'open_first', 'Check it first: open it for review, so Slatebox reads its facts and tries it on samples.')
+      content = snapshotRecipe(item.reviewSpec || pending?.content?.spec, hooks.validate)
+    } else if (item.kind === 'integration') {
       // Never published unchecked: the reviewer's own check of this version must have reached the server.
       const hooks = hooksOrRefuse()
       const probe = item.reviewProbe
@@ -988,11 +1194,12 @@ export function createLibraryCore(deps) {
     const diff = { ...(pending && Object.keys(metaDiff(pending.meta, meta)).length && { meta: metaDiff(pending.meta, meta) }), ...contentDiff(pending?.content, content) }
     await items.updateOne({ _id: item._id }, {
       $set: { ...meta, status: 'published', reviewStatus: null, publishedVersion: version.n, publishedCount, versionCount: version.n, publishedAt: at(), updatedAt: at(), preview: previewOf(content), ...lastMessage('reviewer', message), ...(integrationSet && { integration: integrationSet }) },
-      $unset: { pendingVersion: '', pendingMeta: '', migrationPristine: '', ...(integrationSet && { pendingIntegration: '' }) },
+      $unset: { pendingVersion: '', pendingMeta: '', migrationPristine: '', ...(integrationSet && { pendingIntegration: '' }), ...(item.kind === 'recipe' && { reviewSpec: '' }) },
     })
     await log(item, 'approved', await reviewerActor(principal), { version: version.n, ...(self && { selfReview: true }), ...(message && { message }), ...(Object.keys(diff).length && { diff }) })
     const published = await items.findOne({ _id: item._id })
     if (integrationSet) await integrations()?.changed?.()
+    if (item.kind === 'recipe') await recipes()?.changed?.()
     await notify({ item: published, type: 'approved', message })
     return { itemId: item._id, status: 'published', publishedVersion: version.n, publishedCount, url: url(published) }
   }
@@ -1028,7 +1235,7 @@ export function createLibraryCore(deps) {
   }
 
   return {
-    isReviewer, list, get, stats, export: exportPage, mine, fork, branch, saveDraft, saveMade, submit, withdraw, discard, comment,
+    isReviewer, list, get, stats, export: exportPage, mine, fork, branch, saveDraft, saveMade, submit, withdraw, discard, comment, setAudience,
     review: {
       queue, open, refine, update, approve,
       requestChanges: (principal, input) => decide(principal, input, 'review.requestChanges', 'changes_requested', 'sent back'),

@@ -56,6 +56,10 @@ import { contentHash } from './reconcile.mjs'
 import { STATUS_ROLE } from './status-slate.mjs'
 import { createPauseMailer } from './pause-mail.mjs'
 import { usableIntegrationQuery } from './connected.mjs'
+import { libraryRecipeHooks } from './library.mjs'
+import { setLibraryRecipes } from '/server/library/recipe-hooks.mjs'
+import { setChatRecipes } from '/server/recipes-chat-hooks.mjs'
+import { seedLibraryRecipes } from '/server/library/meteor.js'
 
 const collections = Object.fromEntries(Object.values(COLLECTIONS).map((name) => [name, new Mongo.Collection(name)]))
 const store = createRecipeStore((name) => collections[name].rawCollection())
@@ -369,8 +373,20 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       runner.runOne(claimed).catch((error) => console.warn('[recipes] run failed', error?.message))
     }
   }
+  // Recipes banked in the library (kind recipe): the library core asks these (web/app/server/library/recipe-hooks.mjs),
+  // and the recipes Slatebox puts there are seeded once recipes run here.
+  const libraryHooks = libraryRecipeHooks({ service, recipeFor })
+  // whether recipes are on here, read again every 30 seconds (the library asks it synchronously)
+  let libraryOn = !settings.off && isUnlocked() && via === 'cloud'
+  const readLibraryOn = () => on().then((yes) => { libraryOn = yes }).catch(() => {})
+  setLibraryRecipes({ ...libraryHooks, on: () => libraryOn })
+  // Ask Slatebox: a recipe request drafted and tried here (web/app/server/recipes-chat-hooks.mjs)
+  setChatRecipes({ draft: (principal, input) => service.draft(principal, input), preview: (principal, input) => service.preview(principal, input), on: () => libraryOn })
   Meteor.startup(async () => {
     await store.ensureIndexes()
+    await readLibraryOn()
+    Meteor.setInterval(readLibraryOn, 30000)
+    seedLibraryRecipes(libraryHooks.validate).catch((error) => console.warn('[recipes] library recipes not seeded', error?.message))
     every(30000, 'scheduler', () => scheduler.tick())
     every(10000, 'queue', drain)
     every(15000, 'deliveries', () => outbound.deliverDue())
@@ -389,7 +405,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (!(await projects.roleFor(this.userId, projectId))) return this.ready()
     // Each card says who its recipe runs for ("GitHub architect · runs for Ana"): the owner's first
     // name rides along as ownerName, read once per owner (a take-over changes ownerId and is read then).
-    const cursor = collections.recipeInstances.find({ projectId }, { fields: { recipeId: 1, projectId: 1, name: 1, state: 1, pausedReason: 1, applyMode: 1, firstRunKept: 1, nextDueAt: 1, lastRun: 1, colorIndex: 1, ownerId: 1, slateMap: 1, created: 1, triggers: 1 } })
+    const cursor = collections.recipeInstances.find({ projectId }, { fields: { recipeId: 1, projectId: 1, name: 1, state: 1, pausedReason: 1, applyMode: 1, firstRunKept: 1, nextDueAt: 1, lastRun: 1, colorIndex: 1, ownerId: 1, slateMap: 1, created: 1, triggers: 1, spec: 1, specHash: 1, libraryItemId: 1, libraryVersion: 1 } })
     const names = new Map()
     for (const { ownerId } of await collections.recipeInstances.find({ projectId }, { fields: { ownerId: 1 } }).fetchAsync()) {
       if (ownerId && !names.has(ownerId)) names.set(ownerId, await firstName(ownerId).catch(() => null))

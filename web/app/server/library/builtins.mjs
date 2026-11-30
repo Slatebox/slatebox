@@ -8,7 +8,8 @@ import 'slateboxjs/workshops/rules'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE } from '../../imports/api/common/library-model.mjs'
 import { catalogSample } from '../../imports/api/common/library.mjs'
-import { contentHash, contentSize } from './snapshot.mjs'
+import { RECIPE_TEMPLATES } from '../../imports/api/common/recipe-templates.mjs'
+import { contentHash, contentSize, snapshotRecipe } from './snapshot.mjs'
 import { previewOf } from './core.mjs'
 
 const SYSTEM = { kind: 'system', userId: null, name: 'Slatebox' }
@@ -71,6 +72,61 @@ export async function seedBuiltins({ items, versions, events, samples = catalogS
   // Components only: the presentations Slatebox built are built-ins too, and showcase.mjs keeps them.
   const stale = await items.find({ origin: 'builtin', kind: 'component', status: 'published' }).toArray()
   for (const item of stale) {
+    if (ids.has(item._id)) continue
+    await items.updateOne({ _id: item._id }, { $set: { status: 'unpublished', updatedAt: at() } })
+    await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: SYSTEM, type: 'unpublished', message: 'No longer part of Slatebox.' })
+    report.unpublished.push(item._id)
+  }
+  return report
+}
+
+/**
+ * The recipes Slatebox puts in the library (imports/api/common/recipe-templates.mjs): the built-in
+ * recipes by their engine and preset, and the recipes built from words people see and fork, as public
+ * items by Slatebox. Run only where recipes run (enterprise fills the library's recipe hooks first);
+ * idempotent like seedBuiltins: a new version only when a spec changed, a template gone is unpublished.
+ * check: the engine's own check of a spec (hooks.validate). → { created, updated, unchanged, unpublished }
+ */
+export async function seedRecipeBuiltins({ items, versions, events, newId, now = Date.now, check, templates = RECIPE_TEMPLATES }) {
+  const report = { created: [], updated: [], unchanged: [], unpublished: [] }
+  const at = () => new Date(now())
+  const ids = new Set()
+  for (const [index, template] of templates.entries()) {
+    const _id = 'builtin-recipe-' + template.id
+    ids.add(_id)
+    const content = snapshotRecipe(template.spec, check)
+    const hash = contentHash(content)
+    const meta = { title: template.spec.name, summary: template.spec.summary, category: template.spec.category, synonyms: [] }
+    const fields = {
+      kind: 'recipe', origin: 'builtin', builtinId: 'recipe-' + template.id, slug: 'recipe-' + template.id, ...meta, categoryLocked: true,
+      authorId: null, authorName: BUILTIN_AUTHOR, status: 'published', reviewStatus: null, license: LIBRARY_LICENSE, catalogOrder: index, preview: previewOf(content),
+      recipePage: template.page || null, ...(template.also && { recipeAlso: template.also }), ...(template.pairsWith && { pairsWith: template.pairsWith }), ...(template.hook && { recipeHook: true }), ...(template.example && { recipeExample: true }),
+    }
+    const existing = await items.findOne({ _id })
+    if (!existing) {
+      await items.insertOne({ _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: new Date(now() - index * 1000), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() })
+      await versions.insertOne({ _id: `${_id}:1`, itemId: _id, n: 1, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
+      await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'created', version: 1 })
+      report.created.push(_id)
+      continue
+    }
+    const current = existing.publishedVersion ? await versions.findOne({ itemId: _id, n: existing.publishedVersion }) : null
+    const metaChanged = ['title', 'summary', 'category', 'recipePage'].some((field) => (existing[field] ?? null) !== (fields[field] ?? null))
+    if (current?.contentHash === hash && existing.status === 'published' && !metaChanged) {
+      report.unchanged.push(_id)
+      continue
+    }
+    const set = { ...fields, updatedAt: at() }
+    if (current?.contentHash !== hash) {
+      const n = (existing.versionCount || 0) + 1
+      await versions.insertOne({ _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
+      Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
+      await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
+    }
+    await items.updateOne({ _id }, { $set: set })
+    report.updated.push(_id)
+  }
+  for (const item of await items.find({ origin: 'builtin', kind: 'recipe', status: 'published' }).toArray()) {
     if (ids.has(item._id)) continue
     await items.updateOne({ _id: item._id }, { $set: { status: 'unpublished', updatedAt: at() } })
     await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: SYSTEM, type: 'unpublished', message: 'No longer part of Slatebox.' })

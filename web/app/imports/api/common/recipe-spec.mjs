@@ -418,6 +418,12 @@ const EVENT_WORDS = {
   'slack.message': 'someone writes in a channel', 'google.file_changed': 'a Google file changes',
 }
 const COMPONENT_WORDS = (c) => String(c || 'board').split('-').map((w, i) => (i ? w : w[0].toUpperCase() + w.slice(1))).join(' ').replace(/^Now next later$/, 'Now, next, later')
+/** "a Triage board", "an Incident review board", "a Team board": a board component in words, with its article. */
+const boardWords = (c) => {
+  const words = COMPONENT_WORDS(c)
+  const noun = /board$/i.test(words) ? words : `${words} board`
+  return `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`
+}
 
 /**
  * The four lines of a recipe's card, from the spec alone (never the model's words): what will really
@@ -436,7 +442,7 @@ export function describeSpec(spec, labels = {}) {
   if (spec.engine && spec.engine !== 'custom') {
     lines.push({ key: 'when', label: 'When', text: spec.preset?.cron ? `${cronWords(spec.preset.cron)} (your time zone)` : 'As its built-in recipe runs', slots: [] })
     lines.push({ key: 'reads', label: 'Reads', text: `What you pick when you add it (${spec.engine})`, slots: [] })
-    lines.push({ key: 'keeps', label: 'Keeps', text: spec.preset?.component ? `A ${COMPONENT_WORDS(spec.preset.component)} board` : 'Its slates in your project', slots: [] })
+    lines.push({ key: 'keeps', label: 'Keeps', text: spec.preset?.component ? capital(boardWords(spec.preset.component)) : 'Its slates in your project', slots: [] })
     lines.push({ key: 'posts', label: 'Posts', text: 'Nothing, unless you allow it when you add it', slots: [] })
     return lines
   }
@@ -460,7 +466,7 @@ export function describeSpec(spec, labels = {}) {
   })
   lines.push({ key: 'reads', label: 'Reads', text: capital(readParts.join('; ')) || 'Nothing yet', slots: (spec.read || []).map((r) => r.slot).filter(Boolean) })
   const m = spec.make || {}
-  const what = m.kind === 'board' ? `a ${COMPONENT_WORDS(m.component)} board` : m.kind === 'graph' ? 'a diagram' : m.kind === 'mermaid' ? 'a Mermaid diagram' : 'a written summary'
+  const what = m.kind === 'board' ? boardWords(m.component) : m.kind === 'graph' ? 'a diagram' : m.kind === 'mermaid' ? 'a Mermaid diagram' : 'a written summary'
   const by = m.via === 'agent' ? ', drawn by its agent' : m.lanesBy ? `, in lanes by ${m.lanesBy}` : ''
   const into = spec.into || {}
   const on = into.slate === 'slot' ? `on ${slotText(into.slot)} (as suggestions)` : into.per === 'key' ? `on a new slate each day, "${into.name}"` : `on a new slate, "${into.name}"`
@@ -477,7 +483,9 @@ const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s)
 
 /** The integrations a spec reads or posts through (each person connects their own). */
 export function specIntegrations(spec) {
-  if (!spec || (spec.engine && spec.engine !== 'custom')) return []
+  if (!spec) return []
+  // a built-in reads the integration its id names (slack-digest: Slack; webhook-render and project-index: none)
+  if (spec.engine && spec.engine !== 'custom') return ['github', 'linear', 'slack', 'google'].filter((v) => spec.engine.startsWith(v + '-'))
   const out = new Set()
   for (const r of spec.read || []) if (READ_OPS[r.op]?.vendor) out.add(READ_OPS[r.op].vendor)
   if (spec.when?.kind === 'vendor' && VENDOR_EVENTS[spec.when.event]) out.add(VENDOR_EVENTS[spec.when.event])

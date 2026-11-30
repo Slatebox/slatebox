@@ -184,7 +184,7 @@ export function createRecipeService(deps) {
       lastRun: instance.lastRun ? { at: new Date(instance.lastRun.at).toISOString(), runId: instance.lastRun.runId, outcome: instance.lastRun.outcome, changed: instance.lastRun.changed ?? 0 } : null,
       slates: Object.entries(instance.slateMap || {}).map(([role, slateId]) => ({ role, slateId })),
       colorIndex: instance.colorIndex ?? 0, mine: instance.ownerId === viewerId, created: new Date(instance.created).toISOString(),
-      ...(instance.spec && { spec: instance.spec, specHash: instance.specHash || specHash(instance.spec), card: describeSpec(instance.spec) }),
+      ...(instance.spec && { spec: instance.spec, specHash: instance.specHash || specHash(instance.spec), card: describeSpec(instance.spec), ...(manifest && { configSchema: manifest.configSchema }) }),
       ...(instance.libraryItemId && { libraryItemId: instance.libraryItemId, libraryVersion: instance.libraryVersion ?? null }),
     }
   }

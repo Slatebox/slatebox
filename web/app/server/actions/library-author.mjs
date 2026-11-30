@@ -3,7 +3,7 @@
 // item's thread. None of it is charged.
 import { defineAction } from './registry.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { integrationInputs, itemRef, kindInput, messageInput, metaInputs, object, statusOutput, versionInput } from './library-schemas.mjs'
+import { audienceInput, integrationInputs, itemRef, kindInput, messageInput, metaInputs, object, recipeInputs, statusOutput, versionInput } from './library-schemas.mjs'
 
 const write = { kind: 'write', toolset: 'library', idempotency: 'optional', replay: 'stored' }
 
@@ -12,7 +12,7 @@ export const libraryFork = defineAction({
   id: 'library.fork',
   title: 'Use a library item',
   description:
-    'Use a library item: a slate or presentation becomes a new private slate of yours (a presentation with its deck), and a smart component goes onto a new slate, or beside the boards of a slate you can edit (targetShareId; a slate holds up to 8 boards, past that 409 component_opens_new_slate; an agent gets 423 agents_paused while people there paused agents). The copy remembers where it came from. Preview first to see the board and where it goes (canvas); save makes it. topic names the board ("Retro: Q3 launch").',
+    'Use a library item: a slate or presentation becomes a new private slate of yours (a presentation with its deck), a smart component goes onto a new slate, or beside the boards of a slate you can edit (targetShareId; a slate holds up to 8 boards, past that 409 component_opens_new_slate; an agent gets 423 agents_paused while people there paused agents), and a recipe is added to one of your projects (projectId) as a draft that waits for your own picks (slots) and connections (missing): nothing of its author\'s comes along. The copy remembers where it came from. Preview first to see the board and where it goes (canvas); save makes it. topic names the board ("Retro: Q3 launch").',
   scope: 'slates:write',
   principals: ['person', 'guest', 'agent'],
   modes: ['save', 'preview'],
@@ -24,6 +24,7 @@ export const libraryFork = defineAction({
     targetShareId: { ...shareIdInput, description: 'A smart component only: the slate to add it to (one you can edit).' },
     expectedRevision: { type: 'integer', minimum: 0, description: 'With targetShareId: the slate revision you read; a slate changed since is refused with 409 slate_changed.' },
     topic: { type: 'string', minLength: 1, maxLength: 100, description: 'A smart component only: what it is about, which names its board.' },
+    projectId: { type: 'string', minLength: 1, maxLength: 80, pattern: '^[A-Za-z0-9_:.-]+$', description: 'A recipe only: the project it keeps up to date (one you edit).' },
   }, ['itemId']),
   output: {
     type: 'object',
@@ -32,10 +33,14 @@ export const libraryFork = defineAction({
       revision: { type: 'integer' }, boardId: { type: 'string' }, itemId: { type: 'string' }, version: { type: 'integer' },
       canvas: { type: 'object', description: 'A component preview: { workshop, origin } as the canvas draws it.' },
       name: { type: 'string' }, notes: { type: 'integer' },
+      instanceId: { type: 'string', description: 'A recipe: the draft added to your project.' },
+      slots: { type: 'array', items: { type: 'object' }, description: 'A recipe: what to pick before it turns on.' },
+      missing: { type: 'array', items: { type: 'object' }, description: 'A recipe: integrations to connect first, with where Connect goes.' },
+      card: { type: 'array', items: { type: 'object' }, description: 'A recipe preview: its When, Reads, Keeps and Posts lines.' },
     },
     required: ['shareId', 'itemId', 'version'],
   },
-  tool: { name: 'use_library_item', title: 'Use a library item', description: 'Copy a slate or presentation from the shared library into a new private slate, or add a smart component (a board with rules, such as a retro) to a new slate or beside the boards of one you can edit.' },
+  tool: { name: 'use_library_item', title: 'Use a library item', description: 'Copy a slate or presentation from the shared library into a new private slate, add a smart component (a board with rules, such as a retro) to a slate, or add a recipe to one of your projects to pick and turn on.' },
   handler: (principal, input, { deps, mode }) => deps.library.fork(principal, input, { mode }),
 })
 
@@ -59,18 +64,21 @@ export const librarySaveDraft = defineAction({
   id: 'library.saveDraft',
   title: 'Save a component',
   description:
-    'Save the board of your builder slate (library.branch) as your own smart component, private to you: you can add it to any slate at once. The first save makes the item; later saves update it (itemId, or the builder slate remembers it). A component needs a category before it is submitted; a branch keeps its parent\'s (another is refused with 409 category_locked).',
+    'Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. Private to you by default; audience team shares it with your team at once (no review), public sends it for review. The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent\'s (another is refused with 409 category_locked).',
   scope: 'slates:write',
   principals: ['person', 'guest', 'agent'],
   mounts: { ddp: true, http: { method: 'POST', path: '/library/drafts', operationId: 'saveLibraryDraft' } },
   input: object({
-    shareId: shareIdInput,
+    kind: { type: 'string', enum: ['component', 'recipe'], description: 'component (by default): a builder slate\'s board; recipe: a recipe or its spec.' },
+    shareId: { ...shareIdInput, description: 'kind component: the builder slate.' },
     boardId: { type: 'string', pattern: '^[a-z0-9]{1,12}$', description: 'The board on the builder slate (main by default).' },
     itemId: itemRef,
+    ...recipeInputs,
+    audience: audienceInput,
     ...metaInputs,
-  }, ['shareId', 'title', 'summary']),
+  }),
   output: statusOutput,
-  tool: { name: 'save_library_draft', title: 'Save a smart component', description: 'Save the board on your builder slate as your own smart component, private to you, with a name, a one-line summary and a category.' },
+  tool: { name: 'save_library_draft', title: 'Save to the library', description: 'Save your smart component, or one of your recipes, to the library: private to you, shared with your team, or sent for review to share with everyone.' },
   handler: (principal, input, { deps }) => deps.library.saveDraft(principal, input),
 })
 
@@ -79,7 +87,7 @@ export const librarySubmit = defineAction({
   id: 'library.submit',
   title: 'Submit to the library',
   description:
-    'Send something of yours for review, to be published in the shared library: a smart component you saved (itemId), a slate you own or administer (shareId; kind presentation sends its deck too), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first.',
+    'Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first.',
   scope: 'slates:share',
   principals: ['person', 'guest', 'agent'],
   confirm: true,
@@ -93,8 +101,23 @@ export const librarySubmit = defineAction({
     note: { ...messageInput, description: 'A note for the reviewer: the first message of the item\'s thread.' },
   }, ['kind']),
   output: statusOutput,
-  tool: { name: 'submit_to_library', title: 'Submit to the library', description: 'Send your smart component, slate or presentation for review, to be published in the shared library for anyone to use. The person agrees first.' },
+  tool: { name: 'submit_to_library', title: 'Submit to the library', description: 'Send your smart component, recipe, slate or presentation for review, to be published in the shared library for anyone to use. The person agrees first.' },
   handler: (principal, input, { deps }) => deps.library.submit(principal, input),
+})
+
+export const librarySetAudience = defineAction({
+  ...write,
+  id: 'library.setAudience',
+  title: 'Choose who sees a library item',
+  description: 'Who sees one of your library items: private (only you), team (everyone in your team, at once and without review: the same trust as sharing a project; it needs a team, and the team\'s admins can take it back), or public (sent for review as library.submit; once approved anyone can find, use and change it, under CC BY 4.0). Any kind but integration. A team admin may set private on an item shared with their team.',
+  scope: 'slates:share',
+  principals: ['person', 'agent'],
+  confirm: true,
+  mounts: { ddp: true, http: { method: 'POST', path: '/library/{itemId}/audience', operationId: 'setLibraryAudience' } },
+  input: object({ itemId: itemRef, audience: audienceInput, note: { ...messageInput, description: 'public only: a note for the reviewer.' } }, ['itemId', 'audience']),
+  output: statusOutput,
+  tool: { name: 'library_set_audience', title: 'Choose who sees a library item', description: 'Keep a library item to yourself, share it with your team, or send it for review to share it with everyone. The person agrees first.' },
+  handler: (principal, input, { deps }) => deps.library.setAudience(principal, input),
 })
 
 export const libraryWithdraw = defineAction({
@@ -141,4 +164,4 @@ export const libraryComment = defineAction({
   handler: (principal, input, { deps }) => deps.library.comment(principal, input),
 })
 
-export default [libraryFork, libraryBranch, librarySaveDraft, librarySubmit, libraryWithdraw, libraryDiscard, libraryComment]
+export default [libraryFork, libraryBranch, librarySaveDraft, librarySubmit, librarySetAudience, libraryWithdraw, libraryDiscard, libraryComment]

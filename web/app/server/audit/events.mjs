@@ -56,6 +56,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'library.submitted': { group: 'publishing', text: 'sent {target} to the library' },
   'library.published': { group: 'publishing', text: 'published {target} in the library' },
   'library.unpublished': { group: 'publishing', text: 'took {target} out of the library' },
+  'library.audience_changed': { group: 'publishing', text: 'changed who sees {target} in the library' },
   // Comments
   'comment.added': { group: 'comments', text: 'commented on {target}' },
   'comment.resolved': { group: 'comments', text: 'resolved comments on {target}' },

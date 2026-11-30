@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { sourceOnly, sourceOnlyOptions } from '../actions/slate-copy.mjs'
 import { canonicalJson, scrubSecrets, SLATE_FLAGS, OPTION_FLAGS } from '../team-export/format.mjs'
 import { LIBRARY_LIMITS, libraryError } from '../../imports/api/common/library-model.mjs'
+import { describeSpec, specIntegrations, stripRecipe, validateSpec } from '../../imports/api/common/recipe-spec.mjs'
 
 // Beyond what a copy leaves behind (slate-copy.mjs): the people and conversations on the slate,
 // its library fields, an import's bookkeeping and the directory flags.
@@ -66,6 +67,19 @@ export function snapshotWorkshop(workshop) {
     if (rule?.set && typeof rule.set === 'object' && rule.set.via !== 'preset') rule.set.by = RULE_SETTER
   }
   return scrubSecrets(copy)
+}
+
+/**
+ * A recipe as a library version keeps it: its spec with nothing personal left (stripRecipe: never a
+ * pick, a permission, a webhook, a secret, a sync map or whose it was) and its card. A spec that does
+ * not check is never saved. check: the engine's own check too (hooks.validate), when recipes run here.
+ */
+export function snapshotRecipe(spec, check = validateSpec) {
+  const clean = stripRecipe(spec)
+  if (!clean) throw libraryError(400, 'invalid_request', 'Name the recipe to save (instanceId), or give its spec.', { field: 'spec' })
+  const checked = check(clean)
+  if (!checked?.ok) throw libraryError(400, 'bad_spec', checked?.problems?.[0] || 'That recipe does not check.', { problems: (checked?.problems || []).slice(0, 12) })
+  return { kind: 'recipe', spec: clean, card: describeSpec(clean), integrations: specIntegrations(clean) }
 }
 
 export const contentHash = (content) => createHash('sha256').update(canonicalJson(content)).digest('hex')

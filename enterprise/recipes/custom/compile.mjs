@@ -25,7 +25,8 @@ const VALUE = Object.freeze({
   'slack-channels': { type: 'string', pattern: CHANNEL_ID },
   repos: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$' },
   slatemaps: { type: 'string', pattern: '^[A-Za-z0-9_-]{4,64}$' },
-  'google-file': { type: 'string', pattern: '^[A-Za-z0-9_-]{10,200}$' },
+  // a file the Google Picker chose: its id, and the name and kind it shows
+  'google-file': { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', pattern: '^[A-Za-z0-9_-]{10,200}$' }, name: { type: 'string', maxLength: 200 }, mimeType: { type: 'string', maxLength: 100 } } },
 })
 // The settings form's picker for a slot (enterprise/client/recipes/recipesModel.mjs configFields).
 const FORM_PICKER = Object.freeze({ 'linear-teams': 'linear-teams', 'slack-channels': 'channels', repos: 'repos', slatemaps: 'slates', 'google-file': 'files' })
@@ -161,7 +162,7 @@ export function matchForSpec(spec, config = {}) {
   if (vendors.has('github')) out.github = { installationId: config.installationId ?? null, repos: picked('repos') }
   if (vendors.has('slack')) out.slack = { teamId: null, channels: picked('slack-channels') }
   if (vendors.has('linear')) out.linear = { organizationId: null, teams: picked('linear-teams') }
-  if (vendors.has('google')) out.google = { fileIds: picked('google-file') }
+  if (vendors.has('google')) out.google = { fileIds: picked('google-file').map((f) => (typeof f === 'string' ? f : f?.id)).filter(Boolean) }
   return out
 }
 

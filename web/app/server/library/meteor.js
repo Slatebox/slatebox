@@ -10,7 +10,7 @@ import {
 import CONSTANTS from '../../imports/api/common/constants'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { createLibraryCore } from './core.mjs'
-import { seedBuiltins } from './builtins.mjs'
+import { seedBuiltins, seedRecipeBuiltins } from './builtins.mjs'
 import { seedShowcase } from './showcase.mjs'
 import { seedSecurityTemplates } from './security-pack.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -19,6 +19,7 @@ import { migrateCommunity } from './migrate.mjs'
 import { createRefineAI } from './refine-ai.mjs'
 import { createLibraryNotifier } from './notify.mjs'
 import { libraryIntegrations } from './integration-hooks.mjs'
+import { libraryRecipes } from './recipe-hooks.mjs'
 import req from '../methods/ai/req'
 import { runAIAction } from '../metering/context.mjs'
 import { aiRefusal, canStartAI } from '../metering/meteor'
@@ -93,6 +94,8 @@ export function createAppLibrary(shared) {
     // deps.suggestions is set once the agents' suggestion store starts (server/agents/suggestions-meteor.js).
     // Suggested integrations: filled by enterprise code where it runs (integration-hooks.mjs), else none.
     integrations: libraryIntegrations,
+    // Banked recipes: filled by enterprise code where recipes run (recipe-hooks.mjs), else none.
+    recipes: libraryRecipes,
     agentsPaused: async (slateId) => Boolean(shared.suggestions && (await shared.suggestions.controlsOf(slateId))?.paused),
   })
 }
@@ -118,6 +121,11 @@ export async function ensureLibraryIndexes() {
 /** The built-in catalogue entries as library items, refreshed at every start. */
 export function seedLibraryBuiltins() {
   return seedBuiltins({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), samples: catalogSamples, newId: () => Random.id() })
+}
+
+/** The recipes Slatebox puts in the library, where recipes run (enterprise/server/recipes/meteor.js calls it once its hooks are set). */
+export function seedLibraryRecipes(check) {
+  return seedRecipeBuiltins({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), check })
 }
 
 /** The presentations Slatebox built (the site's six) as published library items, refreshed at every start. */

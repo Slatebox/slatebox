@@ -12292,6 +12292,8 @@
               "recipes.google-sheet-board.columns",
               "recipes.google-design-doc.draft",
               "recipes.webhook-render.text",
+              "recipes.draft",
+              "recipes.custom.shape",
               "call.system",
               "call.build",
               "call.recap",
@@ -13671,6 +13673,8 @@
               "recipes.google-sheet-board.columns",
               "recipes.google-design-doc.draft",
               "recipes.webhook-render.text",
+              "recipes.draft",
+              "recipes.custom.shape",
               "call.system",
               "call.build",
               "call.recap",
@@ -13927,6 +13931,8 @@
               "recipes.google-sheet-board.columns",
               "recipes.google-design-doc.draft",
               "recipes.webhook-render.text",
+              "recipes.draft",
+              "recipes.custom.shape",
               "call.system",
               "call.build",
               "call.recap",
@@ -14212,6 +14218,8 @@
               "recipes.google-sheet-board.columns",
               "recipes.google-design-doc.draft",
               "recipes.webhook-render.text",
+              "recipes.draft",
+              "recipes.custom.shape",
               "call.system",
               "call.build",
               "call.recap",
@@ -14496,6 +14504,8 @@
               "recipes.google-sheet-board.columns",
               "recipes.google-design-doc.draft",
               "recipes.webhook-render.text",
+              "recipes.draft",
+              "recipes.custom.shape",
               "call.system",
               "call.build",
               "call.recap",
@@ -20188,7 +20198,8 @@
               "component",
               "slate",
               "presentation",
-              "integration"
+              "integration",
+              "recipe"
             ]
           },
           "source": {
@@ -20603,7 +20614,8 @@
                   "component",
                   "slate",
                   "presentation",
-                  "integration"
+                  "integration",
+                  "recipe"
                 ]
               },
               "origin": {
@@ -20674,7 +20686,8 @@
                       "component",
                       "slate",
                       "presentation",
-                      "integration"
+                      "integration",
+                      "recipe"
                     ]
                   },
                   "boardKind": {
@@ -20682,8 +20695,35 @@
                   },
                   "notes": {
                     "type": "integer"
+                  },
+                  "trigger": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "integrations": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 }
+              },
+              "audience": {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "team",
+                  "public"
+                ],
+                "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
               },
               "description": {
                 "type": "string"
@@ -20948,6 +20988,15 @@
           },
           "version": {
             "type": "integer"
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "private",
+              "team",
+              "public"
+            ],
+            "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
           }
         },
         "required": [
@@ -21042,6 +21091,15 @@
           },
           "version": {
             "type": "integer"
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "private",
+              "team",
+              "public"
+            ],
+            "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
           }
         },
         "required": [
@@ -21136,6 +21194,15 @@
           },
           "version": {
             "type": "integer"
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "private",
+              "team",
+              "public"
+            ],
+            "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
           }
         },
         "required": [
@@ -21158,7 +21225,7 @@
     {
       "id": "library.fork",
       "title": "Use a library item",
-      "description": "Use a library item: a slate or presentation becomes a new private slate of yours (a presentation with its deck), and a smart component goes onto a new slate, or beside the boards of a slate you can edit (targetShareId; a slate holds up to 8 boards, past that 409 component_opens_new_slate; an agent gets 423 agents_paused while people there paused agents). The copy remembers where it came from. Preview first to see the board and where it goes (canvas); save makes it. topic names the board (\"Retro: Q3 launch\").",
+      "description": "Use a library item: a slate or presentation becomes a new private slate of yours (a presentation with its deck), a smart component goes onto a new slate, or beside the boards of a slate you can edit (targetShareId; a slate holds up to 8 boards, past that 409 component_opens_new_slate; an agent gets 423 agents_paused while people there paused agents), and a recipe is added to one of your projects (projectId) as a draft that waits for your own picks (slots) and connections (missing): nothing of its author's comes along. The copy remembers where it came from. Preview first to see the board and where it goes (canvas); save makes it. topic names the board (\"Retro: Q3 launch\").",
       "action": "library.fork",
       "toolset": "library",
       "readOnly": false,
@@ -21189,7 +21256,8 @@
           "name",
           "targetShareId",
           "expectedRevision",
-          "topic"
+          "topic",
+          "projectId"
         ],
         "idempotencyKey": "optional"
       },
@@ -21231,6 +21299,13 @@
             "minLength": 1,
             "maxLength": 100,
             "description": "A smart component only: what it is about, which names its board."
+          },
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_:.-]+$",
+            "description": "A recipe only: the project it keeps up to date (one you edit)."
           },
           "mode": {
             "type": "string",
@@ -21278,6 +21353,31 @@
           },
           "notes": {
             "type": "integer"
+          },
+          "instanceId": {
+            "type": "string",
+            "description": "A recipe: the draft added to your project."
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "A recipe: what to pick before it turns on."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "A recipe: integrations to connect first, with where Connect goes."
+          },
+          "card": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "A recipe preview: its When, Reads, Keeps and Posts lines."
           }
         },
         "required": [
@@ -21289,7 +21389,7 @@
       "tool": {
         "name": "use_library_item",
         "title": "Use a library item",
-        "description": "Copy a slate or presentation from the shared library into a new private slate, or add a smart component (a board with rules, such as a retro) to a new slate or beside the boards of one you can edit.",
+        "description": "Copy a slate or presentation from the shared library into a new private slate, add a smart component (a board with rules, such as a retro) to a slate, or add a recipe to one of your projects to pick and turn on.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
@@ -21381,7 +21481,7 @@
     {
       "id": "library.saveDraft",
       "title": "Save a component",
-      "description": "Save the board of your builder slate (library.branch) as your own smart component, private to you: you can add it to any slate at once. The first save makes the item; later saves update it (itemId, or the builder slate remembers it). A component needs a category before it is submitted; a branch keeps its parent's (another is refused with 409 category_locked).",
+      "description": "Save to the library: the board of your builder slate (library.branch) as your own smart component, or (kind recipe) one of your recipes (instanceId) or a spec from recipes.draft, its spec only: never its picks, permissions, webhooks or secrets. Private to you by default; audience team shares it with your team at once (no review), public sends it for review. The first save makes the item; later saves update it (itemId, or the builder slate or recipe remembers it). A component needs a category before it is submitted; a branch keeps its parent's (another is refused with 409 category_locked).",
       "action": "library.saveDraft",
       "toolset": "library",
       "readOnly": false,
@@ -21405,9 +21505,13 @@
         "pathParams": [],
         "queryParams": [],
         "bodyParams": [
+          "kind",
           "shareId",
           "boardId",
           "itemId",
+          "instanceId",
+          "spec",
+          "audience",
           "title",
           "summary",
           "description",
@@ -21419,12 +21523,20 @@
       "input": {
         "type": "object",
         "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "component",
+              "recipe"
+            ],
+            "description": "component (by default): a builder slate's board; recipe: a recipe or its spec."
+          },
           "shareId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 80,
             "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "The slate ID from its address: /canvas/<shareId>."
+            "description": "kind component: the builder slate."
           },
           "boardId": {
             "type": "string",
@@ -21437,6 +21549,27 @@
             "maxLength": 120,
             "pattern": "^[A-Za-z0-9_-]+$",
             "description": "The item: its id or its slug (library.list items[].id or .slug)."
+          },
+          "instanceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_:.-]+$",
+            "description": "kind recipe: one of your recipes (recipes.list instanceId) to save; nothing personal of it is kept."
+          },
+          "spec": {
+            "type": "object",
+            "maxProperties": 14,
+            "description": "kind recipe: a spec (recipes.draft) to save instead."
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "private",
+              "team",
+              "public"
+            ],
+            "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
           },
           "title": {
             "type": "string",
@@ -21485,11 +21618,7 @@
             "description": "Smart components only: words people might search for."
           }
         },
-        "required": [
-          "shareId",
-          "title",
-          "summary"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output": {
@@ -21512,6 +21641,15 @@
           },
           "version": {
             "type": "integer"
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "private",
+              "team",
+              "public"
+            ],
+            "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
           }
         },
         "required": [
@@ -21521,8 +21659,8 @@
       },
       "tool": {
         "name": "save_library_draft",
-        "title": "Save a smart component",
-        "description": "Save the board on your builder slate as your own smart component, private to you, with a name, a one-line summary and a category.",
+        "title": "Save to the library",
+        "description": "Save your smart component, or one of your recipes, to the library: private to you, shared with your team, or sent for review to share with everyone.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
@@ -21534,7 +21672,7 @@
     {
       "id": "library.submit",
       "title": "Submit to the library",
-      "description": "Send something of yours for review, to be published in the shared library: a smart component you saved (itemId), a slate you own or administer (shareId; kind presentation sends its deck too), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first.",
+      "description": "Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first.",
       "action": "library.submit",
       "toolset": "library",
       "readOnly": false,
@@ -21583,7 +21721,8 @@
               "component",
               "slate",
               "presentation",
-              "integration"
+              "integration",
+              "recipe"
             ]
           },
           "itemId": {
@@ -21703,6 +21842,15 @@
           },
           "version": {
             "type": "integer"
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "private",
+              "team",
+              "public"
+            ],
+            "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
           }
         },
         "required": [
@@ -21713,7 +21861,120 @@
       "tool": {
         "name": "submit_to_library",
         "title": "Submit to the library",
-        "description": "Send your smart component, slate or presentation for review, to be published in the shared library for anyone to use. The person agrees first.",
+        "description": "Send your smart component, recipe, slate or presentation for review, to be published in the shared library for anyone to use. The person agrees first.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "library.setAudience",
+      "title": "Choose who sees a library item",
+      "description": "Who sees one of your library items: private (only you), team (everyone in your team, at once and without review: the same trust as sharing a project; it needs a team, and the team's admins can take it back), or public (sent for review as library.submit; once approved anyone can find, use and change it, under CC BY 4.0). Any kind but integration. A team admin may set private on an item shared with their team.",
+      "action": "library.setAudience",
+      "toolset": "library",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": true,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:share",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/library/{itemId}/audience",
+        "pathParams": [
+          "itemId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "audience",
+          "note"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The item: its id or its slug (library.list items[].id or .slug)."
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "private",
+              "team",
+              "public"
+            ],
+            "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "public only: a note for the reviewer."
+          }
+        },
+        "required": [
+          "itemId",
+          "audience"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reviewStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "private",
+              "team",
+              "public"
+            ],
+            "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+          }
+        },
+        "required": [
+          "itemId",
+          "status"
+        ]
+      },
+      "tool": {
+        "name": "library_set_audience",
+        "title": "Choose who sees a library item",
+        "description": "Keep a library item to yourself, share it with your team, or send it for review to share it with everyone. The person agrees first.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
@@ -21788,6 +22049,15 @@
           },
           "version": {
             "type": "integer"
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "private",
+              "team",
+              "public"
+            ],
+            "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
           }
         },
         "required": [
@@ -22085,7 +22355,8 @@
               "component",
               "slate",
               "presentation",
-              "integration"
+              "integration",
+              "recipe"
             ],
             "description": "One kind only. Integrations are exported only when asked for by name."
           }
@@ -22197,7 +22468,7 @@
     {
       "id": "library.list",
       "title": "Library",
-      "description": "Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy. Filter by kind, category (plan, decide, meetings, track, map, make), origin (builtin or user) or words (q); sort new or popular. 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.",
+      "description": "Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (plan, decide, meetings, track, map, make), origin (builtin or user), audience (public or team) or words (q); sort new or popular. 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.",
       "action": "library.list",
       "toolset": "library",
       "readOnly": true,
@@ -22222,6 +22493,7 @@
           "q",
           "sort",
           "origin",
+          "audience",
           "cursor",
           "limit"
         ],
@@ -22237,7 +22509,8 @@
               "component",
               "slate",
               "presentation",
-              "integration"
+              "integration",
+              "recipe"
             ]
           },
           "category": {
@@ -22279,6 +22552,14 @@
               "user"
             ]
           },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "public",
+              "team"
+            ],
+            "description": "public: the published library only; team: only what your team shared with you."
+          },
           "cursor": {
             "type": "string",
             "maxLength": 12,
@@ -22314,7 +22595,8 @@
                     "component",
                     "slate",
                     "presentation",
-                    "integration"
+                    "integration",
+                    "recipe"
                   ]
                 },
                 "origin": {
@@ -22385,7 +22667,8 @@
                         "component",
                         "slate",
                         "presentation",
-                        "integration"
+                        "integration",
+                        "recipe"
                       ]
                     },
                     "boardKind": {
@@ -22393,8 +22676,35 @@
                     },
                     "notes": {
                       "type": "integer"
+                    },
+                    "trigger": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "integrations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   }
+                },
+                "audience": {
+                  "type": "string",
+                  "enum": [
+                    "private",
+                    "team",
+                    "public"
+                  ],
+                  "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
                 }
               },
               "required": [
@@ -22424,8 +22734,8 @@
       },
       "tool": {
         "name": "list_library",
-        "title": "Browse the library of boards, slates and decks",
-        "description": "Browse the shared Slatebox library: smart components (boards with rules, such as retro, planning and pipeline boards, built in or made by people), and slates and presentations anyone can copy, by kind, category or words.",
+        "title": "Browse the library of boards, slates, decks and recipes",
+        "description": "Browse the shared Slatebox library: smart components (boards with rules, such as retro, planning and pipeline boards), slates and presentations anyone can copy, recipes that keep slates up to date, and what your team shared, by kind, category or words.",
         "annotations": {
           "readOnlyHint": true,
           "destructiveHint": false,
@@ -22503,7 +22813,8 @@
                   "component",
                   "slate",
                   "presentation",
-                  "integration"
+                  "integration",
+                  "recipe"
                 ]
               },
               "origin": {
@@ -22574,7 +22885,8 @@
                       "component",
                       "slate",
                       "presentation",
-                      "integration"
+                      "integration",
+                      "recipe"
                     ]
                   },
                   "boardKind": {
@@ -22582,8 +22894,35 @@
                   },
                   "notes": {
                     "type": "integer"
+                  },
+                  "trigger": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "integrations": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 }
+              },
+              "audience": {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "team",
+                  "public"
+                ],
+                "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
               },
               "description": {
                 "type": "string"
@@ -22671,7 +23010,7 @@
               },
               "content": {
                 "type": "object",
-                "description": "{ kind: component, workshop } | { kind: slate, slate } | { kind: presentation, slate, deck }"
+                "description": "{ kind: component, workshop } | { kind: slate, slate } | { kind: presentation, slate, deck } | { kind: recipe, spec, card }"
               },
               "createdAt": {
                 "type": "string"
@@ -24137,6 +24476,7 @@
               "library.submitted",
               "library.published",
               "library.unpublished",
+              "library.audience_changed",
               "comment.added",
               "comment.resolved",
               "comment.removed",
@@ -24563,6 +24903,7 @@
               "library.submitted",
               "library.published",
               "library.unpublished",
+              "library.audience_changed",
               "comment.added",
               "comment.resolved",
               "comment.removed",

@@ -41,7 +41,9 @@
 // generated tool index lines for those two methods changed; recorded again, no prompt text changed.
 // Build your own recipe (2026-11-29) added two sites (recipes:custom:draft, recipes:custom:shape): a person's words into
 // a recipe's spec, and what its agent makes from what it read, born in the registry (prompts/recipes.mjs) and recorded
-// new; every site before them kept its bytes.
+// new; every site before them kept its bytes. The same day the library gained library.setAudience and recipes as a kind
+// (save_library_draft, use_library_item and list_library say so): the three exec sites' generated tool index lines for
+// those methods changed; recorded again, no prompt text changed.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

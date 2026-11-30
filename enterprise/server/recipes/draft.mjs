@@ -14,6 +14,7 @@ import {
   stripRecipe, TRIGGER_KINDS_CUSTOM, validateSpec, VENDOR_EVENTS,
 } from '/imports/api/common/recipe-spec.mjs'
 import { LIBRARY_CATEGORIES } from '/imports/api/common/library-model.mjs'
+import { manifestForSpec } from '../../recipes/custom/compile.mjs'
 
 export const DRAFT_LIMITS = Object.freeze({ words: 2000, choices: 40, maxIn: 8000, maxOut: 2000 })
 const PICKER_OF_VENDOR = Object.freeze({ linear: 'linear-teams', slack: 'slack-channels', github: 'repos', google: 'google-file' })
@@ -128,8 +129,16 @@ export function createDrafter({ ai, connected = async () => false, connectUrl = 
       const url = await Promise.resolve(connectUrl(principal.userId, vendor)).catch(() => null)
       missing.push({ integration: vendor, ...(url && { connectUrl: url }) })
     }
+    let configSchema = null
+    if (checked.ok) {
+      try {
+        configSchema = manifestForSpec(spec).configSchema
+      } catch (error) {
+        checked = { ok: false, problems: error.problems || [error.message] }
+      }
+    }
     return {
-      spec, lines: describeSpec(spec, labels), slots, missing, problems: checked.ok ? [] : checked.problems.slice(0, 12), config,
+      spec, lines: describeSpec(spec, labels), slots, missing, problems: checked.ok ? [] : checked.problems.slice(0, 12), config, ...(configSchema && { configSchema }),
       ...(before && { changes: specChanges(before, spec) }),
     }
   }
