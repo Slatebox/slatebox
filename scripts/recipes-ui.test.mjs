@@ -606,6 +606,8 @@ test('a draft\'s schedule is saved in the person\'s time zone, as the dialog say
   const details = ent('recipes/ProjectRecipes.jsx')
   assert.match(details, /data-recipe-use-my-zone=""/)
   assert.match(details, /\(useMine && Boolean\(cron\)\)/, 'Use my time zone saves the same time in the person\'s zone')
+  // Finish setting up opens the install wizard on the draft: it is told the person's zone too, so the schedule is not saved in UTC
+  assert.match(details, /recipesApi\.install\.start\(\{ instanceId: d\._id \}\)\.then\(\(v\) => recipesApi\.install\.set\(\{ installId: v\.installId, patch: \{ tz: browserZone\(\) \} \}\)\)/)
 })
 
 test('a recipe just turned on says its first run is under way, never "No runs yet"', () => {

@@ -449,7 +449,7 @@ export default function ProjectRecipes({ projectId, project, role }) {
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))' }}>
           {instances.map((i) => (
             <InstanceCard key={i._id} instance={i.spec ? { ...i, card: describeLines(i.spec) } : i} manifest={i.spec ? customManifestOf(i) : byId.get(i.recipeId)} role={role}
-              onSetUp={(d) => recipesApi.install.start({ instanceId: d._id }).then((v) => navigate(v.path), (e) => setNote(recipeErrorWords(e)))} onOpen={(inst, tab) => setOpen({ instance: inst, tab })} />
+              onSetUp={(d) => recipesApi.install.start({ instanceId: d._id }).then((v) => recipesApi.install.set({ installId: v.installId, patch: { tz: browserZone() } })).then((v) => navigate(v.path), (e) => setNote(recipeErrorWords(e)))} onOpen={(inst, tab) => setOpen({ instance: inst, tab })} />
           ))}
         </Box>
       )}
