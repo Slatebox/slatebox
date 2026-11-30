@@ -51,6 +51,7 @@ export const VENDOR_CONSOLES = Object.freeze({
   github: { label: 'GitHub › Developer settings › OAuth Apps', url: 'https://github.com/settings/developers' },
   slack: { label: 'Slack › Your apps', url: 'https://api.slack.com/apps' },
   linear: { label: 'Linear › Settings › API › OAuth applications', url: 'https://linear.app/settings/api/applications/new' },
+  miro: { label: 'Miro › Your apps (a Developer team)', url: 'https://miro.com/app/settings/user-profile/apps' },
   asana: { label: 'Asana › My apps', url: 'https://app.asana.com/0/my-apps' },
   hubspot: { label: 'HubSpot developer portal', url: 'https://developers.hubspot.com' },
   box: { label: 'Box Developer Console', url: 'https://app.box.com/developers/console' },

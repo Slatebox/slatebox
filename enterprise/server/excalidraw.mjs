@@ -2,7 +2,7 @@
 // Not MIT: see enterprise/README.md.
 //
 // An outside agent that answers with Excalidraw elements: its diagram is drawn by the same fixed
-// recipe "Import from Excalidraw" uses (imports/api/common/excalidraw-scene.mjs), with no model:
+// recipe for Excalidraw scenes (imports/api/common/excalidraw-scene.mjs), with no model:
 // shapes with their words (bound, labelled, or free text drawn inside them), arrows bound at both
 // ends or ending on a shape, the same words once.
 import { sceneToLayout, skippedWords } from '/imports/api/common/excalidraw-scene.mjs'

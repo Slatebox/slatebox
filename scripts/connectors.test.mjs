@@ -275,7 +275,7 @@ test('gallery: featured open servers first, then featured sign-in servers; addre
 })
 
 test('gallery: curated by what an agent adds that Slatebox cannot do; drawing and chart-config agents are not listed', () => {
-  // Slatebox draws diagrams itself; a person's own Excalidraw drawings come in by Import from Excalidraw.
+  // Slatebox draws diagrams itself; a person's own Excalidraw drawings come in by Import a diagram.
   assert.equal(cardFor('https://mcp.excalidraw.com/mcp'), null)
   assert.equal(cardFor('https://mcp.apexcharts.com/mcp'), null)
   assert.deepEqual(RETIRED.map((c) => c.id), ['excalidraw', 'apexcharts', 'figma', 'adobeaem', 'gamma', 'intercom', 'square', 'microsoftdirectory'])

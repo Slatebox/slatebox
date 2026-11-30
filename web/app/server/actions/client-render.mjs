@@ -471,7 +471,13 @@ export function execDescription(manifest, budget = DESCRIPTION_BUDGET) {
       if (method.name && !compacted.has(namespace)) counts.set(namespace, (counts.get(namespace) || 0) + 1)
     }
     const last = (namespace) => (KEEP_WHOLE.includes(namespace) ? 1 : 0)
-    const [next] = [...counts.entries()].filter(([, n]) => n > 1 && n <= COMPACT_MAX)
+    // A namespace of one method folds too when its one line is shorter than the method's own
+    // (a long signature: suggestions.decide), never when it would grow (account.get).
+    const shorter = (namespace) => {
+      const own = methods.filter((m) => namespaceOf(m.name || '') === namespace)
+      return compactLine(namespace, own.map((m) => m.name)).length < own[0].index.length
+    }
+    const [next] = [...counts.entries()].filter(([namespace, n]) => (n > 1 && n <= COMPACT_MAX) || (n === 1 && !KEEP_WHOLE.includes(namespace) && shorter(namespace)))
       .sort((a, b) => last(a[0]) - last(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0]))
     if (!next) break
     compacted.add(next[0])

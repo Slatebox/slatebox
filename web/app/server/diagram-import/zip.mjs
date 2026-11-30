@@ -1,8 +1,10 @@
 // Zip files, both ways, with node:zlib only: the evidence bundle is written as a zip, and a Visio
 // file (.vsdx) is a zip of XML parts. The reader is bounded: a file past its limits (too many
 // entries, too large unpacked, or packed far tighter than real XML packs) is refused, never
-// unpacked into memory.
+// unpacked into memory. What is unpacked counts against the import's budget (budget.mjs): the
+// declared sizes bound the file, the budget bounds what one import actually reads.
 import { deflateRawSync, inflateRawSync } from 'node:zlib'
+import { inflateWithin, spendUnpacked } from './budget.mjs'
 
 const TABLE = (() => {
   const table = new Uint32Array(256)
@@ -133,9 +135,12 @@ export function readZip(buffer, limits = ZIP_LIMITS) {
       if (localAt + 30 > buffer.length || buffer.readUInt32LE(localAt) !== 0x04034b50) throw new ZipError('The file is not a zip.')
       const start = localAt + 30 + buffer.readUInt16LE(localAt + 26) + buffer.readUInt16LE(localAt + 28)
       const packed = buffer.subarray(start, start + packedSize)
-      if (method === 0) return Buffer.from(packed)
+      if (method === 0) {
+        spendUnpacked(packed.length)
+        return Buffer.from(packed)
+      }
       if (method !== 8) throw new ZipError('The file uses a packing this reader does not know.')
-      const data = inflateRawSync(packed, { maxOutputLength: Math.max(1, size) })
+      const data = inflateWithin(inflateRawSync, packed, { maxOutputLength: Math.max(1, size) })
       if (data.length !== size) throw new ZipError('A part of the file is damaged.')
       return data
     })

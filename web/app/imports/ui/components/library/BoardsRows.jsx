@@ -4,14 +4,23 @@ import ButtonBase from '@mui/material/ButtonBase'
 import Typography from '@mui/material/Typography'
 import { requestLibrary } from './libraryBus'
 import { stripPicks } from './picks'
+import { useSetAtom } from 'jotai'
+import { Meteor } from 'meteor/meteor'
+import { useTracker } from 'meteor/react-meteor-data'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
+import { importDiagramDialog } from '../../jotai/atoms'
 
 // The + menu's "Boards and starters" rows (library final.md §2.2): the desktop dock's and the phone
 // sheet's. A chunk of their own, out of the eager bundle: fetched when the + menu first draws.
 
+// Import a diagram is for saved accounts, as on the slate menu: a guest's import is refused.
+const useCanImport = () => useTracker(() => { const user = Meteor.user(); return Boolean(user && !user.isAnonymous) }, [])
+
 /** "Boards and starters" in the desktop dock: three pictures (stills: nothing here moves on its own) and See all (library final.md §2.2). */
 export function BoardsDock({ onDone, dark = false }) {
   const go = (detail) => { onDone?.(); requestLibrary(detail) }
+  const openImport = useSetAtom(importDiagramDialog)
+  const canImport = useCanImport()
   // On the dock's dark panel (`dark`) its link and focus ring take the dark mode's amber, in either mode.
   const accent = (theme) => (dark ? (theme.colorSchemes?.dark ?? theme).palette.primary.main : theme.palette.primary.main)
   const look = { display: 'block', borderRadius: 4, overflow: 'hidden', '&:focus-visible': { outline: '2px solid', outlineColor: accent } }
@@ -27,8 +36,8 @@ export function BoardsDock({ onDone, dark = false }) {
         </Tooltip>
       ))}
       <ButtonBase onClick={() => go({})} sx={{ ...look, whiteSpace: 'nowrap', fontSize: 13, px: 1, py: .5, color: accent, fontWeight: 600 }}>See all ›</ButtonBase>
-      {/* A person's own Excalidraw drawing, as notes and lines (ImportExcalidraw, in Ask Slatebox). */}
-      <ButtonBase onClick={() => go({ import: 'excalidraw' })} data-import-excalidraw-open="" sx={{ ...look, whiteSpace: 'nowrap', fontSize: 13, px: 1, py: .5, color: accent, fontWeight: 600 }}>Import from Excalidraw</ButtonBase>
+      {/* A diagram from draw.io, Visio, Lucidchart, Excalidraw, Miro and more, as notes and lines (ImportDiagramDialog). */}
+      {canImport && <ButtonBase onClick={() => { onDone?.(); openImport(true) }} data-import-diagram-open="" sx={{ ...look, whiteSpace: 'nowrap', fontSize: 13, px: 1, py: .5, color: accent, fontWeight: 600 }}>Import a diagram</ButtonBase>}
       {/* A Google Doc, sheet or file as notes to keep or discard (the Google integration; empty where enterprise code is locked). */}
       <EnterpriseSlot name="addmenu.import" onDone={onDone} variant="dock" />
     </span>
@@ -38,6 +47,8 @@ export function BoardsDock({ onDone, dark = false }) {
 /** "Boards and starters", the + menu's first row: three pictures and See all (the library, in Ask Slatebox). */
 export function BoardsRow({ onDone, hasBoard = false }) {
   const go = (detail) => { onDone?.(); requestLibrary(detail) }
+  const openImport = useSetAtom(importDiagramDialog)
+  const canImport = useCanImport()
   return (
     <div role="group" aria-label="Boards and starters" style={{ marginBottom: 14 }}>
       <div className="sb-label" style={{ marginBottom: 6 }}>Boards and starters</div>
@@ -51,7 +62,7 @@ export function BoardsRow({ onDone, hasBoard = false }) {
         ))}
         <button type="button" className="sb-btn" onClick={() => go({})} style={{ flex: '0 0 auto', height: 'auto' }}>See all ›</button>
       </div>
-      <button type="button" className="sb-btn" data-import-excalidraw-open="" onClick={() => go({ import: 'excalidraw' })} style={{ marginTop: 6, height: 'auto' }}>Import from Excalidraw</button>
+      {canImport && <button type="button" className="sb-btn" data-import-diagram-open="" onClick={() => { onDone?.(); openImport(true) }} style={{ marginTop: 6, height: 'auto' }}>Import a diagram</button>}
       <EnterpriseSlot name="addmenu.import" onDone={onDone} variant="row" />
     </div>
   )

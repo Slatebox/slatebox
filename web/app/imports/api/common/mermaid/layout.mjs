@@ -81,14 +81,29 @@ export function noteSize(text, shape = 'rectangle') {
  * labelAt: Map edge index -> place along the line for a label moved off the middle}
  * (top-left corners).
  */
-export function layoutDiagram({ nodes, edges, groups = [], direction = 'TB' }) {
+export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'TB' }) {
   const size = new Map(nodes.map((n) => [n.id, { width: n.width, height: n.height }]))
-  const groupById = new Map(groups.map((g) => [g.id, g]))
   const orderOf = new Map()
   nodes.forEach((n, i) => orderOf.set(n.id, n.order ?? i))
-  groups.forEach((g, i) => orderOf.set(g.id, g.order ?? nodes.length + i))
+  given.forEach((g, i) => orderOf.set(g.id, g.order ?? nodes.length + i))
   const parentOf = new Map()
-  for (const group of groups) for (const member of group.members) parentOf.set(member, group.id)
+  for (const group of given) for (const member of group.members) parentOf.set(member, group.id)
+  // Frames never sit inside themselves: a membership closing a loop (subgraph A in B in A, or a
+  // frame listing itself) is dropped, so every walk up the frames ends. Each group then holds only
+  // the members whose frame it is.
+  for (const start of [...parentOf.keys()]) {
+    const seen = new Set([start])
+    for (let at = parentOf.get(start); at !== undefined; at = parentOf.get(at)) {
+      if (at === start) {
+        parentOf.delete(start)
+        break
+      }
+      if (seen.has(at)) break
+      seen.add(at)
+    }
+  }
+  const groups = given.map((g) => ({ ...g, members: [...new Set(g.members)].filter((m) => parentOf.get(m) === g.id) }))
+  const groupById = new Map(groups.map((g) => [g.id, g]))
   const byOrder = (list) => [...list].sort((a, b) => (orderOf.get(a) ?? 0) - (orderOf.get(b) ?? 0))
   const topLevel = byOrder([...nodes.map((n) => n.id), ...groups.map((g) => g.id)].filter((id) => !parentOf.has(id)))
 

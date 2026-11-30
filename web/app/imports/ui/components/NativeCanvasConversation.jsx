@@ -26,8 +26,6 @@ const LibraryView=lazy(loadLibrary)
 const LibraryCards=lazy(()=>loadLibrary().then(m=>({default:m.LibraryCards})))
 const FirstTurn=lazy(()=>loadLibrary().then(m=>({default:m.FirstTurn})))
 const libraryModule=()=>import('../../api/common/library.mjs')
-// Import from Excalidraw (the + menu): its own chunk, loaded when someone picks it.
-const ImportExcalidraw=lazy(()=>import('./library/ImportExcalidraw'))
 
 // What landed for an agent's turn, as counts only (null when nothing did).
 const addedOf=added=>{
@@ -85,8 +83,6 @@ function useDrawnEmpty(liveNodes) {
 export default function NativeCanvasConversation({shareId,board,onClose,onKeep,onKeeping=null,onPreview,readNodes,readSelection=null,about=null,library=null}) {
   // The library view, when it is open in place of the conversation (Back returns to the chat).
   const [view,setView]=useState(null)
-  // Import from Excalidraw, open in place of the first turn until a drawing is previewed or Back.
-  const [importing,setImporting]=useState(false)
   const [text,setText]=useState(''), [draft,setDraft]=useState(null), [error,setError]=useState('')
   // What is in flight: 'asking' while a preview is prepared, 'keeping' while it is saved.
   const [busy,setBusy]=useState(null)
@@ -349,8 +345,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const say = value => { setView(null); suggest({text:value}) }
   useEffect(() => {
     if(!library) return
-    if(library.import==='excalidraw') {setView(null);setImporting(true)}
-    else if(library.add) addEntry(library.add)
+    if(library.add) addEntry(library.add)
     else browse(library.start ?? {})
   }, [library?.nonce])
   // Talking with the agent: what it asks Slatebox goes through this conversation's own submit, and
@@ -409,14 +404,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     {brief && <Box aria-label="Opening message" sx={{my:1}}>
       <ChatTurn who="you" as="div" after={!draft && !history.some(turn=>turn.message===brief) &&
         <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(brief,{to:'slatebox'})}>Draft from this brief</Button>}>{brief}</ChatTurn></Box>}
-    {importing && !draft && <Suspense fallback={<Typography variant="body2" sx={{my:2}}>Opening the import…</Typography>}>
-      <ImportExcalidraw shareId={shareId} onBack={()=>setImporting(false)} onPreview={(res,message)=>{
-        before.current=readNodes()
-        setImporting(false)
-        setDraft({...res,message,via:'canvasConversation',...(res.left && {said:null,importLeft:res.left})})
-      }} />
-    </Suspense>}
-    {firstTurn && !importing && <Suspense fallback={null}><FirstTurn onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={browse} onGoal={value=>suggest({text:value})}
+    {firstTurn && <Suspense fallback={null}><FirstTurn onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={browse} onGoal={value=>suggest({text:value})}
       build={board.library?.mode==='build' ? board.library : null} onSend={value=>ask(value,{to:'slatebox'})} /></Suspense>}
     {history.length>0 && <Box component="ol" aria-label="Kept conversation" sx={{listStyle:'none',p:0,my:1}}>
       {history.map(turn=><Box component="li" key={turn.id} data-turn-failed={turn.failed ? '' : undefined}>
@@ -466,7 +454,6 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {previewAsksForCards(draft) && <Typography variant="body2">Add your cards in the workshop after Keep.</Typography>}
       {previewSaidLine(draft) && <Typography variant="body2">{previewSaidLine(draft)}</Typography>}
       {draft.imported && <Typography variant="body2" data-import-summary="">Imported drawing: {draft.imported.notes} {draft.imported.notes===1?'note':'notes'}, {draft.imported.lines} {draft.imported.lines===1?'line':'lines'}. Keep it to add them to this slate.</Typography>}
-      {draft.importLeft && <Typography variant="body2" color="text.secondary">{draft.importLeft}</Typography>}
       {/* What Keep does, in the board's own words: "play the route" is a map's only. */}
       {!draft.said && (draft.component || draft.mode==='play') && previewKeepSentence(draft) && <Typography variant="body2">{previewKeepSentence(draft)}</Typography>}
       {draft.warnings?.map(w=><Typography variant="body2" key={w.rule} role="note" color="warning.main">{WARNINGS[w.rule]?.(w.count,w)}</Typography>)}

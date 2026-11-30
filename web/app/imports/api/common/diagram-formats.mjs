@@ -1,0 +1,31 @@
+// What Import a diagram accepts, for the browser (the dialog's file picker and its words). The
+// readers are on the server (server/diagram-import); scripts/diagram-import.test.mjs keeps this
+// list and theirs the same. Pure: no Meteor, no DOM.
+export const IMPORT_ACCEPT = Object.freeze([
+  '.drawio', '.dio', '.xml', '.svg', '.png', '.vsdx', '.vssx', '.vstx', '.vsd', '.vdx', '.csv', '.excalidraw', '.json', '.tldr',
+  '.dot', '.gv', '.puml', '.plantuml', '.pu', '.iuml', '.wsd', '.mmd', '.mermaid', '.opml', '.mm', '.xmind', '.md', '.markdown', '.txt',
+])
+
+// The tools named in the dialog, in the order people look for them.
+export const IMPORT_TOOLS = Object.freeze(['draw.io', 'Visio', 'Lucidchart', 'Excalidraw', 'tldraw', 'Graphviz', 'PlantUML', 'Mermaid', 'XMind', 'FreeMind', 'OPML', 'Markdown outlines'])
+
+export const IMPORT_MAX_BYTES = 5 * 1024 * 1024
+
+/**
+ * The words a file's name needs to be read as, when the person pasted text instead of a file.
+ * Anything not named here goes as pasted.md, which the server reads as what it holds (OPML, a
+ * Lucid CSV, FreeMind ...) and as an outline only when it is none of those.
+ */
+export function pastedFileName(text) {
+  const head = String(text || '').trimStart().slice(0, 400)
+  if (/^<(\?xml|mxfile|mxGraphModel)/.test(head)) return head.includes('<opml') ? 'pasted.opml' : 'pasted.xml'
+  if (/^\{/.test(head)) return /tldrawFileFormatVersion/.test(head) ? 'pasted.tldr' : 'pasted.excalidraw'
+  if (/^@start/i.test(head)) return 'pasted.puml'
+  // graph or digraph, maybe its name, then "{" ("graph LR; A{x} --> B" is Mermaid).
+  if (/^(strict\s+)?(di)?graph(?:\s+(?:"[^"\n]{0,200}"|[\w.]{1,200}))?\s*\{/i.test(head)) return 'pasted.dot'
+  if (/^(flowchart|graph|mindmap|gantt)\b|^(```|~~~)\s*mermaid/m.test(head)) return 'pasted.mmd'
+  return 'pasted.md'
+}
+
+/** An excalidraw.com share link (its key stays in the page), or null. */
+export const isExcalidrawLink = (text) => /^https:\/\/(?:www\.)?excalidraw\.com\/?#json=/.test(String(text || '').trim())

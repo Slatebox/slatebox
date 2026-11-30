@@ -1,0 +1,26 @@
+// The services behind checkout
+digraph checkout {
+  rankdir=LR;
+  label="Checkout services";
+  node [shape=box, style="rounded,filled", fillcolor="#e8f0fe"];
+  edge [color=gray];
+
+  subgraph cluster_edge {
+    label="Edge";
+    gateway [label="API gateway", fillcolor=lightyellow];
+    cdn [shape=cylinder, label="CDN\ncache"];
+  }
+  subgraph cluster_core {
+    label = "Core";
+    orders; payments [shape=diamond, style=filled, fillcolor="#fde2e2", fontcolor="#7a1f1f"];
+    subgraph cluster_data { label="Data"; db [shape=cylinder, label="Orders DB"]; }
+  }
+  user [shape=ellipse, style=solid, label="Shopper"];
+  user -> gateway [label="HTTPS"];
+  gateway -> { orders payments };
+  orders -> db [style=dashed, label="writes"];
+  payments -> orders [dir=back];
+  cdn -- gateway [dir=none];
+  hidden [style=invis];
+  user -> hidden;
+}

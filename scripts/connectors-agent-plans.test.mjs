@@ -13,7 +13,7 @@ import { GALLERY } from '../enterprise/common/gallery.mjs'
 import { createConnectorService } from '../enterprise/server/service.mjs'
 import { normalizeTools } from '../enterprise/server/tools.mjs'
 import { sanitizeClientName } from '../web/app/imports/api/common/agent-label.mjs'
-import { checkImportLayout, layoutOperations, sceneElements, sceneToLayout, shareLinkParts, skippedWords, decryptShare } from '../web/app/imports/api/common/excalidraw-scene.mjs'
+import { sceneElements, sceneToLayout, shareLinkParts, skippedWords, decryptShare } from '../web/app/imports/api/common/excalidraw-scene.mjs'
 import { connectorSuggestions } from './connector-suggestions-world.mjs'
 
 test('budget: the request\'s own words say how many notes and lines', () => {
@@ -278,16 +278,9 @@ test('Excalidraw: free text inside a shape is its words, unbound arrows join the
   assert.deepEqual(notes[0].at, { x: 0, y: 0, width: 160, height: 80 })
 })
 
-test('Import from Excalidraw: a layout from the browser is checked, then becomes operations; share links keep their key in the browser', async () => {
-  assert.throws(() => checkImportLayout({ notes: [] }), /no shapes or words/)
-  const layout = checkImportLayout({ notes: [{ key: 'x1', text: 'A‮', shape: 'star', at: { x: 0, y: 0, width: 1e9, height: 10 } }, { key: 'x2', text: 'B', at: { x: 300, y: 0, width: 100, height: 60 } }], lines: [{ from: 'x1', to: 'x2' }, { from: 'x1', to: 'zz' }] })
-  assert.deepEqual(layout.notes[0], { key: 'x1', text: 'A', shape: 'roundedrectangle', at: { x: 0, y: 0, width: 5000, height: 20 } })
-  assert.deepEqual(layout.lines, [{ from: 'x1', to: 'x2' }])
-  let n = 0
-  const { operations } = layoutOperations(layout, { origin: { x: 100, y: 50 }, newId: () => 'id' + ++n })
-  assert.deepEqual(operations.map((o) => o.kind), ['add_nodes', 'add_nodes', 'connect_nodes'])
-  assert.equal(operations[1].x, 400)
-  assert.deepEqual(operations[2], { kind: 'connect_nodes', from: { ids: ['id1'] }, to: { ids: ['id2'] } })
+// (The browser's layout check and its operations went with the Ask Slatebox import: a share link's scene is now
+// drawn by Import a diagram, server/diagram-import/readers/excalidraw.mjs, scripts/diagram-import.test.mjs.)
+test('Import from Excalidraw: share links keep their key in the browser', async () => {
   assert.deepEqual(shareLinkParts('https://excalidraw.com/#json=AbCdEfGhIj12,KeyKeyKeyKeyKeyKey_-12'), { id: 'AbCdEfGhIj12', key: 'KeyKeyKeyKeyKeyKey_-12' })
   assert.equal(shareLinkParts('https://evil.example/#json=AbCdEfGhIj12,KeyKeyKeyKeyKeyKey'), null)
 

@@ -14,6 +14,7 @@ import slatesCopy from './slate-copy.mjs'
 import slatesExportMermaid from './slate-mermaid-export.mjs'
 import slatesImportMermaid from './slate-mermaid-import.mjs'
 import securityActions from './slate-security.mjs'
+import slatesImportDiagram from './slate-diagram-import.mjs'
 import apiTokensList from './api-tokens-list.mjs'
 import apiTokensCreate from './api-tokens-create.mjs'
 import apiTokensRevoke from './api-tokens-revoke.mjs'
@@ -83,6 +84,7 @@ export const actions = [
   slatesExportMermaid,
   slatesImportMermaid,
   ...securityActions,
+  slatesImportDiagram,
   apiTokensList,
   apiTokensCreate,
   apiTokensRevoke,

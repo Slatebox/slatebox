@@ -13,7 +13,7 @@
 //
 // Curated by what an agent adds that Slatebox cannot do itself (owner, 2026-11-24): Slatebox draws
 // diagrams, flows, mind maps and boards, so a drawing agent (Excalidraw) is not listed: bringing in
-// a person's own Excalidraw drawings is "Import from Excalidraw" in the + menu. ApexCharts is not
+// a person's own Excalidraw drawings is "Import a diagram" in the + menu. ApexCharts is not
 // listed until Slatebox has a chart note (it answers chart configurations only).
 //
 // recipe: what this code does for the asks an agent is known for, with no planner reading the
@@ -1076,7 +1076,7 @@ export function writesAddress(address, cards = GALLERY) {
 // Listed once, no longer in the gallery: an invited copy keeps working (any MCP address does), it
 // is just not offered. Shown in /admin/ai › Gallery so an administrator sees why.
 export const RETIRED = Object.freeze([
-  { id: 'excalidraw', name: 'Excalidraw', url: 'https://mcp.excalidraw.com/mcp', why: 'Slatebox draws diagrams itself; bring your own drawings in with Import from Excalidraw.' },
+  { id: 'excalidraw', name: 'Excalidraw', url: 'https://mcp.excalidraw.com/mcp', why: 'Slatebox draws diagrams itself; bring your own drawings in with Import a diagram.' },
   { id: 'apexcharts', name: 'ApexCharts', url: 'https://mcp.apexcharts.com/mcp', why: 'It answers chart configurations only; back when Slatebox has a chart note.' },
   // Vetted 2026-11-29: each server is live, but its vendor lets only the clients it approved register,
   // and has not approved Slatebox, so every sign-in failed. Back once the vendor approves Slatebox.

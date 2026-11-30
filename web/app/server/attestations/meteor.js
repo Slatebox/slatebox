@@ -18,7 +18,7 @@ import { addRemovalHooks } from '../removal-hooks.mjs'
 import { createAttestations, retentionDays } from './core.mjs'
 import { createAttestationStore, ensureAttestationIndexes } from './store.mjs'
 import { attestationPdf, slateSvg } from './render.mjs'
-import { writeZip } from './zip.mjs'
+import { writeZip } from '../diagram-import/zip.mjs'
 import { notFoundPage, verifyHeaders, verifyPage } from './verify-page.mjs'
 
 const SlateAttestations = new Mongo.Collection('slateAttestations')

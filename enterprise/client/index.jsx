@@ -22,6 +22,7 @@ import ChatRecipeCard from './recipes/ChatRecipeCard'
 import MakeRecipeMenuItem from './recipes/MakeRecipeMenuItem'
 import { registerLive, ZoomImportEntry } from './live/index.js'
 import SlackInstalled from './SlackInstalled'
+import MiroImport from './MiroImport'
 
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite'] })
 
@@ -52,6 +53,8 @@ export function register(api, context) {
   api.fill('recipes.new', NewRecipePanel)
   api.fill('chat.recipeCard', ChatRecipeCard)
   api.fill('slate.makeRecipe', MakeRecipeMenuItem)
+  // Import from Miro, in the app's Import a diagram dialog: only where the server has the Miro app.
+  api.fill('diagramimport.sources', MiroImport)
   // Slatebox Live: the agent that builds a slate from a call (./live). Not behind the invited agents' switch.
   registerLive(api, context)
   // /integrations/slack/installed: Add to Slack begun at Slack, finished here once signed in

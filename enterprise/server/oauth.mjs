@@ -664,7 +664,7 @@ export function revocationOf(server) {
 }
 
 /** Vendors whose revocation ends an access token only (a refresh token cannot be sent to it). */
-export const revokesAccessOnly = (revocation) => revocation?.style === 'slack' || revocation?.style === 'github'
+export const revokesAccessOnly = (revocation) => revocation?.style === 'slack' || revocation?.style === 'github' || revocation?.style === 'miro'
 
 async function answerOf(response) {
   try {
@@ -698,6 +698,17 @@ export async function revokeToken({ server, client, token, hint, fetch }) {
       })
       await response.body?.cancel?.().catch(() => {})
       return response.status === 204
+    }
+    if (revocation.style === 'miro') {
+      // Miro's v2 revoke takes JSON naming the app and the access token (its refresh tokens end with it).
+      if (hint === 'refresh_token' || !client?.clientId || !client?.clientSecret) return false
+      const response = await fetch(revocation.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ accessToken: token, clientId: client.clientId, clientSecret: client.clientSecret }),
+      })
+      await response.body?.cancel?.().catch(() => {})
+      return response.ok
     }
     const params = new URLSearchParams({ token })
     let auth = {}

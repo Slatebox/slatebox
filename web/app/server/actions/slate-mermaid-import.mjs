@@ -1,48 +1,14 @@
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { tokenLike } from './principal.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { mermaidProblem } from './slate-mermaid-export.mjs'
-import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
-import { privateSlateDocument } from '../private-slate-document.mjs'
-import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
-import { canonicalFromModel, diagramPlans, importOrigin, lastNoteLook, parseMermaid, MERMAID_MAX_LENGTH } from '../../imports/api/common/mermaid/index.mjs'
-import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { applyAll as applyPlans, createImportedSlate, editableSlate, placementOn, refuseOwnDrawing, saveIntoSlate } from './slate-import-core.mjs'
+import { canonicalFromModel, diagramPlans, importOrigin, parseMermaid, MERMAID_MAX_LENGTH } from '../../imports/api/common/mermaid/index.mjs'
 import { parseOutline } from '../../imports/api/common/mermaid/outline.mjs'
 
 const USER_MESSAGE = 'Import Mermaid'
 
-// The slate the caller may add to. A token is checked as every token write is (slate-access.mjs);
-// a person in the app as the canvas checks them (resolveSlateForUser).
-async function editableSlate(principal, shareId, deps) {
-  if (principal.kind === 'agent') {
-    const { slate, authorized } = await deps.authorizeTokenForSlate(tokenLike(principal), shareId, true)
-    if (authorized) return slate
-    throw slate ? problem(403, 'forbidden', 'Slate not found or unavailable.') : problem(404, 'not_found', 'Slate not found or unavailable.')
-  }
-  const found = await deps.resolveSlateForUser(shareId, principal.userId)
-  if (!found?.canEdit) throw problem(404, 'not_found', 'Slate not found or unavailable.')
-  return found.slate
-}
-
-// Every plan applied in order by the engine's own applier: the notes and lines are made
-// exactly as an edit_slate plan makes them, and each materialized plan is what canvases replay.
-function applyAll(deps, target, plans) {
-  let slate = target
-  const applied = []
-  for (const plan of plans) {
-    let result
-    try {
-      result = deps.applySlateOperationPlanToJSON(slate, plan, { userMessage: USER_MESSAGE, requireMatches: true })
-    } catch (error) {
-      if (error?.code && error?.status) throw problem(error.status, error.code, error.message, { details: error.details })
-      throw problem(400, 'invalid_operation_plan', error.message)
-    }
-    slate = result.slate
-    applied.push(result)
-  }
-  return { slate, applied }
-}
+const applyAll = (deps, target, plans) => applyPlans(deps, target, plans, USER_MESSAGE)
 
 const summary = (drawn, { outline = false } = {}) => ({
   ok: true,
@@ -91,60 +57,15 @@ function syncDrawn(slate, model, input) {
 
 async function importInto(principal, input, model, { deps, mode, now, idempotencyKey }) {
   const slate = await editableSlate(principal, input.shareId, deps)
-  // A workshop's lanes and cards are drawn beside the slate's own notes; other kinds keep their own drawing.
-  if (slate.creative?.model && slate.creative.model.kind !== 'workshop')
-    throw problem(400, 'invalid_operation_plan', 'This type of slate keeps its own drawing. Import Mermaid into an ordinary slate or a new one.')
-  const drawnNow = slatePreview(slate).nodes
-  const drawn = input.sync ? syncDrawn(slate, model, input) : diagramPlans(model, {
-    existingIds: drawnNow.map((node) => node?.options?.id).filter((id) => typeof id === 'string'),
-    existingConnectorIds: drawnNow.flatMap((node) => (node?.relationships?.associations || []).map((a) => a.id).filter(Boolean)),
-    origin: importOrigin(drawnNow),
-    // The new notes take after the slate's own last note, as a note a person adds does.
-    noteStyle: lastNoteLook(slate.nodes),
-  })
+  refuseOwnDrawing(slate, 'Mermaid')
+  const drawn = input.sync ? syncDrawn(slate, model, input) : diagramPlans(model, placementOn(slate))
   const url = new URL('/canvas/' + slate.shareId, deps.appOrigin()).href
   const told = input.sync ? syncSummary : (made) => summary(made, { outline: input.outline !== undefined })
   if (mode === 'preview' || (input.sync && !drawn.plans.length)) {
     applyAll(deps, slate, drawn.plans)
     return { status: 200, body: { ...told(drawn), shareId: slate.shareId, url, revision: slate.revision ?? 0 } }
   }
-  let result
-  let saved
-  try {
-    saved = await deps.saveCore.save({
-      slateId: slate._id,
-      actor: principal,
-      source: 'mermaid',
-      // Adding notes never conflicts; the revision read is named as every edit names it.
-      expectedRevision: slate.revision ?? 0,
-      conditions: { userId: slate.userId, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, principal.userId) },
-      build(current) {
-        result = applyAll(deps, current, drawn.plans)
-        return { set: { nodes: result.slate.nodes } }
-      },
-    })
-  } catch (error) {
-    if (error?.code === 'slate_changed' || error?.code === 'save_refused')
-      throw problem(409, 'slate_changed', 'The slate changed while the import was being drawn. Retry.')
-    throw error
-  }
-  // One run per plan, in order: open canvases draw each (SlateOperationListener) as an agent's edit.
-  const at = now()
-  for (const [index, { materializedPlan, report }] of result.applied.entries()) {
-    await deps.operationRuns.insertAsync({
-      userId: principal.userId,
-      tokenId: principal.tokenId,
-      slateId: slate._id,
-      slateShareId: slate.shareId,
-      idempotencyKey: index === 0 ? idempotencyKey || null : null,
-      revision: saved.revision,
-      plan: materializedPlan,
-      userMessage: USER_MESSAGE,
-      report,
-      createdAt: at + index,
-      expiresAt: runExpiry(at + index),
-    })
-  }
+  const saved = await saveIntoSlate(principal, slate, drawn.plans, { deps, now, idempotencyKey, source: 'mermaid', userMessage: USER_MESSAGE })
   return { status: 201, body: { ...told(drawn), shareId: slate.shareId, url, revision: saved.revision } }
 }
 
@@ -157,16 +78,8 @@ async function importNew(principal, input, model, { deps, mode, now }) {
   const { slate: content } = applyAll(deps, start, drawn.plans)
   const outline = { outline: input.outline !== undefined }
   if (mode === 'preview') return { status: 200, body: { ...summary(drawn, outline), shareId: null, url: null, revision: 0 } }
-  // A new slate in a project: the person must be an editor of it (server/projects/place.mjs).
-  const placement = input.projectId !== undefined ? await deps.placeSlate(user, input.projectId, { token: principal.kind === 'agent' }) : null
-  const shareId = await deps.generateShareId()
-  const row = privateSlateDocument({ content: { options: content.options, nodes: content.nodes }, id: deps.newId(), user: placement?.projectId ? { _id: user._id, orgId: placement.orgId } : user, shareId, now: now() })
-  if (placement?.projectId) row.projectId = placement.projectId
-  const made = await deps.saveCore.create({ row, actor: principal, source: 'mermaid' })
-  return {
-    status: 201,
-    body: { ...summary(drawn, outline), shareId, url: new URL('/canvas/' + shareId, deps.appOrigin()).href, revision: made.revision },
-  }
+  const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'mermaid' })
+  return { status: 201, body: { ...summary(drawn, outline), ...made } }
 }
 
 export default defineAction({

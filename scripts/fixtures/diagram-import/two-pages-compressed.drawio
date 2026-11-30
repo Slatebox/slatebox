@@ -1,0 +1,35 @@
+<mxfile host="app.diagrams.net" compressed="true"><diagram id="a" name="Order flow">zZfbctsgEIafhst2ECQa38aOnZt2mkmmD4BgJVEjoQEcy336jgySZctOLOfgenRhLbsc/m9hEaKzon4wrMp/agEKESxqRO8RIRHBGBHSWDbeMmkNmZEiOO0Mz/IvBGNwq1gGPTc6R/gOEXz40JnR2p1sbp2KegaqmWA7dhgFkcX42KidoYHSvb87xUrw4S9MrcKiZznwpV4532DdRoUGu5bFNoJO17l08Fwx3jStDasQneauUIjeR4hOU6nUTCtttoFUMJikHNGpdUYvodcS8wkkKaLTMAswDuqTS30Vx+FSH0AX4MwGERx6vAlSbfZf11K43JtuWzVzkFkeRu0kZtYbsq7nc4VHZBG0H43IOmbckFFn7PExelUKEIHBSES3MBE3xxBNSELj+FxEbUZdTonsU4qHlKJjlOJrQqrYZoAIkVg5RKcJInHW/HlsnLwNkUVn7vxMa+HMCESwNs2ymVJwBHWui2RlR2NO05TwoztRxEl822BOdel6dv/7Svxv7tKj/CP8hQnw24L5lfwB7hDBiiWg/JhPwEFWAZeS5dKbc+cqi+hdMwmygJoVlYLvXBeILIwPsT6mTSihx+kY8rGXIaCUrOwZZ/WHc32NLp1cZ3ePR4zIokd59IlQajesrE/gjATbrI1VFZSI4LJZo9oMNriD2l3A6WMrJMVDPN3+7OOh1zx8IRoIzU9dYUBk8BxetXG5znTJ1Hxn7SsOpbgzRq8RvU+U5ssOQtPLm1uFYKtXhrd3p10Zd8xk4PYKxwXEDCjm5Mv+PK6jPxnILJjNu4tIT9GtCq2mXDFrJX+Pql3d7Ws69uz8T0X1ZeUwsysmxdGs/uGr0FknBtdlCdyxpO0ADwX3VC8/Sr7h72G0s0Wl821fj1qWruei09S2V6CgepC2G/UzQdCB3AOJX83c6GTafmaCHmhZt2X08HJ1cHD7fRSiPlXwrc+JD+h2tN3nPZ3/Aw==</diagram><diagram id="b" name="Copy"><mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" page="1">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="lane" value="Checkout" style="swimlane;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="520" height="220" as="geometry" />
+        </mxCell>
+        <mxCell id="start" value="Cart" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="lane">
+          <mxGeometry x="20" y="60" width="120" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="pay" value="&lt;b&gt;Pay&lt;/b&gt;&lt;br&gt;card or wallet" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontColor=#333333;" vertex="1" parent="lane">
+          <mxGeometry x="200" y="40" width="120" height="100" as="geometry" />
+        </mxCell>
+        <UserObject label="Receipt" link="https://example.com/receipts" id="done">
+          <mxCell style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="lane">
+            <mxGeometry x="380" y="60" width="120" height="60" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="note" value="Retries happen nightly" style="text;html=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="300" width="200" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="checkout" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="lane" source="start" target="pay">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="dashed=1;html=1;startArrow=classic;" edge="1" parent="lane" source="pay" target="done">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2label" value="paid" style="edgeLabel;html=1;" vertex="1" connectable="0" parent="e2">
+          <mxGeometry x="-0.1" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry>
+        </mxCell>
+        <mxCell id="e3" style="html=1;" edge="1" parent="1" source="pay">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="600" y="400" as="targetPoint" /></mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel></diagram></mxfile>

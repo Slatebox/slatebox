@@ -41,7 +41,7 @@ import copySlate from '../../api/client/copySlate'
 import { Slates } from '../../api/common/models'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
-import { builderHeaderSlot, collaborationUsers, conversationArrival, conversationAvailable, conversationOpen, isPresentOpen, mermaidDialog, signOffDialog } from '../jotai/atoms'
+import { builderHeaderSlot, collaborationUsers, conversationArrival, conversationAvailable, conversationOpen, importDiagramDialog, isPresentOpen, mermaidDialog, signOffDialog } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
@@ -70,6 +70,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   const titleButton = useRef(null)
   const openMermaid = useSetAtom(mermaidDialog)
   const openSignOff = useSetAtom(signOffDialog)
+  const openImport = useSetAtom(importDiagramDialog)
   const afterSlateMenu = useRef(null)
   const [askOpen, setAskOpen] = useAtom(conversationOpen)
   // Pressed as soon as it is in sight, even while the conversation is still on its way (conversation-toggle.mjs).
@@ -197,8 +198,8 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     // theirs to copy; only opening a diagram as a slate of its own asks for an account (MermaidDialog).
     { key: 'mermaid', label: 'Mermaid', hint: manage ? 'Export or import a diagram' : 'Copy this slate as a diagram', icon: <AccountTree />, run: () => openMermaid('export') },
     manage && { key: 'export', label: 'Export', icon: <Download />, run: () => onOutput('export') },
-    // A draw.io, Visio or Lucid file as a new slate of the person's own, to edit and sign off.
-    user && !guest && { key: 'import', label: 'Import a diagram', hint: 'draw.io, Visio or Lucid', icon: <UploadFile />, run: () => openSignOff('import') },
+    // A diagram from draw.io, Visio, Lucidchart, Excalidraw, Miro and more: onto this slate, or a new one of the person's own.
+    user && !guest && { key: 'import', label: 'Import a diagram', hint: 'draw.io, Visio, Lucidchart and more', icon: <UploadFile />, run: () => openImport(true) },
     manage && { key: 'embed', label: 'Embed', icon: <Code />, run: () => onOutput('embed') },
     'divider',
     // A copy goes into your own account: for people who can edit this slate, or anyone on a public one.

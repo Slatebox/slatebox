@@ -42,6 +42,9 @@ import ForYou from '../components/personal/ForYou'
 import { tileBuildWords } from '../../api/common/personal-tiles.mjs'
 import { sectionHeading, space } from '../common/AccountLayout'
 
+// Import a diagram from another tool: its own chunk, loaded when someone opens it.
+const ImportDiagramDialog = React.lazy(() => import('../components/slate/ImportDiagramDialog'))
+
 // The start page's icon set: the eight jobs' and a few general ones (start-interview.mjs TILE_ICONS names them for the
 // agent, which picks one for each tile it plans), and the talk's.
 const icons = { ship: RocketLaunchOutlined, week: ViewKanbanOutlined, deals: TrendingUpOutlined, golive: HandshakeOutlined,
@@ -109,6 +112,7 @@ export default function FirstSlate() {
   const talk = params.get('talk') === '1' && !linked
   // a member (not a guest), and whether a guest may talk here (only where the meter runs: the guest allowance)
   const member = useTracker(() => Meteor.user()?.isAnonymous === false, [])
+  const [importOpen, setImportOpen] = useState(false)
   const talkNeedsAccount = !member && Meteor.settings.public?.metered !== true
   // the talk opened from the card is an entry of its own in history: its Back goes back to it, not to a second /new
   const pushedTalk = useRef(false)
@@ -354,7 +358,10 @@ export default function FirstSlate() {
       <Box component="nav" aria-label="Other ways to start" sx={{ display: 'flex', flexWrap: 'wrap', gap: space.block, mt: space.section }}>
         <Button variant="text" onClick={() => startEmpty('/new?empty=1')} sx={{ minHeight: 48, textTransform: 'none', color: 'text.secondary', '&:focus-visible': ring }}>Start with an empty slate</Button>
         <Button variant="text" onClick={() => startEmpty('/new?empty=1&library=1')} sx={{ minHeight: 48, textTransform: 'none', color: 'text.secondary', '&:focus-visible': ring }}>Browse all boards</Button>
+        {/* A diagram from draw.io, Visio, Lucidchart, Miro and more, as a new slate (an account's own: a guest saves first). */}
+        {member && <Button variant="text" data-start-import="" onClick={() => setImportOpen(true)} sx={{ minHeight: 48, textTransform: 'none', color: 'text.secondary', '&:focus-visible': ring }}>Import a diagram</Button>}
       </Box>
+      {importOpen && <React.Suspense fallback={null}><ImportDiagramDialog open onClose={() => setImportOpen(false)} /></React.Suspense>}
     </Box>
   </Box>
 }

@@ -56,6 +56,7 @@ import {
   mermaidDialog,
   signOffDialog,
   signOffCount,
+  importDiagramDialog,
 } from '../jotai/atoms'
 
 // global models
@@ -134,8 +135,9 @@ const viewEvents = new Set(['onZoom', 'onCanvasMove', 'onMouseMoved', 'onCursorM
 
 // Mermaid's dialog (and the Mermaid code with it) loads only when someone opens it.
 const MermaidDialog = React.lazy(() => import('../components/slate/MermaidDialog'))
-// Signed-off versions: Mark as reviewed and Import a diagram, loaded only when opened.
+// Signed-off versions: Mark as reviewed, loaded only when opened.
 const MarkReviewedDialog = React.lazy(() => import('../components/slate/MarkReviewedDialog'))
+// Import a diagram (draw.io, Visio, Lucidchart, Excalidraw, Miro and more), loaded only when opened.
 const ImportDiagramDialog = React.lazy(() => import('../components/slate/ImportDiagramDialog'))
 
 // A public slate's share preview: uploaded 20 s after its last change, at most every 5 minutes.
@@ -338,6 +340,7 @@ export default function Canvas() {
   const [signOffOpen, setSignOffOpen] = useAtom(signOffDialog)
   const setSignOffCount = useSetAtom(signOffCount)
   const manageNow = useAtomValue(canManageSlate)
+  const [importOpen, setImportOpen] = useAtom(importDiagramDialog)
   // An import lands beside what the slate holds; once its notes are drawn (the operation runs
   // replay them here), the view widens to show them.
   const revealImported = (ids) => {
@@ -1630,6 +1633,21 @@ export default function Canvas() {
               />
             </React.Suspense>
           )}
+          {importOpen && (
+            <React.Suspense fallback={null}>
+              <ImportDiagramDialog
+                open
+                shareId={slate.current.shareId ?? id}
+                slate={slate.current}
+                // A slate that keeps its own drawing (a presentation, a board kind other than a workshop) takes no import.
+                canAddHere={!viewOnly && !commentOnly && (!creativeKind || creativeKind === 'workshop')}
+                onClose={(result) => {
+                  setImportOpen(false)
+                  if (result?.created?.length) revealImported(result.created)
+                }}
+              />
+            </React.Suspense>
+          )}
           <SlateOutputDialog
             onExport={(type, opts, cb) => {
               const s = slate.current
@@ -1665,11 +1683,6 @@ export default function Canvas() {
                 onDone={() => setSignOffCount((n) => n + 1)}
                 onClose={() => setSignOffOpen(null)}
               />
-            </React.Suspense>
-          )}
-          {signOffOpen === 'import' && (
-            <React.Suspense fallback={null}>
-              <ImportDiagramDialog open onClose={() => setSignOffOpen(null)} />
             </React.Suspense>
           )}
           <SlateSnapshots

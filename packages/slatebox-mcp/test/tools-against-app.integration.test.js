@@ -492,6 +492,10 @@ return slatebox.slates.applyOperations({ shareId: "map", plan: { message: "Outco
   const imported = await ok(`return slatebox.slates.importMermaid({ shareId: "canvas", mermaid: "flowchart LR\\n  m1[\\"In\\"] --> m2[\\"Out\\"]" })`);
   assert.deepEqual([imported.mode, imported.notes, imported.lines], ["save", 2, 1]);
   assert.deepEqual(await texts(), ["Plan", "Beta", "Gamma", "In", "Out"]);
+  // Diagram imports (new): a Graphviz file drawn beside what the slate holds, as real notes and lines.
+  const diagram = await ok(`return slatebox.slates.importDiagram({ shareId: "canvas", fileName: "flow.dot", text: "digraph { d1 [label=\\"Ask\\"]; d2 [label=\\"Answer\\"]; d1 -> d2 }" })`);
+  assert.deepEqual([diagram.mode, diagram.format, diagram.notes, diagram.lines], ["save", "dot", 2, 1]);
+  assert.deepEqual(await texts(), ["Plan", "Beta", "Gamma", "In", "Out", "Ask", "Answer"]);
 
   // The run's plan beside its pointer: four steps, the first under way; a tick starts the next.
   const plan = await ok(`await slatebox.presence.plan({ shareId: "canvas", steps: ["Read the notes", "Draft a brief", "Map the flow", "Shorten it"] })

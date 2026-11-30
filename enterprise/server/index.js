@@ -20,6 +20,7 @@ import { integrationAppActions } from './integration-apps.mjs'
 import { googleActions } from './google/actions.mjs'
 import { slackActions } from './slack/actions.mjs'
 import { linearActions } from './linear/actions.mjs'
+import { miroActions } from './miro/actions.mjs'
 import { slackRoutes } from './slack/routes.mjs'
 import { slackRecipeIngest } from './recipes/vendors/slack/hand-off.mjs'
 import { signInRoutes } from './routes.mjs'
@@ -69,6 +70,11 @@ export function register(api, context) {
   api.addActions(linearActions(() => {
     if (!started) throw starting()
     return started.linear
+  }))
+  // Import from Miro (its REST API, boards:read): miro.connect, status, boards, importBoard, disconnect.
+  api.addActions(miroActions(() => {
+    if (!started) throw starting()
+    return started.miro
   }))
   // /admin/ai › Gallery: the invite gallery's cards, order and recipes (aiAgents, audited), the
   // Community cards (suggested integrations approved in the library's review queue) among them.

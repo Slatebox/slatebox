@@ -110,6 +110,8 @@ export const slateOutputOpen = atom(null)
 
 // The Mermaid dialog: null (closed), 'export' or 'import'.
 export const mermaidDialog = atom(null)
+// Import a diagram (draw.io, Visio, Lucidchart, Miro and more): open or not.
+export const importDiagramDialog = atom(false)
 
 // extensions drawer
 export const isExtensionsDrawerOpen = atom(false)
@@ -161,7 +163,7 @@ export const getSlateCheckmarks = atom([])
 export const getSVGCheckmarks = atom([])
 
 export const isSnapshotOpen = atom(false)
-// Signed-off versions (server/attestations): null, 'review' (Mark as reviewed) or 'import' (Import a diagram).
+// Signed-off versions (server/attestations): null or 'review' (Mark as reviewed). Import a diagram has its own, importDiagramDialog.
 export const signOffDialog = atom(null)
 // Raised after a sign-off, so an open Versions panel reads its list again.
 export const signOffCount = atom(0)

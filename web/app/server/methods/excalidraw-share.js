@@ -1,4 +1,4 @@
-// Import from Excalidraw, a share link: the browser asks for the encrypted drawing stored under the
+// Import a diagram, an excalidraw.com share link: the browser asks for the encrypted drawing stored under the
 // link's id at excalidraw.com (which does not answer other sites' pages directly), and decrypts it
 // itself with the key in the link's fragment, which never leaves the browser
 // (imports/api/common/excalidraw-scene.mjs decryptShare). Only that one host, one shape of id, a

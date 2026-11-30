@@ -77,19 +77,13 @@ too.
 
 ## Import a diagram
 
-**Import a diagram** in the slate menu turns a diagram from another tool into a new private slate
-you can edit and sign off:
+**Import a diagram** (the slate menu, the **+** menu or the start page) turns a diagram from another
+tool into native notes, lines and frames: draw.io, Visio (`.vsdx`), Lucidchart (`.vsdx` or CSV),
+Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML and Markdown outlines. Agents
+call `slates.importDiagram` (the `import_diagram` tool). Files can be up to 5 MB and 1,000 shapes.
 
-- **draw.io**: `.drawio` files and draw.io's `.xml` export, compressed or not. Shapes keep their
-  places (inside containers too), colors and labels; connectors become lines with their labels and
-  arrows. Every page is drawn, side by side.
-- **Visio**: `.vsdx` files. Shapes keep their places and sizes (from their master when the shape
-  does not set them); connectors glued to two shapes become lines.
-- **Lucid**: export from Lucid as Visio (`.vsdx`) to keep where shapes were. Lucid's CSV export
-  works too, but it holds no positions, so the notes are laid out again.
-
-Files can be up to 5 MB and 1,000 shapes. Choose **Mark as reviewed after the import** to sign off
-the new slate at once; its record names the file and the file's SHA-256 hash.
+A new slate made this way remembers the file's name and SHA-256 hash. Choose **Mark as reviewed
+after the import** to sign it off at once; its record names the file and its hash.
 
 ## How long records are kept
 

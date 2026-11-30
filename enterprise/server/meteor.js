@@ -50,6 +50,7 @@ import { createGoogleService, googleConfiguration, googleSettings, GOOGLE_ADDRES
 import { createSlackService, slackOnlyFetch, slackSettings, SLACK_ADDRESS } from './slack/slack.mjs'
 import { setRecipeConnectors } from './recipes/vendors/connectors-hand-off.mjs'
 import { createLinearService, linearOnlyFetch } from './linear/linear.mjs'
+import { createMiroService, miroOnlyFetch } from './miro/miro.mjs'
 import { INVITE_CARDS, NATIVE_CARDS } from '../common/gallery.mjs'
 import { randomBytes } from 'node:crypto'
 import sharp from 'sharp'
@@ -83,6 +84,8 @@ const SlackWorkspaces = new Mongo.Collection('slackWorkspaces')
 const SlackEvents = new Mongo.Collection('slackEvents')
 const SlackReadGates = new Mongo.Collection('slackReadGates')
 const LinearAccounts = new Mongo.Collection('linearAccounts')
+// Who each person is in Miro (their team: never a token, which is in the vault).
+const MiroAccounts = new Mongo.Collection('miroAccounts')
 const oauthAppRows = {
   get: (provider) => ConnectorOAuthApps.findOneAsync({ _id: provider }),
   all: () => ConnectorOAuthApps.find({}).fetchAsync(),
@@ -243,6 +246,11 @@ const linearAccountsStore = {
   put: ({ _id, ...doc }) => LinearAccounts.upsertAsync({ _id }, { $set: doc }),
   remove: (userId) => LinearAccounts.removeAsync({ _id: userId }),
   inOrganization: (organizationId) => LinearAccounts.find({ organizationId }, { limit: 5000 }).fetchAsync(),
+}
+const miroAccountsStore = {
+  get: (userId) => MiroAccounts.findOneAsync({ _id: userId }),
+  put: ({ _id, ...doc }) => MiroAccounts.upsertAsync({ _id }, { $set: doc }),
+  remove: (userId) => MiroAccounts.removeAsync({ _id: userId }),
 }
 
 const slackEventsStore = {
@@ -464,6 +472,17 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     audit: (entry) => console.log('[linear]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
   natives.linear = (flow, code) => linearService.finishInstall(flow, code)
+  // Import from Miro (its REST API, not its MCP server): Miro's own hosts only, no redirects.
+  const miroFetch = miroOnlyFetch(createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['GET', 'POST'], maxRedirects: 0, maxBytes: 4 * 1024 * 1024, timeoutMs: 20000 }), { devOrigins: settings.devOrigins })
+  const miroService = createMiroService({
+    vault,
+    accounts: miroAccountsStore,
+    signIn,
+    fetch: miroFetch,
+    apps: () => integrationApps.apps(),
+    audit: (entry) => console.log('[miro]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
+  })
+  natives.miro = (flow, code) => miroService.finishInstall(flow, code)
   // The Drive and Slack agents are native sessions beside the MCP one: the same service asks them all.
   const nativeSession = (address) => (address === GOOGLE_ADDRESS ? googleService.driveSession : address === SLACK_ADDRESS ? slackService.slackSession : null)
   const session = {
@@ -560,6 +579,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
       natives: async (id) => {
         await slackService.forgetPerson(id)
         await linearService.forgetPerson(id)
+        await miroService.forgetPerson(id)
       },
     }),
   })
@@ -646,7 +666,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   })
   // Recipes read Slack and Google as the person who set them up, through the same vault, fetches and read gate.
   setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService } })
-  return { service, google: googleService, slack: slackService, linear: linearService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps }
+  return { service, google: googleService, slack: slackService, linear: linearService, miro: miroService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps }
 }
 
 // Slatebox Cloud's Community cards on a self-hosted install: pulled at start and every few hours by one

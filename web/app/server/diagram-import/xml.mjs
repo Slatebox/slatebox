@@ -1,10 +1,14 @@
 // A small XML reader for diagram files (draw.io, Visio parts). It builds a plain tree and nothing
 // else: no DTD, no external entities, no namespaces resolved (a prefix stays in the name). A file
-// with a DOCTYPE is refused, so no entity can expand. Bounded by its input's length and depth.
+// with a DOCTYPE is refused, so no entity can expand. Bounded by its input's length, its depth and
+// its number of elements (an import's budget.mjs counts every part it parses).
+import { checkTime, elementRoom, spendElements } from './budget.mjs'
+
 export class XmlError extends Error {
-  constructor(message) {
+  constructor(message, { tooLarge = false } = {}) {
     super(message)
     this.name = 'XmlError'
+    this.tooLarge = tooLarge
   }
 }
 
@@ -21,14 +25,18 @@ export function decodeEntities(text) {
 }
 
 const MAX_DEPTH = 200
+// A diagram a slate can hold (1,000 notes, 5,000 lines) is a few tens of thousands of elements.
+export const MAX_ELEMENTS = 200000
 
 /** → the root element: { name, attrs, children: [element | string] } */
-export function parseXml(text, { maxLength = 32 * 1024 * 1024 } = {}) {
+export function parseXml(text, { maxLength = 32 * 1024 * 1024, maxElements = MAX_ELEMENTS } = {}) {
   if (typeof text !== 'string') throw new XmlError('The file is not text.')
-  if (text.length > maxLength) throw new XmlError('The file is too large.')
+  if (text.length > maxLength) throw new XmlError('The file is too large.', { tooLarge: true })
   if (/<!DOCTYPE/i.test(text)) throw new XmlError('Files with a DOCTYPE are not read.')
   const root = { name: '#root', attrs: {}, children: [] }
   const stack = [root]
+  const room = Math.min(maxElements, elementRoom())
+  let count = 0
   let i = 0
   const n = text.length
   while (i < n) {
@@ -108,6 +116,9 @@ export function parseXml(text, { maxLength = 32 * 1024 * 1024 } = {}) {
       attrs[key] = decodeEntities(text.slice(j + 1, close))
       j = close + 1
     }
+    count += 1
+    if (count > room) throw new XmlError('The file holds far more than a diagram does. Split it into smaller diagrams.', { tooLarge: true })
+    if ((count & 4095) === 0) checkTime()
     const element = { name, attrs, children: [] }
     stack[stack.length - 1].children.push(element)
     if (!selfClosed) {
@@ -116,6 +127,7 @@ export function parseXml(text, { maxLength = 32 * 1024 * 1024 } = {}) {
     }
     i = j
   }
+  spendElements(count)
   if (stack.length !== 1) throw new XmlError(`The tag ${stack[stack.length - 1].name} is not closed.`)
   const top = root.children.find((child) => typeof child === 'object')
   if (!top) throw new XmlError('The file holds no XML.')

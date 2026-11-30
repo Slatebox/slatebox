@@ -1,0 +1,19 @@
+{
+  "tldrawFileFormatVersion": 1,
+  "schema": { "schemaVersion": 2, "sequences": {} },
+  "records": [
+    { "typeName": "document", "id": "document:document", "name": "" },
+    { "typeName": "page", "id": "page:one", "name": "Sprint", "index": "a1" },
+    { "typeName": "page", "id": "page:two", "name": "Retro", "index": "a2" },
+    { "typeName": "shape", "id": "shape:frame", "type": "frame", "parentId": "page:one", "x": 0, "y": 0, "props": { "w": 600, "h": 300, "name": "Week 1" } },
+    { "typeName": "shape", "id": "shape:todo", "type": "geo", "parentId": "shape:frame", "x": 40, "y": 60, "props": { "geo": "rectangle", "w": 160, "h": 80, "color": "blue", "fill": "solid", "dash": "draw", "richText": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "To do" }] }] } } },
+    { "typeName": "shape", "id": "shape:doing", "type": "geo", "parentId": "shape:frame", "x": 320, "y": 60, "props": { "geo": "ellipse", "w": 160, "h": 80, "color": "orange", "fill": "none", "dash": "dashed", "text": "Doing" } },
+    { "typeName": "shape", "id": "shape:arrow", "type": "arrow", "parentId": "page:one", "x": 0, "y": 0, "props": { "arrowheadStart": "none", "arrowheadEnd": "arrow", "dash": "dotted", "richText": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "start" }] }] } } },
+    { "typeName": "binding", "id": "binding:1", "type": "arrow", "fromId": "shape:arrow", "toId": "shape:todo", "props": { "terminal": "start" } },
+    { "typeName": "binding", "id": "binding:2", "type": "arrow", "fromId": "shape:arrow", "toId": "shape:doing", "props": { "terminal": "end" } },
+    { "typeName": "shape", "id": "shape:sticky", "type": "note", "parentId": "page:two", "x": 0, "y": 0, "props": { "color": "yellow", "richText": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Fewer meetings" }] }] } } },
+    { "typeName": "shape", "id": "shape:label", "type": "text", "parentId": "page:two", "x": 0, "y": -60, "props": { "color": "grey", "text": "What went well" } },
+    { "typeName": "shape", "id": "shape:scribble", "type": "draw", "parentId": "page:two", "x": 300, "y": 0, "props": {} },
+    { "typeName": "shape", "id": "shape:photo", "type": "image", "parentId": "page:two", "x": 400, "y": 0, "props": { "w": 100, "h": 100 } }
+  ]
+}

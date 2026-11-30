@@ -17,6 +17,10 @@ export const CLIENT_ID_SHAPES = Object.freeze({
     test: /^[0-9a-f]{32}$/i,
     looks: 'a Linear client id is 32 letters and digits (0-9, a-f), shown on the OAuth application\'s page',
   }),
+  miro: Object.freeze({
+    test: /^\d{10,24}$/,
+    looks: 'a Miro client id is a long number, such as 3458764500000000000 (Your apps › the app › App Credentials)',
+  }),
   slack: Object.freeze({
     test: /^\d+\.\d+$/,
     looks: 'a Slack client id is two numbers joined by a dot, such as 1234567890.1234567890 (Basic Information › App Credentials)',

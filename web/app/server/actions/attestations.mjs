@@ -1,11 +1,10 @@
 // Signed-off diagram versions (server/attestations): mark a version as reviewed, read a slate's
-// records, read one record by its id (the verifier's public part for anyone), and import a
-// draw.io, Visio or Lucid diagram as a slate to sign off. Free on every plan.
+// records, and read one record by its id (the verifier's public part for anyone). Free on every
+// plan. A diagram from another tool comes in through slates.importDiagram (slate-diagram-import.mjs):
+// its new slate remembers the file (importedFrom), and a sign-off of it names the file and its hash.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { privateSlateDocument } from '../private-slate-document.mjs'
-import { DiagramImportError, IMPORT_LIMITS, formatOf, graphPlans, readDiagram } from '../attestations/diagram-import.mjs'
 import { fileSha256 } from '../attestations/core.mjs'
 
 const attestationId = { type: 'string', minLength: 17, maxLength: 40, pattern: '^[A-Za-z0-9]+$', description: 'The signed-off version\'s id (the part after /verify/).' }
@@ -147,92 +146,4 @@ export const attestationsContent = defineAction({
   },
 })
 
-const importProblem = (error) => {
-  if (!(error instanceof DiagramImportError)) return error
-  const status = error.code === 'diagram_too_large' ? 413 : error.code === 'diagram_unsupported' ? 415 : 422
-  return problem(status, error.code, error.message)
-}
-
-export const diagramsImport = defineAction({
-  id: 'attestations.importDiagram',
-  title: 'Import a diagram',
-  description:
-    'Make a new private slate from a draw.io (.drawio or .xml, compressed or not), Visio (.vsdx) or Lucid (.csv export) file: its shapes become notes where they were drawn (Lucid\'s CSV has no positions, so its notes are laid out again), its connectors become lines with their labels and arrows, and every page is drawn side by side. The slate remembers the file\'s name and SHA-256, and a sign-off of it (slates.attest) records them. data is the file as base64 (at most 5 MB). Refused with 422 diagram_invalid for a file that is not a diagram, 413 diagram_too_large past 5 MB or 1,000 shapes, 415 diagram_unsupported for another kind of file. mode "preview" says what would be drawn without saving.',
-  toolset: 'slates',
-  kind: 'write',
-  principals: ['person'],
-  mounts: { ddp: true },
-  modes: ['save', 'preview'],
-  idempotency: 'optional',
-  replay: 'stored',
-  bodyLimit: '8mb',
-  input: {
-    type: 'object',
-    properties: {
-      fileName: { type: 'string', minLength: 1, maxLength: 200, description: 'The file\'s name; its extension names the format when format is left out.' },
-      format: { type: 'string', enum: ['drawio', 'visio', 'lucid'] },
-      data: { type: 'string', minLength: 1, maxLength: 7_000_000, description: 'The file, base64.' },
-      name: { type: 'string', minLength: 1, maxLength: 200, description: 'The new slate\'s name (else the diagram\'s first page, else the file name).' },
-      projectId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'Make the slate in this project or folder (you need to be an editor of it).' },
-    },
-    required: ['fileName', 'data'],
-    additionalProperties: false,
-  },
-  output: {
-    type: 'object',
-    properties: {
-      ok: { type: 'boolean' },
-      mode: { type: 'string', enum: ['save', 'preview'] },
-      shareId: { type: ['string', 'null'] },
-      url: { type: ['string', 'null'] },
-      format: { type: 'string' },
-      notes: { type: 'integer' },
-      lines: { type: 'integer' },
-      fileSha256: hash,
-      warnings: { type: 'array', items: { type: 'string' } },
-      message: { type: 'string' },
-    },
-    required: ['ok', 'mode', 'shareId', 'format', 'notes', 'lines', 'fileSha256', 'message'],
-  },
-  failure: { code: 'diagram_import_failed', message: 'The diagram could not be imported. Retry with the same key.' },
-  async handler(principal, input, { deps, mode, now }) {
-    const user = await deps.loadUser(principal.userId)
-    if (!user || user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
-    const format = formatOf(input.fileName, input.format)
-    if (!format) throw problem(415, 'diagram_unsupported', 'Choose a draw.io (.drawio, .xml), Visio (.vsdx) or Lucid (.csv) file.')
-    if (!/^[A-Za-z0-9+/=\s]+$/.test(input.data)) throw problem(400, 'invalid_request', 'data is the file as base64.', { details: { field: 'data' } })
-    const bytes = Buffer.from(input.data, 'base64')
-    if (bytes.length > IMPORT_LIMITS.bytes) throw problem(413, 'diagram_too_large', 'The file is larger than 5 MB.')
-    let drawn
-    try {
-      drawn = graphPlans(readDiagram(format, bytes))
-    } catch (error) {
-      throw importProblem(error)
-    }
-    const sha256 = fileSha256(bytes)
-    const stem = input.fileName.replace(/\.[A-Za-z0-9]{1,8}$/, '').trim()
-    const name = (input.name ?? drawn.title ?? stem ?? 'Imported diagram').toString().trim().slice(0, 200) || 'Imported diagram'
-    let slate = { options: { name, description: '' }, nodes: [] }
-    for (const plan of drawn.plans) {
-      try {
-        slate = deps.applySlateOperationPlanToJSON(slate, plan, { userMessage: 'Import a diagram', requireMatches: true }).slate
-      } catch (error) {
-        throw problem(422, 'diagram_invalid', `The diagram could not be drawn: ${error.message}`)
-      }
-    }
-    const label = { drawio: 'draw.io', visio: 'Visio', lucid: 'Lucid' }[format]
-    const message = `Imported a ${label} diagram: ${drawn.notes} note${drawn.notes === 1 ? '' : 's'}, ${drawn.lines} line${drawn.lines === 1 ? '' : 's'}.`
-    const body = { ok: true, format, notes: drawn.notes, lines: drawn.lines, fileSha256: sha256, warnings: drawn.warnings, message }
-    if (mode === 'preview') return { status: 200, body: { ...body, shareId: null, url: null } }
-    const placement = input.projectId !== undefined ? await deps.placeSlate(user, input.projectId, { token: principal.kind === 'agent' }) : null
-    const shareId = await deps.generateShareId()
-    const at = now()
-    const row = privateSlateDocument({ content: { options: slate.options, nodes: slate.nodes }, id: deps.newId(), user: placement?.projectId ? { _id: user._id, orgId: placement.orgId } : user, shareId, now: at })
-    if (placement?.projectId) row.projectId = placement.projectId
-    row.importedFrom = { format: label, fileName: input.fileName.slice(0, 200), sha256, at: new Date(at) }
-    await deps.saveCore.create({ row, actor: principal, source: 'import-diagram' })
-    return { status: 201, body: { ...body, shareId, url: new URL(`/canvas/${shareId}`, deps.appOrigin()).href } }
-  },
-})
-
-export default [slatesAttest, attestationsList, attestationsGet, attestationsContent, diagramsImport]
+export default [slatesAttest, attestationsList, attestationsGet, attestationsContent]

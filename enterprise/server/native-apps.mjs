@@ -9,7 +9,10 @@
 //          (enterprise/server/slack/).
 //   linear the public Linear OAuth app recipes read Linear with: client id, client secret and the
 //          webhook signing secret Linear signs its events with (enterprise/server/linear/).
+//   miro   the Miro app (REST API v2, boards:read) Import from Miro reads boards with: client id and
+//          client secret (enterprise/server/miro/). Until it is added, no Miro row shows anywhere.
 export const NATIVE_APPS = Object.freeze({
   slack: Object.freeze({ name: 'Slack', signingSecret: true }),
   linear: Object.freeze({ name: 'Linear', signingSecret: true }),
+  miro: Object.freeze({ name: 'Miro', signingSecret: false }),
 })

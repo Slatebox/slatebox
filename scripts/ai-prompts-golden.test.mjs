@@ -39,6 +39,15 @@
 // too; only those two sites' Live texts changed, and every other site kept its bytes.
 // The Zapier API (2026-11-29) gave slates.list its sort and slates.importMermaid its outline: the three exec sites'
 // generated tool index lines for those two methods changed; recorded again, no prompt text changed.
+// Diagram imports (2026-11-29) added slates.importDiagram (draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz,
+// PlantUML, XMind, FreeMind, OPML files): the three exec sites' generated tool index gained its line; recorded again,
+// no prompt text changed.
+// The security properties (2869d2c6, 2026-11-29) added security.get, set and draw, and the import's review (same day)
+// shortened slates.importDiagram's line: to stay within the budget the index names suggestions.decide and
+// profile.settings.get in one line each, inputs in describe; recorded again, no prompt text changed.
+// With slates.view (show_slate, same day) beside it, the import's line takes no fileName (the format comes from the file)
+// and the title Import, and the exec tool's lead says "Create and edit slates (... project plans, slides, boards)";
+// recorded again, no prompt text changed.
 // Build your own recipe (2026-11-29) added two sites (recipes:custom:draft, recipes:custom:shape): a person's words into
 // a recipe's spec, and what its agent makes from what it read, born in the registry (prompts/recipes.mjs) and recorded
 // new; every site before them kept its bytes. The same day the library gained library.setAudience and recipes as a kind

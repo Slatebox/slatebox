@@ -1,0 +1,23 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "https://excalidraw.com",
+  "elements": [
+    { "id": "frame1", "type": "frame", "x": 0, "y": 0, "width": 700, "height": 360, "name": "Release 4.2", "isDeleted": false },
+    { "id": "plan", "type": "rectangle", "x": 40, "y": 80, "width": 180, "height": 80, "backgroundColor": "#a5d8ff", "strokeColor": "#1971c2", "strokeStyle": "solid", "roundness": { "type": 3 }, "frameId": "frame1", "boundElements": [{ "type": "text", "id": "planText" }], "isDeleted": false },
+    { "id": "planText", "type": "text", "x": 60, "y": 110, "width": 140, "height": 25, "text": "Plan", "originalText": "Plan", "containerId": "plan", "isDeleted": false },
+    { "id": "ship", "type": "diamond", "x": 300, "y": 60, "width": 160, "height": 120, "backgroundColor": "#ffec99", "strokeColor": "#f08c00", "frameId": "frame1", "isDeleted": false },
+    { "id": "shipText", "type": "text", "x": 340, "y": 110, "width": 80, "height": 25, "text": "Ship?", "originalText": "Ship?", "containerId": "ship", "isDeleted": false },
+    { "id": "done", "type": "ellipse", "x": 520, "y": 80, "width": 140, "height": 80, "backgroundColor": "transparent", "strokeColor": "#2f9e44", "frameId": "frame1", "isDeleted": false },
+    { "id": "doneText", "type": "text", "x": 560, "y": 110, "width": 60, "height": 25, "text": "Done", "originalText": "Done", "containerId": "done", "isDeleted": false },
+    { "id": "a1", "type": "arrow", "x": 220, "y": 120, "width": 80, "height": 0, "strokeStyle": "dashed", "startBinding": { "elementId": "plan" }, "endBinding": { "elementId": "ship" }, "startArrowhead": null, "endArrowhead": "arrow", "isDeleted": false },
+    { "id": "a1Label", "type": "text", "x": 240, "y": 100, "width": 40, "height": 20, "text": "review", "originalText": "review", "containerId": "a1", "isDeleted": false },
+    { "id": "a2", "type": "arrow", "x": 460, "y": 120, "width": 60, "height": 0, "startBinding": { "elementId": "ship" }, "endBinding": { "elementId": "done" }, "startArrowhead": "arrow", "endArrowhead": "triangle", "isDeleted": false },
+    { "id": "caption", "type": "text", "x": 40, "y": 220, "width": 300, "height": 25, "text": "Owners sign off in the release channel", "originalText": "Owners sign off in the release channel", "strokeColor": "#868e96", "isDeleted": false },
+    { "id": "doodle", "type": "freedraw", "x": 400, "y": 240, "width": 40, "height": 40, "points": [[0, 0], [10, 10]], "isDeleted": false },
+    { "id": "pic", "type": "image", "x": 500, "y": 240, "width": 80, "height": 80, "fileId": "f1", "isDeleted": false },
+    { "id": "gone", "type": "rectangle", "x": 900, "y": 900, "width": 10, "height": 10, "isDeleted": true }
+  ],
+  "appState": { "viewBackgroundColor": "#ffffff" },
+  "files": {}
+}

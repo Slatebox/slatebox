@@ -10,9 +10,11 @@ import { PDFDocument } from 'pdf-lib'
 import { canonicalJson, canonicalSlate, checkFile, slateFromCanonical } from '../web/app/server/attestations/canonical.mjs'
 import { createAttestations, retentionDays, verifyRecords, sourcesOf, GENESIS, MIN_RETENTION_DAYS } from '../web/app/server/attestations/core.mjs'
 import { createAttestationStore, ensureAttestationIndexes } from '../web/app/server/attestations/store.mjs'
-import { readZip, writeZip, ZipError } from '../web/app/server/attestations/zip.mjs'
-import { parseXml, XmlError } from '../web/app/server/attestations/xml.mjs'
-import { graphPlans, readDiagram, parseCsv, formatOf, DiagramImportError } from '../web/app/server/attestations/diagram-import.mjs'
+// The evidence bundle's zip, and the import's readers: one shared code path (server/diagram-import, slates.importDiagram).
+import { readZip, writeZip, ZipError } from '../web/app/server/diagram-import/zip.mjs'
+import { parseXml, XmlError } from '../web/app/server/diagram-import/xml.mjs'
+import { importPlans as graphPlans, readDiagram, formatOf, DiagramImportError } from '../web/app/server/diagram-import/index.mjs'
+import { parseCsv } from '../web/app/server/diagram-import/readers/lucid-csv.mjs'
 import { attestationPdf, slateSvg, pdfSafe } from '../web/app/server/attestations/render.mjs'
 import { verifyPage, verifyHeaders } from '../web/app/server/attestations/verify-page.mjs'
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
@@ -358,7 +360,7 @@ test('the store\'s indexes: one record per seq per slate, and records leave by t
 test('the registry: people sign off and read sign-offs in the app; nothing is on /api/v1 yet', () => {
   const registry = createAppRegistry()
   assert.deepEqual(registry.get('slates.attest').principals, ['person'])
-  for (const id of ['slates.attest', 'attestations.list', 'attestations.get', 'attestations.content', 'attestations.importDiagram']) {
+  for (const id of ['slates.attest', 'attestations.list', 'attestations.get', 'attestations.content']) {
     assert.equal(registry.get(id).mounts.http, null, id)
     assert.ok(!registry.get(id).principals.includes('agent'), id)
   }
@@ -440,7 +442,8 @@ test('draw.io: shapes where they were drawn (inside containers too), labels as p
   const graph = readDiagram('drawio', Buffer.from(plain))
   assert.equal(graph.title, 'Payments')
   const { drawn, slate, byText } = drawSlate(graph)
-  assert.equal(drawn.notes, 4)
+  // Restated (one import, slates.importDiagram): notes and frames are counted apart (the VPC is a frame).
+  assert.equal(drawn.notes + drawn.frames, 4)
   assert.equal(drawn.lines, 2)
   const web = byText('Web app')
   assert.equal(web.backgroundColor, '#dae8fc')
@@ -467,7 +470,7 @@ test('draw.io: a compressed page (the default .drawio) and several pages side by
   const file = `<mxfile><diagram name="One">${packed}</diagram><diagram name="Two">${DRAWIO_MODEL}</diagram></mxfile>`
   const graph = readDiagram('drawio', Buffer.from(file))
   const { drawn, byText } = drawSlate(graph)
-  assert.equal(drawn.notes, 10, 'four shapes on each page and each page\'s name')
+  assert.equal(drawn.notes + drawn.frames, 10, 'four shapes on each page and each page\'s name')
   assert.ok(byText('One') && byText('Two'))
   assert.throws(() => readDiagram('drawio', Buffer.from('<svg/>')), DiagramImportError)
   assert.throws(() => readDiagram('drawio', Buffer.from('<mxfile><diagram>!!!notbase64</diagram></mxfile>')), DiagramImportError)
@@ -560,18 +563,19 @@ test('importing makes a private slate that remembers the file and its hash, and 
   const made = []
   const file = Buffer.from(`<mxfile><diagram name="Payments">${DRAWIO_MODEL}</diagram></mxfile>`)
   const principal = { kind: 'person', userId: 'ana', scopes: ['slates:write'] }
-  const out = await registry.run(principal, 'attestations.importDiagram', { fileName: 'pay.drawio', data: file.toString('base64') })
+  // Restated: the one import is slates.importDiagram (people and agents), which counts frames apart.
+  const out = await registry.run(principal, 'slates.importDiagram', { fileName: 'pay.drawio', data: file.toString('base64') })
   assert.equal(out.status, 201)
   assert.equal(out.body.shareId, 'newshare')
   assert.equal(out.body.url, 'https://app.example/canvas/newshare')
-  assert.equal(out.body.notes, 4)
+  assert.equal(out.body.notes + out.body.frames, 4)
   assert.equal(made[0].options.name, 'Payments')
   assert.equal(made[0].options.isPrivate, true)
   assert.deepEqual({ ...made[0].importedFrom, at: undefined }, { format: 'draw.io', fileName: 'pay.drawio', sha256: sha(file), at: undefined })
-  const preview = await registry.run(principal, 'attestations.importDiagram', { fileName: 'pay.drawio', data: file.toString('base64'), mode: 'preview' })
+  const preview = await registry.run(principal, 'slates.importDiagram', { fileName: 'pay.drawio', data: file.toString('base64'), mode: 'preview' })
   assert.equal(preview.body.shareId, null)
   assert.equal(made.length, 1)
-  await assert.rejects(registry.run(principal, 'attestations.importDiagram', { fileName: 'pay.png', data: 'AAAA' }), { status: 415 })
+  await assert.rejects(registry.run(principal, 'slates.importDiagram', { fileName: 'pay.png', data: 'AAAA' }), { status: 415 })
   // A sign-off of the imported slate names the file.
   const w = makeWorld()
   w.slates.get('plan').importedFrom = made[0].importedFrom

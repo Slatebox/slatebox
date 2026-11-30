@@ -26,9 +26,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
   to the activity log as `diagram.attested`, and flagged when someone reviews their own change. Each
   has a public check page (`/verify/<id>`) that checks a file in the browser, and an evidence bundle
   (PDF, PNG and JSON drawn by the server, review history, README). Versions lists them for everyone
-  who can open the slate. Import a diagram brings in draw.io, Visio (.vsdx) and Lucid files. Free on
-  every plan. Self-hosters set `SLATEBOX_REVIEW_RETENTION_DAYS` (730 or more, or 0). See
+  who can open the slate; a slate made by Import a diagram can be marked as reviewed as it is made.
+  Free on every plan. Self-hosters set `SLATEBOX_REVIEW_RETENTION_DAYS` (730 or more, or 0). See
   [docs/signed-off-versions.md](docs/signed-off-versions.md).
+- **import a diagram:** bring a diagram from another tool into Slatebox as notes, lines and frames
+  you can edit, where its shapes were drawn: draw.io (also compressed, `.drawio.svg` and
+  `.drawio.png`), Visio (`.vsdx`), Lucidchart (`.vsdx` or CSV), Excalidraw (a file or a share
+  link), tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML and Markdown outlines. Colors,
+  labels, arrows, dashes and frames come along; pictures are left out and named. Drop a file on
+  **Import a diagram** in the slate menu, the + menu or the start page, onto the open slate or a
+  new one; agents call `slates.importDiagram` (the `import_diagram` tool). Import from Miro
+  connects in one click wherever the server has the Miro app, which an admin adds once in
+  Admin › AI control › Integration apps.
 
 ## [2.2.1] - 2026-11-30
 

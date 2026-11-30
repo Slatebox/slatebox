@@ -55,7 +55,7 @@ const NOTE_ID = /^[A-Za-z0-9_-]{1,64}$/
 const COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
 
 /** Note ids for diagram names: the name where the slate accepts it and it is free. */
-function noteIds(taken) {
+export function noteIds(taken) {
   const used = new Set(taken)
   const given = new Map()
   return (name) => {
@@ -84,6 +84,7 @@ function lineStyle(edge) {
     style.showChildArrow = true
   }
   if (edge.stroke === 'dotted') style.lineDash = 'dotted'
+  if (edge.stroke === 'dashed') style.lineDash = 'dashed'
   if (edge.stroke === 'thick') style.lineWidth = 6
   if (edge.stroke === 'invisible') style.lineOpacity = 0
   return style
@@ -134,7 +135,8 @@ export function drawingOf(model, base = NOTE_STYLE) {
   const sourceOrder = (item, k) => (Number.isFinite(item.line) ? item.line * 100000 : 0) + k
   if (model.type === 'flowchart') {
     const notes = model.nodes.map((node, k) => {
-      const shape = SHAPE_TO_SLATE[node.shape] || 'rectangle'
+      // A diagram read from another tool (server/diagram-import) names the slate's own shape.
+      const shape = node.slateShape || SHAPE_TO_SLATE[node.shape] || 'rectangle'
       return {
         name: node.id,
         text: node.text,
@@ -154,13 +156,17 @@ export function drawingOf(model, base = NOTE_STYLE) {
     const lines = []
     const walk = (item) => {
       const shape = MIND_TO_SLATE[item.shape] || 'rectangle'
-      notes.push({ name: item.id, text: item.text, shape, style: { ...base }, ...noteSize(item.text, shape) })
+      notes.push({ name: item.id, text: item.text, shape, style: { ...base, ...noteStyle(item.style) }, ...noteSize(item.text, shape) })
       for (const child of item.children) {
         lines.push({ from: item.id, to: child.id, style: { showParentArrow: false, showChildArrow: false } })
         walk(child)
       }
     }
     walk(model.root)
+    // A mind-map app's links across branches (XMind relationships, FreeMind arrow links): dashed, with their label.
+    for (const relation of model.relations || []) {
+      lines.push({ from: relation.from, to: relation.to, style: { showParentArrow: false, showChildArrow: true, lineDash: 'dashed', ...(relation.text && { label: relation.text.slice(0, 500) }) } })
+    }
     return { kind: 'mindmap', direction: 'LR', notes, frames: [], lines, warnings, mindMap: true }
   }
   if (model.type === 'gantt') {

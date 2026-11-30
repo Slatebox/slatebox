@@ -2792,6 +2792,47 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.slates {
+  /** Import. Draw a diagram from another tool as real notes, lines and frames you can edit: draw.io (.drawio, .xml, .drawio.svg, .drawio.png; compressed or not), Visio (.vsdx), Lucidchart (its CSV export, or .vsdx), Excalidraw (.excalidraw), tldraw (.tldr), Graphviz (.dot, .gv), PlantUML (.puml: component, use case, deployment, state, simple activity, mind maps and work breakdowns), Mermaid (.mmd, or Markdown with a ```mermaid block), XMind (.xmind), FreeMind and Freeplane (.mm), OPML (.opml) and Markdown or text outlines (.md, .txt). Shapes keep where they were drawn, with their colors; connectors become lines with their labels, arrows and dashes; containers, frames, swimlanes and clusters become frames; files with no positions (Graphviz, PlantUML, Lucid CSV, outlines) are laid out again. Pictures are never imported as pictures: they are left out and named in warnings. The format comes from fileName, else from what the file holds (format names it outright). Give the file as data (base64), or a text format as text. With shareId the diagram is drawn beside what that slate holds (edit access; everyone on it sees it drawn); without, it becomes a new private slate named name (else the diagram's title, else the file name) that remembers the file's name and SHA-256. Refused with 415 diagram_unsupported for another kind of file (an older Visio .vsd names what to do), 413 diagram_too_large past 5 MB or a slate's limits (1,000 notes, 5,000 lines), 422 diagram_invalid for a damaged file, 422 diagram_empty for one with nothing to draw. mode "preview" says what would be drawn without saving. @scope slates:write @modes save|preview */
+  function importDiagram(input: {
+    /** The file, base64 (at most 5 MB). Give this or text. (1–7000000 characters) */
+    data?: string;
+    /** A text format (Graphviz, PlantUML, Mermaid, an outline, draw.io XML, OPML ...) as plain text, instead of data. (1–1000000 characters) */
+    text?: string;
+    /** The new slate's name (without shareId). (1–200 characters) */
+    name?: string;
+    /** The file's name; its extension names the format when format is left out. Without either, the format comes from what the file holds. (1–200 characters) */
+    fileName?: string;
+    /** The format, when the file name does not say it. */
+    format?: "drawio" | "visio" | "lucid" | "excalidraw" | "tldraw" | "dot" | "plantuml" | "mermaid" | "opml" | "freemind" | "xmind" | "outline";
+    /** Draw beside what this slate holds. Leave out to make a new private slate. (1–80 characters) */
+    shareId?: string;
+    /** Make the new slate in this project or folder (without shareId; you need to be an editor of it). (1–64 characters) */
+    projectId?: string;
+    /** preview returns what would change and saves nothing. (default "save") */
+    mode?: "save" | "preview";
+  }): Promise<({
+    ok: boolean;
+    mode: "save" | "preview";
+    shareId: string | null;
+    url?: string | null;
+    /** (at least 0) */
+    revision?: number;
+    format: string;
+    notes: number;
+    frames?: number;
+    lines: number;
+    /** The ids of the notes drawn (frames first). */
+    created?: string[];
+    /** SHA-256 of the file read. */
+    fileSha256?: string;
+    /** What was left out (pictures, free-hand strokes, lines with a loose end) and why. */
+    warnings?: string[];
+    message: string;
+    [key: string]: unknown;
+  }) & { mode: "save" | "preview" }>;
+}
+
+declare namespace slatebox.slates {
   /** Draw Mermaid. Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item's words exactly as written. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode "preview" shows what would be drawn without saving. @scope slates:write @modes save|preview */
   function importMermaid(input: {
     /** Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block. Give this or outline. (1–100000 characters) */

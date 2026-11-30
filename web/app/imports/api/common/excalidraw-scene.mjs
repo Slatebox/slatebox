@@ -1,6 +1,7 @@
-// An Excalidraw drawing as native Slatebox notes and lines. Used by "Import from Excalidraw" (a
-// .excalidraw file or an excalidraw.com share link, read in the browser) and by any outside agent
-// that answers with Excalidraw elements. Pure: no Meteor, no DOM (the share-link decryption takes
+// An Excalidraw drawing as native Slatebox notes and lines, for any outside agent that answers with
+// Excalidraw elements (enterprise/server/excalidraw.mjs), and the excalidraw.com share link the
+// Import a diagram dialog decrypts in the browser (its scene is then read by
+// server/diagram-import/readers/excalidraw.mjs, with colors, labels and frames). Pure: no Meteor, no DOM (the share-link decryption takes
 // the browser's WebCrypto and DecompressionStream as arguments).
 //
 // What becomes what:
@@ -15,7 +16,6 @@
 
 const SHAPE_OF = Object.freeze({ rectangle: 'roundedrectangle', ellipse: 'ellipse', diamond: 'diamond' })
 export const SCENE_LIMITS = Object.freeze({ elements: 2000, notes: 200, lines: 400, noteChars: 400, bytes: 4 * 1024 * 1024 })
-export const IMPORT_SHAPES = Object.freeze(['rectangle', 'roundedrectangle', 'ellipse', 'diamond'])
 
 // One line of plain text: control and invisible characters become spaces.
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/gu
@@ -164,53 +164,6 @@ export function skippedWords(skipped = {}) {
   if (skipped.other) parts.push(n(skipped.other, 'other element', 'other elements'))
   if (!parts.length) return ''
   return `Left out ${parts.length === 1 ? parts[0] : parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1)}: Slatebox brings in shapes, their words and the arrows between them.`
-}
-
-/**
- * A layout sent from a browser, checked the way the server needs it: known shapes, plain words,
- * sane sizes, lines between its own notes. Throws a plain sentence when it cannot be used.
- */
-export function checkImportLayout(raw) {
-  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.notes)) throw new Error('That drawing could not be read. Export it from Excalidraw again.')
-  if (raw.notes.length > SCENE_LIMITS.notes) throw new Error(`That drawing has more than ${SCENE_LIMITS.notes} shapes. Import a smaller part of it.`)
-  const notes = []
-  const keys = new Set()
-  for (const note of raw.notes) {
-    const key = typeof note?.key === 'string' && /^[A-Za-z0-9_-]{1,20}$/.test(note.key) ? note.key : null
-    if (!key || keys.has(key)) continue
-    const at = note.at || {}
-    const coords = [at.x, at.y, at.width, at.height].map(Number)
-    if (!coords.every(Number.isFinite)) continue
-    keys.add(key)
-    notes.push({
-      key,
-      text: plain(note.text, SCENE_LIMITS.noteChars) || ' ',
-      shape: IMPORT_SHAPES.includes(note.shape) ? note.shape : 'roundedrectangle',
-      at: { x: Math.round(Math.max(-1e5, Math.min(1e5, coords[0]))), y: Math.round(Math.max(-1e5, Math.min(1e5, coords[1]))), width: Math.round(Math.max(20, Math.min(5000, coords[2]))), height: Math.round(Math.max(20, Math.min(5000, coords[3]))) },
-    })
-  }
-  if (!notes.length) throw new Error('That drawing has no shapes or words Slatebox can bring in.')
-  const lines = []
-  const seen = new Set()
-  for (const line of Array.isArray(raw.lines) ? raw.lines.slice(0, SCENE_LIMITS.lines) : []) {
-    if (!keys.has(line?.from) || !keys.has(line?.to) || line.from === line.to || seen.has(line.from + '>' + line.to)) continue
-    seen.add(line.from + '>' + line.to)
-    lines.push({ from: line.from, to: line.to })
-  }
-  return { notes, lines }
-}
-
-/** A checked layout as slates.applyOperations operations, its top left at origin. newId() names each note. */
-export function layoutOperations({ notes, lines }, { origin = { x: 0, y: 0 }, newId }) {
-  const idOf = new Map()
-  const operations = []
-  for (const note of notes) {
-    const id = newId()
-    idOf.set(note.key, id)
-    operations.push({ kind: 'add_nodes', count: 1, ids: [id], text: note.text, x: Math.round(origin.x + note.at.x), y: Math.round(origin.y + note.at.y), width: note.at.width, height: note.at.height, shape: note.shape })
-  }
-  for (const line of lines) operations.push({ kind: 'connect_nodes', from: { ids: [idOf.get(line.from)] }, to: { ids: [idOf.get(line.to)] } })
-  return { operations, created: [...idOf.values()] }
 }
 
 // ---- excalidraw.com share links ------------------------------------------------------------

@@ -1,0 +1,226 @@
+// Visio (.vsdx, and a Lucid, draw.io or OmniGraffle diagram exported as .vsdx): every page's shapes
+// where they were drawn (inches as 96 px, y down), with their fill and line colors, master shapes'
+// names and cells inherited, groups as frames, and connectors glued at both ends as lines with
+// their text, arrows and dashes. Theme colors Visio computes at draw time fall back to the
+// defaults. The old binary .vsd and XML .vdx are refused with what to do instead.
+import { parseXml, elements, first, descendants, textOf } from '../xml.mjs'
+import { readZip, ZipError } from '../zip.mjs'
+import { checkCounts, cleanText, color, refuse, sideBySide } from '../common.mjs'
+import { checkTime, IMPORT_BUDGET } from '../budget.mjs'
+
+const OLE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])
+export const isOle = (bytes) => Buffer.isBuffer(bytes) && bytes.length > 8 && bytes.subarray(0, 8).equals(OLE)
+export const sniffVdx = (text) => /^\s*(<\?xml[^>]*\?>\s*)?<VisioDocument\b/.test(text)
+export const LEGACY_VISIO = 'This is an older Visio file (.vsd or .vdx). Open it in Visio and save it as a .vsdx drawing, then import that.'
+
+
+const INCH = 96
+const cellsOf = (shape) => {
+  const cells = {}
+  for (const cell of elements(shape, 'Cell')) cells[cell.attrs.N] = cell.attrs.V
+  return cells
+}
+
+function visioShape(nameU = '') {
+  const name = String(nameU).toLowerCase()
+  if (/circle/.test(name)) return 'circle'
+  if (/ellipse|oval|terminator|start\/end/.test(name)) return 'ellipse'
+  if (/diamond|decision/.test(name)) return 'diamond'
+  if (/triangle/.test(name)) return 'triangle'
+  if (/hexagon|preparation/.test(name)) return 'hexagon'
+  if (/parallelogram|data\b|input/.test(name)) return 'parallelogram'
+  if (/trapez|manual operation/.test(name)) return 'trapezium'
+  if (/star/.test(name)) return 'star'
+  if (/arrow/.test(name)) return 'rarrow'
+  if (/rounded|process|database|cylinder|server|storage/.test(name)) return 'roundedrectangle'
+  return 'rectangle'
+}
+
+function visioColor(value) {
+  const text = String(value ?? '').trim()
+  return color(text)
+}
+
+// The masters a page's shapes inherit from: id → { nameU, cells, text }. Each master part is read
+// once however many masters name it, and a file naming more masters than any stencil holds is refused.
+const MAX_MASTERS = 2000
+function readMasters(parts, read) {
+  const masters = new Map()
+  const list = parts.has('visio/masters/masters.xml') ? parseXml(read('visio/masters/masters.xml')) : null
+  if (!list) return masters
+  const rels = new Map()
+  if (parts.has('visio/masters/_rels/masters.xml.rels')) {
+    for (const rel of descendants(parseXml(read('visio/masters/_rels/masters.xml.rels')), 'Relationship')) rels.set(rel.attrs.Id, rel.attrs.Target)
+  }
+  const listed = elements(list, 'Master')
+  if (listed.length > MAX_MASTERS) refuse(`The Visio file lists ${listed.length.toLocaleString('en-US')} master shapes; Slatebox reads files with up to ${MAX_MASTERS.toLocaleString('en-US')}.`, 'diagram_too_large')
+  const byTarget = new Map()
+  for (const master of listed) {
+    checkTime()
+    const relId = first(master, 'Rel')?.attrs['r:id']
+    const target = rels.get(relId)
+    let read1 = { cells: {}, text: '' }
+    if (target && parts.has(`visio/masters/${target}`)) {
+      if (!byTarget.has(target)) {
+        const shapes = descendants(parseXml(read(`visio/masters/${target}`)), 'Shape')
+        const top = shapes[0]
+        // A stencil shape's words may sit on its top shape or on one of its sub-shapes.
+        const text = shapes.map((shape) => textOfShape(shape)).find(Boolean) || ''
+        byTarget.set(target, { cells: top ? cellsOf(top) : {}, text })
+      }
+      read1 = byTarget.get(target)
+    }
+    masters.set(master.attrs.ID, { nameU: master.attrs.NameU || master.attrs.Name || '', ...read1 })
+  }
+  return masters
+}
+
+// A shape's words: XML text, already plain ("<" as written).
+const textOfShape = (shape) => cleanText(textOf(first(shape, 'Text') || { children: [] }))
+
+function visioPage(xml, page, masters, warnings, skipped) {
+  const contents = parseXml(xml)
+  const notes = []
+  const lines = []
+  const connectors = new Map()
+  // The shapes connectors are glued to: a group one is glued to is drawn as one note, so the line has its end.
+  const glued = new Set(descendants(contents, 'Connect').map((connect) => connect.attrs.ToSheet))
+  // Words anywhere in a group (a stencil's label often sits on a sub-shape).
+  const wordsIn = (shape) => textOfShape(shape) || descendants(shape, 'Shape').map(textOfShape).find(Boolean) || ''
+  const walk = (shape, origin) => {
+    const master = masters.get(shape.attrs.Master) || { nameU: '', cells: {}, text: '' }
+    const cells = { ...master.cells, ...cellsOf(shape) }
+    const num = (key, fallback = 0) => (Number.isFinite(Number(cells[key])) ? Number(cells[key]) : fallback)
+    const id = `${page}:${shape.attrs.ID}`
+    if (cells.BeginX !== undefined && cells.EndX !== undefined && shape.attrs.Type !== 'Group') {
+      connectors.set(shape.attrs.ID, { id, label: textOfShape(shape), dashed: num('LinePattern', 1) > 1, endArrow: num('EndArrow') > 0, startArrow: num('BeginArrow') > 0 })
+      return
+    }
+    // A picture (an embedded image or object) is never drawn, nor drawn as an empty box.
+    if (shape.attrs.Type === 'Foreign') {
+      skipped.pictures += 1
+      return
+    }
+    const width = num('Width')
+    const height = num('Height')
+    const left = origin.x + num('PinX') - num('LocPinX', width / 2)
+    const bottom = origin.y + num('PinY') - num('LocPinY', height / 2)
+    const box = { x: left * INCH, y: -(bottom + height) * INCH, width: width * INCH, height: height * INCH }
+    const children = first(shape, 'Shapes')
+    const group = shape.attrs.Type === 'Group'
+    // A stencil shape (a group from a master: a server, a cloud service) or a group a line is glued
+    // to is one shape: one note its size, with its words or its master's.
+    if (group && (shape.attrs.Master !== undefined || glued.has(shape.attrs.ID))) {
+      if (width <= 0 || height <= 0) return
+      notes.push({ key: id, text: wordsIn(shape) || master.text, shape: visioShape(shape.attrs.NameU || master.nameU), ...box, fill: '#ffffff', stroke: visioColor(cells.LineColor) })
+      return
+    }
+    if (group && children) {
+      const text = textOfShape(shape)
+      if (text) notes.push({ key: id, text, shape: 'rectangle', ...box, frame: true })
+      for (const child of elements(children, 'Shape')) walk(child, { x: left, y: bottom })
+      return
+    }
+    if (width <= 0 || height <= 0) return
+    notes.push({
+      key: id,
+      text: textOfShape(shape) || (shape.attrs.Master !== undefined ? master.text : ''),
+      shape: visioShape(shape.attrs.NameU || master.nameU),
+      ...box,
+      // Visio's default fill is white; a theme color (Themed, or a formula) is computed by Visio, so white here too.
+      fill: num('FillPattern', 1) === 0 ? '#ffffff' : visioColor(cells.FillForegnd) ?? '#ffffff',
+      stroke: visioColor(cells.LineColor),
+    })
+  }
+  const shapes = first(contents, 'Shapes')
+  for (const shape of elements(shapes, 'Shape')) walk(shape, { x: 0, y: 0 })
+  // A connector's ends: Connect rows naming its BeginX and EndX and the shapes they are glued to.
+  const ends = new Map()
+  for (const connect of descendants(contents, 'Connect')) {
+    const connector = connectors.get(connect.attrs.FromSheet)
+    if (!connector) continue
+    const end = ends.get(connect.attrs.FromSheet) || {}
+    if (/^Begin/.test(connect.attrs.FromCell || '')) end.from = `${page}:${connect.attrs.ToSheet}`
+    else if (/^End/.test(connect.attrs.FromCell || '')) end.to = `${page}:${connect.attrs.ToSheet}`
+    ends.set(connect.attrs.FromSheet, end)
+  }
+  for (const [sheet, connector] of connectors) {
+    const end = ends.get(sheet)
+    if (!end?.from || !end?.to) {
+      warnings.add('Lines with a loose end are left out: a line on a slate joins two notes.')
+      continue
+    }
+    lines.push({ from: end.from, to: end.to, label: connector.label, dashed: connector.dashed, endArrow: connector.endArrow, startArrow: connector.startArrow })
+  }
+  return { notes, lines }
+}
+
+// The drawing's pages in the order Visio shows them, each with its title, from pages.xml and its
+// rels (page files may be numbered in any order); background pages are not drawn. A file without
+// them: its page files by number.
+function pageList(parts, read) {
+  const files = [...parts.keys()].filter((name) => /^visio\/pages\/[^/]+\.xml$/.test(name) && name !== 'visio/pages/pages.xml')
+  if (parts.has('visio/pages/pages.xml')) {
+    const rels = new Map()
+    if (parts.has('visio/pages/_rels/pages.xml.rels')) {
+      for (const rel of descendants(parseXml(read('visio/pages/_rels/pages.xml.rels')), 'Relationship')) rels.set(rel.attrs.Id, String(rel.attrs.Target || '').replace(/^\.?\//, ''))
+    }
+    const listed = []
+    const entries = elements(parseXml(read('visio/pages/pages.xml')), 'Page')
+    if (!rels.size) {
+      // No rels to say which file is which page: the page files by number, titled in pages.xml's order.
+      return byNumber(files).map((file, k) => ({ file, title: cleanText(entries[k]?.attrs.NameU || entries[k]?.attrs.Name || '') }))
+    }
+    for (const p of entries) {
+      const target = rels.get(first(p, 'Rel')?.attrs['r:id'])
+      const file = target && `visio/pages/${target}`
+      if (!file || !parts.has(file)) continue
+      if (p.attrs.Background === '1' || p.attrs.Background === 'true') continue
+      listed.push({ file, title: cleanText(p.attrs.NameU || p.attrs.Name || '') })
+    }
+    if (listed.length) return listed
+  }
+  return byNumber(files).map((file) => ({ file, title: '' }))
+}
+
+const byNumber = (files) => files
+  .filter((name) => /^visio\/pages\/page\d+\.xml$/.test(name))
+  .sort((a, b) => Number(/(\d+)\.xml$/.exec(a)[1]) - Number(/(\d+)\.xml$/.exec(b)[1]))
+
+export function parseVsdx(buffer) {
+  let parts
+  try {
+    parts = readZip(buffer)
+  } catch (error) {
+    refuse(error instanceof ZipError ? `This is not a Visio file: ${error.message}` : 'This is not a Visio file.')
+  }
+  const read = (name) => {
+    try {
+      return parts.get(name)().toString('utf8')
+    } catch (error) {
+      if (error?.name === 'DiagramImportError') throw error
+      return refuse(`A part of the Visio file could not be read (${name}).`)
+    }
+  }
+  const pages = pageList(parts, read)
+  if (!pages.length) refuse('This is not a Visio drawing (.vsdx): it holds no pages.')
+  if (pages.length > IMPORT_BUDGET.pages) refuse(`The Visio file has ${pages.length} pages; Slatebox imports up to ${IMPORT_BUDGET.pages}. Split it into smaller files.`, 'diagram_too_large')
+  const masters = readMasters(parts, read)
+  const warnings = new Set()
+  const skipped = { pictures: 0 }
+  const drawn = []
+  let notes = 0
+  let lines = 0
+  pages.forEach(({ file, title }, k) => {
+    checkTime()
+    const page = visioPage(read(file), k, masters, warnings, skipped)
+    notes += page.notes.length
+    lines += page.lines.length
+    checkCounts(notes, lines)
+    drawn.push({ index: k, name: pages.length > 1 ? title : undefined, notes: page.notes, lines: page.lines })
+  })
+  const placed = sideBySide(drawn)
+  checkCounts(placed.notes.length, placed.lines.length)
+  if (skipped.pictures) warnings.add(`${skipped.pictures} ${skipped.pictures === 1 ? 'picture is' : 'pictures are'} left out: a slate is notes and lines.`)
+  return { type: 'graph', title: pages[0].title || null, notes: placed.notes, lines: placed.lines, warnings: [...warnings], positioned: true }
+}

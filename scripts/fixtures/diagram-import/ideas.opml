@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head><title>Launch ideas</title></head>
+  <body>
+    <outline text="Channels">
+      <outline text="Newsletter &amp; blog"/>
+      <outline text="Communities"><outline text="Reddit"/><outline text="Hacker News"/></outline>
+    </outline>
+    <outline text="Pricing" />
+  </body>
+</opml>

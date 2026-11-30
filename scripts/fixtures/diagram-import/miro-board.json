@@ -1,0 +1,17 @@
+{
+  "board": { "id": "uXjVOab12cd=", "name": "Customer journey" },
+  "items": [
+    { "id": "3458764500000000001", "type": "frame", "data": { "title": "Discover" }, "position": { "x": 0, "y": 0, "origin": "center", "relativeTo": "canvas_center" }, "geometry": { "width": 800, "height": 400 } },
+    { "id": "3458764500000000002", "type": "sticky_note", "data": { "content": "<p>Sees an <strong>ad</strong></p>", "shape": "square" }, "style": { "fillColor": "light_yellow" }, "position": { "x": 150, "y": 200, "origin": "center", "relativeTo": "parent_top_left" }, "geometry": { "width": 199, "height": 228 }, "parent": { "id": "3458764500000000001" } },
+    { "id": "3458764500000000003", "type": "shape", "data": { "content": "<p>Signs up</p>", "shape": "round_rectangle" }, "style": { "fillColor": "#c9df56", "borderColor": "#1a1a1a", "color": "#1a1a1a" }, "position": { "x": 500, "y": 200, "origin": "center", "relativeTo": "parent_top_left" }, "geometry": { "width": 200, "height": 100 }, "parent": { "id": "3458764500000000001" } },
+    { "id": "3458764500000000004", "type": "shape", "data": { "content": "Pays?", "shape": "rhombus" }, "style": { "fillColor": "transparent", "borderColor": "#ff0000" }, "position": { "x": 700, "y": 0, "origin": "center", "relativeTo": "canvas_center" }, "geometry": { "width": 160, "height": 160 } },
+    { "id": "3458764500000000005", "type": "text", "data": { "content": "<p>Week one</p>" }, "style": { "color": "#808080" }, "position": { "x": 0, "y": -260, "origin": "center", "relativeTo": "canvas_center" }, "geometry": { "width": 300 } },
+    { "id": "3458764500000000006", "type": "image", "data": { "imageUrl": "https://example.com/a.png" }, "position": { "x": 900, "y": 300 }, "geometry": { "width": 100, "height": 100 } },
+    { "id": "3458764500000000007", "type": "card", "data": { "title": "Onboarding email", "description": "Day 2" }, "position": { "x": 1000, "y": 0 }, "geometry": { "width": 320, "height": 94 } }
+  ],
+  "connectors": [
+    { "id": "c1", "startItem": { "id": "3458764500000000002" }, "endItem": { "id": "3458764500000000003" }, "captions": [{ "content": "<p>clicks</p>" }], "style": { "startStrokeCap": "none", "endStrokeCap": "stealth", "strokeStyle": "normal" } },
+    { "id": "c2", "startItem": { "id": "3458764500000000003" }, "endItem": { "id": "3458764500000000004" }, "style": { "startStrokeCap": "arrow", "endStrokeCap": "none", "strokeStyle": "dashed" } },
+    { "id": "c3", "startItem": { "id": "3458764500000000004" } }
+  ]
+}

@@ -111,11 +111,13 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // Restated (MCP Apps, 2026-11-30): one more, slates.view (show_slate, the slate drawn in the
 // conversation), and its view, ui://slatebox/slate-viewer.html, a third resource (it was 92 and 2).
 // Restated (library audiences, 2026-11-29): one more, library_set_audience (who sees a library item: just me, my team, everyone) (it was 93).
-test("the app's server card comes from the action registry: 94 tools, 6 prompts, as generated", async () => {
+// Restated (diagram imports, 2026-11-29): one more, import_diagram (slates.importDiagram: draw.io, Visio, Lucidchart and
+// other diagram files as notes and lines; it was 94).
+test("the app's server card comes from the action registry: 95 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 94);
+  assert.equal(card.tools.length, 95);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);
