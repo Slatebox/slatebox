@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { createAdmin, passwordProblem, setupOrigins, setupStatus, splitName, suggestedTeam, waitForAdmin } from '../src/admin-setup.mjs'
 import { LEGACY_SETTINGS } from '../src/ai/settings-adapter.mjs'
 import { cli, FakeDocker, sandbox } from './fakes.mjs'
-import { KEY, richCli } from './rich-fakes.mjs'
+import { KEY, REGISTER_SKIP, richCli } from './rich-fakes.mjs'
 import { LOGIN_TOKEN, setupServer } from './setup-server.mjs'
 
 const IMAGE = 'slatebox-test:0.3.1'
@@ -164,6 +164,7 @@ test('wizard: "Create the admin account now" asks name, email (prefilled), team 
       ['Password', ['short', KEY.enter]], ['Use at least 8 characters.', []],
       ['Password', [strong, KEY.enter]], ['Password again', ['Correct-Horse-43', KEY.enter]], ['The two passwords don\'t match', []],
       ['Password', [strong, KEY.enter]], ['Password again', [strong, KEY.enter]],
+      REGISTER_SKIP,
     ],
   })
   assert.equal(result.code, 0, result.text)
@@ -173,6 +174,10 @@ test('wizard: "Create the admin account now" asks name, email (prefilled), team 
   assert.match(result.text, new RegExp(`✓ Admin ops@example\\.com created\\. Sign in at http://localhost:${PORT}`))
   assert.match(result.text, /The one-time setup link no longer works/)
   assert.match(result.text, /Next {3}slatebox status/)
+  // Then the optional registration, once: Enter skipped it, and nothing was sent.
+  assert.match(result.text, /Register this install with Slatebox\? This is optional, and Enter skips\./)
+  assert.match(result.text, /◇ {2}Register {2}skipped/)
+  assert.match(result.text, /Not registered\. Nothing was sent\./)
   assert.deepEqual(server.state.admin, { firstName: 'Ada', lastName: 'Lovelace', email: 'ops@example.com', password: strong, team: 'Our team' })
   // Sent once (the weak and mismatched passwords never left the terminal), to this computer's port.
   assert.deepEqual(server.calls.map(call => `${call.method} ${call.origin}`), [`POST ${LOCAL_ORIGIN}`])
@@ -189,7 +194,7 @@ test('wizard: a setup link that was already used says so, with the command for a
   const result = await richCli(['install', ...LOCAL], {
     run: docker.run, fetch: server.fetch, home, env: ENV, io,
     script: [...toReview, ['Create the admin account now', KEY.enter], ['Your name', ['Ada', KEY.enter]], ['Email', KEY.enter], ['Team name', KEY.enter],
-      ['Password', [strong, KEY.enter]], ['Password again', [strong, KEY.enter]]],
+      ['Password', [strong, KEY.enter]], ['Password again', [strong, KEY.enter]], REGISTER_SKIP],
   })
   assert.equal(result.code, 0, result.text)
   assert.match(result.text, /▲ This setup link was already used, or a newer one replaced it\./)
@@ -202,7 +207,7 @@ test('wizard: Slatebox unreachable from here falls back to the setup link, its Q
   const result = await richCli(['install', ...LOCAL], {
     run: docker.run, fetch: server.fetch, home, env: ENV, io,
     script: [...toReview, ['Create the admin account now', KEY.enter], ['Your name', ['Ada', KEY.enter]], ['Email', KEY.enter], ['Team name', KEY.enter],
-      ['Password', [strong, KEY.enter]], ['Password again', [strong, KEY.enter]], ['Enter stops waiting', KEY.enter]],
+      ['Password', [strong, KEY.enter]], ['Password again', [strong, KEY.enter]], ['Enter stops waiting', KEY.enter], REGISTER_SKIP],
   })
   assert.equal(result.code, 0, result.text)
   // (A note wraps under its text: joined again here.)
@@ -219,7 +224,7 @@ test('wizard: "I\'ll use the setup link" over SSH shows why no browser opens, th
   // own check, docker exec slatebox setup-link --check, sees it).
   const result = await richCli(['install', ...LOCAL], {
     run: docker.run, fetch: server.fetch, home, env: { ...ENV, SSH_CONNECTION: '10.0.0.2 51234 10.0.0.9 22', DISPLAY: ':0' }, io: { ...io, openBrowser: url => opened.push(url) },
-    script: [...toReview, ['Create the admin account now', [KEY.down, KEY.enter]], ['Enter stops waiting', () => { docker.setUp('slatebox'); return [] }]],
+    script: [...toReview, ['Create the admin account now', [KEY.down, KEY.enter]], ['Enter stops waiting', () => { docker.setUp('slatebox'); return [] }], REGISTER_SKIP],
   })
   assert.equal(result.code, 0, result.text)
   assert.match(result.text, /No browser here \(this is an SSH session\)\. Open this on any device:/)
@@ -244,7 +249,7 @@ test('wizard: Esc or Ctrl-C at any first-admin question ends that step only: the
   ]
   for (const [name, steps] of cases) {
     const { docker, server, home } = machine()
-    const result = await richCli(['install', ...LOCAL], { run: docker.run, fetch: server.fetch, home, env: ENV, io, script: [...toReview, ...steps] })
+    const result = await richCli(['install', ...LOCAL], { run: docker.run, fetch: server.fetch, home, env: ENV, io, script: [...toReview, ...steps, REGISTER_SKIP] })
     assert.equal(result.code, 0, `${name}: ${result.text}`)
     assert.doesNotMatch(result.text, /Canceled\. Nothing was changed|Run slatebox install again/, name)
     assert.match(result.text, /Stopped\. Slatebox is installed; the admin account was not created\./, name)
@@ -264,7 +269,7 @@ test('wizard: Esc at the browser question after "I\'ll use the setup link" keeps
   const { docker, server, home } = machine()
   const result = await richCli(['install', ...LOCAL], {
     run: docker.run, fetch: server.fetch, home, env: { ...ENV, DISPLAY: ':0' }, io,
-    script: [...toReview, ['Create the admin account now', [KEY.down, KEY.enter]], ['Open it in your browser now?', KEY.esc]],
+    script: [...toReview, ['Create the admin account now', [KEY.down, KEY.enter]], ['Open it in your browser now?', KEY.esc], REGISTER_SKIP],
   })
   assert.equal(result.code, 0, result.text)
   assert.match(result.text, /The setup link above still works for 24 hours\./)
@@ -292,6 +297,7 @@ test('wizard: Ctrl-C between questions (while the account is being created) ends
   assert.match(result.text, /Install record: /)
   assert.match(result.text, /Next {3}slatebox status/)
   assert.ok(aborted, 'the request in flight is abandoned')
+  assert.doesNotMatch(result.text, /Register this install/, 'after Ctrl-C nothing more is asked')
   // Nothing more is asked or drawn after the closing lines.
   assert.ok(result.text.trimEnd().split('\n').at(-1).includes('slatebox upgrade'), result.text.slice(-300))
 })
@@ -300,7 +306,7 @@ test('wizard over SSH with a localhost setup link: opens only on this computer, 
   const { docker, server, home } = machine({}, { setupOrigin: LOCAL_ORIGIN })
   const result = await richCli(['install', ...LOCAL], {
     run: docker.run, fetch: server.fetch, home, env: { ...ENV, SSH_CONNECTION: '10.0.0.2 51234 10.0.0.9 22', USER: 'ops' }, io,
-    script: [...toReview, [/I'll use the setup link +opens only on this computer, or through an SSH tunnel/, [KEY.down, KEY.enter]], ['Enter stops waiting', KEY.enter]],
+    script: [...toReview, [/I'll use the setup link +opens only on this computer, or through an SSH tunnel/, [KEY.down, KEY.enter]], ['Enter stops waiting', KEY.enter], REGISTER_SKIP],
   })
   assert.equal(result.code, 0, result.text)
   const text = result.text.replace(/\n {3}/g, ' ')
@@ -315,7 +321,7 @@ test('wizard: single sign-on only offers no password account; the link is kept',
   const flags = LOCAL.filter(flag => flag !== '--no-sso')
   const result = await richCli(['install', ...flags, '--sso-only'], {
     run: docker.run, fetch: server.fetch, home, env: ENV, io,
-    script: [['Where should Slatebox run', KEY.enter], [/Install +Change a section… +Cancel/, KEY.enter], ['Enter stops waiting', KEY.enter]],
+    script: [['Where should Slatebox run', KEY.enter], [/Install +Change a section… +Cancel/, KEY.enter], ['Enter stops waiting', KEY.enter], REGISTER_SKIP],
   })
   assert.equal(result.code, 0, result.text)
   assert.doesNotMatch(result.text, /Create the admin account now/)

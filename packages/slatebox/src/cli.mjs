@@ -521,9 +521,20 @@ async function richClosing(ctx, done, extra = []) {
       ctx.onClosingInterrupt = null
     }
     if (abort.signal.aborted && ctx.setupLink?.url && !ctx.setupLinkShown) p.setupLinkBox(ctx.setupLink)
+    // Ctrl-C between questions: the person wants out, so nothing more is asked.
+    if (abort.signal.aborted) ctx.closingStopped = true
   }
-  // Then, once, the optional registration (Enter skips).
-  await registrationStep(ctx, done, ctx.record || readRecord(ctx.home, done.name))
+  // Then, once, the optional registration (Enter skips). Ctrl-C here ends the run, installed.
+  ctx.onClosingInterrupt = () => {
+    p.fatal(new InstallError(EXIT.CANCELLED, 'Stopped. Slatebox is installed and running.'))
+    p.close()
+    process.exit(0)
+  }
+  try {
+    if (!ctx.closingStopped) await registrationStep(ctx, done, ctx.record || readRecord(ctx.home, done.name))
+  } finally {
+    ctx.onClosingInterrupt = null
+  }
   const pending = ctx.setupLink?.pending ? setupLines(ctx, done.name).filter(line => typeof line === 'string' && line) : null
   p.outroTail({ pending, lines, next: done.name === 'slatebox' ? next : [...next.map(item => `${item} --name ${done.name}`)] })
   return 0

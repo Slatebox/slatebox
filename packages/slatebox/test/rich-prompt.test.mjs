@@ -14,7 +14,7 @@ import { Redactor } from '../src/secrets.mjs'
 import { createRichPrompt } from '../src/ui/rich-prompt.mjs'
 import { detectTerm } from '../src/ui/term.mjs'
 import { cli, FakeCloud, FakeDocker, sandbox } from './fakes.mjs'
-import { KEY, plainText, rawTerminal, richCli } from './rich-fakes.mjs'
+import { KEY, REGISTER_SKIP, plainText, rawTerminal, richCli } from './rich-fakes.mjs'
 
 const FRAMES = fileURLToPath(new URL('./golden/frames/', import.meta.url))
 const UPDATE = process.env.SLATEBOX_UPDATE_GOLDEN === '1'
@@ -139,8 +139,19 @@ test('ASCII: a C locale on Linux gets ASCII glyphs', async () => {
 
 test('a whole install with the keys: arrows, defaults, a validation error, the review, progress rows and the setup link', async () => {
   const { docker, cloud, home } = machine()
+  // The optional registration, answered: one POST to Slatebox Cloud, and the server's record.
+  const registrations = []
+  const fetch = (url, init = {}) => {
+    if (String(url).endsWith('/api/v1/install-registrations')) {
+      registrations.push(JSON.parse(init.body))
+      return Promise.resolve({ status: 201, text: async () => JSON.stringify({ registered: true, removeToken: 'R'.repeat(43), removeUrl: 'https://app.slatebox.com/installs/remove/x?t=y' }) })
+    }
+    return cloud.fetch(url, init)
+  }
+  const recorded = []
+  const registrationExec = async (_ctx, _record, script) => { recorded.push(script); return { code: 0, stdout: '{"ok":true}\n', stderr: '' } }
   const result = await richCli(['install', '--image', IMAGE], {
-    run: docker.run, fetch: cloud.fetch, home, env: { SLATEBOX_CLOUD_URL: cloud.base }, io,
+    run: docker.run, fetch, home, env: { SLATEBOX_CLOUD_URL: cloud.base }, io: { ...io, registrationExec },
     script: [
       ['Where should Slatebox run', [KEY.down, KEY.up, KEY.enter]],
       ['Where should your team open', [KEY.down, KEY.down, KEY.enter]],
@@ -149,8 +160,15 @@ test('a whole install with the keys: arrows, defaults, a validation error, the r
       [/Install +Change a section… +Cancel/, KEY.enter],
       // 0.3.1: the first admin. Keep the link (shown below), then Enter ends the wait.
       ['Create the admin account now', [KEY.down, KEY.enter]], ['Enter stops waiting', KEY.enter],
+      // Then the optional registration: an email and a company.
+      ['Register this install with Slatebox', ['ops@example.com', KEY.enter]], ['Company', ['Acme', KEY.enter]],
     ],
   })
+  assert.equal(registrations.length, 1, result.text)
+  assert.deepEqual(Object.keys(registrations[0]).sort(), ['arch', 'company', 'email', 'installId', 'method', 'os', 'teamSize', 'version'])
+  assert.equal(registrations[0].company, 'Acme')
+  assert.equal(recorded.length, 1, 'recorded on the server for Admin › Registration')
+  assert.match(result.text, /✓ Registered ops@example\.com\. Remove it any time: slatebox register --off/)
   assert.equal(result.code, 0, result.text)
   const text = result.text
   for (const line of ['◇  Where  This computer', '◇  Address  Only this computer', '◇  Admin email  ops@example.com', '◇  Agents  None for now', '◇  Single sign-on  Off', '◇  Usual settings  Yes', '◇  Review  Install']) {
@@ -243,6 +261,7 @@ test('review: "Change a section" asks that section again and nothing else, then 
       ['Admin email', ['second@example.com', KEY.enter]],
       [/Install +Change a section… +Cancel/, KEY.enter],
       ['Create the admin account now', [KEY.down, KEY.enter]], ['Enter stops waiting', KEY.enter],
+      REGISTER_SKIP,
     ],
   })
   assert.equal(result.code, 0, result.text)

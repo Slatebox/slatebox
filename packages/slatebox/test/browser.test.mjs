@@ -14,7 +14,7 @@ import { Redactor } from '../src/secrets.mjs'
 import { qrLines, qrSize } from '../src/ui/qr.mjs'
 import { encode } from '../src/vendor/qrcode.mjs'
 import { cli, FakeCloud, FakeDocker, sandbox } from './fakes.mjs'
-import { KEY, richCli } from './rich-fakes.mjs'
+import { KEY, REGISTER_SKIP, richCli } from './rich-fakes.mjs'
 
 const GOLDEN = fileURLToPath(new URL('./golden/qr/', import.meta.url))
 const UPDATE = process.env.SLATEBOX_UPDATE_GOLDEN === '1'
@@ -230,7 +230,7 @@ test('sign-in, wizard over SSH: the code box, why no browser opens, the page and
   const result = await richCli(TEAM, {
     run: docker.run, fetch: cloud.fetch, home, env: { SLATEBOX_CLOUD_URL: cloud.base, SMTP_URL: 'smtp://u:p@h:587', ...SSH },
     io: { sleep: async () => {}, deviceLabel: 'test-box', openBrowser: url => opened.push(url), teamHealthDelay: 1, teamHealthAttempts: 3, healthPoll: 1 },
-    script: [[/Install +Change a section… +Cancel/, KEY.enter]],
+    script: [[/Install +Change a section… +Cancel/, KEY.enter], REGISTER_SKIP],
   })
   assert.equal(result.code, 0, result.text)
   assert.deepEqual(opened, [])
@@ -247,7 +247,7 @@ test('sign-in, wizard on a desktop: the question as before; a failed open shows 
   const result = await richCli(TEAM, {
     run: docker.run, fetch: cloud.fetch, home, env: { SLATEBOX_CLOUD_URL: cloud.base, SMTP_URL: 'smtp://u:p@h:587', DISPLAY: ':0' },
     io: { sleep: async () => {}, deviceLabel: 'test-box', openBrowser: async () => ({ ok: false, why: 'xdg-open is not installed' }), teamHealthDelay: 1, teamHealthAttempts: 3, healthPoll: 1 },
-    script: [[/Install +Change a section… +Cancel/, KEY.enter], ['Open it in your browser now?', KEY.enter]],
+    script: [[/Install +Change a section… +Cancel/, KEY.enter], ['Open it in your browser now?', KEY.enter], REGISTER_SKIP],
   })
   assert.equal(result.code, 0, result.text)
   assert.match(result.text, /› Couldn't open a browser here \(xdg-open is not installed\)\. Open this on any device:/)

@@ -4,6 +4,8 @@ import { PassThrough } from 'node:stream'
 import { main } from '../src/cli.mjs'
 
 export const KEY = { up: '\x1b[A', down: '\x1b[B', left: '\x1b[D', right: '\x1b[C', enter: '\r', ctrlC: '\x03', ctrlU: '\x15', esc: '\x1b' }
+// The optional registration at the end of an install (src/register.mjs): Enter skips it.
+export const REGISTER_SKIP = Object.freeze(['Register this install with Slatebox', KEY.enter])
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
 export const plainText = text => text.replace(ANSI, '')
 

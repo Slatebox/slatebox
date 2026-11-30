@@ -94,6 +94,8 @@ test('pty: the whole local install with a team address against the stand-ins (Do
     { wait: 'Create the admin account now' }, { send: DOWN }, { sleep: 50 }, { send: '\r' },
     { wait: 'Open it in your browser' }, { send: 'n' },
     { wait: 'Enter stops waiting' }, { sleep: 50 }, { send: '\r' },
+    // The optional registration: Enter skips it.
+    { wait: 'Register this install with Slatebox' }, { sleep: 50 }, { send: '\r' },
     { wait: 'Next' },
   ])
   assert.equal(run.failedStep, null, run.text.slice(-2500))
@@ -123,7 +125,7 @@ const TO_FIRST_ADMIN = [
 ]
 
 test('pty: Ctrl-C at a first-admin question ends that step only: the link and the closing lines, exit 0', { skip }, () => {
-  const run = drive(['node', HARNESS, 'install'], [...TO_FIRST_ADMIN, { sleep: 50 }, { send: '\r' }, { wait: 'Your name' }, { sleep: 50 }, { send: '\x03' }, { wait: 'Next' }])
+  const run = drive(['node', HARNESS, 'install'], [...TO_FIRST_ADMIN, { sleep: 50 }, { send: '\r' }, { wait: 'Your name' }, { sleep: 50 }, { send: '\x03' }, { wait: 'Register this install with Slatebox' }, { sleep: 50 }, { send: '\r' }, { wait: 'Next' }])
   assert.equal(run.failedStep, null, run.text.slice(-2500))
   assert.equal(run.code, 0, run.text.slice(-2500))
   assert.match(run.text, /Stopped\. Slatebox is installed; the admin account was not created\./)
