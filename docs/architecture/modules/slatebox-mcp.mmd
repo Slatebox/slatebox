@@ -1,16 +1,13 @@
-%% slatebox:81971a21c8 rev:13 hash:8a85255f774f5a55
+%% slatebox:81971a21c8 rev:14 hash:4e7e7b60325d5520
 flowchart LR
-  subgraph ga_fhiqqywxsmyf["src<br>9 files"]
-    ga_bonm5wicawu2[" "]
-  end
-  subgraph ga_fqlgjdjaeibo["src/client<br>1 file"]
-    ga_v4rgfv6maw2z[" "]
-  end
-  subgraph ga_tpcywcy3tysw["src/exec<br>4 files"]
-    ga_inaigkrazop4[" "]
-  end
+  ga_fhiqqywxsmyf["src<br>9 files"]
+  ga_fqlgjdjaeibo["src/client<br>1 file"]
+  ga_tpcywcy3tysw["src/exec<br>4 files"]
   ga_fhiqqywxsmyf --> ga_fqlgjdjaeibo
   ga_fhiqqywxsmyf --> ga_tpcywcy3tysw
   ga_fqlgjdjaeibo --> ga_fhiqqywxsmyf
   ga_tpcywcy3tysw --> ga_fhiqqywxsmyf
   ga_tpcywcy3tysw --> ga_fqlgjdjaeibo
+  click ga_fhiqqywxsmyf "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox-mcp/src" _blank
+  click ga_fqlgjdjaeibo "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox-mcp/src/client" _blank
+  click ga_tpcywcy3tysw "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox-mcp/src/exec" _blank
