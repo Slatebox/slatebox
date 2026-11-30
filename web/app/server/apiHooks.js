@@ -16,6 +16,7 @@ import { mountLicenses } from './licenses/meteor'
 import { mountAppLinks } from './mobile/app-links.mjs'
 import { mountDomainChallenges } from './mcp/domain-challenge.mjs'
 import { mountAgentDiscovery } from './mcp/agent-discovery.mjs'
+import { mountMarketingRedirects } from './seo/marketing-redirects.mjs'
 import { madeWith } from './made-with/meteor'
 import { MADE_WITH_STRIP_PX, MADE_WITH_STRIP_STYLE, madeWithStripHtml } from '../imports/api/common/made-with.mjs'
 import { mountScimRoutes } from './scim/meteor'
@@ -29,6 +30,9 @@ mountDomainChallenges(app, { settings: () => Meteor.settings })
 // /llms.txt and /.well-known/mcp(.json): this server's MCP endpoint and API for an agent that lands
 // here, at this server's own address; ahead of the app's page (which answered them with HTML).
 mountAgentDiscovery(app, { origin: () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl() })
+// /plans, /pricing, /about and the other marketing addresses: on Cloud a 301 to the slatebox.com page that answers
+// them (the app's page answered 200 with "This page isn't here": soft 404s in Search Console); none on self-host.
+mountMarketingRedirects(app, { settings: () => Meteor.settings })
 // Every /api/v1 route, its OpenAPI document and the matching Meteor methods come from the
 // action registry (server/actions).
 mountActions(app)

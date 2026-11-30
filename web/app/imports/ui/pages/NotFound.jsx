@@ -1,5 +1,5 @@
 // An address the app has no page for: a calm message and two ways on, never a blank page.
-import React from 'react'
+import React, { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -8,7 +8,21 @@ import { TileArt } from '../components/EmptyState'
 import AppPage from '../common/AppPage'
 import usePhoneView from '../common/usePhoneView'
 
+// While it shows, the page says noindex: the server answers every address with the app's page (200), so without it a
+// search engine would index this message as a page of its own (a soft 404).
+function useNoindex() {
+  useEffect(() => {
+    const meta = document.createElement('meta')
+    meta.name = 'robots'
+    meta.content = 'noindex'
+    meta.setAttribute('data-not-found', '')
+    document.head.appendChild(meta)
+    return () => meta.remove()
+  }, [])
+}
+
 export default function NotFound() {
+  useNoindex()
   // A visitor who is not signed in is offered Sign in, not a list they do not have.
   const signedIn = useTracker(() => Boolean(Meteor.userId()), [])
   // A phone views slates and makes none (phoneView.mjs): no Start a new slate there.
