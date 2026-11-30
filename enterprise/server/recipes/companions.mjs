@@ -17,6 +17,7 @@ import { FOLLOWED_ROLES, MAX_SLATES } from '../../recipes/github-mermaid-sync/ma
 export const ARCHITECTURE = 'github-architecture'
 export const DIAGRAMS_AS_CODE = 'github-mermaid-sync'
 export const COMPANION_FOLDER = 'docs/architecture/'
+export const COMPANION_BRANCH = 'slatebox/architecture'
 export { FOLLOWED_ROLES, MAX_SLATES }
 
 const slug = (name) => `${name ?? ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'module'
@@ -24,8 +25,33 @@ const slug = (name) => `${name ?? ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 /** The repositories that get a companion: every one Living architecture reads, while the switch is on. */
 export const companionRepos = (arch) => (arch && arch.state !== 'deleted' && arch.config?.keepInRepo === true ? [...new Set(arch.config.repos || [])] : [])
 
-/** The permission a companion is given when a person turns the switch on: pull requests from slatebox/ branches, only in its folder. */
-export const companionScope = (repo, folder = COMPANION_FOLDER) => ({ repos: [repo], branchPrefix: 'slatebox/', paths: [`${folder.endsWith('/') ? folder : `${folder}/`}**`] })
+/**
+ * The permission a companion is given when the person it runs for turns the switch on: pull requests
+ * from its own branch only (a branchPrefix without a trailing / names exactly one branch), changing
+ * only files in its folder.
+ */
+export const companionScope = (repo, { folder = COMPANION_FOLDER, branch = COMPANION_BRANCH } = {}) => ({ repos: [repo], branchPrefix: branch, paths: [`${folder.endsWith('/') ? folder : `${folder}/`}**`] })
+
+const tag = (text) => {
+  // a short, stable tag (FNV-1a), for ids and branch names
+  let h = 0x811c9dc5
+  for (const ch of `${text}`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0
+  return h.toString(36)
+}
+
+/** A companion's id: one per Living architecture, owner and repository (two refreshes at once make one). */
+export const companionId = (arch, repo) => `${arch._id}-dac-${tag(`${arch.ownerId}|${repo}`)}`
+
+/**
+ * The branch a new companion opens its pull request from: slatebox/architecture, unless another
+ * Diagrams as code already keeps files in that repository there (taken: their branches); then one
+ * named for this Living architecture. Kept in its config from then on.
+ */
+export function companionBranch(arch, taken = []) {
+  if (!taken.includes(COMPANION_BRANCH)) return COMPANION_BRANCH
+  const own = `${COMPANION_BRANCH}-${tag(arch._id)}`
+  return taken.includes(own) ? `${own}-${tag(`${arch._id}|${taken.length}`)}` : own
+}
 
 /**
  * The slates one repository's companion follows, by role, each with its file.

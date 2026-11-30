@@ -556,10 +556,21 @@ test('"Apply future updates automatically?" is asked once, right after a Keep, w
   assert.match(ask, /<Button variant="contained" disableElevation autoFocus onClick=\{\(\) => answer\(true\)\}/, 'Yes is the default')
   assert.match(ask, /recipesApi\.update\(\{ instanceId: ask\.instanceId, applyMode: auto \? 'auto' : 'suggest' \}\)/)
   assert.match(ask, /recipesApi\.notesOn\(\{ shareId \}\)/)
+  // closing it (Escape, a click outside) answers nothing: only Yes or Not now are saved
+  assert.match(ask, /<Dialog open onClose=\{busy \? undefined : dismiss\}/)
+  assert.doesNotMatch(ask, /onClose=\{[^}]*answer\(/)
+  // asked on open too (a first build saved directly leaves nothing to keep)
+  assert.doesNotMatch(ask, /if \(!shareId \|\| !canEdit \|\| !kept\)/)
   assert.match(ent('recipes/CanvasRecipes.jsx'), /<AutoApplyAsk slate=\{props\.slate\} canEdit=\{props\.canEdit\} \/>/)
   // a companion Living architecture keeps says so on its card, and waits for the first Keep instead of asking to be set up
   const card = ent('recipes/ProjectRecipes.jsx')
   assert.match(card, /instance\.state === 'draft' && canEdit && !instance\.companionOf && <Button/)
+  // its Settings hide what Slatebox keeps for it (repository, folder, branch: its permission names them), and
+  // the repo picker's hint knows whether the server has a GitHub App
+  assert.match(card, /hidden=\{instance\.companionOf \? COMPANION_KEEPS : \[\]\}/)
+  assert.match(card, /const COMPANION_KEEPS = \['repo', 'folder', 'branch'\]/)
+  assert.match(card, /githubReady=\{githubReady\(manifest\)\}/)
+  assert.match(ent('recipes/ConfigForm.jsx'), /configFields\(schema\)\.filter\(\(f\) => !hidden\.includes\(f\.key\)\)/)
   assert.match(card, /Starts once you keep Living architecture\\'s first diagrams\./)
 })
 
@@ -573,10 +584,11 @@ test('Diagrams as code takes 1 to 40 slates in all (by hand and followed by role
 })
 
 test('a recipe built from words that opens a pull request: its permission row names exactly its repository, branch and file', () => {
-  const instance = { spec: { name: 'Platform overview', summary: 'x', write: [{ kind: 'github.pull_request', to: '{repo}', path: 'docs/architecture/overview.mmd', mode: 'approve' }], into: { name: 'Overview' }, make: { kind: 'graph', via: 'agent' }, when: { kind: 'manual' } } }
+  const instance = { _id: 'uc7Kq2', spec: { name: 'Platform overview', summary: 'x', write: [{ kind: 'github.pull_request', to: '{repo}', path: 'docs/architecture/overview.mmd', mode: 'approve' }], into: { name: 'Overview' }, make: { kind: 'graph', via: 'agent' }, when: { kind: 'manual' } } }
   const manifest = living.customManifestOf(instance)
-  assert.deepEqual(manifest.writes, [{ kind: 'github.pull_request', slot: 'repo', path: 'docs/architecture/overview.mmd', branch: 'slatebox/platform-overview' }])
+  // its own branch, from its id: never shared with another recipe of the same name, the same after a rename
+  assert.deepEqual(manifest.writes, [{ kind: 'github.pull_request', slot: 'repo', path: 'docs/architecture/overview.mmd', branch: 'slatebox/recipe-uc7Kq2' }])
   const [row] = permissionRows(manifest, { repo: ['acme/api'] }, [])
-  assert.deepEqual(row.scope, { repos: ['acme/api'], branchPrefix: 'slatebox/platform-overview', paths: ['docs/architecture/overview.mmd'] })
-  assert.equal(row.text, 'Open pull requests in acme/api on branches named slatebox/…, changing only docs/architecture/overview.mmd')
+  assert.deepEqual(row.scope, { repos: ['acme/api'], branchPrefix: 'slatebox/recipe-uc7Kq2', paths: ['docs/architecture/overview.mmd'] })
+  assert.equal(row.text, 'Open pull requests in acme/api from slatebox/recipe-uc7Kq2, changing only docs/architecture/overview.mmd')
 })

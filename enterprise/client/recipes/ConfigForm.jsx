@@ -131,8 +131,9 @@ export function CronField({ field, value, onChange, error }) {
   )
 }
 
-export default function ConfigForm({ schema, recipeId, projectId = null, value, onChange, errors = {}, githubReady = true }) {
-  const fields = configFields(schema)
+export default function ConfigForm({ schema, recipeId, projectId = null, value, onChange, errors = {}, githubReady = true, hidden = [] }) {
+  // hidden: settings Slatebox keeps for this recipe (a companion's repository, folder and branch)
+  const fields = configFields(schema).filter((f) => !hidden.includes(f.key))
   const set = (key, v) => onChange({ ...value, [key]: v })
   if (!fields.length) return <Typography color="text.secondary">This recipe has no settings.</Typography>
   return (
@@ -208,4 +209,5 @@ ConfigForm.propTypes = {
   onChange: PropTypes.func.isRequired,
   errors: PropTypes.object,
   githubReady: PropTypes.bool,
+  hidden: PropTypes.arrayOf(PropTypes.string),
 }

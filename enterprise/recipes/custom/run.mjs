@@ -132,7 +132,7 @@ export default async function run(ctx) {
       }
       writes.push({
         kind: w.kind,
-        target: { repo, branch: `refs/heads/${specBranch(spec)}` },
+        target: { repo, branch: `refs/heads/${specBranch(spec, ctx.instance.id)}` },
         body: { files: [{ path: w.path, content: file }], title: plain(`Update ${spec.name}`, 200), message: plain(`Update ${w.path}`, 200), body: `${plain(spec.agentName || 'Its agent', 40)} keeps ${w.path} in step with the slate "${plain(slate.name, 120)}". Merge this pull request to update the file.`, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}` },
         key: `pr:${slot}:${w.path}`,
       })
@@ -182,6 +182,7 @@ export function diagramFile(checked, path, name = 'Diagram') {
   }
   if (!graph?.nodes?.length) return null
   const body = `${canonicalBody(graph, { direction: graph.direction || 'LR' })}\n`
-  if (!/\.md$/i.test(path)) return body
+  // its first line says Slatebox keeps it: the next run may update it, and no other file is ever replaced (onlyOurs)
+  if (!/\.md$/i.test(path)) return `%% Kept by Slatebox from the recipe "${`${name}`.replace(/[\r\n]+/g, ' ').slice(0, 100)}".\n${body}`
   return `<!-- Kept by Slatebox from the recipe "${`${name}`.replace(/--+/g, '-').slice(0, 100)}". -->\n\n\`\`\`mermaid\n${body}\`\`\`\n`
 }

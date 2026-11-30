@@ -193,6 +193,23 @@ test('a new member of a frame already on the slate lands inside it, and the fram
   }
   const order = slate.nodes.map((n) => n.options.id)
   assert.ok(order.indexOf(noteId('ga', 'frame:root')) < order.indexOf(noteId('ga', 'node:e')), 'drawn above the frame')
+  // the frame only grows downward (or wider to the right): never up or to the left, over a neighbor
+  const f0 = node(apply({ nodes: [] }, first.plans), noteId('ga', 'frame:root')).options
+  assert.deepEqual([f.xPos, f.yPos], [f0.xPos, f0.yPos], 'its corner stays where it was')
+  // a packed frame: one more member each run keeps landing below, inside its width
+  let packed = slate
+  let owned = own([...first.ownedUpdates, ...second.ownedUpdates])
+  const members = ['e', 'a', 'b', 'c', 'd']
+  for (const k of ['f', 'g', 'h', 'i', 'j', 'k']) {
+    members.unshift(k)
+    const next = run(frame([...members]), packed, owned)
+    packed = apply(packed, next.plans)
+    owned = own([...owned.values(), ...next.ownedUpdates])
+    const fr = node(packed, noteId('ga', 'frame:root')).options
+    const added = node(packed, noteId('ga', `node:${k}`)).options
+    assert.deepEqual([fr.xPos, fr.yPos], [f0.xPos, f0.yPos], `${k}: the frame never moves up or left`)
+    assert.ok(added.xPos >= fr.xPos && added.xPos + added.width <= fr.xPos + fr.width && added.yPos >= fr.yPos && added.yPos + added.height <= fr.yPos + fr.height, `${k} is inside the frame`)
+  }
   // a frame a person locked is never grown
   const locked = apply(apply({ nodes: [] }, first.plans), [{ message: 'lock', operations: [{ kind: 'update_nodes', target: { ids: [noteId('ga', 'frame:root')] }, changes: { locked: true } }] }])
   const third = run(frame(['e', 'a', 'b', 'c', 'd']), locked, own(first.ownedUpdates))

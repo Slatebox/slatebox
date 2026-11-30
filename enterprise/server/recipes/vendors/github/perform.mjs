@@ -12,6 +12,10 @@
 //   - never merge, never delete, never force a branch back (a ref only moves forward)
 //   - only the paths the grant names, never a path with .. or a leading /
 //   - only the repositories the grant names
+//   - a grant's branchPrefix that ends in / covers the branches under it; one that does not names
+//     exactly one branch (slatebox/architecture covers that branch, never slatebox/architecture-2)
+//   - a recipe built from words (onlyOurs) never replaces a file on the default branch that Slatebox
+//     did not write: the file must not exist yet, or carry the "Kept by Slatebox" line
 import { matchAny } from '/imports/api/common/architecture/glob.mjs'
 
 export const GITHUB_WRITE_KINDS = Object.freeze(['github.check_run', 'github.pr_comment', 'github.pull_request'])
@@ -22,6 +26,9 @@ const LIMITS = Object.freeze({ peopleCommits: 10, files: 40, fileBytes: 512 * 10
 
 const refused = (reason) => ({ decision: 'refused', reason })
 const branchOf = (ref) => `${ref ?? ''}`.replace(/^refs\/heads\//, '')
+export const OURS_MARK = 'Kept by Slatebox'
+/** Whether a grant's branch covers a branch: a prefix ending in /, else that one branch exactly. */
+export const branchCovered = (granted, branch) => (`${granted}`.endsWith('/') ? branch.startsWith(granted) : branch === granted)
 const badPath = (path) => typeof path !== 'string' || !path || path.startsWith('/') || path.split('/').some((p) => p === '..' || p === '.' || p === '') || path.length > 400
 
 /** 'refused' with a reason, or null. Pure: what a write asks, against the rules no grant lifts. */
@@ -34,7 +41,7 @@ export function checkHardLimits(write, grant = null) {
   if (write.kind === 'github.pull_request') {
     const branch = branchOf(write.target.branch)
     if (!branch.startsWith(BRANCH_PREFIX) || branch.length <= BRANCH_PREFIX.length || /\.\.|[~^:?*[\\\s]/.test(branch)) return refused('branch_outside_slatebox')
-    if (grant?.scope?.branchPrefix && !branch.startsWith(grant.scope.branchPrefix)) return refused('branch_outside_grant')
+    if (grant?.scope?.branchPrefix && !branchCovered(grant.scope.branchPrefix, branch)) return refused('branch_outside_grant')
     const files = write.body?.files
     if (!Array.isArray(files) || !files.length || files.length > LIMITS.files) return refused('bad_files')
     for (const f of files) {
@@ -78,11 +85,19 @@ async function prComment(client, write) {
   return { ref: String(made.id), created: true }
 }
 
-async function pullRequest(client, write) {
+async function pullRequest(client, write, { onlyOurs = false } = {}) {
   const { repo } = write.target
   const branch = branchOf(write.target.branch)
   const info = await client.repo(repo)
   if (branch === info.default_branch) return { refused: 'default_branch' }
+  // A file a person keeps (a README, an agent's instructions) is never replaced by one Slatebox makes:
+  // on the default branch it must be missing or carry Slatebox's own first lines.
+  if (onlyOurs) {
+    for (const f of write.body.files) {
+      const there = await client.contents(repo, f.path, info.default_branch)
+      if (there !== null && there !== undefined && !`${there}`.split('\n').slice(0, 3).some((line) => line.includes(OURS_MARK))) return { refused: 'not_ours' }
+    }
+  }
   const existing = await client.branch(repo, branch)
   if (existing?.protected) return { refused: 'protected_branch' }
   let parent = existing?.commit?.sha ?? null
@@ -158,10 +173,10 @@ async function peopleTouched(client, repo, defaultBranch, branch) {
  * The write, done. Called only after the runtime's check said allow, or a person approved its card.
  * → { ref, ... } or { refused } (a hard limit GitHub's own answers showed)
  */
-export async function performWrite(client, write, { grant = null } = {}) {
+export async function performWrite(client, write, { grant = null, onlyOurs = false } = {}) {
   const limit = checkHardLimits(write, grant)
   if (limit) return { refused: limit.reason }
   if (write.kind === 'github.check_run') return checkRun(client, write)
   if (write.kind === 'github.pr_comment') return prComment(client, write)
-  return pullRequest(client, write)
+  return pullRequest(client, write, { onlyOurs })
 }

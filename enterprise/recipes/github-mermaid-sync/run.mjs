@@ -154,6 +154,13 @@ export default async function run(ctx) {
         } else if (!(startedFrom(entry, theirsText) || entry.base)) {
           // First contact with an existing file: the canvas stays as it is; the file will follow it.
           ctx.log('info', 'first_contact', `${path} exists; the slate is kept and the file will follow it`)
+        } else if (map.role) {
+          // A slate it follows by role is Living architecture's, built from the code: its file is a copy,
+          // one way. An edit to the file is not brought onto the slate (it would stop those notes
+          // following the code); the next export carries the slate over it, in a pull request a person merges.
+          ctx.log('info', 'one_way', `${path} was edited in the repository; it follows ${name} (built from the code), so the next update replaces the edit`)
+          entry.base = theirs
+          entry.synced = hash
         } else {
           // A person's edit on top of a file Slatebox wrote (its header names which: an edit made on
           // the pull request's branch) is merged against that version; else against the last merge.
@@ -228,7 +235,8 @@ export default async function run(ctx) {
   const writes = []
   if (files.length) {
     const body = [
-      'Slatebox keeps these diagrams in step with their slates. Merge this pull request to bring the files up to date; edit the files in any pull request and the slates follow once it merges.',
+      ...((config.maps || []).length ? ['Slatebox keeps these diagrams in step with their slates. Merge this pull request to bring the files up to date; edit the files in any pull request and the slates follow once it merges.'] : []),
+      ...((config.followed || []).length ? ['Living architecture builds these diagrams from the code; Slatebox keeps them here as Mermaid files. Merge this pull request to bring them up to date. They are a copy: change the code (or the slates), not the files.'] : []),
       '',
       ...lines,
       ...(allConflicts.length ? ['', 'Changed in both places (the canvas version is kept):', ...allConflicts.map((c) => `- \`${c.file}\`: ${c.kind} ${c.id}`)] : []),

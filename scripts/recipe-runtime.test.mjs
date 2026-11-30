@@ -439,6 +439,21 @@ test('a first build too large to review as suggestions is saved as one undoable 
   assert.ok(log.includes('first_run_direct'))
 })
 
+test('a first build saved directly counts as kept: its auto switch is offered and the slate asks once', async () => {
+  const nodes = Array.from({ length: 420 }, (_, k) => ({ key: `svc${k}`, text: `svc${k}` }))
+  const { w, drive, ana } = setup({ nodes, edges: [] })
+  const { recipe: made } = await w.service.create(ana, drive, { recipeId: 'test-graph', config: { repo: 'acme/api' } })
+  await w.service.activate(ana, made.instanceId)
+  await w.drain()
+  // nothing waits on the slate to keep, yet what follows it may start and the question is asked
+  assert.equal((await w.store.instances.findOne({ _id: made.instanceId })).firstRunKept, true)
+  const mapId = await slateByRole(w, made.instanceId, 'map')
+  const shareId = w.projects.slates.get(mapId).shareId
+  assert.deepEqual((await w.service.notesOn(ana, shareId)).askAuto.map((a) => a.instanceId), [made.instanceId])
+  await w.service.update(ana, made.instanceId, { applyMode: 'auto' })
+  assert.deepEqual((await w.service.notesOn(ana, shareId)).askAuto, [], 'asked once')
+})
+
 test('a slate whose people paused all agents is left alone; the rest of the run goes on', async () => {
   const { w, drive, ana } = setup()
   const id = await turnedOn(w, drive, ana)
@@ -533,6 +548,8 @@ test('a built-in\'s schedule is the instance\'s own: changed in the person\'s ti
   // the floor holds, in the schedule's own time zone, and an unknown zone is refused
   await assert.rejects(w.service.update(ana, id, { triggers: [{ kind: 'schedule', cron: '*/5 * * * *', tz: 'UTC' }] }), { code: 'too_often' })
   await assert.rejects(w.service.update(ana, id, { triggers: [{ kind: 'schedule', cron: '0 6 * * *', tz: 'Mars/Olympus' }] }), { code: 'bad_time_zone' })
+  // its schedules together, too: two every 15 minutes, 7 minutes apart, would run every 7 or 8
+  await assert.rejects(w.service.update(ana, id, { triggers: [{ kind: 'schedule', cron: '*/15 * * * *', tz: 'UTC' }, { kind: 'schedule', cron: '7,22,37,52 * * * *', tz: 'UTC' }] }), { code: 'too_often' })
   assert.deepEqual((await w.service.update(ana, id, { triggers: [{ kind: 'schedule', cron: '*/15 * * * *', tz: 'UTC' }, { kind: 'manual' }] })).recipe.triggers.map((t) => t.cron ?? t.kind), ['*/15 * * * *', 'manual'], 'every 15 minutes is the floor')
   await w.service.update(ana, id, { triggers })
   // the scheduler runs it then, and the status slate says the schedule as set
@@ -541,6 +558,6 @@ test('a built-in\'s schedule is the instance\'s own: changed in the person\'s ti
   const ran = await w.drain()
   assert.equal(ran[0]?.run.trigger.kind, 'schedule')
   const status = w.slates.notesOf(await slateByRole(w, id, 'status')).map((n) => n.text).join('\n')
-  assert.match(status, /Runs on every push and every weekday at 06:00 \(America\/Puerto_Rico\), and when you click Run now\./)
+  assert.match(status, /Runs on every push to the default branch and every weekday at 06:00 \(America\/Puerto_Rico\), and when you click Run now\./)
   assert.match(status, /Updates wait as suggestions for you to keep\./)
 })

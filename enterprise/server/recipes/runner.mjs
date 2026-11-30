@@ -334,7 +334,9 @@ export function createRunner(deps) {
       const stats = { ...result.stats }
       for (const key of Object.keys(mappedStats)) stats[key] = (stats[key] || 0) + mappedStats[key]
       for (const key of Object.keys(boardStats)) stats[key] = (stats[key] || 0) + boardStats[key]
-      return { slateId: target.slateId, shareId: target.shareId, stats, changes, kept, revision, roleKey: target.roleKey, name: desired.name }
+      // a first build saved directly (too large for suggestions) counts as kept: the person saw it in
+      // Preview, and nothing waits on the slate to keep (what follows it starts; the ask is offered)
+      return { slateId: target.slateId, shareId: target.shareId, stats, changes, kept: kept + (large && changes.some((c) => c.outcome === 'saved') ? 1 : 0), revision, roleKey: target.roleKey, name: desired.name }
     }
     return null
   }

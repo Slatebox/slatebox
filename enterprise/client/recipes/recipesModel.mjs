@@ -425,7 +425,8 @@ const teamWords = (teams) => {
 export const WRITE_KIND_WORDS = Object.freeze({
   'github.check_run': (s) => `Add a check to pushes in ${list(s.repos, 'the chosen repos')}`,
   'github.pr_comment': (s) => `Comment on pull requests in ${list(s.repos, 'the chosen repos')}, one comment kept up to date`,
-  'github.pull_request': (s) => `Open pull requests in ${list(s.repos, 'the chosen repos')} on branches named slatebox/…, changing only ${list(s.paths, 'the mapped files')}`,
+  // a branchPrefix ending in / covers the branches under it; without, exactly that one branch
+  'github.pull_request': (s) => `Open pull requests in ${list(s.repos, 'the chosen repos')} ${typeof s.branchPrefix === 'string' && !s.branchPrefix.endsWith('/') ? `from ${s.branchPrefix}` : 'on branches named slatebox/…'}, changing only ${list(s.paths, 'the mapped files')}`,
   'slack.post': (s) => `Post to ${list((s.channels || []).map((c) => (String(c).startsWith('#') ? c : `#${c}`)), 'the chosen channels')}`,
   'google.write_sheet': (s) => `Write back to ${list(s.files, 'the chosen sheets')}`,
   'linear.update_item': (s) => `Move Linear issues to another status in ${teamWords(s.teams)}, and change nothing else`,
@@ -704,7 +705,7 @@ export function customManifestOf(instance) {
   return {
     id: 'custom', label: spec.name, summary: spec.summary, agentName: spec.agentName || 'Recipe agent', integration: null, connected: true,
     outputs: [{ role: 'main', name: spec.into?.name || spec.name, kind: spec.make?.kind === 'board' ? 'board' : 'diagram' }],
-    writes: (spec.write || []).map((w) => ({ kind: w.kind, slot: String(w.to || '').replace(/[{}]/g, ''), ...(w.kind === 'github.pull_request' && { path: w.path, branch: specBranch(spec) }) })), triggers: [{ kind: spec.when?.kind || 'manual' }], configSchema: instance.configSchema || null,
+    writes: (spec.write || []).map((w) => ({ kind: w.kind, slot: String(w.to || '').replace(/[{}]/g, ''), ...(w.kind === 'github.pull_request' && { path: w.path, branch: specBranch(spec, instance._id || instance.instanceId) }) })), triggers: [{ kind: spec.when?.kind || 'manual' }], configSchema: instance.configSchema || null,
   }
 }
 

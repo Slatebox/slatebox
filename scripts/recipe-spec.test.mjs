@@ -186,7 +186,16 @@ test('a pull request with its diagram: one repository, one .mmd or .md file insi
     slots: { repo: { picker: 'repos', label: 'Repository', max: 1 } },
   })
   assert.equal(problems(pr()), '')
-  assert.equal(specBranch(pr()), 'slatebox/platform-overview')
+  // its own branch, from the recipe's id (never its name: two recipes never share one, a rename keeps it)
+  assert.equal(specBranch(pr(), 'uc7Kq2'), 'slatebox/recipe-uc7Kq2')
+  assert.equal(specBranch({ ...pr(), name: 'Architecture' }, 'uc7Kq2'), 'slatebox/recipe-uc7Kq2', 'never slatebox/architecture')
+  assert.equal(specBranch(pr()), 'slatebox/recipe-…', 'a draft not added yet: the shape it will have')
+  // never a file people keep, nor one in a hidden folder
+  for (const path of ['README.md', 'docs/README.md', 'AGENTS.md', 'CLAUDE.md', 'CHANGELOG.md', 'SECURITY.md', '.github/copilot-instructions.md', 'docs/.hidden/x.mmd']) {
+    const r = pr()
+    r.write[0].path = path
+    assert.match(problems(r), /keeps its own file, never/, path)
+  }
   assert.deepEqual(stripRecipe(pr()).write, pr().write, 'its path travels with it')
   let s = pr()
   s.write[0].path = 'docs/../.github/workflows/x.mmd'
@@ -210,5 +219,5 @@ test('a pull request with its diagram: one repository, one .mmd or .md file insi
   s = pr()
   s.write[0].mode = 'auto'
   assert.match(problems(s), /asks you first/)
-  assert.match(describeSpec(pr(), { repo: ['acme/api'] }).find((l) => l.key === 'posts').text, /^Its diagram as docs\/architecture\/overview\.md in acme\/api, in a pull request from slatebox\/platform-overview a person merges/)
+  assert.match(describeSpec(pr(), { repo: ['acme/api'] }).find((l) => l.key === 'posts').text, /^Its diagram as docs\/architecture\/overview\.md in acme\/api, in a pull request from its own slatebox\/ branch that a person merges/)
 })

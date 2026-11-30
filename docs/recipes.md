@@ -110,11 +110,18 @@ send one to `recipes.preview` and `recipes.create`.
 
 **A diagram in your repository, from words.** With `github.pull_request`, each run writes its
 diagram as canonical Mermaid to the one file its `path` names, on its own branch,
-`slatebox/<its name>`, and keeps one open pull request from it. The same limits as Diagrams as code
+`slatebox/recipe-<its id>` (the same branch after a rename, never shared with another recipe), and
+keeps one open pull request from it. The file's first line says Slatebox keeps it, and Slatebox never
+replaces a file it did not write: a path that already holds a person's file on the default branch is
+refused (`not_ours`), and a spec may not name a project's own documents or agent instructions
+(`README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE.md`, `SECURITY.md`, `AGENTS.md`, `CLAUDE.md`
+and the like) or anything in a hidden folder such as `.github/`. The same limits as Diagrams as code
 hold, and no permission lifts them: only `slatebox/` branches, never the default or a protected
 branch, never merged, deleted or forced by Slatebox, never another file, and a person's commit on
 the branch is never written over. Until you allow it, each run's file waits as an approval card with
 the file to download; the permission you can give names exactly that repository, branch and file.
+Changing the recipe's spec (what it reads, makes or writes) cancels its standing permissions: each
+change waits for you again until you allow the new version.
 
 A spec whose `engine` names a built-in recipe (`slack-digest`, `webhook-render`, …) carries only its
 preset (how it looks and when it runs) and runs as that recipe: the library's Slatebox recipes are
@@ -173,12 +180,21 @@ it reads (named "Diagrams as code · acme/api", running for you) and keeps its l
 A module's slate that appears later is added after the run that made it. Each repository keeps at
 most 40 slates as files (one run reads each file once, and a pull request carries at most 40 files):
 the Service map, Modules and API surface first, then the module slates of the modules with the most
-files. Turning it on (signed in) gives each one the permission its words name: pull requests on
-`slatebox/` branches changing only `docs/architecture/**`. It starts once you keep Living
-architecture's first diagrams, so it never writes a file with nothing in it; a slate with no notes is
-never written. Turning it off, or dropping a repository, removes that Diagrams as code (its pull
-request stays on GitHub for a person to merge or close). Nothing reaches your default branch until a
-person merges the pull request.
+files. Turning it on yourself, signed in, gives each one the permission its words name: pull requests
+from `slatebox/architecture` only, changing only `docs/architecture/**`, so Slatebox opens and
+updates that pull request on its own; take it back in the Diagrams as code's Settings and each update
+waits as an approval card instead. Turned on by an agent, a resume or a take-over, no permission is
+given. When another Diagrams as code already uses `slatebox/architecture` in that repository, the new
+one gets its own branch (`slatebox/architecture-<tag>`); two never share a branch. It starts once you
+keep Living architecture's first diagrams (or once a first build too large for suggestions is saved),
+so it never writes a file with nothing in it; a slate with no notes is never written. The files are a
+copy, one way: an edit merged into one of them is not brought onto the slate (those notes follow the
+code), and the next update replaces it. Pausing Living architecture pauses them; resuming resumes
+them. Taking Living architecture over removes them, and they are made again for the new owner,
+without a permission, once it is resumed. Turning it off, or dropping a repository, removes that
+Diagrams as code (its pull request stays on GitHub for a person to merge or close). Nothing reaches
+your default branch until a person merges the pull request. They count toward the 20 recipes a person
+runs.
 
 ### Diagrams as code
 
@@ -395,7 +411,9 @@ The first run always suggests: ghost notes with Keep all, in actions of at most 
 build larger than 400 is saved as one undoable action instead, after the Preview). Right after the
 person a recipe runs for keeps its suggestions, the slate asks once: **Apply future updates
 automatically?** Yes (the default) lets its later runs save directly, each run one undo; Not now keeps
-them as suggestions. Either answer is the last time it asks; the switch stays on the recipe's card,
+them as suggestions. After a first build saved directly (too large for suggestions) it asks when you
+next open one of its slates. Closing the question without an answer asks again later; either answer
+is the last time it asks; the switch stays on the recipe's card,
 and its status slate says which it does ("Updates are saved on their own" or "Updates wait as
 suggestions for you to keep"). The status slate, and slates the recipe did not make, always get
 suggestions.
@@ -405,8 +423,9 @@ suggestions.
 A built-in recipe's schedule is the recipe's own to change: Living architecture's 03:00, the project
 index's hourly run and the others are only where they start. In its setup or Settings, **On a
 schedule** picks another time (presets or five fields), in your time zone, at most every 15 minutes
-(`recipes.update` with `triggers`; the server checks the gap in that time zone). Its status slate
-and the project index say the schedule as it is set ("Runs on every push and every weekday at 06:00
+(`recipes.update` with `triggers`; the server checks the gap in that time zone, and across all of a
+recipe's schedules together). Its status slate
+and the project index say the schedule as it is set ("Runs on every push to the default branch and every weekday at 06:00
 (America/Puerto_Rico)").
 
 ## Changes outside Slatebox

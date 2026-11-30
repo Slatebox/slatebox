@@ -589,12 +589,36 @@ export function createSuggestionStore({
         }
       }
     }
+    // A kept note brings the waiting note of the same agent drawn around it (a frame, such as a
+    // recipe's "In this project"), so the frame lands first and is drawn behind the notes inside it,
+    // however the notes are kept (one by one, or with Keep all).
+    const boxOf = (node) => {
+      const n = readNote(node)
+      return [n.x, n.y, n.width, n.height].every(Number.isFinite) ? n : null
+    }
+    const around = (outer, inner) => outer && inner && outer.width * outer.height > inner.width * inner.height &&
+      outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height
+    for (const kept of picked.filter(({ item }) => item.kind === 'add')) {
+      const inner = boxOf(kept.item.node)
+      for (const entry of pendingOf(actions)) {
+        if (entry.item.kind !== 'add' || ids.has(entry.item.id) || entry.action.agentId !== kept.action.agentId) continue
+        if (around(boxOf(entry.item.node), inner)) {
+          picked.push(entry)
+          ids.add(entry.item.id)
+        }
+      }
+    }
     // A person approves on the slate: no agent keeps suggestions, its own or another agent's
     // (otherwise one token, or a prompt-injected client, could save another agent's work unreviewed).
     if (principal.kind === 'agent')
       throw problem(403, 'people_only', 'Only a person on the slate keeps what agents suggest (or lets an agent edit directly).')
     if (!picked.length) return { kept: [], refused: [], revision: slate.revision ?? 0 }
-    picked = picked.sort((a, b) => ORDER[a.item.kind] - ORDER[b.item.kind])
+    // new notes largest first: a frame is added (and drawn) before the notes it holds
+    const area = ({ item }) => {
+      const b = item.kind === 'add' ? boxOf(item.node) : null
+      return b ? b.width * b.height : 0
+    }
+    picked = picked.sort((a, b) => ORDER[a.item.kind] - ORDER[b.item.kind] || area(b) - area(a))
     const nodes = slate.nodes || []
     const adding = new Set(picked.filter(({ item }) => item.kind === 'add').map(({ item }) => item.nodeId))
     const refused = []

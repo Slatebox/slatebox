@@ -51,13 +51,15 @@ import { libraryUpdate } from '/imports/api/common/library-model.mjs'
 import { describeSpec as describeLines, specChanges } from '/imports/api/common/recipe-spec.mjs'
 import { RecipesOffSwitch } from './RecipesAdmin'
 import {
-  INTEGRATION_WORDS, canPause, canResume, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, lastRunLine, nextRunLine, offersSchedule, outputsLine, recipeErrorWords, runsFor, scheduleOf, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
+  INTEGRATION_WORDS, canPause, canResume, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, lastRunLine, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runsFor, scheduleOf, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
   writePermissionText,
 } from './recipesModel.mjs'
 
 // A Diagrams as code Living architecture keeps for its "Keep the diagrams in the repo too" (companions.mjs).
 const COMPANION_LINE = 'Kept for Living architecture: it follows the Service map, Modules, API surface and module slates. Turn it off in Living architecture\'s Settings.'
 const COMPANION_WAITS = 'Starts once you keep Living architecture\'s first diagrams.'
+// what Slatebox keeps for a companion: its permission names that folder and branch
+const COMPANION_KEEPS = ['repo', 'folder', 'branch']
 
 /** A recipe that keeps slates in step with files (a sync map): it offers Save to repo now. */
 const syncsSlates = (manifest) => (manifest?.triggers || []).some((t) => t.kind === 'slate_saved')
@@ -180,11 +182,11 @@ function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
           {tab === 'runs' && <RecipeRunsTable instance={instance} canEdit={canEdit} />}
           {tab === 'settings' && (
             <Box sx={{ display: 'grid', gap: 2, maxWidth: 640 }}>
-              <ConfigForm schema={schema} recipeId={instance.recipeId} projectId={instance.projectId} value={config} onChange={setConfig} errors={errors} />
+              <ConfigForm schema={schema} recipeId={instance.recipeId} projectId={instance.projectId} value={config} onChange={setConfig} errors={errors} githubReady={githubReady(manifest)} hidden={instance.companionOf ? COMPANION_KEEPS : []} />
               {canSchedule && (
                 <Box sx={{ display: 'grid', gap: 1 }} data-recipe-schedule="">
                   <FormControlLabel control={<Switch checked={Boolean(cron)} onChange={(e) => setCron(e.target.checked ? (scheduled?.cron || manifest.triggers.find((t) => t.kind === 'schedule').cron) : null)} />} label="On a schedule" />
-                  {cron && <CronField field={{ label: 'When', required: true, help: `In your time zone (${scheduled?.tz && cron === scheduled.cron ? scheduled.tz : browserZone()}).` }} value={cron} onChange={setCron} />}
+                  {cron && <CronField field={{ label: 'When', required: true, help: `Times are in ${scheduled?.tz && cron === scheduled.cron ? scheduled.tz : browserZone()}${scheduled?.tz && cron === scheduled.cron && scheduled.tz !== browserZone() ? ` (yours is ${browserZone()}; change the time to use yours)` : ''}.` }} value={cron} onChange={setCron} />}
                 </Box>
               )}
               <Button variant="contained" disableElevation sx={{ justifySelf: 'start' }} onClick={saveSettings}>Save settings</Button>

@@ -180,6 +180,29 @@ function freeSpot(want, obstacles) {
   return { ...want, y: Math.round(boxOf(obstacles).y + boxOf(obstacles).height + LAYOUT.gapY) }
 }
 
+/**
+ * A free spot for a new member inside its frame: row by row from the top inside corner, within the
+ * frame's width, and below its bottom when it is full, so the frame only grows downward (never up or
+ * to the left, over a neighbor).
+ */
+function frameSpot(want, frame, obstacles) {
+  const left = frame.x + 24
+  const right = Math.max(left, frame.x + frame.width - 24 - want.width)
+  const top = frame.y + LAYOUT.frameTitle + 16
+  const inside = want.x >= left && want.x <= right && want.y >= top
+  const first = inside ? want : { ...want, x: Math.round(left), y: Math.round(top) }
+  if (!obstacles.some((o) => overlaps(first, o))) return first
+  for (let row = 0; row < 200; row += 1) {
+    const y = Math.round(top + row * 30)
+    for (let x = left; x <= right; x += 30) {
+      const candidate = { ...want, x: Math.round(x), y }
+      if (!obstacles.some((o) => overlaps(candidate, o))) return candidate
+    }
+  }
+  const below = boxOf(obstacles.filter((o) => o.x < frame.x + frame.width && o.x + o.width > frame.x))
+  return { ...want, x: Math.round(left), y: Math.round(Math.max(top, below ? below.y + below.height + LAYOUT.gapY : top)) }
+}
+
 /** The geometry changes that grow a frame (never shrink it) to hold these boxes with its margins, or {}. */
 export function growFrame(frame, members) {
   const around = boxOf(members)
@@ -272,12 +295,9 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     } else {
       want = { x: Math.round(shift.dx), y: Math.round(shift.dy - LAYOUT.frameTitle - 60), width: noteWidth(item.text), height: noteHeight(item.text) }
     }
-    if (homeBox) {
-      // inside the frame, below its title: start from the frame's own corner when the layout's spot is outside it
-      const inside = want.x >= homeBox.x && want.y >= homeBox.y + LAYOUT.frameTitle && want.x + want.width <= homeBox.x + homeBox.width && want.y + want.height <= homeBox.y + homeBox.height
-      if (!inside) want = { ...want, x: Math.round(homeBox.x + 24), y: Math.round(homeBox.y + LAYOUT.frameTitle + 16) }
-    }
-    const spot = freeSpot(want, [...obstacles.filter((o) => o.id !== home), ...placed.values()])
+    // inside its frame, below the title; the frame grows downward when it is full
+    const others = [...obstacles.filter((o) => o.id !== home), ...placed.values()]
+    const spot = homeBox ? frameSpot(want, homeBox, others) : freeSpot(want, others)
     placed.set(item.key, spot)
     return spot
   }

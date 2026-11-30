@@ -102,7 +102,7 @@ export function scheduleWords(cron) {
 }
 
 const EVENT_WORDS = Object.freeze({
-  'github.push': 'on every push',
+  'github.push': 'on every push to the default branch',
   'github.pull_request': 'on every pull request',
   'github.release': 'on every release',
 })

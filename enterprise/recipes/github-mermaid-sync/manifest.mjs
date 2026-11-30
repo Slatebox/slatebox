@@ -81,7 +81,8 @@ export const manifest = Object.freeze({
         required: ['repos', 'branchPrefix', 'paths'],
         properties: { repos: { type: 'array', items: REPO, minItems: 1, maxItems: 1 }, branchPrefix: { type: 'string', pattern: '^slatebox/' }, paths: { type: 'array', items: { type: 'string' }, minItems: 1 } },
       },
-      describe: (scope) => `Open pull requests in ${(scope?.repos || []).join(', ')} on branches named ${scope?.branchPrefix || 'slatebox/'}…, changing only ${(scope?.paths || []).join(', ')}`,
+      // a branchPrefix ending in / covers the branches under it; without it, exactly that branch
+      describe: (scope) => `Open pull requests in ${(scope?.repos || []).join(', ')} ${`${scope?.branchPrefix || 'slatebox/'}`.endsWith('/') ? `on branches named ${scope?.branchPrefix || 'slatebox/'}…` : `from ${scope.branchPrefix}`}, changing only ${(scope?.paths || []).join(', ')}`,
     },
   ]),
   events: Object.freeze(['mermaid.sync.pr_opened', 'mermaid.sync.pr_updated', 'mermaid.sync.imported', 'mermaid.sync.conflict']),

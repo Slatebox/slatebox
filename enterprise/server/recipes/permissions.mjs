@@ -61,6 +61,11 @@ export function scopeCovers(scope, target = {}) {
     const values = of(target)
     if (!values.length || values.some((v) => !scope[field].includes(v))) return false
   }
+  // a pull request's branch: a prefix ending in / covers the branches under it, else that one branch
+  if (typeof scope?.branchPrefix === 'string' && target.branch !== undefined) {
+    const branch = `${target.branch ?? ''}`.replace(/^refs\/heads\//, '')
+    if (!(scope.branchPrefix.endsWith('/') ? branch.startsWith(scope.branchPrefix) : branch === scope.branchPrefix)) return false
+  }
   if (Array.isArray(scope?.paths)) {
     const paths = target.paths || []
     if (!paths.length) return false

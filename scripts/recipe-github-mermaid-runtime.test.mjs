@@ -47,6 +47,7 @@ import { companionScope, followedFor } from '../enterprise/server/recipes/compan
 import { manifestForSpec } from '../enterprise/recipes/custom/compile.mjs'
 import { diagramFile } from '../enterprise/recipes/custom/run.mjs'
 import { checkHardLimits } from '../enterprise/server/recipes/vendors/github/perform.mjs'
+import { coveredTarget, scopeCovers } from '../enterprise/server/recipes/permissions.mjs'
 import { specBranch, validateSpec } from '../web/app/imports/api/common/recipe-spec.mjs'
 
 const APP_SECRET = 'whsec_github_app_test'
@@ -639,7 +640,7 @@ test('files: a Markdown file keeps its prose, two slates of one name get two fil
 })
 
 test('Living architecture, kept in the repo too: a Diagrams as code per repository follows its slates by role, starts once the first diagrams are kept, and opens one pull request', async () => {
-  const { w, gh, repo, branchFile } = setup()
+  const { w, gh, repo, branchFile, push, tick } = setup()
   const ana = w.person('ana')
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Platform architecture' })
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
@@ -654,8 +655,10 @@ test('Living architecture, kept in the repo too: a Diagrams as code per reposito
   assert.deepEqual([companion.state, companion.ownerId, companion.projectId, companion.config.repo, companion.config.followed], ['draft', 'ana', drive, REPO, []])
   assert.equal(companion.name, `Diagrams as code · ${REPO}`)
   const grants = await w.store.grants.find({ instanceId: companion._id, revokedAt: null }).toArray()
-  assert.deepEqual(grants.map((g) => [g.kind, g.scope]), [['github.pull_request', { repos: [REPO], branchPrefix: 'slatebox/', paths: ['docs/architecture/**'] }]])
+  // exactly its own branch (no trailing /: slatebox/architecture-2 is not covered) and its folder
+  assert.deepEqual(grants.map((g) => [g.kind, g.scope]), [['github.pull_request', { repos: [REPO], branchPrefix: BRANCH, paths: ['docs/architecture/**'] }]])
   assert.deepEqual(companionScope(REPO), grants[0].scope)
+  assert.equal(companion.config.branch, BRANCH)
 
   // Its first run suggests: the companion follows the new slates by role, but waits (nothing kept yet, so no empty files).
   await w.service.activate(ana, g1.instanceId)
@@ -696,6 +699,18 @@ test('Living architecture, kept in the repo too: a Diagrams as code per reposito
   assert.deepEqual([pr.head.ref, pr.base.ref, pr.merged], [BRANCH, 'main', false], 'one pull request a person merges; never the default branch')
   assert.equal(repo().branches.get('main'), repo().pulls.get(pr.number).base.sha, 'main untouched')
 
+  // The files are a copy, one way: an edit merged into one is not brought onto Living architecture's
+  // slate (those notes follow the code); the next update carries the slate over it.
+  const handEdit = `${modulesFile.trimEnd()}\n  handmade["Drawn by hand"]\n`
+  await push({ 'docs/architecture/modules.mmd': handEdit }, 'Merge pull request #9 from acme/docs\n\nDraw by hand')
+  tick(121_000)
+  await w.scheduler.tick()
+  const afterEdit = await w.drain()
+  const synced = afterEdit.find((o) => o.run.instanceId === companion._id)
+  assert.equal(synced?.state, 'done', why(synced))
+  assert.ok((await w.store.runs.findOne({ _id: synced.run._id })).log.some((l) => l.code === 'one_way'), 'said why the edit is not brought over')
+  assert.ok(!w.slates.notesOf(modulesId).some((n) => n.text === 'Drawn by hand'), 'the slate still follows the code')
+
   // A repository dropped, or the switch off: its Diagrams as code goes (the pull request stays for a person).
   await w.service.update(ana, g1.instanceId, { config: { ...config, keepInRepo: false } })
   assert.deepEqual(await companions(), [])
@@ -713,9 +728,72 @@ test('Living architecture, kept in the repo too: a Diagrams as code per reposito
   await w.service.update(ana, g1.instanceId, { config: { ...config, keepInRepo: false } })
   await w.service.update(ana, g1.instanceId, { config })
   assert.equal((await companions()).length, 1)
+  // The caller never sets what it follows, nor a companion's repository, folder or branch: Slatebox keeps them.
+  ;[companion] = await companions()
+  const followedBefore = companion.config.followed
+  await w.service.update(ana, companion._id, { config: { ...companion.config, folder: 'src/', branch: 'slatebox/other', followed: [{ shareId: 'elsewhere', role: 'api', file: 'docs/architecture/x.mmd' }] } })
+  ;[companion] = await companions()
+  assert.deepEqual([companion.config.folder, companion.config.branch, companion.config.followed], ['docs/architecture/', BRANCH, followedBefore])
   // Deleting Living architecture deletes its Diagrams as code.
   await w.service.remove(ana, g1.instanceId)
   assert.deepEqual(await companions(), [])
+})
+
+test('Living architecture\'s Diagrams as code: one per repository, its own branch, paused with it, and gone when a manager takes it over', async () => {
+  const { w, gh } = setup()
+  const ana = w.person('ana')
+  const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Platform architecture' })
+  w.projects.share(drive, 'ben', 'manager')
+  const ben = w.person('ben')
+  await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
+  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  await gh.vendor.stores.installations.linkUser('42', 'ben')
+  // A Diagrams as code made by hand already keeps files on slatebox/architecture in this repository.
+  const { recipe: own } = await w.service.create(ana, drive, { recipeId: 'github-mermaid-sync', config: { repo: REPO, maps: [] }, partial: true })
+  // two on one branch would mix their files in one pull request: refused
+  await assert.rejects(w.service.create(ana, drive, { recipeId: 'github-mermaid-sync', config: { repo: REPO, maps: [] }, partial: true }), (e) => e.code === 'branch_taken')
+  const config = { repos: [REPO], labels: false, keepInRepo: true }
+  const { recipe: g1 } = await w.service.create(ana, drive, { recipeId: 'github-architecture', config })
+  const companions = () => w.store.instances.find({ companionOf: g1.instanceId }).toArray()
+  let [companion] = await companions()
+  assert.notEqual(companion.config.branch, BRANCH, 'its own branch beside the one made by hand')
+  assert.match(companion.config.branch, /^slatebox\/architecture-[a-z0-9]+$/)
+  const [grant] = await w.store.grants.find({ instanceId: companion._id, revokedAt: null }).toArray()
+  assert.equal(grant.scope.branchPrefix, companion.config.branch)
+  // the hand-made one cannot move onto the companion's branch either
+  await assert.rejects(w.service.update(ana, own.instanceId, { config: { repo: REPO, maps: [], branch: companion.config.branch } }), (e) => e.code === 'branch_taken')
+
+  // Two refreshes at once make one (its id is fixed); a stray second one is removed.
+  await Promise.all([w.service.refreshCompanions(g1.instanceId), w.service.refreshCompanions(g1.instanceId)])
+  assert.equal((await companions()).length, 1)
+  await w.store.instances.insertOne({ ...companion, _id: 'stray-copy' })
+  await w.service.refreshCompanions(g1.instanceId)
+  assert.deepEqual((await companions()).map((c) => c._id), [companion._id])
+
+  // Paused with Living architecture, resumed with it.
+  await w.service.activate(ana, g1.instanceId)
+  await w.drain()
+  await w.store.instances.updateOne({ _id: g1.instanceId }, { $set: { firstRunKept: true } })
+  await w.service.refreshCompanions(g1.instanceId)
+  ;[companion] = await companions()
+  assert.equal(companion.state, 'active')
+  await w.service.pause(ana, g1.instanceId)
+  ;[companion] = await companions()
+  assert.deepEqual([companion.state, companion.pausedReason], ['paused', 'architecture'])
+  await w.service.resume(ana, g1.instanceId)
+  ;[companion] = await companions()
+  assert.equal(companion.state, 'active')
+
+  // Ben, a manager, takes Living architecture over: Ana's Diagrams as code and her permission go;
+  // a new one runs for Ben, without a permission, once he resumes it.
+  await w.service.transfer(ben, g1.instanceId)
+  const after = await companions()
+  assert.ok(after.every((c) => c.ownerId === 'ben'), 'nothing keeps running for Ana')
+  assert.deepEqual(await w.store.grants.find({ instanceId: companion._id, revokedAt: null }).toArray(), [])
+  await w.service.resume(ben, g1.instanceId)
+  const [bens] = await companions()
+  assert.equal(bens.ownerId, 'ben')
+  assert.deepEqual(await w.store.grants.find({ instanceId: bens._id, revokedAt: null }).toArray(), [], 'a take-over gives no permission')
 })
 
 test('the slates a companion follows: by role, the busiest modules first, at most 40 with the slates mapped by hand', () => {
@@ -744,7 +822,7 @@ test('a recipe built from words opens a pull request with its diagram: its own s
   let at = Date.UTC(2026, 10, 27, 12)
   const gh = githubWorld(() => at)
   const answer = { graph: { nodes: [{ key: 'web', label: 'Web' }, { key: 'api', label: 'API' }, { key: 'db', label: 'Ledger' }], edges: [{ from: 'web', to: 'api' }, { from: 'api', to: 'db', label: 'writes' }] } }
-  const w = createRecipeWorld({ recipes: [], realVendors: { github: gh.vendor }, now: at, ai: [answer, answer] })
+  const w = createRecipeWorld({ recipes: [], realVendors: { github: gh.vendor }, now: at, ai: [answer, answer, answer] })
   const repo = () => gh.github.repos.get(REPO)
   const ana = w.person('ana')
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Platform' })
@@ -760,7 +838,6 @@ test('a recipe built from words opens a pull request with its diagram: its own s
     slots: { repo: { picker: 'repos', label: 'Repository', max: 1 } },
   }
   assert.deepEqual(validateSpec(spec).problems, [])
-  assert.equal(specBranch(spec), 'slatebox/platform-overview')
   // what the spec rules refuse: another branch kind of file, a path outside, more than one repository, a board, no asking
   const bad = (change) => validateSpec({ ...structuredClone(spec), ...change(structuredClone(spec)) }).problems.join(' ')
   assert.match(bad((s) => ({ write: [{ ...s.write[0], path: '../secrets.mmd' }] })), /inside the repository/)
@@ -772,40 +849,66 @@ test('a recipe built from words opens a pull request with its diagram: its own s
   // its manifest: the GitHub write scopes, and a permission that names exactly that repository, branch and file
   const m = manifestForSpec(spec)
   assert.deepEqual(m.needs.github, ['metadata:read', 'contents:read', 'contents:write', 'pull_requests:write'])
-  assert.equal(validate(m.writes[0].scopeSchema, { repos: [REPO], branchPrefix: 'slatebox/platform-overview', paths: ['docs/architecture/overview.mmd'] }), null)
+  assert.equal(validate(m.writes[0].scopeSchema, { repos: [REPO], branchPrefix: 'slatebox/recipe-uc1', paths: ['docs/architecture/overview.mmd'] }), null)
   assert.ok(validate(m.writes[0].scopeSchema, { repos: [REPO], branchPrefix: 'slatebox/', paths: ['docs/architecture/overview.mmd'] }), 'never a wider branch')
-  assert.ok(validate(m.writes[0].scopeSchema, { repos: [REPO], branchPrefix: 'slatebox/platform-overview', paths: ['docs/**'] }), 'never a wider path')
+  assert.ok(validate(m.writes[0].scopeSchema, { repos: [REPO], branchPrefix: 'slatebox/recipe-uc1', paths: ['docs/**'] }), 'never a wider path')
 
   const { recipe } = await w.service.create(ana, drive, { recipeId: 'custom', spec, config: { repo: [REPO] } })
+  // its own branch, from its id (never its name: two recipes named alike never share one)
+  const BR = specBranch(spec, recipe.instanceId)
+  assert.equal(BR, `slatebox/recipe-${recipe.instanceId}`)
   await w.service.activate(ana, recipe.instanceId)
   const [first] = await w.drain()
   assert.equal(first.state, 'done', why(first))
   // Without the permission: an approval card with the file, and nothing on GitHub.
-  assert.equal(repo().branches.get('slatebox/platform-overview'), undefined)
+  assert.equal(repo().branches.get(BR), undefined)
   const [card] = await w.store.cards.find({ instanceId: recipe.instanceId, state: 'waiting' }).toArray()
   assert.equal(card.kind, 'github.pull_request')
   assert.deepEqual(card.body.files.map((f) => f.path), ['docs/architecture/overview.mmd'])
-  assert.match(card.body.files[0].content, /^flowchart LR\n/)
+  assert.match(card.body.files[0].content, /^%% Kept by Slatebox from the recipe "Platform overview"\.\nflowchart LR\n/)
   assert.match(card.body.files[0].content, /-->\|"writes"\|/)
   // Allowed (signed in), the next run opens the pull request from its own branch, changing only its file.
-  await w.service.grant(ana, recipe.instanceId, { kind: 'github.pull_request', scope: { repos: [REPO], branchPrefix: 'slatebox/platform-overview', paths: ['docs/architecture/overview.mmd'] } })
+  // only its own branch: another recipe's (or a wider one) is refused
+  await assert.rejects(w.service.grant(ana, recipe.instanceId, { kind: 'github.pull_request', scope: { repos: [REPO], branchPrefix: 'slatebox/recipe-someone-else', paths: ['docs/architecture/overview.mmd'] } }), (e) => e.code === 'bad_scope')
+  await w.service.grant(ana, recipe.instanceId, { kind: 'github.pull_request', scope: { repos: [REPO], branchPrefix: BR, paths: ['docs/architecture/overview.mmd'] } })
   at += 60_000
   w.advance(60_000)
   await w.service.runNow(ana, recipe.instanceId)
   const [second] = await w.drain()
   assert.equal(second.state, 'done', why(second))
-  const head = repo().branches.get('slatebox/platform-overview')
+  const head = repo().branches.get(BR)
   assert.ok(head, 'its own slatebox/ branch')
   assert.match(repo().commits.get(head).files.get('docs/architecture/overview.mmd'), /flowchart LR/)
   assert.equal(repo().pulls.size, 1)
-  assert.deepEqual([[...repo().pulls.values()][0].head.ref, [...repo().pulls.values()][0].merged], ['slatebox/platform-overview', false])
+  assert.deepEqual([[...repo().pulls.values()][0].head.ref, [...repo().pulls.values()][0].merged], [BR, false])
   assert.equal(repo().commits.get(repo().branches.get('main')).files.get('docs/architecture/overview.mmd') ?? null, null, 'the default branch is untouched until a person merges')
   // The vendor's own limits hold whatever the permission: no other path, no default branch.
-  const grant = { scope: { repos: [REPO], branchPrefix: 'slatebox/platform-overview', paths: ['docs/architecture/overview.mmd'] } }
+  const grant = { scope: { repos: [REPO], branchPrefix: BR, paths: ['docs/architecture/overview.mmd'] } }
   const write = (target, path) => ({ kind: 'github.pull_request', target: { repo: REPO, branch: target }, body: { files: [{ path, content: 'flowchart LR\n' }] } })
-  assert.deepEqual(checkHardLimits(write('refs/heads/slatebox/platform-overview', 'README.md'), grant), { decision: 'refused', reason: 'path_outside_grant' })
+  assert.deepEqual(checkHardLimits(write(`refs/heads/${BR}`, 'README.md'), grant), { decision: 'refused', reason: 'path_outside_grant' })
+  // a branch named in full covers only itself, never one that starts with it
+  assert.deepEqual(checkHardLimits(write(`refs/heads/${BR}-2`, 'docs/architecture/overview.mmd'), grant), { decision: 'refused', reason: 'branch_outside_grant' })
+  assert.equal(scopeCovers(grant.scope, coveredTarget(write(`refs/heads/${BR}-2`, 'docs/architecture/overview.mmd'))), false)
+  assert.equal(scopeCovers(grant.scope, coveredTarget(write(`refs/heads/${BR}`, 'docs/architecture/overview.mmd'))), true)
   assert.deepEqual(checkHardLimits(write('refs/heads/main', 'docs/architecture/overview.mmd'), grant), { decision: 'refused', reason: 'branch_outside_slatebox' })
   // A Mermaid answer that is not a flowchart is never written; a .md file holds it in a mermaid block.
   assert.equal(diagramFile({ format: 'mermaid', data: { mermaid: 'sequenceDiagram\n  A->>B: hi' } }, 'x.mmd'), null)
   assert.match(diagramFile({ format: 'graph', data: { graph: answer.graph } }, 'docs/x.md', 'Overview'), /^<!-- Kept by Slatebox[\s\S]*```mermaid\nflowchart LR/)
+
+  // A file a person keeps at that path on the default branch is never replaced (the vendor's onlyOurs limit).
+  gh.github.commit(REPO, { changes: { 'docs/architecture/overview.mmd': 'flowchart TD\n  a --> b\n' }, message: 'our own overview' })
+  const prBefore = repo().branches.get(BR)
+  at += 60_000
+  w.advance(60_000)
+  await w.service.runNow(ana, recipe.instanceId)
+  const [third] = await w.drain()
+  assert.equal(third.state, 'done', why(third))
+  assert.deepEqual(third.run.writes.map((x) => x.state), ['refused'], 'the vendor refuses it (not_ours), with the permission given')
+  assert.equal(repo().branches.get(BR), prBefore, 'nothing written over a person\'s file')
+
+  // Its spec changed (what it reads, makes or writes): its standing permission ends; each change waits for a person again.
+  const changed = { ...spec, make: { ...spec.make, instruction: 'Draw the services the README names, with their owners.' } }
+  const done = await w.service.update(ana, recipe.instanceId, { spec: changed })
+  assert.equal(done.permissionsCancelled, 1)
+  assert.deepEqual(await w.store.grants.find({ instanceId: recipe.instanceId, revokedAt: null }).toArray(), [])
 })

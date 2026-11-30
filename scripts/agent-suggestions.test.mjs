@@ -732,3 +732,31 @@ test("a host's gate on discard holds what it cannot decline (a change being made
   const later = await decide(w, person(), { decision: "discard", actionId, itemIds: [card.id] });
   assert.deepEqual(later.body.discarded.map((d) => d.itemId ?? d), [card.id]);
 });
+
+test("keeping one note inside a waiting frame brings the frame, added first: a frame is always drawn behind the notes it holds", async () => {
+  const collection = memoryCollection();
+  let n = 0;
+  const saved = [];
+  const store = createSuggestionStore({ collection, controls: memoryCollection(), identify: async () => ({ agentId: "ag" }), applyPlan: async () => ({ revision: 2 }), findName: async () => "Ada", newId: () => `s${++n}` });
+  const note = (id, x, y, width, height) => ({ options: { id, text: id, xPos: x, yPos: y, width, height }, relationships: { associations: [] } });
+  await collection.insertOne({ _id: "idx", slateId: "slate", agentId: "ag", label: "Project librarian", createdAt: new Date(), items: [
+    { id: "a", kind: "add", state: "pending", nodeId: "na", node: note("na", 40, 80, 160, 70) },
+    { id: "b", kind: "add", state: "pending", nodeId: "nb", node: note("nb", 240, 80, 160, 70) },
+    // listed last, as a run lays it out around its members
+    { id: "f", kind: "add", state: "pending", nodeId: "nf", node: note("nf", 0, 0, 600, 400) },
+  ] });
+  // another agent's big note around it is never brought
+  await collection.insertOne({ _id: "other", slateId: "slate", agentId: "ag2", label: "Someone else", createdAt: new Date(), items: [
+    { id: "o", kind: "add", state: "pending", nodeId: "no", node: note("no", -10, -10, 900, 900) },
+  ] });
+  const slate = { _id: "slate", shareId: "demo", revision: 1, nodes: [] };
+  const apply = async (principal, s, plan) => { saved.push(plan); return { revision: 2 }; };
+  const out = await store.keep(person("ada"), slate, { actionId: "idx", itemIds: ["b"] }, apply);
+  assert.deepEqual(out.kept.map((k) => k.itemId).sort(), ["b", "f"], "the frame comes with its note");
+  const added = saved[0].operations.filter((op) => op.kind === "add_nodes").map((op) => op.ids[0]);
+  assert.deepEqual(added, ["nf", "nb"], "the frame is added first");
+  // Keep all adds the largest first too
+  saved.length = 0;
+  await store.keep(person("ada"), { ...slate, nodes: [note("nf", 0, 0, 600, 400), note("nb", 240, 80, 160, 70)] }, { actionId: "idx" }, apply);
+  assert.deepEqual(saved[0].operations.filter((op) => op.kind === "add_nodes").map((op) => op.ids[0]), ["na"]);
+});

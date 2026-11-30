@@ -167,3 +167,23 @@ export function shortestGapMinutes(expression, tz = 'UTC', from = Date.now()) {
   }
   return best
 }
+
+/**
+ * The shortest gap, in minutes, between runs of several schedules together ([{ cron, tz }]): a week
+ * of their times, merged. Two schedules at the same minute run once (the queue folds them).
+ */
+export function shortestGapAcross(schedules, from = Date.now()) {
+  const times = new Set()
+  for (const { cron: expression, tz = 'UTC' } of schedules || []) {
+    const cron = parseCron(expression)
+    let at = nextAfter(cron, tz, from)
+    for (let k = 0; at && k < 700 && at - from <= 7 * 24 * 60 * MINUTE; k += 1) {
+      times.add(Number(at))
+      at = nextAfter(cron, tz, at)
+    }
+  }
+  const sorted = [...times].sort((a, b) => a - b)
+  let best = Infinity
+  for (let k = 1; k < sorted.length; k += 1) best = Math.min(best, (sorted[k] - sorted[k - 1]) / MINUTE)
+  return best
+}

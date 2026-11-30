@@ -78,11 +78,30 @@ const WRITE_KEYS = Object.freeze({ 'slack.post': ['kind', 'to', 'text', 'mode'],
 // A file a pull request may change: a Mermaid file or a Markdown file, inside the repository.
 export const SPEC_FILE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[\w./-]{1,200}\.(?:mmd|md)$/
 
-/** The branch a recipe built from words opens its pull request from: slatebox/<its name>. */
-export function specBranch(spec) {
-  const slug = `${spec?.name ?? ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'recipe'
-  return `slatebox/${slug}`
+// Files a person keeps that a recipe built from words never takes over, whatever their folder: a
+// project's own documents and the instructions people give coding agents, and anything in a hidden
+// folder (.github/, .cursor/). Slatebox also never replaces a file it did not write (the GitHub
+// vendor's onlyOurs hard limit); this keeps such paths out of a spec in the first place.
+const RESERVED_FILE = /^(?:readme|changelog|contributing|license|licence|security|code_of_conduct|support|governance|codeowners|agents|claude|gemini|copilot-instructions|notice|authors)\.(?:mmd|md)$/i
+/** Why a path is one a recipe built from words may not keep, or null. */
+export function reservedSpecPath(path) {
+  const parts = `${path ?? ''}`.split('/')
+  if (parts.some((p) => p.startsWith('.'))) return 'a hidden folder'
+  if (RESERVED_FILE.test(parts.at(-1))) return `${parts.at(-1)}, a file people keep`
+  return null
 }
+
+/**
+ * The branch a recipe built from words opens its pull request from: its own, named after the recipe
+ * itself (slatebox/recipe-<its id>), so two recipes never share one (even with the same name), a
+ * rename keeps the same pull request, and it never meets slatebox/architecture (Living
+ * architecture's). Without the id (a draft not added yet): the shape it will have.
+ */
+export function specBranch(spec, instanceId = null) {
+  const id = `${instanceId ?? ''}`.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)
+  return id ? `slatebox/recipe-${id}` : 'slatebox/recipe-…'
+}
+export const SPEC_BRANCH = /^slatebox\/recipe-[A-Za-z0-9_-]{1,40}$/
 
 // The boards a spec may keep (the same list webhook-render draws: enterprise/recipes/webhook-render/manifest.mjs RENDER_COMPONENTS).
 export const BOARD_COMPONENTS = Object.freeze(['team-board', 'launch-plan', 'hiring-plan', 'sales-pipeline', 'now-next-later', 'retro', 'triage', 'impact-effort', 'goals-owners', 'customer-go-live', 'incident-review'])
@@ -404,6 +423,7 @@ export function validateSpec(spec) {
         if (typeof w.to !== 'string' || !/^\{[a-z][a-z0-9_]{0,23}\}$/.test(w.to)) no(`${where} opens its pull request in a slot, like {repo}.`)
         else if (needSlot(to, WRITE_TARGET[w.kind], where) && slots[to].max !== 1) no(`${where}: a pull request goes to one repository (its slot picks max 1).`)
         if (typeof w.path !== 'string' || !SPEC_FILE_PATH.test(w.path)) no(`${where} names the one file it keeps (path), a .mmd or .md file inside the repository, like docs/architecture/overview.mmd.`)
+        else if (reservedSpecPath(w.path)) no(`${where} keeps its own file, never ${reservedSpecPath(w.path)}: pick a new file, like docs/architecture/overview.mmd.`)
         if (!isObj(make) || !['graph', 'mermaid'].includes(make.kind) || make.via !== 'agent') no(`${where}: only a diagram (kind graph or mermaid, drawn by its agent) goes to the repository as a file.`)
         if (w.mode !== 'approve') no(`${where} asks you first (mode: approve). You can let it open pull requests on its own later, yourself.`)
         continue
@@ -507,7 +527,7 @@ export function describeSpec(spec, labels = {}) {
   const posts = (spec.write || []).map((wr) => {
     const slot = String(wr.to).replace(/[{}]/g, '')
     const vendor = VENDOR_WORDS[wr.kind.split('.')[0]]
-    if (wr.kind === 'github.pull_request') return `its diagram as ${wr.path} in ${slotText(slot)}, in a pull request from ${specBranch(spec)} a person merges. It asks you first each time, until you allow it on its own`
+    if (wr.kind === 'github.pull_request') return `its diagram as ${wr.path} in ${slotText(slot)}, in a pull request from its own slatebox/ branch that a person merges. It asks you first each time, until you allow it on its own`
     return `the ${wr.text === 'summary' ? 'summary' : 'link'} to ${picked(slot) ? `${slotText(slot)} in ${vendor}` : slotText(slot)}. It asks you first each time, until you allow it to post on its own`
   })
   lines.push({ key: 'posts', label: 'Posts', text: posts.length ? capital(posts.join('; ')) : 'Nothing outside Slatebox', slots: (spec.write || []).map((wr) => String(wr.to).replace(/[{}]/g, '')) })

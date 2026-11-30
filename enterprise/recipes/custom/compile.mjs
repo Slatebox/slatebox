@@ -10,7 +10,7 @@
 import { defineRecipe, MIN_SCHEDULE_MINUTES } from '../../common/recipes/manifest.mjs'
 import { CHANNEL_ID, SLACK_READ_NEEDS, tzSchema } from '../_slack-ledger/config.mjs'
 import { INPUT_SCHEMA } from '../_shared/render-input.mjs'
-import { PICKERS, READ_OPS, readCron, specBranch, specHash, stripRecipe, validateSpec, VENDOR_EVENTS } from '/imports/api/common/recipe-spec.mjs'
+import { PICKERS, READ_OPS, readCron, SPEC_BRANCH, specHash, stripRecipe, validateSpec, VENDOR_EVENTS } from '/imports/api/common/recipe-spec.mjs'
 
 export const CUSTOM_ID = 'custom'
 export const CUSTOM_ROLE = 'main'
@@ -132,14 +132,15 @@ export function manifestForSpec(input) {
   const make = spec.make
   const outputs = [{ role: CUSTOM_ROLE, name: spec.into.name, kind: make.kind === 'board' ? 'board' : 'diagram', ...(make.kind === 'board' && { component: make.component }), per: spec.into.per === 'key' ? 'day' : 'run' }]
   const writes = (spec.write || []).map((wr) => (wr.kind === 'github.pull_request'
-    // Its one file, its own branch, one repository: a permission covers exactly that and nothing wider.
+    // Its one file, its own branch, one repository: a permission covers exactly that and nothing wider
+    // (the branch is the instance's own, slatebox/recipe-<id>: service.grant checks it is this one's).
     ? {
       kind: wr.kind,
       scopeSchema: {
         type: 'object', additionalProperties: false, required: ['repos', 'branchPrefix', 'paths'],
-        properties: { repos: { type: 'array', minItems: 1, maxItems: 1, items: { type: 'string', pattern: REPO } }, branchPrefix: { type: 'string', enum: [specBranch(spec)] }, paths: { type: 'array', minItems: 1, maxItems: 1, items: { type: 'string', enum: [wr.path] } } },
+        properties: { repos: { type: 'array', minItems: 1, maxItems: 1, items: { type: 'string', pattern: REPO } }, branchPrefix: { type: 'string', pattern: SPEC_BRANCH.source }, paths: { type: 'array', minItems: 1, maxItems: 1, items: { type: 'string', enum: [wr.path] } } },
       },
-      describe: (scope) => `Open pull requests in ${(scope?.repos || []).join(', ') || 'the repository you pick'} from ${specBranch(spec)}, changing only ${wr.path}, as you`,
+      describe: (scope) => `Open pull requests in ${(scope?.repos || []).join(', ') || 'the repository you pick'} from ${scope?.branchPrefix || 'its own slatebox/ branch'}, changing only ${wr.path}, as you`,
     }
     : {
       kind: wr.kind,
