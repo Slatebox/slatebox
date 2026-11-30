@@ -9,7 +9,7 @@ import { Meteor } from 'meteor/meteor'
  * @typedef {'owner'|'manager'|'editor'|'commenter'|'viewer'} ProjectRole
  * @typedef {{
  *   _id: string, ownerId: string, ownerName?: string, ownerEmail?: string, orgId: string|null, rootId: string,
- *   parentId: string|null, depth: 0|1|2|3, name: string, description: string, color: number|null,
+ *   parentId: string|null, depth: number, name: string, description: string, color: number|null,
  *   created: string, lastSaved: string, recipesPaused: boolean, role?: ProjectRole
  * }} Project
  * @typedef {{

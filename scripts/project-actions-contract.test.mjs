@@ -1,7 +1,9 @@
 // The projects actions (server/actions/projects-*.mjs) are one surface: a Meteor method, an /api/v1
 // route, an exec call, an MCP tool and a CLI command each, with their scopes; the generated contract
-// holds all nine; what widens access or deletes is held in a script; and each runs the projects core
-// through the registry with its checks.
+// holds all fifteen (restated, project folders 2026-11-30: moving slates between folders, a person's
+// view, and Auto-organize's propose, get, apply and undo joined the nine); what widens access, deletes
+// or keeps an Auto-organize is held in a script; and each runs the projects core through the registry
+// with its checks.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -24,9 +26,15 @@ const EXPECTED = {
   'projects.moveSlate': ['write', 'projects:write', 'POST /api/v1/slates/{shareId}/project', 'move_slate_to_project'],
   'projects.access': ['read', 'projects:share', 'GET /api/v1/projects/{projectId}/access', 'get_project_sharing'],
   'projects.share': ['write', 'projects:share', 'POST /api/v1/projects/{projectId}/access', 'share_project'],
+  'projects.organize.moveSlates': ['write', 'projects:write', 'POST /api/v1/projects/{projectId}/slates/move', 'move_slates'],
+  'projects.view.set': ['write', 'projects:write', 'PUT /api/v1/projects/{projectId}/view', 'set_project_view'],
+  'projects.organize.propose': ['write', 'projects:write', 'POST /api/v1/projects/{projectId}/organize', 'propose_project_organization'],
+  'projects.organize.get': ['read', 'projects:read', 'GET /api/v1/projects/{projectId}/organize', 'get_project_organization'],
+  'projects.organize.apply': ['write', 'projects:write', 'POST /api/v1/projects/organize/{proposalId}/apply', 'apply_project_organization'],
+  'projects.organize.undo': ['write', 'projects:write', 'POST /api/v1/projects/organize/{proposalId}/undo', 'undo_project_organization'],
 }
 
-test('the contract holds the nine projects actions, with their scopes, routes and tools', () => {
+test('the contract holds the fifteen projects actions, with their scopes, routes and tools', () => {
   const contract = generated('contract.json')
   const ids = contract.actions.filter((action) => action.id.startsWith('projects.')).map((action) => action.id).sort()
   assert.deepEqual(ids, Object.keys(EXPECTED).sort())
@@ -60,9 +68,17 @@ test('what widens access is held for a yes; deleting is destructive; every write
   assert.equal(registry.get('projects.share').confirm, true)
   assert.equal(registry.get('projects.moveSlate').confirm, true)
   assert.equal(registry.get('projects.delete').destructive, true)
+  // keeping an Auto-organize moves slates: held for a person's yes; proposing and undoing are not.
+  // Proposing costs an agent request and keeping and undoing change many slates: each needs its key,
+  // so a retry or a confirmed script never charges or moves twice. Moving slates between folders of
+  // one project changes no one's access: not held.
+  assert.equal(registry.get('projects.organize.apply').confirm, true)
+  for (const id of ['projects.organize.propose', 'projects.organize.undo', 'projects.organize.moveSlates', 'projects.view.set']) assert.equal(registry.get(id).confirm, false, id)
+  for (const id of ['projects.organize.propose', 'projects.organize.apply', 'projects.organize.undo']) assert.equal(registry.get(id).idempotency, 'required', id)
+  for (const id of ['projects.organize.moveSlates', 'projects.view.set']) assert.equal(registry.get(id).idempotency, 'optional', id)
   assert.deepEqual(registry.get('projects.delete').modes, ['save', 'preview'])
-  for (const id of ['projects.create', 'projects.update', 'projects.delete', 'projects.moveSlate', 'projects.share']) {
-    assert.ok(ACTION_AUDIT[id]?.inside, `${id} is recorded by the projects core`)
+  for (const id of ['projects.create', 'projects.update', 'projects.delete', 'projects.moveSlate', 'projects.share', 'projects.organize.moveSlates', 'projects.organize.apply', 'projects.organize.undo']) {
+    assert.ok((ACTION_AUDIT[id] || registry.get(id).audit)?.inside, `${id} is recorded by the projects core`)
   }
   // the existing slate actions take a project
   assert.ok(registry.get('slates.list').input.properties.scope.enum.includes('project'))
@@ -165,4 +181,31 @@ test('through the registry: a project\'s owner deletes a slate in it; a manager 
   await assert.rejects(remove('ben'), { status: 403 })
   assert.equal((await remove('ana')).body.deleted, true)
   assert.deepEqual(gone, ['s-e1'])
+})
+
+test('through the registry: a token moves slates between folders, all or none; a viewer\'s token is refused', async () => {
+  const { w, registry, token } = registryWorld()
+  const drive = await registry.run(token('ana'), 'projects.create', { name: 'Platform' })
+  const folder = await registry.run(token('ana'), 'projects.create', { name: 'Services', parentId: drive.projectId })
+  await w.slate('a1', 'ana', drive.projectId)
+  await w.slate('a2', 'ana', drive.projectId)
+  const moved = await registry.run(token('ana'), 'projects.organize.moveSlates', { projectId: drive.projectId, moves: [{ shareId: 's-a1', projectId: folder.projectId }, { shareId: 's-a2', projectId: folder.projectId }] })
+  assert.equal(moved.moved, 2)
+  // the Undo: back where they were, only if still where they were put
+  const back = await registry.run(token('ana'), 'projects.organize.moveSlates', { projectId: drive.projectId, moves: [{ shareId: 's-a1', projectId: drive.projectId, from: folder.projectId }] })
+  assert.equal(back.moved, 1)
+  await assert.rejects(registry.run(token('ana', ['projects:read']), 'projects.organize.moveSlates', { projectId: drive.projectId, moves: [{ shareId: 's-a2', projectId: drive.projectId }] }), { status: 403, code: 'insufficient_scope' })
+  await registry.run(token('ana'), 'projects.share', { projectId: drive.projectId, userId: 'ben', role: 'viewer' })
+  await assert.rejects(registry.run(token('ben'), 'projects.organize.moveSlates', { projectId: drive.projectId, moves: [{ shareId: 's-a2', projectId: drive.projectId }] }),
+    (error) => error.status === 403 && error.details.refused[0].code === 'forbidden')
+  await assert.rejects(registry.run(token('eve'), 'projects.organize.moveSlates', { projectId: drive.projectId, moves: [{ shareId: 's-a2', projectId: drive.projectId }] }), { status: 404 })
+  await assert.rejects(registry.run(token('ana'), 'projects.organize.moveSlates', { projectId: drive.projectId, moves: [] }), { status: 400 })
+  // the view a token sets is the person's own
+  const view = await registry.run(token('ana'), 'projects.view.set', { projectId: drive.projectId, view: 'list', sort: 'name' })
+  assert.deepEqual([view.view, view.sort], ['list', 'name'])
+  assert.equal((await registry.run(token('ana'), 'projects.get', { projectId: drive.projectId })).view.view, 'list')
+  await assert.rejects(registry.run(token('ana'), 'projects.view.set', { projectId: drive.projectId, view: 'cards' }), { status: 400 })
+  // the list sorts by name
+  const listed = await registry.run(token('ana'), 'projects.slates', { projectId: drive.projectId, sort: 'name', dir: 'desc' })
+  assert.deepEqual(listed.slates.map((s) => s.shareId), ['s-a2', 's-a1'])
 })

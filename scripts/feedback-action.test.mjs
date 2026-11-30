@@ -41,7 +41,8 @@ test('feedback.send: anyone signed in, guests and agents; a write that waits for
   assert.equal(action.toolset, 'feedback')
   assert.equal(action.bodyLimit, '1536kb')
   assert.deepEqual(action.mounts.http, { method: 'POST', path: '/feedback', operationId: 'sendFeedback' })
-  assert.deepEqual(TOOL_ONLY_TOOLSETS, ['feedback'])
+  // Restated (project folders, 2026-11-30): tidying a project's folders (organize) is tool-only too.
+  assert.deepEqual(TOOL_ONLY_TOOLSETS, ['feedback', 'organize'])
   const manifest = buildClientManifest(registry)
   const tools = renderExecTool(manifest)
   const tool = tools.typed.find((t) => t.method === 'feedback.send')

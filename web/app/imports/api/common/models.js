@@ -162,11 +162,16 @@ const ScimGroups = new Mongo.Collection('scimGroups')
 
 export { ScimTokens, ScimGroups }
 
-// Projects (server/projects): drives of slates people create, nest folders in (at most three deep)
+// Projects (server/projects): drives of slates people create, nest folders in (at most six deep)
 // and share; a slate names the one it sits in (slate.projectId). projectAccess holds a drive's
 // grants (a person, a team, or the link); folders inherit their drive's. Written only through the
 // projects actions (server/permissions.js keeps the browser out), published by 'projects'.
 const Projects = new Mongo.Collection('projects')
 const ProjectAccess = new Mongo.Collection('projectAccess')
+// How each person lists a project's slates (projects.view.set), one row per person.
+const ProjectViewPrefs = new Mongo.Collection('projectViewPrefs')
+// Auto-organize with the agent (server/projects/organize.mjs): each proposal, and what applying it
+// did so it can be undone.
+const ProjectReorgs = new Mongo.Collection('projectReorgs')
 
-export { Projects, ProjectAccess }
+export { Projects, ProjectAccess, ProjectViewPrefs, ProjectReorgs }

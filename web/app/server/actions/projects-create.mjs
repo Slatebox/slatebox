@@ -6,7 +6,7 @@ export default defineAction({
   id: 'projects.create',
   title: 'Create project',
   description:
-    'Make a project: a drive of slates you own and can share like a shared drive (your team\'s when you are in one). With parentId, make a folder in that project or folder instead (an editor of it may; folders go at most 3 levels deep).',
+    'Make a project (a shareable drive of slates), or a folder inside one. A project is a drive of slates you own and can share like a shared drive (your team\'s when you are in one). With parentId, make a folder in that project or folder instead (an editor of it may; folders go at most 6 levels deep).',
   toolset: 'projects',
   kind: 'write',
   scope: 'projects:write',

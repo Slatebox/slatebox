@@ -134,6 +134,7 @@ export function projectWorld({ users: extraUsers = [] } = {}) {
   const projects = fakeCollection()
   const projectAccess = fakeCollection()
   const slates = fakeCollection()
+  const viewPrefs = fakeCollection()
   const claims = new Set(['dee:admin', 'ben:canAddSlates'])
   const isTeamAdmin = async (userId) => claims.has(`${userId}:admin`)
   const access = createProjectAccess({ projects, projectAccess, users, isTeamAdmin })
@@ -145,7 +146,7 @@ export function projectWorld({ users: extraUsers = [] } = {}) {
   let k = 0
   const created = []
   const core = createProjectsCore({
-    stores: { projects, projectAccess, slates, users },
+    stores: { projects, projectAccess, slates, users, viewPrefs },
     access,
     audit: { record: async (entry) => recorded.push(entry) },
     deleteOwnedSlate: async (slate) => {
@@ -175,5 +176,5 @@ export function projectWorld({ users: extraUsers = [] } = {}) {
     await slates.insertOne(doc)
     return doc
   }
-  return { users, projects, projectAccess, slates, claims, access, core, recorded, deleted, hookCalls, created, person, token, slate }
+  return { users, projects, projectAccess, slates, viewPrefs, claims, access, core, recorded, deleted, hookCalls, created, person, token, slate }
 }

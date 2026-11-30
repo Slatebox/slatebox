@@ -37,8 +37,10 @@ export const ADMIN_TOOLSET = 'admin'
 export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // Toolsets whose methods are typed MCP tools, client methods and in describe, but not lines of the exec
 // description (its budget is spent on the methods scripts chain together): feedback.send is one call an
-// agent makes on its own (send_feedback), never part of a canvas script.
-export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback'])
+// agent makes on its own (send_feedback), never part of a canvas script; so is tidying a project's folders
+// (organize: projects.organize.moveSlates, projects.view.set and Auto-organize's projects.organize.*), which a
+// script can still call (describe names them).
+export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize'])
 const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 export const DESCRIBE_BUDGET = 40000
 const REF = '#/components/schemas/'

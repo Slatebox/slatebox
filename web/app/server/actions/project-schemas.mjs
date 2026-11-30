@@ -1,6 +1,6 @@
 // The shapes the projects actions share (server/actions/projects-*.mjs): a project's id, what a
 // caller sees of a project, and who a project is shared with.
-import { GRANTABLE_ROLES, LINK_ROLES, PROJECT_COLORS, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX } from '../../imports/api/common/project-roles.mjs'
+import { GRANTABLE_ROLES, LINK_ROLES, MAX_FOLDER_DEPTH, PROJECT_COLORS, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX } from '../../imports/api/common/project-roles.mjs'
 
 export const projectIdInput = {
   type: 'string',
@@ -23,7 +23,7 @@ export const projectOutput = {
     kind: { type: 'string', enum: ['drive', 'folder'], description: 'A drive is a project; a folder sits in one.' },
     driveId: { type: 'string', description: 'The project this folder is in (the project itself for a drive).' },
     parentId: { type: ['string', 'null'] },
-    depth: { type: 'integer', minimum: 0, maximum: 3 },
+    depth: { type: 'integer', minimum: 0, maximum: MAX_FOLDER_DEPTH },
     name: { type: 'string' },
     description: { type: 'string' },
     color: { type: ['integer', 'null'] },

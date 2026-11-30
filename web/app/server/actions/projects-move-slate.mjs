@@ -9,7 +9,7 @@ export default defineAction({
   id: 'projects.moveSlate',
   title: 'Move slate to project',
   description:
-    'Put a slate in a project or folder, move it to another one, or take it out of its project (projectId null), back to its owner\'s slates. The slate\'s owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there.',
+    'Put a slate in a project or folder, or take it out (projectId null). It moves it to another project or folder, or back to its owner\'s slates. The slate\'s owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there.',
   toolset: 'projects',
   kind: 'write',
   scope: 'projects:write',

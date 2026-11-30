@@ -634,7 +634,7 @@
       "index": "ai.bindings.set({changes,note?}): Set AI bindings",
       "toolset": "admin",
       "types": [],
-      "dts": "declare namespace slatebox.ai.bindings {\n  /** Set AI bindings. Sets which model each named part of Slatebox uses: use model (a model id from the Models list, <provider>:<model>), default (the default model), or off (that part answers \"turned off by your administrator\"). A model that cannot do what the part needs is refused. Only the rows that change are written, each with its own line in the change history; note is optional. Every server picks it up within seconds. Administrators only. @scope ai:admin @confirm @idempotent */\n  function set(input: {\n    /** (1–26 items) */\n    changes: Array<{\n      /** The part of Slatebox, for example shape or agent.slatebox; default is everything not set. */\n      surface: \"default\" | \"chat\" | \"chat.route\" | \"generation\" | \"presentation\" | \"vision\" | \"images\" | \"shape\" | \"workshop\" | \"workshop.draft\" | \"canvas\" | \"agent.slatebox\" | \"library\" | \"connectors\" | \"recipes\" | \"interview\" | \"personal.suggest\" | \"profile.sources\" | \"profile.import\" | \"start.interview\" | \"voice\" | \"voice.chat\" | \"voice.interview\" | \"call.listen\" | \"call.build\" | \"eval\";\n      use: \"default\" | \"model\" | \"off\";\n      /** With use model: <provider>:<model>. (at most 260 characters) */\n      model?: string;\n      /** A voice part with use model: one of the model's voices. Left out: the provider's own default voice. */\n      voice?: string;\n    }>;\n    /** Optional, kept in the change history. (at most 500 characters) */\n    note?: string;\n  }): Promise<({\n    changed?: string[];\n    generation?: number | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.ai.bindings {\n  /** Set AI bindings. Sets which model each named part of Slatebox uses: use model (a model id from the Models list, <provider>:<model>), default (the default model), or off (that part answers \"turned off by your administrator\"). A model that cannot do what the part needs is refused. Only the rows that change are written, each with its own line in the change history; note is optional. Every server picks it up within seconds. Administrators only. @scope ai:admin @confirm @idempotent */\n  function set(input: {\n    /** (1–27 items) */\n    changes: Array<{\n      /** The part of Slatebox, for example shape or agent.slatebox; default is everything not set. */\n      surface: \"default\" | \"chat\" | \"chat.route\" | \"generation\" | \"presentation\" | \"vision\" | \"images\" | \"shape\" | \"workshop\" | \"workshop.draft\" | \"canvas\" | \"agent.slatebox\" | \"library\" | \"connectors\" | \"projects.organize\" | \"recipes\" | \"interview\" | \"personal.suggest\" | \"profile.sources\" | \"profile.import\" | \"start.interview\" | \"voice\" | \"voice.chat\" | \"voice.interview\" | \"call.listen\" | \"call.build\" | \"eval\";\n      use: \"default\" | \"model\" | \"off\";\n      /** With use model: <provider>:<model>. (at most 260 characters) */\n      model?: string;\n      /** A voice part with use model: one of the model's voices. Left out: the provider's own default voice. */\n      voice?: string;\n    }>;\n    /** Optional, kept in the change history. (at most 500 characters) */\n    note?: string;\n  }): Promise<({\n    changed?: string[];\n    generation?: number | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "set_ai_bindings",
         "title": "Set AI bindings",
@@ -645,7 +645,7 @@
             "changes": {
               "type": "array",
               "minItems": 1,
-              "maxItems": 26,
+              "maxItems": 27,
               "items": {
                 "type": "object",
                 "properties": {
@@ -666,6 +666,7 @@
                       "agent.slatebox",
                       "library",
                       "connectors",
+                      "projects.organize",
                       "recipes",
                       "interview",
                       "personal.suggest",
@@ -1045,7 +1046,7 @@
       "index": "ai.control.reset({target,surface?,promptId?,reason}): Reset AI control",
       "toolset": "admin",
       "types": [],
-      "dts": "declare namespace slatebox.ai.control {\n  /** Reset AI control. Returns AI configuration to its defaults. target binding removes one part's choice (surface), so it uses the default model again; bindings removes every part's choice and the default's, so the built-in default (Meta Muse Ember) answers everything; prompt returns one prompt (promptId) to its built-in text, prompts every prompt (their versions stay); all does every one. Providers, models and keys stay. AI turned off for everyone stays off. From a token, a reset that would switch back on a part an administrator turned off is refused. Needs a reason, which the audit trail keeps. Administrators only. @scope ai:admin @destructive @confirm @idempotent */\n  function reset(input: {\n    target: \"binding\" | \"bindings\" | \"prompt\" | \"prompts\" | \"all\";\n    /** For target binding: the part of Slatebox. */\n    surface?: \"default\" | \"chat\" | \"chat.route\" | \"generation\" | \"presentation\" | \"vision\" | \"images\" | \"shape\" | \"workshop\" | \"workshop.draft\" | \"canvas\" | \"agent.slatebox\" | \"library\" | \"connectors\" | \"recipes\" | \"interview\" | \"personal.suggest\" | \"profile.sources\" | \"profile.import\" | \"start.interview\" | \"voice\" | \"voice.chat\" | \"voice.interview\" | \"call.listen\" | \"call.build\" | \"eval\";\n    /** For target prompt: the prompt. */\n    promptId?: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.module_label\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\";\n    /** (1–500 characters) */\n    reason: string;\n  }): Promise<({\n    target?: string;\n    removed?: string[];\n    prompts?: string[];\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.ai.control {\n  /** Reset AI control. Returns AI configuration to its defaults. target binding removes one part's choice (surface), so it uses the default model again; bindings removes every part's choice and the default's, so the built-in default (Meta Muse Ember) answers everything; prompt returns one prompt (promptId) to its built-in text, prompts every prompt (their versions stay); all does every one. Providers, models and keys stay. AI turned off for everyone stays off. From a token, a reset that would switch back on a part an administrator turned off is refused. Needs a reason, which the audit trail keeps. Administrators only. @scope ai:admin @destructive @confirm @idempotent */\n  function reset(input: {\n    target: \"binding\" | \"bindings\" | \"prompt\" | \"prompts\" | \"all\";\n    /** For target binding: the part of Slatebox. */\n    surface?: \"default\" | \"chat\" | \"chat.route\" | \"generation\" | \"presentation\" | \"vision\" | \"images\" | \"shape\" | \"workshop\" | \"workshop.draft\" | \"canvas\" | \"agent.slatebox\" | \"library\" | \"connectors\" | \"projects.organize\" | \"recipes\" | \"interview\" | \"personal.suggest\" | \"profile.sources\" | \"profile.import\" | \"start.interview\" | \"voice\" | \"voice.chat\" | \"voice.interview\" | \"call.listen\" | \"call.build\" | \"eval\";\n    /** For target prompt: the prompt. */\n    promptId?: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.module_label\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\";\n    /** (1–500 characters) */\n    reason: string;\n  }): Promise<({\n    target?: string;\n    removed?: string[];\n    prompts?: string[];\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "reset_ai_control",
         "title": "Reset AI control",
@@ -1080,6 +1081,7 @@
                 "agent.slatebox",
                 "library",
                 "connectors",
+                "projects.organize",
                 "recipes",
                 "interview",
                 "personal.suggest",
@@ -1274,7 +1276,11 @@
                 "call.system",
                 "call.build",
                 "call.recap",
-                "call.steer"
+                "call.steer",
+                "projects.organize.system",
+                "projects.organize.user",
+                "projects.organize.wish",
+                "tool.propose_organization"
               ],
               "description": "For target prompt: the prompt."
             },
@@ -1856,7 +1862,7 @@
       "index": "ai.prompts.get({id}): AI prompt",
       "toolset": "admin",
       "types": [],
-      "dts": "declare namespace slatebox.ai.prompts {\n  /** AI prompt. Returns one prompt: the built-in text (version 0), the text served now and where it comes from, every saved version newest first with its author, note and eval results, the values it may use, and the samples a test run can send. Administrators only. @scope ai:admin:read */\n  function get(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.module_label\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\";\n  }): Promise<{\n    id?: string;\n    code?: Record<string, unknown>;\n    live?: Record<string, unknown>;\n    versions?: Array<Record<string, unknown>>;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.ai.prompts {\n  /** AI prompt. Returns one prompt: the built-in text (version 0), the text served now and where it comes from, every saved version newest first with its author, note and eval results, the values it may use, and the samples a test run can send. Administrators only. @scope ai:admin:read */\n  function get(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.module_label\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\";\n  }): Promise<{\n    id?: string;\n    code?: Record<string, unknown>;\n    live?: Record<string, unknown>;\n    versions?: Array<Record<string, unknown>>;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_ai_prompt",
         "title": "Read an AI prompt",
@@ -2043,7 +2049,11 @@
                 "call.system",
                 "call.build",
                 "call.recap",
-                "call.steer"
+                "call.steer",
+                "projects.organize.system",
+                "projects.organize.user",
+                "projects.organize.wish",
+                "tool.propose_organization"
               ],
               "description": "The prompt, for example shape.system."
             }
@@ -2136,7 +2146,7 @@
       "index": "ai.prompts.render({id,version?,body?,wrap?,sample?}): Render AI prompt",
       "toolset": "admin",
       "types": [],
-      "dts": "declare namespace slatebox.ai.prompts {\n  /** Render AI prompt. Renders a prompt version (or text sent with the call) into the request a built-in sample sends, and reports its lint findings. No model is called and nothing is saved. Administrators only. @scope ai:admin:read @idempotent */\n  function render(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.module_label\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\";\n    /** A saved version; 0 is the built-in text. (at least 0) */\n    version?: number;\n    /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */\n    body?: string;\n    /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */\n    wrap?: Record<string, \"none\" | \"data\">;\n    /** A built-in sample (ai.prompts.get lists them). Default: the first. (at most 40 characters) */\n    sample?: string;\n  }): Promise<({\n    sample?: string | null;\n    rendered?: Record<string, unknown> | null;\n    lint?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.ai.prompts {\n  /** Render AI prompt. Renders a prompt version (or text sent with the call) into the request a built-in sample sends, and reports its lint findings. No model is called and nothing is saved. Administrators only. @scope ai:admin:read @idempotent */\n  function render(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.module_label\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\";\n    /** A saved version; 0 is the built-in text. (at least 0) */\n    version?: number;\n    /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */\n    body?: string;\n    /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */\n    wrap?: Record<string, \"none\" | \"data\">;\n    /** A built-in sample (ai.prompts.get lists them). Default: the first. (at most 40 characters) */\n    sample?: string;\n  }): Promise<({\n    sample?: string | null;\n    rendered?: Record<string, unknown> | null;\n    lint?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "render_ai_prompt",
         "title": "Render an AI prompt",
@@ -2323,7 +2333,11 @@
                 "call.system",
                 "call.build",
                 "call.recap",
-                "call.steer"
+                "call.steer",
+                "projects.organize.system",
+                "projects.organize.user",
+                "projects.organize.wish",
+                "tool.propose_organization"
               ],
               "description": "The prompt, for example shape.system."
             },
@@ -2410,7 +2424,7 @@
       "index": "ai.prompts.saveDraft({id,body,wrap?,note?,basedOn?}): Save AI prompt draft",
       "toolset": "admin",
       "types": [],
-      "dts": "declare namespace slatebox.ai.prompts {\n  /** Save AI prompt draft. Saves a new draft version of a prompt. Changes nothing live: a person publishes it after its checks pass. An agent's draft is marked as a suggestion. Returns the version and its lint findings. Administrators only. @scope ai:admin */\n  function saveDraft(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.module_label\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\";\n    /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */\n    body: string;\n    /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */\n    wrap?: Record<string, \"none\" | \"data\">;\n    /** A short note kept with the version. (at most 200 characters) */\n    note?: string;\n    /** The version the text was edited from (0: the built-in text). A draft edited from a suggestion stays marked as one when it is published. (at least 0) */\n    basedOn?: number;\n  }): Promise<({\n    id?: string;\n    version?: number;\n    status?: string;\n    origin?: string;\n    lint?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.ai.prompts {\n  /** Save AI prompt draft. Saves a new draft version of a prompt. Changes nothing live: a person publishes it after its checks pass. An agent's draft is marked as a suggestion. Returns the version and its lint findings. Administrators only. @scope ai:admin */\n  function saveDraft(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.module_label\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\";\n    /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */\n    body: string;\n    /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */\n    wrap?: Record<string, \"none\" | \"data\">;\n    /** A short note kept with the version. (at most 200 characters) */\n    note?: string;\n    /** The version the text was edited from (0: the built-in text). A draft edited from a suggestion stays marked as one when it is published. (at least 0) */\n    basedOn?: number;\n  }): Promise<({\n    id?: string;\n    version?: number;\n    status?: string;\n    origin?: string;\n    lint?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "save_ai_prompt_draft",
         "title": "Save an AI prompt draft",
@@ -2597,7 +2611,11 @@
                 "call.system",
                 "call.build",
                 "call.recap",
-                "call.steer"
+                "call.steer",
+                "projects.organize.system",
+                "projects.organize.user",
+                "projects.organize.wish",
+                "tool.propose_organization"
               ],
               "description": "The prompt, for example shape.system."
             },
@@ -2686,7 +2704,7 @@
       "index": "ai.prompts.test({id,version?,body?,wrap?,…}): Test AI prompt",
       "toolset": "admin",
       "types": [],
-      "dts": "declare namespace slatebox.ai.prompts {\n  /** Test AI prompt. Sends a prompt version (or text sent with the call) with a built-in sample through a part of Slatebox's binding (default: the prompt's own). Returns the request sent, the raw answer, whether that part could use it, the model, latency and cost. The answer is shown, never applied. Metered to the caller; 30 an hour per administrator. Administrators only. @scope ai:admin */\n  function test(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.module_label\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\";\n    /** A saved version; 0 is the built-in text. (at least 0) */\n    version?: number;\n    /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */\n    body?: string;\n    /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */\n    wrap?: Record<string, \"none\" | \"data\">;\n    /** A built-in sample (ai.prompts.get lists them). Default: the first. (at most 40 characters) */\n    sample?: string;\n    /** Whose binding (model chain) to test against. */\n    surface?: \"default\" | \"chat\" | \"chat.route\" | \"generation\" | \"presentation\" | \"vision\" | \"images\" | \"shape\" | \"workshop\" | \"workshop.draft\" | \"canvas\" | \"agent.slatebox\" | \"library\" | \"connectors\" | \"recipes\" | \"interview\" | \"personal.suggest\" | \"profile.sources\" | \"profile.import\" | \"start.interview\" | \"voice\" | \"voice.chat\" | \"voice.interview\" | \"call.listen\" | \"call.build\" | \"eval\";\n  }): Promise<({\n    rendered?: Record<string, unknown>;\n    answer?: Record<string, unknown>;\n    parses?: Record<string, unknown>;\n    latencyMs?: number;\n    model?: string | null;\n    costMicros?: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.ai.prompts {\n  /** Test AI prompt. Sends a prompt version (or text sent with the call) with a built-in sample through a part of Slatebox's binding (default: the prompt's own). Returns the request sent, the raw answer, whether that part could use it, the model, latency and cost. The answer is shown, never applied. Metered to the caller; 30 an hour per administrator. Administrators only. @scope ai:admin */\n  function test(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.module_label\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\";\n    /** A saved version; 0 is the built-in text. (at least 0) */\n    version?: number;\n    /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */\n    body?: string;\n    /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */\n    wrap?: Record<string, \"none\" | \"data\">;\n    /** A built-in sample (ai.prompts.get lists them). Default: the first. (at most 40 characters) */\n    sample?: string;\n    /** Whose binding (model chain) to test against. */\n    surface?: \"default\" | \"chat\" | \"chat.route\" | \"generation\" | \"presentation\" | \"vision\" | \"images\" | \"shape\" | \"workshop\" | \"workshop.draft\" | \"canvas\" | \"agent.slatebox\" | \"library\" | \"connectors\" | \"projects.organize\" | \"recipes\" | \"interview\" | \"personal.suggest\" | \"profile.sources\" | \"profile.import\" | \"start.interview\" | \"voice\" | \"voice.chat\" | \"voice.interview\" | \"call.listen\" | \"call.build\" | \"eval\";\n  }): Promise<({\n    rendered?: Record<string, unknown>;\n    answer?: Record<string, unknown>;\n    parses?: Record<string, unknown>;\n    latencyMs?: number;\n    model?: string | null;\n    costMicros?: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "test_ai_prompt",
         "title": "Test an AI prompt",
@@ -2742,6 +2760,7 @@
                 "agent.slatebox",
                 "library",
                 "connectors",
+                "projects.organize",
                 "recipes",
                 "interview",
                 "personal.suggest",
@@ -3112,7 +3131,7 @@
       },
       "index": "ai.update({level,connections?,remove?,use?,ownProviders?}): Set AI",
       "types": [],
-      "dts": "declare namespace slatebox.ai {\n  /** Set AI. Your own or your team's AI: adds or changes connections (a cloud provider with its key, or any OpenAI-compatible endpoint with its address, optional key and model), removes some, and chooses which connection each feature uses. level me changes yours, team your team's (team admins); level server only turns own AI on or off for everyone (ownProviders, administrators). A choice names me:<name>, team:<name>, or builtin for this server's model (set in Admin → AI control). Keys are stored encrypted and never returned. Returns the settings as ai.get does. A token needs ai:admin as well for level team or server. Own AI is optional, on Slatebox Cloud and self-hosted alike. On Slatebox Cloud requests it serves spend no Slatebox credits, and an address must be public https. @scope ai:settings @destructive @confirm @idempotent */\n  function update(input: {\n    /** me (yours), team (team admins) or server (administrators). */\n    level: \"me\" | \"team\" | \"server\";\n    /** (at most 20 items) */\n    connections?: Array<{\n      /** Your name for it, for example desk-model. */\n      name: string;\n      /** The provider: openai-compatible (any host or local server: Ollama, llama.cpp, vLLM, LM Studio and others), a named one (meta, openai, anthropic, deepinfra, together, groq, fireworks, openrouter, mistral, xai, gemini, and the voice providers openai-realtime and gemini-live), or one an administrator added. */\n      type: string;\n      /** For openai-compatible: the address up to /v1, for example http://host.docker.internal:11434/v1. (at most 500 characters) */\n      baseUrl?: string;\n      /** The model name the endpoint serves. (at most 200 characters) */\n      model?: string;\n      /** Stored encrypted and never shown again. Leave it out to keep the saved key; send an empty string to remove it. (at most 400 characters) */\n      apiKey?: string;\n      /** What the model can do, where you know it. Unset means try it; making images needs images: true. */\n      capabilities?: {\n        tools?: boolean;\n        vision?: boolean;\n        images?: boolean;\n      };\n      /** (256 to 200000) */\n      maxTokens?: number;\n      /** How the endpoint takes a forced tool call: named (the function by name), required (any tool, for an endpoint with no named form) or auto (the model decides, for an endpoint that refuses the others). */\n      toolChoice?: \"auto\" | \"named\" | \"required\";\n    }>;\n    /** (at most 20 items) */\n    remove?: string[];\n    /** Which connection each feature uses. An unset feature follows the one it belongs to (workshop follows chat), and default serves every feature not named. */\n    use?: {\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      default?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      chat?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"chat.route\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      generation?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"generation.notes\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      presentation?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      vision?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      images?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      shape?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      workshop?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"workshop.draft\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      canvas?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"agent.slatebox\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      library?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      connectors?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      recipes?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      interview?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"personal.suggest\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"profile.sources\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"profile.import\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"start.interview\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      voice?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"voice.chat\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"voice.interview\"?: string | null;\n    };\n    ownProviders?: \"on\" | \"off\";\n  }): Promise<({\n    features: Array<Record<string, unknown>>;\n    /** Every feature and part a choice may name, with the one it follows while unset. */\n    surfaces?: Array<Record<string, unknown>>;\n    useKeys?: string[];\n    ownProviders: boolean;\n    keysAvailable?: boolean;\n    hosted?: boolean;\n    mine?: Record<string, unknown> | null;\n    team?: Record<string, unknown> | null;\n    server: Record<string, unknown>;\n    effective: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.ai {\n  /** Set AI. Your own or your team's AI: adds or changes connections (a cloud provider with its key, or any OpenAI-compatible endpoint with its address, optional key and model), removes some, and chooses which connection each feature uses. level me changes yours, team your team's (team admins); level server only turns own AI on or off for everyone (ownProviders, administrators). A choice names me:<name>, team:<name>, or builtin for this server's model (set in Admin → AI control). Keys are stored encrypted and never returned. Returns the settings as ai.get does. A token needs ai:admin as well for level team or server. Own AI is optional, on Slatebox Cloud and self-hosted alike. On Slatebox Cloud requests it serves spend no Slatebox credits, and an address must be public https. @scope ai:settings @destructive @confirm @idempotent */\n  function update(input: {\n    /** me (yours), team (team admins) or server (administrators). */\n    level: \"me\" | \"team\" | \"server\";\n    /** (at most 20 items) */\n    connections?: Array<{\n      /** Your name for it, for example desk-model. */\n      name: string;\n      /** The provider: openai-compatible (any host or local server: Ollama, llama.cpp, vLLM, LM Studio and others), a named one (meta, openai, anthropic, deepinfra, together, groq, fireworks, openrouter, mistral, xai, gemini, and the voice providers openai-realtime and gemini-live), or one an administrator added. */\n      type: string;\n      /** For openai-compatible: the address up to /v1, for example http://host.docker.internal:11434/v1. (at most 500 characters) */\n      baseUrl?: string;\n      /** The model name the endpoint serves. (at most 200 characters) */\n      model?: string;\n      /** Stored encrypted and never shown again. Leave it out to keep the saved key; send an empty string to remove it. (at most 400 characters) */\n      apiKey?: string;\n      /** What the model can do, where you know it. Unset means try it; making images needs images: true. */\n      capabilities?: {\n        tools?: boolean;\n        vision?: boolean;\n        images?: boolean;\n      };\n      /** (256 to 200000) */\n      maxTokens?: number;\n      /** How the endpoint takes a forced tool call: named (the function by name), required (any tool, for an endpoint with no named form) or auto (the model decides, for an endpoint that refuses the others). */\n      toolChoice?: \"auto\" | \"named\" | \"required\";\n    }>;\n    /** (at most 20 items) */\n    remove?: string[];\n    /** Which connection each feature uses. An unset feature follows the one it belongs to (workshop follows chat), and default serves every feature not named. */\n    use?: {\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      default?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      chat?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"chat.route\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      generation?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"generation.notes\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      presentation?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      vision?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      images?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      shape?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      workshop?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"workshop.draft\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      canvas?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"agent.slatebox\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      library?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      connectors?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"projects.organize\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      recipes?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      interview?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"personal.suggest\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"profile.sources\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"profile.import\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"start.interview\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      voice?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"voice.chat\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"voice.interview\"?: string | null;\n    };\n    ownProviders?: \"on\" | \"off\";\n  }): Promise<({\n    features: Array<Record<string, unknown>>;\n    /** Every feature and part a choice may name, with the one it follows while unset. */\n    surfaces?: Array<Record<string, unknown>>;\n    useKeys?: string[];\n    ownProviders: boolean;\n    keysAvailable?: boolean;\n    hosted?: boolean;\n    mine?: Record<string, unknown> | null;\n    team?: Record<string, unknown> | null;\n    server: Record<string, unknown>;\n    effective: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "update_ai_settings",
         "title": "Change model connections and choices",
@@ -6911,7 +6930,7 @@
       "name": "projects.access",
       "id": "projects.access",
       "title": "Get project sharing",
-      "summary": "Who can open a project: its owner, each person and team it is shared with and their role, invitations to addresses with no account yet, and the link's role and address. The project's owner and managers may read it.",
+      "summary": "Who can open a project, with each person's, team's and link's role. It names its owner, each person and team it is shared with and their role, invitations to addresses with no account yet, and the link's role and address. The project's owner and managers may read it.",
       "kind": "read",
       "readOnly": true,
       "destructive": false,
@@ -6931,11 +6950,11 @@
       },
       "index": "projects.access({projectId}): Get project sharing",
       "types": [],
-      "dts": "declare namespace slatebox.projects {\n  /** Get project sharing. Who can open a project: its owner, each person and team it is shared with and their role, invitations to addresses with no account yet, and the link's role and address. The project's owner and managers may read it. @scope projects:share */\n  function access(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n  }): Promise<{\n    projectId: string;\n    owner: {\n      userId: string;\n      name?: string;\n      [key: string]: unknown;\n    };\n    link: {\n      role: \"none\" | \"viewer\" | \"commenter\" | \"editor\";\n      url: string | null;\n      [key: string]: unknown;\n    };\n    grants: Array<{\n      kind: \"user\" | \"team\";\n      role: \"none\" | \"viewer\" | \"commenter\" | \"editor\" | \"manager\";\n      userId?: string | null;\n      orgId?: string | null;\n      /** For an invitation to an address with no account yet. */\n      email?: string | null;\n      pending?: boolean;\n      name?: string;\n      granted?: string | null;\n      [key: string]: unknown;\n    }>;\n    sharingRevision?: number;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.projects {\n  /** Get project sharing. Who can open a project, with each person's, team's and link's role. It names its owner, each person and team it is shared with and their role, invitations to addresses with no account yet, and the link's role and address. The project's owner and managers may read it. @scope projects:share */\n  function access(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n  }): Promise<{\n    projectId: string;\n    owner: {\n      userId: string;\n      name?: string;\n      [key: string]: unknown;\n    };\n    link: {\n      role: \"none\" | \"viewer\" | \"commenter\" | \"editor\";\n      url: string | null;\n      [key: string]: unknown;\n    };\n    grants: Array<{\n      kind: \"user\" | \"team\";\n      role: \"none\" | \"viewer\" | \"commenter\" | \"editor\" | \"manager\";\n      userId?: string | null;\n      orgId?: string | null;\n      /** For an invitation to an address with no account yet. */\n      email?: string | null;\n      pending?: boolean;\n      name?: string;\n      granted?: string | null;\n      [key: string]: unknown;\n    }>;\n    sharingRevision?: number;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_project_sharing",
         "title": "See who a project is shared with",
-        "description": "See who can open one of the person's projects, with each person's and team's role and the link's.\n\nGet project sharing. Who can open a project: its owner, each person and team it is shared with and their role, invitations to addresses with no account yet, and the link's role and address. The project's owner and managers may read it.",
+        "description": "See who can open one of the person's projects, with each person's and team's role and the link's.\n\nGet project sharing. Who can open a project, with each person's, team's and link's role. It names its owner, each person and team it is shared with and their role, invitations to addresses with no account yet, and the link's role and address. The project's owner and managers may read it.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -6965,7 +6984,7 @@
       "name": "projects.create",
       "id": "projects.create",
       "title": "Create project",
-      "summary": "Make a project: a drive of slates you own and can share like a shared drive (your team's when you are in one). With parentId, make a folder in that project or folder instead (an editor of it may; folders go at most 3 levels deep).",
+      "summary": "Make a project (a shareable drive of slates), or a folder inside one. A project is a drive of slates you own and can share like a shared drive (your team's when you are in one). With parentId, make a folder in that project or folder instead (an editor of it may; folders go at most 6 levels deep).",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -6990,11 +7009,11 @@
       },
       "index": "projects.create({name,description?,color?,parentId?}): Create project",
       "types": [],
-      "dts": "declare namespace slatebox.projects {\n  /** Create project. Make a project: a drive of slates you own and can share like a shared drive (your team's when you are in one). With parentId, make a folder in that project or folder instead (an editor of it may; folders go at most 3 levels deep). @scope projects:write */\n  function create(input: {\n    /** (1–120 characters) */\n    name: string;\n    /** (at most 2000 characters) */\n    description?: string;\n    /** A palette index for the project's dot. (0 to 11) */\n    color?: number | null;\n    /** Make a folder in this project or folder. (1–64 characters) */\n    parentId?: string;\n  }): Promise<({\n    projectId: string;\n    /** A drive is a project; a folder sits in one. */\n    kind: \"drive\" | \"folder\";\n    /** The project this folder is in (the project itself for a drive). */\n    driveId: string;\n    parentId?: string | null;\n    /** (0 to 3) */\n    depth?: number;\n    name: string;\n    description?: string;\n    color?: number | null;\n    ownerId?: string;\n    orgId?: string | null;\n    /** Your role in the project. */\n    role: \"owner\" | \"manager\" | \"editor\" | \"commenter\" | \"viewer\";\n    recipesPaused?: boolean;\n    created?: string | null;\n    updated?: string | null;\n    url?: string;\n    mode?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.projects {\n  /** Create project. Make a project (a shareable drive of slates), or a folder inside one. A project is a drive of slates you own and can share like a shared drive (your team's when you are in one). With parentId, make a folder in that project or folder instead (an editor of it may; folders go at most 6 levels deep). @scope projects:write */\n  function create(input: {\n    /** (1–120 characters) */\n    name: string;\n    /** (at most 2000 characters) */\n    description?: string;\n    /** A palette index for the project's dot. (0 to 11) */\n    color?: number | null;\n    /** Make a folder in this project or folder. (1–64 characters) */\n    parentId?: string;\n  }): Promise<({\n    projectId: string;\n    /** A drive is a project; a folder sits in one. */\n    kind: \"drive\" | \"folder\";\n    /** The project this folder is in (the project itself for a drive). */\n    driveId: string;\n    parentId?: string | null;\n    /** (0 to 6) */\n    depth?: number;\n    name: string;\n    description?: string;\n    color?: number | null;\n    ownerId?: string;\n    orgId?: string | null;\n    /** Your role in the project. */\n    role: \"owner\" | \"manager\" | \"editor\" | \"commenter\" | \"viewer\";\n    recipesPaused?: boolean;\n    created?: string | null;\n    updated?: string | null;\n    url?: string;\n    mode?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "create_project",
         "title": "Make a project or folder",
-        "description": "Make a project (a shareable drive for slates) or a folder in one, and return its link.\n\nCreate project. Make a project: a drive of slates you own and can share like a shared drive (your team's when you are in one). With parentId, make a folder in that project or folder instead (an editor of it may; folders go at most 3 levels deep).",
+        "description": "Make a project (a shareable drive for slates) or a folder in one, and return its link.\n\nCreate project. Make a project (a shareable drive of slates), or a folder inside one. A project is a drive of slates you own and can share like a shared drive (your team's when you are in one). With parentId, make a folder in that project or folder instead (an editor of it may; folders go at most 6 levels deep).",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -7052,7 +7071,7 @@
       "name": "projects.delete",
       "id": "projects.delete",
       "title": "Delete project",
-      "summary": "Delete a folder, or a whole project. A folder that holds slates or folders moves them to moveContentsTo (its parent by default) first; a manager deletes only empty folders, the owner any. Deleting a project (its owner only) deletes the slates its owner owns in it, with their sharing and comments, and gives every other slate back to its owner. This cannot be undone. mode \"preview\" says how many slates would be deleted and given back without changing anything.",
+      "summary": "Delete a folder, or a whole project with its owner's slates in it. A folder that holds slates or folders moves them to moveContentsTo (its parent by default) first; a manager deletes only empty folders, the owner any. Deleting a project (its owner only) deletes the slates its owner owns in it, with their sharing and comments, and gives every other slate back to its owner. This cannot be undone. mode \"preview\" says how many slates would be deleted and given back without changing anything.",
       "kind": "write",
       "readOnly": false,
       "destructive": true,
@@ -7077,11 +7096,11 @@
       },
       "index": "projects.delete({projectId,moveContentsTo?}): Delete project",
       "types": [],
-      "dts": "declare namespace slatebox.projects {\n  /** Delete project. Delete a folder, or a whole project. A folder that holds slates or folders moves them to moveContentsTo (its parent by default) first; a manager deletes only empty folders, the owner any. Deleting a project (its owner only) deletes the slates its owner owns in it, with their sharing and comments, and gives every other slate back to its owner. This cannot be undone. mode \"preview\" says how many slates would be deleted and given back without changing anything. @scope projects:write @modes save|preview @destructive */\n  function delete(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** For a folder: where its slates and folders go (its parent by default). (1–64 characters) */\n    moveContentsTo?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    projectId: string;\n    deleted: boolean;\n    folders?: number;\n    /** Slates of the project's owner that are (or would be) deleted. */\n    deletedSlates: number;\n    /** Slates of other people that go (or would go) back to them. */\n    returnedSlates: number;\n    /** For a folder: slates moved to where its contents went. */\n    movedSlates?: number;\n    mode?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "dts": "declare namespace slatebox.projects {\n  /** Delete project. Delete a folder, or a whole project with its owner's slates in it. A folder that holds slates or folders moves them to moveContentsTo (its parent by default) first; a manager deletes only empty folders, the owner any. Deleting a project (its owner only) deletes the slates its owner owns in it, with their sharing and comments, and gives every other slate back to its owner. This cannot be undone. mode \"preview\" says how many slates would be deleted and given back without changing anything. @scope projects:write @modes save|preview @destructive */\n  function delete(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** For a folder: where its slates and folders go (its parent by default). (1–64 characters) */\n    moveContentsTo?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    projectId: string;\n    deleted: boolean;\n    folders?: number;\n    /** Slates of the project's owner that are (or would be) deleted. */\n    deletedSlates: number;\n    /** Slates of other people that go (or would go) back to them. */\n    returnedSlates: number;\n    /** For a folder: slates moved to where its contents went. */\n    movedSlates?: number;\n    mode?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
       "tool": {
         "name": "delete_project",
         "title": "Delete a project or folder",
-        "description": "Delete a folder, or a whole project the person owns (its owner's slates are deleted; everyone else's go back to them). This cannot be undone.\n\nDelete project. Delete a folder, or a whole project. A folder that holds slates or folders moves them to moveContentsTo (its parent by default) first; a manager deletes only empty folders, the owner any. Deleting a project (its owner only) deletes the slates its owner owns in it, with their sharing and comments, and gives every other slate back to its owner. This cannot be undone. mode \"preview\" says how many slates would be deleted and given back without changing anything.",
+        "description": "Delete a folder, or a whole project the person owns (its owner's slates are deleted; everyone else's go back to them). This cannot be undone.\n\nDelete project. Delete a folder, or a whole project with its owner's slates in it. A folder that holds slates or folders moves them to moveContentsTo (its parent by default) first; a manager deletes only empty folders, the owner any. Deleting a project (its owner only) deletes the slates its owner owns in it, with their sharing and comments, and gives every other slate back to its owner. This cannot be undone. mode \"preview\" says how many slates would be deleted and given back without changing anything.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -7137,7 +7156,7 @@
       "name": "projects.get",
       "id": "projects.get",
       "title": "Get project",
-      "summary": "Read a project or one of its folders: its name, your role, the folders directly in it, the folders above it and how many slates it holds. A drive link's key (linkKey, the part after /p/) opens a project shared by link.",
+      "summary": "Read a project or folder: your role, its folders, path and counts. It answers its name, your role, the folders directly in it, the folders above it and how many slates it holds. A drive link's key (linkKey, the part after /p/) opens a project shared by link.",
       "kind": "read",
       "readOnly": true,
       "destructive": false,
@@ -7159,11 +7178,11 @@
       },
       "index": "projects.get({projectId,linkKey?}): Get project",
       "types": [],
-      "dts": "declare namespace slatebox.projects {\n  /** Get project. Read a project or one of its folders: its name, your role, the folders directly in it, the folders above it and how many slates it holds. A drive link's key (linkKey, the part after /p/) opens a project shared by link. @scope projects:read */\n  function get(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** The key of a link to the project (/p/<key>). Not used by tokens. (16–64 characters) */\n    linkKey?: string;\n  }): Promise<{\n    projectId: string;\n    /** A drive is a project; a folder sits in one. */\n    kind: \"drive\" | \"folder\";\n    /** The project this folder is in (the project itself for a drive). */\n    driveId: string;\n    parentId?: string | null;\n    /** (0 to 3) */\n    depth?: number;\n    name: string;\n    description?: string;\n    color?: number | null;\n    ownerId?: string;\n    orgId?: string | null;\n    /** Your role in the project. */\n    role: \"owner\" | \"manager\" | \"editor\" | \"commenter\" | \"viewer\";\n    recipesPaused?: boolean;\n    created?: string | null;\n    updated?: string | null;\n    url?: string;\n    path: Array<{\n      projectId: string;\n      name: string;\n      [key: string]: unknown;\n    }>;\n    folders: Array<{\n      projectId: string;\n      name: string;\n      depth?: number;\n      [key: string]: unknown;\n    }>;\n    /** Every folder in the project (the drive), at any depth. */\n    driveFolders?: Array<{\n      projectId: string;\n      parentId: string;\n      name: string;\n      depth?: number;\n      [key: string]: unknown;\n    }>;\n    /** (at least 0) */\n    slateCount: number;\n    ownerName?: string;\n    /** Anyone with the project's link can open it (and its slates). */\n    sharedByLink?: boolean;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.projects {\n  /** Get project. Read a project or folder: your role, its folders, path and counts. It answers its name, your role, the folders directly in it, the folders above it and how many slates it holds. A drive link's key (linkKey, the part after /p/) opens a project shared by link. @scope projects:read */\n  function get(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** The key of a link to the project (/p/<key>). Not used by tokens. (16–64 characters) */\n    linkKey?: string;\n  }): Promise<{\n    projectId: string;\n    /** A drive is a project; a folder sits in one. */\n    kind: \"drive\" | \"folder\";\n    /** The project this folder is in (the project itself for a drive). */\n    driveId: string;\n    parentId?: string | null;\n    /** (0 to 6) */\n    depth?: number;\n    name: string;\n    description?: string;\n    color?: number | null;\n    ownerId?: string;\n    orgId?: string | null;\n    /** Your role in the project. */\n    role: \"owner\" | \"manager\" | \"editor\" | \"commenter\" | \"viewer\";\n    recipesPaused?: boolean;\n    created?: string | null;\n    updated?: string | null;\n    url?: string;\n    path: Array<{\n      projectId: string;\n      name: string;\n      [key: string]: unknown;\n    }>;\n    folders: Array<{\n      projectId: string;\n      name: string;\n      depth?: number;\n      [key: string]: unknown;\n    }>;\n    /** Every folder in the project (the drive), at any depth, with the slates directly in it (slateCount) and in it and its folders (totalCount); managed: a recipe keeps it. */\n    driveFolders?: Array<{\n      projectId: string;\n      parentId: string;\n      name: string;\n      depth?: number;\n      /** (at least 0) */\n      slateCount?: number;\n      /** (at least 0) */\n      totalCount?: number;\n      managed?: boolean;\n      [key: string]: unknown;\n    }>;\n    /** (at least 0) */\n    slateCount: number;\n    /** Slates in it and its folders. (at least 0) */\n    totalCount?: number;\n    /** How you list its slates (projects.view.set). */\n    view?: {\n      view?: string;\n      sort?: string;\n      dir?: string;\n      tree?: boolean;\n      nested?: boolean;\n      [key: string]: unknown;\n    };\n    ownerName?: string;\n    /** Anyone with the project's link can open it (and its slates). */\n    sharedByLink?: boolean;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_project",
         "title": "Read a project",
-        "description": "Read one of the person's projects or folders: its folders, its place in the project and the person's role.\n\nGet project. Read a project or one of its folders: its name, your role, the folders directly in it, the folders above it and how many slates it holds. A drive link's key (linkKey, the part after /p/) opens a project shared by link.",
+        "description": "Read one of the person's projects or folders: its folders, its place in the project and the person's role.\n\nGet project. Read a project or folder: your role, its folders, path and counts. It answers its name, your role, the folders directly in it, the folders above it and how many slates it holds. A drive link's key (linkKey, the part after /p/) opens a project shared by link.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -7200,7 +7219,7 @@
       "name": "projects.list",
       "id": "projects.list",
       "title": "List projects",
-      "summary": "List your projects (shareable drives of slates): the ones you own first, then the ones shared with you, each with your role. With parentId, list the folders in that project or folder instead.",
+      "summary": "List your projects: those you own first, then those shared with you. Each is a shareable drive of slates, with your role in it. With parentId, list the folders in that project or folder instead.",
       "kind": "read",
       "readOnly": true,
       "destructive": false,
@@ -7220,11 +7239,11 @@
       },
       "index": "projects.list({parentId?}): List projects",
       "types": [],
-      "dts": "declare namespace slatebox.projects {\n  /** List projects. List your projects (shareable drives of slates): the ones you own first, then the ones shared with you, each with your role. With parentId, list the folders in that project or folder instead. @scope projects:read */\n  function list(input: {\n    /** List the folders in this project or folder. (1–64 characters) */\n    parentId?: string;\n  }): Promise<{\n    projects: Array<{\n      projectId: string;\n      /** A drive is a project; a folder sits in one. */\n      kind: \"drive\" | \"folder\";\n      /** The project this folder is in (the project itself for a drive). */\n      driveId: string;\n      parentId?: string | null;\n      /** (0 to 3) */\n      depth?: number;\n      name: string;\n      description?: string;\n      color?: number | null;\n      ownerId?: string;\n      orgId?: string | null;\n      /** Your role in the project. */\n      role: \"owner\" | \"manager\" | \"editor\" | \"commenter\" | \"viewer\";\n      recipesPaused?: boolean;\n      created?: string | null;\n      updated?: string | null;\n      url?: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.projects {\n  /** List projects. List your projects: those you own first, then those shared with you. Each is a shareable drive of slates, with your role in it. With parentId, list the folders in that project or folder instead. @scope projects:read */\n  function list(input: {\n    /** List the folders in this project or folder. (1–64 characters) */\n    parentId?: string;\n  }): Promise<{\n    projects: Array<{\n      projectId: string;\n      /** A drive is a project; a folder sits in one. */\n      kind: \"drive\" | \"folder\";\n      /** The project this folder is in (the project itself for a drive). */\n      driveId: string;\n      parentId?: string | null;\n      /** (0 to 6) */\n      depth?: number;\n      name: string;\n      description?: string;\n      color?: number | null;\n      ownerId?: string;\n      orgId?: string | null;\n      /** Your role in the project. */\n      role: \"owner\" | \"manager\" | \"editor\" | \"commenter\" | \"viewer\";\n      recipesPaused?: boolean;\n      created?: string | null;\n      updated?: string | null;\n      url?: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "list_projects",
         "title": "List your projects",
-        "description": "List the person's projects (shared drives that hold slates and folders), owned and shared, with their role in each.\n\nList projects. List your projects (shareable drives of slates): the ones you own first, then the ones shared with you, each with your role. With parentId, list the folders in that project or folder instead.",
+        "description": "List the person's projects (shared drives that hold slates and folders), owned and shared, with their role in each.\n\nList projects. List your projects: those you own first, then those shared with you. Each is a shareable drive of slates, with your role in it. With parentId, list the folders in that project or folder instead.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -7251,7 +7270,7 @@
       "name": "projects.moveSlate",
       "id": "projects.moveSlate",
       "title": "Move slate to project",
-      "summary": "Put a slate in a project or folder, move it to another one, or take it out of its project (projectId null), back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there.",
+      "summary": "Put a slate in a project or folder, or take it out (projectId null). It moves it to another project or folder, or back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -7275,11 +7294,11 @@
       },
       "index": "projects.moveSlate({shareId,projectId}): Move slate to project",
       "types": [],
-      "dts": "declare namespace slatebox.projects {\n  /** Move slate to project. Put a slate in a project or folder, move it to another one, or take it out of its project (projectId null), back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there. @scope projects:write @confirm */\n  function moveSlate(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The project or folder it goes in; null takes it out of its project. (1–64 characters) */\n    projectId: string | null;\n  }): Promise<({\n    shareId: string;\n    projectId: string | null;\n    moved: boolean;\n    mode?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.projects {\n  /** Move slate to project. Put a slate in a project or folder, or take it out (projectId null). It moves it to another project or folder, or back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there. @scope projects:write @confirm */\n  function moveSlate(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The project or folder it goes in; null takes it out of its project. (1–64 characters) */\n    projectId: string | null;\n  }): Promise<({\n    shareId: string;\n    projectId: string | null;\n    moved: boolean;\n    mode?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "move_slate_to_project",
         "title": "Move a slate into a project",
-        "description": "Put one of the person's slates in a project or folder, move it between them, or take it out of its project.\n\nMove slate to project. Put a slate in a project or folder, move it to another one, or take it out of its project (projectId null), back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there.",
+        "description": "Put one of the person's slates in a project or folder, move it between them, or take it out of its project.\n\nMove slate to project. Put a slate in a project or folder, or take it out (projectId null). It moves it to another project or folder, or back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -7327,10 +7346,424 @@
       }
     },
     {
+      "name": "projects.organize.apply",
+      "id": "projects.organize.apply",
+      "title": "Keep organization",
+      "summary": "Keep a proposal: make its folders and move its slates, all or some. It makes the new folders its kept moves need and moves those slates (accept \"all\", or { moveIds }; none discards it). A slate that moved since the proposal, or that you may not move, is skipped and named in applied.skipped. Nothing is deleted. It can be undone for 30 days (projects.organize.undo). A script or agent waits for a person's yes.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": true,
+      "scope": "projects:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "required",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/projects/organize/{proposalId}/apply",
+        "pathParams": [
+          "proposalId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "accept"
+        ]
+      },
+      "index": "projects.organize.apply({proposalId,accept?}): Keep organization",
+      "toolset": "organize",
+      "types": [],
+      "dts": "declare namespace slatebox.projects.organize {\n  /** Keep organization. Keep a proposal: make its folders and move its slates, all or some. It makes the new folders its kept moves need and moves those slates (accept \"all\", or { moveIds }; none discards it). A slate that moved since the proposal, or that you may not move, is skipped and named in applied.skipped. Nothing is deleted. It can be undone for 30 days (projects.organize.undo). A script or agent waits for a person's yes. @scope projects:write @confirm */\n  function apply(input: {\n    /** A proposal (projects.organize.propose answers it). (1–64 characters) */\n    proposalId: string;\n    /** \"all\", or { moveIds } to keep some (an empty list discards it). (default \"all\") */\n    accept?: \"all\" | {\n      /** (at most 500 items) */\n      moveIds: string[];\n    };\n  }): Promise<({\n    proposalId: string;\n    /** The project. */\n    projectId: string;\n    /** The folder (or the project) it organizes. */\n    scopeId?: string;\n    status: \"proposed\" | \"applying\" | \"applied\" | \"undoing\" | \"undone\" | \"discarded\" | \"expired\";\n    instructions?: string;\n    created?: string;\n    /** Keep it before then (24 hours). */\n    expiresAt?: string;\n    cost?: {\n      /** allowance (free agent requests), credits, balance, byok (your own key) or unmetered. */\n      route?: string;\n      micros?: number;\n      [key: string]: unknown;\n    };\n    /** New folders it would make (ref new:…), parents first. */\n    folders: Array<{\n      ref: string;\n      name: string;\n      parentRef: string;\n      depth?: number;\n      [key: string]: unknown;\n    }>;\n    moves: Array<{\n      moveId: string;\n      shareId: string;\n      name?: string;\n      from: string;\n      /** A folder id, the project id, or a new folder's ref. */\n      to: string;\n      reason?: string;\n      /** false: you may not move it (why says so). */\n      movable: boolean;\n      why?: string;\n      [key: string]: unknown;\n    }>;\n    applied?: {\n      at?: string;\n      moved?: number;\n      foldersMade?: number;\n      /** Each new folder's ref and the id it was made with. */\n      folderIds?: Record<string, unknown>;\n      skipped?: Array<{\n        shareId?: string;\n        code?: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    };\n    undone?: {\n      at?: string;\n      restored?: number;\n      foldersRemoved?: number;\n      skipped?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    undoable?: boolean;\n    undoUntil?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "apply_project_organization",
+        "title": "Keep a proposed folder tree",
+        "description": "Keep all or some of an Auto-organize proposal: make its folders and move its slates. Waits for the person's yes.\n\nKeep organization. Keep a proposal: make its folders and move its slates, all or some. It makes the new folders its kept moves need and moves those slates (accept \"all\", or { moveIds }; none discards it). A slate that moved since the proposal, or that you may not move, is skipped and named in applied.skipped. Nothing is deleted. It can be undone for 30 days (projects.organize.undo). A script or agent waits for a person's yes.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "proposalId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A proposal (projects.organize.propose answers it)."
+            },
+            "accept": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "all"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "moveIds": {
+                      "type": "array",
+                      "maxItems": 500,
+                      "items": {
+                        "type": "string",
+                        "maxLength": 16
+                      }
+                    }
+                  },
+                  "required": [
+                    "moveIds"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "default": "all",
+              "description": "\"all\", or { moveIds } to keep some (an empty list discards it)."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "proposalId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Keep a proposed folder tree",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "projects.organize.get",
+      "id": "projects.organize.get",
+      "title": "Get organize proposals",
+      "summary": "Read a project's Auto-organize proposals, or one by proposalId. Newest first (the last 20): what each proposed, what keeping it did, and whether it can still be undone.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/projects/{projectId}/organize",
+        "pathParams": [
+          "projectId"
+        ],
+        "queryParams": [
+          "proposalId"
+        ],
+        "bodyParams": []
+      },
+      "index": "projects.organize.get({projectId,proposalId?}): Get organize proposals",
+      "toolset": "organize",
+      "types": [],
+      "dts": "declare namespace slatebox.projects.organize {\n  /** Get organize proposals. Read a project's Auto-organize proposals, or one by proposalId. Newest first (the last 20): what each proposed, what keeping it did, and whether it can still be undone. @scope projects:read */\n  function get(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** A proposal (projects.organize.propose answers it). (1–64 characters) */\n    proposalId?: string;\n  }): Promise<{\n    proposals: Array<{\n      proposalId: string;\n      /** The project. */\n      projectId: string;\n      /** The folder (or the project) it organizes. */\n      scopeId?: string;\n      status: \"proposed\" | \"applying\" | \"applied\" | \"undoing\" | \"undone\" | \"discarded\" | \"expired\";\n      instructions?: string;\n      created?: string;\n      /** Keep it before then (24 hours). */\n      expiresAt?: string;\n      cost?: {\n        /** allowance (free agent requests), credits, balance, byok (your own key) or unmetered. */\n        route?: string;\n        micros?: number;\n        [key: string]: unknown;\n      };\n      /** New folders it would make (ref new:…), parents first. */\n      folders: Array<{\n        ref: string;\n        name: string;\n        parentRef: string;\n        depth?: number;\n        [key: string]: unknown;\n      }>;\n      moves: Array<{\n        moveId: string;\n        shareId: string;\n        name?: string;\n        from: string;\n        /** A folder id, the project id, or a new folder's ref. */\n        to: string;\n        reason?: string;\n        /** false: you may not move it (why says so). */\n        movable: boolean;\n        why?: string;\n        [key: string]: unknown;\n      }>;\n      applied?: {\n        at?: string;\n        moved?: number;\n        foldersMade?: number;\n        /** Each new folder's ref and the id it was made with. */\n        folderIds?: Record<string, unknown>;\n        skipped?: Array<{\n          shareId?: string;\n          code?: string;\n          [key: string]: unknown;\n        }>;\n        [key: string]: unknown;\n      };\n      undone?: {\n        at?: string;\n        restored?: number;\n        foldersRemoved?: number;\n        skipped?: Array<Record<string, unknown>>;\n        [key: string]: unknown;\n      };\n      undoable?: boolean;\n      undoUntil?: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_project_organization",
+        "title": "Read Auto-organize proposals",
+        "description": "Read a project's Auto-organize proposals, or one of them, and whether a kept one can still be undone.\n\nGet organize proposals. Read a project's Auto-organize proposals, or one by proposalId. Newest first (the last 20): what each proposed, what keeping it did, and whether it can still be undone.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A project (a drive) or one of its folders."
+            },
+            "proposalId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A proposal (projects.organize.propose answers it)."
+            }
+          },
+          "required": [
+            "projectId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Read Auto-organize proposals",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "projects.organize.moveSlates",
+      "id": "projects.organize.moveSlates",
+      "title": "Move slates between folders",
+      "summary": "Move up to 100 slates between the folders of one project, all or none. Each slate is in the project (or one of its folders) and goes to a folder of it or the project itself (projectId). Its owner may move it as an editor of the project; a manager may move anyone's. Who can open the slates does not change. A move with from is made only if the slate is still there (an undo). One refused move refuses all, each refused slate named in details.refused with its code (not_found, outside_project, slate_changed, forbidden). To put a slate in a project or take it out, use projects.moveSlate.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/projects/{projectId}/slates/move",
+        "pathParams": [
+          "projectId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "moves"
+        ]
+      },
+      "index": "projects.organize.moveSlates({projectId,moves}): Move slates between folders",
+      "toolset": "organize",
+      "types": [],
+      "dts": "declare namespace slatebox.projects.organize {\n  /** Move slates between folders. Move up to 100 slates between the folders of one project, all or none. Each slate is in the project (or one of its folders) and goes to a folder of it or the project itself (projectId). Its owner may move it as an editor of the project; a manager may move anyone's. Who can open the slates does not change. A move with from is made only if the slate is still there (an undo). One refused move refuses all, each refused slate named in details.refused with its code (not_found, outside_project, slate_changed, forbidden). To put a slate in a project or take it out, use projects.moveSlate. @scope projects:write */\n  function moveSlates(input: {\n    /** The project (or any folder of it) the slates are tidied in. (1–64 characters) */\n    projectId: string;\n    /** (1–100 items) */\n    moves: Array<{\n      /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n      shareId: string;\n      /** The folder it goes in, or the project itself. (1–64 characters) */\n      projectId: string;\n      /** Move it only if it is still here. (1–64 characters) */\n      from?: string;\n    }>;\n  }): Promise<({\n    /** The project. */\n    projectId: string;\n    /** (at least 0) */\n    moved: number;\n    slates: Array<{\n      shareId: string;\n      from: string;\n      projectId: string;\n      moved: boolean;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "move_slates",
+        "title": "Move slates between folders",
+        "description": "Move slates between the folders of one of the person's projects, all or none.\n\nMove slates between folders. Move up to 100 slates between the folders of one project, all or none. Each slate is in the project (or one of its folders) and goes to a folder of it or the project itself (projectId). Its owner may move it as an editor of the project; a manager may move anyone's. Who can open the slates does not change. A move with from is made only if the slate is still there (an undo). One refused move refuses all, each refused slate named in details.refused with its code (not_found, outside_project, slate_changed, forbidden). To put a slate in a project or take it out, use projects.moveSlate.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The project (or any folder of it) the slates are tidied in."
+            },
+            "moves": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "shareId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "The slate ID from its address: /canvas/<shareId>."
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "The folder it goes in, or the project itself."
+                  },
+                  "from": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "Move it only if it is still here."
+                  }
+                },
+                "required": [
+                  "shareId",
+                  "projectId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "projectId",
+            "moves"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Move slates between folders",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "projects.organize.propose",
+      "id": "projects.organize.propose",
+      "title": "Propose organization",
+      "summary": "Ask the agent to propose folders and moves for a project's slates. It moves nothing: a person keeps it with projects.organize.apply. It organizes projectId (a project or folder) and its folders (includeSubfolders false: only its own slates), following instructions when given. It makes folders and moves slates only; it never deletes or renames. Slates you may not move come back with movable false. One agent request (your daily agent requests, then Pro credits or your own key); repeating it with the same Idempotency-Key answers the same proposal at no cost. An editor of the project may.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "required",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/projects/{projectId}/organize",
+        "pathParams": [
+          "projectId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "instructions",
+          "includeSubfolders"
+        ]
+      },
+      "index": "projects.organize.propose({projectId,instructions?,includeSubfolders?}): Propose organization",
+      "toolset": "organize",
+      "types": [],
+      "dts": "declare namespace slatebox.projects.organize {\n  /** Propose organization. Ask the agent to propose folders and moves for a project's slates. It moves nothing: a person keeps it with projects.organize.apply. It organizes projectId (a project or folder) and its folders (includeSubfolders false: only its own slates), following instructions when given. It makes folders and moves slates only; it never deletes or renames. Slates you may not move come back with movable false. One agent request (your daily agent requests, then Pro credits or your own key); repeating it with the same Idempotency-Key answers the same proposal at no cost. An editor of the project may. @scope projects:write */\n  function propose(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** How to organize it, in a person's words. (at most 500 characters) */\n    instructions?: string;\n    /** (default true) */\n    includeSubfolders?: boolean;\n  }): Promise<({\n    proposalId: string;\n    /** The project. */\n    projectId: string;\n    /** The folder (or the project) it organizes. */\n    scopeId?: string;\n    status: \"proposed\" | \"applying\" | \"applied\" | \"undoing\" | \"undone\" | \"discarded\" | \"expired\";\n    instructions?: string;\n    created?: string;\n    /** Keep it before then (24 hours). */\n    expiresAt?: string;\n    cost?: {\n      /** allowance (free agent requests), credits, balance, byok (your own key) or unmetered. */\n      route?: string;\n      micros?: number;\n      [key: string]: unknown;\n    };\n    /** New folders it would make (ref new:…), parents first. */\n    folders: Array<{\n      ref: string;\n      name: string;\n      parentRef: string;\n      depth?: number;\n      [key: string]: unknown;\n    }>;\n    moves: Array<{\n      moveId: string;\n      shareId: string;\n      name?: string;\n      from: string;\n      /** A folder id, the project id, or a new folder's ref. */\n      to: string;\n      reason?: string;\n      /** false: you may not move it (why says so). */\n      movable: boolean;\n      why?: string;\n      [key: string]: unknown;\n    }>;\n    applied?: {\n      at?: string;\n      moved?: number;\n      foldersMade?: number;\n      /** Each new folder's ref and the id it was made with. */\n      folderIds?: Record<string, unknown>;\n      skipped?: Array<{\n        shareId?: string;\n        code?: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    };\n    undone?: {\n      at?: string;\n      restored?: number;\n      foldersRemoved?: number;\n      skipped?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    undoable?: boolean;\n    undoUntil?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "propose_project_organization",
+        "title": "Propose a folder tree for a project",
+        "description": "Ask the agent to propose folders and moves for one of the person's projects. Nothing moves until a person keeps it.\n\nPropose organization. Ask the agent to propose folders and moves for a project's slates. It moves nothing: a person keeps it with projects.organize.apply. It organizes projectId (a project or folder) and its folders (includeSubfolders false: only its own slates), following instructions when given. It makes folders and moves slates only; it never deletes or renames. Slates you may not move come back with movable false. One agent request (your daily agent requests, then Pro credits or your own key); repeating it with the same Idempotency-Key answers the same proposal at no cost. An editor of the project may.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A project (a drive) or one of its folders."
+            },
+            "instructions": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "How to organize it, in a person's words."
+            },
+            "includeSubfolders": {
+              "type": "boolean",
+              "default": true
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "projectId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Propose a folder tree for a project",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "projects.organize.undo",
+      "id": "projects.organize.undo",
+      "title": "Undo organization",
+      "summary": "Undo a kept Auto-organize proposal within 30 days, putting slates back. Each slate still where it was put goes back, and each folder it made goes if it is empty now. A slate someone moved since stays where they put it (undone.skipped).",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "required",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/projects/organize/{proposalId}/undo",
+        "pathParams": [
+          "proposalId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "projects.organize.undo({proposalId}): Undo organization",
+      "toolset": "organize",
+      "types": [],
+      "dts": "declare namespace slatebox.projects.organize {\n  /** Undo organization. Undo a kept Auto-organize proposal within 30 days, putting slates back. Each slate still where it was put goes back, and each folder it made goes if it is empty now. A slate someone moved since stays where they put it (undone.skipped). @scope projects:write */\n  function undo(input: {\n    /** A proposal (projects.organize.propose answers it). (1–64 characters) */\n    proposalId: string;\n  }): Promise<({\n    proposalId: string;\n    /** The project. */\n    projectId: string;\n    /** The folder (or the project) it organizes. */\n    scopeId?: string;\n    status: \"proposed\" | \"applying\" | \"applied\" | \"undoing\" | \"undone\" | \"discarded\" | \"expired\";\n    instructions?: string;\n    created?: string;\n    /** Keep it before then (24 hours). */\n    expiresAt?: string;\n    cost?: {\n      /** allowance (free agent requests), credits, balance, byok (your own key) or unmetered. */\n      route?: string;\n      micros?: number;\n      [key: string]: unknown;\n    };\n    /** New folders it would make (ref new:…), parents first. */\n    folders: Array<{\n      ref: string;\n      name: string;\n      parentRef: string;\n      depth?: number;\n      [key: string]: unknown;\n    }>;\n    moves: Array<{\n      moveId: string;\n      shareId: string;\n      name?: string;\n      from: string;\n      /** A folder id, the project id, or a new folder's ref. */\n      to: string;\n      reason?: string;\n      /** false: you may not move it (why says so). */\n      movable: boolean;\n      why?: string;\n      [key: string]: unknown;\n    }>;\n    applied?: {\n      at?: string;\n      moved?: number;\n      foldersMade?: number;\n      /** Each new folder's ref and the id it was made with. */\n      folderIds?: Record<string, unknown>;\n      skipped?: Array<{\n        shareId?: string;\n        code?: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    };\n    undone?: {\n      at?: string;\n      restored?: number;\n      foldersRemoved?: number;\n      skipped?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    undoable?: boolean;\n    undoUntil?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "undo_project_organization",
+        "title": "Undo an Auto-organize",
+        "description": "Put back the slates a kept Auto-organize moved, within 30 days, and remove the folders it made if empty.\n\nUndo organization. Undo a kept Auto-organize proposal within 30 days, putting slates back. Each slate still where it was put goes back, and each folder it made goes if it is empty now. A slate someone moved since stays where they put it (undone.skipped).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "proposalId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A proposal (projects.organize.propose answers it)."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "proposalId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Undo an Auto-organize",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "projects.share",
       "id": "projects.share",
       "title": "Share project",
-      "summary": "Share a project, as a shared drive is shared: with one person (userId, or email, which invites an address that has no account yet), with your whole team (orgId, your own team, if you may make team slates), or with anyone who has the link (link). Roles: viewer opens every slate, commenter comments too, editor edits and adds slates and folders, manager also organizes and shares. role \"none\" (or link \"none\") takes access away; rotate makes a new link and turns the old one off. The project's owner and managers may share it.",
+      "summary": "Share a project with a person, an address, your team or a link. As a shared drive is shared: with one person (userId, or email, which invites an address that has no account yet), with your whole team (orgId, your own team, if you may make team slates), or with anyone who has the link (link). Roles: viewer opens every slate, commenter comments too, editor edits and adds slates and folders, manager also organizes and shares. role \"none\" (or link \"none\") takes access away; rotate makes a new link and turns the old one off. The project's owner and managers may share it.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -7359,11 +7792,11 @@
       },
       "index": "projects.share({projectId,userId?,email?,orgId?,…}): Share project",
       "types": [],
-      "dts": "declare namespace slatebox.projects {\n  /** Share project. Share a project, as a shared drive is shared: with one person (userId, or email, which invites an address that has no account yet), with your whole team (orgId, your own team, if you may make team slates), or with anyone who has the link (link). Roles: viewer opens every slate, commenter comments too, editor edits and adds slates and folders, manager also organizes and shares. role \"none\" (or link \"none\") takes access away; rotate makes a new link and turns the old one off. The project's owner and managers may share it. @scope projects:share @confirm */\n  function share(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** (1–128 characters) */\n    userId?: string;\n    /** (3–320 characters) */\n    email?: string;\n    /** Your team, to share with everyone in it. (1–128 characters) */\n    orgId?: string;\n    /** For a person or a team. */\n    role?: \"none\" | \"viewer\" | \"commenter\" | \"editor\" | \"manager\";\n    /** What anyone with the link can do. */\n    link?: \"none\" | \"viewer\" | \"commenter\" | \"editor\";\n    /** With link: make a new link address; the old one stops working. */\n    rotate?: boolean;\n  }): Promise<({\n    projectId: string;\n    owner: {\n      userId: string;\n      name?: string;\n      [key: string]: unknown;\n    };\n    link: {\n      role: \"none\" | \"viewer\" | \"commenter\" | \"editor\";\n      url: string | null;\n      [key: string]: unknown;\n    };\n    grants: Array<{\n      kind: \"user\" | \"team\";\n      role: \"none\" | \"viewer\" | \"commenter\" | \"editor\" | \"manager\";\n      userId?: string | null;\n      orgId?: string | null;\n      /** For an invitation to an address with no account yet. */\n      email?: string | null;\n      pending?: boolean;\n      name?: string;\n      granted?: string | null;\n      [key: string]: unknown;\n    }>;\n    sharingRevision?: number;\n    mode?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.projects {\n  /** Share project. Share a project with a person, an address, your team or a link. As a shared drive is shared: with one person (userId, or email, which invites an address that has no account yet), with your whole team (orgId, your own team, if you may make team slates), or with anyone who has the link (link). Roles: viewer opens every slate, commenter comments too, editor edits and adds slates and folders, manager also organizes and shares. role \"none\" (or link \"none\") takes access away; rotate makes a new link and turns the old one off. The project's owner and managers may share it. @scope projects:share @confirm */\n  function share(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** (1–128 characters) */\n    userId?: string;\n    /** (3–320 characters) */\n    email?: string;\n    /** Your team, to share with everyone in it. (1–128 characters) */\n    orgId?: string;\n    /** For a person or a team. */\n    role?: \"none\" | \"viewer\" | \"commenter\" | \"editor\" | \"manager\";\n    /** What anyone with the link can do. */\n    link?: \"none\" | \"viewer\" | \"commenter\" | \"editor\";\n    /** With link: make a new link address; the old one stops working. */\n    rotate?: boolean;\n  }): Promise<({\n    projectId: string;\n    owner: {\n      userId: string;\n      name?: string;\n      [key: string]: unknown;\n    };\n    link: {\n      role: \"none\" | \"viewer\" | \"commenter\" | \"editor\";\n      url: string | null;\n      [key: string]: unknown;\n    };\n    grants: Array<{\n      kind: \"user\" | \"team\";\n      role: \"none\" | \"viewer\" | \"commenter\" | \"editor\" | \"manager\";\n      userId?: string | null;\n      orgId?: string | null;\n      /** For an invitation to an address with no account yet. */\n      email?: string | null;\n      pending?: boolean;\n      name?: string;\n      granted?: string | null;\n      [key: string]: unknown;\n    }>;\n    sharingRevision?: number;\n    mode?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "share_project",
         "title": "Share a project",
-        "description": "Share one of the person's projects with a person, their team or anyone with the link, at a role, or take access away.\n\nShare project. Share a project, as a shared drive is shared: with one person (userId, or email, which invites an address that has no account yet), with your whole team (orgId, your own team, if you may make team slates), or with anyone who has the link (link). Roles: viewer opens every slate, commenter comments too, editor edits and adds slates and folders, manager also organizes and shares. role \"none\" (or link \"none\") takes access away; rotate makes a new link and turns the old one off. The project's owner and managers may share it.",
+        "description": "Share one of the person's projects with a person, their team or anyone with the link, at a role, or take access away.\n\nShare project. Share a project with a person, an address, your team or a link. As a shared drive is shared: with one person (userId, or email, which invites an address that has no account yet), with your whole team (orgId, your own team, if you may make team slates), or with anyone who has the link (link). Roles: viewer opens every slate, commenter comments too, editor edits and adds slates and folders, manager also organizes and shares. role \"none\" (or link \"none\") takes access away; rotate makes a new link and turns the old one off. The project's owner and managers may share it.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -7445,7 +7878,7 @@
       "name": "projects.slates",
       "id": "projects.slates",
       "title": "List project slates",
-      "summary": "List the slates in a project or folder, newest first, with each one's link: the folder's own and, unless nested is false, those in its folders too. Anyone with a role in the project may, a drive link's holder too (linkKey, the part after /p/). Filter by name with q.",
+      "summary": "List the slates in a project or folder, with each one's link. Newest first unless sort says otherwise: the folder's own and, unless nested is false, those in its folders too. Anyone with a role in the project may, a drive link's holder too (linkKey, the part after /p/). Filter by name with q.",
       "kind": "read",
       "readOnly": true,
       "destructive": false,
@@ -7464,17 +7897,19 @@
           "nested",
           "q",
           "limit",
+          "sort",
+          "dir",
           "linkKey"
         ],
         "bodyParams": []
       },
-      "index": "projects.slates({projectId,nested?,q?,limit?,linkKey?}): List project slates",
+      "index": "projects.slates({projectId,nested?,q?,limit?,…}): List project slates",
       "types": [],
-      "dts": "declare namespace slatebox.projects {\n  /** List project slates. List the slates in a project or folder, newest first, with each one's link: the folder's own and, unless nested is false, those in its folders too. Anyone with a role in the project may, a drive link's holder too (linkKey, the part after /p/). Filter by name with q. @scope projects:read */\n  function slates(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** Include the slates in its folders. (default true) */\n    nested?: boolean;\n    /** Part of the slate name. (1–200 characters) */\n    q?: string;\n    /** (1 to 100, default 50) */\n    limit?: number;\n    /** The key of a link to the project (/p/<key>). Not used by tokens. (16–64 characters) */\n    linkKey?: string;\n  }): Promise<{\n    slates: Array<{\n      shareId: string;\n      name: string;\n      description?: string;\n      visibility?: \"private\" | \"unlisted\" | \"public\";\n      owner: \"you\" | \"someone\";\n      projectId: string;\n      updated?: string | null;\n      url: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.projects {\n  /** List project slates. List the slates in a project or folder, with each one's link. Newest first unless sort says otherwise: the folder's own and, unless nested is false, those in its folders too. Anyone with a role in the project may, a drive link's holder too (linkKey, the part after /p/). Filter by name with q. @scope projects:read */\n  function slates(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** Include the slates in its folders. (default true) */\n    nested?: boolean;\n    /** Part of the slate name. (1–200 characters) */\n    q?: string;\n    /** (1 to 100, default 50) */\n    limit?: number;\n    /** updated (newest first), name, created or owner. (default \"updated\") */\n    sort?: \"updated\" | \"name\" | \"created\" | \"owner\";\n    /** The order; by default newest first, names and owners A to Z. */\n    dir?: \"asc\" | \"desc\";\n    /** The key of a link to the project (/p/<key>). Not used by tokens. (16–64 characters) */\n    linkKey?: string;\n  }): Promise<{\n    slates: Array<{\n      shareId: string;\n      name: string;\n      description?: string;\n      visibility?: \"private\" | \"unlisted\" | \"public\";\n      owner: \"you\" | \"someone\";\n      projectId: string;\n      updated?: string | null;\n      created?: string | null;\n      url: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "list_project_slates",
         "title": "List the slates in a project",
-        "description": "List the slates in one of the person's projects or folders, newest first, with each one's link.\n\nList project slates. List the slates in a project or folder, newest first, with each one's link: the folder's own and, unless nested is false, those in its folders too. Anyone with a role in the project may, a drive link's holder too (linkKey, the part after /p/). Filter by name with q.",
+        "description": "List the slates in one of the person's projects or folders, newest first, with each one's link.\n\nList project slates. List the slates in a project or folder, with each one's link. Newest first unless sort says otherwise: the folder's own and, unless nested is false, those in its folders too. Anyone with a role in the project may, a drive link's holder too (linkKey, the part after /p/). Filter by name with q.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -7502,6 +7937,25 @@
               "maximum": 100,
               "default": 50
             },
+            "sort": {
+              "type": "string",
+              "enum": [
+                "updated",
+                "name",
+                "created",
+                "owner"
+              ],
+              "default": "updated",
+              "description": "updated (newest first), name, created or owner."
+            },
+            "dir": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "description": "The order; by default newest first, names and owners A to Z."
+            },
             "linkKey": {
               "type": "string",
               "minLength": 16,
@@ -7528,7 +7982,7 @@
       "name": "projects.update",
       "id": "projects.update",
       "title": "Update project",
-      "summary": "Rename a project or folder, change its description or color, move a folder to another folder of the same project (parentId), or pause and resume the recipes that keep the project's slates up to date (recipesPaused, a whole project only). A project is renamed by its owner and managers; a folder by its editors; folders are moved by managers.",
+      "summary": "Rename a project or folder, move a folder, or pause its recipes. It renames a project or folder, changes its description or color, move a folder to another folder of the same project (parentId), or pause and resume the recipes that keep the project's slates up to date (recipesPaused, a whole project only). A project is renamed by its owner and managers; a folder by its editors; folders are moved by managers.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -7556,11 +8010,11 @@
       },
       "index": "projects.update({projectId,name?,description?,color?,…}): Update project",
       "types": [],
-      "dts": "declare namespace slatebox.projects {\n  /** Update project. Rename a project or folder, change its description or color, move a folder to another folder of the same project (parentId), or pause and resume the recipes that keep the project's slates up to date (recipesPaused, a whole project only). A project is renamed by its owner and managers; a folder by its editors; folders are moved by managers. @scope projects:write */\n  function update(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** (1–120 characters) */\n    name?: string;\n    /** (at most 2000 characters) */\n    description?: string;\n    /** A palette index for the project's dot. (0 to 11) */\n    color?: number | null;\n    /** Move this folder into that folder (or the project itself). (1–64 characters) */\n    parentId?: string;\n    /** Pause (true) or resume (false) every recipe in the project. */\n    recipesPaused?: boolean;\n  }): Promise<({\n    projectId: string;\n    /** A drive is a project; a folder sits in one. */\n    kind: \"drive\" | \"folder\";\n    /** The project this folder is in (the project itself for a drive). */\n    driveId: string;\n    parentId?: string | null;\n    /** (0 to 3) */\n    depth?: number;\n    name: string;\n    description?: string;\n    color?: number | null;\n    ownerId?: string;\n    orgId?: string | null;\n    /** Your role in the project. */\n    role: \"owner\" | \"manager\" | \"editor\" | \"commenter\" | \"viewer\";\n    recipesPaused?: boolean;\n    created?: string | null;\n    updated?: string | null;\n    url?: string;\n    mode?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.projects {\n  /** Update project. Rename a project or folder, move a folder, or pause its recipes. It renames a project or folder, changes its description or color, move a folder to another folder of the same project (parentId), or pause and resume the recipes that keep the project's slates up to date (recipesPaused, a whole project only). A project is renamed by its owner and managers; a folder by its editors; folders are moved by managers. @scope projects:write */\n  function update(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** (1–120 characters) */\n    name?: string;\n    /** (at most 2000 characters) */\n    description?: string;\n    /** A palette index for the project's dot. (0 to 11) */\n    color?: number | null;\n    /** Move this folder into that folder (or the project itself). (1–64 characters) */\n    parentId?: string;\n    /** Pause (true) or resume (false) every recipe in the project. */\n    recipesPaused?: boolean;\n  }): Promise<({\n    projectId: string;\n    /** A drive is a project; a folder sits in one. */\n    kind: \"drive\" | \"folder\";\n    /** The project this folder is in (the project itself for a drive). */\n    driveId: string;\n    parentId?: string | null;\n    /** (0 to 6) */\n    depth?: number;\n    name: string;\n    description?: string;\n    color?: number | null;\n    ownerId?: string;\n    orgId?: string | null;\n    /** Your role in the project. */\n    role: \"owner\" | \"manager\" | \"editor\" | \"commenter\" | \"viewer\";\n    recipesPaused?: boolean;\n    created?: string | null;\n    updated?: string | null;\n    url?: string;\n    mode?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "update_project",
         "title": "Rename or reorganize a project",
-        "description": "Rename a project or folder, move a folder within its project, or pause its recipes.\n\nUpdate project. Rename a project or folder, change its description or color, move a folder to another folder of the same project (parentId), or pause and resume the recipes that keep the project's slates up to date (recipesPaused, a whole project only). A project is renamed by its owner and managers; a folder by its editors; folders are moved by managers.",
+        "description": "Rename a project or folder, move a folder within its project, or pause its recipes.\n\nUpdate project. Rename a project or folder, move a folder, or pause its recipes. It renames a project or folder, changes its description or color, move a folder to another folder of the same project (parentId), or pause and resume the recipes that keep the project's slates up to date (recipesPaused, a whole project only). A project is renamed by its owner and managers; a folder by its editors; folders are moved by managers.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -7620,6 +8074,112 @@
           "title": "Rename or reorganize a project",
           "readOnlyHint": false,
           "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "projects.view.set",
+      "id": "projects.view.set",
+      "title": "Set project view",
+      "summary": "Choose how you list a project's slates: view, sort and folder tree. On its page: view (grid, list, large), sort (updated, name, created, owner) and dir, the folder tree (tree) and whether subfolders' slates show (nested). Kept for you in that project, and the default for your other projects. projects.get answers it as view.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "PUT",
+        "path": "/api/v1/projects/{projectId}/view",
+        "pathParams": [
+          "projectId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "view",
+          "sort",
+          "dir",
+          "tree",
+          "nested"
+        ]
+      },
+      "index": "projects.view.set({projectId,view?,sort?,dir?,…}): Set project view",
+      "toolset": "organize",
+      "types": [],
+      "dts": "declare namespace slatebox.projects.view {\n  /** Set project view. Choose how you list a project's slates: view, sort and folder tree. On its page: view (grid, list, large), sort (updated, name, created, owner) and dir, the folder tree (tree) and whether subfolders' slates show (nested). Kept for you in that project, and the default for your other projects. projects.get answers it as view. @scope projects:write */\n  function set(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** grid (pictures), list (rows) or large (bigger pictures with descriptions). */\n    view?: \"grid\" | \"list\" | \"large\";\n    sort?: \"updated\" | \"name\" | \"created\" | \"owner\";\n    dir?: \"asc\" | \"desc\";\n    /** Show the folder tree beside the slates. */\n    tree?: boolean;\n    /** List the slates in its folders too. */\n    nested?: boolean;\n  }): Promise<({\n    projectId: string;\n    /** grid (pictures), list (rows) or large (bigger pictures with descriptions). */\n    view: \"grid\" | \"list\" | \"large\";\n    sort: \"updated\" | \"name\" | \"created\" | \"owner\";\n    dir: \"asc\" | \"desc\";\n    /** Show the folder tree beside the slates. */\n    tree: boolean;\n    /** List the slates in its folders too. */\n    nested: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "set_project_view",
+        "title": "Choose how a project lists its slates",
+        "description": "Choose grid, list or large pictures, the sort and the folder tree for one of the person's projects.\n\nSet project view. Choose how you list a project's slates: view, sort and folder tree. On its page: view (grid, list, large), sort (updated, name, created, owner) and dir, the folder tree (tree) and whether subfolders' slates show (nested). Kept for you in that project, and the default for your other projects. projects.get answers it as view.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A project (a drive) or one of its folders."
+            },
+            "view": {
+              "type": "string",
+              "enum": [
+                "grid",
+                "list",
+                "large"
+              ],
+              "description": "grid (pictures), list (rows) or large (bigger pictures with descriptions)."
+            },
+            "sort": {
+              "type": "string",
+              "enum": [
+                "updated",
+                "name",
+                "created",
+                "owner"
+              ]
+            },
+            "dir": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "tree": {
+              "type": "boolean",
+              "description": "Show the folder tree beside the slates."
+            },
+            "nested": {
+              "type": "boolean",
+              "description": "List the slates in its folders too."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "projectId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Choose how a project lists its slates",
+          "readOnlyHint": false,
+          "destructiveHint": false,
           "idempotentHint": false,
           "openWorldHint": false
         }

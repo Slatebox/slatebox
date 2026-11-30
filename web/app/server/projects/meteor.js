@@ -8,7 +8,12 @@ import { MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
-import { Organizations, ProjectAccess, Projects, Slates } from '../../imports/api/common/models'
+import { Organizations, ProjectAccess, ProjectReorgs, Projects, ProjectViewPrefs, Slates } from '../../imports/api/common/models'
+import req from '../methods/ai/req'
+import { runAIAction } from '../metering/context.mjs'
+import { actionEstimateMicros } from '../metering/prices.mjs'
+import { ORGANIZE_FEATURE, createProjectOrganizer } from './organize.mjs'
+import { problem } from '../actions/errors.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { slateSaveCore } from '../slate-save'
 import { deleteOwnedSlate, generateSlateShareId } from '../methods/slates'
@@ -26,6 +31,7 @@ export const projectsCore = createProjectsCore({
     projectAccess: ProjectAccess.rawCollection(),
     slates: Slates.rawCollection(),
     users: Meteor.users.rawCollection(),
+    viewPrefs: ProjectViewPrefs.rawCollection(),
   },
   access: projectAccess,
   saveCore: slateSaveCore,
@@ -45,6 +51,33 @@ export const projectsCore = createProjectsCore({
 })
 
 projectsHost.bind(projectsCore)
+
+const inTransaction = (action) =>
+  MongoInternals.defaultRemoteCollectionDriver().mongo.client.withSession((session) => session.withTransaction(() => action(session)))
+
+// Auto-organize with the agent (organize.mjs): one forced tool call on the feature project-organize,
+// its model chosen in Admin → AI control (surface projects.organize), never named here; metered as an
+// agent request. The person is named explicitly: agents, exec and HTTP calls run outside any method.
+export const projectOrganizer = createProjectOrganizer({
+  core: projectsCore,
+  stores: { reorgs: ProjectReorgs.rawCollection(), projects: Projects.rawCollection(), slates: Slates.rawCollection() },
+  request: (options, principal) => req({ feature: ORGANIZE_FEATURE, ...options, allowPlainText: true, userId: principal?.userId, maxTokens: 12000 }),
+  // The meter's refusal (no free agent requests left, no credits) keeps its code and words, as a 402 every
+  // surface shows as it is ("You've used today's 15 free agent requests. ...").
+  run: async (fn, principal) => {
+    try {
+      return await runAIAction({ feature: ORGANIZE_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros(ORGANIZE_FEATURE), userId: principal.userId }, fn)
+    } catch (error) {
+      if (error instanceof Meteor.Error && typeof error.error === 'string' && !Number.isInteger(error.status))
+        throw problem(402, error.error, error.reason || 'The agent could not organize this project just now.')
+      throw error
+    }
+  },
+  audit,
+  withTransaction: inTransaction,
+  newId: () => Random.id(),
+  now: () => new Date(),
+})
 
 // Someone invited to a project by address signs in with that address verified: the invitation
 // becomes their grant. Never fails the sign-in.

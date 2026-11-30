@@ -4,7 +4,7 @@
 // decides every one of these again (server/projects/project-role.mjs, core.mjs): the page only
 // hides what would be refused, so it never shows a control that does nothing.
 //
-// A project is a drive (parentId null, rootId === _id) or a folder inside one (at most 3 deep).
+// A project is a drive (parentId null, rootId === _id) or a folder inside one (at most 6 deep).
 // Folders carry no access of their own: they inherit the drive's.
 
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
@@ -25,7 +25,7 @@ export const LINK_WORDS = Object.freeze({
 })
 export const NAME_MAX = 120
 export const DESCRIPTION_MAX = 2000
-export const MAX_FOLDER_DEPTH = 3
+export const MAX_FOLDER_DEPTH = 6
 // The sidebar dot: palette indexes 0..7 (null shows the neutral dot).
 export const PROJECT_COLORS = Object.freeze(['#2f6f4e', '#1f5f8b', '#8b4b9a', '#b3541e', '#a3842b', '#3d7d7a', '#b03a48', '#5b6470'])
 
@@ -81,7 +81,7 @@ export function validateDescription(text) {
 }
 
 export const isDrive = (project) => Boolean(project) && !project.parentId
-/** A folder may hold another folder until the cap: folders nest at most 3 below the drive. */
+/** A folder may hold another folder until the cap: folders nest at most 6 below the drive. */
 export const canNestUnder = (parent) => Boolean(parent) && (parent.depth ?? 0) < MAX_FOLDER_DEPTH
 
 /**

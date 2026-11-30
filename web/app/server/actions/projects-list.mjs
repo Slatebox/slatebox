@@ -7,7 +7,7 @@ export default defineAction({
   id: 'projects.list',
   title: 'List projects',
   description:
-    'List your projects (shareable drives of slates): the ones you own first, then the ones shared with you, each with your role. With parentId, list the folders in that project or folder instead.',
+    'List your projects: those you own first, then those shared with you. Each is a shareable drive of slates, with your role in it. With parentId, list the folders in that project or folder instead.',
   toolset: 'projects',
   kind: 'read',
   scope: 'projects:read',

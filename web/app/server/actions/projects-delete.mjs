@@ -8,7 +8,7 @@ export default defineAction({
   id: 'projects.delete',
   title: 'Delete project',
   description:
-    'Delete a folder, or a whole project. A folder that holds slates or folders moves them to moveContentsTo (its parent by default) first; a manager deletes only empty folders, the owner any. Deleting a project (its owner only) deletes the slates its owner owns in it, with their sharing and comments, and gives every other slate back to its owner. This cannot be undone. mode "preview" says how many slates would be deleted and given back without changing anything.',
+    'Delete a folder, or a whole project with its owner\'s slates in it. A folder that holds slates or folders moves them to moveContentsTo (its parent by default) first; a manager deletes only empty folders, the owner any. Deleting a project (its owner only) deletes the slates its owner owns in it, with their sharing and comments, and gives every other slate back to its owner. This cannot be undone. mode "preview" says how many slates would be deleted and given back without changing anything.',
   toolset: 'projects',
   kind: 'write',
   scope: 'projects:write',

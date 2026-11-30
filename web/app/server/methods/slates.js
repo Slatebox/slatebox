@@ -35,6 +35,7 @@ import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { projectAccess, slateProjectRoleOf } from '../projects/access-meteor'
 import { checkPlacement } from '../projects/place.mjs'
+import { slateSort } from '../projects/core.mjs'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { withAuthorNames } from '../common/slate-authors.mjs'
 
@@ -229,13 +230,16 @@ export async function getSlatesForUser(opts, user) {
       return { slates: [], counts: { total: 0 } }
     }
     const cnt = await rawMongoSearch(Slates, { $and: queryable }, 'count')
+    // A project page sorts as its person chose (projects.view.set): updated, name, created or owner.
+    const order = opts.type === 'project' ? slateSort(opts.sort, opts.dir) : null
     const slates = await rawMongoSearch(
       Slates,
       { $and: queryable },
       'toArray',
-      'lastSaved',
+      order ? order.sort : 'lastSaved',
       opts.skip,
-      opts.limit
+      opts.limit,
+      { collation: order?.key === 'name' ? { locale: 'en', strength: 2 } : null }
     )
     // console.log('duration to get both', (new Date().valueOf() - start) / 1000)
     // Each card names the slate's owner, not the viewer (a shared project lists other people's slates).

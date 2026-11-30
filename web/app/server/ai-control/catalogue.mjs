@@ -112,6 +112,10 @@ export const SURFACES = defineSurfaces([
   { id: 'connectors', title: 'Outside agents: planning and laying out results', follows: 'chat', needs: ['tools'], requestFeatures: ['connectors'], meterFeatures: ['connectors'] },
   // Recipes (enterprise/server/recipes): the agents that keep a project's slates up to date from a team's tools.
   // Unset, they follow outside agents; they meter as connectors do (the workshop estimate, the default ceiling).
+  // Auto-organize with the agent (server/projects/organize.mjs): one forced tool call proposes folders and moves for a
+  // project's slates, which a person keeps or discards. An agent request: the free agent allowance pays for it
+  // (metering/agent-allowance.mjs AGENT_FEATURES), then Pro credits, a balance or the person's own key.
+  { id: 'projects.organize', title: 'Organizing a project\u2019s slates', follows: 'chat', needs: ['tools'], requestFeatures: ['project-organize'], meterFeatures: ['project-organize'], estimate: 6000, ceiling: 80000 },
   { id: 'recipes', title: 'Recipes: keeping project slates up to date', follows: 'connectors', needs: ['tools'], requestFeatures: ['recipes'], meterFeatures: ['recipes'] },
   // The interview (About you): the agent asks about the person's work, one question a turn, and proposes facts
   // with its remember tool for the person to keep. A conversation turn, metered as one (chat's estimate and ceiling).

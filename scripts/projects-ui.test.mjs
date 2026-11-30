@@ -86,12 +86,16 @@ test('the breadcrumb walks a folder up to its drive, and stops at the drive on b
   assert.deepEqual(breadcrumb(drive, otherDrive, 'x'), [{ id: 'd1', name: 'Platform' }])
 })
 
-test('folders list by name and nest at most 3 below the drive', () => {
+// Restated (project folders, 2026-11-30): the cap is six (the server's, project-roles.mjs); the boundary
+// is checked the same way: five deep takes a folder, six deep takes none.
+test('folders list by name and nest at most 6 below the drive', () => {
   assert.deepEqual(childFolders(folders, 'd1').map((f) => f.name), ['archive', 'Services'])
-  assert.equal(MAX_FOLDER_DEPTH, 3)
+  assert.equal(MAX_FOLDER_DEPTH, 6)
   assert.equal(canNestUnder(drive), true)
   assert.equal(canNestUnder(folders[1]), true)
-  assert.equal(canNestUnder(folders[2]), false, 'a folder 3 deep takes no folder')
+  assert.equal(canNestUnder(folders[2]), true, 'a folder 3 deep takes another now')
+  assert.equal(canNestUnder({ ...folders[2], depth: 5 }), true)
+  assert.equal(canNestUnder({ ...folders[2], depth: 6 }), false, 'a folder 6 deep takes no folder')
 })
 
 test('the sidebar lists the person’s own drives first, then shared ones, never folders', () => {

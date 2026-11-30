@@ -22,6 +22,7 @@ import {
   IconPacks,
   Projects,
   ProjectAccess,
+  ProjectReorgs,
   Slates,
   SlatePresentations,
   SlateApiTokens,
@@ -464,6 +465,14 @@ Meteor.startup(async () => {
     Slates.rawCollection().createIndex({ userId: 1, created: -1 }),
     Slates.rawCollection().createIndex({ projectId: 1, created: -1 }),
     Projects.rawCollection().createIndex({ rootId: 1 }),
+    // a folder by its place and name, and a recipe's folder by its key (projects.ensureManagedFolder)
+    Projects.rawCollection().createIndex({ rootId: 1, parentId: 1, name: 1 }),
+    Projects.rawCollection().createIndex({ rootId: 1, 'managedBy.key': 1 }, { partialFilterExpression: { 'managedBy.key': { $type: 'string' } } }),
+    // Auto-organize: a project's proposals newest first; one drafted at a time per project; gone
+    // after purgeAt (7 days discarded or expired, 90 days applied or undone)
+    ProjectReorgs.rawCollection().createIndex({ driveId: 1, created: -1 }),
+    ProjectReorgs.rawCollection().createIndex({ purgeAt: 1 }, { expireAfterSeconds: 0 }),
+    ProjectReorgs.rawCollection().createIndex({ driveId: 1 }, { unique: true, name: 'one_drafting_per_project', partialFilterExpression: { status: 'drafting' } }),
     Projects.rawCollection().createIndex({ ownerId: 1 }),
     Projects.rawCollection().createIndex({ orgId: 1 }),
     ProjectAccess.rawCollection().createIndex({ projectId: 1 }),

@@ -182,10 +182,10 @@ declare namespace slatebox.ai.bindings {
 declare namespace slatebox.ai.bindings {
   /** Set AI bindings. Sets which model each named part of Slatebox uses: use model (a model id from the Models list, <provider>:<model>), default (the default model), or off (that part answers "turned off by your administrator"). A model that cannot do what the part needs is refused. Only the rows that change are written, each with its own line in the change history; note is optional. Every server picks it up within seconds. Administrators only. @scope ai:admin @confirm @idempotent */
   function set(input: {
-    /** (1–26 items) */
+    /** (1–27 items) */
     changes: Array<{
       /** The part of Slatebox, for example shape or agent.slatebox; default is everything not set. */
-      surface: "default" | "chat" | "chat.route" | "generation" | "presentation" | "vision" | "images" | "shape" | "workshop" | "workshop.draft" | "canvas" | "agent.slatebox" | "library" | "connectors" | "recipes" | "interview" | "personal.suggest" | "profile.sources" | "profile.import" | "start.interview" | "voice" | "voice.chat" | "voice.interview" | "call.listen" | "call.build" | "eval";
+      surface: "default" | "chat" | "chat.route" | "generation" | "presentation" | "vision" | "images" | "shape" | "workshop" | "workshop.draft" | "canvas" | "agent.slatebox" | "library" | "connectors" | "projects.organize" | "recipes" | "interview" | "personal.suggest" | "profile.sources" | "profile.import" | "start.interview" | "voice" | "voice.chat" | "voice.interview" | "call.listen" | "call.build" | "eval";
       use: "default" | "model" | "off";
       /** With use model: <provider>:<model>. (at most 260 characters) */
       model?: string;
@@ -282,9 +282,9 @@ declare namespace slatebox.ai.control {
   function reset(input: {
     target: "binding" | "bindings" | "prompt" | "prompts" | "all";
     /** For target binding: the part of Slatebox. */
-    surface?: "default" | "chat" | "chat.route" | "generation" | "presentation" | "vision" | "images" | "shape" | "workshop" | "workshop.draft" | "canvas" | "agent.slatebox" | "library" | "connectors" | "recipes" | "interview" | "personal.suggest" | "profile.sources" | "profile.import" | "start.interview" | "voice" | "voice.chat" | "voice.interview" | "call.listen" | "call.build" | "eval";
+    surface?: "default" | "chat" | "chat.route" | "generation" | "presentation" | "vision" | "images" | "shape" | "workshop" | "workshop.draft" | "canvas" | "agent.slatebox" | "library" | "connectors" | "projects.organize" | "recipes" | "interview" | "personal.suggest" | "profile.sources" | "profile.import" | "start.interview" | "voice" | "voice.chat" | "voice.interview" | "call.listen" | "call.build" | "eval";
     /** For target prompt: the prompt. */
-    promptId?: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.module_label" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer";
+    promptId?: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.module_label" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization";
     /** (1–500 characters) */
     reason: string;
   }): Promise<({
@@ -436,7 +436,7 @@ declare namespace slatebox.ai.prompts {
   /** AI prompt. Returns one prompt: the built-in text (version 0), the text served now and where it comes from, every saved version newest first with its author, note and eval results, the values it may use, and the samples a test run can send. Administrators only. @scope ai:admin:read */
   function get(input: {
     /** The prompt, for example shape.system. */
-    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.module_label" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer";
+    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.module_label" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization";
   }): Promise<{
     id?: string;
     code?: Record<string, unknown>;
@@ -458,7 +458,7 @@ declare namespace slatebox.ai.prompts {
   /** Render AI prompt. Renders a prompt version (or text sent with the call) into the request a built-in sample sends, and reports its lint findings. No model is called and nothing is saved. Administrators only. @scope ai:admin:read @idempotent */
   function render(input: {
     /** The prompt, for example shape.system. */
-    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.module_label" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer";
+    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.module_label" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization";
     /** A saved version; 0 is the built-in text. (at least 0) */
     version?: number;
     /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */
@@ -479,7 +479,7 @@ declare namespace slatebox.ai.prompts {
   /** Save AI prompt draft. Saves a new draft version of a prompt. Changes nothing live: a person publishes it after its checks pass. An agent's draft is marked as a suggestion. Returns the version and its lint findings. Administrators only. @scope ai:admin */
   function saveDraft(input: {
     /** The prompt, for example shape.system. */
-    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.module_label" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer";
+    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.module_label" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization";
     /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */
     body: string;
     /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */
@@ -502,7 +502,7 @@ declare namespace slatebox.ai.prompts {
   /** Test AI prompt. Sends a prompt version (or text sent with the call) with a built-in sample through a part of Slatebox's binding (default: the prompt's own). Returns the request sent, the raw answer, whether that part could use it, the model, latency and cost. The answer is shown, never applied. Metered to the caller; 30 an hour per administrator. Administrators only. @scope ai:admin */
   function test(input: {
     /** The prompt, for example shape.system. */
-    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.module_label" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer";
+    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.module_label" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization";
     /** A saved version; 0 is the built-in text. (at least 0) */
     version?: number;
     /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */
@@ -512,7 +512,7 @@ declare namespace slatebox.ai.prompts {
     /** A built-in sample (ai.prompts.get lists them). Default: the first. (at most 40 characters) */
     sample?: string;
     /** Whose binding (model chain) to test against. */
-    surface?: "default" | "chat" | "chat.route" | "generation" | "presentation" | "vision" | "images" | "shape" | "workshop" | "workshop.draft" | "canvas" | "agent.slatebox" | "library" | "connectors" | "recipes" | "interview" | "personal.suggest" | "profile.sources" | "profile.import" | "start.interview" | "voice" | "voice.chat" | "voice.interview" | "call.listen" | "call.build" | "eval";
+    surface?: "default" | "chat" | "chat.route" | "generation" | "presentation" | "vision" | "images" | "shape" | "workshop" | "workshop.draft" | "canvas" | "agent.slatebox" | "library" | "connectors" | "projects.organize" | "recipes" | "interview" | "personal.suggest" | "profile.sources" | "profile.import" | "start.interview" | "voice" | "voice.chat" | "voice.interview" | "call.listen" | "call.build" | "eval";
   }): Promise<({
     rendered?: Record<string, unknown>;
     answer?: Record<string, unknown>;
@@ -653,6 +653,8 @@ declare namespace slatebox.ai {
       library?: string | null;
       /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
       connectors?: string | null;
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      "projects.organize"?: string | null;
       /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
       recipes?: string | null;
       /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
@@ -1969,7 +1971,7 @@ declare namespace slatebox.profile.settings {
 }
 
 declare namespace slatebox.projects {
-  /** Get project sharing. Who can open a project: its owner, each person and team it is shared with and their role, invitations to addresses with no account yet, and the link's role and address. The project's owner and managers may read it. @scope projects:share */
+  /** Get project sharing. Who can open a project, with each person's, team's and link's role. It names its owner, each person and team it is shared with and their role, invitations to addresses with no account yet, and the link's role and address. The project's owner and managers may read it. @scope projects:share */
   function access(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
@@ -2003,7 +2005,7 @@ declare namespace slatebox.projects {
 }
 
 declare namespace slatebox.projects {
-  /** Create project. Make a project: a drive of slates you own and can share like a shared drive (your team's when you are in one). With parentId, make a folder in that project or folder instead (an editor of it may; folders go at most 3 levels deep). @scope projects:write */
+  /** Create project. Make a project (a shareable drive of slates), or a folder inside one. A project is a drive of slates you own and can share like a shared drive (your team's when you are in one). With parentId, make a folder in that project or folder instead (an editor of it may; folders go at most 6 levels deep). @scope projects:write */
   function create(input: {
     /** (1–120 characters) */
     name: string;
@@ -2020,7 +2022,7 @@ declare namespace slatebox.projects {
     /** The project this folder is in (the project itself for a drive). */
     driveId: string;
     parentId?: string | null;
-    /** (0 to 3) */
+    /** (0 to 6) */
     depth?: number;
     name: string;
     description?: string;
@@ -2039,7 +2041,7 @@ declare namespace slatebox.projects {
 }
 
 declare namespace slatebox.projects {
-  /** Delete project. Delete a folder, or a whole project. A folder that holds slates or folders moves them to moveContentsTo (its parent by default) first; a manager deletes only empty folders, the owner any. Deleting a project (its owner only) deletes the slates its owner owns in it, with their sharing and comments, and gives every other slate back to its owner. This cannot be undone. mode "preview" says how many slates would be deleted and given back without changing anything. @scope projects:write @modes save|preview @destructive */
+  /** Delete project. Delete a folder, or a whole project with its owner's slates in it. A folder that holds slates or folders moves them to moveContentsTo (its parent by default) first; a manager deletes only empty folders, the owner any. Deleting a project (its owner only) deletes the slates its owner owns in it, with their sharing and comments, and gives every other slate back to its owner. This cannot be undone. mode "preview" says how many slates would be deleted and given back without changing anything. @scope projects:write @modes save|preview @destructive */
   function delete(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
@@ -2063,7 +2065,7 @@ declare namespace slatebox.projects {
 }
 
 declare namespace slatebox.projects {
-  /** Get project. Read a project or one of its folders: its name, your role, the folders directly in it, the folders above it and how many slates it holds. A drive link's key (linkKey, the part after /p/) opens a project shared by link. @scope projects:read */
+  /** Get project. Read a project or folder: your role, its folders, path and counts. It answers its name, your role, the folders directly in it, the folders above it and how many slates it holds. A drive link's key (linkKey, the part after /p/) opens a project shared by link. @scope projects:read */
   function get(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
@@ -2076,7 +2078,7 @@ declare namespace slatebox.projects {
     /** The project this folder is in (the project itself for a drive). */
     driveId: string;
     parentId?: string | null;
-    /** (0 to 3) */
+    /** (0 to 6) */
     depth?: number;
     name: string;
     description?: string;
@@ -2100,16 +2102,32 @@ declare namespace slatebox.projects {
       depth?: number;
       [key: string]: unknown;
     }>;
-    /** Every folder in the project (the drive), at any depth. */
+    /** Every folder in the project (the drive), at any depth, with the slates directly in it (slateCount) and in it and its folders (totalCount); managed: a recipe keeps it. */
     driveFolders?: Array<{
       projectId: string;
       parentId: string;
       name: string;
       depth?: number;
+      /** (at least 0) */
+      slateCount?: number;
+      /** (at least 0) */
+      totalCount?: number;
+      managed?: boolean;
       [key: string]: unknown;
     }>;
     /** (at least 0) */
     slateCount: number;
+    /** Slates in it and its folders. (at least 0) */
+    totalCount?: number;
+    /** How you list its slates (projects.view.set). */
+    view?: {
+      view?: string;
+      sort?: string;
+      dir?: string;
+      tree?: boolean;
+      nested?: boolean;
+      [key: string]: unknown;
+    };
     ownerName?: string;
     /** Anyone with the project's link can open it (and its slates). */
     sharedByLink?: boolean;
@@ -2118,7 +2136,7 @@ declare namespace slatebox.projects {
 }
 
 declare namespace slatebox.projects {
-  /** List projects. List your projects (shareable drives of slates): the ones you own first, then the ones shared with you, each with your role. With parentId, list the folders in that project or folder instead. @scope projects:read */
+  /** List projects. List your projects: those you own first, then those shared with you. Each is a shareable drive of slates, with your role in it. With parentId, list the folders in that project or folder instead. @scope projects:read */
   function list(input: {
     /** List the folders in this project or folder. (1–64 characters) */
     parentId?: string;
@@ -2130,7 +2148,7 @@ declare namespace slatebox.projects {
       /** The project this folder is in (the project itself for a drive). */
       driveId: string;
       parentId?: string | null;
-      /** (0 to 3) */
+      /** (0 to 6) */
       depth?: number;
       name: string;
       description?: string;
@@ -2150,7 +2168,7 @@ declare namespace slatebox.projects {
 }
 
 declare namespace slatebox.projects {
-  /** Move slate to project. Put a slate in a project or folder, move it to another one, or take it out of its project (projectId null), back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there. @scope projects:write @confirm */
+  /** Move slate to project. Put a slate in a project or folder, or take it out (projectId null). It moves it to another project or folder, or back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there. @scope projects:write @confirm */
   function moveSlate(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -2165,8 +2183,328 @@ declare namespace slatebox.projects {
   }) & { mode: "save" }>;
 }
 
+declare namespace slatebox.projects.organize {
+  /** Keep organization. Keep a proposal: make its folders and move its slates, all or some. It makes the new folders its kept moves need and moves those slates (accept "all", or { moveIds }; none discards it). A slate that moved since the proposal, or that you may not move, is skipped and named in applied.skipped. Nothing is deleted. It can be undone for 30 days (projects.organize.undo). A script or agent waits for a person's yes. @scope projects:write @confirm */
+  function apply(input: {
+    /** A proposal (projects.organize.propose answers it). (1–64 characters) */
+    proposalId: string;
+    /** "all", or { moveIds } to keep some (an empty list discards it). (default "all") */
+    accept?: "all" | {
+      /** (at most 500 items) */
+      moveIds: string[];
+    };
+  }): Promise<({
+    proposalId: string;
+    /** The project. */
+    projectId: string;
+    /** The folder (or the project) it organizes. */
+    scopeId?: string;
+    status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+    instructions?: string;
+    created?: string;
+    /** Keep it before then (24 hours). */
+    expiresAt?: string;
+    cost?: {
+      /** allowance (free agent requests), credits, balance, byok (your own key) or unmetered. */
+      route?: string;
+      micros?: number;
+      [key: string]: unknown;
+    };
+    /** New folders it would make (ref new:…), parents first. */
+    folders: Array<{
+      ref: string;
+      name: string;
+      parentRef: string;
+      depth?: number;
+      [key: string]: unknown;
+    }>;
+    moves: Array<{
+      moveId: string;
+      shareId: string;
+      name?: string;
+      from: string;
+      /** A folder id, the project id, or a new folder's ref. */
+      to: string;
+      reason?: string;
+      /** false: you may not move it (why says so). */
+      movable: boolean;
+      why?: string;
+      [key: string]: unknown;
+    }>;
+    applied?: {
+      at?: string;
+      moved?: number;
+      foldersMade?: number;
+      /** Each new folder's ref and the id it was made with. */
+      folderIds?: Record<string, unknown>;
+      skipped?: Array<{
+        shareId?: string;
+        code?: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    };
+    undone?: {
+      at?: string;
+      restored?: number;
+      foldersRemoved?: number;
+      skipped?: Array<Record<string, unknown>>;
+      [key: string]: unknown;
+    };
+    undoable?: boolean;
+    undoUntil?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.projects.organize {
+  /** Get organize proposals. Read a project's Auto-organize proposals, or one by proposalId. Newest first (the last 20): what each proposed, what keeping it did, and whether it can still be undone. @scope projects:read */
+  function get(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** A proposal (projects.organize.propose answers it). (1–64 characters) */
+    proposalId?: string;
+  }): Promise<{
+    proposals: Array<{
+      proposalId: string;
+      /** The project. */
+      projectId: string;
+      /** The folder (or the project) it organizes. */
+      scopeId?: string;
+      status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+      instructions?: string;
+      created?: string;
+      /** Keep it before then (24 hours). */
+      expiresAt?: string;
+      cost?: {
+        /** allowance (free agent requests), credits, balance, byok (your own key) or unmetered. */
+        route?: string;
+        micros?: number;
+        [key: string]: unknown;
+      };
+      /** New folders it would make (ref new:…), parents first. */
+      folders: Array<{
+        ref: string;
+        name: string;
+        parentRef: string;
+        depth?: number;
+        [key: string]: unknown;
+      }>;
+      moves: Array<{
+        moveId: string;
+        shareId: string;
+        name?: string;
+        from: string;
+        /** A folder id, the project id, or a new folder's ref. */
+        to: string;
+        reason?: string;
+        /** false: you may not move it (why says so). */
+        movable: boolean;
+        why?: string;
+        [key: string]: unknown;
+      }>;
+      applied?: {
+        at?: string;
+        moved?: number;
+        foldersMade?: number;
+        /** Each new folder's ref and the id it was made with. */
+        folderIds?: Record<string, unknown>;
+        skipped?: Array<{
+          shareId?: string;
+          code?: string;
+          [key: string]: unknown;
+        }>;
+        [key: string]: unknown;
+      };
+      undone?: {
+        at?: string;
+        restored?: number;
+        foldersRemoved?: number;
+        skipped?: Array<Record<string, unknown>>;
+        [key: string]: unknown;
+      };
+      undoable?: boolean;
+      undoUntil?: string;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.projects.organize {
+  /** Move slates between folders. Move up to 100 slates between the folders of one project, all or none. Each slate is in the project (or one of its folders) and goes to a folder of it or the project itself (projectId). Its owner may move it as an editor of the project; a manager may move anyone's. Who can open the slates does not change. A move with from is made only if the slate is still there (an undo). One refused move refuses all, each refused slate named in details.refused with its code (not_found, outside_project, slate_changed, forbidden). To put a slate in a project or take it out, use projects.moveSlate. @scope projects:write */
+  function moveSlates(input: {
+    /** The project (or any folder of it) the slates are tidied in. (1–64 characters) */
+    projectId: string;
+    /** (1–100 items) */
+    moves: Array<{
+      /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+      shareId: string;
+      /** The folder it goes in, or the project itself. (1–64 characters) */
+      projectId: string;
+      /** Move it only if it is still here. (1–64 characters) */
+      from?: string;
+    }>;
+  }): Promise<({
+    /** The project. */
+    projectId: string;
+    /** (at least 0) */
+    moved: number;
+    slates: Array<{
+      shareId: string;
+      from: string;
+      projectId: string;
+      moved: boolean;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.projects.organize {
+  /** Propose organization. Ask the agent to propose folders and moves for a project's slates. It moves nothing: a person keeps it with projects.organize.apply. It organizes projectId (a project or folder) and its folders (includeSubfolders false: only its own slates), following instructions when given. It makes folders and moves slates only; it never deletes or renames. Slates you may not move come back with movable false. One agent request (your daily agent requests, then Pro credits or your own key); repeating it with the same Idempotency-Key answers the same proposal at no cost. An editor of the project may. @scope projects:write */
+  function propose(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** How to organize it, in a person's words. (at most 500 characters) */
+    instructions?: string;
+    /** (default true) */
+    includeSubfolders?: boolean;
+  }): Promise<({
+    proposalId: string;
+    /** The project. */
+    projectId: string;
+    /** The folder (or the project) it organizes. */
+    scopeId?: string;
+    status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+    instructions?: string;
+    created?: string;
+    /** Keep it before then (24 hours). */
+    expiresAt?: string;
+    cost?: {
+      /** allowance (free agent requests), credits, balance, byok (your own key) or unmetered. */
+      route?: string;
+      micros?: number;
+      [key: string]: unknown;
+    };
+    /** New folders it would make (ref new:…), parents first. */
+    folders: Array<{
+      ref: string;
+      name: string;
+      parentRef: string;
+      depth?: number;
+      [key: string]: unknown;
+    }>;
+    moves: Array<{
+      moveId: string;
+      shareId: string;
+      name?: string;
+      from: string;
+      /** A folder id, the project id, or a new folder's ref. */
+      to: string;
+      reason?: string;
+      /** false: you may not move it (why says so). */
+      movable: boolean;
+      why?: string;
+      [key: string]: unknown;
+    }>;
+    applied?: {
+      at?: string;
+      moved?: number;
+      foldersMade?: number;
+      /** Each new folder's ref and the id it was made with. */
+      folderIds?: Record<string, unknown>;
+      skipped?: Array<{
+        shareId?: string;
+        code?: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    };
+    undone?: {
+      at?: string;
+      restored?: number;
+      foldersRemoved?: number;
+      skipped?: Array<Record<string, unknown>>;
+      [key: string]: unknown;
+    };
+    undoable?: boolean;
+    undoUntil?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.projects.organize {
+  /** Undo organization. Undo a kept Auto-organize proposal within 30 days, putting slates back. Each slate still where it was put goes back, and each folder it made goes if it is empty now. A slate someone moved since stays where they put it (undone.skipped). @scope projects:write */
+  function undo(input: {
+    /** A proposal (projects.organize.propose answers it). (1–64 characters) */
+    proposalId: string;
+  }): Promise<({
+    proposalId: string;
+    /** The project. */
+    projectId: string;
+    /** The folder (or the project) it organizes. */
+    scopeId?: string;
+    status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+    instructions?: string;
+    created?: string;
+    /** Keep it before then (24 hours). */
+    expiresAt?: string;
+    cost?: {
+      /** allowance (free agent requests), credits, balance, byok (your own key) or unmetered. */
+      route?: string;
+      micros?: number;
+      [key: string]: unknown;
+    };
+    /** New folders it would make (ref new:…), parents first. */
+    folders: Array<{
+      ref: string;
+      name: string;
+      parentRef: string;
+      depth?: number;
+      [key: string]: unknown;
+    }>;
+    moves: Array<{
+      moveId: string;
+      shareId: string;
+      name?: string;
+      from: string;
+      /** A folder id, the project id, or a new folder's ref. */
+      to: string;
+      reason?: string;
+      /** false: you may not move it (why says so). */
+      movable: boolean;
+      why?: string;
+      [key: string]: unknown;
+    }>;
+    applied?: {
+      at?: string;
+      moved?: number;
+      foldersMade?: number;
+      /** Each new folder's ref and the id it was made with. */
+      folderIds?: Record<string, unknown>;
+      skipped?: Array<{
+        shareId?: string;
+        code?: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    };
+    undone?: {
+      at?: string;
+      restored?: number;
+      foldersRemoved?: number;
+      skipped?: Array<Record<string, unknown>>;
+      [key: string]: unknown;
+    };
+    undoable?: boolean;
+    undoUntil?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
 declare namespace slatebox.projects {
-  /** Share project. Share a project, as a shared drive is shared: with one person (userId, or email, which invites an address that has no account yet), with your whole team (orgId, your own team, if you may make team slates), or with anyone who has the link (link). Roles: viewer opens every slate, commenter comments too, editor edits and adds slates and folders, manager also organizes and shares. role "none" (or link "none") takes access away; rotate makes a new link and turns the old one off. The project's owner and managers may share it. @scope projects:share @confirm */
+  /** Share project. Share a project with a person, an address, your team or a link. As a shared drive is shared: with one person (userId, or email, which invites an address that has no account yet), with your whole team (orgId, your own team, if you may make team slates), or with anyone who has the link (link). Roles: viewer opens every slate, commenter comments too, editor edits and adds slates and folders, manager also organizes and shares. role "none" (or link "none") takes access away; rotate makes a new link and turns the old one off. The project's owner and managers may share it. @scope projects:share @confirm */
   function share(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
@@ -2213,7 +2551,7 @@ declare namespace slatebox.projects {
 }
 
 declare namespace slatebox.projects {
-  /** List project slates. List the slates in a project or folder, newest first, with each one's link: the folder's own and, unless nested is false, those in its folders too. Anyone with a role in the project may, a drive link's holder too (linkKey, the part after /p/). Filter by name with q. @scope projects:read */
+  /** List project slates. List the slates in a project or folder, with each one's link. Newest first unless sort says otherwise: the folder's own and, unless nested is false, those in its folders too. Anyone with a role in the project may, a drive link's holder too (linkKey, the part after /p/). Filter by name with q. @scope projects:read */
   function slates(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
@@ -2223,6 +2561,10 @@ declare namespace slatebox.projects {
     q?: string;
     /** (1 to 100, default 50) */
     limit?: number;
+    /** updated (newest first), name, created or owner. (default "updated") */
+    sort?: "updated" | "name" | "created" | "owner";
+    /** The order; by default newest first, names and owners A to Z. */
+    dir?: "asc" | "desc";
     /** The key of a link to the project (/p/<key>). Not used by tokens. (16–64 characters) */
     linkKey?: string;
   }): Promise<{
@@ -2234,6 +2576,7 @@ declare namespace slatebox.projects {
       owner: "you" | "someone";
       projectId: string;
       updated?: string | null;
+      created?: string | null;
       url: string;
       [key: string]: unknown;
     }>;
@@ -2242,7 +2585,7 @@ declare namespace slatebox.projects {
 }
 
 declare namespace slatebox.projects {
-  /** Update project. Rename a project or folder, change its description or color, move a folder to another folder of the same project (parentId), or pause and resume the recipes that keep the project's slates up to date (recipesPaused, a whole project only). A project is renamed by its owner and managers; a folder by its editors; folders are moved by managers. @scope projects:write */
+  /** Update project. Rename a project or folder, move a folder, or pause its recipes. It renames a project or folder, changes its description or color, move a folder to another folder of the same project (parentId), or pause and resume the recipes that keep the project's slates up to date (recipesPaused, a whole project only). A project is renamed by its owner and managers; a folder by its editors; folders are moved by managers. @scope projects:write */
   function update(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
@@ -2263,7 +2606,7 @@ declare namespace slatebox.projects {
     /** The project this folder is in (the project itself for a drive). */
     driveId: string;
     parentId?: string | null;
-    /** (0 to 3) */
+    /** (0 to 6) */
     depth?: number;
     name: string;
     description?: string;
@@ -2277,6 +2620,33 @@ declare namespace slatebox.projects {
     updated?: string | null;
     url?: string;
     mode?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.projects.view {
+  /** Set project view. Choose how you list a project's slates: view, sort and folder tree. On its page: view (grid, list, large), sort (updated, name, created, owner) and dir, the folder tree (tree) and whether subfolders' slates show (nested). Kept for you in that project, and the default for your other projects. projects.get answers it as view. @scope projects:write */
+  function set(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** grid (pictures), list (rows) or large (bigger pictures with descriptions). */
+    view?: "grid" | "list" | "large";
+    sort?: "updated" | "name" | "created" | "owner";
+    dir?: "asc" | "desc";
+    /** Show the folder tree beside the slates. */
+    tree?: boolean;
+    /** List the slates in its folders too. */
+    nested?: boolean;
+  }): Promise<({
+    projectId: string;
+    /** grid (pictures), list (rows) or large (bigger pictures with descriptions). */
+    view: "grid" | "list" | "large";
+    sort: "updated" | "name" | "created" | "owner";
+    dir: "asc" | "desc";
+    /** Show the folder tree beside the slates. */
+    tree: boolean;
+    /** List the slates in its folders too. */
+    nested: boolean;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

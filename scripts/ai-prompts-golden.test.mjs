@@ -61,6 +61,8 @@
 // (github.pull_request to a repos slot, its one .mmd or .md path, mode approve); recorded again, and every other site kept its bytes.
 // Its review (same day) recorded that site again: the file is a new one of its own, never a readme, an agents file or
 // another file people keep, nor one in a hidden folder; every other site kept its bytes.
+// Auto-organize with the agent (2026-11-30) added two sites (projects:organize, projects:organizeWish): a project's
+// slates as data, and the person's own words apart; every other site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

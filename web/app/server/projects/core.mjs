@@ -10,7 +10,8 @@
 //
 // stores: raw MongoDB driver collections (findOne, find().toArray(), insertOne, updateOne,
 // updateMany, deleteOne, deleteMany, countDocuments), each call taking { session }:
-//   projects, projectAccess, slates, users
+//   projects, projectAccess, slates, users, and viewPrefs (projectViewPrefs: how each person lists
+//   a project's slates; optional, a core without it answers the defaults)
 // deps:
 //   access            createProjectAccess(...) (project-access.mjs)
 //   saveCore          the slate save core (create) for createSlate
@@ -35,7 +36,32 @@ import {
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { checkPlacement, PROJECT_ID } from './place.mjs'
 
-export const PROJECT_LIMITS = Object.freeze({ drivesPerOwner: 200, foldersPerDrive: 500, grantsPerDrive: 500, listMax: 200 })
+export const PROJECT_LIMITS = Object.freeze({ drivesPerOwner: 200, foldersPerDrive: 500, grantsPerDrive: 500, listMax: 200, movesPerCall: 100, viewDrives: 200 })
+
+// How a person lists a project's slates (the project page's view, sort and folder tree). The server
+// keeps it per person, per project, and the last one chosen is the default for projects not yet set.
+export const PROJECT_VIEWS = Object.freeze(['grid', 'list', 'large'])
+export const PROJECT_SORTS = Object.freeze(['updated', 'name', 'created', 'owner'])
+export const DEFAULT_PROJECT_VIEW = Object.freeze({ view: 'grid', sort: 'updated', dir: 'desc', tree: true, nested: false })
+// A sort's field on a slate, and its direction when none is given.
+export const SLATE_SORT_FIELDS = Object.freeze({ updated: 'lastSaved', name: 'options.name', created: 'created', owner: 'userId' })
+export function slateSort(sort = 'updated', dir) {
+  const key = PROJECT_SORTS.includes(sort) ? sort : 'updated'
+  const way = dir === 'asc' || dir === 'desc' ? dir : key === 'name' || key === 'owner' ? 'asc' : 'desc'
+  const order = way === 'asc' ? 1 : -1
+  // ties keep a stable order: the newest first
+  return { key, dir: way, sort: key === 'updated' ? { lastSaved: order, _id: 1 } : { [SLATE_SORT_FIELDS[key]]: order, lastSaved: -1, _id: 1 } }
+}
+/** A stored or asked-for view, with every field known (anything else falls back to the default). */
+export function cleanView(input = {}, base = DEFAULT_PROJECT_VIEW) {
+  const out = { ...DEFAULT_PROJECT_VIEW, ...base }
+  if (PROJECT_VIEWS.includes(input?.view)) out.view = input.view
+  if (PROJECT_SORTS.includes(input?.sort)) out.sort = input.sort
+  if (input?.dir === 'asc' || input?.dir === 'desc') out.dir = input.dir
+  if (typeof input?.tree === 'boolean') out.tree = input.tree
+  if (typeof input?.nested === 'boolean') out.nested = input.nested
+  return out
+}
 const EMAIL = /^[^\s@<>()[\],;:"]{1,64}@[^\s@<>()[\],;:"]{1,255}\.[A-Za-z]{2,}$/
 
 const notFound = () => problem(404, 'not_found', 'Project not found or unavailable.')
@@ -108,7 +134,7 @@ export function createProjectsCore({
   appOrigin = () => 'http://localhost:3000',
   teamName = async () => '',
 }) {
-  const { projects, projectAccess, slates, users } = stores
+  const { projects, projectAccess, slates, users, viewPrefs = null } = stores
   const record = (entry) => Promise.resolve(audit.record(entry)).catch(() => null)
   const target = (project) => ({ type: 'project', id: project._id, name: project.name })
   const orgOf = (project) => (project.orgId ? { orgId: project.orgId } : {})
@@ -167,7 +193,33 @@ export function createProjectsCore({
 
   // Every project under a drive, with the descendants of one of them.
   async function driveTree(driveId, session) {
-    return projects.find({ rootId: driveId }, { projection: { _id: 1, parentId: 1, depth: 1, name: 1, rootId: 1 }, session }).toArray()
+    return projects.find({ rootId: driveId }, { projection: { _id: 1, parentId: 1, depth: 1, name: 1, rootId: 1, managedBy: 1 }, session }).toArray()
+  }
+
+  // How many slates sit directly in each project of a tree, and in it with everything below it.
+  // One $group over the tree's ids where the store has aggregate (MongoDB), else one count each.
+  async function countsOf(tree) {
+    const ids = tree.map((row) => row._id)
+    const own = new Map()
+    if (typeof slates.aggregate === 'function') {
+      const rows = await slates.aggregate([{ $match: { projectId: { $in: ids } } }, { $group: { _id: '$projectId', n: { $sum: 1 } } }]).toArray()
+      for (const row of rows) own.set(row._id, row.n)
+    } else {
+      for (const id of ids) own.set(id, await slates.countDocuments({ projectId: id }))
+    }
+    const children = new Map()
+    for (const row of tree) if (row.parentId) children.set(row.parentId, [...(children.get(row.parentId) || []), row._id])
+    const total = new Map()
+    const sum = (id, seen = new Set()) => {
+      if (total.has(id)) return total.get(id)
+      if (seen.has(id)) return 0
+      seen.add(id)
+      const n = (own.get(id) || 0) + (children.get(id) || []).reduce((acc, child) => acc + sum(child, seen), 0)
+      total.set(id, n)
+      return n
+    }
+    for (const id of ids) sum(id)
+    return { own, total }
   }
   function descendantsOf(tree, id) {
     const children = new Map()
@@ -231,6 +283,7 @@ export function createProjectsCore({
     const who = await caller(principal)
     const { project, drive, role } = await withRole(who, projectId, 'open', linkKey)
     const tree = await driveTree(drive._id)
+    const counts = await countsOf(tree)
     const byId = new Map(tree.map((row) => [row._id, row]))
     const path = []
     for (let at = project; at && at.parentId; at = byId.get(at.parentId)) path.unshift(at.parentId)
@@ -243,8 +296,16 @@ export function createProjectsCore({
       path: path.map((id) => ({ projectId: id, name: (byId.get(id) || drive).name })),
       folders: folders.map((row) => ({ projectId: row._id, name: row.name, depth: row.depth })),
       // every folder in the drive, so a page can draw the whole tree from one answer
-      driveFolders: tree.filter((row) => row._id !== drive._id).map((row) => ({ projectId: row._id, parentId: row.parentId, name: row.name, depth: row.depth })),
+      // with the slates directly in each (slateCount) and in it and its folders (totalCount), and
+      // whether a recipe made it (managed: Living architecture's repository tree)
+      driveFolders: tree.filter((row) => row._id !== drive._id).map((row) => ({
+        projectId: row._id, parentId: row.parentId, name: row.name, depth: row.depth,
+        slateCount: counts.own.get(row._id) || 0, totalCount: counts.total.get(row._id) || 0, managed: Boolean(row.managedBy),
+      })),
       slateCount,
+      totalCount: counts.total.get(project._id) || slateCount,
+      // how this person lists the project's slates (projects.view.set)
+      view: who.user.isAnonymous ? { ...DEFAULT_PROJECT_VIEW } : await viewFor(who.user._id, drive._id),
       ownerName: await nameOf(drive.ownerId),
       sharedByLink: Boolean(link?.role && link.role !== 'none'),
     }
@@ -395,18 +456,96 @@ export function createProjectsCore({
 
   // linkKey: a drive link's key (/p/<key>): its holder lists the drive's slates at the link's role,
   // as projects.get opens the drive for them (never for a token).
-  async function listSlates(principal, projectId, { nested = true, limit = 50, q, linkKey = null } = {}) {
+  // sort: updated (the default, newest first), name, created or owner; dir asc or desc.
+  async function listSlates(principal, projectId, { nested = true, limit = 50, q, linkKey = null, sort = 'updated', dir } = {}) {
     const who = await caller(principal)
     await withRole(who, projectId, 'open', linkKey)
     const ids = await folderIds(projectId, { nested })
     const selector = { projectId: { $in: ids } }
     if (q) selector['options.name'] = { $regex: escapeRegex(q), $options: 'i' }
+    const order = slateSort(sort, dir)
     const rows = await slates.find(selector, {
-      projection: { _id: 1, shareId: 1, userId: 1, lastSaved: 1, projectId: 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isUnlisted': 1 },
-      sort: { lastSaved: -1 },
+      projection: { _id: 1, shareId: 1, userId: 1, lastSaved: 1, created: 1, projectId: 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isUnlisted': 1 },
+      sort: order.sort,
+      ...(order.key === 'name' && { collation: { locale: 'en', strength: 2 } }),
       limit: Math.min(Math.max(limit, 1), 100),
     }).toArray()
     return rows
+  }
+
+  const movedEntry = (slate, from, to, fromDrive, toDrive) => ({
+    action: 'project.slate_moved',
+    target: { type: 'slate', id: slate.shareId, name: slate.options?.name || 'Untitled slate' },
+    slateId: slate.shareId,
+    ...((toDrive || fromDrive)?.orgId && { orgId: (toDrive || fromDrive).orgId }),
+    details: {
+      projectId: from || 'none',
+      targetProjectId: to || 'none',
+      mode: !to ? 'out of its project' : !from ? 'into a project' : fromDrive && toDrive && fromDrive._id === toDrive._id ? 'to another folder' : 'to another project',
+    },
+  })
+
+  // Tidy a project: move up to 100 slates between its folders (and the project itself) in one go.
+  // Every slate and every place it goes are in the project `projectId` belongs to: putting a slate in
+  // a project, or taking one out, changes who can open it and goes through moveSlate. Each move
+  // follows moveSlate's rule within a project (an editor moves their own slates, a manager anyone's).
+  // All or nothing: one refused move refuses them all, with each refused slate's code
+  // (details.refused). A move naming `from` (the Undo of a move) is made only if the slate is still
+  // there. A slate already where it goes is not moved (moved false).
+  async function moveSlates(principal, projectId, moves) {
+    const who = await caller(principal)
+    registered(who)
+    const { drive, role } = await withRole(who, projectId, 'open')
+    if (!Array.isArray(moves) || !moves.length || moves.length > PROJECT_LIMITS.movesPerCall)
+      throw invalid(`Move 1 to ${PROJECT_LIMITS.movesPerCall} slates at a time.`)
+    const tree = await driveTree(drive._id)
+    const inDrive = new Set(tree.map((row) => row._id))
+    const shareIds = moves.map((move) => move?.shareId)
+    if (shareIds.some((id) => typeof id !== 'string' || !id)) throw invalid('Each move names a slate (shareId).')
+    if (new Set(shareIds).size !== shareIds.length) throw invalid('Each slate is moved once.')
+    const found = await slates.find({ shareId: { $in: shareIds } }, { projection: { _id: 1, shareId: 1, userId: 1, orgId: 1, projectId: 1, 'options.name': 1 } }).toArray()
+    const byShare = new Map(found.map((slate) => [slate.shareId, slate]))
+    const plan = []
+    const refused = []
+    for (const move of moves) {
+      const slate = byShare.get(move.shareId)
+      const to = move.projectId
+      const isOwner = slate?.userId === who.user._id
+      // a slate outside this project, or one the caller cannot see: not here
+      if (!slate || !inDrive.has(slate.projectId)) { refused.push({ shareId: move.shareId, code: 'not_found' }); continue }
+      if (typeof to !== 'string' || !inDrive.has(to)) { refused.push({ shareId: move.shareId, code: 'outside_project' }); continue }
+      if (move.from !== undefined && (move.from || null) !== (slate.projectId || null)) { refused.push({ shareId: move.shareId, code: 'slate_changed' }); continue }
+      const allowed = isOwner ? projectCan(role, 'moveOwnSlates') : projectCan(role, 'moveAnySlateWithin')
+      if (!allowed) { refused.push({ shareId: move.shareId, code: 'forbidden' }); continue }
+      plan.push({ slate, from: slate.projectId, to })
+    }
+    if (refused.length) {
+      const codes = new Set(refused.map((item) => item.code))
+      const [status, code, words] = codes.has('forbidden')
+        ? [403, 'forbidden', 'Only a slate\'s owner (an editor of the project), or a manager of the project, can move it. Nothing was moved.']
+        : codes.has('slate_changed')
+          ? [409, 'slate_changed', 'Some slates moved while this was asked. Nothing was moved; read the project again.']
+          : codes.has('outside_project')
+            ? [400, 'invalid_request', 'Each slate goes to a folder of this project, or the project itself. Nothing was moved.']
+            : [404, 'not_found', 'Some slates are not in this project. Nothing was moved.']
+      throw problem(status, code, words, { details: { refused } })
+    }
+    const moving = plan.filter((item) => item.from !== item.to)
+    if (moving.length) {
+      await withTransaction(async (session) => {
+        for (const item of moving) {
+          const result = await slates.updateOne({ _id: item.slate._id, projectId: item.from }, { $set: { projectId: item.to }, $inc: { sharingRevision: 1 } }, { session })
+          if (result && result.matchedCount === 0)
+            throw problem(409, 'slate_changed', 'Some slates moved while this was asked. Nothing was moved; read the project again.', { details: { refused: [{ shareId: item.slate.shareId, code: 'slate_changed' }] } })
+        }
+      })
+      for (const item of moving) await record(movedEntry(item.slate, item.from, item.to, drive, drive))
+    }
+    return {
+      projectId: drive._id,
+      moved: moving.length,
+      slates: plan.map((item) => ({ shareId: item.slate.shareId, from: item.from, projectId: item.to, moved: item.from !== item.to })),
+    }
   }
 
   async function moveSlate(principal, shareId, toProjectId) {
@@ -448,17 +587,7 @@ export function createProjectsCore({
     }
     const result = await slates.updateOne({ _id: slate._id, projectId: from }, { $set: { projectId: to }, $inc: { sharingRevision: 1 } })
     if (result && result.matchedCount === 0) throw problem(409, 'slate_changed', 'The slate moved while this was asked. Retry.')
-    await record({
-      action: 'project.slate_moved',
-      target: { type: 'slate', id: slate.shareId, name: slate.options?.name || 'Untitled slate' },
-      slateId: slate.shareId,
-      ...((toDrive || fromDrive)?.orgId && { orgId: (toDrive || fromDrive).orgId }),
-      details: {
-        projectId: from || 'none',
-        targetProjectId: to || 'none',
-        mode: !to ? 'out of its project' : !from ? 'into a project' : sameDrive ? 'to another folder' : 'to another project',
-      },
-    })
+    await record(movedEntry(slate, from, to, fromDrive, toDrive))
     return { shareId, projectId: to, moved: true }
   }
 
@@ -617,6 +746,52 @@ export function createProjectsCore({
     return projects.findOne({ _id: made.projectId })
   }
 
+  // A folder a recipe keeps (Living architecture's repository tree), found by its stable key and
+  // never by its name: a person may rename it and the recipe still finds it. known: the folder id the
+  // recipe last had for the key (its own map), tried first. Made under parentId when there is none
+  // (an editor of the project may). The name is only used to make it.
+  async function ensureManagedFolder(principal, parentId, { key, name, instanceId = null, known = null } = {}) {
+    if (typeof key !== 'string' || !key || key.length > 300) throw invalid('A managed folder has a key.')
+    const parent = await loadProject(parentId)
+    const who = await caller(principal)
+    const mine = (row) => row && row.rootId === parent.rootId && row.managedBy?.key === key
+    let existing = known && PROJECT_ID.test(known) ? await projects.findOne({ _id: known }) : null
+    if (!mine(existing)) existing = await projects.findOne({ rootId: parent.rootId, 'managedBy.key': key })
+    if (existing) {
+      await withRole(who, existing._id, 'open')
+      return existing
+    }
+    const made = await create(principal, { name, parentId })
+    await projects.updateOne({ _id: made.projectId }, { $set: { managedBy: { key, instanceId } } })
+    return projects.findOne({ _id: made.projectId })
+  }
+
+  // How this person lists a drive's slates: its own setting, else the last one they chose anywhere.
+  async function viewFor(userId, driveId) {
+    if (!viewPrefs) return { ...DEFAULT_PROJECT_VIEW }
+    const row = await viewPrefs.findOne({ _id: userId })
+    return cleanView(row?.byDrive?.[driveId] || row?.default || {})
+  }
+
+  async function setView(principal, projectId, input = {}) {
+    const who = await caller(principal)
+    registered(who)
+    const { drive } = await withRole(who, projectId, 'open')
+    const current = await viewFor(who.user._id, drive._id)
+    const view = cleanView(input, current)
+    if (viewPrefs) {
+      const row = (await viewPrefs.findOne({ _id: who.user._id })) || {}
+      const byDrive = { ...(row.byDrive || {}) }
+      delete byDrive[drive._id]
+      byDrive[drive._id] = { ...view, at: now() }
+      // the least recently set go first past the limit
+      const keys = Object.keys(byDrive).sort((a, b) => new Date(byDrive[a].at || 0) - new Date(byDrive[b].at || 0))
+      for (const id of keys.slice(0, Math.max(0, keys.length - PROJECT_LIMITS.viewDrives))) delete byDrive[id]
+      await viewPrefs.updateOne({ _id: who.user._id }, { $set: { default: view, byDrive } }, { upsert: true })
+    }
+    return { projectId: drive._id, ...view }
+  }
+
   async function createSlate(principal, projectId, { name, source = 'create', content = null } = {}) {
     const who = await caller(principal)
     registered(who)
@@ -685,11 +860,18 @@ export function createProjectsCore({
     remove,
     listSlates,
     moveSlate,
+    moveSlates,
     getAccess,
     share,
     resolveLink,
     setRecipesPaused,
     ensureFolder,
+    ensureManagedFolder,
+    setView,
+    viewFor,
+    driveTree,
+    caller,
+    withRole,
     createSlate,
     claimInvites,
     personGone,

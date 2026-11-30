@@ -6,7 +6,7 @@ export default defineAction({
   id: 'projects.get',
   title: 'Get project',
   description:
-    'Read a project or one of its folders: its name, your role, the folders directly in it, the folders above it and how many slates it holds. A drive link\'s key (linkKey, the part after /p/) opens a project shared by link.',
+    'Read a project or folder: your role, its folders, path and counts. It answers its name, your role, the folders directly in it, the folders above it and how many slates it holds. A drive link\'s key (linkKey, the part after /p/) opens a project shared by link.',
   toolset: 'projects',
   kind: 'read',
   scope: 'projects:read',
@@ -27,8 +27,25 @@ export default defineAction({
       ...projectOutput.properties,
       path: { type: 'array', items: { type: 'object', properties: { projectId: { type: 'string' }, name: { type: 'string' } }, required: ['projectId', 'name'] } },
       folders: { type: 'array', items: { type: 'object', properties: { projectId: { type: 'string' }, name: { type: 'string' }, depth: { type: 'integer' } }, required: ['projectId', 'name'] } },
-      driveFolders: { type: 'array', description: 'Every folder in the project (the drive), at any depth.', items: { type: 'object', properties: { projectId: { type: 'string' }, parentId: { type: 'string' }, name: { type: 'string' }, depth: { type: 'integer' } }, required: ['projectId', 'parentId', 'name'] } },
+      driveFolders: {
+        type: 'array',
+        description: 'Every folder in the project (the drive), at any depth, with the slates directly in it (slateCount) and in it and its folders (totalCount); managed: a recipe keeps it.',
+        items: {
+          type: 'object',
+          properties: {
+            projectId: { type: 'string' }, parentId: { type: 'string' }, name: { type: 'string' }, depth: { type: 'integer' },
+            slateCount: { type: 'integer', minimum: 0 }, totalCount: { type: 'integer', minimum: 0 }, managed: { type: 'boolean' },
+          },
+          required: ['projectId', 'parentId', 'name'],
+        },
+      },
       slateCount: { type: 'integer', minimum: 0 },
+      totalCount: { type: 'integer', minimum: 0, description: 'Slates in it and its folders.' },
+      view: {
+        type: 'object',
+        description: 'How you list its slates (projects.view.set).',
+        properties: { view: { type: 'string' }, sort: { type: 'string' }, dir: { type: 'string' }, tree: { type: 'boolean' }, nested: { type: 'boolean' } },
+      },
       ownerName: { type: 'string' },
       sharedByLink: { type: 'boolean', description: 'Anyone with the project\'s link can open it (and its slates).' },
     },

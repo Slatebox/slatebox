@@ -376,6 +376,14 @@
                         "maxLength": 48,
                         "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
                       },
+                      "projects.organize": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 48,
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                      },
                       "recipes": {
                         "type": [
                           "string",
@@ -1067,7 +1075,7 @@
                   "changes": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 26,
+                    "maxItems": 27,
                     "items": {
                       "type": "object",
                       "properties": {
@@ -1088,6 +1096,7 @@
                             "agent.slatebox",
                             "library",
                             "connectors",
+                            "projects.organize",
                             "recipes",
                             "interview",
                             "personal.suggest",
@@ -2252,7 +2261,11 @@
                       "call.system",
                       "call.build",
                       "call.recap",
-                      "call.steer"
+                      "call.steer",
+                      "projects.organize.system",
+                      "projects.organize.user",
+                      "projects.organize.wish",
+                      "tool.propose_organization"
                     ],
                     "description": "The prompt, for example shape.system."
                   },
@@ -2567,7 +2580,11 @@
                       "call.system",
                       "call.build",
                       "call.recap",
-                      "call.steer"
+                      "call.steer",
+                      "projects.organize.system",
+                      "projects.organize.user",
+                      "projects.organize.wish",
+                      "tool.propose_organization"
                     ],
                     "description": "The prompt, for example shape.system."
                   },
@@ -2615,6 +2632,7 @@
                       "agent.slatebox",
                       "library",
                       "connectors",
+                      "projects.organize",
                       "recipes",
                       "interview",
                       "personal.suggest",
@@ -2889,7 +2907,11 @@
                 "call.system",
                 "call.build",
                 "call.recap",
-                "call.steer"
+                "call.steer",
+                "projects.organize.system",
+                "projects.organize.user",
+                "projects.organize.wish",
+                "tool.propose_organization"
               ],
               "description": "The prompt, for example shape.system."
             }
@@ -3143,7 +3165,11 @@
                 "call.system",
                 "call.build",
                 "call.recap",
-                "call.steer"
+                "call.steer",
+                "projects.organize.system",
+                "projects.organize.user",
+                "projects.organize.wish",
+                "tool.propose_organization"
               ],
               "description": "The prompt, for example shape.system."
             }
@@ -3715,6 +3741,7 @@
                       "agent.slatebox",
                       "library",
                       "connectors",
+                      "projects.organize",
                       "recipes",
                       "interview",
                       "personal.suggest",
@@ -3909,7 +3936,11 @@
                       "call.system",
                       "call.build",
                       "call.recap",
-                      "call.steer"
+                      "call.steer",
+                      "projects.organize.system",
+                      "projects.organize.user",
+                      "projects.organize.wish",
+                      "tool.propose_organization"
                     ],
                     "description": "For target prompt: the prompt."
                   },
@@ -4125,6 +4156,8 @@
                 "project.access_changed",
                 "project.link_changed",
                 "project.recipes_paused",
+                "project.reorganized",
+                "project.reorganize_undone",
                 "feedback.sent",
                 "feedback.statusChanged",
                 "feedback.replied",
@@ -4537,6 +4570,8 @@
                       "project.access_changed",
                       "project.link_changed",
                       "project.recipes_paused",
+                      "project.reorganized",
+                      "project.reorganize_undone",
                       "feedback.sent",
                       "feedback.statusChanged",
                       "feedback.replied",
@@ -12236,7 +12271,7 @@
       "get": {
         "operationId": "listProjects",
         "summary": "List projects",
-        "description": "List your projects (shareable drives of slates): the ones you own first, then the ones shared with you, each with your role. With parentId, list the folders in that project or folder instead.",
+        "description": "List your projects: those you own first, then those shared with you. Each is a shareable drive of slates, with your role in it. With parentId, list the folders in that project or folder instead.",
         "x-required-scope": "projects:read",
         "x-slatebox": {
           "action": "projects.list",
@@ -12302,7 +12337,7 @@
                           "depth": {
                             "type": "integer",
                             "minimum": 0,
-                            "maximum": 3
+                            "maximum": 6
                           },
                           "name": {
                             "type": "string"
@@ -12387,7 +12422,7 @@
       "post": {
         "operationId": "createProject",
         "summary": "Create project",
-        "description": "Make a project: a drive of slates you own and can share like a shared drive (your team's when you are in one). With parentId, make a folder in that project or folder instead (an editor of it may; folders go at most 3 levels deep).",
+        "description": "Make a project (a shareable drive of slates), or a folder inside one. A project is a drive of slates you own and can share like a shared drive (your team's when you are in one). With parentId, make a folder in that project or folder instead (an editor of it may; folders go at most 6 levels deep).",
         "x-required-scope": "projects:write",
         "x-slatebox": {
           "action": "projects.create",
@@ -12503,7 +12538,7 @@
                     "depth": {
                       "type": "integer",
                       "minimum": 0,
-                      "maximum": 3
+                      "maximum": 6
                     },
                     "name": {
                       "type": "string"
@@ -12601,7 +12636,7 @@
                     "depth": {
                       "type": "integer",
                       "minimum": 0,
-                      "maximum": 3
+                      "maximum": 6
                     },
                     "name": {
                       "type": "string"
@@ -12681,11 +12716,589 @@
         }
       }
     },
+    "/projects/organize/{proposalId}/apply": {
+      "post": {
+        "operationId": "applyProjectOrganization",
+        "summary": "Keep organization",
+        "description": "Keep a proposal: make its folders and move its slates, all or some. It makes the new folders its kept moves need and moves those slates (accept \"all\", or { moveIds }; none discards it). A slate that moved since the proposal, or that you may not move, is skipped and named in applied.skipped. Nothing is deleted. It can be undone for 30 days (projects.organize.undo). A script or agent waits for a person's yes.",
+        "x-required-scope": "projects:write",
+        "x-slatebox": {
+          "action": "projects.organize.apply",
+          "toolset": "organize",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": true,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "required"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposalId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A proposal (projects.organize.propose answers it)."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accept": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "all"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "moveIds": {
+                            "type": "array",
+                            "maxItems": 500,
+                            "items": {
+                              "type": "string",
+                              "maxLength": 16
+                            }
+                          }
+                        },
+                        "required": [
+                          "moveIds"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "default": "all",
+                    "description": "\"all\", or { moveIds } to keep some (an empty list discards it)."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "proposalId": {
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "type": "string",
+                      "description": "The project."
+                    },
+                    "scopeId": {
+                      "type": "string",
+                      "description": "The folder (or the project) it organizes."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "proposed",
+                        "applying",
+                        "applied",
+                        "undoing",
+                        "undone",
+                        "discarded",
+                        "expired"
+                      ]
+                    },
+                    "instructions": {
+                      "type": "string"
+                    },
+                    "created": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "description": "Keep it before then (24 hours)."
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string",
+                          "description": "allowance (free agent requests), credits, balance, byok (your own key) or unmetered."
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "folders": {
+                      "type": "array",
+                      "description": "New folders it would make (ref new:…), parents first.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ref": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "parentRef": {
+                            "type": "string"
+                          },
+                          "depth": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "ref",
+                          "name",
+                          "parentRef"
+                        ]
+                      }
+                    },
+                    "moves": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "moveId": {
+                            "type": "string"
+                          },
+                          "shareId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string",
+                            "description": "A folder id, the project id, or a new folder's ref."
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "movable": {
+                            "type": "boolean",
+                            "description": "false: you may not move it (why says so)."
+                          },
+                          "why": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "moveId",
+                          "shareId",
+                          "from",
+                          "to",
+                          "movable"
+                        ]
+                      }
+                    },
+                    "applied": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string"
+                        },
+                        "moved": {
+                          "type": "integer"
+                        },
+                        "foldersMade": {
+                          "type": "integer"
+                        },
+                        "folderIds": {
+                          "type": "object",
+                          "description": "Each new folder's ref and the id it was made with."
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "shareId": {
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "undone": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string"
+                        },
+                        "restored": {
+                          "type": "integer"
+                        },
+                        "foldersRemoved": {
+                          "type": "integer"
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    },
+                    "undoable": {
+                      "type": "boolean"
+                    },
+                    "undoUntil": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "proposalId",
+                    "projectId",
+                    "status",
+                    "folders",
+                    "moves"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/organize/{proposalId}/undo": {
+      "post": {
+        "operationId": "undoProjectOrganization",
+        "summary": "Undo organization",
+        "description": "Undo a kept Auto-organize proposal within 30 days, putting slates back. Each slate still where it was put goes back, and each folder it made goes if it is empty now. A slate someone moved since stays where they put it (undone.skipped).",
+        "x-required-scope": "projects:write",
+        "x-slatebox": {
+          "action": "projects.organize.undo",
+          "toolset": "organize",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "required"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposalId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A proposal (projects.organize.propose answers it)."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "proposalId": {
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "type": "string",
+                      "description": "The project."
+                    },
+                    "scopeId": {
+                      "type": "string",
+                      "description": "The folder (or the project) it organizes."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "proposed",
+                        "applying",
+                        "applied",
+                        "undoing",
+                        "undone",
+                        "discarded",
+                        "expired"
+                      ]
+                    },
+                    "instructions": {
+                      "type": "string"
+                    },
+                    "created": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "description": "Keep it before then (24 hours)."
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string",
+                          "description": "allowance (free agent requests), credits, balance, byok (your own key) or unmetered."
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "folders": {
+                      "type": "array",
+                      "description": "New folders it would make (ref new:…), parents first.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ref": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "parentRef": {
+                            "type": "string"
+                          },
+                          "depth": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "ref",
+                          "name",
+                          "parentRef"
+                        ]
+                      }
+                    },
+                    "moves": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "moveId": {
+                            "type": "string"
+                          },
+                          "shareId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string",
+                            "description": "A folder id, the project id, or a new folder's ref."
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "movable": {
+                            "type": "boolean",
+                            "description": "false: you may not move it (why says so)."
+                          },
+                          "why": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "moveId",
+                          "shareId",
+                          "from",
+                          "to",
+                          "movable"
+                        ]
+                      }
+                    },
+                    "applied": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string"
+                        },
+                        "moved": {
+                          "type": "integer"
+                        },
+                        "foldersMade": {
+                          "type": "integer"
+                        },
+                        "folderIds": {
+                          "type": "object",
+                          "description": "Each new folder's ref and the id it was made with."
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "shareId": {
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "undone": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string"
+                        },
+                        "restored": {
+                          "type": "integer"
+                        },
+                        "foldersRemoved": {
+                          "type": "integer"
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    },
+                    "undoable": {
+                      "type": "boolean"
+                    },
+                    "undoUntil": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "proposalId",
+                    "projectId",
+                    "status",
+                    "folders",
+                    "moves"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{projectId}": {
       "get": {
         "operationId": "getProject",
         "summary": "Get project",
-        "description": "Read a project or one of its folders: its name, your role, the folders directly in it, the folders above it and how many slates it holds. A drive link's key (linkKey, the part after /p/) opens a project shared by link.",
+        "description": "Read a project or folder: your role, its folders, path and counts. It answers its name, your role, the folders directly in it, the folders above it and how many slates it holds. A drive link's key (linkKey, the part after /p/) opens a project shared by link.",
         "x-required-scope": "projects:read",
         "x-slatebox": {
           "action": "projects.get",
@@ -12759,7 +13372,7 @@
                     "depth": {
                       "type": "integer",
                       "minimum": 0,
-                      "maximum": 3
+                      "maximum": 6
                     },
                     "name": {
                       "type": "string"
@@ -12852,7 +13465,7 @@
                     },
                     "driveFolders": {
                       "type": "array",
-                      "description": "Every folder in the project (the drive), at any depth.",
+                      "description": "Every folder in the project (the drive), at any depth, with the slates directly in it (slateCount) and in it and its folders (totalCount); managed: a recipe keeps it.",
                       "items": {
                         "type": "object",
                         "properties": {
@@ -12867,6 +13480,17 @@
                           },
                           "depth": {
                             "type": "integer"
+                          },
+                          "slateCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "totalCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "managed": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -12879,6 +13503,32 @@
                     "slateCount": {
                       "type": "integer",
                       "minimum": 0
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Slates in it and its folders."
+                    },
+                    "view": {
+                      "type": "object",
+                      "description": "How you list its slates (projects.view.set).",
+                      "properties": {
+                        "view": {
+                          "type": "string"
+                        },
+                        "sort": {
+                          "type": "string"
+                        },
+                        "dir": {
+                          "type": "string"
+                        },
+                        "tree": {
+                          "type": "boolean"
+                        },
+                        "nested": {
+                          "type": "boolean"
+                        }
+                      }
                     },
                     "ownerName": {
                       "type": "string"
@@ -12917,7 +13567,7 @@
       "patch": {
         "operationId": "updateProject",
         "summary": "Update project",
-        "description": "Rename a project or folder, change its description or color, move a folder to another folder of the same project (parentId), or pause and resume the recipes that keep the project's slates up to date (recipesPaused, a whole project only). A project is renamed by its owner and managers; a folder by its editors; folders are moved by managers.",
+        "description": "Rename a project or folder, move a folder, or pause its recipes. It renames a project or folder, changes its description or color, move a folder to another folder of the same project (parentId), or pause and resume the recipes that keep the project's slates up to date (recipesPaused, a whole project only). A project is renamed by its owner and managers; a folder by its editors; folders are moved by managers.",
         "x-required-scope": "projects:write",
         "x-slatebox": {
           "action": "projects.update",
@@ -13046,7 +13696,7 @@
                     "depth": {
                       "type": "integer",
                       "minimum": 0,
-                      "maximum": 3
+                      "maximum": 6
                     },
                     "name": {
                       "type": "string"
@@ -13144,7 +13794,7 @@
                     "depth": {
                       "type": "integer",
                       "minimum": 0,
-                      "maximum": 3
+                      "maximum": 6
                     },
                     "name": {
                       "type": "string"
@@ -13226,7 +13876,7 @@
       "delete": {
         "operationId": "deleteProject",
         "summary": "Delete project",
-        "description": "Delete a folder, or a whole project. A folder that holds slates or folders moves them to moveContentsTo (its parent by default) first; a manager deletes only empty folders, the owner any. Deleting a project (its owner only) deletes the slates its owner owns in it, with their sharing and comments, and gives every other slate back to its owner. This cannot be undone. mode \"preview\" says how many slates would be deleted and given back without changing anything.",
+        "description": "Delete a folder, or a whole project with its owner's slates in it. A folder that holds slates or folders moves them to moveContentsTo (its parent by default) first; a manager deletes only empty folders, the owner any. Deleting a project (its owner only) deletes the slates its owner owns in it, with their sharing and comments, and gives every other slate back to its owner. This cannot be undone. mode \"preview\" says how many slates would be deleted and given back without changing anything.",
         "x-required-scope": "projects:write",
         "x-slatebox": {
           "action": "projects.delete",
@@ -13354,7 +14004,7 @@
       "get": {
         "operationId": "getProjectAccess",
         "summary": "Get project sharing",
-        "description": "Who can open a project: its owner, each person and team it is shared with and their role, invitations to addresses with no account yet, and the link's role and address. The project's owner and managers may read it.",
+        "description": "Who can open a project, with each person's, team's and link's role. It names its owner, each person and team it is shared with and their role, invitations to addresses with no account yet, and the link's role and address. The project's owner and managers may read it.",
         "x-required-scope": "projects:share",
         "x-slatebox": {
           "action": "projects.access",
@@ -13521,7 +14171,7 @@
       "post": {
         "operationId": "shareProject",
         "summary": "Share project",
-        "description": "Share a project, as a shared drive is shared: with one person (userId, or email, which invites an address that has no account yet), with your whole team (orgId, your own team, if you may make team slates), or with anyone who has the link (link). Roles: viewer opens every slate, commenter comments too, editor edits and adds slates and folders, manager also organizes and shares. role \"none\" (or link \"none\") takes access away; rotate makes a new link and turns the old one off. The project's owner and managers may share it.",
+        "description": "Share a project with a person, an address, your team or a link. As a shared drive is shared: with one person (userId, or email, which invites an address that has no account yet), with your whole team (orgId, your own team, if you may make team slates), or with anyone who has the link (link). Roles: viewer opens every slate, commenter comments too, editor edits and adds slates and folders, manager also organizes and shares. role \"none\" (or link \"none\") takes access away; rotate makes a new link and turns the old one off. The project's owner and managers may share it.",
         "x-required-scope": "projects:share",
         "x-slatebox": {
           "action": "projects.share",
@@ -13770,11 +14420,741 @@
         }
       }
     },
+    "/projects/{projectId}/organize": {
+      "post": {
+        "operationId": "proposeProjectOrganization",
+        "summary": "Propose organization",
+        "description": "Ask the agent to propose folders and moves for a project's slates. It moves nothing: a person keeps it with projects.organize.apply. It organizes projectId (a project or folder) and its folders (includeSubfolders false: only its own slates), following instructions when given. It makes folders and moves slates only; it never deletes or renames. Slates you may not move come back with movable false. One agent request (your daily agent requests, then Pro credits or your own key); repeating it with the same Idempotency-Key answers the same proposal at no cost. An editor of the project may.",
+        "x-required-scope": "projects:write",
+        "x-slatebox": {
+          "action": "projects.organize.propose",
+          "toolset": "organize",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "required"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A project (a drive) or one of its folders."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "instructions": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "How to organize it, in a person's words."
+                  },
+                  "includeSubfolders": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "proposalId": {
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "type": "string",
+                      "description": "The project."
+                    },
+                    "scopeId": {
+                      "type": "string",
+                      "description": "The folder (or the project) it organizes."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "proposed",
+                        "applying",
+                        "applied",
+                        "undoing",
+                        "undone",
+                        "discarded",
+                        "expired"
+                      ]
+                    },
+                    "instructions": {
+                      "type": "string"
+                    },
+                    "created": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "description": "Keep it before then (24 hours)."
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string",
+                          "description": "allowance (free agent requests), credits, balance, byok (your own key) or unmetered."
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "folders": {
+                      "type": "array",
+                      "description": "New folders it would make (ref new:…), parents first.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ref": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "parentRef": {
+                            "type": "string"
+                          },
+                          "depth": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "ref",
+                          "name",
+                          "parentRef"
+                        ]
+                      }
+                    },
+                    "moves": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "moveId": {
+                            "type": "string"
+                          },
+                          "shareId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string",
+                            "description": "A folder id, the project id, or a new folder's ref."
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "movable": {
+                            "type": "boolean",
+                            "description": "false: you may not move it (why says so)."
+                          },
+                          "why": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "moveId",
+                          "shareId",
+                          "from",
+                          "to",
+                          "movable"
+                        ]
+                      }
+                    },
+                    "applied": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string"
+                        },
+                        "moved": {
+                          "type": "integer"
+                        },
+                        "foldersMade": {
+                          "type": "integer"
+                        },
+                        "folderIds": {
+                          "type": "object",
+                          "description": "Each new folder's ref and the id it was made with."
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "shareId": {
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "undone": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string"
+                        },
+                        "restored": {
+                          "type": "integer"
+                        },
+                        "foldersRemoved": {
+                          "type": "integer"
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    },
+                    "undoable": {
+                      "type": "boolean"
+                    },
+                    "undoUntil": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "proposalId",
+                    "projectId",
+                    "status",
+                    "folders",
+                    "moves"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "proposalId": {
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "type": "string",
+                      "description": "The project."
+                    },
+                    "scopeId": {
+                      "type": "string",
+                      "description": "The folder (or the project) it organizes."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "proposed",
+                        "applying",
+                        "applied",
+                        "undoing",
+                        "undone",
+                        "discarded",
+                        "expired"
+                      ]
+                    },
+                    "instructions": {
+                      "type": "string"
+                    },
+                    "created": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "description": "Keep it before then (24 hours)."
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string",
+                          "description": "allowance (free agent requests), credits, balance, byok (your own key) or unmetered."
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "folders": {
+                      "type": "array",
+                      "description": "New folders it would make (ref new:…), parents first.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ref": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "parentRef": {
+                            "type": "string"
+                          },
+                          "depth": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "ref",
+                          "name",
+                          "parentRef"
+                        ]
+                      }
+                    },
+                    "moves": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "moveId": {
+                            "type": "string"
+                          },
+                          "shareId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string",
+                            "description": "A folder id, the project id, or a new folder's ref."
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "movable": {
+                            "type": "boolean",
+                            "description": "false: you may not move it (why says so)."
+                          },
+                          "why": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "moveId",
+                          "shareId",
+                          "from",
+                          "to",
+                          "movable"
+                        ]
+                      }
+                    },
+                    "applied": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string"
+                        },
+                        "moved": {
+                          "type": "integer"
+                        },
+                        "foldersMade": {
+                          "type": "integer"
+                        },
+                        "folderIds": {
+                          "type": "object",
+                          "description": "Each new folder's ref and the id it was made with."
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "shareId": {
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "undone": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string"
+                        },
+                        "restored": {
+                          "type": "integer"
+                        },
+                        "foldersRemoved": {
+                          "type": "integer"
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    },
+                    "undoable": {
+                      "type": "boolean"
+                    },
+                    "undoUntil": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "proposalId",
+                    "projectId",
+                    "status",
+                    "folders",
+                    "moves"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getProjectOrganization",
+        "summary": "Get organize proposals",
+        "description": "Read a project's Auto-organize proposals, or one by proposalId. Newest first (the last 20): what each proposed, what keeping it did, and whether it can still be undone.",
+        "x-required-scope": "projects:read",
+        "x-slatebox": {
+          "action": "projects.organize.get",
+          "toolset": "organize",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A project (a drive) or one of its folders."
+            }
+          },
+          {
+            "in": "query",
+            "name": "proposalId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A proposal (projects.organize.propose answers it)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "proposals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "proposalId": {
+                            "type": "string"
+                          },
+                          "projectId": {
+                            "type": "string",
+                            "description": "The project."
+                          },
+                          "scopeId": {
+                            "type": "string",
+                            "description": "The folder (or the project) it organizes."
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "proposed",
+                              "applying",
+                              "applied",
+                              "undoing",
+                              "undone",
+                              "discarded",
+                              "expired"
+                            ]
+                          },
+                          "instructions": {
+                            "type": "string"
+                          },
+                          "created": {
+                            "type": "string"
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "description": "Keep it before then (24 hours)."
+                          },
+                          "cost": {
+                            "type": "object",
+                            "properties": {
+                              "route": {
+                                "type": "string",
+                                "description": "allowance (free agent requests), credits, balance, byok (your own key) or unmetered."
+                              },
+                              "micros": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "folders": {
+                            "type": "array",
+                            "description": "New folders it would make (ref new:…), parents first.",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "ref": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "parentRef": {
+                                  "type": "string"
+                                },
+                                "depth": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "ref",
+                                "name",
+                                "parentRef"
+                              ]
+                            }
+                          },
+                          "moves": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "moveId": {
+                                  "type": "string"
+                                },
+                                "shareId": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "from": {
+                                  "type": "string"
+                                },
+                                "to": {
+                                  "type": "string",
+                                  "description": "A folder id, the project id, or a new folder's ref."
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "movable": {
+                                  "type": "boolean",
+                                  "description": "false: you may not move it (why says so)."
+                                },
+                                "why": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "moveId",
+                                "shareId",
+                                "from",
+                                "to",
+                                "movable"
+                              ]
+                            }
+                          },
+                          "applied": {
+                            "type": "object",
+                            "properties": {
+                              "at": {
+                                "type": "string"
+                              },
+                              "moved": {
+                                "type": "integer"
+                              },
+                              "foldersMade": {
+                                "type": "integer"
+                              },
+                              "folderIds": {
+                                "type": "object",
+                                "description": "Each new folder's ref and the id it was made with."
+                              },
+                              "skipped": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "shareId": {
+                                      "type": "string"
+                                    },
+                                    "code": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "undone": {
+                            "type": "object",
+                            "properties": {
+                              "at": {
+                                "type": "string"
+                              },
+                              "restored": {
+                                "type": "integer"
+                              },
+                              "foldersRemoved": {
+                                "type": "integer"
+                              },
+                              "skipped": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              }
+                            }
+                          },
+                          "undoable": {
+                            "type": "boolean"
+                          },
+                          "undoUntil": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "proposalId",
+                          "projectId",
+                          "status",
+                          "folders",
+                          "moves"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "proposals"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{projectId}/slates": {
       "get": {
         "operationId": "listProjectSlates",
         "summary": "List project slates",
-        "description": "List the slates in a project or folder, newest first, with each one's link: the folder's own and, unless nested is false, those in its folders too. Anyone with a role in the project may, a drive link's holder too (linkKey, the part after /p/). Filter by name with q.",
+        "description": "List the slates in a project or folder, with each one's link. Newest first unless sort says otherwise: the folder's own and, unless nested is false, those in its folders too. Anyone with a role in the project may, a drive link's holder too (linkKey, the part after /p/). Filter by name with q.",
         "x-required-scope": "projects:read",
         "x-slatebox": {
           "action": "projects.slates",
@@ -13837,6 +15217,35 @@
           },
           {
             "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "updated",
+                "name",
+                "created",
+                "owner"
+              ],
+              "default": "updated",
+              "description": "updated (newest first), name, created or owner."
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "description": "The order; by default newest first, names and owners A to Z."
+            }
+          },
+          {
+            "in": "query",
             "name": "linkKey",
             "required": false,
             "schema": {
@@ -13894,6 +15303,12 @@
                               "null"
                             ]
                           },
+                          "created": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "url": {
                             "type": "string"
                           }
@@ -13910,6 +15325,357 @@
                   },
                   "required": [
                     "slates"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/slates/move": {
+      "post": {
+        "operationId": "moveProjectSlates",
+        "summary": "Move slates between folders",
+        "description": "Move up to 100 slates between the folders of one project, all or none. Each slate is in the project (or one of its folders) and goes to a folder of it or the project itself (projectId). Its owner may move it as an editor of the project; a manager may move anyone's. Who can open the slates does not change. A move with from is made only if the slate is still there (an undo). One refused move refuses all, each refused slate named in details.refused with its code (not_found, outside_project, slate_changed, forbidden). To put a slate in a project or take it out, use projects.moveSlate.",
+        "x-required-scope": "projects:write",
+        "x-slatebox": {
+          "action": "projects.organize.moveSlates",
+          "toolset": "organize",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The project (or any folder of it) the slates are tidied in."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "moves": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "shareId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[A-Za-z0-9_-]+$",
+                          "description": "The slate ID from its address: /canvas/<shareId>."
+                        },
+                        "projectId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64,
+                          "pattern": "^[A-Za-z0-9_-]+$",
+                          "description": "The folder it goes in, or the project itself."
+                        },
+                        "from": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64,
+                          "pattern": "^[A-Za-z0-9_-]+$",
+                          "description": "Move it only if it is still here."
+                        }
+                      },
+                      "required": [
+                        "shareId",
+                        "projectId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "moves"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projectId": {
+                      "type": "string",
+                      "description": "The project."
+                    },
+                    "moved": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "slates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "shareId": {
+                            "type": "string"
+                          },
+                          "from": {
+                            "type": "string"
+                          },
+                          "projectId": {
+                            "type": "string"
+                          },
+                          "moved": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "shareId",
+                          "from",
+                          "projectId",
+                          "moved"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "projectId",
+                    "moved",
+                    "slates"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/view": {
+      "put": {
+        "operationId": "setProjectView",
+        "summary": "Set project view",
+        "description": "Choose how you list a project's slates: view, sort and folder tree. On its page: view (grid, list, large), sort (updated, name, created, owner) and dir, the folder tree (tree) and whether subfolders' slates show (nested). Kept for you in that project, and the default for your other projects. projects.get answers it as view.",
+        "x-required-scope": "projects:write",
+        "x-slatebox": {
+          "action": "projects.view.set",
+          "toolset": "organize",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A project (a drive) or one of its folders."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "view": {
+                    "type": "string",
+                    "enum": [
+                      "grid",
+                      "list",
+                      "large"
+                    ],
+                    "description": "grid (pictures), list (rows) or large (bigger pictures with descriptions)."
+                  },
+                  "sort": {
+                    "type": "string",
+                    "enum": [
+                      "updated",
+                      "name",
+                      "created",
+                      "owner"
+                    ]
+                  },
+                  "dir": {
+                    "type": "string",
+                    "enum": [
+                      "asc",
+                      "desc"
+                    ]
+                  },
+                  "tree": {
+                    "type": "boolean",
+                    "description": "Show the folder tree beside the slates."
+                  },
+                  "nested": {
+                    "type": "boolean",
+                    "description": "List the slates in its folders too."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projectId": {
+                      "type": "string"
+                    },
+                    "view": {
+                      "type": "string",
+                      "enum": [
+                        "grid",
+                        "list",
+                        "large"
+                      ],
+                      "description": "grid (pictures), list (rows) or large (bigger pictures with descriptions)."
+                    },
+                    "sort": {
+                      "type": "string",
+                      "enum": [
+                        "updated",
+                        "name",
+                        "created",
+                        "owner"
+                      ]
+                    },
+                    "dir": {
+                      "type": "string",
+                      "enum": [
+                        "asc",
+                        "desc"
+                      ]
+                    },
+                    "tree": {
+                      "type": "boolean",
+                      "description": "Show the folder tree beside the slates."
+                    },
+                    "nested": {
+                      "type": "boolean",
+                      "description": "List the slates in its folders too."
+                    }
+                  },
+                  "required": [
+                    "projectId",
+                    "view",
+                    "sort",
+                    "dir",
+                    "tree",
+                    "nested"
                   ]
                 }
               }
@@ -21014,7 +22780,7 @@
       "post": {
         "operationId": "moveSlateToProject",
         "summary": "Move slate to project",
-        "description": "Put a slate in a project or folder, move it to another one, or take it out of its project (projectId null), back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there.",
+        "description": "Put a slate in a project or folder, or take it out (projectId null). It moves it to another project or folder, or back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there.",
         "x-required-scope": "projects:write",
         "x-slatebox": {
           "action": "projects.moveSlate",

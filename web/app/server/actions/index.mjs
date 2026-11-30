@@ -67,6 +67,9 @@ import projectsUpdate from './projects-update.mjs'
 import projectsDelete from './projects-delete.mjs'
 import projectsSlates from './projects-slates.mjs'
 import projectsMoveSlate from './projects-move-slate.mjs'
+import projectsMoveSlates from './projects-move-slates.mjs'
+import projectsSetView from './projects-set-view.mjs'
+import projectsOrganize from './projects-organize.mjs'
 import projectsAccess from './projects-access.mjs'
 import projectsShare from './projects-share.mjs'
 import attestationActions from './attestations.mjs'
@@ -147,6 +150,9 @@ export const actions = [
   projectsDelete,
   projectsSlates,
   projectsMoveSlate,
+  projectsMoveSlates,
+  projectsSetView,
+  ...projectsOrganize,
   projectsAccess,
   projectsShare,
   // signed-off diagram versions and diagram imports (server/attestations), free for everyone

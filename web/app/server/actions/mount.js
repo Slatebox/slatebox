@@ -68,7 +68,7 @@ import { audit } from '../audit/recorder.mjs'
 import { auditService, mountAuditExport } from '../audit/meteor'
 import { signOutUrl as ssoSignOutUrl, startTry as startSsoTry, teamSso } from '../sso'
 import { teamPerson } from '../common/team-person'
-import { projectsCore } from '../projects/meteor'
+import { projectOrganizer, projectsCore } from '../projects/meteor'
 import { projectAccess } from '../projects/access-meteor'
 import { checkPlacement } from '../projects/place.mjs'
 import { attestations, mountAttestationRoutes } from '../attestations/meteor'
@@ -295,6 +295,8 @@ Object.assign(deps, { teamSso, teamPerson, startSsoTry, ssoSignOutUrl })
 // projects.* (server/projects): drives of slates, their folders and sharing; and where a new slate
 // may go (slates.create, slates.importMermaid, slates.copy with projectId).
 deps.projects = projectsCore
+// projects.organize.* (server/projects/organize.mjs): Auto-organize with the agent
+deps.projectOrganizer = projectOrganizer
 deps.placeSlate = (user, projectId, options) => checkPlacement({ access: projectAccess }, user, projectId, options)
 // slates.attest, slates.attestations, attestations.* (server/attestations): signed-off versions
 deps.attestations = attestations

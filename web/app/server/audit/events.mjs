@@ -135,6 +135,9 @@ export const AUDIT_ACTIONS = Object.freeze({
   'project.access_changed': { group: 'projects', text: 'shared {target} ({mode}): {role}' },
   'project.link_changed': { group: 'projects', text: 'set the link to {target}: people with it can {role}' },
   'project.recipes_paused': { group: 'projects', text: 'set the recipes in {target}: {mode}' },
+  // Auto-organize with the agent (server/projects/organize.mjs): a person kept a proposal, or undid it
+  'project.reorganized': { group: 'projects', text: 'reorganized {target}: {count} slates moved, {mode}' },
+  'project.reorganize_undone': { group: 'projects', text: 'undid a reorganize of {target}: {count} slates put back' },
   // Feedback (server/feedback): never the text, only its kind and where it went
   'feedback.sent': { group: 'feedback', text: 'sent feedback ({kind}) to {to}' },
   'feedback.statusChanged': { group: 'feedback', text: 'marked a feedback item {to}' },

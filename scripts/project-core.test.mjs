@@ -38,14 +38,21 @@ test('a guest account cannot make projects; names are checked', async () => {
   await refuses(w.core.create(w.person('ana'), { name: 'ok', color: 99 }), 400)
 })
 
-test('folders nest at most three deep, and only an editor makes them', async () => {
+// Restated (project folders, 2026-11-30): the cap went from three to six (a repository's tree fits);
+// the boundary is checked the same way, six allowed and the seventh refused.
+test('folders nest at most six deep, and only an editor makes them', async () => {
   const { w, drive } = await withDrive()
-  const a = await w.core.create(w.person('ana'), { name: 'A', parentId: drive.projectId })
-  const b = await w.core.create(w.person('ana'), { name: 'B', parentId: a.projectId })
-  const c = await w.core.create(w.person('ana'), { name: 'C', parentId: b.projectId })
-  assert.deepEqual([a.depth, b.depth, c.depth], [1, 2, 3])
-  assert.equal(c.driveId, drive.projectId)
-  await refuses(w.core.create(w.person('ana'), { name: 'D', parentId: c.projectId }), 400)
+  const chain = []
+  let parentId = drive.projectId
+  for (const name of ['A', 'B', 'C', 'D', 'E', 'F']) {
+    const folder = await w.core.create(w.person('ana'), { name, parentId })
+    chain.push(folder)
+    parentId = folder.projectId
+  }
+  const [a] = chain
+  assert.deepEqual(chain.map((f) => f.depth), [1, 2, 3, 4, 5, 6])
+  assert.equal(chain[5].driveId, drive.projectId)
+  await refuses(w.core.create(w.person('ana'), { name: 'G', parentId: chain[5].projectId }), 400)
   // no role: as if it did not exist; a viewer: refused
   await refuses(w.core.create(w.person('ben'), { name: 'x', parentId: drive.projectId }), 404)
   await w.core.share(w.person('ana'), drive.projectId, { userId: 'ben', role: 'viewer' })
@@ -104,8 +111,24 @@ test('update: managers rename the drive, editors rename folders, managers move f
   const other = await w.core.create(w.person('ana'), { name: 'Other' })
   await refuses(w.core.update(w.person('ana'), c.projectId, { parentId: other.projectId }), 400)
   await refuses(w.core.update(w.person('ana'), drive.projectId, { parentId: other.projectId }), 400)
-  // B is three deep now: nothing more goes under it
-  await refuses(w.core.create(w.person('ana'), { name: 'D', parentId: b.projectId }), 400)
+  // B is three deep now: three more levels go under it, then nothing
+  let under = b.projectId
+  for (const name of ['B1', 'B2', 'B3']) under = (await w.core.create(w.person('ana'), { name, parentId: under })).projectId
+  assert.equal((await w.projects.findOne({ _id: under })).depth, 6)
+  await refuses(w.core.create(w.person('ana'), { name: 'B4', parentId: under }), 400)
+  // a folder with three levels under it cannot go below depth two (its bottom would be seven deep)
+  const y = await w.core.create(w.person('ana'), { name: 'Y', parentId: drive.projectId })
+  const d1 = await w.core.create(w.person('ana'), { name: 'D1', parentId: y.projectId })
+  const d2 = await w.core.create(w.person('ana'), { name: 'D2', parentId: d1.projectId })
+  const d3 = await w.core.create(w.person('ana'), { name: 'D3', parentId: d2.projectId })
+  assert.equal(d3.depth, 4)
+  await refuses(w.core.update(w.person('ana'), y.projectId, { parentId: b.projectId }), 400)
+  const x = await w.core.create(w.person('ana'), { name: 'X', parentId: drive.projectId })
+  const x2 = await w.core.create(w.person('ana'), { name: 'X2', parentId: x.projectId })
+  // Y (height 3) under X2 (depth 2) ends at 6: allowed, and its folders shift down with it
+  await w.core.update(w.person('ana'), y.projectId, { parentId: x2.projectId })
+  assert.equal((await w.projects.findOne({ _id: d3.projectId })).depth, 6)
+  await refuses(w.core.update(w.person('ana'), d1.projectId, { parentId: d3.projectId }), 400)
 })
 
 test('update: recipes pause for a whole project, by a manager, in the log', async () => {
@@ -392,4 +415,117 @@ test('the host: enterprise holds the interface before the core exists; hooks add
   assert.equal((await host.api.get(drive.projectId)).name, 'Bound')
   await core.remove({ kind: 'person', userId: 'ana' }, drive.projectId)
   assert.deepEqual(heard, [drive.projectId])
+})
+
+// Project folders (2026-11-30): counts per folder, sorted lists, moving many slates at once (the
+// page's drag and drop, Move to… and Undo), a person's view, and folders a recipe keeps by key.
+async function tidyWorld() {
+  const { w, drive } = await withDrive()
+  const a = await w.core.create(w.person('ana'), { name: 'A', parentId: drive.projectId })
+  const b = await w.core.create(w.person('ana'), { name: 'B', parentId: a.projectId })
+  await w.core.share(w.person('ana'), drive.projectId, { userId: 'ben', role: 'editor' })
+  await w.core.share(w.person('ana'), drive.projectId, { userId: 'cy', role: 'manager' })
+  await w.slate('a1', 'ana', drive.projectId, { lastSaved: 5, created: 1, options: { name: 'beta' } })
+  await w.slate('a2', 'ana', a.projectId, { lastSaved: 3, created: 2, options: { name: 'Alpha' } })
+  await w.slate('b1', 'ben', b.projectId, { lastSaved: 4, created: 3, options: { name: 'gamma' } })
+  await w.slate('e1', 'eve', null)
+  return { w, drive, a, b }
+}
+
+test('get counts the slates in each folder and below it, and says which folders a recipe keeps', async () => {
+  const { w, drive, a, b } = await tidyWorld()
+  const got = await w.core.get(w.person('ana'), drive.projectId)
+  const row = (id) => got.driveFolders.find((f) => f.projectId === id)
+  assert.deepEqual([row(a.projectId).slateCount, row(a.projectId).totalCount], [1, 2])
+  assert.deepEqual([row(b.projectId).slateCount, row(b.projectId).totalCount], [1, 1])
+  assert.deepEqual([got.slateCount, got.totalCount], [1, 3])
+  assert.equal(row(a.projectId).managed, false)
+  assert.deepEqual(got.view, { view: 'grid', sort: 'updated', dir: 'desc', tree: true, nested: false })
+})
+
+test('listSlates sorts by updated, name, created or owner, either way', async () => {
+  const { w, drive } = await tidyWorld()
+  const names = async (sort, dir) => (await w.core.listSlates(w.person('ana'), drive.projectId, { sort, dir })).map((s) => s.shareId)
+  assert.deepEqual(await names(), ['s-a1', 's-b1', 's-a2'])
+  assert.deepEqual(await names('updated', 'asc'), ['s-a2', 's-b1', 's-a1'])
+  assert.deepEqual(await names('created', 'desc'), ['s-b1', 's-a2', 's-a1'])
+  assert.deepEqual(await names('owner'), ['s-a1', 's-a2', 's-b1'])
+  assert.deepEqual(await names('owner', 'desc'), ['s-b1', 's-a1', 's-a2'])
+  assert.deepEqual(await names('bogus'), ['s-a1', 's-b1', 's-a2'], 'an unknown sort is the default')
+})
+
+test('moveSlates: an editor moves their own slates, a manager anyone\'s, all or none, within one project', async () => {
+  const { w, drive, a, b } = await tidyWorld()
+  // ben (editor) moves his own slate up; ana's is refused, so nothing moves
+  await assert.rejects(w.core.moveSlates(w.person('ben'), drive.projectId, [
+    { shareId: 's-b1', projectId: drive.projectId },
+    { shareId: 's-a1', projectId: b.projectId },
+  ]), (error) => error.status === 403 && error.details.refused.length === 1 && error.details.refused[0].shareId === 's-a1' && error.details.refused[0].code === 'forbidden')
+  assert.equal((await w.slates.findOne({ _id: 'b1' })).projectId, b.projectId, 'nothing moved')
+  const done = await w.core.moveSlates(w.person('ben'), a.projectId, [{ shareId: 's-b1', projectId: drive.projectId }])
+  assert.deepEqual(done, { projectId: drive.projectId, moved: 1, slates: [{ shareId: 's-b1', from: b.projectId, projectId: drive.projectId, moved: true }] })
+  // cy (manager) moves anyone's; a slate already there is not moved
+  const tidy = await w.core.moveSlates(w.person('cy'), drive.projectId, [
+    { shareId: 's-a1', projectId: b.projectId },
+    { shareId: 's-b1', projectId: a.projectId },
+    { shareId: 's-a2', projectId: a.projectId },
+  ])
+  assert.equal(tidy.moved, 2)
+  assert.deepEqual(tidy.slates.map((s) => s.moved), [true, true, false])
+  const moves = w.recorded.filter((e) => e.action === 'project.slate_moved')
+  assert.equal(moves.length, 3, 'one log entry per slate moved')
+  assert.equal(moves.at(-1).details.mode, 'to another folder')
+})
+
+test('moveSlates refuses what leaves the project, what is not in it, a slate moved meanwhile, and too many', async () => {
+  const { w, drive, a, b } = await tidyWorld()
+  const other = await w.core.create(w.person('ana'), { name: 'Other' })
+  await refuses(w.core.moveSlates(w.person('ana'), drive.projectId, [{ shareId: 's-a1', projectId: other.projectId }]), 400, 'invalid_request')
+  await refuses(w.core.moveSlates(w.person('ana'), drive.projectId, [{ shareId: 's-e1', projectId: a.projectId }]), 404, 'not_found')
+  await refuses(w.core.moveSlates(w.person('ana'), drive.projectId, [{ shareId: 's-nope', projectId: a.projectId }]), 404, 'not_found')
+  // an undo names where the slate was put: it is refused once someone moved it on
+  await refuses(w.core.moveSlates(w.person('ana'), drive.projectId, [{ shareId: 's-a1', projectId: a.projectId, from: b.projectId }]), 409, 'slate_changed')
+  const undone = await w.core.moveSlates(w.person('ana'), drive.projectId, [{ shareId: 's-a1', projectId: a.projectId, from: drive.projectId }])
+  assert.equal(undone.moved, 1)
+  await refuses(w.core.moveSlates(w.person('ana'), drive.projectId, []), 400)
+  await refuses(w.core.moveSlates(w.person('ana'), drive.projectId, Array.from({ length: 101 }, (_, i) => ({ shareId: `s-x${i}`, projectId: a.projectId }))), 400)
+  await refuses(w.core.moveSlates(w.person('ana'), drive.projectId, [{ shareId: 's-a1', projectId: a.projectId }, { shareId: 's-a1', projectId: b.projectId }]), 400)
+  // a viewer moves nothing; no role at all: not found
+  await w.core.share(w.person('ana'), drive.projectId, { userId: 'ben', role: 'viewer' })
+  await refuses(w.core.moveSlates(w.person('ben'), drive.projectId, [{ shareId: 's-b1', projectId: a.projectId }]), 403, 'forbidden')
+  await refuses(w.core.moveSlates(w.person('eve'), drive.projectId, [{ shareId: 's-a1', projectId: a.projectId }]), 404)
+  await refuses(w.core.moveSlates(w.person('gus'), drive.projectId, [{ shareId: 's-a1', projectId: a.projectId }]), 403, 'registration_required')
+})
+
+test('setView keeps a person\'s view per project, and the last one is the default elsewhere', async () => {
+  const { w, drive } = await tidyWorld()
+  const other = await w.core.create(w.person('ana'), { name: 'Other' })
+  const set = await w.core.setView(w.person('ana'), drive.projectId, { view: 'list', sort: 'name', dir: 'asc', tree: false })
+  assert.deepEqual(set, { projectId: drive.projectId, view: 'list', sort: 'name', dir: 'asc', tree: false, nested: false })
+  assert.deepEqual((await w.core.get(w.person('ana'), drive.projectId)).view, { view: 'list', sort: 'name', dir: 'asc', tree: false, nested: false })
+  assert.equal((await w.core.get(w.person('ana'), other.projectId)).view.view, 'list', 'the last choice is the default')
+  await w.core.setView(w.person('ana'), other.projectId, { view: 'large' })
+  assert.equal((await w.core.get(w.person('ana'), drive.projectId)).view.view, 'list', 'each project keeps its own')
+  // unknown values fall back; ben's view is his own
+  assert.equal((await w.core.setView(w.person('ana'), drive.projectId, { view: 'cards' })).view, 'list')
+  assert.equal((await w.core.get(w.person('ben'), drive.projectId)).view.view, 'grid')
+  await refuses(w.core.setView(w.person('eve'), drive.projectId, { view: 'list' }), 404)
+})
+
+test('ensureManagedFolder finds a recipe\'s folder by key, even renamed, and makes it once', async () => {
+  const { w, drive } = await tidyWorld()
+  const made = await w.core.ensureManagedFolder(w.token('ana'), drive.projectId, { key: 'repo:acme/api', name: 'api', instanceId: 'i1' })
+  assert.deepEqual(made.managedBy, { key: 'repo:acme/api', instanceId: 'i1' })
+  await w.core.update(w.person('ana'), made._id, { name: 'API (ours)' })
+  const again = await w.core.ensureManagedFolder(w.token('ana'), drive.projectId, { key: 'repo:acme/api', name: 'api', instanceId: 'i1' })
+  assert.equal(again._id, made._id)
+  assert.equal(again.name, 'API (ours)')
+  const byKnown = await w.core.ensureManagedFolder(w.token('ana'), drive.projectId, { key: 'repo:acme/api', name: 'api', known: made._id })
+  assert.equal(byKnown._id, made._id)
+  assert.equal((await w.core.get(w.person('ana'), drive.projectId)).driveFolders.find((f) => f.projectId === made._id).managed, true)
+  // deleted by a person: made again when needed
+  await w.core.remove(w.person('ana'), made._id)
+  const remade = await w.core.ensureManagedFolder(w.token('ana'), drive.projectId, { key: 'repo:acme/api', name: 'api', known: made._id })
+  assert.notEqual(remade._id, made._id)
+  await assert.rejects(w.core.ensureManagedFolder(w.token('eve'), drive.projectId, { key: 'repo:x/y', name: 'y' }), { status: 404 })
 })

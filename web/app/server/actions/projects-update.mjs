@@ -7,7 +7,7 @@ export default defineAction({
   id: 'projects.update',
   title: 'Update project',
   description:
-    'Rename a project or folder, change its description or color, move a folder to another folder of the same project (parentId), or pause and resume the recipes that keep the project\'s slates up to date (recipesPaused, a whole project only). A project is renamed by its owner and managers; a folder by its editors; folders are moved by managers.',
+    'Rename a project or folder, move a folder, or pause its recipes. It renames a project or folder, changes its description or color, move a folder to another folder of the same project (parentId), or pause and resume the recipes that keep the project\'s slates up to date (recipesPaused, a whole project only). A project is renamed by its owner and managers; a folder by its editors; folders are moved by managers.',
   toolset: 'projects',
   kind: 'write',
   scope: 'projects:write',

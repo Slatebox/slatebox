@@ -18,7 +18,7 @@ export default defineAction({
   id: 'projects.share',
   title: 'Share project',
   description:
-    'Share a project, as a shared drive is shared: with one person (userId, or email, which invites an address that has no account yet), with your whole team (orgId, your own team, if you may make team slates), or with anyone who has the link (link). Roles: viewer opens every slate, commenter comments too, editor edits and adds slates and folders, manager also organizes and shares. role "none" (or link "none") takes access away; rotate makes a new link and turns the old one off. The project\'s owner and managers may share it.',
+    'Share a project with a person, an address, your team or a link. As a shared drive is shared: with one person (userId, or email, which invites an address that has no account yet), with your whole team (orgId, your own team, if you may make team slates), or with anyone who has the link (link). Roles: viewer opens every slate, commenter comments too, editor edits and adds slates and folders, manager also organizes and shares. role "none" (or link "none") takes access away; rotate makes a new link and turns the old one off. The project\'s owner and managers may share it.',
   toolset: 'projects',
   kind: 'write',
   scope: 'projects:share',

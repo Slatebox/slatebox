@@ -3,7 +3,7 @@
 // page never offers a control the server would refuse.
 //
 // A project is a drive: a person's (or their team's) shareable set of slates, with folders at most
-// three deep. Access is set on the drive only; its folders inherit it. The owner is whoever holds
+// six deep (a repository's tree fits: Living architecture mirrors one). Access is set on the drive only; its folders inherit it. The owner is whoever holds
 // the drive (drive.ownerId); everyone else holds a role the sharing names.
 
 export const PROJECT_ROLES = Object.freeze(['viewer', 'commenter', 'editor', 'manager', 'owner'])
@@ -13,7 +13,7 @@ export const GRANTABLE_ROLES = Object.freeze(['none', 'viewer', 'commenter', 'ed
 export const LINK_ROLES = Object.freeze(['none', 'viewer', 'commenter', 'editor'])
 export const PROJECT_ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 // Folders nest at most this many levels below the drive.
-export const MAX_FOLDER_DEPTH = 3
+export const MAX_FOLDER_DEPTH = 6
 export const PROJECT_NAME_MAX = 120
 export const PROJECT_DESCRIPTION_MAX = 2000
 // The sidebar dot: an index into the app's palette.

@@ -105,8 +105,9 @@ test('who: a guest, a saved account whose email is not confirmed, and a member w
   assert.deepEqual([own.route, own.allowance], ['byok', undefined])
 })
 
-test('what: the agent on a slate, the canvas, board drafts and their conversations, custom shapes; never voice, images, presentations, library review, outside agents, recipes or Slatebox Live', () => {
-  assert.deepEqual([...AGENT_FEATURES], ['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape'])
+test('what: the agent on a slate, the canvas, board drafts and their conversations, custom shapes, Auto-organize; never voice, images, presentations, library review, outside agents, recipes or Slatebox Live', () => {
+  // Restated (project folders, 2026-11-30): Auto-organize with the agent is an agent request too.
+  assert.deepEqual([...AGENT_FEATURES], ['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize'])
   for (const feature of AGENT_FEATURES) assert.equal(decide(member, { feature }).route, 'allowance', feature)
   for (const feature of [...VOICE_METER_FEATURES, ...PLAN_PAID_FEATURES, 'presentation', 'library-refine', 'connectors', 'recipes', 'image-search', 'image-generation', 'call-recap']) {
     assert.ok(!AGENT_FEATURES.includes(feature), feature)

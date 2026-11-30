@@ -140,6 +140,7 @@ export const ACTION_AUDIT = Object.freeze({
   'projects.update': { inside: PROJECTS_CORE },
   'projects.delete': { inside: PROJECTS_CORE },
   'projects.moveSlate': { inside: PROJECTS_CORE },
+  'projects.organize.moveSlates': { inside: PROJECTS_CORE },
   'projects.share': { inside: PROJECTS_CORE },
   // The activity log itself
   'audit.export': { action: 'audit.exported', target: () => ({ type: 'log' }), scope: (_input, output) => output?.team, details: (input) => ({ format: String(input.format || 'csv').toUpperCase() }) },
