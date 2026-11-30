@@ -3,7 +3,7 @@
 // app is where Slatebox works best (web/app/imports/ui/common/phoneView.mjs). A desktop window still edits.
 //
 // One guest, made on a desktop window, owns the slate; the same guest (its storage) opens it on an iPhone 15:
-//   - the banner: the coming-soon line and "Tap Edit to make changes", no store link while none is set;
+//   - the banner: "Tap Edit to make changes", no "coming soon" and no store link while none is set;
 //   - view mode: the bar under the canvas has Ask Slatebox (closed) and Edit, no "+ Add"; no Undo/Redo, no Share;
 //     the slate menu has no Rename, Slate settings or Delete;
 //   - a double tap on empty canvas adds no note; a finger on a note leaves it where it is and pans the canvas;
@@ -81,7 +81,7 @@ test('a phone views the slate a desktop edits: no editing, pan and zoom, live up
   expect(await phone.evaluate(() => window.slate.v2.isReadOnly())).toBe(true)
   await expect(banner(phone)).toBeVisible({ timeout: 30000 })
   await expect(banner(phone)).toContainText('Tap Edit to make changes.')
-  await expect(banner(phone)).toContainText('The iPhone and Android app is coming soon.')
+  await expect(banner(phone)).not.toContainText('coming soon')
   await expect(banner(phone).getByRole('link')).toHaveCount(0)
   await shot(phone, 'phone-view-390')
   // View mode: the bar under the canvas holds Ask Slatebox (closed: the canvas keeps the screen) and Edit.

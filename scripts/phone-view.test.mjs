@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import {
-  PHONE_BANNER_KEY, PHONE_GATE_COPY, PHONE_CANVAS_WELCOME, dismissPhoneBanner, isPhoneView, phoneBanner, readPhoneView, subscribePhoneView,
+  PHONE_BANNER_KEY, PHONE_GATE_COPY, PHONE_CANVAS_WELCOME, bannerHiddenOn, dismissPhoneBanner, isPhoneView, phoneBanner, readPhoneView, subscribePhoneView,
   PHONE_CANVAS_EDIT_WELCOME, PHONE_EDIT_KEY, PHONE_MODE_COPY, phoneCanvasMode, readPhoneEditing, writePhoneEditing,
 } from '../web/app/imports/ui/common/phoneView.mjs'
 import { emptySlatesCopy } from '../web/app/imports/ui/common/emptySlates.mjs'
@@ -75,29 +75,35 @@ test('subscribePhoneView hears a resize, a turn of the phone and a change of poi
   assert.doesNotThrow(() => subscribePhoneView(null, () => {})())
 })
 
-test('banner: no store pages set says the app is coming soon, with no button', () => {
+test('banner: no store pages set: view mode and Tap Edit, no button and no "coming soon"', () => {
   for (const settings of [undefined, {}, { public: {} }, { public: { mobile: { appStoreUrl: '', playStoreUrl: '' } } }]) {
     const banner = phoneBanner({ settings, storage: memory() })
-    assert.equal(banner.soon, true)
     assert.deepEqual(banner.stores, [])
-    assert.equal(banner.soonLine, 'The iPhone and Android app is coming soon.')
-    assert.equal(banner.text, 'Slatebox works best in the app.')
-    assert.equal(banner.editLine, 'Slates open in view mode here. Tap Edit to make changes.')
+    assert.equal(banner.text, 'Slates open in view mode here.')
+    assert.equal(banner.editLine, 'Tap Edit to make changes.')
+    assert.doesNotMatch(JSON.stringify(banner), /coming soon/i)
   }
+  assert.doesNotMatch(ui('components/PhoneAppBanner.jsx') + ui('common/phoneView.mjs'), /coming soon/i)
 })
 
-test('banner: each store page set is one button; http and junk are ignored', () => {
+test('banner: each store page set is one button and points to the app; http and junk are ignored', () => {
   const one = phoneBanner({ settings: { public: { mobile: { appStoreUrl: 'https://apps.example.com/slatebox' } } }, storage: memory() })
-  assert.equal(one.soon, false)
-  assert.equal(one.soonLine, null)
+  assert.equal(one.text, 'Slatebox works best in the app.')
+  assert.equal(one.editLine, 'Slates open in view mode here. Tap Edit to make changes.')
   assert.deepEqual(one.stores, [{ label: 'Download on the App Store', href: 'https://apps.example.com/slatebox' }])
   const both = phoneBanner({ settings: { public: { mobile: { appStoreUrl: 'https://a.example.com/x', playStoreUrl: 'https://p.example.com/y' } } }, storage: memory() })
   assert.deepEqual(both.stores.map((s) => s.label), ['Download on the App Store', 'Get it on Google Play'])
   for (const bad of ['http://apps.example.com/x', 'javascript:alert(1)', 'not a url', 42, null, '  ']) {
     const banner = phoneBanner({ settings: { public: { mobile: { appStoreUrl: bad, playStoreUrl: bad } } }, storage: memory() })
     assert.deepEqual(banner.stores, [], String(bad))
-    assert.equal(banner.soon, true)
+    assert.equal(banner.text, 'Slates open in view mode here.')
   }
+})
+
+test('banner: never on the sign-in pages the phone app opens', () => {
+  for (const path of ['/login', '/login/a@b.co', '/oauth/consent', '/device', '/sso/done']) assert.equal(bannerHiddenOn(path), true, path)
+  for (const path of ['/', '/canvas/abc', '/library', '/profile', '/loginx', '/devices']) assert.equal(bannerHiddenOn(path), false, path)
+  assert.match(ui('components/PhoneAppBanner.jsx'), /!bannerHiddenOn\(location\.pathname\)/)
 })
 
 test('banner: dismissed stays dismissed; blocked storage still shows it and dismissing does not throw', () => {
@@ -114,7 +120,7 @@ test('banner: dismissed stays dismissed; blocked storage still shows it and dism
 
 test('the phone copy says agent, never AI, and uses US spelling', () => {
   const banner = phoneBanner({ storage: memory() })
-  const words = [banner.text, banner.editLine, banner.soonLine, ...banner.stores.map((s) => s.label),
+  const words = [banner.text, banner.editLine, ...banner.stores.map((s) => s.label),
     PHONE_GATE_COPY.line, PHONE_GATE_COPY.signedIn.label, PHONE_GATE_COPY.signedOut.label, PHONE_CANVAS_WELCOME,
     PHONE_CANVAS_EDIT_WELCOME, ...Object.values(PHONE_MODE_COPY), ui('components/PhoneModeButton.jsx'),
     emptySlatesCopy({ type: 'mine', signedIn: true, phone: true }).body,

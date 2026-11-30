@@ -59,19 +59,25 @@ function dismissed(storage) {
 }
 
 // What the phone banner says, or null once it was dismissed. The store buttons come from
-// settings.public.mobile; until the app is listed there are none and the banner says it is coming.
+// settings.public.mobile (appStoreUrl, playStoreUrl). With a store set, the banner points to the app;
+// with none (no listing yet, or a self-hosted server that names no store), it only says slates open in
+// view mode and Edit makes changes. It never promises an app that is not listed.
 export function phoneBanner({ settings, storage } = {}) {
   if (dismissed(storage)) return null
   const mobile = settings?.public?.mobile ?? {}
   const stores = STORES.map(({ key, label }) => ({ label, href: storeHref(mobile[key]) })).filter((store) => store.href)
-  const soon = stores.length === 0
   return {
-    text: 'Slatebox works best in the app.',
-    editLine: 'Slates open in view mode here. Tap Edit to make changes.',
+    text: stores.length ? 'Slatebox works best in the app.' : 'Slates open in view mode here.',
+    editLine: stores.length ? 'Slates open in view mode here. Tap Edit to make changes.' : 'Tap Edit to make changes.',
     stores,
-    soon,
-    soonLine: soon ? 'The iPhone and Android app is coming soon.' : null,
   }
+}
+
+// Pages the phone app opens in its sign-in browser: the app is already there, so no banner.
+export const NO_BANNER_PATHS = [/^\/login(\/|$)/, /^\/oauth\//, /^\/device$/, /^\/sso\//]
+
+export function bannerHiddenOn(pathname = '') {
+  return NO_BANNER_PATHS.some((re) => re.test(pathname))
 }
 
 // Remembers the dismissal where storage allows. Blocked storage (a private window) still closes

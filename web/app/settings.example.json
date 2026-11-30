@@ -187,7 +187,7 @@
       "websiteToken": ""
     },
     "mobile": {
-      "//": "Store pages for the Slatebox app for iPhone and Android (com.slatebox.viewer). Leave unset until the app is listed: the phone banner then says it is coming soon and shows no button.",
+      "//": "Store pages for the Slatebox app for iPhone and Android (com.slatebox.viewer). Set each once its listing is live: the phone banner then shows its button and points to the app. Unset, the banner only says slates open in view mode and Edit makes changes.",
       "appStoreUrl": "",
       "playStoreUrl": ""
     }

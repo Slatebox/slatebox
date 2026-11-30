@@ -1,13 +1,13 @@
-// On a phone, once per device until dismissed: slates are for viewing here, and the app (or a
-// computer) is where they are made and changed. The store buttons come from settings.public.mobile;
-// until the app is listed the banner says it is coming soon (phoneView.mjs phoneBanner).
+// On a phone, once per device until dismissed: slates open in view mode here and Edit makes changes;
+// with a store listing set it also points to the app. The store buttons come from settings.public.mobile
+// (phoneView.mjs phoneBanner). Not on the sign-in pages the phone app opens (bannerHiddenOn).
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useLocation } from '../router'
 import { useAtomValue } from 'jotai'
 import { Alert, Box, Button, Typography } from '@mui/material'
 import usePhoneView from '../common/usePhoneView'
-import { dismissPhoneBanner, phoneBanner } from '../common/phoneView.mjs'
+import { bannerHiddenOn, dismissPhoneBanner, phoneBanner } from '../common/phoneView.mjs'
 import { isSlateEmbedded } from '../jotai/atoms'
 
 const storage = () => { try { return window.localStorage } catch { return null } }
@@ -41,7 +41,7 @@ export default function PhoneAppBanner() {
   const embedded = useAtomValue(isSlateEmbedded)
   const [closed, setClosed] = React.useState(false)
   const banner = React.useMemo(() => phoneBanner({ settings: Meteor.settings, storage: storage() }), [])
-  const shown = Boolean(phoneView && !closed && banner && !embedded && !embeddedView(location))
+  const shown = Boolean(phoneView && !closed && banner && !embedded && !embeddedView(location) && !bannerHiddenOn(location.pathname))
   const ref = React.useRef(null)
   useRoomFor(ref, shown)
   if (!shown) return null
@@ -56,7 +56,7 @@ export default function PhoneAppBanner() {
       }}>
       <Typography component="p" sx={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.3 }}>{banner.text}</Typography>
       <Typography component="p" sx={{ fontSize: 12.5, lineHeight: 1.3 }}>
-        {banner.soonLine ? `${banner.editLine} ${banner.soonLine}` : banner.editLine}
+        {banner.editLine}
       </Typography>
       {banner.stores.length > 0 && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 0.75 }}>
