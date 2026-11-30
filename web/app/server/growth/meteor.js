@@ -8,7 +8,7 @@ import { Mongo } from 'meteor/mongo'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
-import { growthOn } from '../../imports/api/common/growth.mjs'
+import { STARTER_STEPS, cleanLabel, growthOn } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
 import { createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
@@ -85,6 +85,14 @@ Meteor.methods({
     if (!on()) return { counted: [] }
     return growth.visit({ userId: this.userId || null, input, headers: this.connection?.httpHeaders || {} })
   },
+  // Agent starters on a slate (imports/api/common/agent-starters.mjs): shown, or one used. A side step, once per
+  // account, with its kind (the slate's origin, or the starter's id). Counted only for an account the beacon reported.
+  async [CONSTANTS.methods.growth.starter](input) {
+    if (!on() || !this.userId || !input || typeof input !== 'object') return false
+    const step = { shown: 'starter-shown', used: 'starter-used' }[input.step]
+    if (!STARTER_STEPS.includes(step)) return false
+    return growth.step({ userId: this.userId, step, kind: cleanLabel(input.kind) })
+  },
   // The browser sends Do Not Track or Global Privacy Control: forget this account's row.
   async [CONSTANTS.methods.growth.forget]() {
     if (!this.userId) return false
@@ -106,6 +114,8 @@ DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.visit, c
 // and per address, so opening many connections does not multiply it
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.visit, clientAddress: () => true }, 60, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.forget, connectionId: () => true }, 5, 60000)
+// a starter shown and one used per slate opened: a few a minute is plenty
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.starter, connectionId: () => true }, 10, 60000)
 
 Meteor.startup(() => {
   if (!on()) return

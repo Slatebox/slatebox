@@ -67,6 +67,7 @@ import KeepNativeSlate from '../components/KeepNativeSlate'
 import useCanvasTheme from '../common/useCanvasTheme'
 import { withNativeInk } from '../common/canvasTheme.mjs'
 import { registerCapture } from '../components/feedback/capture.mjs'
+import AgentStarters from '../components/AgentStarters'
 // Ask Slatebox loads when the page is idle (or when it opens first): a page that never opens it never waits for it.
 const loadNativeConversation = () => import('../components/NativeCanvasConversation')
 const NativeCanvasConversation = React.lazy(loadNativeConversation)
@@ -1600,6 +1601,9 @@ export default function Canvas() {
       {newerDrawing && <div role="status" style={{position:'fixed',left:16,bottom:72,zIndex:6,background:theme.palette.background.paper,padding:8}}>A teammate updated this drawing. <button onClick={()=>window.location.reload()}>Reload drawing</button></div>}
       {!asEmbed && !creativeKind && !phoneView && keepOffer?.key === id &&
         <KeepNativeSlate key={id} routeKey={id} proof={keepOffer.proof} slateId={keepOffer.slateId} visitor={keepOffer.visitor} />}
+      {/* A guest's slate that opened filled (a library copy, an example): two or three agent requests that fit it, once. */}
+      {!asEmbed && !overlayKind && <AgentStarters shareId={id} slate={nativeBoard} available={canShowConversation}
+        open={nativeChatOpen} minimised={minimised} busy={proposing} />}
       <NeuralThinking />
       {/* Undo and Redo of this person's own steps (the drawing's and their board changes), on every screen. */}
       {showTools && slate.current && <React.Suspense fallback={null}><UndoRedoControls key={id} slate={slate.current} narrow={phone} /></React.Suspense>}

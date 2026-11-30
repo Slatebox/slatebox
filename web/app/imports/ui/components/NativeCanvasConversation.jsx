@@ -15,7 +15,7 @@ import {loadLibrary} from './library/libraryBus'
 import BoardRules from './workshop/BoardRules'
 import {previewAsksForCards,previewHeading,previewKeepSentence,previewSaidLine} from '../../api/common/conversation-preview.mjs'
 import {useAtom,useAtomValue,useSetAtom} from 'jotai'
-import {askableAgentsAtom,feedbackOpenAtom,openChatWithAtom} from '../jotai/atoms'
+import {agentStarterRun,askableAgentsAtom,feedbackOpenAtom,openChatWithAtom} from '../jotai/atoms'
 import {agentChatReply,agentErrorReply,agentOfTurn,mentionItems,routeMessage,sameAgentName} from '../../api/common/agent-mention.mjs'
 import {inviteAvailableAtom,inviteRequestAtom,openAgentAtom} from './AgentPresenceListener'
 import {enterpriseState} from '../../api/common/edition.mjs'
@@ -390,6 +390,14 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     if(library.add) addEntry(library.add)
     else browse(library.start ?? {})
   }, [library?.nonce])
+  // An agent starter picked on this slate (AgentStarters.jsx): sent to Slatebox as it stands, once nothing waits.
+  const [starterRun,setStarterRun]=useAtom(agentStarterRun)
+  useEffect(() => {
+    if(!starterRun || starterRun.shareId!==shareId || busy || inFlight.current || draft) return
+    setStarterRun(null)
+    setView(null)
+    ask(starterRun.text,{to:'slatebox'})
+  }, [starterRun?.nonce, busy, Boolean(draft)])
   // Talking with the agent: what it asks Slatebox goes through this conversation's own submit, and
   // "yes, keep it" presses Keep (or No on a removal), as the buttons above the box do.
   async function voiceRun({text:said='',confirm}={}) {

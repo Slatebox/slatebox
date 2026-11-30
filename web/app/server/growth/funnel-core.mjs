@@ -24,7 +24,7 @@
 // - for a request whose headers say Do Not Track or Global Privacy Control,
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
-import { AGENT_STEPS, PAID_KINDS, STEPS, DIRECT, EXISTING, OTHER, cleanLabel, dayOf, privacySignalFromHeaders, probeFromHeaders, weekOf } from '../../imports/api/common/growth.mjs'
+import { AGENT_STEPS, PAID_KINDS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER, cleanLabel, dayOf, privacySignalFromHeaders, probeFromHeaders, weekOf } from '../../imports/api/common/growth.mjs'
 
 export const RAW_TTL_DAYS = 90
 export const AGGREGATE_TTL_DAYS = 800
@@ -48,6 +48,7 @@ const NO_KIND = '-'
 
 const emptySteps = () => Object.fromEntries(STEPS.map((step) => [step, 0]))
 const emptyAgent = () => Object.fromEntries(AGENT_STEPS.map((step) => [step, 0]))
+const emptyStarter = () => Object.fromEntries(STARTER_STEPS.map((step) => [step, 0]))
 const emptyPaid = () => Object.fromEntries(PAID_KINDS.map((kind) => [kind, 0]))
 
 /** What a browser's visit report may carry, cleaned; anything else is dropped. */
@@ -110,7 +111,7 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
   }
 
   async function reach(person, step, kind = null) {
-    if (!STEPS.includes(step) && !AGENT_STEPS.includes(step)) return false
+    if (!STEPS.includes(step) && !SIDE_STEPS.includes(step)) return false
     if (step === 'paid' && !PAID_KINDS.includes(kind)) return false
     // an account from before the funnel counts only what it pays
     if (person.source === EXISTING && step !== 'paid') return false
@@ -127,7 +128,9 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
       return counted
     }
     if (await markOnce(person, step)) {
-      await bump({ step, source: person.source, campaign: person.campaign, probe: person.probe === true })
+      // an agent starter says which (the slate's origin, the starter's id): a clean label, else none
+      const label = STARTER_STEPS.includes(step) && kind ? cleanLabel(kind) : null
+      await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
       counted = true
     }
     return counted
@@ -266,9 +269,9 @@ export function growthSummary(rows, { now = Date.now(), weeks = SUMMARY_WEEKS, t
   const weekList = []
   for (let i = weeks - 1; i >= 0; i -= 1) weekList.push(dayOf(Date.parse(`${thisWeek}T00:00:00Z`) - i * 7 * DAY))
   const since = weekList[0]
-  const totals = { steps: emptySteps(), paid: emptyPaid(), agent: emptyAgent() }
+  const totals = { steps: emptySteps(), paid: emptyPaid(), agent: emptyAgent(), starter: emptyStarter() }
   const bySource = new Map()
-  const byWeek = new Map(weekList.map((week) => [week, { week, steps: emptySteps(), paid: emptyPaid(), agent: emptyAgent() }]))
+  const byWeek = new Map(weekList.map((week) => [week, { week, steps: emptySteps(), paid: emptyPaid(), agent: emptyAgent(), starter: emptyStarter() }]))
   const campaigns = new Map()
   for (const row of Array.isArray(rows) ? rows : []) {
     // the free agent allowance's side steps: totals and weeks only, never in the funnel's shares
@@ -277,6 +280,14 @@ export function growthSummary(rows, { now = Date.now(), weeks = SUMMARY_WEEKS, t
       totals.agent[row.step] += n
       const w = byWeek.get(row.week || weekOf(row.day))
       if (w) w.agent[row.step] += n
+      continue
+    }
+    // the agent starters' side steps (agent-starters.mjs): totals and weeks only, whatever their kind
+    if (row && typeof row.day === 'string' && row.day >= since && STARTER_STEPS.includes(row.step)) {
+      const n = Number(row.n) || 0
+      totals.starter[row.step] += n
+      const w = byWeek.get(row.week || weekOf(row.day))
+      if (w) w.starter[row.step] += n
       continue
     }
     if (!row || typeof row.day !== 'string' || row.day < since || !STEPS.includes(row.step)) continue
@@ -323,6 +334,7 @@ export function growthSummary(rows, { now = Date.now(), weeks = SUMMARY_WEEKS, t
     steps: STEPS,
     paidKinds: PAID_KINDS,
     agentSteps: AGENT_STEPS,
+    starterSteps: STARTER_STEPS,
     totals,
     bySource: top,
     byWeek: [...byWeek.values()],

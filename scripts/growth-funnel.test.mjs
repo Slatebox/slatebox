@@ -530,3 +530,34 @@ test('the first touch is a top-level account field, set once, never published, r
   assert.doesNotMatch(read('web/app/server/methods/users.js'), /firstTouch/)
   assert.doesNotMatch(read('web/app/server/publications.js'), /firstTouch/)
 })
+
+test('agent starters: "starter shown" and "starter used" count once per account, with their kind, beside the allowance and the funnel', async () => {
+  const { funnel, stores, count } = setup({ accounts: { g: { createdAt: new Date(T0), isAnonymous: true }, p: { createdAt: new Date(T0), isAnonymous: true } } })
+  // no people row yet (the beacon never reported): nothing
+  assert.equal(await funnel.step({ userId: 'g', step: 'starter-shown', kind: 'library-board' }), false)
+  await funnel.visit({ userId: 'g', input: { source: 'direct', first: true, since: '2026-11-27' } })
+  assert.equal(await funnel.step({ userId: 'g', step: 'starter-shown', kind: 'library-board' }), true)
+  assert.equal(await funnel.step({ userId: 'g', step: 'starter-shown', kind: 'filled' }), false)
+  assert.equal(await funnel.step({ userId: 'g', step: 'starter-used', kind: 'risks' }), true)
+  assert.equal(await funnel.step({ userId: 'g', step: 'starter-used', kind: 'summary' }), false)
+  assert.equal(count('starter-shown', 'direct', 'library-board'), 1)
+  assert.equal(count('starter-used', 'direct', 'risks'), 1)
+  // a kind that does not clean is dropped, never stored as given
+  await funnel.visit({ userId: 'p', input: { source: 'direct', first: true, since: '2026-11-27' } })
+  assert.equal(await funnel.step({ userId: 'p', step: 'starter-shown', kind: 'me@example.com' }), true)
+  assert.equal(count('starter-shown', 'direct', null), 1)
+  // the funnel's own steps still carry no kind
+  assert.equal(await funnel.step({ userId: 'p', step: 'share', kind: 'library-board' }), true)
+  assert.equal(count('share', 'direct', null), 1)
+  // the Growth page: totals and weeks beside the free agent allowance, never in the funnel's shares
+  const s = growthSummary([...stores.days.rows.values()], { now: T0, weeks: 2 })
+  assert.deepEqual(s.totals.starter, { 'starter-shown': 2, 'starter-used': 1 })
+  assert.equal(s.byWeek.at(-1).starter['starter-used'], 1)
+  assert.deepEqual(s.starterSteps, ['starter-shown', 'starter-used'])
+  // apart from the free allowance's own counts and the funnel's
+  assert.deepEqual(s.totals.agent, { agent: 0, 'agent-limit': 0 })
+  assert.equal(s.totals.steps.share, 1)
+  // the allowance's own steps never take a kind
+  assert.equal(await funnel.step({ userId: 'g', step: 'agent', kind: 'library-board' }), true)
+  assert.equal(count('agent', 'direct', null), 1)
+})

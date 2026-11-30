@@ -1,0 +1,150 @@
+// Agent starters: on a guest's first look at a slate that opened filled (a library copy, an example, a
+// template), two or three things the agent can do with it, each one click away (AgentStarters.jsx).
+// Growth tick 10 (2026-11-30): guests opened library copies and examples and left them untouched, and none
+// asked the agent, though the free agent allowance covers guests (server/metering/agent-allowance.mjs).
+//
+// - For a guest, on their own slate, never on a phone, never over Ask Slatebox (inside it when it is open,
+//   a small card near its button when it is closed, nothing while it is minimised) and never while Slatebox
+//   Live's listening UI is on the slate.
+// - Once per slate in this browser (marked as they show), and dismissible.
+// - A blank slate gets none: it already opens Ask Slatebox on "What are you working on?" (the library's
+//   first turn and its cards), and a starter about "this slate" has nothing there to work on.
+// - A first-run slate (its planned starters), a slate made from a brief ("Draft from this brief"), a builder
+//   or review slate of the library and the full-page creative boards (no conversation) keep what they have.
+// - The words say "agent", never "AI". Each starter is a whole request the conversation sends as it stands:
+//   it is drafted by the agent (needsDrafting), never read as notes typed out, a board, a workshop, a recipe
+//   or a library entry (scripts/agent-starters.test.mjs checks each against those readers).
+// Plain data, shared by the page and the tests.
+
+export const STARTER_SEEN_PREFIX = 'slatebox:agent-starters:'
+export const starterSeenKey = (shareId) => STARTER_SEEN_PREFIX + shareId
+
+export const STARTER_COPY = Object.freeze({
+  heading: 'Try the agent on this slate',
+  body: 'Pick one and the agent does it here. Free to try.',
+  later: 'Not now',
+  close: 'Close',
+})
+
+// Growth side steps (imports/api/common/growth.mjs AGENT_STEPS): reported by the page, counted once per account.
+export const STARTER_SHOWN = 'starter-shown'
+export const STARTER_USED = 'starter-used'
+
+// Where a slate came from, as far as starters go (null: no starters).
+//   library-board: a component copied from the library (a board); library-presentation, library-slate: a deck
+//   or a slate copied from it; filled: any other slate that opened with notes (an example, a template).
+export const ORIGINS = Object.freeze(['library-board', 'library-presentation', 'library-slate', 'filled'])
+
+/**
+ * Where the slate came from, or null when it gets no starters.
+ * slate: the slate as the canvas page loaded it; openNotes: its notes (comments left out) when it opened.
+ */
+export function starterOrigin(slate, { openNotes = 0 } = {}) {
+  if (!slate || typeof slate !== 'object') return null
+  const options = slate.options || {}
+  if (options.firstRun || options.creationBrief || slate.library?.mode) return null
+  const kind = slate.creative?.model?.kind ?? null
+  // the full-page creative boards (a listening room, a darkroom) have no conversation
+  if (kind && kind !== 'workshop') return null
+  const library = slate.libraryOrigin && typeof slate.libraryOrigin === 'object' ? slate.libraryOrigin : null
+  if (library) {
+    if (kind === 'workshop') return 'library-board'
+    return library.kind === 'presentation' ? 'library-presentation' : 'library-slate'
+  }
+  // a board the guest made, or a blank slate: nothing to start from yet
+  if (kind === 'workshop') return null
+  return openNotes > 0 ? 'filled' : null
+}
+
+const starter = (id, text) => Object.freeze({ id, text })
+
+// The library's own boards (slateboxjs/catalog builtin-*): one request that fills the board in for a
+// believable case, so the guest sees the agent work on the board they picked.
+export const BOARD_CASES = Object.freeze({
+  'builtin-launch-plan': starter('fill', 'Fill this in for launching a mobile app'),
+  'builtin-customer-go-live': starter('fill', 'Fill this in for a customer with 50 seats going live'),
+  'builtin-hiring-plan': starter('fill', 'Fill this in for hiring two engineers'),
+  'builtin-goals-owners': starter('fill', 'Add three goals with an owner for each'),
+  'builtin-now-next-later': starter('fill', 'Fill this in for a small product team'),
+  'builtin-must-should-could': starter('fill', 'Fill this in with ten features for a first version'),
+  'builtin-sales-pipeline': starter('fill', 'Add five example deals'),
+  'builtin-budget': starter('fill', 'Fill this in for a team offsite'),
+  'builtin-reorg-sandbox': starter('fill', 'Fill this in for a team of twelve'),
+  'builtin-team-board': starter('fill', 'Fill this in for a team of five'),
+  'builtin-retro': starter('fill', 'Fill this retro in for a two-week sprint'),
+  'builtin-pros-cons': starter('fill', 'Fill this in for moving our team to a four-day week'),
+  'builtin-impact-effort': starter('fill', 'Fill this in with five ideas for growing a newsletter'),
+  'builtin-triage': starter('fill', 'Fill this in with five bugs from a new mobile app'),
+  'builtin-incident-review': starter('fill', 'Fill this in for a 30-minute checkout outage'),
+  'builtin-discovery-tree': starter('fill', 'Fill this in for why customers leave during a free trial'),
+  'builtin-break-down-problem': starter('fill', 'Fill this in for why customers leave during a free trial'),
+  'builtin-decision-path': starter('fill', 'Fill this in for choosing a billing system'),
+  'builtin-sort-evidence': starter('fill', 'Fill this in with evidence on why free trials stall'),
+})
+// Boards that hold a plan: the agent can point out what could go wrong.
+const PLAN_BOARDS = new Set(['builtin-launch-plan', 'builtin-customer-go-live', 'builtin-hiring-plan', 'builtin-goals-owners',
+  'builtin-now-next-later', 'builtin-must-should-could', 'builtin-budget', 'builtin-reorg-sandbox', 'builtin-team-board'])
+
+// What a drawing is about, read from its name and its notes' words.
+const THEMES = [
+  ['plan', /\b(?:plans?|planning|launch(?:es|ing)?|roadmap|goals?|month|bets?|update|hiring|go-live|onboarding|week|quarter|milestones?|timeline)\b/i],
+  ['decision', /\b(?:decisions?|decide|pros?|cons?|options?|choices?|choose|compare|versus|vs\.?|trade-?offs?|advantages?|disadvantages?)\b/i],
+  ['review', /\b(?:outage|incident|post-?mortem|stall(?:s|ed)?|research|answers|survey|interviews?|findings?|lessons?|retro(?:spective)?|why)\b/i],
+]
+const NATIVE = Object.freeze({
+  plan: [starter('risks', 'Add three risks to this plan'), starter('next-steps', 'Add next steps with an owner for each')],
+  decision: [starter('options', 'Add two more options to weigh'), starter('strongest', 'Which option looks strongest, and why?')],
+  review: [starter('follow-ups', 'Add three follow-up actions'), starter('takeaways', 'What are the three biggest takeaways here?')],
+  other: [starter('build-on', 'Add three ideas that build on this'), starter('missing', 'What is missing from this slate?')],
+})
+const SUMMARY = starter('summary', 'Summarize this slate in three sentences')
+
+/** The theme of a slate's words: 'plan', 'decision', 'review' or 'other' (the first that fits, name first). */
+export function slateTheme(title = '', texts = []) {
+  const name = String(title ?? '')
+  for (const [theme, words] of THEMES) if (words.test(name)) return theme
+  const body = (Array.isArray(texts) ? texts : []).map(text => String(text ?? '')).join(' ').slice(0, 4000)
+  for (const [theme, words] of THEMES) if (words.test(body)) return theme
+  return 'other'
+}
+
+/** The note texts of a slate (comments left out), for slateTheme. */
+export const slateTexts = (slate) => (Array.isArray(slate?.nodes) ? slate.nodes : [])
+  .filter(node => node && !node.isComment && !node.options?.isComment)
+  .map(node => String(node.options?.text ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)
+
+/**
+ * The two or three starters for a slate of this origin, worked out from what is on it.
+ * { origin, itemId (the library item, for a board), map (the board is a map of steps: its own sentences read "Add …"
+ *   as a step), title (the slate's name), texts (its notes' words) } → [{ id, text }]
+ */
+export function agentStarters({ origin, itemId = null, map = false, title = '', texts = [] } = {}) {
+  if (!ORIGINS.includes(origin)) return []
+  if (origin === 'library-board') {
+    const known = BOARD_CASES[itemId]
+    const out = [known ?? (map ? starter('example', 'Fill this in with a real example') : starter('example-cards', 'Fill each lane with an example card'))]
+    if (PLAN_BOARDS.has(itemId) || (!known && !map && slateTheme(title) === 'plan')) out.push(starter('risks', 'Add three risks to this plan'))
+    out.push(starter('what-to-add', 'What should I add to this board?'))
+    return out.slice(0, 3)
+  }
+  return [...NATIVE[slateTheme(title, texts)], SUMMARY]
+}
+
+/**
+ * Whether starters show now.
+ *   guest: the person is a guest; own: the slate is theirs; phone: a phone-sized screen; live: Slatebox Live's
+ *   listening UI is on the slate; seen: this slate's starters were shown before (this browser); talked: the
+ *   conversation on this slate already holds a turn; origin: starterOrigin's answer.
+ */
+export function startersDue({ guest, own, phone = false, live = false, seen = false, talked = false, origin = null }) {
+  return Boolean(guest && own && !phone && !live && !seen && !talked && ORIGINS.includes(origin))
+}
+
+/**
+ * Where they show: 'panel' inside Ask Slatebox while it is open and in sight, 'chip' near its button while it is
+ * closed, null while it is minimised to the bar under a narrow canvas (nothing is drawn over it).
+ */
+export function starterPlace({ conversationOpen = false, minimised = false } = {}) {
+  if (conversationOpen) return minimised ? null : 'panel'
+  return 'chip'
+}

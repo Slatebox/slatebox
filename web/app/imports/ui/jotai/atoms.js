@@ -221,6 +221,10 @@ export const askableAgentsAtom = atom([])
 // taken (set back to null) by the conversation once it has read it.
 export const openChatWithAtom = atom(null)
 
+// An agent starter picked on a slate (AgentStarters.jsx): Ask Slatebox sends its words as they stand.
+// { shareId, text, nonce }, taken (set back to null) by that slate's conversation once it has sent it.
+export const agentStarterRun = atom(null)
+
 // Send feedback (components/feedback/FeedbackDialog.jsx, mounted once in Main.jsx): null while closed;
 // open with { text?, kind?, via?: 'app' | 'chat' } (Help and support opens it empty, Ask Slatebox's
 // feedback card opens it with the draft to edit).

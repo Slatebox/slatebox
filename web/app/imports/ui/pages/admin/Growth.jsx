@@ -17,7 +17,7 @@ import Refresh from '@mui/icons-material/Refresh'
 import AppPage from '../../common/AppPage'
 import CONSTANTS from '../../../api/common/constants'
 import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION, installStatsOn } from '../../../api/common/server-admin.mjs'
-import { AGENT_STEPS, AGENT_STEP_LABELS, PAID_KINDS, PAID_LABELS, STEPS, STEP_LABELS, funnelRows, rate } from '../../../api/common/growth.mjs'
+import { AGENT_STEPS, AGENT_STEP_LABELS, PAID_KINDS, PAID_LABELS, STARTER_STEPS, STARTER_STEP_LABELS, STEPS, STEP_LABELS, funnelRows, rate } from '../../../api/common/growth.mjs'
 
 const cardSx = (theme) => ({
   bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 2, sm: 2.5 }, minWidth: 0,
@@ -181,6 +181,31 @@ function FreeAgent({ totals, byWeek }) {
 }
 FreeAgent.propTypes = { totals: PropTypes.object.isRequired, byWeek: PropTypes.arrayOf(PropTypes.object).isRequired }
 
+// Agent starters (imports/api/common/agent-starters.mjs): accounts that saw them on a slate that opened filled, and
+// that ran one, by week. Once per account.
+function AgentStarters({ totals, byWeek }) {
+  const starter = totals.starter || {}
+  return (
+    <Section title="Agent starters" detail="Each counted once per account: saw agent starters on a slate that opened filled (a library copy, an example), and ran one. Beside the funnel, not part of its shares.">
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)' }, gap: 2, mb: 2 }} data-growth-starters="">
+        {STARTER_STEPS.map((k) => (
+          <Box key={k}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(starter[k])}</Typography><Typography variant="body2" color="text.secondary">{STARTER_STEP_LABELS[k]}</Typography></Box>
+        ))}
+        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{pct(rate(starter['starter-used'], starter['starter-shown']))}</Typography><Typography variant="body2" color="text.secondary">Ran one, as a share of those who saw them</Typography></Box>
+      </Box>
+      <Box component="table" sx={{ ...tableSx, minWidth: 420 }}>
+        <thead><tr><th scope="col">Week of</th>{STARTER_STEPS.map((k) => <th scope="col" key={k}>{STARTER_STEP_LABELS[k]}</th>)}</tr></thead>
+        <tbody>
+          {[...byWeek].reverse().filter((row) => STARTER_STEPS.some((k) => row.starter?.[k])).map((row) => (
+            <tr key={row.week}><th scope="row" style={{ fontWeight: 600 }}>{weekLabel(row.week)}</th>{STARTER_STEPS.map((k) => <td key={k}>{num(row.starter[k])}</td>)}</tr>
+          ))}
+        </tbody>
+      </Box>
+    </Section>
+  )
+}
+AgentStarters.propTypes = { totals: PropTypes.object.isRequired, byWeek: PropTypes.arrayOf(PropTypes.object).isRequired }
+
 export default function Growth() {
   const [weeks, setWeeks] = useState(12)
   const [data, setData] = useState(null)
@@ -226,6 +251,7 @@ export default function Growth() {
           <BySource rows={data.bySource} />
           <ByWeek rows={data.byWeek} />
           <FreeAgent totals={data.totals} byWeek={data.byWeek} />
+          <AgentStarters totals={data.totals} byWeek={data.byWeek} />
           <Paid totals={data.totals} bySource={data.bySource} byWeek={data.byWeek} />
           <Campaigns rows={data.campaigns} />
           <Typography variant="caption" color="text.secondary">

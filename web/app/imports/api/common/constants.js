@@ -291,6 +291,8 @@ const CONSTANTS = {
     growth: {
       visit: 'growth.visit',
       forget: 'growth.forget',
+      // agent starters shown or used on a slate (imports/api/common/agent-starters.mjs)
+      starter: 'growth.starter',
     },
     // The consent page for an app connecting over OAuth (server/oauth/meteor.js)
     oauth: {

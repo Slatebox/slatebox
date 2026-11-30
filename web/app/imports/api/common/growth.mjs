@@ -44,6 +44,15 @@ export const AGENT_STEP_LABELS = Object.freeze({
   agent: 'Asked the agent for free',
   'agent-limit': "Used up a day's free agent requests",
 })
+// Side steps too: the agent starters a guest sees on a slate that opened filled (imports/api/common/agent-starters.mjs),
+// shown, and one run, reported by the page (growth.starter), each with its kind (the slate's origin, the starter's id).
+export const STARTER_STEPS = Object.freeze(['starter-shown', 'starter-used'])
+export const STARTER_STEP_LABELS = Object.freeze({
+  'starter-shown': 'Saw agent starters on a slate',
+  'starter-used': 'Ran an agent starter',
+})
+/** Every side step beside the funnel. */
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

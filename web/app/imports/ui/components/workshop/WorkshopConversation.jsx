@@ -25,8 +25,8 @@ import { drawingHeading, previewKeepSentence } from '../../../api/common/convers
 import { ANSWER, previewAnswer, replyAnswer } from '../../../api/common/voice-answers.mjs'
 import { reloadPage } from '../../voice/voiceReload'
 import useAgentLeft from '../billing/useAgentLeft'
-import { useSetAtom } from 'jotai'
-import { feedbackOpenAtom } from '../../jotai/atoms'
+import { useAtom, useSetAtom } from 'jotai'
+import { agentStarterRun, feedbackOpenAtom } from '../../jotai/atoms'
 import { FEEDBACK_WORDS, KINDS as FEEDBACK_KINDS, feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
 import FeedbackChatCard from '../feedback/FeedbackChatCard'
 
@@ -552,6 +552,14 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   }, [board.notice?.at])
   const browse = (start = {}) => setView({ start })
   const say = text => { setView(null); suggest({ text }) }
+  // An agent starter picked on this slate (AgentStarters.jsx): sent as it stands once the conversation can take it.
+  const [starterRun, setStarterRun] = useAtom(agentStarterRun)
+  useEffect(() => {
+    if (!starterRun || starterRun.shareId !== shareId || access === null || busy || running.current || locked || drawing || boards.some(item => item.preview)) return
+    setStarterRun(null)
+    setView(null)
+    submit(starterRun.text)
+  }, [starterRun?.nonce, access, busy, locked, Boolean(drawing)])
   useEffect(() => {
     if (!library) return
     if (library.add) addEntry(library.add)
