@@ -1093,7 +1093,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
       const rib = P.ribbon(from.x, from.y, to.x, to.y, 0.38)
       const ribbonId = add('ribbon', { x: rib.box.x, y: rib.box.y, w: rib.box.width, h: rib.box.height }, { vectorPath: rib.d, backgroundColor: 'transparent', borderColor: kit.ribbon.color, borderWidth: kit.ribbon.width, borderStyle: kit.ribbon.dash === 'solid' ? 'solid' : kit.ribbon.dash }, [at])
       own.push(ribbonId)
-      const label = s.headline || 'Back to the centre'
+      const label = s.headline || 'Back to the center'
       const { placed, pPlaced } = placeColumn([{ key: 'label', w: U * 13, h: U * 1.8, pScale: 1.8 }], { x: rib.box.x, y: rib.box.y, width: rib.box.width, height: rib.box.height }, { sides: ['below', 'above', 'right', 'left'] })
       own.push(add('label', placed[0], textNote(label, kit.headline.font, fitFont(label, placed[0].w, placed[0].h, U * 0.95, kit.headline.font), kit.ribbon.color, { ...fontWeight(kit.headline), rotate: { rotationAngle: -3 } }), [at], { ...pPlaced[0], fontSize: fitFont(label, pPlaced[0].w, pPlaced[0].h, U * 1.3, kit.headline.font) }))
       const frame = [...ids, ...own, ...(root ? [root] : [])]

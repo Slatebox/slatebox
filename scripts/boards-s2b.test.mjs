@@ -115,17 +115,17 @@ test('the chat colours a pipeline’s deal (a business board) and a card made fr
   const { pipelineFromBrief } = await import('../web/app/imports/api/common/pipeline-brief.mjs')
   const pipeline = pipelineFromBrief('Make a sales pipeline with Northwind 40k, Acme 25k, target 250k')
   const coloured = proposeLaneReply(pipeline, 'colour Northwind red')
-  assert.equal(coloured.reply, 'Coloured “Northwind” red.')
+  assert.equal(coloured.reply, 'Colored “Northwind” red.')
   assert.equal(coloured.workshop.cards.find(card => card.label === 'Northwind').look.backgroundColor, '#f4b6b6')
   const map = playWorkshopChanges(decision(), readWorkshopChanges([{ cardId: 'node_1', laneId: decision().lanes[2].id, noteToCard: { noteId: 'node_1', label: 'Ask legal' } }]), ['node_1']).workshop
   // A map's chat (its own): a card made from a note takes a colour, the token keeps its own.
   const blue = proposeDirectMapEdit(map, 'colour Ask legal blue')
-  assert.equal(blue.reply, 'Coloured “Ask legal” blue.')
+  assert.equal(blue.reply, 'Colored “Ask legal” blue.')
   assert.equal(blue.workshop.cards.find(card => card.id === 'node_1').look.backgroundColor, '#b9d4f1')
-  assert.throws(() => proposeDirectMapEdit(map, 'colour ' + map.cards[0].label + ' blue'), /The token keeps its own colour/)
+  assert.throws(() => proposeDirectMapEdit(map, 'colour ' + map.cards[0].label + ' blue'), /The token keeps its own color/)
   // A release plan's features keep theirs, as before.
   const { releasePlan } = await import('slateboxjs/workshops/model')
-  assert.throws(() => proposeLaneReply(releasePlan, 'colour ' + releasePlan.cards[0].label + ' red'), /keep their own colour/)
+  assert.throws(() => proposeLaneReply(releasePlan, 'colour ' + releasePlan.cards[0].label + ' red'), /keep their own color/)
 })
 
 test('a release plan’s feature saves with the points written on its note, and comes back off the plan with them', async () => {

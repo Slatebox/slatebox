@@ -28,11 +28,11 @@ export function CustomColour({ colour, opacity = 1, onUse, onCancel }) {
   React.useEffect(() => { setTyped(hex) }, [hex])
   return (
     <div className="sb-custom">
-      <div className="sb-label">Custom colour</div>
-      <RgbaColorPicker color={value} onChange={setValue} aria-label="Custom colour" />
+      <div className="sb-label">Custom color</div>
+      <RgbaColorPicker color={value} onChange={setValue} aria-label="Custom color" />
       <label className="sb-field" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <span className="sb-label" style={{ margin: 0 }}>Hex</span>
-        <input type="text" aria-label="Hex colour" value={typed} maxLength={7}
+        <input type="text" aria-label="Hex color" value={typed} maxLength={7}
           onChange={(e) => {
             setTyped(e.target.value)
             const h = toHex(e.target.value)
@@ -45,7 +45,7 @@ export function CustomColour({ colour, opacity = 1, onUse, onCancel }) {
       </label>
       <div className="sb-actions">
         <button type="button" className="sb-quiet" onClick={onCancel}>Cancel</button>
-        <button type="button" className="sb-primary" onClick={() => onUse(hex, Math.round(value.a * 100) / 100)}>Use colour</button>
+        <button type="button" className="sb-primary" onClick={() => onUse(hex, Math.round(value.a * 100) / 100)}>Use color</button>
       </div>
     </div>
   )
@@ -66,7 +66,7 @@ export function ColourPanel({ tab, onTab, style, recent, slateColours, onFill, o
   const selected = (c) => !current.mixed && toHex(current.value) === toHex(c)
   return (
     <div>
-      <div className="sb-tabs" role="tablist" aria-label="Colour of">
+      <div className="sb-tabs" role="tablist" aria-label="Color of">
         {tabs.map((t) => (
           <button key={t.key} type="button" role="tab" className="sb-tab" aria-selected={tab === t.key}
             data-autofocus={tab === t.key ? '' : undefined} onClick={() => onTab(t.key)}>{t.name}</button>
@@ -81,15 +81,15 @@ export function ColourPanel({ tab, onTab, style, recent, slateColours, onFill, o
       {recent.length > 0 && (
         <>
           <div className="sb-label">Recent</div>
-          <div className="sb-swatches" role="radiogroup" aria-label="Recent colours">
+          <div className="sb-swatches" role="radiogroup" aria-label="Recent colors">
             {recent.map((c) => <Swatch key={c} colour={c} name={colourName(c)} checked={selected(c)} onPick={pick} />)}
           </div>
         </>
       )}
-      <div className="sb-label" style={{ marginTop: 10 }}>Slate colours</div>
-      <div className="sb-swatches" role="radiogroup" aria-label="Slate colours">
+      <div className="sb-label" style={{ marginTop: 10 }}>Slate colors</div>
+      <div className="sb-swatches" role="radiogroup" aria-label="Slate colors">
         {slateColours.map((s) => <Swatch key={s.colour} colour={s.colour} name={s.name} checked={selected(s.colour)} onPick={pick} />)}
-        <button type="button" className="sb-swatch sb-plus" aria-label="Custom colour…" title="Custom colour…" onClick={onCustom}>+</button>
+        <button type="button" className="sb-swatch sb-plus" aria-label="Custom color…" title="Custom color…" onClick={onCustom}>+</button>
       </div>
       {tab === 'border' && (
         <>

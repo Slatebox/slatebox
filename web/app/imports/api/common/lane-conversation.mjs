@@ -106,9 +106,9 @@ function change(board, message, selection) {
     const chosen = cards.attempt(m[1]), name = m[2].toLowerCase()
     // A board of plain lanes and a business board colour their cards; a release plan's features and a startup
     // experience's cards keep theirs. (A map's chat is map-direct-edits: a card made from a note there takes a colour.)
-    if (!((!board.kind || Boolean(businessKind(board))) && !startupExperienceKind(board))) throw Error('The cards of this workshop keep their own colour.')
+    if (!((!board.kind || Boolean(businessKind(board))) && !startupExperienceKind(board))) throw Error('The cards of this workshop keep their own color.')
     const next = { ...board, cards: board.cards.map(item => item.id === chosen.id ? { ...item, look: { ...item.look, backgroundColor: cardColours[name] } } : item) }
-    return done(next, 'Coloured ' + said(chosen.label) + ' ' + name + '.')
+    return done(next, 'Colored ' + said(chosen.label) + ' ' + name + '.')
   }
 
   // A line between two cards: “connect Alpha to Beta”, “draw a line from Alpha to Beta”, and away again.

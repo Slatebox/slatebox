@@ -43,7 +43,7 @@ import ShapeMaker, { ShapePreview } from '../shapes/ShapeMaker'
 
 const ALIGN_X = [
   { key: 'left', name: 'Left', icon: <FormatAlignLeftIcon /> },
-  { key: 'middle', name: 'Centre', icon: <FormatAlignCenterIcon /> },
+  { key: 'middle', name: 'Center', icon: <FormatAlignCenterIcon /> },
   { key: 'right', name: 'Right', icon: <FormatAlignRightIcon /> },
 ]
 const ALIGN_Y = [
@@ -366,8 +366,8 @@ export default function NoteBar({
         {shapeMaker}
         <div ref={barRef} className="sb-style-bar" data-mode="phone" role="toolbar" aria-label={several ? `${nodes.length} notes` : 'Note'}>
           {!locked && (show.fill || show.border || show.textColour) && (
-            <BarButton className="sb-phone-btn" tip={false} label="Colour" expanded={phoneSheet === 'colour'} onClick={() => setPhoneSheet('colour')}>
-              {fillDot}<span>Colour</span>
+            <BarButton className="sb-phone-btn" tip={false} label="Color" expanded={phoneSheet === 'colour'} onClick={() => setPhoneSheet('colour')}>
+              {fillDot}<span>Color</span>
             </BarButton>
           )}
           {!locked && (show.sizes || show.shape) && (
@@ -390,7 +390,7 @@ export default function NoteBar({
           )}
         </div>
         {phoneSheet === 'colour' && (
-          <Sheet title="Colour" onClose={() => setPhoneSheet(null)}>
+          <Sheet title="Color" onClose={() => setPhoneSheet(null)}>
             {custom ? customPanel : colourPanel}
           </Sheet>
         )}
@@ -400,27 +400,27 @@ export default function NoteBar({
               <>
                 {show.fill && (
                   <>
-                    <div className="sb-label">Fill colour</div>
-                    <div className="sb-swatches" role="radiogroup" aria-label="Fill colour">
+                    <div className="sb-label">Fill color</div>
+                    <div className="sb-swatches" role="radiogroup" aria-label="Fill color">
                       {slateColours.map((s) => (
                         <button key={s.colour} type="button" className="sb-swatch" role="radio" aria-label={s.name}
                           aria-checked={!style.fill.mixed && style.fill.value === s.colour} style={{ background: s.colour }} onClick={() => fill(s.colour)} />
                       ))}
-                      <button type="button" className="sb-swatch sb-plus" aria-label="Custom fill colour…" onClick={() => setCustom('fill')}>+</button>
+                      <button type="button" className="sb-swatch sb-plus" aria-label="Custom fill color…" onClick={() => setCustom('fill')}>+</button>
                     </div>
                   </>
                 )}
                 {show.textColour && (
                   <>
-                    <div className="sb-label" style={{ marginTop: 12 }}>Text colour</div>
-                    <Choices label="Text colour" value={style.textColour.mixed ? null : style.textColour.value === 'auto' ? 'auto' : style.textColour.value}
+                    <div className="sb-label" style={{ marginTop: 12 }}>Text color</div>
+                    <Choices label="Text color" value={style.textColour.mixed ? null : style.textColour.value === 'auto' ? 'auto' : style.textColour.value}
                       options={[
                         { key: 'auto', name: 'Auto', text: 'Auto' },
                         { key: '#1b1f1d', name: 'Dark', icon: <span className="sb-dot" style={{ background: '#1b1f1d', width: 22, height: 22 }} /> },
                         { key: '#ffffff', name: 'White', icon: <span className="sb-dot" style={{ background: '#fff', width: 22, height: 22 }} /> },
                       ]}
                       onPick={(k) => text(k)} />
-                    <button type="button" className="sb-quiet" onClick={() => setCustom('text')}>Other text colour…</button>
+                    <button type="button" className="sb-quiet" onClick={() => setCustom('text')}>Other text color…</button>
                   </>
                 )}
                 {show.sizes && (
@@ -471,7 +471,7 @@ export default function NoteBar({
       <div ref={barRef} className="sb-style-bar" data-mode={mode} role="toolbar" aria-label={several ? `${nodes.length} notes` : 'Note'}>
         {several && <span className="sb-count">{nodes.length} notes</span>}
         {!locked && show.fill && (
-          <BarButton ref={anchorOf('colour-fill')} label="Fill colour" caret expanded={open === 'colour' && colourTab === 'fill'} controls="sb-pop-colour"
+          <BarButton ref={anchorOf('colour-fill')} label="Fill color" caret expanded={open === 'colour' && colourTab === 'fill'} controls="sb-pop-colour"
             onClick={() => { setColourTab('fill'); setOpen((c) => (c === 'colour' && colourTab === 'fill' ? null : 'colour')); setCustom(null); anchors.current.colour = anchors.current['colour-fill'] }}>
             {fillDot}
           </BarButton>
@@ -483,7 +483,7 @@ export default function NoteBar({
           </BarButton>
         )}
         {!locked && show.textColour && (
-          <BarButton ref={anchorOf('colour-text')} label="Text colour" caret expanded={open === 'colour' && colourTab === 'text'} controls="sb-pop-colour"
+          <BarButton ref={anchorOf('colour-text')} label="Text color" caret expanded={open === 'colour' && colourTab === 'text'} controls="sb-pop-colour"
             onClick={() => { setColourTab('text'); setOpen((c) => (c === 'colour' && colourTab === 'text' ? null : 'colour')); setCustom(null); anchors.current.colour = anchors.current['colour-text'] }}>
             {textMark}
           </BarButton>
@@ -533,10 +533,10 @@ export default function NoteBar({
           </BarButton>
         )}
       </div>
-      <Pop id="sb-pop-colour" open={open === 'colour'} onClose={close} anchor={anchors.current.colour} layer={layer} note={noteRect} label="Colour">
+      <Pop id="sb-pop-colour" open={open === 'colour'} onClose={close} anchor={anchors.current.colour} layer={layer} note={noteRect} label="Color">
         {colourPanel}
       </Pop>
-      <Pop id="sb-pop-custom" open={open === 'colour' && Boolean(custom)} onClose={() => setCustom(null)} anchor={anchors.current.colour} layer={layer} note={noteRect} label="Custom colour" side>
+      <Pop id="sb-pop-custom" open={open === 'colour' && Boolean(custom)} onClose={() => setCustom(null)} anchor={anchors.current.colour} layer={layer} note={noteRect} label="Custom color" side>
         {customPanel}
       </Pop>
       {sizePop}
@@ -552,7 +552,7 @@ export default function NoteBar({
       <Pop id="sb-pop-more" open={open === 'more'} onClose={close} anchor={anchors.current.more} layer={layer} note={noteRect} label="More" side>
         {moreDetail || <MoreRows rows={rows} open={moreView} onRow={onRow} />}
       </Pop>
-      <Pop id="sb-pop-more-custom" open={open === 'more' && Boolean(custom)} onClose={() => setCustom(null)} anchor={anchors.current.more} layer={layer} note={noteRect} label="Custom colour" side>
+      <Pop id="sb-pop-more-custom" open={open === 'more' && Boolean(custom)} onClose={() => setCustom(null)} anchor={anchors.current.more} layer={layer} note={noteRect} label="Custom color" side>
         {customPanel}
       </Pop>
     </>
@@ -577,7 +577,7 @@ function ArrangePanel({ count, onAlign, onDistribute }) {
       <div className="sb-label">Line up</div>
       <div className="sb-choices" role="group" aria-label="Line up">
         {item('Line up left edges', <AlignHorizontalLeftIcon />, () => onAlign('left'))}
-        {item('Line up centres across', <AlignHorizontalCenterIcon />, () => onAlign('centerH'))}
+        {item('Line up centers across', <AlignHorizontalCenterIcon />, () => onAlign('centerH'))}
         {item('Line up right edges', <AlignHorizontalRightIcon />, () => onAlign('right'))}
         {item('Line up top edges', <AlignVerticalTopIcon />, () => onAlign('top'))}
         {item('Line up middles', <AlignVerticalCenterIcon />, () => onAlign('middle'))}

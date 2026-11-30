@@ -166,7 +166,7 @@ test('a control hidden (or the note locked) while its panel is open closes that 
   const still = (state, options) => { const { show, rows, locked } = at(options); return panelsStillShown(state, show, rows, locked) }
   // Shown: nothing closes.
   assert.deepEqual(still({ open: 'colour', colourTab: 'fill', moreView: null }, all), { open: 'colour', moreView: null })
-  // Exec hides color while Fill colour is open: the popover closes.
+  // Exec hides color while Fill color is open: the popover closes.
   assert.deepEqual(still({ open: 'colour', colourTab: 'fill', moreView: null }, { ...all, showColorTab: false }), { open: null, moreView: null })
   assert.deepEqual(still({ open: 'colour', colourTab: 'text', moreView: null }, { ...all, showTextTab: false }), { open: null, moreView: null })
   assert.deepEqual(still({ open: 'align', moreView: null }, { ...all, showTextTab: false }), { open: null, moreView: null })

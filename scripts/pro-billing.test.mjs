@@ -314,7 +314,7 @@ test('two Pro subscriptions paid in a race: the later one is cancelled and refun
   assert.deepEqual(w.cancels.map(c => [c.id, c.params, c.key]), [['sub_2', { invoice_now: false, prorate: false }, 'pro-duplicate:sub_2:cancel']])
   assert.deepEqual(w.refunds.map(r => [r.params.payment_intent, r.key]), [['pi_2', 'pro-duplicate:sub_2']])
   assert.equal(w.user('u1').pro.subscriptionId, 'sub_1', 'the first subscription stays')
-  assert.match(w.alerts.at(-1), /second Slatebox Pro subscription was cancelled and refunded: sub_2/)
+  assert.match(w.alerts.at(-1), /second Slatebox Pro subscription was canceled and refunded: sub_2/)
   // the cancelled duplicate's own events change nothing and refund nothing again
   w.tick(1000)
   await handleBillingEvent(event('customer.subscription.deleted', w.subs.get('sub_2'), 'evt_3'), w.deps)
@@ -409,7 +409,7 @@ test('only paying people skip the shared budget: a trial made by hand before a P
   assert.equal(proExempt(null, NOW, DEFAULT_METERING), false)
 })
 
-test('a refunded Pro charge is recorded and alerted, and Pro stays until it is cancelled; a top-up refund is not Pro\'s', async () => {
+test('a refunded Pro charge is recorded and alerted, and Pro stays until it is canceled; a top-up refund is not Pro\'s', async () => {
   const w = world()
   w.put(sub())
   await handleBillingEvent(event('customer.subscription.created', sub()), w.deps)

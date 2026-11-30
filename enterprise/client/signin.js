@@ -29,7 +29,7 @@ export async function claimFlow(flowId) {
 
 const FAILURES = {
   blocked: 'Your browser blocked the sign-in window. Allow pop-ups for Slatebox, then sign in again.',
-  closed: 'Sign-in was cancelled.',
+  closed: 'Sign-in was canceled.',
   timeout: 'That sign-in took too long. Sign in again.',
 }
 

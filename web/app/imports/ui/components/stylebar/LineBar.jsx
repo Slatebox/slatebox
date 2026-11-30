@@ -65,12 +65,12 @@ export default function LineBar({ slate, line, mode, sendLine, layer, barRef, no
   const listed = [...recent.map((c) => ({ name: colourName(c), colour: c })), ...LINE_SWATCHES.filter((s) => !recent.includes(s.colour))]
   // The line's own colour is always there, ticked, even when it is none of the listed ones.
   const swatches = listed.some((s) => s.colour.toLowerCase() === String(v.colour).toLowerCase())
-    ? listed : [{ name: `Current colour, ${colourName(v.colour)}`, colour: v.colour }, ...listed]
+    ? listed : [{ name: `Current color, ${colourName(v.colour)}`, colour: v.colour }, ...listed]
 
   return (
     <>
       <div ref={barRef} className="sb-style-bar" data-mode={mode} role="toolbar" aria-label="Line">
-        <BarButton ref={anchorOf('colour')} label="Line colour" caret expanded={open === 'colour'} controls="sb-pop-line-colour" onClick={() => toggle('colour')}>
+        <BarButton ref={anchorOf('colour')} label="Line color" caret expanded={open === 'colour'} controls="sb-pop-line-colour" onClick={() => toggle('colour')}>
           <span className="sb-dot" style={{ background: v.colour }} aria-hidden />
         </BarButton>
         {!phone && (
@@ -117,16 +117,16 @@ export default function LineBar({ slate, line, mode, sendLine, layer, barRef, no
         <BarButton ref={anchorOf('more')} label="More" tip={false} caret expanded={open === 'more'} controls="sb-pop-line-more" onClick={() => toggle('more')}>More</BarButton>
         <BarButton className="sb-danger" label="Delete line" onClick={() => slate.removeSelectedLine?.()}><DeleteOutlineIcon aria-hidden /></BarButton>
       </div>
-      <Pop id="sb-pop-line-colour" open={open === 'colour'} onClose={close} anchor={anchors.current.colour} layer={layer} note={noteRect} label="Line colour">
-        <div className="sb-swatches" role="radiogroup" aria-label="Line colour">
+      <Pop id="sb-pop-line-colour" open={open === 'colour'} onClose={close} anchor={anchors.current.colour} layer={layer} note={noteRect} label="Line color">
+        <div className="sb-swatches" role="radiogroup" aria-label="Line color">
           {swatches.slice(0, 20).map((s, i) => (
             <button key={s.colour + i} type="button" className="sb-swatch" role="radio" aria-label={s.name} title={s.name} style={{ background: s.colour }}
               aria-checked={v.colour?.toLowerCase() === s.colour.toLowerCase()} data-autofocus={i === 0 ? '' : undefined} onClick={() => colour(s.colour)} />
           ))}
-          <button type="button" className="sb-swatch sb-plus" aria-label="Custom colour…" onClick={() => setCustom(true)}>+</button>
+          <button type="button" className="sb-swatch sb-plus" aria-label="Custom color…" onClick={() => setCustom(true)}>+</button>
         </div>
       </Pop>
-      <Pop id="sb-pop-line-custom" open={open === 'colour' && custom} onClose={() => setCustom(false)} anchor={anchors.current.colour} layer={layer} note={noteRect} label="Custom colour" side>
+      <Pop id="sb-pop-line-custom" open={open === 'colour' && custom} onClose={() => setCustom(false)} anchor={anchors.current.colour} layer={layer} note={noteRect} label="Custom color" side>
         <CustomColour colour={v.colour} opacity={v.opacity} onCancel={() => setCustom(false)} onUse={(hex, opacity) => { colour(hex, opacity); setCustom(false) }} />
       </Pop>
       <Pop id="sb-pop-line-width" open={open === 'width'} onClose={close} anchor={anchors.current.width} layer={layer} note={noteRect} label="Thickness">

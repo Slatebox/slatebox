@@ -342,12 +342,12 @@ test('hostile: an iss mismatch in the callback is refused, nothing is stored, th
   assert.equal(credentials.rows.size, 0)
 })
 
-test('Deny: "Sign-in was cancelled", in Slatebox\'s words only', async () => {
+test('Deny: "Sign-in was canceled", in Slatebox\'s words only', async () => {
   const { signIn, credentials } = makeSignIn()
   const started = await signIn.start({ userId: 'ada', address: servers.url('/oauth/mcp'), challenge: null })
   const { result } = await popup(signIn, started, { choose: 'deny' })
   assert.equal(result.code, 'cancelled')
-  assert.equal(result.message, 'Sign-in was cancelled.')
+  assert.equal(result.message, 'Sign-in was canceled.')
   assert.equal(credentials.rows.size, 0)
 })
 
@@ -749,7 +749,7 @@ test('routes: the real browser\'s callback signs in and tells the walkthrough; D
   assert.match(ok.res.headers['set-cookie'], /Max-Age=0/)
   const denied = await finishWith('deny')
   assert.equal(denied.res.statusCode, 400)
-  assert.match(denied.res.body, /Sign-in was cancelled/)
+  assert.match(denied.res.body, /Sign-in was canceled/)
   assert.ok(!/evil\.example|password/.test(denied.res.body))
   assert.deepEqual(readCookies('a=1; sb_agent_signin_fx=abc; bad name=2'), { a: '1', sb_agent_signin_fx: 'abc' })
 })

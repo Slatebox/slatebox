@@ -283,7 +283,7 @@ async function cancelDuplicate({ stripe, store, alert }, sub, userId) {
     await stripe.refunds.create({ ...target, metadata: { requestId: key, product: 'pro' } }, { idempotencyKey: key })
   }
   await store.audit({ type: 'pro-duplicate-cancelled', userId, subscriptionId: sub.id })
-  await alert(`A second Slatebox Pro subscription was cancelled and refunded: ${sub.id} (account ${userId}).`)
+  await alert(`A second Slatebox Pro subscription was canceled and refunded: ${sub.id} (account ${userId}).`)
 }
 
 /**
@@ -338,7 +338,7 @@ export async function handleBillingEvent(event, deps) {
       // a top-up refund on a Pro customer is the top-up handler's
       if (!await chargePaidAnInvoice(stripe, object)) return { handled: false }
       await store.audit({ type: 'pro-refund', userId: user._id, chargeId: object.id, amountRefunded: object.amount_refunded })
-      await alert(`A Slatebox Pro payment was refunded in Stripe: ${object.id}. Pro stays on until it is cancelled.`)
+      await alert(`A Slatebox Pro payment was refunded in Stripe: ${object.id}. Pro stays on until it is canceled.`)
       return { handled: true }
     }
     case 'charge.dispute.created':

@@ -123,7 +123,7 @@ const toRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
  */
 export function colourName(colour) {
   const hex = toHex(colour)
-  if (!hex) return 'Colour'
+  if (!hex) return 'Color'
   const known = [...DEFAULT_SWATCHES, ...LINE_SWATCHES].find((s) => s.colour === hex)
   if (known) return known.name
   const [r, g, b] = toRgb(hex).map((v) => v / 255)
@@ -151,7 +151,7 @@ export function colourName(colour) {
 
 /** Colours for lines: dark enough to show as a line on a light canvas (3:1 or more on white). */
 export const LINE_SWATCHES = [
-  { name: 'Charcoal', colour: '#3d4543' }, { name: 'Grey', colour: '#6b7370' }, { name: 'Forest', colour: '#24493a' },
+  { name: 'Charcoal', colour: '#3d4543' }, { name: 'Gray', colour: '#6b7370' }, { name: 'Forest', colour: '#24493a' },
   { name: 'Green', colour: '#2e7d32' }, { name: 'Teal', colour: '#00796b' }, { name: 'Blue', colour: '#1565c0' },
   { name: 'Indigo', colour: '#3949ab' }, { name: 'Purple', colour: '#7b1fa2' }, { name: 'Red', colour: '#c62828' },
   { name: 'Orange', colour: '#c25100' }, { name: 'Brown', colour: '#795548' },
@@ -432,7 +432,7 @@ export function moreRows(nodes, { copiedStyle = null, template = false, phone = 
       : `${BORDER_WIDTHS.find((b) => b.key === style.borderWidth.value)?.name}, ${style.borderStyle.value}` })
   }
   if (phone && textShown) {
-    const names = { left: 'Left', middle: 'Centre', right: 'Right' }
+    const names = { left: 'Left', middle: 'Center', right: 'Right' }
     rows.push({ key: 'alignment', label: 'Alignment', value: style.alignX.mixed ? 'Mixed' : names[style.alignX.value] })
   }
   if (textShown) {

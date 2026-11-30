@@ -120,9 +120,9 @@ function sentence(model, message, selection) {
   if (((m = is('(?:make|colou?r|paint|turn|change)\\s+(.+?)\\s+(?:to\\s+|into\\s+)?' + colour)) ||
        (m = is('(?:change|set)\\s+(?:the\\s+)?colou?r\\s+(?:of\\s+)?(.+?)\\s+to\\s+' + colour))) && token.attempt(m[1])) {
     const chosen = token.attempt(m[1]), name = m[2].toLowerCase()
-    if (!chosen.free) throw new Error('The token keeps its own colour.')
+    if (!chosen.free) throw new Error('The token keeps its own color.')
     const next = { ...model, cards: model.cards.map(item => item.id === chosen.id ? { ...item, look: { ...item.look, backgroundColor: cardColours[name] } } : item) }
-    return { workshop: validateWorkshop(next), reply: 'Coloured ' + said(chosen.label) + ' ' + name + '.' }
+    return { workshop: validateWorkshop(next), reply: 'Colored ' + said(chosen.label) + ' ' + name + '.' }
   }
   // “Move Token to Review”, or “Move the token to Review” when the map has one.
   if ((m = is('(?:move|send|put|bring|take|advance)\\s+(.+?)\\s+(?:back\\s+)?(?:to|into|onto|on|at)\\s+(.+)')) ||

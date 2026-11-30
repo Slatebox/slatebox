@@ -13,7 +13,7 @@ import { STYLE_CHIPS } from './presentationStyles.mjs'
 
 /** What the chat suggests: each is a request the planner reads in plain language. */
 export const REFINE_PILLS = [
-  { label: 'Bolder', ask: 'Make this deck bolder: bigger headlines, stronger colour, more surprising camera moves.' },
+  { label: 'Bolder', ask: 'Make this deck bolder: bigger headlines, stronger color, more surprising camera moves.' },
   { label: 'Darker', ask: 'Make this deck darker and moodier: pick a dark style or a darker palette.' },
   { label: 'More playful', ask: 'Make this deck more playful: hand-drawn or kinetic, with speech bubbles and stickers.' },
   { label: 'Calmer', ask: 'Make this deck calmer: fewer camera rolls, gentle moves, plain layouts.' },

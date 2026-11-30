@@ -165,7 +165,7 @@ export default function MermaidDialog({ open, onClose, slate, row, canEdit, init
               <TextField select size="small" label="Format" value={format} onChange={(e) => setFormat(e.target.value)} sx={{ minWidth: 180 }}>
                 {['auto', ...formats].map((key) => <MenuItem key={key} value={key}>{FORMAT_NAMES[key]}</MenuItem>)}
               </TextField>
-              <FormControlLabel control={<Switch checked={styles} onChange={(e) => setStyles(e.target.checked)} />} label="Include colours" />
+              <FormControlLabel control={<Switch checked={styles} onChange={(e) => setStyles(e.target.checked)} />} label="Include colors" />
             </Box>
             {exported && !exported.ok && <Alert severity="info">{exported.message}</Alert>}
             {exported?.ok && (

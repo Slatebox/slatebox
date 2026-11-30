@@ -173,7 +173,7 @@ async function proPrice(stripe, interval) {
   const price = listed?.data?.[0]
   const problem = checkProPrice(price, want)
   if (problem) {
-    await alert(`Slatebox Pro checkout refused: the Stripe price for ${PRO_LOOKUP_KEYS[interval]} does not match the catalogue (${problem}).`)
+    await alert(`Slatebox Pro checkout refused: the Stripe price for ${PRO_LOOKUP_KEYS[interval]} does not match the catalog (${problem}).`)
     throw new Meteor.Error('pro-unavailable', PRO_COPY.priceChanged)
   }
   priceCache.set(interval, { price, until: Date.now() + 10 * 60_000 })

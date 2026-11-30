@@ -149,7 +149,7 @@ export function signInRoutes({ signIn, origin, userFor = async () => null, perso
         if (result.ok) {
           return sendPage(res, 200, resultPage({ ok: true, title: 'Signed in', message: `You're signed in to ${result.host}. You can close this window and go back to your slate.`, flowId: result.flowId }))
         }
-        const title = result.code === 'cancelled' ? 'Sign-in was cancelled' : 'Sign-in didn\'t finish'
+        const title = result.code === 'cancelled' ? 'Sign-in was canceled' : 'Sign-in didn\'t finish'
         return sendPage(res, 400, resultPage({ ok: false, title, message: result.message, flowId: result.flowId, code: result.code }))
       },
     },

@@ -125,7 +125,7 @@ function once(url, { method, headers, body, lookup, dev, deadline, maxBytes, sig
       }
       resolve({ res, status })
     })
-    const abort = () => req.destroy(new McpFetchRefused('cancelled', 'The request was cancelled.'))
+    const abort = () => req.destroy(new McpFetchRefused('cancelled', 'The request was canceled.'))
     signal?.addEventListener?.('abort', abort, { once: true })
     req.on('timeout', () => req.destroy(new McpFetchRefused('timeout', `${url.host} took too long to answer.`)))
     req.on('error', (error) => reject(error instanceof McpFetchRefused ? error : new McpFetchRefused('unreachable', `Couldn't reach ${url.host}. Check the address.`)))

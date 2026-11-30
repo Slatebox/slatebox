@@ -569,7 +569,7 @@ export function checkCallback(query, flow, now = Date.now()) {
   if (iss !== null && iss !== flow.issuer && !(flow.metadataIssuer && iss === flow.metadataIssuer)) fail('unverified', UNVERIFIED)
   if (iss === null && flow.issParameter) fail('unverified', UNVERIFIED)
   if (typeof query.error === 'string') {
-    if (query.error === 'access_denied') fail('cancelled', 'Sign-in was cancelled.')
+    if (query.error === 'access_denied') fail('cancelled', 'Sign-in was canceled.')
     fail('denied', 'The server didn\'t finish the sign-in. Try again.')
   }
   if (typeof query.code !== 'string' || !query.code || query.code.length > 2000) fail('unverified', UNVERIFIED)
