@@ -9,6 +9,8 @@ import { parseMermaid, diagramPlans, NOTE_STYLE } from '../web/app/imports/api/c
 import { nativeSlateFromBrief } from '../web/app/imports/api/common/native-diagram-brief.mjs'
 import { STICKY_NOTE, presetNoteStyle, noteAt } from '../web/app/imports/ui/common/noteStyle.mjs'
 import { DEFAULT_CARD_LOOK, cardEdge as engineCardEdge } from 'slateboxjs/workshops/model'
+import { DEFAULT_SWATCHES, DARK_TEXT as PALETTE_DARK_TEXT } from '../web/app/imports/api/common/note-style.mjs'
+import { readFileSync } from 'node:fs'
 
 const notesOf = (plan) => plan.plans.flatMap((p) => p.operations).filter((o) => o.kind === 'add_nodes')
 
@@ -21,6 +23,13 @@ test('the two looks: a sticky note (paper, dark words, Manrope, no border, post-
   assert.equal(cardEdge('#fdeea6'), '#9d9467')
   assert.equal(cardEdge('rgba(0,0,0,0)'), undefined)
   assert.deepEqual(cardOptions('#d8e7df').filters, { vect: 'dropShadow' })
+})
+
+test('the looks use the palette\'s Lemon and dark text, and the module imports nothing (the site copies it as it is)', () => {
+  assert.equal(STICKY_PAPER, DEFAULT_SWATCHES.find((s) => s.name === 'Lemon').colour)
+  assert.equal(DARK_TEXT, PALETTE_DARK_TEXT)
+  const source = readFileSync(new URL('../web/app/imports/api/common/note-look.mjs', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /^import /m)
 })
 
 test('the app and the engine agree on the card look (the engine draws board cards with it)', () => {

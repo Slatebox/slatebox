@@ -10,12 +10,16 @@
 //
 // A person's own colours and fonts, an organisation's preset and a slate's last note always win: these only fill in
 // what nothing chose. The marketing site's assets/home/note-look.js draws the same two looks.
-import { DEFAULT_SWATCHES, DARK_TEXT } from './note-style.mjs'
+//
+// This module imports nothing, so the Mermaid modules that use it (mermaid/plan.mjs) stay plain text work the site's
+// Mermaid page copies file for file (slatebox-home assets/hubs/mermaid/note-look.mjs). scripts/note-look.test.mjs
+// checks its colours against the palette (note-style.mjs) and the engine.
 
 export const NOTE_FONT = 'Manrope'
 /** The sticky note's paper: the palette's Lemon (the engine's sticky preset and the app's STICKY_NOTE). */
-export const STICKY_PAPER = DEFAULT_SWATCHES.find((s) => s.name === 'Lemon').colour
-export { DARK_TEXT }
+export const STICKY_PAPER = '#fdeea6'
+/** Dark words on a light note: the palette's DARK_TEXT. */
+export const DARK_TEXT = '#1b1f1d'
 
 const HEX6 = /^#([0-9a-f]{6})$/i
 
