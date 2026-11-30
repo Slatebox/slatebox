@@ -45,15 +45,19 @@ import AddRecipeDialog from './AddRecipeDialog'
 import RecipeRunsTable from './RecipeRuns'
 import RecipeHooks from './RecipeHooks'
 import RecipePermissions from './RecipePermissions'
-import ConfigForm from './ConfigForm'
+import ConfigForm, { CronField } from './ConfigForm'
 import { SaveToLibrary } from './RecipeReviewCard'
 import { libraryUpdate } from '/imports/api/common/library-model.mjs'
 import { describeSpec as describeLines, specChanges } from '/imports/api/common/recipe-spec.mjs'
 import { RecipesOffSwitch } from './RecipesAdmin'
 import {
-  INTEGRATION_WORDS, canPause, canResume, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, lastRunLine, nextRunLine, outputsLine, recipeErrorWords, runsFor, updateLine, validateConfig, withoutEmptyMaps,
+  INTEGRATION_WORDS, canPause, canResume, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, lastRunLine, nextRunLine, offersSchedule, outputsLine, recipeErrorWords, runsFor, scheduleOf, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
   writePermissionText,
 } from './recipesModel.mjs'
+
+// A Diagrams as code Living architecture keeps for its "Keep the diagrams in the repo too" (companions.mjs).
+const COMPANION_LINE = 'Kept for Living architecture: it follows the Service map, Modules, API surface and module slates. Turn it off in Living architecture\'s Settings.'
+const COMPANION_WAITS = 'Starts once you keep Living architecture\'s first diagrams.'
 
 /** A recipe that keeps slates in step with files (a sync map): it offers Save to repo now. */
 const syncsSlates = (manifest) => (manifest?.triggers || []).some((t) => t.kind === 'slate_saved')
@@ -135,10 +139,16 @@ export function AddRecipeButton({ projectId, role, onAdded }) {
 
 const DETAIL_TABS = [['runs', 'Runs'], ['settings', 'Settings'], ['hooks', 'Webhooks'], ['outside', 'Changes outside Slatebox']]
 
+const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
+
 function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
   const [tab, setTab] = useState(initial || 'runs')
   const [got, setGot] = useState(null)
   const [config, setConfig] = useState(instance.config || {})
+  // a built-in's schedule is its own to change (Living architecture runs at 03:00 unless you pick another time)
+  const scheduled = scheduleOf(instance.triggers)
+  const [cron, setCron] = useState(scheduled?.cron || null)
+  const canSchedule = offersSchedule(manifest) && !instance.spec
   const [errors, setErrors] = useState({})
   const [note, setNote] = useState('')
   const load = () => recipesApi.get({ instanceId: instance._id }).then(setGot, () => setGot({}))
@@ -152,7 +162,11 @@ function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
     const check = validateConfig(schema, sent)
     setErrors(check.errors)
     if (!check.ok) return
-    try { await recipesApi.update({ instanceId: instance._id, config: sent }); setNote('Saved. The next run uses these settings.') } catch (e) { setNote(recipeErrorWords(e)) }
+    if (canSchedule && cron && !validateCron(cron).ok) { setNote(validateCron(cron).error); return }
+    const scheduleChanged = canSchedule && (cron || null) !== (scheduled?.cron || null)
+    // a schedule picked here is in this person's time zone
+    const triggers = scheduleChanged ? withSchedule(instance.triggers, cron, browserZone()) : undefined
+    try { await recipesApi.update({ instanceId: instance._id, config: sent, ...(triggers && { triggers }) }); setNote('Saved. The next run uses these settings.') } catch (e) { setNote(recipeErrorWords(e)) }
   }
   const tabs = DETAIL_TABS.filter(([id]) => (id !== 'outside' || (manifest?.writes || []).length) && (id === 'runs' || canEdit))
   return (
@@ -167,6 +181,12 @@ function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
           {tab === 'settings' && (
             <Box sx={{ display: 'grid', gap: 2, maxWidth: 640 }}>
               <ConfigForm schema={schema} recipeId={instance.recipeId} projectId={instance.projectId} value={config} onChange={setConfig} errors={errors} />
+              {canSchedule && (
+                <Box sx={{ display: 'grid', gap: 1 }} data-recipe-schedule="">
+                  <FormControlLabel control={<Switch checked={Boolean(cron)} onChange={(e) => setCron(e.target.checked ? (scheduled?.cron || manifest.triggers.find((t) => t.kind === 'schedule').cron) : null)} />} label="On a schedule" />
+                  {cron && <CronField field={{ label: 'When', required: true, help: `In your time zone (${scheduled?.tz && cron === scheduled.cron ? scheduled.tz : browserZone()}).` }} value={cron} onChange={setCron} />}
+                </Box>
+              )}
               <Button variant="contained" disableElevation sx={{ justifySelf: 'start' }} onClick={saveSettings}>Save settings</Button>
               {note && <Typography role="status" variant="body2">{note}</Typography>}
             </Box>
@@ -323,12 +343,13 @@ function InstanceCard({ instance, manifest, role, onSetUp, onOpen }) {
       )}
       {newer && mine && <Button size="small" sx={{ justifySelf: 'start' }} onClick={() => setSheet('update')} data-recipe-update={instance._id}>{updateLine(newer)}</Button>}
       <Typography variant="body2">{instance.state === 'draft' ? 'Not turned on yet' : lastRunLine(instance.lastRun)}</Typography>
-      <Typography variant="body2" color="text.secondary">{instance.state === 'draft' ? outputsLine(manifest) : nextRunLine(instance)}</Typography>
+      <Typography variant="body2" color="text.secondary">{instance.state === 'draft' ? (instance.companionOf ? COMPANION_WAITS : outputsLine(manifest)) : nextRunLine(instance)}</Typography>
+      {instance.companionOf && <Typography variant="caption" color="text.secondary" data-recipe-companion={instance.companionOf}>{COMPANION_LINE}</Typography>}
       {Number.isFinite(instance.tokensThisMonth) && instance.tokensThisMonth > 0 && (
         <Typography variant="caption" color="text.secondary">{formatTokens(instance.tokensThisMonth)} agent tokens this month</Typography>
       )}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-        {instance.state === 'draft' && canEdit && <Button size="small" variant="contained" disableElevation onClick={() => onSetUp(instance)}>Finish setting up</Button>}
+        {instance.state === 'draft' && canEdit && !instance.companionOf && <Button size="small" variant="contained" disableElevation onClick={() => onSetUp(instance)}>Finish setting up</Button>}
         {instance.state === 'active' && canEdit && <Button size="small" variant="outlined" disabled={busy} onClick={() => act(() => recipesApi.run({ instanceId: instance._id, reason: 'Run now' }), 'Started. It shows in Runs.')}>Run now</Button>}
         {instance.state === 'active' && editor && syncsSlates(manifest) && (
           <Button size="small" variant="outlined" disabled={busy} data-recipe-save-now={instance._id}

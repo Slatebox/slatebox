@@ -12,7 +12,8 @@ import { checkRenderInput, RenderInputError } from '../_shared/render-input.mjs'
 import { renderPayload } from '../_shared/render.mjs'
 import { count, plain } from '../_shared/text.mjs'
 import { isoDayIn } from '../_slack-ledger/dates.mjs'
-import { fillTemplate } from '/imports/api/common/recipe-spec.mjs'
+import { fillTemplate, specBranch } from '/imports/api/common/recipe-spec.mjs'
+import { canonicalBody, canonicalFromModel, parseMermaid } from '/imports/api/common/mermaid/index.mjs'
 import { CUSTOM_ROLE } from './compile.mjs'
 import { readAll } from './reads.mjs'
 
@@ -120,6 +121,23 @@ export default async function run(ctx) {
   const writes = []
   for (const w of spec.write || []) {
     const slot = String(w.to).replace(/[{}]/g, '')
+    if (w.kind === 'github.pull_request') {
+      // its diagram as one Mermaid file, on its own slatebox/ branch, in a pull request a person merges
+      const [repo] = config[slot] || []
+      const file = repo ? diagramFile(checked, w.path, spec.name) : null
+      if (!repo) continue
+      if (!file) {
+        ctx.log('warn', 'not_a_flowchart', `${w.path} is kept only for a flowchart; this run's diagram is not one, so no pull request`)
+        continue
+      }
+      writes.push({
+        kind: w.kind,
+        target: { repo, branch: `refs/heads/${specBranch(spec)}` },
+        body: { files: [{ path: w.path, content: file }], title: plain(`Update ${spec.name}`, 200), message: plain(`Update ${w.path}`, 200), body: `${plain(spec.agentName || 'Its agent', 40)} keeps ${w.path} in step with the slate "${plain(slate.name, 120)}". Merge this pull request to update the file.`, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}` },
+        key: `pr:${slot}:${w.path}`,
+      })
+      continue
+    }
     const [channel] = config[slot] || []
     if (!channel) continue
     const lead = `${plain(slate.name, 120)}: ${checked.format === 'board' ? count(size, 'card', 'cards') : count(size, 'note', 'notes')}`
@@ -134,4 +152,36 @@ export default async function run(ctx) {
     summary: `${checked.format === 'board' ? count(size, 'card', 'cards') : count(size, 'note', 'notes')} from ${count(readCount, 'thing read', 'things read')}`,
     stats: { modelCalls, read: readCount },
   }
+}
+
+/**
+ * The file a pull request carries: the run's diagram as canonical Mermaid (a .md file holds it in one
+ * mermaid block), or null when it is not a flowchart. Made from what the run answered, so the file and
+ * the slate say the same thing.
+ */
+export function diagramFile(checked, path, name = 'Diagram') {
+  let graph = null
+  if (checked?.format === 'graph') {
+    const groups = new Map()
+    const nodes = (checked.data?.graph?.nodes || []).map((n) => {
+      const frame = n.group ? `group:${n.group}` : null
+      if (frame) groups.set(frame, n.group)
+      return { id: `${n.key}`, text: `${n.label ?? n.key}`, shape: 'rectangle', link: null, frame }
+    })
+    const ids = new Set(nodes.map((n) => n.id))
+    const frames = [...groups].map(([id, text]) => ({ id, text, parent: null, members: nodes.filter((n) => n.frame === id).map((n) => n.id).sort() }))
+    const edges = (checked.data?.graph?.edges || []).filter((e) => ids.has(`${e.from}`) && ids.has(`${e.to}`) && e.from !== e.to)
+      .map((e) => ({ id: `${e.from}->${e.to}`, from: `${e.from}`, to: `${e.to}`, label: `${e.label ?? ''}`, arrow: 'end', stroke: 'normal' }))
+    graph = { nodes, frames, edges }
+  } else if (checked?.format === 'mermaid') {
+    try {
+      graph = canonicalFromModel(parseMermaid(String(checked.data?.mermaid ?? '')))
+    } catch {
+      return null
+    }
+  }
+  if (!graph?.nodes?.length) return null
+  const body = `${canonicalBody(graph, { direction: graph.direction || 'LR' })}\n`
+  if (!/\.md$/i.test(path)) return body
+  return `<!-- Kept by Slatebox from the recipe "${`${name}`.replace(/--+/g, '-').slice(0, 100)}". -->\n\n\`\`\`mermaid\n${body}\`\`\`\n`
 }

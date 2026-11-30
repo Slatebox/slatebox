@@ -67,8 +67,22 @@ export const READ_OP_NAMES = Object.freeze(Object.keys(READ_OPS))
 
 // The changes outside Slatebox a spec may propose (a subset of the runtime's WRITE_KINDS). Each asks
 // the person first, on its card, until they give it a standing permission themselves.
-export const SPEC_WRITE_KINDS = Object.freeze(['slack.post'])
-const WRITE_TARGET = Object.freeze({ 'slack.post': 'slack-channels' })
+//   slack.post            the link or a short summary, in a channel the person picks
+//   github.pull_request   the diagram it keeps, as one Mermaid file (path, .mmd or .md) in a repository
+//                         the person picks, on its own slatebox/ branch (specBranch), in one pull request
+//                         a person merges: never the default branch, never merged, never another path
+//                         (the GitHub vendor's hard limits, enterprise/server/recipes/vendors/github/perform.mjs)
+export const SPEC_WRITE_KINDS = Object.freeze(['slack.post', 'github.pull_request'])
+const WRITE_TARGET = Object.freeze({ 'slack.post': 'slack-channels', 'github.pull_request': 'repos' })
+const WRITE_KEYS = Object.freeze({ 'slack.post': ['kind', 'to', 'text', 'mode'], 'github.pull_request': ['kind', 'to', 'path', 'mode'] })
+// A file a pull request may change: a Mermaid file or a Markdown file, inside the repository.
+export const SPEC_FILE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[\w./-]{1,200}\.(?:mmd|md)$/
+
+/** The branch a recipe built from words opens its pull request from: slatebox/<its name>. */
+export function specBranch(spec) {
+  const slug = `${spec?.name ?? ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'recipe'
+  return `slatebox/${slug}`
+}
 
 // The boards a spec may keep (the same list webhook-render draws: enterprise/recipes/webhook-render/manifest.mjs RENDER_COMPONENTS).
 export const BOARD_COMPONENTS = Object.freeze(['team-board', 'launch-plan', 'hiring-plan', 'sales-pipeline', 'now-next-later', 'retro', 'triage', 'impact-effort', 'goals-owners', 'customer-go-live', 'incident-review'])
@@ -383,9 +397,17 @@ export function validateSpec(spec) {
     if (writes.length > SPEC_LIMITS.writes) no(`A recipe posts at most ${SPEC_LIMITS.writes} things.`)
     for (const [i, w] of writes.entries()) {
       const where = `Post ${i + 1}`
-      if (!isObj(w) || !SPEC_WRITE_KINDS.includes(w.kind)) { no(`${where}: a recipe built from words may only post a link or summary to Slack (${SPEC_WRITE_KINDS.join(', ')}).`); continue }
-      for (const key of Object.keys(w)) if (!['kind', 'to', 'text', 'mode'].includes(key)) no(`${where} has no "${key}".`)
+      if (!isObj(w) || !SPEC_WRITE_KINDS.includes(w.kind)) { no(`${where}: a recipe built from words may only post a link or summary to Slack, or open a pull request with its diagram on GitHub (${SPEC_WRITE_KINDS.join(', ')}).`); continue }
+      for (const key of Object.keys(w)) if (!WRITE_KEYS[w.kind].includes(key)) no(`${where} has no "${key}".`)
       const to = slotOf(w.to)
+      if (w.kind === 'github.pull_request') {
+        if (typeof w.to !== 'string' || !/^\{[a-z][a-z0-9_]{0,23}\}$/.test(w.to)) no(`${where} opens its pull request in a slot, like {repo}.`)
+        else if (needSlot(to, WRITE_TARGET[w.kind], where) && slots[to].max !== 1) no(`${where}: a pull request goes to one repository (its slot picks max 1).`)
+        if (typeof w.path !== 'string' || !SPEC_FILE_PATH.test(w.path)) no(`${where} names the one file it keeps (path), a .mmd or .md file inside the repository, like docs/architecture/overview.mmd.`)
+        if (!isObj(make) || !['graph', 'mermaid'].includes(make.kind) || make.via !== 'agent') no(`${where}: only a diagram (kind graph or mermaid, drawn by its agent) goes to the repository as a file.`)
+        if (w.mode !== 'approve') no(`${where} asks you first (mode: approve). You can let it open pull requests on its own later, yourself.`)
+        continue
+      }
       if (typeof w.to !== 'string' || !/^\{[a-z][a-z0-9_]{0,23}\}$/.test(w.to)) no(`${where} posts to a slot, like {channel}.`)
       else if (needSlot(to, WRITE_TARGET[w.kind], where)) {
         if (readSlots.has(to) || watched === to) no(`${where} would post into the channel it reads, which could loop. Pick another channel.`)
@@ -485,6 +507,7 @@ export function describeSpec(spec, labels = {}) {
   const posts = (spec.write || []).map((wr) => {
     const slot = String(wr.to).replace(/[{}]/g, '')
     const vendor = VENDOR_WORDS[wr.kind.split('.')[0]]
+    if (wr.kind === 'github.pull_request') return `its diagram as ${wr.path} in ${slotText(slot)}, in a pull request from ${specBranch(spec)} a person merges. It asks you first each time, until you allow it on its own`
     return `the ${wr.text === 'summary' ? 'summary' : 'link'} to ${picked(slot) ? `${slotText(slot)} in ${vendor}` : slotText(slot)}. It asks you first each time, until you allow it to post on its own`
   })
   lines.push({ key: 'posts', label: 'Posts', text: posts.length ? capital(posts.join('; ')) : 'Nothing outside Slatebox', slots: (spec.write || []).map((wr) => String(wr.to).replace(/[{}]/g, '')) })
@@ -525,7 +548,7 @@ export function stripRecipe(specOrInstance) {
   if (Array.isArray(spec.read)) out.read = spec.read.map((r) => pick(r, ['op', 'slot', 'since', 'filter', 'as', 'path', 'range']))
   if (isObj(spec.make)) out.make = pick(spec.make, ['kind', 'via', 'component', 'instruction', 'lanesBy', 'cards'])
   if (isObj(spec.into)) out.into = pick(spec.into, ['slate', 'name', 'per', 'merge'])
-  if (Array.isArray(spec.write)) out.write = spec.write.map((w) => pick(w, ['kind', 'to', 'text', 'mode']))
+  if (Array.isArray(spec.write)) out.write = spec.write.map((w) => pick(w, ['kind', 'to', 'text', 'path', 'mode']))
   if (isObj(spec.slots)) out.slots = Object.fromEntries(Object.entries(spec.slots).map(([k, s]) => [k, pick(s, ['picker', 'label', 'max', 'optional'])]))
   return out
 }

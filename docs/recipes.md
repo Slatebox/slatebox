@@ -65,7 +65,9 @@ allowance, or your own key.
 ### What it never does
 
 It runs no code, reads only from the fixed list above (read-only, and only from its own project's
-slates), and posts only a link or summary to Slack, asking first. A spec is refused when it holds an
+slates), and changes things outside Slatebox in only two ways, asking first: it posts a link or
+summary to Slack, or it opens a pull request with the diagram it keeps as one Mermaid file (see the
+`write` row below). A spec is refused when it holds an
 access token, a web address, an email address or phone number, a channel, team or file id instead of
 a slot, runs more often than every 15 minutes, posts into a channel it reads, runs when its own
 slate is saved, or runs after another recipe's events. Recipes that run on each other's changes stop
@@ -103,8 +105,16 @@ send one to `recipes.preview` and `recipes.create`.
 | `read[].op` | `linear.issues`, `linear.projects`, `linear.active_cycle`, `github.releases`, `github.compare`, `github.contents` (`path`), `slack.channel_messages`, `google.sheet_values` (`range`), `google.document`, `inbound.payload`, `event` (after a call ends only), `slate.notes`; `since`: `last_run`, `1d`, `7d`, `30d`; `filter` (on `linear.issues` only): `state` (`open`, `closed`, `all`), `label`, `assignee`, `priority` (`urgent`, `high`, `medium`, `low`: Linear's priority, so "urgent" is never a label) |
 | `make` | `board` (a component, `lanesBy` `status`, `assignee`, `label`, `project`, `channel` or `date`, or `cards` templates like `{bugs.label}`; a card's `link` is exactly the link of what it read, `{bugs.link}`, never an address the recipe writes), or `via: "agent"` with `kind` `board`, `graph`, `mermaid` or `text` and an `instruction` of at most 1,200 characters |
 | `into` | `slate` `new` (a recipe keeps its own slate in the project; slates it reads are `slate.notes`), `name` (fills in only `{date}` and `{title}`), `per` `run` (one slate) or `key` (one a day), `merge` `replace` or `append` |
-| `write` | `slack.post`, `to` a `slack-channels` slot, `text` `link` or `summary`, `mode` `approve` |
+| `write` | `slack.post`, `to` a `slack-channels` slot, `text` `link` or `summary`, `mode` `approve`; or `github.pull_request`, `to` a `repos` slot with `max` 1, `path` the one `.mmd` or `.md` file it keeps (like `docs/architecture/overview.mmd`), `mode` `approve`, for a diagram its agent draws (`make` `graph` or `mermaid`) |
 | `slots` | `picker`: `linear-teams`, `slack-channels`, `repos`, `google-file`, `slatemaps`; `label`, `max`, `optional` |
+
+**A diagram in your repository, from words.** With `github.pull_request`, each run writes its
+diagram as canonical Mermaid to the one file its `path` names, on its own branch,
+`slatebox/<its name>`, and keeps one open pull request from it. The same limits as Diagrams as code
+hold, and no permission lifts them: only `slatebox/` branches, never the default or a protected
+branch, never merged, deleted or forced by Slatebox, never another file, and a person's commit on
+the branch is never written over. Until you allow it, each run's file waits as an approval card with
+the file to download; the permission you can give names exactly that repository, branch and file.
 
 A spec whose `engine` names a built-in recipe (`slack-digest`, `webhook-render`, …) carries only its
 preset (how it looks and when it runs) and runs as that recipe: the library's Slatebox recipes are
@@ -130,7 +140,7 @@ person lets it apply on its own or post without asking. What a draft leaves out 
 
 | Recipe | Agent | Runs on | Keeps |
 |---|---|---|---|
-| Living architecture (`github-architecture`) | GitHub architect | every push to the default branch (2-minute quiet time), 03:00 daily, Run now, inbound data | A service map, a module graph and an API surface per repository, a "What changed" board. Extracts compose, k8s, Helm, Terraform, serverless, JS/TS, Python, Go, Java, Rust, Ruby, OpenAPI, GraphQL, proto, routes, CODEOWNERS and cycles. |
+| Living architecture (`github-architecture`) | GitHub architect | every push to the default branch (2-minute quiet time), 03:00 daily (change it in Settings), Run now, inbound data | A service map, a module graph and an API surface per repository, a "What changed" board. Extracts compose, k8s, Helm, Terraform, serverless, JS/TS, Python, Go, Java, Rust, Ruby, OpenAPI, GraphQL, proto, routes, CODEOWNERS and cycles. Turn on "Keep the diagrams in the repo too" to keep them as `.mmd` files through a pull request you merge. |
 | Diagrams as code (`github-mermaid-sync`) | Diagram keeper | someone edits a synced slate (10 minutes after that slate's last edit), Living architecture changing a synced slate, a push to the default branch that touches a synced file, Run now, Save to repo now | The slates you map, kept in step with Mermaid files in the repository: canvas changes go to one pull request on `slatebox/architecture`, merged file edits update the slates in place. |
 | Pull request impact (`github-pr-impact`) | PR reviewer | pull requests opened, updated, reopened, ready, closed | One slate per pull request in the Pull requests folder: what it adds, removes and touches. Can keep one diagram comment on the pull request (with your permission). |
 | Live roadmap from Linear (`linear-roadmap`) | Roadmap keeper | a Linear project, project update or initiative changes (2-minute quiet time), 03:00 daily, Run now; optionally issue changes | A Roadmap board per team (or initiative, or lead) with each open project in its target-date lane, a Dependencies map of which projects block which, and each project's latest health post. |
@@ -143,9 +153,32 @@ person lets it apply on its own or post without asking. What a draft leaves out 
 | Sheet-backed live board (`google-sheet-board`) | Sheet sync | the sheet changes (Drive push, with a poll behind it) | An org chart, kanban, hiring plan, pipeline or timeline driven by a sheet. |
 | Design doc to diagram (`google-design-doc`) | Design doc reader | the doc changes | The doc's Mermaid diagrams, outline and components, each note linked to its section. |
 | Render from a webhook (`webhook-render`) | Webhook renderer | inbound data, Run now with data | A slate drawn from the graph, Mermaid, board or prose your systems post. |
-| Project index (`project-index`) | Project librarian | hourly | One slate listing every slate in the project and which agent keeps it. |
+| Project index (`project-index`) | Project librarian | hourly (change it in Settings) | One slate listing every slate in the project and which agent keeps it. |
 
 Without a recipe, the free [architecture GitHub Action](architecture-action.md) posts the same kind of diagram comment from a workflow, with an optional review check. It uses the same MIT extractors.
+
+### Living architecture, kept in the repo too
+
+Turn on **Keep the diagrams in the repo too (as .mmd files, through a pull request you merge)** in
+Living architecture's setup or Settings. Slatebox then adds one Diagrams as code for each repository
+it reads (named "Diagrams as code · acme/api", running for you) and keeps its list of slates for you:
+
+| Slate | File |
+|---|---|
+| Service map | `docs/architecture/service-map.mmd` |
+| Modules — acme/api | `docs/architecture/modules.mmd` |
+| API surface — acme/api | `docs/architecture/api.mmd` |
+| Modules — acme/api › billing (each module's own slate) | `docs/architecture/modules/billing.mmd` |
+
+A module's slate that appears later is added after the run that made it. Each repository keeps at
+most 40 slates as files (one run reads each file once, and a pull request carries at most 40 files):
+the Service map, Modules and API surface first, then the module slates of the modules with the most
+files. Turning it on (signed in) gives each one the permission its words name: pull requests on
+`slatebox/` branches changing only `docs/architecture/**`. It starts once you keep Living
+architecture's first diagrams, so it never writes a file with nothing in it; a slate with no notes is
+never written. Turning it off, or dropping a repository, removes that Diagrams as code (its pull
+request stays on GitHub for a person to merge or close). Nothing reaches your default branch until a
+person merges the pull request.
 
 ### Diagrams as code
 
@@ -359,9 +392,22 @@ slow down ends the run early with what it has, to carry on at the next look.
 ## Suggest first, then automatic
 
 The first run always suggests: ghost notes with Keep all, in actions of at most 120 items (a first
-build larger than 400 is saved as one undoable action instead, after the Preview). Once the owner
-keeps a run, "Apply future updates automatically" is offered. The status slate, and slates the
-recipe did not make, always get suggestions.
+build larger than 400 is saved as one undoable action instead, after the Preview). Right after the
+person a recipe runs for keeps its suggestions, the slate asks once: **Apply future updates
+automatically?** Yes (the default) lets its later runs save directly, each run one undo; Not now keeps
+them as suggestions. Either answer is the last time it asks; the switch stays on the recipe's card,
+and its status slate says which it does ("Updates are saved on their own" or "Updates wait as
+suggestions for you to keep"). The status slate, and slates the recipe did not make, always get
+suggestions.
+
+## When it runs
+
+A built-in recipe's schedule is the recipe's own to change: Living architecture's 03:00, the project
+index's hourly run and the others are only where they start. In its setup or Settings, **On a
+schedule** picks another time (presets or five fields), in your time zone, at most every 15 minutes
+(`recipes.update` with `triggers`; the server checks the gap in that time zone). Its status slate
+and the project index say the schedule as it is set ("Runs on every push and every weekday at 06:00
+(America/Puerto_Rico)").
 
 ## Changes outside Slatebox
 
@@ -388,6 +434,7 @@ the recipe until it is resumed.
 |---|---|---|
 | `settings.recipes.off: true` | The operator | Meteor settings: no actions, no routes, no workers |
 | Install switch | A server admin | Admin › Recipes. On from the start on Cloud; **off on a self-hosted install until an admin turns it on** |
+| The server's GitHub App | A server admin | Admin › AI control › Integration apps › GitHub App: made in one click. Self-hosted installs make their own; until then the GitHub recipes' Connect step sends an admin there and tells everyone else to ask their admin |
 | Pause every recipe | A server admin | Admin › Recipes |
 | Allow recipes for this team | A team admin | Team settings |
 | Pause all my recipes | Each person | Profile |

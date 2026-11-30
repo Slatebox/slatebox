@@ -13,6 +13,10 @@
 
 const REPO = { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$' }
 const PATH = { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{1,300}\\.(mmd|md)$' }
+// The most slates one Diagrams as code keeps (mapped by hand and followed by role together).
+export const MAX_SLATES = 40
+// The Living architecture slates it can follow by role (manifest outputs of github-architecture).
+export const FOLLOWED_ROLES = Object.freeze(['service-map', 'modules', 'api', 'drill'])
 
 export const manifest = Object.freeze({
   id: 'github-mermaid-sync',
@@ -31,7 +35,10 @@ export const manifest = Object.freeze({
   configSchema: Object.freeze({
     type: 'object',
     additionalProperties: false,
-    required: ['repo', 'maps'],
+    // At least one slate, at most 40 in all (maps and followed): one run reads each mapped file once,
+    // and a pull request carries at most 40 files (vendors/github/perform.mjs).
+    required: ['repo'],
+    'x-slatebox-count': { fields: ['maps', 'followed'], min: 1, max: MAX_SLATES, message: `Pick 1 to ${MAX_SLATES} slates to keep in the repository.` },
     properties: {
       repo: { ...REPO, title: 'Repository', 'x-slatebox-picker': 'repos' },
       folder: { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{0,200}$', default: 'docs/architecture/', title: 'Folder' },
@@ -41,12 +48,25 @@ export const manifest = Object.freeze({
       reviewers: { type: 'array', maxItems: 10, items: { type: 'string', pattern: '^[\\w-]{1,39}$' }, title: 'Reviewers' },
       maps: {
         type: 'array',
-        minItems: 1,
-        maxItems: 40,
+        maxItems: MAX_SLATES,
         title: 'Slates and their files',
         description: 'Each slate is kept as one file. Leave the file empty to name it after the slate, in the folder above.',
         'x-slatebox-picker': 'slatemaps',
         items: { type: 'object', additionalProperties: false, required: ['shareId'], properties: { shareId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' }, file: PATH } },
+      },
+      // Living architecture's own slates, by role, when its "Keep the diagrams in the repo too" is on:
+      // the Service map, the repository's Modules and API surface, and its modules' own slates (the
+      // busiest first). Slatebox keeps this list (service.mjs refreshCompanions); the form shows none of it.
+      followed: {
+        type: 'array',
+        maxItems: MAX_SLATES,
+        'x-slatebox-picker': 'server',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['shareId', 'role', 'file'],
+          properties: { shareId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' }, role: { type: 'string', enum: FOLLOWED_ROLES }, file: PATH },
+        },
       },
     },
   }),

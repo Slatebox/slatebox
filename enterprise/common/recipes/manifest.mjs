@@ -131,6 +131,19 @@ export function defineRecipe(manifest, options = {}) {
   return deep({ inputSchema: null, needs: {}, optional: {}, writes: [], events: [], intercepts: [], summary: '', ...manifest })
 }
 
+/**
+ * A config schema's count rule ('x-slatebox-count': { fields, min, max, message }): lists that together
+ * hold min to max items (Diagrams as code: slates mapped by hand and followed by role). The first
+ * problem as { message, field } (the first field), or null.
+ */
+export function countProblem(schema, config = {}) {
+  const rule = schema?.['x-slatebox-count']
+  if (!rule || !Array.isArray(rule.fields) || !rule.fields.length) return null
+  const n = rule.fields.reduce((sum, key) => sum + (Array.isArray(config?.[key]) ? config[key].length : 0), 0)
+  if ((Number.isInteger(rule.min) && n < rule.min) || (Number.isInteger(rule.max) && n > rule.max)) return { message: rule.message || `Choose ${rule.min} to ${rule.max}.`, field: rule.fields[0] }
+  return null
+}
+
 /** The optional integrations an instance's settings turn on (a non-empty list, or a set value). */
 export function optionalInUse(manifest, config = {}) {
   return Object.entries(manifest?.optional || {}).filter(([, o]) => {

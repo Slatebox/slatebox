@@ -6,7 +6,10 @@
 //   R1 ids     every recipe note and line id comes from its key (noteId, connectorId), so a run
 //              finds its notes again however they moved; recipeNotes maps an id back to its key.
 //   R2 places  a note the recipe already placed is never moved or resized; new notes are laid out
-//              beside the notes they belong with, clear of every note on the slate.
+//              beside the notes they belong with, clear of every note on the slate. A new member of
+//              one of the recipe's frames lands inside that frame (the frame is not in its way), and
+//              the frame grows to hold it (only ever grows, and only a frame the recipe still keeps).
+//              Frames are added before their members, so a frame is always drawn behind its notes.
 //   R3 edits   a note a person changed (text, shape, colors, link) or deleted is theirs from then
 //              on (ownership.mjs); the recipe never changes or deletes it again.
 //   R4 locks   a locked note is pinned: never changed (counted as kept by a person).
@@ -177,6 +180,23 @@ function freeSpot(want, obstacles) {
   return { ...want, y: Math.round(boxOf(obstacles).y + boxOf(obstacles).height + LAYOUT.gapY) }
 }
 
+/** The geometry changes that grow a frame (never shrink it) to hold these boxes with its margins, or {}. */
+export function growFrame(frame, members) {
+  const around = boxOf(members)
+  if (!around) return {}
+  const want = { x: around.x - 24, y: around.y - LAYOUT.frameTitle - 16, right: around.x + around.width + 24, bottom: around.y + around.height + 24 }
+  const x = Math.min(frame.x, want.x)
+  const y = Math.min(frame.y, want.y)
+  const width = Math.max(frame.x + frame.width, want.right) - x
+  const height = Math.max(frame.y + frame.height, want.bottom) - y
+  const out = {}
+  if (x !== frame.x) out.x = Math.round(x)
+  if (y !== frame.y) out.y = Math.round(y)
+  if (width !== frame.width) out.width = Math.round(Math.min(5000, width))
+  if (height !== frame.height) out.height = Math.round(Math.min(5000, height))
+  return out
+}
+
 const cleanText = (text) => String(text ?? '').replace(/\u0000/g, '').slice(0, 10000)
 const styleOf = (node) => {
   const style = { ...NOTE_STYLE }
@@ -238,21 +258,34 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     shift = box ? { dx: box.x + box.width + LAYOUT.gapX * 2, dy: box.y + LAYOUT.frameTitle + 60 } : { dx: LAYOUT.margin, dy: LAYOUT.margin + LAYOUT.frameTitle + 60 }
   }
   const placed = new Map() // key → box of new notes this run
+  // The recipe's frame (already on the slate) a graph note belongs in: never an obstacle to its own
+  // members, so a new member lands inside it rather than beside it.
+  const frameOf = new Map()
+  for (const f of graph.frames || []) for (const m of f.members || []) if (!frameOf.has(m)) frameOf.set(m, idFor(`frame:${f.key}`))
   const placeNew = (item) => {
     let want
+    const home = item.graphKey ? frameOf.get(item.graphKey) : null
+    const homeBox = home && present.has(home) ? onSlate.get(home) : null
     if (item.graphKey && layout.has(item.graphKey)) {
       const p = layout.get(item.graphKey)
       want = { x: Math.round(p.x + shift.dx), y: Math.round(p.y + shift.dy), width: p.width, height: p.height }
     } else {
       want = { x: Math.round(shift.dx), y: Math.round(shift.dy - LAYOUT.frameTitle - 60), width: noteWidth(item.text), height: noteHeight(item.text) }
     }
-    const spot = freeSpot(want, [...obstacles, ...placed.values()])
+    if (homeBox) {
+      // inside the frame, below its title: start from the frame's own corner when the layout's spot is outside it
+      const inside = want.x >= homeBox.x && want.y >= homeBox.y + LAYOUT.frameTitle && want.x + want.width <= homeBox.x + homeBox.width && want.y + want.height <= homeBox.y + homeBox.height
+      if (!inside) want = { ...want, x: Math.round(homeBox.x + 24), y: Math.round(homeBox.y + LAYOUT.frameTitle + 16) }
+    }
+    const spot = freeSpot(want, [...obstacles.filter((o) => o.id !== home), ...placed.values()])
     placed.set(item.key, spot)
     return spot
   }
 
-  // Notes: add new ones (frames last, sized around their members), update the recipe's own.
+  // Notes: add new ones (frames sized around their members, so placed last, but added first: a frame
+  // is drawn behind its notes), update the recipe's own.
   const order = [...items.values()].sort((a, b) => Number(Boolean(a.frame)) - Number(Boolean(b.frame)))
+  const frameAdds = []
   for (const item of order) {
     const id = idFor(item.key)
     const hash = contentHash([item.text, item.shape, item.style, item.link])
@@ -271,7 +304,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
         box = { x: around.x - 24, y: around.y - LAYOUT.frameTitle - 16, width: around.width + 48, height: around.height + LAYOUT.frameTitle + 40 }
         placed.set(item.key, box)
       } else box = placeNew(item)
-      ops.add.push({
+      ;(item.frame ? frameAdds : ops.add).push({
         kind: 'add_nodes', count: 1, ids: [id], shape: item.shape, text: item.text,
         x: box.x, y: box.y, width: Math.round(Math.min(5000, box.width)), height: Math.round(Math.min(5000, box.height)),
         style: { ...item.style, ...(item.link && { link: item.link }) },
@@ -291,20 +324,24 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       stats.keptByPerson += 1
       continue
     }
-    if (mine.hash === hash) {
+    if (mine.hash === hash && !(item.frame && (item.members || []).some((m) => placed.has(`node:${m}`)))) {
       stats.unchanged += 1
       continue
     }
     const changes = {}
+    if (item.frame && !note.locked) Object.assign(changes, growFrame(note, (item.members || []).map((m) => placed.get(`node:${m}`)).filter(Boolean)))
+    const grown = Object.keys(changes).length > 0
     if (note.text !== item.text) changes.text = item.text
     if (!item.frame && note.shape !== item.shape) changes.shape = item.shape
     for (const key of ['backgroundColor', 'foregroundColor', 'borderColor']) if (item.style[key] !== undefined && note.style[key] !== item.style[key]) changes[key] = item.style[key]
     if (Object.keys(changes).length) {
       ops.update.push({ kind: 'update_nodes', target: { ids: [id] }, changes })
-      stats.updated += 1
+      if (!grown || Object.keys(changes).some((k) => !['x', 'y', 'width', 'height'].includes(k))) stats.updated += 1
+      else stats.unchanged += 1
     } else stats.unchanged += 1
     ownedUpdates.push({ ...mine, hash, updated: now })
   }
+  ops.add = [...frameAdds, ...ops.add]
 
   // Lines between the recipe's notes.
   const wantedLines = new Map()

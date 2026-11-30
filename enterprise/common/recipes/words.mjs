@@ -77,3 +77,56 @@ export function lastRunLine(run, now = Date.now()) {
   const n = run.changed ?? 0
   return `${when} · ${n} note${n === 1 ? '' : 's'} changed`
 }
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const two = (n) => String(n).padStart(2, '0')
+
+/** A five-field schedule in words: "every 15 minutes", "every day at 03:00", "every weekday at 18:00". */
+export function scheduleWords(cron) {
+  const parts = String(cron || '').trim().split(/\s+/)
+  if (parts.length !== 5) return `on the schedule ${cron}`
+  const [minute, hour, day, month, weekday] = parts
+  const everyDay = day === '*' && month === '*'
+  const step = /^\*\/(\d+)$/.exec(minute)
+  if (step && hour === '*' && everyDay && weekday === '*') return `every ${step[1]} minutes`
+  if (/^\d+$/.test(minute) && hour === '*' && everyDay && weekday === '*') return minute === '0' ? 'every hour' : `every hour at :${two(minute)}`
+  const hourStep = /^\*\/(\d+)$/.exec(hour)
+  if (/^\d+$/.test(minute) && hourStep && everyDay && weekday === '*') return `every ${hourStep[1]} hours`
+  if (/^\d+$/.test(minute) && /^\d+$/.test(hour) && everyDay) {
+    const at = `${two(hour)}:${two(minute)}`
+    if (weekday === '*') return `every day at ${at}`
+    if (weekday === '1-5') return `every weekday at ${at}`
+    if (/^[0-7]$/.test(weekday)) return `every ${DAY_NAMES[Number(weekday)]} at ${at}`
+  }
+  return `on the schedule ${parts.join(' ')}`
+}
+
+const EVENT_WORDS = Object.freeze({
+  'github.push': 'on every push',
+  'github.pull_request': 'on every pull request',
+  'github.release': 'on every release',
+})
+
+/**
+ * When an instance runs, from its own triggers: "on every push and every day at 03:00 (UTC)". A
+ * schedule a person changed reads as they set it, in its time zone. null when it runs only when asked.
+ */
+export function runsWhen(triggers = []) {
+  const parts = []
+  for (const t of triggers || []) {
+    if (t?.kind === 'schedule' && t.cron) parts.push(`${scheduleWords(t.cron)} (${t.tz || 'UTC'})`)
+    else if (t?.kind === 'vendor' && EVENT_WORDS[t.event]) parts.push(EVENT_WORDS[t.event])
+    else if (t?.kind === 'slate_saved') parts.push('after someone edits a synced slate')
+    else if (t?.kind === 'recipe_event') parts.push('after another recipe changes a synced slate')
+    else if (t?.kind === 'inbound') parts.push('when a webhook calls it')
+  }
+  const unique = [...new Set(parts)]
+  if (!unique.length) return null
+  return unique.length === 1 ? unique[0] : `${unique.slice(0, -1).join(', ')} and ${unique.at(-1)}`
+}
+
+/** How a recipe's updates land, as its status slate says it. */
+export const APPLY_MODE_WORDS = Object.freeze({
+  auto: 'Updates are saved on their own (each run is one undo).',
+  suggest: 'Updates wait as suggestions for you to keep.',
+})

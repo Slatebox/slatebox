@@ -10,7 +10,7 @@
 import { defineRecipe, MIN_SCHEDULE_MINUTES } from '../../common/recipes/manifest.mjs'
 import { CHANNEL_ID, SLACK_READ_NEEDS, tzSchema } from '../_slack-ledger/config.mjs'
 import { INPUT_SCHEMA } from '../_shared/render-input.mjs'
-import { PICKERS, READ_OPS, readCron, specHash, stripRecipe, validateSpec, VENDOR_EVENTS } from '/imports/api/common/recipe-spec.mjs'
+import { PICKERS, READ_OPS, readCron, specBranch, specHash, stripRecipe, validateSpec, VENDOR_EVENTS } from '/imports/api/common/recipe-spec.mjs'
 
 export const CUSTOM_ID = 'custom'
 export const CUSTOM_ROLE = 'main'
@@ -18,6 +18,9 @@ export const CUSTOM_ROLE = 'main'
 export const AGENT_TOKENS = Object.freeze([0, 20000])
 const SCOPES = Object.freeze({ linear: ['read'], github: ['metadata:read', 'contents:read'], slack: SLACK_READ_NEEDS, google: ['drive.file'] })
 const SLACK_POST = ['chat:write']
+// A pull request with the recipe's diagram: write its one file on a slatebox/ branch, open the pull request.
+const GITHUB_PR = ['contents:write', 'pull_requests:write']
+const REPO = '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$'
 
 // A slot's setting: the picker's own values, by id (never typed: the picker lists the person's).
 const VALUE = Object.freeze({
@@ -115,7 +118,7 @@ export function manifestForSpec(input) {
   const posts = (spec.write || []).map((w) => w.kind.split('.')[0])
   const reads = (v) => (spec.read || []).some((r) => READ_OPS[r.op]?.vendor === v) || (spec.when?.kind === 'vendor' && VENDOR_EVENTS[spec.when.event] === v)
   const needs = Object.fromEntries(needed.map((v) => {
-    const scopes = [...(reads(v) ? SCOPES[v] : []), ...(posts.includes(v) && v === 'slack' ? SLACK_POST : [])]
+    const scopes = [...(reads(v) ? SCOPES[v] : []), ...(posts.includes(v) && v === 'slack' ? SLACK_POST : []), ...(posts.includes(v) && v === 'github' ? ['metadata:read', 'contents:read', ...GITHUB_PR] : [])]
     return [v, scopes.length ? [...new Set(scopes)] : [...SCOPES[v]]]
   }))
   const w = spec.when
@@ -128,11 +131,21 @@ export function manifestForSpec(input) {
   triggers.push({ kind: 'manual', ...(w.kind === 'manual' && { default: true }) })
   const make = spec.make
   const outputs = [{ role: CUSTOM_ROLE, name: spec.into.name, kind: make.kind === 'board' ? 'board' : 'diagram', ...(make.kind === 'board' && { component: make.component }), per: spec.into.per === 'key' ? 'day' : 'run' }]
-  const writes = (spec.write || []).map((wr) => ({
-    kind: wr.kind,
-    scopeSchema: { type: 'object', additionalProperties: false, required: ['channels'], properties: { channels: { type: 'array', minItems: 1, maxItems: 1, items: { type: 'string', pattern: CHANNEL_ID } } } },
-    describe: (scope) => `Post the ${wr.text === 'summary' ? 'summary' : 'link'} of ${spec.name} in ${(scope?.channels || []).map((c) => '<#' + c + '>').join(', ') || 'the channel you pick'}, as you`,
-  }))
+  const writes = (spec.write || []).map((wr) => (wr.kind === 'github.pull_request'
+    // Its one file, its own branch, one repository: a permission covers exactly that and nothing wider.
+    ? {
+      kind: wr.kind,
+      scopeSchema: {
+        type: 'object', additionalProperties: false, required: ['repos', 'branchPrefix', 'paths'],
+        properties: { repos: { type: 'array', minItems: 1, maxItems: 1, items: { type: 'string', pattern: REPO } }, branchPrefix: { type: 'string', enum: [specBranch(spec)] }, paths: { type: 'array', minItems: 1, maxItems: 1, items: { type: 'string', enum: [wr.path] } } },
+      },
+      describe: (scope) => `Open pull requests in ${(scope?.repos || []).join(', ') || 'the repository you pick'} from ${specBranch(spec)}, changing only ${wr.path}, as you`,
+    }
+    : {
+      kind: wr.kind,
+      scopeSchema: { type: 'object', additionalProperties: false, required: ['channels'], properties: { channels: { type: 'array', minItems: 1, maxItems: 1, items: { type: 'string', pattern: CHANNEL_ID } } } },
+      describe: (scope) => `Post the ${wr.text === 'summary' ? 'summary' : 'link'} of ${spec.name} in ${(scope?.channels || []).map((c) => '<#' + c + '>').join(', ') || 'the channel you pick'}, as you`,
+    }))
   const integration = needed[0] || null
   return defineRecipe({
     id: CUSTOM_ID,

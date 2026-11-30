@@ -4,6 +4,8 @@
 // G1 Living architecture: the project keeps a service map, a module graph and an API surface per
 // repository, rebuilt from the code on every merge to the default branch, and a "What changed"
 // board. People's own notes, words and moves on those slates stay theirs (reconcile, R1–R9).
+// keepInRepo adds a Diagrams as code per repository that keeps those slates as .mmd files through a
+// pull request a person merges (enterprise/server/recipes/companions.mjs).
 // Browser-safe: data only (catalog.mjs reads it for the recipe picker).
 
 const REPO = { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$' }
@@ -42,6 +44,12 @@ export const manifest = Object.freeze({
       showExternal: { type: 'boolean', default: false, title: 'Show the 10 most used outside packages' },
       labels: { type: 'boolean', default: true, title: 'Name modules with the agent', description: 'A short name and purpose per module, from its file list. Off: modules are named by folder, and the recipe uses no tokens.' },
       checkRun: { type: 'boolean', default: false, title: 'Add a check to each push', description: 'Needs the "Add a check" permission.' },
+      keepInRepo: {
+        type: 'boolean',
+        default: false,
+        title: 'Keep the diagrams in the repo too (as .mmd files, through a pull request you merge)',
+        description: 'Adds Diagrams as code for each repository: the Service map, Modules, API surface and module slates kept as Mermaid files in docs/architecture/, on a slatebox/architecture branch, in one pull request a person merges. Nothing is written to your default branch. It starts once you keep the first diagrams.',
+      },
     },
   }),
   inputSchema: Object.freeze({

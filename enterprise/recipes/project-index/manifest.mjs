@@ -3,7 +3,7 @@
 //
 // X2, the project index (recipes catalog, X2): one slate that lists every slate in the project, by
 // folder, with when it last changed and which recipe keeps it, each note a link. No integration and
-// no model: every hour, and Run now.
+// no model: on its schedule (every hour unless its person changes it), and Run now.
 import { defineRecipe } from '../../common/recipes/manifest.mjs'
 
 export const manifest = defineRecipe({

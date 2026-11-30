@@ -6,6 +6,7 @@
 // configSchema makes, the standing-permission rows, webhook events and samples, and the run and
 // delivery tables. The server checks everything again (enterprise/server/recipes/*): the UI only
 // leaves out what would be refused, so no control does nothing.
+import { specBranch } from '/imports/api/common/recipe-spec.mjs'
 
 export const RECIPES_OFF_COPY = 'An admin turns recipes on in Admin › Recipes.'
 
@@ -245,6 +246,26 @@ export function connectKind(manifest) {
   return manifest.connectUrl ? 'url' : null
 }
 
+/** Where a server admin sets up the GitHub App recipes read GitHub through (the admin area's Integration apps). */
+export const GITHUB_APP_ADMIN_LINK = '/admin/ai?tab=integration-apps'
+
+/** Whether a GitHub recipe can reach GitHub here: connected, or an App whose install screen Connect opens. */
+export const githubReady = (manifest) => manifest?.integration !== 'github' || Boolean(manifest.connected || manifest.connectUrl)
+
+/**
+ * What the Connect step says when the integration is not set up on this server: an admin is sent to
+ * the card that sets it up; anyone else is told who can.
+ */
+export function notSetUpWords(integration, { admin = false } = {}) {
+  const name = INTEGRATION_WORDS[integration] || 'This integration'
+  if (integration === 'github') {
+    return admin
+      ? 'GitHub is not set up on this server yet. Create the server\'s GitHub App in one click, then come back here to install it on your repos.'
+      : 'GitHub is not set up on this server yet. Ask your admin to set up GitHub for Slatebox.'
+  }
+  return admin ? `${name} is not set up on this server yet. Add it in the admin area, under Integration apps.` : `${name} is not set up on this server yet. Ask your admin to add it.`
+}
+
 /** What the Connect step says above its button, in plain words. */
 export function connectWords(manifest) {
   const name = INTEGRATION_WORDS[manifest?.integration] || 'the integration'
@@ -279,6 +300,8 @@ export function configFields(schema) {
     else if (picker) kind = picker
     else if (Array.isArray(p.enum)) kind = 'select'
     else if (p.type === 'boolean') kind = 'boolean'
+    // a group of yes/no settings ("Slates to keep": service map, modules, API surface): one switch each
+    else if (p.type === 'object' && p.properties && Object.keys(p.properties).length && Object.values(p.properties).every((x) => x?.type === 'boolean')) kind = 'switches'
     else if (p.type === 'integer' || p.type === 'number') kind = 'number'
     else if (p.type === 'array' && Array.isArray(p.items?.enum)) kind = 'multiselect'
     else if (p.type === 'array') kind = 'list'
@@ -294,8 +317,42 @@ export function configFields(schema) {
       min: p.minimum ?? p.minItems ?? p.minLength ?? null,
       max: p.maximum ?? p.maxItems ?? p.maxLength ?? null,
       multiple: p.type === 'array',
+      ...(kind === 'switches' && { switches: Object.entries(p.properties).map(([k, x]) => ({ key: k, label: x.title || SWITCH_WORDS[k] || humanize(k), default: x.default })) }),
     }
   })
+}
+
+// The repo picker's hint when no repository is listed yet: where to add some, only when there is a
+// Slatebox app on GitHub to add them to (on a server with none, the Connect step says who sets it up).
+export function emptyPickerHint(kind, { githubReady = true } = {}) {
+  if (kind === 'repos') return githubReady ? 'No repos yet: add some to the Slatebox app on GitHub.' : ''
+  if (kind === 'linear-teams') return 'No teams yet: connect Linear first.'
+  if (kind === 'slates') return 'This project has no slates yet. Add one, then pick it here.'
+  return 'No channels yet: invite Slatebox to a channel first.'
+}
+
+// The words for a group's switches that have no title of their own (Living architecture's "Slates to keep").
+const SWITCH_WORDS = Object.freeze({ serviceMap: 'Service map', modules: 'Modules', api: 'API surface' })
+
+/** Whether a yes/no setting is on: what is set, else the schema's default (a fresh draft has nothing set yet). */
+export const switchOn = (value, fallback) => (value === undefined || value === null ? fallback === true : Boolean(value))
+
+/**
+ * A config with the schema's defaults filled in where nothing is set yet (a draft added from the
+ * library or a copy starts empty): the form shows what the recipe will do, and saves it. Only values
+ * the schema names a default for (a group of switches by each switch's default); lists stay unset.
+ */
+export function withDefaults(schema, config = {}) {
+  const out = { ...(config || {}) }
+  for (const [key, p] of Object.entries(schema?.properties || {})) {
+    if (p.type === 'object' && p.properties && Object.values(p.properties).every((x) => x?.type === 'boolean')) {
+      const inner = Object.fromEntries(Object.entries(p.properties).filter(([, x]) => x.default !== undefined).map(([k, x]) => [k, x.default]))
+      if (Object.keys(inner).length || out[key] !== undefined) out[key] = { ...inner, ...(out[key] || {}) }
+      continue
+    }
+    if (out[key] === undefined && p.default !== undefined && p.type !== 'array') out[key] = p.default
+  }
+  return out
 }
 
 export function defaultConfig(schema) {
@@ -306,6 +363,15 @@ export function defaultConfig(schema) {
     else if (f.kind === 'boolean') out[f.key] = false
   }
   return out
+}
+
+/** A schema's count rule ('x-slatebox-count', as enterprise/common/recipes/manifest.mjs countProblem reads it). */
+export function countProblem(schema, config = {}) {
+  const rule = schema?.['x-slatebox-count']
+  if (!rule || !Array.isArray(rule.fields) || !rule.fields.length) return null
+  const n = rule.fields.reduce((sum, key) => sum + (Array.isArray(config?.[key]) ? config[key].length : 0), 0)
+  if ((Number.isInteger(rule.min) && n < rule.min) || (Number.isInteger(rule.max) && n > rule.max)) return { message: rule.message || `Choose ${rule.min} to ${rule.max}.`, field: rule.fields[0] }
+  return null
 }
 
 /** The schema's own rules on a config (the server validates again): errors by field key. */
@@ -337,6 +403,8 @@ export function validateConfig(schema, value) {
   if (schema?.additionalProperties === false) {
     for (const key of Object.keys(v)) if (!props[key]) errors[key] = 'This recipe has no such setting.'
   }
+  const count = countProblem(schema, v)
+  if (count && !errors[count.field]) errors[count.field] = count.message
   return { ok: Object.keys(errors).length === 0, errors }
 }
 
@@ -408,7 +476,9 @@ export function downloadName(path) {
 export function permissionRows(manifest, config = {}, grants = []) {
   return (manifest?.writes || []).filter((w) => w.offered !== false).map((w) => {
     // a recipe built from words posts to the channel its slot picks (customManifestOf: w.slot)
-    const scope = w.slot ? { channels: (Array.isArray(config?.[w.slot]) ? config[w.slot] : []).slice(0, 1) } : scopeFromConfig(w.kind, config)
+    // (or opens its pull request in the repository its slot picks, from its own branch, changing only its one file)
+    const picked = w.slot ? (Array.isArray(config?.[w.slot]) ? config[w.slot] : []).slice(0, 1) : []
+    const scope = w.slot ? (w.kind === 'github.pull_request' ? { repos: picked, branchPrefix: w.branch, paths: [w.path] } : { channels: picked }) : scopeFromConfig(w.kind, config)
     const grant = (grants || []).find((g) => g.kind === w.kind && !g.revokedAt)
     return { kind: w.kind, scope, text: writePermissionText(w.kind, scope), granted: Boolean(grant), grantId: grant?._id || grant?.grantId || null, expiresAt: grant?.expiresAt || null }
   })
@@ -634,7 +704,7 @@ export function customManifestOf(instance) {
   return {
     id: 'custom', label: spec.name, summary: spec.summary, agentName: spec.agentName || 'Recipe agent', integration: null, connected: true,
     outputs: [{ role: 'main', name: spec.into?.name || spec.name, kind: spec.make?.kind === 'board' ? 'board' : 'diagram' }],
-    writes: (spec.write || []).map((w) => ({ kind: w.kind, slot: String(w.to || '').replace(/[{}]/g, '') })), triggers: [{ kind: spec.when?.kind || 'manual' }], configSchema: instance.configSchema || null,
+    writes: (spec.write || []).map((w) => ({ kind: w.kind, slot: String(w.to || '').replace(/[{}]/g, ''), ...(w.kind === 'github.pull_request' && { path: w.path, branch: specBranch(spec) }) })), triggers: [{ kind: spec.when?.kind || 'manual' }], configSchema: instance.configSchema || null,
   }
 }
 
@@ -683,6 +753,27 @@ export function triggerFrom(t, tz = 'UTC') {
   return { kind: t.kind }
 }
 
+/** An instance's schedule (its schedule trigger), or null. */
+export const scheduleOf = (triggers = []) => (triggers || []).find((t) => t?.kind === 'schedule') || null
+
+/**
+ * Its triggers with this schedule: a built-in recipe's schedule (Living architecture's 03:00) is the
+ * instance's own to change, in the person's time zone, no more often than every 15 minutes (the server
+ * checks again). null cron drops the schedule.
+ */
+export function withSchedule(triggers = [], cron, tz = 'UTC') {
+  const rest = (triggers || []).filter((t) => t?.kind !== 'schedule')
+  if (!cron) return rest
+  const at = (triggers || []).findIndex((t) => t?.kind === 'schedule')
+  const next = { kind: 'schedule', cron: String(cron).trim().split(/\s+/).join(' '), tz: tz || 'UTC' }
+  const out = [...rest]
+  out.splice(at >= 0 ? Math.min(at, out.length) : out.length, 0, next)
+  return out
+}
+
+/** Whether a recipe's setup offers a schedule to change (a built-in that runs on one). */
+export const offersSchedule = (manifest) => manifest?.id !== 'custom' && (manifest?.triggers || []).some((t) => t.kind === 'schedule')
+
 export const triggerKey = (t) => (t.kind === 'vendor' || t.kind === 'recipe_event' ? `${t.kind}:${t.event}` : t.kind)
 
 /** A config as it is sent: a sync map's rows with no slate picked yet are left out. */
@@ -710,4 +801,24 @@ export function instanceName(manifest, config = {}) {
   const what = [...target, ...files]
   if (!what.length) return manifest?.label || 'Recipe'
   return `${manifest.label} · ${what.slice(0, 2).join(', ')}${what.length > 2 ? ` +${what.length - 2}` : ''}`
+}
+
+/** How many of the recipes' suggestions on a slate were kept (agentSuggestions actions from a recipe's agent). */
+export function keptFromRecipes(actions = []) {
+  let n = 0
+  for (const action of actions || []) {
+    if (action?.origin !== 'recipe') continue
+    for (const item of action.items || []) if (item?.state === 'kept') n += 1
+  }
+  return n
+}
+
+/** "Apply future updates automatically?", asked once after the first Keep: its words. */
+export function autoAskWords(ask = {}) {
+  const agent = ask.agentName || 'This recipe'
+  return {
+    title: 'Apply future updates automatically?',
+    body: `${agent} keeps ${ask.name || 'these slates'} up to date. Yes: its next runs save their changes directly, and each run is one undo. Not now: they keep arriving as suggestions for you to keep.`,
+    after: 'You can change this any time on its card in the project\'s Recipes tab. Its status slate says which it does.',
+  }
 }

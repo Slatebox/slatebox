@@ -92,7 +92,7 @@ export function createRecipeContext({ instance, run, manifest, signal = null, cl
   }
 
   const ctx = Object.freeze({
-    instance: Object.freeze({ id: instance._id, name: instance.name, config: structuredClone(instance.config || {}), cursor: structuredClone(instance.cursor || {}), projectId: instance.projectId, ...(instance.spec && { spec: Object.freeze(structuredClone(instance.spec)) }) }),
+    instance: Object.freeze({ id: instance._id, name: instance.name, config: structuredClone(instance.config || {}), cursor: structuredClone(instance.cursor || {}), projectId: instance.projectId, triggers: Object.freeze(structuredClone(instance.triggers || [])), ...(instance.spec && { spec: Object.freeze(structuredClone(instance.spec)) }) }),
     run: Object.freeze({ id: run._id, trigger: structuredClone(run.trigger || { kind: 'manual' }), mode: run.mode }),
     signal,
     now: () => clock(),

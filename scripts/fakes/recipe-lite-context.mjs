@@ -73,7 +73,7 @@ export function fakeAi(answer = () => null) {
 }
 
 /**
- * A RecipeContext (design B.7). instance { _id, name, config, cursor, projectId };
+ * A RecipeContext (design B.7). instance { _id, name, config, cursor, projectId, triggers };
  * vendor { slack?, google? }; ai (fakeAi) or null; now (ms) or a clock { now() };
  * slates { [role + ':' + key]: { slate, revision } }; project { listSlates(), recipes() }.
  */
@@ -85,7 +85,7 @@ export function recipeContext({ instance, vendor = {}, ai = null, now = Date.par
   const tombstones = new Set()
   instance.cursor = instance.cursor || {}
   const ctx = {
-    instance: { id: instance._id, name: instance.name, config: instance.config, cursor: instance.cursor, projectId: instance.projectId },
+    instance: { id: instance._id, name: instance.name, config: instance.config, cursor: instance.cursor, projectId: instance.projectId, triggers: instance.triggers || [] },
     run: { id: 'run-' + Math.random().toString(36).slice(2, 8), trigger, mode },
     signal: new AbortController().signal,
     now: () => clock.now(),

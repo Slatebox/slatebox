@@ -16,7 +16,7 @@
 // on), the team's switch, the owner's "pause all my recipes", the project's pause, the instance's.
 import { validate } from '/server/actions/schema.mjs'
 import { isValidCron, isValidTimeZone, shortestGapMinutes } from '../../common/recipes/cron.mjs'
-import { defaultTriggers, MIN_SCHEDULE_MINUTES, publicManifest } from '../../common/recipes/manifest.mjs'
+import { countProblem, defaultTriggers, MIN_SCHEDULE_MINUTES, publicManifest } from '../../common/recipes/manifest.mjs'
 import { eventsFor } from '../../common/recipes/events.mjs'
 import { RECIPES_OFF, RECIPES_OFF_TEAM, STATE_WORDS, runsFor } from '../../common/recipes/words.mjs'
 import { nextDueFor, RECIPE_LIMITS } from './queue.mjs'
@@ -28,6 +28,7 @@ import { targetLine } from './permissions.mjs'
 import { pointerOf } from './webhooks/inbound.mjs'
 import { compileSpec } from './recipe-for.mjs'
 import { describeSpec, specHash, specIntegrations, stripRecipe } from '/imports/api/common/recipe-spec.mjs'
+import { ARCHITECTURE, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionReady, companionRepos, companionScope, followedFor } from './companions.mjs'
 
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 export const HOOK_LIMITS = Object.freeze({ perScope: 10, urlChars: 2000 })
@@ -89,11 +90,12 @@ export function zonedTriggers(triggers, config) {
   return tz ? triggers.map((t) => (t.kind === 'schedule' ? { ...t, tz } : t)) : triggers
 }
 
-/** The slates an instance keeps in step (its sync map, config.maps): the shareIds its save and
- * recipe-event triggers watch. Empty for a recipe without such triggers. */
+/** The slates an instance keeps in step (its sync map, config.maps, and the slates it follows by
+ * role, config.followed): the shareIds its save and recipe-event triggers watch. Empty for a recipe
+ * without such triggers. */
 export function watchSlatesFor(manifest, config) {
   if (!(manifest?.triggers || []).some((t) => t.kind === 'slate_saved' || t.kind === 'recipe_event')) return []
-  return [...new Set((config?.maps || []).map((m) => m?.shareId).filter((id) => typeof id === 'string'))].slice(0, 100)
+  return [...new Set([...(config?.maps || []), ...(config?.followed || [])].map((m) => m?.shareId).filter((id) => typeof id === 'string'))].slice(0, 100)
 }
 
 /**
@@ -127,7 +129,8 @@ export function createRecipeService(deps) {
     if (!watch.length) return watch
     const inProject = new Set((await projects.listSlates(projectId, { folders: true })).map((s) => s.shareId))
     const outside = watch.findIndex((id) => !inProject.has(id))
-    if (outside >= 0) refuse(400, 'bad_config', 'Pick slates from this project.', { pointer: entry.watchSlates ? '/' : `/maps/${(config.maps || []).findIndex((m) => m?.shareId === watch[outside])}/shareId` })
+    const listOf = (config.maps || []).some((m) => m?.shareId === watch[outside]) ? 'maps' : 'followed'
+    if (outside >= 0) refuse(400, 'bad_config', 'Pick slates from this project.', { pointer: entry.watchSlates ? '/' : `/${listOf}/${(config[listOf] || []).findIndex((m) => m?.shareId === watch[outside])}/shareId` })
     return watch
   }
 
@@ -184,6 +187,7 @@ export function createRecipeService(deps) {
       lastRun: instance.lastRun ? { at: new Date(instance.lastRun.at).toISOString(), runId: instance.lastRun.runId, outcome: instance.lastRun.outcome, changed: instance.lastRun.changed ?? 0 } : null,
       slates: Object.entries(instance.slateMap || {}).map(([role, slateId]) => ({ role, slateId })),
       colorIndex: instance.colorIndex ?? 0, mine: instance.ownerId === viewerId, created: new Date(instance.created).toISOString(),
+      ...(instance.companionOf && { companionOf: instance.companionOf }),
       ...(instance.spec && { spec: instance.spec, specHash: instance.specHash || specHash(instance.spec), card: describeSpec(instance.spec), ...(manifest && { configSchema: manifest.configSchema }) }),
       ...(instance.libraryItemId && { libraryItemId: instance.libraryItemId, libraryVersion: instance.libraryVersion ?? null }),
     }
@@ -195,10 +199,15 @@ export function createRecipeService(deps) {
     const schema = partial ? { ...manifest.configSchema, required: [] } : manifest.configSchema
     const invalid = validate(schema, config ?? {})
     if (invalid) refuse(400, 'bad_config', invalid.message, { pointer: pointerOf(invalid.path) })
+    const count = partial ? null : countProblem(manifest.configSchema, config ?? {})
+    if (count) refuse(400, 'bad_config', count.message, { pointer: `/${count.field}` })
     return config ?? {}
   }
 
   const api = {
+    /** After a run of Living architecture (runner.mjs onRunDone) or a Keep: its Diagrams as code follow its slates. */
+    refreshCompanions: (archId, options) => refreshCompanions(archId, options),
+
     async catalog(principal) {
       const out = []
       for (const m of catalog()) {
@@ -285,6 +294,7 @@ export function createRecipeService(deps) {
       await instances.insertOne(doc)
       if (watchSlates.length) syncMapChanged(watchSlates)
       await record('recipe.created', doc)
+      if (doc.recipeId === ARCHITECTURE && doc.config?.keepInRepo) await refreshCompanions(doc._id, { principal })
       return { recipe: await publicInstance(doc, principal.userId), ...(await setupNeeds(principal, doc, entry)) }
     },
 
@@ -324,15 +334,24 @@ export function createRecipeService(deps) {
         set.libraryVersion = libraryVersion
       }
       if (applyMode !== undefined) {
+        // Kept just now (Keep all, then "Apply future updates automatically?"): the next run would
+        // record it; the answer needs it now.
+        if (!instance.firstRunKept && runner?.keptSuggestions && (await runner.keptSuggestions(instance))) {
+          instance.firstRunKept = true
+          set.firstRunKept = true
+        }
         if (applyMode === 'auto' && !instance.firstRunKept) refuse(409, 'keep_first_run', 'Keep the first run\'s suggestions first; then its updates can apply automatically.')
         // Auto stays with people: an agent may keep a recipe suggesting, never switch it to apply on its own.
         if (applyMode === 'auto' && principal.kind !== 'person') refuse(403, 'session_required', 'Only you, signed in to Slatebox, can let a recipe apply its updates on its own.')
         set.applyMode = applyMode
       }
       if (instance.state === 'active' && set.triggers) set.nextDueAt = nextDueFor(set.triggers, clock())
+      if (applyMode !== undefined) set.autoAsked = true
       await instances.updateOne({ _id: instance._id }, { $set: { ...set, updated: new Date(clock()) }, $inc: { rev: 1 } })
       if (set.watchSlates) syncMapChanged([...(instance.watchSlates || []), ...set.watchSlates])
       await record('recipe.updated', instance, { outcome: Object.keys(set).join(',').slice(0, 60) })
+      // Living architecture's "Keep the diagrams in the repo too": its Diagrams as code, one per repository
+      if (instance.recipeId === ARCHITECTURE && (set.config || set.applyMode || set.firstRunKept)) await refreshCompanions(instance._id, { principal })
       return { recipe: await publicInstance({ ...instance, ...set }, principal.userId) }
     },
 
@@ -427,6 +446,7 @@ export function createRecipeService(deps) {
       const active = { ...instance, state: 'active', nextDueAt }
       const run = await queue.enqueue(active, { kind: 'manual', by: principal.userId, reason: instance.lastRun ? 'resumed' : 'first run' })
       await record(instance.state === 'draft' ? 'recipe.enabled' : 'recipe.resumed', instance)
+      if (instance.recipeId === ARCHITECTURE && instance.config?.keepInRepo) await refreshCompanions(instance._id, { principal })
       if (instance.state !== 'draft') await outbound.emit({ type: 'recipe.resumed', instance: active, data: { by: principal.userId } }).catch(() => {})
       return { recipe: await publicInstance(active, principal.userId), runId: run._id }
     },
@@ -477,7 +497,7 @@ export function createRecipeService(deps) {
         const role = await roleIn(principal, instance.projectId)
         if (!role) continue
         const files = Object.entries(instance.cursor?.files || {}).filter(([, e]) => e?.shareId === shareId)
-        const map = (instance.config?.maps || []).find((m) => m.shareId === shareId)
+        const map = [...(instance.config?.maps || []), ...(instance.config?.followed || [])].find((m) => m.shareId === shareId)
         const [path, entry] = files[0] || [map?.file || null, null]
         out.push({
           instanceId: instance._id, name: instance.name, state: instance.state, repo: instance.config?.repo || null, path,
@@ -520,6 +540,15 @@ export function createRecipeService(deps) {
       ownerOrManager(principal, instance, role, 'delete it')
       await purge(instance._id)
       await record('recipe.deleted', instance)
+      // a Diagrams as code Living architecture kept, deleted by a person: not made again for that
+      // repository until the switch is turned off and on
+      if (instance.companionOf && instance.config?.repo) await instances.updateOne({ _id: instance.companionOf }, { $addToSet: { companionSkip: instance.config.repo } })
+      // its Diagrams as code go with it (their pull request stays on GitHub, for a person to merge or close)
+      for (const companion of await instances.find({ companionOf: instance._id }).toArray()) {
+        await purge(companion._id)
+        syncMapChanged(companion.watchSlates || [])
+        await record('recipe.deleted', companion, { outcome: 'companion' })
+      }
       return { deleted: true }
     },
 
@@ -559,7 +588,7 @@ export function createRecipeService(deps) {
         const manifest = manifestFor(instance)
         out.push({ instanceId, name: instance.name, runsFor: runsFor(manifest?.agentName || instance.recipeId, await firstName(instance.ownerId).catch(() => null)), colorIndex: instance.colorIndex ?? 0, noteIds })
       }
-      return { recipes: out }
+      return { recipes: out, askAuto: await askAutoOn(principal, slate.slateId) }
     },
 
     /** "Make it mine": a note a recipe keeps becomes the person's (the recipe never changes it again). */
@@ -828,6 +857,112 @@ export function createRecipeService(deps) {
       missing.push({ integration, ...(url && { connectUrl: url }) })
     }
     return { slots, missing }
+  }
+
+  /**
+   * Living architecture's "Keep the diagrams in the repo too" (companions.mjs): one Diagrams as code
+   * per repository it reads, in its project, running for the same person, following its slates by
+   * role. Made as a draft when the switch is turned on (and, by a person signed in to Slatebox, given
+   * the permission the switch names: pull requests from slatebox/ branches, only in
+   * docs/architecture/); its list of slates follows each run (a new module's slate is added, a
+   * repository dropped or the switch turned off removes its companion); it turns on once people
+   * kept the first diagrams. Never throws: a companion is a courtesy beside its run.
+   */
+  async function refreshCompanions(archId, { principal = null } = {}) {
+    try {
+      const arch = await instances.findOne({ _id: archId })
+      if (!arch || arch.recipeId !== ARCHITECTURE) return []
+      const entry = recipeFor({ recipeId: DIAGRAMS_AS_CODE })
+      if (!entry) return []
+      const skipped = new Set(arch.config?.keepInRepo ? arch.companionSkip || [] : [])
+      if (!arch.config?.keepInRepo && (arch.companionSkip || []).length) await instances.updateOne({ _id: arch._id }, { $set: { companionSkip: [] } })
+      const repos = companionRepos(arch).filter((repo) => !skipped.has(repo))
+      const existing = await instances.find({ companionOf: arch._id }).toArray()
+      for (const companion of existing.filter((c) => !repos.includes(c.config?.repo))) {
+        await purge(companion._id)
+        syncMapChanged(companion.watchSlates || [])
+        await record('recipe.deleted', companion, { outcome: 'companion' })
+      }
+      if (!repos.length) return []
+      const listed = await projects.listSlates(arch.projectId, { folders: true }).catch(() => [])
+      const shareIdOf = new Map(listed.map((sl) => [sl._id, sl.shareId]))
+      const out = []
+      for (const repo of repos) {
+        let companion = existing.find((c) => c.config?.repo === repo) || null
+        if (!companion) {
+          const now = new Date(clock())
+          const config = { repo, folder: COMPANION_FOLDER, followed: [] }
+          let match = matchFor(entry.manifest, config)
+          try {
+            match = await resolveMatch(entry.manifest, match, arch.ownerId)
+          } catch {
+            // the installation is resolved again when it turns on
+          }
+          companion = {
+            _id: newId(), recipeId: DIAGRAMS_AS_CODE, recipeVersion: entry.manifest.version, projectId: arch.projectId, ownerId: arch.ownerId, orgId: arch.orgId ?? null,
+            name: `${entry.manifest.label} · ${repo}`.slice(0, 120), config, triggers: [...defaultTriggers(entry.manifest), { kind: 'manual' }],
+            match, state: 'draft', pausedBy: null, pausedReason: null, applyMode: 'suggest', firstRunKept: false, companionOf: arch._id,
+            nextDueAt: null, debounceUntil: null, pendingTrigger: null, watchSlates: [], slateSaves: [], savesDueAt: null, lock: null, cursor: {}, slateMap: {}, failures: 0, lastRun: null,
+            colorIndex: arch.colorIndex ?? 0, created: now, updated: now, rev: 0,
+          }
+          await instances.insertOne(companion)
+          await record('recipe.created', companion, { outcome: 'companion' })
+          // The switch's own words name this permission; only a person signed in to Slatebox gives it
+          // (an agent turning the switch on leaves each pull request to wait for approval).
+          if (principal?.kind === 'person' && principal.userId === arch.ownerId) {
+            await permissions.grant(principal.userId, companion, 'github.pull_request', companionScope(repo, COMPANION_FOLDER)).catch(() => null)
+          }
+        }
+        const manual = (companion.config?.maps || []).length
+        const model = (await store.ledger.findOne({ _id: `${arch._id}:model:${repo}` }))?.data ?? null
+        const followed = followedFor({ repo, slateMap: arch.slateMap || {}, shareIdOf, model, folder: companion.config?.folder || COMPANION_FOLDER, format: companion.config?.format || 'mmd', room: Math.max(0, MAX_SLATES - manual) })
+        const set = {}
+        if (JSON.stringify(followed) !== JSON.stringify(companion.config?.followed || [])) {
+          set.config = { ...companion.config, followed }
+          set.watchSlates = watchSlatesFor(entry.manifest, set.config)
+        }
+        if (companion.state === 'draft' && companionReady(arch, followed)) {
+          try {
+            set.match = await resolveMatch(entry.manifest, matchFor(entry.manifest, set.config || companion.config), companion.ownerId)
+            set.state = 'active'
+            set.nextDueAt = nextDueFor(companion.triggers, clock())
+          } catch {
+            // not installed on that repository any more: it stays a draft
+          }
+        }
+        if (Object.keys(set).length) {
+          await instances.updateOne({ _id: companion._id }, { $set: { ...set, updated: new Date(clock()) }, $inc: { rev: 1 } })
+          if (set.watchSlates) syncMapChanged([...(companion.watchSlates || []), ...set.watchSlates])
+          companion = { ...companion, ...set }
+          if (set.state === 'active') {
+            await queue.enqueue(companion, { kind: 'manual', by: arch.ownerId, reason: 'first run' })
+            await record('recipe.enabled', companion, { outcome: 'companion' })
+          }
+        }
+        out.push(companion)
+      }
+      return out
+    } catch {
+      return []
+    }
+  }
+
+  /**
+   * "Apply future updates automatically?", asked once: the caller's own recipes that keep this slate,
+   * still suggesting, never asked, whose suggestions a person kept (on this slate or another). Answered
+   * with recipes.update applyMode (auto, or suggest for Not now): either answer is the last time it asks.
+   */
+  async function askAutoOn(principal, slateId) {
+    if (principal?.kind !== 'person') return []
+    const rows = await instances.find({ ownerId: principal.userId, state: 'active', applyMode: { $ne: 'auto' } }, { limit: 100 }).toArray()
+    const out = []
+    for (const instance of rows) {
+      if (instance.autoAsked || !Object.values(instance.slateMap || {}).includes(slateId)) continue
+      if (!instance.firstRunKept && !(runner?.keptSuggestions && (await runner.keptSuggestions(instance)))) continue
+      const manifest = manifestFor(instance)
+      out.push({ instanceId: instance._id, name: instance.name, agentName: manifest?.agentName || instance.recipeId })
+    }
+    return out
   }
 
   async function purge(instanceId) {

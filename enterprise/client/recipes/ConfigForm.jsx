@@ -22,7 +22,7 @@ import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
 import { googleStatus } from '../GoogleIntegration'
 import { pickFiles, preloadGoogle } from '../google'
-import { CRON_PRESETS, configFields, validateCron } from './recipesModel.mjs'
+import { CRON_PRESETS, configFields, emptyPickerHint, switchOn, validateCron } from './recipesModel.mjs'
 
 function usePickerOptions(recipeId, picker, projectId = null) {
   const [options, setOptions] = useState(null)
@@ -69,7 +69,7 @@ function SlateMapsField({ field, recipeId, projectId, value, onChange, error }) 
   )
 }
 
-function PickerField({ field, recipeId, projectId = null, value, onChange, error }) {
+function PickerField({ field, recipeId, projectId = null, value, onChange, error, githubReady = true }) {
   const options = usePickerOptions(recipeId, field.kind, projectId)
   const byValue = new Map((options || []).map((o) => [o.value, o]))
   const picked = (Array.isArray(value) ? value : value ? [value] : []).map((v) => byValue.get(v) || { value: v, label: v })
@@ -78,7 +78,7 @@ function PickerField({ field, recipeId, projectId = null, value, onChange, error
       getOptionLabel={(o) => o.label || o.value} isOptionEqualToValue={(a, b) => a.value === b.value}
       onChange={(e, next) => onChange(field.multiple ? next.map((o) => o.value) : next?.value ?? null)}
       renderInput={(params) => <TextField {...params} label={field.label} required={field.required} error={Boolean(error)}
-        helperText={error || field.help || (options?.length === 0 ? (field.kind === 'repos' ? 'No repos yet: add some to the Slatebox app on GitHub.' : field.kind === 'linear-teams' ? 'No teams yet: connect Linear first.' : field.kind === 'slates' ? 'This project has no slates yet. Add one, then pick it here.' : 'No channels yet: invite Slatebox to a channel first.') : '')} />} />
+        helperText={error || field.help || (options?.length === 0 ? emptyPickerHint(field.kind, { githubReady }) : '')} />} />
   )
 }
 
@@ -107,7 +107,7 @@ function FilesField({ field, value, onChange, error }) {
   )
 }
 
-function CronField({ field, value, onChange, error }) {
+export function CronField({ field, value, onChange, error }) {
   const preset = CRON_PRESETS.find((p) => p.cron === value)
   const [custom, setCustom] = useState(!preset && Boolean(value))
   const check = custom ? validateCron(value) : { ok: true }
@@ -131,7 +131,7 @@ function CronField({ field, value, onChange, error }) {
   )
 }
 
-export default function ConfigForm({ schema, recipeId, projectId = null, value, onChange, errors = {} }) {
+export default function ConfigForm({ schema, recipeId, projectId = null, value, onChange, errors = {}, githubReady = true }) {
   const fields = configFields(schema)
   const set = (key, v) => onChange({ ...value, [key]: v })
   if (!fields.length) return <Typography color="text.secondary">This recipe has no settings.</Typography>
@@ -140,16 +140,29 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
       {fields.map((f) => {
         const v = value?.[f.key]
         const error = errors[f.key]
-        if (f.kind === 'repos' || f.kind === 'channels' || f.kind === 'linear-teams') return <PickerField key={f.key} field={f} recipeId={recipeId} value={v} onChange={(x) => set(f.key, x)} error={error} />
+        if (f.kind === 'repos' || f.kind === 'channels' || f.kind === 'linear-teams') return <PickerField key={f.key} field={f} recipeId={recipeId} value={v} onChange={(x) => set(f.key, x)} error={error} githubReady={githubReady} />
         // slates of this project a recipe built from words reads or keeps (its slatemaps slots): ids
         if (f.kind === 'slates') return <PickerField key={f.key} field={f} recipeId={recipeId} projectId={projectId} value={v} onChange={(x) => set(f.key, x)} error={error} />
         if (f.kind === 'slatemaps') return <SlateMapsField key={f.key} field={f} recipeId={recipeId} projectId={projectId} value={v} onChange={(x) => set(f.key, x)} error={error} />
         if (f.kind === 'files') return <FilesField key={f.key} field={f} value={v} onChange={(x) => set(f.key, x)} error={error} />
         if (f.kind === 'cron') return <CronField key={f.key} field={f} value={v} onChange={(x) => set(f.key, x)} error={error} />
+        if (f.kind === 'switches') {
+          // a group of yes/no settings, each on by its own default until set
+          const group = v && typeof v === 'object' ? v : {}
+          return (
+            <Box key={f.key} sx={{ display: 'grid' }} data-recipe-switches={f.key}>
+              <Typography variant="body2" fontWeight={650}>{f.label}</Typography>
+              {f.switches.map((s) => (
+                <FormControlLabel key={s.key} control={<Switch checked={switchOn(group[s.key], s.default)} onChange={(e) => set(f.key, { ...group, [s.key]: e.target.checked })} />} label={s.label} />
+              ))}
+              {f.help && <Typography variant="caption" color="text.secondary" component="div">{f.help}</Typography>}
+            </Box>
+          )
+        }
         if (f.kind === 'boolean') {
           return (
             <Box key={f.key}>
-              <FormControlLabel control={<Switch checked={Boolean(v)} onChange={(e) => set(f.key, e.target.checked)} />} label={f.label} />
+              <FormControlLabel control={<Switch checked={switchOn(v, f.default)} onChange={(e) => set(f.key, e.target.checked)} />} label={f.label} />
               {f.help && <Typography variant="caption" color="text.secondary" component="div">{f.help}</Typography>}
             </Box>
           )
@@ -194,4 +207,5 @@ ConfigForm.propTypes = {
   value: PropTypes.object,
   onChange: PropTypes.func.isRequired,
   errors: PropTypes.object,
+  githubReady: PropTypes.bool,
 }

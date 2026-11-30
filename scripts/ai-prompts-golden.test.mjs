@@ -57,6 +57,8 @@
 // a recipe keeps its own new slate, leftOut over cannot), and the three exec sites' tool index (presence.* and
 // security.* as main has them, and slates.issueInvite titled Invite so slates.* keeps its lines within the budget
 // with library.setAudience named); recorded again, and every other site kept its bytes.
+// A recipe built from words opening a pull request with its diagram (2026-11-30) changed recipes:custom:draft's write line
+// (github.pull_request to a repos slot, its one .mmd or .md path, mode approve); recorded again, and every other site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

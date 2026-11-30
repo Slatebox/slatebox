@@ -3,10 +3,11 @@
 //
 // "<recipe> status": a real slate in the project, kept by the runtime, that says what the recipe
 // is doing in Slatebox's own words: who it runs for, whether it is on, its last run, its next run,
+// when it runs (its own triggers) and whether its updates are saved on their own or wait as suggestions,
 // the slates it keeps (link notes), changes outside Slatebox waiting for approval, and the last
 // problem. Built as a DesiredSet entry, so it is reconciled like any recipe slate (a person may
 // add notes to it; the runtime only ever touches its own).
-import { PAUSE_REASON_WORDS, RUN_STATE_WORDS, SKIP_WORDS, STATE_WORDS, WRITE_WORDS, runsFor } from '../../common/recipes/words.mjs'
+import { APPLY_MODE_WORDS, PAUSE_REASON_WORDS, RUN_STATE_WORDS, SKIP_WORDS, STATE_WORDS, WRITE_WORDS, runsFor, runsWhen } from '../../common/recipes/words.mjs'
 import { targetLine } from './permissions.mjs'
 
 export const STATUS_ROLE = 'status'
@@ -33,6 +34,10 @@ export function statusDesired({ instance, manifest, ownerFirstName = null, lastR
     if (lastRun.error) nodes.push({ key: 'problem', text: `Last problem: ${lastRun.error.code}`, colors: { backgroundColor: '#fde2e1', foregroundColor: '#5c1a16' } })
   } else nodes.push({ key: 'last', text: 'Not run yet' })
   if (instance.nextDueAt && instance.state === 'active') nodes.push({ key: 'next', text: `Next run ${when(instance.nextDueAt, tz)}` })
+  // when it runs, from its own triggers (a schedule a person changed reads as they set it), and how its updates land
+  const cadence = runsWhen(instance.triggers)
+  nodes.push({ key: 'when', text: cadence ? `Runs ${cadence}, and when you click Run now.` : 'Runs when you click Run now.' })
+  nodes.push({ key: 'mode', text: APPLY_MODE_WORDS[instance.applyMode === 'auto' ? 'auto' : 'suggest'] })
   edges.push(...nodes.slice(1).map((n) => ({ from: 'who', to: n.key })))
   for (const slate of slates.slice(0, 40)) {
     const key = `slate:${slate.shareId}`

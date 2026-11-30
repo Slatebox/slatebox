@@ -5,6 +5,7 @@
 // listSlates with folders) and which recipe keeps which (ctx.project.recipes), as a note per slate
 // in a frame per folder, newest first. The index never lists itself. 0 tokens, 0 vendor calls.
 import { count, plain, shortDate } from '../_shared/text.mjs'
+import { runsWhen } from '../../common/recipes/words.mjs'
 
 export const INDEX_LIMITS = Object.freeze({ slates: 600 })
 
@@ -40,8 +41,14 @@ export default async function run(ctx) {
   }
   const frames = [...byFolder].map(([folder, members]) => ({ key: 'folder:' + folder, text: folder === 'root' ? 'In this project' : plain(folderName.get(folder) || 'Folder', 80), members }))
   return {
-    desired: { slates: [{ role: 'index', key: 'index', name: 'Project index', graph: { nodes, edges: [], frames, layout: 'grid' }, notes: [{ key: 'legend', anchor: 'legend', text: 'Every slate in this project, newest first. Updated every hour.' }] }] },
+    desired: { slates: [{ role: 'index', key: 'index', name: 'Project index', graph: { nodes, edges: [], frames, layout: 'grid' }, notes: [{ key: 'legend', anchor: 'legend', text: legendText(ctx.instance.triggers) }] }] },
     summary: `${count(listed.length, 'slate', 'slates')} listed`,
     stats: { slates: listed.length },
   }
+}
+
+/** The index's legend: what it lists and when it is updated, from its own triggers (a changed schedule reads as set). */
+export function legendText(triggers = []) {
+  const when = runsWhen(triggers)
+  return `Every slate in this project, newest first. ${when ? `Updated ${when}.` : 'Updated when you click Run now.'}`
 }

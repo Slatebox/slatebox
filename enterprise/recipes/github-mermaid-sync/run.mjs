@@ -93,11 +93,13 @@ export default async function run(ctx) {
   const usedPaths = new Set()
   const seen = new Set()
 
-  for (const map of config.maps || []) {
+  // The slates mapped by hand, then those it follows by role (Living architecture's, when its "Keep the
+  // diagrams in the repo too" is on: each with its file already named, docs/architecture/modules.mmd).
+  for (const map of [...(config.maps || []), ...(config.followed || [])]) {
     // One slate, one file: a slate named twice, or two slates on one file, would write over each other.
     if (seen.has(map.shareId)) continue
     seen.add(map.shareId)
-    const got = await ctx.slates.read({ shareId: map.shareId })
+    const got = await ctx.slates.read({ shareId: map.shareId, ...(map.role && { legends: true }) })
     if (!got?.slate) {
       ctx.log('warn', 'slate_missing', `the slate ${map.shareId} is not in this project`)
       continue
@@ -180,7 +182,11 @@ export default async function run(ctx) {
     // may have been left out (a file a person changed on the branch is never written over).
     const fileNow = theirsText !== null ? bodyHashOf(mermaidOf(theirsText)) : entry.synced
     const branchNow = trigger.kind === 'manual' || push ? fileNow : entry.proposed.at(-1) ?? fileNow
-    const exporting = !(only && !only.has(map.shareId)) && out.hash !== branchNow
+    // A followed slate with nothing on it yet (its first run's notes still wait as suggestions) is not
+    // written: an empty diagram never replaces a file.
+    const empty = Boolean(map.role) && !(ours?.nodes?.length)
+    if (empty) ctx.log('info', 'empty_slate', `${name} has no notes yet; ${path} waits until it has`)
+    const exporting = !empty && !(only && !only.has(map.shareId)) && out.hash !== branchNow
     if (exporting && trigger.kind !== 'manual' && entry.proposed.length) {
       // A person changed the file on the pull request's branch (its body no longer matches the hash
       // its header says Slatebox wrote): it is not written over. The slate says so, and the next

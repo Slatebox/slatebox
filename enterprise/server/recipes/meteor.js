@@ -247,6 +247,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     return matched.length
   }
   let runner = null
+  let service = null
   const permissions = createPermissions({
     store, clock, audit, manifestFor: (instance) => recipeFor(instance)?.manifest || null,
     vendorOf: (kind) => vendors.get(String(kind).split('.')[0]) || null,
@@ -265,6 +266,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     complete: completeWith(), prompts: RECIPE_PROMPTS, withAI: withRecipeAI(runAIAction, (instance) => recipeFor(instance)?.manifest || null), audit, notify, onPaused: tellOwner, firstName, quarantine: (value) => quarantine(value), origin: appOrigin,
     budgetOverrides: () => Meteor.settings.selfHosted?.recipes?.budgets || null,
     onUnexpected: (error, where) => console.warn('[recipes] run failed', where.recipeId, where.runId, String(error?.stack || error).split('\n').slice(0, 6).join(' | ')),
+    // Living architecture's Diagrams as code follow its slates after each of its runs (the service is made below)
+    onRunDone: (instance) => (instance?.recipeId === 'github-architecture' ? service?.refreshCompanions(instance._id) : null),
   })
   // Slate saves, for the recipes that keep a slate in step with a file (slate_saved triggers).
   const slateSaves = createSlateSaveListener({ store, queue, clock })
@@ -288,7 +291,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (picker === 'linear-teams' && vendors.get('linear')?.teamsFor) return vendors.get('linear').teamsFor(userId)
     return []
   }
-  const service = createRecipeService({
+  service = createRecipeService({
     store, queue, runner, clock, randomId, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl,
     syncMapChanged: (shareIds) => slateSaves.forget(shareIds),
     slateIdFor: async (principal, shareId) => {
@@ -405,7 +408,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (!(await projects.roleFor(this.userId, projectId))) return this.ready()
     // Each card says who its recipe runs for ("GitHub architect · runs for Ana"): the owner's first
     // name rides along as ownerName, read once per owner (a take-over changes ownerId and is read then).
-    const cursor = collections.recipeInstances.find({ projectId }, { fields: { recipeId: 1, projectId: 1, name: 1, state: 1, pausedReason: 1, applyMode: 1, firstRunKept: 1, nextDueAt: 1, lastRun: 1, colorIndex: 1, ownerId: 1, slateMap: 1, created: 1, triggers: 1, spec: 1, specHash: 1, libraryItemId: 1, libraryVersion: 1 } })
+    const cursor = collections.recipeInstances.find({ projectId }, { fields: { recipeId: 1, projectId: 1, name: 1, state: 1, pausedReason: 1, applyMode: 1, firstRunKept: 1, nextDueAt: 1, lastRun: 1, colorIndex: 1, ownerId: 1, slateMap: 1, created: 1, triggers: 1, spec: 1, specHash: 1, libraryItemId: 1, libraryVersion: 1, companionOf: 1 } })
     const names = new Map()
     for (const { ownerId } of await collections.recipeInstances.find({ projectId }, { fields: { ownerId: 1 } }).fetchAsync()) {
       if (ownerId && !names.has(ownerId)) names.set(ownerId, await firstName(ownerId).catch(() => null))

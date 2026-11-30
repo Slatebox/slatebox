@@ -35,15 +35,16 @@ import { connectLinear } from '../linear'
 import { connectSlack } from '../slack'
 import { connectGoogle, preloadGoogle } from '../google'
 import { Link } from 'react-router-dom'
+import useServerAdmin from '/imports/ui/common/useServerAdmin'
 import { RECIPE_CHIPS } from '/imports/api/common/recipe-templates.mjs'
 import { refreshCatalog, useCatalog } from './availability'
 import recipesApi from './recipesApi'
-import ConfigForm from './ConfigForm'
+import ConfigForm, { CronField } from './ConfigForm'
 import RecipePermissions from './RecipePermissions'
 import RecipeReviewCard from './RecipeReviewCard'
 import {
   DESCRIBE_EXAMPLE, DESCRIBE_PROMPT, INTEGRATION_WORDS, NEW_RECIPE_STEPS, addRecipeSteps, connectKind, connectWords, customManifestOf, defaultTriggers, grantsOf, instanceName, needsConnection,
-  optionalTriggers, previewSummary, recipeErrorWords, triggerFrom, triggerKey, validateConfig, withoutEmptyMaps,
+  GITHUB_APP_ADMIN_LINK, githubReady, notSetUpWords, optionalTriggers, scheduleOf, validateCron, withSchedule, previewSummary, recipeErrorWords, triggerFrom, triggerKey, validateConfig, withDefaults, withoutEmptyMaps,
 } from './recipesModel.mjs'
 
 const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
@@ -52,6 +53,7 @@ const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone
 const SIGN_INS = { linear: connectLinear, slack: connectSlack }
 
 export function ConnectStep({ manifest, projectId }) {
+  const admin = useServerAdmin()
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [google, setGoogle] = useState(null)
@@ -128,7 +130,15 @@ export function ConnectStep({ manifest, projectId }) {
       <Typography>{connectWords(manifest)}</Typography>
       {manifest.connectUrl
         ? <Button variant="contained" disableElevation data-recipe-connect={manifest.integration} onClick={connect}>{label}</Button>
-        : <Typography color="text.secondary">{name} is not set up on this server yet. An admin adds it in the admin area, under Integration apps.</Typography>}
+        : (
+          <Box sx={{ display: 'grid', gap: 1, justifyItems: 'start' }} data-recipe-not-set-up={manifest.integration}>
+            <Typography color="text.secondary">{notSetUpWords(manifest.integration, { admin: admin === true })}</Typography>
+            {/* A server admin goes straight to the card that sets it up (GitHub: one click makes the server's own App). */}
+            {admin === true && manifest.integration === 'github' && (
+              <Button component={Link} to={GITHUB_APP_ADMIN_LINK} variant="contained" disableElevation data-recipe-setup-github="">Set up the GitHub App</Button>
+            )}
+          </Box>
+        )}
       {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
     </Box>
   )
@@ -160,7 +170,9 @@ export default function AddRecipeDialog({ open, projectId, draft = null, words: 
     if (!open) return
     setError(''); setBusy(false); setPreview(null); setErrors({}); setMade(null); setTurnedOn(false)
     if (draft) {
-      setConfig(draft.config || {}); setName(draft.name || ''); setTriggers(draft.triggers || []); setInstance(draft)
+      // a draft from the library or a copy starts with nothing set: the form shows (and saves) the recipe's defaults
+      const builtIn = draft.recipeId === 'custom' ? null : recipes.find((r) => r.id === draft.recipeId)
+      setConfig(withDefaults(builtIn?.configSchema, draft.config || {})); setName(draft.name || ''); setTriggers(draft.triggers || []); setInstance(draft)
       if (draft.recipeId === 'custom') {
         setManifest(null)
         recipesApi.get({ instanceId: draft._id }).then((got) => {
@@ -202,6 +214,8 @@ export default function AddRecipeDialog({ open, projectId, draft = null, words: 
     const check = validateConfig(current.configSchema, sent)
     setErrors(check.errors)
     if (!check.ok) return
+    const schedule = scheduleOf(triggers)
+    if (schedule && !validateCron(schedule.cron).ok) { setError(validateCron(schedule.cron).error); return }
     setBusy(true); setError('')
     try {
       const custom = instance?.recipeId === 'custom'
@@ -253,12 +267,21 @@ export default function AddRecipeDialog({ open, projectId, draft = null, words: 
         {step === 'configure' && current && (
           <Box sx={{ display: 'grid', gap: 2 }}>
             <TextField label="Name" value={name} placeholder={instanceName(current, config)} onChange={(e) => setName(e.target.value)} helperText="Shown on the project page and in the run history." />
-            <ConfigForm schema={current.configSchema} recipeId={current.id} projectId={projectId} value={config} onChange={setConfig} errors={errors} />
+            <ConfigForm schema={current.configSchema} recipeId={current.id} projectId={projectId} value={config} onChange={setConfig} errors={errors} githubReady={githubReady(current)} />
             {optional.length > 0 && instance?.recipeId !== 'custom' && (
               <Box sx={{ display: 'grid' }}>
                 <Typography fontWeight={650}>When it runs</Typography>
                 {optional.map((t) => (
-                  <FormControlLabel key={t.key} control={<Switch checked={on(t.key)} onChange={(e) => toggleTrigger(t, e.target.checked)} />} label={t.label} />
+                  <Box key={t.key} sx={{ display: 'grid', gap: 1 }}>
+                    <FormControlLabel control={<Switch checked={on(t.key)} onChange={(e) => toggleTrigger(t, e.target.checked)} />} label={t.kind === 'schedule' ? 'On a schedule' : t.label} />
+                    {/* the schedule is this recipe's own: any time, in your time zone, at most every 15 minutes */}
+                    {t.kind === 'schedule' && on(t.key) && (
+                      <Box sx={{ pl: 6, maxWidth: 420 }} data-recipe-schedule="">
+                        <CronField field={{ label: 'When', required: true, help: `In your time zone (${tz()}).` }} value={scheduleOf(triggers)?.cron || t.cron}
+                          onChange={(cron) => setTriggers((had) => withSchedule(had, cron, tz()))} />
+                      </Box>
+                    )}
+                  </Box>
                 ))}
                 <Typography variant="caption" color="text.secondary">Run now always works. Webhooks that run it are added after it is on.</Typography>
               </Box>

@@ -2,6 +2,9 @@
 // turn on), the run history, webhooks (secret shown once, test, delivery log), standing permissions
 // (off by default, exact scope), the switches, and the "Maintained by" panel on a slate. The words
 // and rules are pure (enterprise/client/recipes/recipesModel.mjs); the wiring is checked in source.
+// Living architecture ready (2026-11-30): a fresh draft's switches show their defaults, the schedule
+// is the recipe's own, a server without a GitHub App sends an admin to set it up and tells everyone
+// else to ask, and "Apply future updates automatically?" is asked once after a Keep.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -12,6 +15,7 @@ import {
   permissionRows, previewSummary, recipeErrorWords, recipesAvailability, runRow, runsFor, selectedMaintained, stateChip, triggerWords,
   until, validateConfig, validateCron, writePermissionText,
 } from '../enterprise/client/recipes/recipesModel.mjs'
+import * as living from '../enterprise/client/recipes/recipesModel.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const ent = (path) => read('enterprise/client/' + path)
@@ -474,4 +478,105 @@ test('build your own recipe: describe first, its card, Try it, Turn on and Save 
     assert.doesNotMatch(src, /\bAI\b/, f)
     assert.doesNotMatch(src, /colour|organis|behaviour|licence|favourite/i, f)
   }
+})
+
+
+test('a fresh draft shows the defaults: switches on by default are on, a group of switches is one switch each, and the defaults are what it saves', () => {
+  const schema = {
+    type: 'object', additionalProperties: false, required: ['repos'],
+    properties: {
+      repos: { type: 'array', items: { type: 'string' }, minItems: 1, 'x-slatebox-picker': 'repos' },
+      views: { type: 'object', additionalProperties: false, title: 'Slates to keep', properties: { serviceMap: { type: 'boolean', default: true }, modules: { type: 'boolean', default: true }, api: { type: 'boolean', default: true } } },
+      colorByOwner: { type: 'boolean', default: true, title: 'Color modules by owner (CODEOWNERS)' },
+      labels: { type: 'boolean', default: true, title: 'Name modules with the agent' },
+      checkRun: { type: 'boolean', default: false },
+      keepInRepo: { type: 'boolean', default: false },
+      groupingDepth: { type: 'integer', default: 2 },
+    },
+  }
+  const fields = Object.fromEntries(configFields(schema).map((f) => [f.key, f]))
+  assert.equal(fields.views.kind, 'switches')
+  assert.deepEqual(fields.views.switches.map((x) => [x.key, x.label, x.default]), [['serviceMap', 'Service map', true], ['modules', 'Modules', true], ['api', 'API surface', true]])
+  // a draft added from the library starts with nothing set: what the form shows is the default
+  assert.equal(living.switchOn(undefined, fields.colorByOwner.default), true, 'Color modules by owner shows on')
+  assert.equal(living.switchOn(undefined, fields.labels.default), true, 'Name modules with the agent shows on')
+  assert.equal(living.switchOn(undefined, fields.checkRun.default), false)
+  assert.equal(living.switchOn(false, true), false, 'what the person set wins')
+  assert.deepEqual(living.withDefaults(schema, {}), { views: { serviceMap: true, modules: true, api: true }, colorByOwner: true, labels: true, checkRun: false, keepInRepo: false, groupingDepth: 2 })
+  assert.deepEqual(living.withDefaults(schema, { repos: ['acme/api'], labels: false, views: { api: false } }), { repos: ['acme/api'], labels: false, views: { serviceMap: true, modules: true, api: false }, colorByOwner: true, checkRun: false, keepInRepo: false, groupingDepth: 2 })
+  assert.equal(validateConfig(schema, living.withDefaults(schema, { repos: ['acme/api'] })).ok, true, 'the defaults are a config the recipe takes')
+  const dialog = ent('recipes/AddRecipeDialog.jsx')
+  assert.match(dialog, /setConfig\(withDefaults\(builtIn\?\.configSchema, draft\.config \|\| \{\}\)\)/)
+  const form = ent('recipes/ConfigForm.jsx')
+  assert.match(form, /checked=\{switchOn\(v, f\.default\)\}/)
+  assert.match(form, /checked=\{switchOn\(group\[s\.key\], s\.default\)\}/)
+})
+
+test('no GitHub App on this server: an admin gets a straight link to set it up, everyone else is told to ask; no repo-picker hint that says otherwise', () => {
+  assert.equal(living.GITHUB_APP_ADMIN_LINK, '/admin/ai?tab=integration-apps')
+  assert.equal(living.notSetUpWords('github', { admin: false }), 'GitHub is not set up on this server yet. Ask your admin to set up GitHub for Slatebox.')
+  assert.match(living.notSetUpWords('github', { admin: true }), /^GitHub is not set up on this server yet\. Create the server's GitHub App in one click/)
+  assert.equal(living.githubReady({ integration: 'github', connected: false }), false)
+  assert.equal(living.githubReady({ integration: 'github', connected: false, connectUrl: 'https://github.com/apps/slatebox/installations/new' }), true)
+  assert.equal(living.githubReady({ integration: 'slack' }), true)
+  assert.equal(living.emptyPickerHint('repos', { githubReady: false }), '', 'no "add some to the Slatebox app" when there is no app')
+  assert.equal(living.emptyPickerHint('repos', { githubReady: true }), 'No repos yet: add some to the Slatebox app on GitHub.')
+  const dialog = ent('recipes/AddRecipeDialog.jsx')
+  assert.match(dialog, /const admin = useServerAdmin\(\)/)
+  assert.match(dialog, /admin === true && manifest\.integration === 'github' && \(\s*<Button component=\{Link\} to=\{GITHUB_APP_ADMIN_LINK\}/)
+  assert.match(dialog, /githubReady=\{githubReady\(current\)\}/)
+  assert.doesNotMatch(dialog, /An admin adds it in the admin area, under Integration apps/)
+  // the admin page opens on that tab (?tab=integration-apps)
+  assert.match(read('web/app/imports/ui/pages/admin/ai/AIControl.jsx'), /id: 'integration-apps'/)
+})
+
+test('a built-in\'s schedule is its own to change: presets or five fields, in the person\'s time zone, at most every 15 minutes', () => {
+  const triggers = [{ kind: 'vendor', event: 'github.push', debounceMs: 120000 }, { kind: 'schedule', cron: '0 3 * * *', tz: 'UTC' }, { kind: 'manual' }]
+  assert.deepEqual(living.scheduleOf(triggers), { kind: 'schedule', cron: '0 3 * * *', tz: 'UTC' })
+  assert.deepEqual(living.withSchedule(triggers, '0  6 * * 1-5', 'America/Puerto_Rico'), [triggers[0], { kind: 'schedule', cron: '0 6 * * 1-5', tz: 'America/Puerto_Rico' }, triggers[2]], 'in place, in the person\'s zone')
+  assert.deepEqual(living.withSchedule(triggers, null), [triggers[0], triggers[2]], 'off: no schedule')
+  assert.deepEqual(living.withSchedule([{ kind: 'manual' }], '*/15 * * * *', 'UTC'), [{ kind: 'manual' }, { kind: 'schedule', cron: '*/15 * * * *', tz: 'UTC' }])
+  assert.equal(validateCron('*/5 * * * *').ok, false)
+  assert.equal(living.offersSchedule(architecture), true)
+  assert.equal(living.offersSchedule({ id: 'custom', triggers: [{ kind: 'schedule', cron: '0 9 * * 1' }] }), false, 'a recipe built from words says its schedule in its words')
+  const details = ent('recipes/ProjectRecipes.jsx')
+  assert.match(details, /const triggers = scheduleChanged \? withSchedule\(instance\.triggers, cron, browserZone\(\)\) : undefined/)
+  assert.match(details, /recipesApi\.update\(\{ instanceId: instance\._id, config: sent, \.\.\.\(triggers && \{ triggers \}\) \}\)/)
+  assert.match(ent('recipes/AddRecipeDialog.jsx'), /onChange=\{\(cron\) => setTriggers\(\(had\) => withSchedule\(had, cron, tz\(\)\)\)\}/)
+})
+
+test('"Apply future updates automatically?" is asked once, right after a Keep, with Yes as the default answer', () => {
+  const kept = [{ origin: 'recipe', items: [{ state: 'kept' }, { state: 'pending' }] }, { origin: 'invited', items: [{ state: 'kept' }] }]
+  assert.equal(living.keptFromRecipes(kept), 1, 'only a recipe\'s suggestions count')
+  assert.equal(living.keptFromRecipes([{ origin: 'recipe', items: [{ state: 'pending' }] }]), 0)
+  const words = living.autoAskWords({ name: 'Living architecture · acme/api', agentName: 'GitHub architect' })
+  assert.equal(words.title, 'Apply future updates automatically?')
+  assert.match(words.body, /^GitHub architect keeps Living architecture · acme\/api up to date\. Yes: its next runs save their changes directly, and each run is one undo\./)
+  const ask = ent('recipes/AutoApplyAsk.jsx')
+  assert.match(ask, /<Button variant="contained" disableElevation autoFocus onClick=\{\(\) => answer\(true\)\}/, 'Yes is the default')
+  assert.match(ask, /recipesApi\.update\(\{ instanceId: ask\.instanceId, applyMode: auto \? 'auto' : 'suggest' \}\)/)
+  assert.match(ask, /recipesApi\.notesOn\(\{ shareId \}\)/)
+  assert.match(ent('recipes/CanvasRecipes.jsx'), /<AutoApplyAsk slate=\{props\.slate\} canEdit=\{props\.canEdit\} \/>/)
+  // a companion Living architecture keeps says so on its card, and waits for the first Keep instead of asking to be set up
+  const card = ent('recipes/ProjectRecipes.jsx')
+  assert.match(card, /instance\.state === 'draft' && canEdit && !instance\.companionOf && <Button/)
+  assert.match(card, /Starts once you keep Living architecture\\'s first diagrams\./)
+})
+
+test('Diagrams as code takes 1 to 40 slates in all (by hand and followed by role); the form and the server say the same', () => {
+  const schema = { type: 'object', additionalProperties: false, required: ['repo'], 'x-slatebox-count': { fields: ['maps', 'followed'], min: 1, max: 40, message: 'Pick 1 to 40 slates to keep in the repository.' }, properties: { repo: { type: 'string' }, maps: { type: 'array' }, followed: { type: 'array', 'x-slatebox-picker': 'server' } } }
+  assert.deepEqual(living.countProblem(schema, { repo: 'a/b' }), { message: 'Pick 1 to 40 slates to keep in the repository.', field: 'maps' })
+  assert.equal(living.countProblem(schema, { repo: 'a/b', followed: [{}] }), null)
+  assert.ok(living.countProblem(schema, { repo: 'a/b', maps: Array(30).fill({}), followed: Array(11).fill({}) }))
+  assert.equal(validateConfig(schema, { repo: 'a/b' }).errors.maps, 'Pick 1 to 40 slates to keep in the repository.')
+  assert.deepEqual(configFields(schema).map((f) => f.key), ['repo', 'maps'], 'the followed list is the server\'s')
+})
+
+test('a recipe built from words that opens a pull request: its permission row names exactly its repository, branch and file', () => {
+  const instance = { spec: { name: 'Platform overview', summary: 'x', write: [{ kind: 'github.pull_request', to: '{repo}', path: 'docs/architecture/overview.mmd', mode: 'approve' }], into: { name: 'Overview' }, make: { kind: 'graph', via: 'agent' }, when: { kind: 'manual' } } }
+  const manifest = living.customManifestOf(instance)
+  assert.deepEqual(manifest.writes, [{ kind: 'github.pull_request', slot: 'repo', path: 'docs/architecture/overview.mmd', branch: 'slatebox/platform-overview' }])
+  const [row] = permissionRows(manifest, { repo: ['acme/api'] }, [])
+  assert.deepEqual(row.scope, { repos: ['acme/api'], branchPrefix: 'slatebox/platform-overview', paths: ['docs/architecture/overview.mmd'] })
+  assert.equal(row.text, 'Open pull requests in acme/api on branches named slatebox/…, changing only docs/architecture/overview.mmd')
 })

@@ -78,6 +78,7 @@ const validDesired = (desired) => desired && Array.isArray(desired.slates)
  *         addBoard, boardEdits, mermaidHash), presence, permissions, outbound, intercepts,
  *         complete (the model call), prompts (the registry's instructions: has(id), text(id, values)), withAI, audit, notify,
  *         onPaused(instance, reason, { integration }) (the owner's email when it pauses itself, pause-mail.mjs), firstName, quarantine, origin,
+ *         onRunDone(instance) (after a run is recorded: service.refreshCompanions),
  *         budgetOverrides, limits }
  */
 export function createRunner(deps) {
@@ -175,13 +176,17 @@ export function createRunner(deps) {
 
   /** A slate of the project a recipe reads by its shareId (ctx.slates.read({ shareId })): what it
    * holds, its revision, and the recipe's own notes on it (metaNoteIds: its legend, its conflicts). */
-  async function readProjectSlate(instance, { shareId } = {}) {
+  async function readProjectSlate(instance, { shareId, legends = false } = {}) {
     if (typeof shareId !== 'string') return null
     const hit = (await projectSlates(instance)).find((s) => s.shareId === shareId)
     if (!hit) return null
     const read = await slates.read(hit._id)
     if (!read) return null
-    const rows = await store.notes.find({ instanceId: instance._id, slateId: hit._id }).toArray()
+    // legends: also the legend notes another recipe keeps there ("Synced from acme/api @ abc1234"):
+    // about the diagram, not in it (a slate followed by role, kept as a file)
+    const rows = legends
+      ? (await store.notes.find({ slateId: hit._id }).toArray()).filter((r) => r.instanceId === instance._id || (r.kind === 'note' && /^note:/.test(`${r.key ?? ''}`)))
+      : await store.notes.find({ instanceId: instance._id, slateId: hit._id }).toArray()
     const name = read.name ?? hit.name ?? 'Untitled slate'
     return { slate: { ...read.slate, shareId, options: { ...(read.slate.options || {}), name } }, revision: read.revision, slateId: hit._id, shareId, name, metaNoteIds: rows.map((r) => r.noteId) }
   }
@@ -663,6 +668,9 @@ export function createRunner(deps) {
     }
     for (const event of outcome.emitted || []) await emitSafe({ type: event.type, instance, run, data: event.data, manifest })
     await audit({ action: 'recipe.run', instance, coalesce: true, details: { instanceId: instance._id, recipeId: instance.recipeId, runId: run._id, outcome: finished.state, count: outcome.stats.slatesChanged.length } })
+    // what follows this recipe's slates (Living architecture's Diagrams as code, service.mjs
+    // refreshCompanions) is brought up to date first, so the runs below find a new slate in its list
+    if (deps.onRunDone) await Promise.resolve().then(() => deps.onRunDone(fresh)).catch(() => {})
     await afterEvents({ instance, run, outcome }).catch(() => {})
   }
 
@@ -689,7 +697,26 @@ export function createRunner(deps) {
     }
   }
 
-  return { runOne, execute, applySlate, stopInstance }
+  /**
+   * Whether a person kept any of this recipe's suggestions: a note it suggested (its row still
+   * pending) that is a real note on its slate now. The next run records it (firstRunKept); a person
+   * asked "Apply future updates automatically?" right after Keep all is answered from this.
+   */
+  async function keptSuggestions(instance) {
+    const rows = await store.notes.find({ instanceId: instance._id, pending: true }, { limit: 2000 }).toArray()
+    const bySlate = new Map()
+    for (const row of rows) {
+      if (!bySlate.has(row.slateId)) bySlate.set(row.slateId, new Set())
+      bySlate.get(row.slateId).add(row.noteId)
+    }
+    for (const [slateId, ids] of bySlate) {
+      const read = await slates.read(slateId).catch(() => null)
+      if ((read?.slate?.nodes || []).some((node) => ids.has(node?.options?.id ?? node?.id))) return true
+    }
+    return false
+  }
+
+  return { runOne, execute, applySlate, stopInstance, keptSuggestions }
 }
 
 const pickStats = (s = {}) => ({ vendorCalls: s.vendorCalls || 0, tokensIn: s.tokensIn || 0, tokensOut: s.tokensOut || 0, ops: s.ops || 0, added: s.added || 0, updated: s.updated || 0, removed: s.removed || 0, keptByPerson: s.keptByPerson || 0 })

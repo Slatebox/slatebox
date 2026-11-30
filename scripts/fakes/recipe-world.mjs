@@ -90,13 +90,15 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
     const intercepts = createIntercepts({ store, clock, fetch, sealer, randomId, hookAllowed })
     const audit = async (entry) => { audits.push(entry) }
     let runner = null
+    let service = null
     const permissions = createPermissions({ store, clock, audit, randomId, manifestFor: (instance) => recipeFor(instance)?.manifest, vendorOf: (kind) => vendorPlugins.get(kind.split('.')[0]), emit: (e) => outbound.emit(e), onRevoked: (instance) => runner.stopInstance(instance, 'paused', 'grant_revoked') })
     runner = createRunner({
       store, queue, clock, recipeFor, projects: projects.api, switches, vendors: vendorPlugins, slates: slates.adapter, permissions, outbound, intercepts, complete,
       audit, notify: async (u, m) => { notices.push({ to: u, ...m }) }, onPaused, firstName: async (id) => (id === 'ana' ? 'Ana' : null), origin: () => 'https://app.test',
+      onRunDone: (instance) => (instance?.recipeId === 'github-architecture' ? service?.refreshCompanions(instance._id) : null),
     })
     const slateSaves = createSlateSaveListener({ store, queue, clock, ...(saveLimits && { limits: saveLimits }) })
-    const service = createRecipeService({
+    service = createRecipeService({
       store, queue, runner, clock, randomId, recipeFor, catalog: () => recipes.map((r) => r.manifest), projects: projects.api, switches, permissions, outbound, sealer,
       syncMapChanged: (shareIds) => slateSaves.forget(shareIds),
       checkHookUrl: (url) => { if (!/^https:\/\//.test(url)) throw new Error('Slatebox sends hooks only to https addresses.') },

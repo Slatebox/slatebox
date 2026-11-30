@@ -162,6 +162,43 @@ test('frames are drawn around their members; legend notes sit above', () => {
   assert.ok(legend.yPos < frame.yPos)
 })
 
+test('a frame is added before its members, so it is drawn behind them (kept suggestions are never hidden)', () => {
+  const desired = { role: 'index', key: 'index', name: 'Project index', graph: { nodes: [{ key: 'a', text: 'Roadmap' }, { key: 'b', text: 'Checkout' }], edges: [], frames: [{ key: 'root', text: 'In this project', members: ['a', 'b'] }], layout: 'grid' } }
+  const first = run(desired, { nodes: [] })
+  const adds = first.plans.flatMap((p) => p.operations).filter((op) => op.kind === 'add_nodes').map((op) => op.ids[0])
+  assert.equal(adds[0], noteId('ga', 'frame:root'), 'the frame comes first')
+  const slate = apply({ nodes: [] }, first.plans)
+  const order = slate.nodes.map((n) => n.options.id)
+  for (const key of ['a', 'b']) assert.ok(order.indexOf(noteId('ga', 'frame:root')) < order.indexOf(noteId('ga', `node:${key}`)), `${key} is drawn above the frame`)
+})
+
+test('a new member of a frame already on the slate lands inside it, and the frame grows to hold it; nothing else moves', () => {
+  const frame = (members) => ({ role: 'index', key: 'index', name: 'Project index', graph: { nodes: members.map((k) => ({ key: k, text: `Slate ${k}` })), edges: [], frames: [{ key: 'root', text: 'In this project', members }], layout: 'grid' } })
+  const first = run(frame(['a', 'b', 'c', 'd']), { nodes: [] })
+  let slate = apply({ nodes: [] }, first.plans)
+  const before = Object.fromEntries(slate.nodes.map((n) => [n.options.id, [n.options.xPos, n.options.yPos]]))
+  // newest first: the new slate is first in the grid, where an old note already is
+  const second = run(frame(['e', 'a', 'b', 'c', 'd']), slate, own(first.ownedUpdates))
+  slate = apply(slate, second.plans)
+  const f = node(slate, noteId('ga', 'frame:root')).options
+  const e = node(slate, noteId('ga', 'node:e')).options
+  assert.ok(e.xPos >= f.xPos && e.yPos >= f.yPos && e.xPos + e.width <= f.xPos + f.width && e.yPos + e.height <= f.yPos + f.height, `the new note is inside the frame: ${JSON.stringify([e.xPos, e.yPos, e.width, e.height])} in ${JSON.stringify([f.xPos, f.yPos, f.width, f.height])}`)
+  for (const key of ['a', 'b', 'c', 'd']) {
+    const id = noteId('ga', `node:${key}`)
+    const n = node(slate, id).options
+    assert.deepEqual([n.xPos, n.yPos], before[id], `${key} did not move`)
+    assert.ok(n.xPos >= f.xPos && n.yPos >= f.yPos && n.xPos + n.width <= f.xPos + f.width && n.yPos + n.height <= f.yPos + f.height, `${key} is still inside`)
+    const apart = e.xPos >= n.xPos + n.width || n.xPos >= e.xPos + e.width || e.yPos >= n.yPos + n.height || n.yPos >= e.yPos + e.height
+    assert.ok(apart, `the new note is clear of ${key}`)
+  }
+  const order = slate.nodes.map((n) => n.options.id)
+  assert.ok(order.indexOf(noteId('ga', 'frame:root')) < order.indexOf(noteId('ga', 'node:e')), 'drawn above the frame')
+  // a frame a person locked is never grown
+  const locked = apply(apply({ nodes: [] }, first.plans), [{ message: 'lock', operations: [{ kind: 'update_nodes', target: { ids: [noteId('ga', 'frame:root')] }, changes: { locked: true } }] }])
+  const third = run(frame(['e', 'a', 'b', 'c', 'd']), locked, own(first.ownedUpdates))
+  assert.ok(!third.plans.flatMap((p) => p.operations).some((op) => op.kind === 'update_nodes' && op.target.ids.includes(noteId('ga', 'frame:root'))), 'a locked frame stays as it is')
+})
+
 test('a waiting suggestion is not proposed twice; a discarded one is proposed again', () => {
   const d = graph([{ key: 'a', text: 'a' }])
   const first = run(d, { nodes: [] })

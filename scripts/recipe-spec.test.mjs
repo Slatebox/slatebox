@@ -3,7 +3,7 @@
 // Run: node --test scripts/recipe-spec.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BOARD_COMPONENTS, cronWords, describeSpec, fillTemplate, readCron, RECIPE_SCHEMA, specChanges, specHash, specIntegrations, stripRecipe, validateSpec } from '../web/app/imports/api/common/recipe-spec.mjs'
+import { BOARD_COMPONENTS, cronWords, describeSpec, fillTemplate, readCron, RECIPE_SCHEMA, specBranch, specChanges, specHash, specIntegrations, stripRecipe, validateSpec } from '../web/app/imports/api/common/recipe-spec.mjs'
 import { RECIPE_TEMPLATES, templateForPage } from '../web/app/imports/api/common/recipe-templates.mjs'
 
 const triage = () => structuredClone(RECIPE_TEMPLATES.find((t) => t.id === 'web-bugs-triage').spec)
@@ -173,4 +173,42 @@ test('a built-in carries only its preset', () => {
   const unknown = structuredClone(preset)
   unknown.engine = 'delete-everything'
   assert.match(problems(unknown), /no built-in recipe/)
+})
+
+test('a pull request with its diagram: one repository, one .mmd or .md file inside it, its own slatebox/ branch, asking first', () => {
+  const pr = () => ({
+    schema: 'slatebox.recipe/1', engine: 'custom', name: 'Platform overview', summary: 'A diagram of the platform, kept in the repository.', agentName: 'Overview keeper',
+    when: { kind: 'schedule', cron: '0 6 * * 1' },
+    read: [{ op: 'github.contents', slot: 'repo', path: 'README.md', as: 'readme' }],
+    make: { kind: 'mermaid', via: 'agent', instruction: 'Draw the services the README names.' },
+    into: { slate: 'new', name: 'Platform overview', per: 'run', merge: 'replace' },
+    write: [{ kind: 'github.pull_request', to: '{repo}', path: 'docs/architecture/overview.md', mode: 'approve' }],
+    slots: { repo: { picker: 'repos', label: 'Repository', max: 1 } },
+  })
+  assert.equal(problems(pr()), '')
+  assert.equal(specBranch(pr()), 'slatebox/platform-overview')
+  assert.deepEqual(stripRecipe(pr()).write, pr().write, 'its path travels with it')
+  let s = pr()
+  s.write[0].path = 'docs/../.github/workflows/x.mmd'
+  assert.match(problems(s), /inside the repository/)
+  s = pr()
+  s.write[0].path = '/etc/x.mmd'
+  assert.match(problems(s), /inside the repository/)
+  s = pr()
+  delete s.write[0].path
+  assert.match(problems(s), /names the one file it keeps/)
+  s = pr()
+  s.slots.repo.max = 2
+  assert.match(problems(s), /one repository/)
+  s = pr()
+  s.slots.channel = { picker: 'slack-channels', max: 1 }
+  s.write[0].to = '{channel}'
+  assert.match(problems(s), /needs a repository slot/)
+  s = pr()
+  s.make = { kind: 'text', via: 'agent', instruction: 'Summarize it.' }
+  assert.match(problems(s), /only a diagram/)
+  s = pr()
+  s.write[0].mode = 'auto'
+  assert.match(problems(s), /asks you first/)
+  assert.match(describeSpec(pr(), { repo: ['acme/api'] }).find((l) => l.key === 'posts').text, /^Its diagram as docs\/architecture\/overview\.md in acme\/api, in a pull request from slatebox\/platform-overview a person merges/)
 })
