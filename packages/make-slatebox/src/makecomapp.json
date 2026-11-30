@@ -30,18 +30,18 @@
 			}
 		},
 		"webhook": {
-			"projectEvents": {
-				"label": "Project events",
+			"recipeEvents": {
+				"label": "Recipe events",
 				"webhookType": "web",
 				"connection": "slateboxOauth",
 				"altConnection": "slateboxToken",
 				"codeFiles": {
-					"communication": "webhooks/project-events/project-events.communication.iml.jsonc",
-					"params": "webhooks/project-events/project-events.params.iml.jsonc",
-					"attach": "webhooks/project-events/project-events.attach.iml.jsonc",
-					"detach": "webhooks/project-events/project-events.detach.iml.jsonc",
+					"communication": "webhooks/recipe-events/recipe-events.communication.iml.jsonc",
+					"params": "webhooks/recipe-events/recipe-events.params.iml.jsonc",
+					"attach": "webhooks/recipe-events/recipe-events.attach.iml.jsonc",
+					"detach": "webhooks/recipe-events/recipe-events.detach.iml.jsonc",
 					"update": null,
-					"requiredScope": "webhooks/project-events/project-events.required-scope.iml.jsonc"
+					"requiredScope": "webhooks/recipe-events/recipe-events.required-scope.iml.jsonc"
 				}
 			}
 		},
@@ -63,20 +63,20 @@
 					"scope": "modules/watch-new-slates/watch-new-slates.scope.iml.jsonc"
 				}
 			},
-			"watchProjectEvents": {
-				"label": "Watch Project Events",
-				"description": "Starts right away when a recipe in a project runs, changes a slate, or waits for approval.",
+			"watchRecipeEvents": {
+				"label": "Watch Recipe Events",
+				"description": "Starts right away when a recipe runs, changes a slate, or waits for approval.",
 				"moduleType": "instant_trigger",
 				"actionCrud": null,
 				"connection": "slateboxOauth",
 				"altConnection": "slateboxToken",
-				"webhook": "projectEvents",
+				"webhook": "recipeEvents",
 				"codeFiles": {
-					"communication": "modules/watch-project-events/watch-project-events.communication.iml.jsonc",
-					"staticParams": "modules/watch-project-events/watch-project-events.static-params.iml.jsonc",
-					"mappableParams": "modules/watch-project-events/watch-project-events.mappable-params.iml.jsonc",
-					"interface": "modules/watch-project-events/watch-project-events.interface.iml.jsonc",
-					"samples": "modules/watch-project-events/watch-project-events.samples.iml.jsonc"
+					"communication": "modules/watch-recipe-events/watch-recipe-events.communication.iml.jsonc",
+					"staticParams": "modules/watch-recipe-events/watch-recipe-events.static-params.iml.jsonc",
+					"mappableParams": "modules/watch-recipe-events/watch-recipe-events.mappable-params.iml.jsonc",
+					"interface": "modules/watch-recipe-events/watch-recipe-events.interface.iml.jsonc",
+					"samples": "modules/watch-recipe-events/watch-recipe-events.samples.iml.jsonc"
 				}
 			},
 			"createSlateFromOutline": {
@@ -289,6 +289,15 @@
 				"codeFiles": {
 					"communication": "rpcs/list-projects/list-projects.communication.iml.jsonc",
 					"params": "rpcs/list-projects/list-projects.params.iml.jsonc"
+				}
+			},
+			"listRecipes": {
+				"label": "List recipes in a project",
+				"connection": "slateboxOauth",
+				"altConnection": "slateboxToken",
+				"codeFiles": {
+					"communication": "rpcs/list-recipes/list-recipes.communication.iml.jsonc",
+					"params": "rpcs/list-recipes/list-recipes.params.iml.jsonc"
 				}
 			},
 			"listBoards": {

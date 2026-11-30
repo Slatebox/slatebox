@@ -22,7 +22,7 @@ import AgentAllowance from './AgentAllowance'
 // their keys (kept only in the backend), the models with their prices, one choice per part, the
 // prompts each part sends, the outside agents people can invite (Agent gallery), the OAuth apps
 // outside tools sign in through (Integration apps), the automation services that sign in to Slatebox
-// (Zapier), and every change to the AI configuration. The page calls only the ai.control.*,
+// (Zapier, Make), and every change to the AI configuration. The page calls only the ai.control.*,
 // ai.providers.*, ai.keys.*, ai.models.*, ai.bindings.*, ai.prompts.*, ai.agents.gallery.*,
 // connectors.apps.*, oauthIntegrations.* and ai.audit.* actions, the same
 // ones an administrator's token, exec, MCP and the CLI call; the server checks the administrator on

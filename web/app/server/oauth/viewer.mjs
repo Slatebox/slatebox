@@ -84,7 +84,7 @@ export function viewerClient(settings = {}) {
 /**
  * What /api/v1 takes a connected app's token for (server/actions/mount.js): its resource → the
  * actions it may call. A move's device sign-in (device.mjs), the viewer app when it is on, and each
- * automation service that is on (integrations: integrations.mjs, Zapier).
+ * automation service that is on (integrations: integrations.mjs, Zapier and Make).
  * Pass the keys as authenticateApiRequest's audience and the whole as principalFromToken's audiences.
  */
 export function apiAudiences({ origin, viewer, integrations = [] }) {

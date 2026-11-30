@@ -1,4 +1,4 @@
-// Automation services that sign in to Slatebox (web/app/server/oauth/integrations.mjs): Zapier as a
+// Automation services that sign in to Slatebox (web/app/server/oauth/integrations.mjs): Zapier (and Make, the same design) as a
 // pre-registered confidential OAuth client of Slatebox's own authorization server (core.mjs), off
 // until an administrator turns it on. Authorization code with PKCE S256 and its client secret
 // (client_secret_post, form-encoded), tokens bound to /api/v1/integrations/zapier and taken there for
@@ -33,6 +33,8 @@ const handlers = { authorizationHandler, tokenHandler, clientRegistrationHandler
 const START = 1_800_000_000_000;
 const ZAPIER = INTEGRATIONS.zapier.clientId;
 const REDIRECT = "https://zapier.com/dashboard/auth/oauth/return/App123CLIAPI/";
+const MAKE = INTEGRATIONS.make.clientId;
+const MAKE_REDIRECT = "https://www.make.com/oauth/cb/app";
 
 const pkce = () => {
   const verifier = randomBytes(32).toString("base64url");
@@ -50,7 +52,8 @@ function memoryRows(seed = []) {
   };
 }
 
-async function setup(t, { on = true, available = () => true } = {}) {
+async function setup(t, { on = true, available = () => true, integration = "zapier", redirect = REDIRECT } = {}) {
+  const clientId = INTEGRATIONS[integration].clientId;
   const world = makeExecWorld({ limits: { ...EXEC_LIMITS, cpuMs: 1500, wallMs: 8000 } });
   t.after(() => world.close());
   world.users.docs.push({ _id: "guest", isAnonymous: true });
@@ -83,9 +86,9 @@ async function setup(t, { on = true, available = () => true } = {}) {
   const integrations = createIntegrationClients({ rows, available, now, cacheMs: 0, audit: async (entry) => { audited.push(entry); } });
   let secret = null;
   if (on) {
-    const made = await integrations.set({ actor: { userId: "admin", principal: "person" }, integration: "zapier", redirects: [REDIRECT], rotateSecret: true });
+    const made = await integrations.set({ actor: { userId: "admin", principal: "person" }, integration, redirects: [redirect], rotateSecret: true });
     secret = made.secret;
-    await integrations.set({ actor: { userId: "admin", principal: "person" }, integration: "zapier", enabled: true });
+    await integrations.set({ actor: { userId: "admin", principal: "person" }, integration, enabled: true });
   }
   const core = createOAuthCore({ ...stores, apiTokens: world.tokens, users: world.users, origin, errors, now, integrations });
   mountOAuth(app, { express, handlers, core, rateLimit: false, scopes: world.registry.neededScopes() });
@@ -108,22 +111,22 @@ async function setup(t, { on = true, available = () => true } = {}) {
   const requestIdOf = (location) => new URL(location, origin).searchParams.get("request");
   const user = (id) => world.users.docs.find((doc) => doc._id === id);
 
-  // Zapier's sign-in: its authorize URL, the person's consent, then the code exchange with its secret.
+  // The service's sign-in (Zapier unless told): its authorize URL, the person's consent, then the code exchange with its secret.
   async function signIn({ scope = AUTOMATION_SCOPES.join(" "), as = "owner", clientSecret = secret, withVerifier = true } = {}) {
     const { verifier, challenge } = pkce();
-    const started = await authorize({ response_type: "code", client_id: ZAPIER, redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: "S256", state: "zap-1", scope });
+    const started = await authorize({ response_type: "code", client_id: clientId, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: "S256", state: "zap-1", scope });
     if (started.status !== 302 || !requestIdOf(started.location)) return { started };
     const requestId = requestIdOf(started.location);
     const shown = await core.describeRequest(requestId);
     const decided = await core.decide({ requestId, user: user(as), allow: true });
     const back = new URL(decided.redirectTo);
     const tokens = await tokenRequest({
-      grant_type: "authorization_code", code: back.searchParams.get("code"), redirect_uri: REDIRECT, client_id: ZAPIER,
+      grant_type: "authorization_code", code: back.searchParams.get("code"), redirect_uri: redirect, client_id: clientId,
       ...(clientSecret !== null && { client_secret: clientSecret }), ...(withVerifier && { code_verifier: verifier }),
     });
     return { started, shown, back, tokens: tokens.body, status: tokens.status };
   }
-  const refresh = (refreshToken, extra = {}) => tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: ZAPIER, client_secret: secret, ...extra });
+  const refresh = (refreshToken, extra = {}) => tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: clientId, client_secret: secret, ...extra });
   const api = async (path, bearer, { method = "GET", body } = {}) =>
     json(await fetch(`${origin}/api/v1${path}`, {
       method,
@@ -152,11 +155,20 @@ test("Zapier's sign-in may call only its actions, each one the registry has and 
   for (const scope of AUTOMATION_SCOPES) assert.ok(API_TOKEN_SCOPES.includes(scope), scope);
   for (const never of ["slates.delete", "slates.issueInvite", "slates.updateSettings", "apiTokens.list", "exec.run", "projects.delete", "projects.share"])
     assert.equal(AUTOMATION_ACTIONS.includes(never), false, never);
-  assert.deepEqual(OFFERED_INTEGRATIONS, ["zapier"], "n8n's id is kept, not offered yet");
+  assert.deepEqual(OFFERED_INTEGRATIONS, ["zapier", "make"], "n8n's id is kept, not offered yet");
   assert.equal(integrationOfClientId("slatebox-n8n").offered, false);
-  assert.deepEqual(integrationAudiences("https://app.slatebox.com", [INTEGRATIONS.zapier]), {
+  assert.equal(integrationOfClientId("slatebox-make"), INTEGRATIONS.make);
+  assert.deepEqual(integrationAudiences("https://app.slatebox.com", [INTEGRATIONS.zapier, INTEGRATIONS.make]), {
     "https://app.slatebox.com/api/v1/integrations/zapier": { actions: [...AUTOMATION_ACTIONS], refusal: INTEGRATIONS.zapier.refusal, firstParty: "zapier" },
+    "https://app.slatebox.com/api/v1/integrations/make": { actions: [...AUTOMATION_ACTIONS], refusal: INTEGRATIONS.make.refusal, firstParty: "make" },
   });
+  // Make signs in as Zapier does: the same confidential client, scopes and actions, its own name and resource.
+  const { zapier, make } = INTEGRATIONS;
+  for (const key of ["scopes", "defaultScopes", "actions", "confidential", "rotateRefresh", "refreshDays", "offered"]) assert.deepEqual(make[key], zapier[key], key);
+  assert.equal(make.clientId, "slatebox-make");
+  assert.equal(make.name, "Make");
+  assert.equal(make.resourcePath, "/api/v1/integrations/make");
+  assert.match(make.refusal, /^This sign-in is for Make\./);
 });
 
 // ---- 1. off means unknown -------------------------------------------------------------------------
@@ -423,7 +435,7 @@ test("the store: a secret is made once and kept only as its hash; on needs a red
   assert.match(made.integration.secretFingerprint, /^sha256:[0-9a-f]{8}…/);
   assert.equal("secretHash" in made.integration, false);
   const listed = await store.list();
-  assert.equal(listed.integrations.length, 1);
+  assert.deepEqual(listed.integrations.map((row) => [row.integration, row.enabled]), [["zapier", false], ["make", false]], "every offered service, Make off until it is set up");
   assert.equal(JSON.stringify(listed).includes(stored.secretHash), false);
   assert.equal("secret" in (await store.set({ actor, integration: "zapier", enabled: true })), false, "shown once: only when made");
   assert.equal((await store.client(ZAPIER)).secretHash, stored.secretHash);
@@ -437,4 +449,35 @@ test("the store: a secret is made once and kept only as its hash; on needs a red
   await assert.rejects(store.set({ actor, integration: "n8n", enabled: true }), /no service/, "not offered yet");
   await assert.rejects(store.set({ actor, integration: "zapier" }), /Turn the service on/);
   assert.ok(audited.every((entry) => entry.action === "oauthIntegrations.set" && entry.target.id === "zapier"));
+});
+
+// ---- Make ----------------------------------------------------------------------------------------
+
+test("Make signs in as slatebox-make: verified consent back to make.com, tokens bound to /api/v1/integrations/make, its actions only", async (t) => {
+  const { signIn, api, world, origin, refresh } = await setup(t, { integration: "make", redirect: MAKE_REDIRECT });
+  const { shown, tokens, status } = await signIn();
+  assert.equal(status, 200, JSON.stringify(tokens));
+  assert.deepEqual(shown.client, { name: "Make", redirectHost: "www.make.com", verified: true });
+  assert.deepEqual(tokens.scope.split(" "), [...AUTOMATION_SCOPES]);
+  const row = world.tokens.docs.find((doc) => doc.tokenHash === hashApiToken(tokens.access_token));
+  assert.equal(row.clientId, MAKE);
+  assert.equal(row.name, "Make", "Connected apps say Make");
+  assert.equal(row.resource, `${origin}/api/v1/integrations/make`);
+  assert.equal((await api("/me", tokens.access_token)).status, 200);
+  assert.equal((await api("/slates", tokens.access_token)).status, 200);
+  const refused = await api("/tokens", tokens.access_token);
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.error.code, "token_not_for_this");
+  assert.equal(refused.body.error.message, INTEGRATIONS.make.refusal);
+  // A stable refresh token, as Zapier's.
+  const again = await refresh(tokens.refresh_token);
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.equal(again.body.refresh_token, tokens.refresh_token);
+});
+
+test("Make and Zapier are separate: one on does not turn the other on, and neither takes the other's redirect", async (t) => {
+  const { core, authorize } = await setup(t, { integration: "make", redirect: MAKE_REDIRECT });
+  assert.equal(await core.provider.clientsStore.getClient(ZAPIER), undefined, "Zapier stays off");
+  const wrong = await authorize({ response_type: "code", client_id: MAKE, redirect_uri: REDIRECT, code_challenge: pkce().challenge, code_challenge_method: "S256" });
+  assert.equal(wrong.status, 400, "Zapier's redirect is not Make's");
 });

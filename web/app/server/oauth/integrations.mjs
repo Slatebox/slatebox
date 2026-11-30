@@ -1,4 +1,4 @@
-// Automation services that sign in to Slatebox (Zapier, and n8n next): pre-registered,
+// Automation services that sign in to Slatebox (Zapier and Make; n8n reserved): pre-registered,
 // confidential OAuth clients of Slatebox's own authorization server (core.mjs). The code fixes what
 // each one may do; an administrator only turns it on, sets where the service sends the person back
 // (its redirect) and creates its client secret (Admin › AI control › Apps that sign in to Slatebox,
@@ -13,7 +13,7 @@
 //             Profile › Developer › Connected apps, bound to its resource (/api/v1/integrations/<service>),
 //             which /api/v1 takes for the service's actions only (apiAudiences in viewer.mjs), never /mcp.
 //             Its refresh token is stable (OAuth 2.1 §4.3.1 lets a confidential client keep one) and
-//             slides for `refreshDays`: Zapier refreshes in parallel, which rotation would treat as reuse.
+//             slides for `refreshDays`: Zapier and Make refresh in parallel, which rotation would treat as reuse.
 //
 // Stored state is one oauthIntegrations document per service:
 //   { _id: <service>, enabled, redirects[], secretHash (SHA-256 of the secret), secretFingerprint,
@@ -67,6 +67,7 @@ const policy = ({ id, name, offered }) => Object.freeze({
 
 export const INTEGRATIONS = Object.freeze({
   zapier: policy({ id: 'zapier', name: 'Zapier', offered: true }),
+  make: policy({ id: 'make', name: 'Make', offered: true }),
   n8n: policy({ id: 'n8n', name: 'n8n', offered: false }),
 })
 
@@ -109,7 +110,7 @@ export function publicIntegration(id, doc) {
  * deps: {
  *   rows   { get(id), all(), put(id, doc) }: the oauthIntegrations documents
  *   available?()  whether this server offers the services at all (Slatebox Cloud: the published
- *          Zapier app signs in to app.slatebox.com only); false lists none and turns every one off
+ *          Zapier and Make apps sign in to app.slatebox.com only); false lists none and turns every one off
  *   audit?(entry)  records { action, actor, target, before, after } (the AI control store's record)
  *   now?(), cacheMs?, randomBytesImpl?, log?
  * }

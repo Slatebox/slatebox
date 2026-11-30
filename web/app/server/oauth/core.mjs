@@ -13,7 +13,7 @@
 //   first-party  a pre-registered public client (firstParty: the viewer app, viewer.mjs), never
 //              registered over RFC 7591: it may ask for its own scopes only, and its tokens are
 //              bound to its own resource (origin + resourcePath), never /mcp.
-//   integration  a pre-registered confidential client (integrations: Zapier, integrations.mjs),
+//   integration  a pre-registered confidential client (integrations: Zapier and Make, integrations.mjs),
 //              the same as a first-party client but with a client secret, and a stable refresh
 //              token that slides (rotateRefresh: false): a refresh returns the refresh token it was
 //              sent and a new access token, and two refreshes racing get the same access token.

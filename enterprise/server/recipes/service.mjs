@@ -583,7 +583,7 @@ export function createRecipeService(deps) {
     },
 
     async hooksAdd(principal, { instanceId, projectId, direction, url, events, point, failMode = 'open' }) {
-      // An automation service's sign-in (Zapier: server/oauth/integrations.mjs) subscribes to one
+      // An automation service's sign-in (Zapier, Make: server/oauth/integrations.mjs) subscribes to one
       // recipe's events and nothing more: never an inbound or intercept hook, never a whole project.
       const viaApp = appOf(principal)
       if (viaApp && (direction !== 'outbound' || !instanceId)) refuse(403, 'not_for_this_app', 'An app that signs in to Slatebox may add only an outbound webhook on one recipe.')

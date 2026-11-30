@@ -4,7 +4,15 @@
 		"type": "select",
 		"label": "Project",
 		"options": "rpc://listProjects",
-		"help": "The project whose recipes send the events. You need to be able to change the project’s recipes.",
+		"help": "The project the recipe runs in.",
+		"required": true
+	},
+	{
+		"name": "instanceId",
+		"type": "select",
+		"label": "Recipe",
+		"options": "rpc://listRecipes",
+		"help": "The recipe whose events start the scenario. You need to be able to change the project’s recipes.",
 		"required": true
 	},
 	{

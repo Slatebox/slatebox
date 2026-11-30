@@ -15,7 +15,7 @@ The connection acts as you: it can open and change only the slates you can.
 ## Modules
 
 - **Watch New Slates** (polling): a slate is made, yours, your team's or one project's.
-- **Watch Project Events** (instant): a recipe in a project ran, changed a slate, or waits for a
+- **Watch Recipe Events** (instant): a recipe you pick ran, changed a slate, or waits for a
   person to approve a change. Needs recipes on your Slatebox server.
 - **Create a Slate from an Outline**, **Draw a Mermaid Diagram**, **Get a Slate**,
   **Search Slates**.

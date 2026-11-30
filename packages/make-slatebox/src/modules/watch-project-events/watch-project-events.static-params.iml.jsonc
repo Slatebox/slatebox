@@ -1,7 +1,0 @@
-[
-	{
-		"name": "help",
-		"type": "banner",
-		"label": "Slatebox adds the webhook to the project when the scenario is turned on, and removes it when the scenario is turned off or deleted. Events come from the recipes that run in the project."
-	}
-]

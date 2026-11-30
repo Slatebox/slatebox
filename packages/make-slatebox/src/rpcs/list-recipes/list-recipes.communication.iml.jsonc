@@ -1,0 +1,11 @@
+{
+	"url": "/projects/{{encodeURL(parameters.projectId)}}/recipes",
+	"method": "GET",
+	"response": {
+		"iterate": "{{body.recipes}}",
+		"output": {
+			"label": "{{ifempty(item.name, item.recipeId)}}",
+			"value": "{{item.instanceId}}"
+		}
+	}
+}

@@ -459,8 +459,8 @@ information, in the format other services can import) sends you, as the .zip fil
 
 ## For agents and scripts (exec, API, MCP)
 
-Automation services that sign in to Slatebox (Zapier) are not integrations in this sense: they are
-Slatebox's own OAuth clients. See [Zapier: the server side](zapier.md).
+Automation services that sign in to Slatebox (Zapier and Make) are not integrations in this sense:
+they are Slatebox's own OAuth clients. See [Zapier and Make: the server side](zapier.md).
 
 | Action | Route | MCP tool |
 | --- | --- | --- |

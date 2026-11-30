@@ -46,7 +46,7 @@ test("only a person who administers this server reads or changes them; a token n
   assert.equal(w.docs.size, 0, "nothing changed");
   const listed = await w.registry.run(w.person("admin"), "oauthIntegrations.get", {});
   assert.equal(listed.status, 200);
-  assert.deepEqual(listed.body.integrations.map((row) => [row.integration, row.clientId, row.enabled, row.hasSecret]), [["zapier", "slatebox-zapier", false, false]]);
+  assert.deepEqual(listed.body.integrations.map((row) => [row.integration, row.clientId, row.enabled, row.hasSecret]), [["zapier", "slatebox-zapier", false, false], ["make", "slatebox-make", false, false]]);
 });
 
 test("a new secret is answered once, only its hash is kept, and it never comes back", async () => {

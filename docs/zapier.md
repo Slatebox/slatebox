@@ -1,4 +1,4 @@
-# Zapier: the server side
+# Zapier and Make: the server side
 
 The Slatebox app for Zapier is not listed on Zapier yet. This page describes what Slatebox Cloud
 gives it: how Zapier signs in, what it may do, and the API it calls. Only Slatebox Cloud
@@ -65,3 +65,25 @@ Each change is listed in AI control › Changes. The same actions are `oauthInte
   it added. The Zapier app keeps each hook's secret and drops any event Slatebox did not sign.
 - **Recipes in a project**: `GET /api/v1/projects/{projectId}/recipes` (`recipes.list`) fills the
   Zapier app's recipe dropdown.
+
+## Make
+
+Make signs in the same way, as its own client `slatebox-make` in the same file: the same grant,
+scopes, actions, 90-day stable refresh token and webhook rules, with tokens bound to
+`/api/v1/integrations/make`. The consent page and **Connected apps** name it "Make", and a Make
+token is refused anything outside its actions with Make's own words. Like Zapier's, Make's sign-in
+is offered by Slatebox Cloud only. On a self-hosted server, Make connects with a personal API token
+from **Profile › Developer**.
+
+**Admin › AI control › Apps that sign in to Slatebox › Make**:
+
+1. Paste Make's redirect address, `https://www.make.com/oauth/cb/app`.
+2. **Make secret**, and give it to the Make app's sign-in connection (its common data), with
+   `slatebox-make` as the client id.
+3. Turn on **Allow sign-in**.
+
+The Make app itself (its connections, modules, the per-recipe webhook and the steps to deploy it)
+is in [`packages/make-slatebox`](../packages/make-slatebox/README.md). Its **Watch Recipe Events**
+trigger adds an outbound webhook on the one recipe picked (`instanceId`, from
+`GET /api/v1/projects/{projectId}/recipes`) when a scenario is turned on and removes it when the
+scenario is turned off, as the Zapier app's Recipe Run Finished trigger does.

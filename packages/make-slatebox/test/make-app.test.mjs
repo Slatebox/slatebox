@@ -73,7 +73,7 @@ test('components name connections, webhooks, RPCs and groups that exist', () => 
 		else assert.equal(component.webhook, undefined, `${id} is not an instant trigger`);
 		assert.ok(component.label && component.description, `${id} needs a label and a description`);
 	}
-	// Every rpc:// a parameter names exists, and an RPC that reads parameters.shareId sits beside one.
+	// Every rpc:// a parameter names exists, and an RPC that reads parameters.shareId (or, in its path, projectId) sits beside one.
 	const all = [];
 	for (const [id] of Object.entries(modules)) all.push([id, [...(code('module', id, 'staticParams') || []), ...(code('module', id, 'mappableParams') || [])]]);
 	for (const [id] of Object.entries(webhook)) all.push([id, code('webhook', id, 'params')]);
@@ -84,7 +84,9 @@ test('components name connections, webhooks, RPCs and groups that exist', () => 
 			if (typeof param.options !== 'string') continue;
 			const rpcId = param.options.replace(/^rpc:\/\//, '');
 			assert.ok(rpc[rpcId], `${id}.${param.name}: rpc ${rpcId}`);
-			if (JSON.stringify(code('rpc', rpcId, 'communication')).includes('parameters.shareId')) assert.ok(names.includes('shareId'), `${id}.${param.name}: ${rpcId} needs a shareId field`);
+			const rpcCode = code('rpc', rpcId, 'communication');
+			if (JSON.stringify(rpcCode).includes('parameters.shareId')) assert.ok(names.includes('shareId'), `${id}.${param.name}: ${rpcId} needs a shareId field`);
+			if (rpcCode.url.includes('parameters.projectId')) assert.ok(names.includes('projectId'), `${id}.${param.name}: ${rpcId} needs a projectId field`);
 		}
 	}
 	const groups = load(app.generalCodeFiles.groups);
@@ -229,6 +231,9 @@ openapi.paths['/recipes/hooks'] ??= {
 			},
 		},
 	},
+};
+openapi.paths['/projects/{projectId}/recipes'] ??= {
+	get: { 'x-action': 'recipes.list', parameters: [{ in: 'path', name: 'projectId', required: true, schema: ID }] },
 };
 openapi.paths['/recipes/hooks/{hookId}'] ??= {
 	delete: { 'x-action': 'recipes.hooks.remove', parameters: [{ in: 'path', name: 'hookId', required: true, schema: ID }, { in: 'header', name: 'Idempotency-Key', schema: { type: 'string' } }] },
@@ -392,10 +397,11 @@ const ACTION_OF = {
 	'POST /slates/{shareId}/agent-tasks': 'agentTasks.create',
 	'POST /slates/{shareId}/presentation': 'presentations.create',
 	'GET /projects': 'projects.list',
+	'GET /projects/{projectId}/recipes': 'recipes.list',
 	'POST /recipes/hooks': 'recipes.hooks.add',
 	'DELETE /recipes/hooks/{hookId}': 'recipes.hooks.remove',
 };
-const CONTRACT_ACTIONS = ['account.get', 'slates.list', 'slates.get', 'slates.importMermaid', 'slates.applyOperations', 'comments.list', 'comments.add', 'agentTasks.list', 'agentTasks.create', 'presentations.create', 'projects.list', 'recipes.mine', 'recipes.runs', 'recipes.hooks.add', 'recipes.hooks.remove'];
+const CONTRACT_ACTIONS = ['account.get', 'slates.list', 'slates.get', 'slates.importMermaid', 'slates.applyOperations', 'comments.list', 'comments.add', 'agentTasks.list', 'agentTasks.create', 'presentations.create', 'projects.list', 'recipes.mine', 'recipes.list', 'recipes.runs', 'recipes.hooks.add', 'recipes.hooks.remove'];
 const CONTRACT_SCOPES = ['slates:read', 'slates:write', 'projects:read', 'recipes:read', 'recipes:write'];
 const integrationsPath = join(REPO, 'web/app/server/oauth/integrations.mjs');
 // Read from the source, not imported: the module pulls in the server's token code.
@@ -573,21 +579,26 @@ test('Watch New Slates: the newest made first, by creation time', () => {
 	assert.deepEqual(render(epoch.response.output, { item: listed.slates[0] }), { label: 'Newer', date: '2026-11-29T10:00:00.000Z' });
 });
 
-test('Project events: attach adds a project webhook for Make’s URL, detach removes it', () => {
-	const id = 'projectEvents';
+test('Recipe events: attach adds a webhook on one recipe for Make’s URL, detach removes it', () => {
+	const id = 'recipeEvents';
 	const hookUrl = 'https://hook.us1.make.com/abc123';
 	const attach = code('webhook', id, 'attach');
 	const added = perform(attach, {
-		parameters: { projectId: 'p1', events: ['run.finished', 'approval.needed'] },
+		parameters: { projectId: 'p1', instanceId: 'ri1', events: ['run.finished', 'approval.needed'] },
 		extra: { webhook: { id: 77, url: hookUrl } },
 		replies: [{ status: 201, body: { hook: { hookId: 'rh_1', direction: 'outbound', state: 'active' }, secret: 'not-kept' } }],
 	});
 	sent(added.requests);
-	assert.deepEqual(added.requests[0].body, { direction: 'outbound', projectId: 'p1', url: hookUrl, events: ['run.finished', 'approval.needed'] });
+	// One recipe, never a whole project: the only webhook an app that signs in may add
+	// (enterprise/server/recipes/service.mjs hooksAdd refuses a project-wide one with not_for_this_app).
+	assert.deepEqual(added.requests[0].body, { direction: 'outbound', instanceId: 'ri1', url: hookUrl, events: ['run.finished', 'approval.needed'] });
 	assert.deepEqual(render(attach.response.data, { body: { hook: { hookId: 'rh_1' } } }), { externalHookId: 'rh_1' });
 	assert.ok(attach.log.sanitize.includes('response.body.secret'), 'the hook secret never reaches Make’s logs');
-	const all = perform(attach, { parameters: { projectId: 'p1' }, extra: { webhook: { url: hookUrl } }, replies: [{ body: { hook: { hookId: 'rh_2' } } }] });
-	assert.deepEqual(sent(all.requests)[0].body, { direction: 'outbound', projectId: 'p1', url: hookUrl });
+	const all = perform(attach, { parameters: { projectId: 'p1', instanceId: 'ri1' }, extra: { webhook: { url: hookUrl } }, replies: [{ body: { hook: { hookId: 'rh_2' } } }] });
+	assert.deepEqual(sent(all.requests)[0].body, { direction: 'outbound', instanceId: 'ri1', url: hookUrl });
+	const picked = code('webhook', id, 'params');
+	assert.equal(picked.find((p) => p.name === 'instanceId')?.required, true, 'a recipe is required');
+	assert.equal(picked.find((p) => p.name === 'instanceId')?.options, 'rpc://listRecipes');
 	// The event names offered are the ones a recipe sends (enterprise/common/recipes/events.mjs).
 	const offered = code('webhook', id, 'params').find((p) => p.name === 'events').options.map((o) => o.value);
 	const eventsPath = join(REPO, 'enterprise/common/recipes/events.mjs');
@@ -608,13 +619,13 @@ test('Project events: attach adds a project webhook for Make’s URL, detach rem
 	const envelope = { id: 'ev1', type: 'run.finished', at: '2026-11-29T10:00:00Z', project: { id: 'p1' }, instance: { id: 'ri1', recipeId: 'x', name: 'X' }, run: { id: 'r1', trigger: { kind: 'cron' } }, data: { state: 'done' } };
 	const bundle = render(code('webhook', id, 'communication').output, { body: envelope, headers: { 'slatebox-delivery': 'dl_1' } });
 	assert.deepEqual(bundle, { deliveryId: 'dl_1', ...envelope, at: '2026-11-29T10:00:00.000Z' });
-	assertOutputFitsInterface('watchProjectEvents', bundle);
+	assertOutputFitsInterface('watchRecipeEvents', bundle);
 	// Attach and detach carry the connection themselves (to the same server as every module).
 	for (const spec of [attach, detach]) assert.ok(spec.url.startsWith("{{ifempty(connection.baseUrl, 'https://app.slatebox.com')}}/api/v1/"), spec.url);
 	assert.equal(render(attach.url, { connection: CONNECTIONS.oauth }), `${CLOUD}/api/v1/recipes/hooks`);
 });
 
-test('RPCs: slates, projects, boards and notes for the pickers', () => {
+test('RPCs: slates, projects, recipes, boards and notes for the pickers', () => {
 	const pick = (id, options) => {
 		const result = perform(code('rpc', id, 'communication'), options);
 		sent(result.requests);
@@ -623,6 +634,9 @@ test('RPCs: slates, projects, boards and notes for the pickers', () => {
 	assert.deepEqual(pick('listSlates', { replies: [{ body: listed }] }).output, [{ label: 'Newer', value: 's2' }, { label: 'Older', value: 's1' }]);
 	assert.deepEqual(pick('listSlates', { parameters: { scope: 'project', projectId: 'p1' }, replies: [{ body: listed }] }).requests[0].qs, { scope: 'project', projectId: 'p1', limit: 100 });
 	assert.deepEqual(pick('listProjects', { replies: [{ body: { projects: [{ projectId: 'p1', name: 'Sales' }] } }] }).output, [{ label: 'Sales', value: 'p1' }]);
+	const recipes = pick('listRecipes', { parameters: { projectId: 'p1' }, replies: [{ body: { recipes: [{ instanceId: 'ri1', recipeId: 'github-architecture', name: 'Architecture map' }, { instanceId: 'ri2', recipeId: 'slack-digest', name: '' }] } }] });
+	assert.equal(recipes.requests[0].url, `${ORIGIN}/api/v1/projects/p1/recipes`);
+	assert.deepEqual(recipes.output, [{ label: 'Architecture map', value: 'ri1' }, { label: 'slack-digest', value: 'ri2' }]);
 	assert.deepEqual(pick('listBoards', { parameters: { shareId: 's1' }, replies: [{ body: slate() }] }).output, [{ label: 'Team board', value: 'main' }, { label: 'Pipeline', value: 'b2' }]);
 	assert.deepEqual(pick('listNotes', { parameters: { shareId: 's1' }, replies: [{ body: slate() }] }).output, [{ label: 'Kickoff', value: 'n1' }, { label: 'n2', value: 'n2' }]);
 });

@@ -1,4 +1,4 @@
-// Admin › AI control › Apps that sign in to Slatebox: the automation services (Zapier) that sign in
+// Admin › AI control › Apps that sign in to Slatebox: the automation services (Zapier, Make) that sign in
 // to this server as pre-registered OAuth clients (server/oauth/integrations.mjs). An administrator
 // turns one on, pastes the redirect address the service gives, and makes its client secret, which is
 // shown once and kept only as its hash. People only (never a token), audited. deps.oauthIntegrations
@@ -34,7 +34,7 @@ const store = (deps) => {
 export const oauthIntegrationsGet = defineAction({
   id: 'oauthIntegrations.get',
   title: 'Apps that sign in to Slatebox',
-  description: 'Lists the automation services (Zapier) that sign in to this server: whether each is on, its client id, the redirect addresses it may send people back to, and which client secret is set (a fingerprint, never the secret). Administrators only.',
+  description: 'Lists the automation services (Zapier, Make) that sign in to this server: whether each is on, its client id, the redirect addresses it may send people back to, and which client secret is set (a fingerprint, never the secret). Administrators only.',
   toolset: 'admin',
   kind: 'read',
   scope: 'ai:admin:read',
@@ -51,7 +51,7 @@ export const oauthIntegrationsGet = defineAction({
 export const oauthIntegrationsSet = defineAction({
   id: 'oauthIntegrations.set',
   title: 'Change an app that signs in to Slatebox',
-  description: 'Turns an automation service (Zapier) on or off, sets the https redirect addresses it may send people back to, or makes a new client secret (rotateSecret). A new secret is returned once, in this answer only, and the old one stops working at once; Slatebox keeps only its hash. Turning a service on needs a redirect and a secret. Audited. A person only. Administrators only.',
+  description: 'Turns an automation service (Zapier, Make) on or off, sets the https redirect addresses it may send people back to, or makes a new client secret (rotateSecret). A new secret is returned once, in this answer only, and the old one stops working at once; Slatebox keeps only its hash. Turning a service on needs a redirect and a secret. Audited. A person only. Administrators only.',
   toolset: 'admin',
   kind: 'write',
   scope: 'ai:admin',

@@ -331,7 +331,7 @@ export function mountActions(app) {
     express,
     // Personal tokens; a move's device sign-in (server/oauth/device.mjs), for the move actions only;
     // the viewer app's sign-in (server/oauth/viewer.mjs), for its read actions only; and each
-    // automation service that is on (server/oauth/integrations.mjs: Zapier), for its actions only.
+    // automation service that is on (server/oauth/integrations.mjs: Zapier, Make), for its actions only.
     authenticate: async (req) => {
       const integrations = await integrationClients.enabled()
       const audiences = apiAudiences({ origin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(), viewer, integrations })

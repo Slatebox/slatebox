@@ -9,7 +9,7 @@ import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 
-// Admin › AI control › Apps that sign in to Slatebox: the automation services (Zapier) that sign in
+// Admin › AI control › Apps that sign in to Slatebox: the automation services (Zapier, Make) that sign in
 // to this server as Slatebox's own OAuth clients (server/oauth/integrations.mjs). An administrator
 // pastes the redirect address the service gives, makes the client secret (shown here once, then only
 // its fingerprint: the server keeps its hash) and turns the service on. Only a person changes them

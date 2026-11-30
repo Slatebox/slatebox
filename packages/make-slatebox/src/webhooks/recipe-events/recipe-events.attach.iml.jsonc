@@ -8,7 +8,7 @@
 	},
 	"body": {
 		"direction": "outbound",
-		"projectId": "{{parameters.projectId}}",
+		"instanceId": "{{parameters.instanceId}}",
 		"url": "{{webhook.url}}",
 		"events": "{{parameters.events}}"
 	},

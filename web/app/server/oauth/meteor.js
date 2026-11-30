@@ -51,7 +51,7 @@ export const oauth = createOAuthCore({
   errors: load('@modelcontextprotocol/sdk/server/auth/errors.js'),
   // The Slatebox viewer app (viewer.mjs): pre-registered, read only, settings.mobile.
   firstParty: [viewerClient(Meteor.settings)].filter(Boolean),
-  // Automation services (integrations.mjs: Zapier): confidential, off until Admin turns them on.
+  // Automation services (integrations.mjs: Zapier, Make): confidential, off until Admin turns them on.
   integrations: integrationClients,
 })
 
