@@ -293,3 +293,15 @@ export function projectErrorWords(error) {
   }
   return words[code] || error?.reason || 'That didn’t work. Try again.'
 }
+
+/**
+ * GitHub's return to a project page (?github=), for the note at the top. Only "updated" has words
+ * here: an org admin who changed the Slatebox GitHub App's repository access in GitHub's own
+ * settings comes back with it (enterprise/server/recipes/vendors/github/routes.mjs), and that change
+ * worked. The install flow's own outcomes are the recipe setup's to show.
+ */
+export function githubReturnNote(search) {
+  const status = new URLSearchParams(search || '').get('github')
+  if (status === 'updated') return { severity: 'info', text: 'GitHub access updated. Slatebox has the repository list GitHub now allows.' }
+  return null
+}

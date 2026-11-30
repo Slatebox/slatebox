@@ -7,6 +7,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   LINK_ROLES, MAX_FOLDER_DEPTH, NAME_MAX, ROLE_RANK, accessRows, breadcrumb, canMoveSlate, canNestUnder, childFolders, deleteDriveCopy,
+  githubReturnNote,
   deleteFolderCopy, linkGrant, looksLikeEmail, moveTargets, newSlatePath, projectAbilities, projectEmptyState, projectErrorWords,
   projectLinkUrl, projectPath, shareRoleOptions, slatePathInProject, sortDrives, validateDescription, validateProjectName,
 } from '../web/app/imports/ui/components/projects/projectsModel.mjs'
@@ -335,5 +336,17 @@ test('New project and New folder send projects.create only the fields it takes',
     const keys = [...body.matchAll(/(?:^|[,{\s])([A-Za-z]+)\s*(?=:|,|$)/gm)].map((m) => m[1]).filter((k) => !/^(nameCheck|descriptionCheck|value|hereId)$/.test(k))
     assert.ok(keys.length > 0, file)
     for (const key of keys) assert.ok(accepted.has(key), `${file} sends ${key}, which projects.create does not take`)
+  }
+})
+
+test('GitHub\'s settings return (?github=updated) is a neutral note on Projects and a project, dismissed by dropping the param', () => {
+  assert.deepEqual(githubReturnNote('?github=updated'), { severity: 'info', text: 'GitHub access updated. Slatebox has the repository list GitHub now allows.' })
+  assert.equal(githubReturnNote('github=updated&tab=recipes').severity, 'info')
+  for (const search of ['', '?github=', '?github=refused', '?github=<b>', null, undefined]) assert.equal(githubReturnNote(search), null, String(search))
+  for (const page of ['pages/Projects.jsx', 'pages/Project.jsx']) {
+    const src = ui(page)
+    assert.match(src, /githubReturnNote\(params\.toString\(\)\)/, page)
+    assert.match(src, /data-github-returned=""/, page)
+    assert.match(src, /params\.delete\('github'\)/, page)
   }
 })

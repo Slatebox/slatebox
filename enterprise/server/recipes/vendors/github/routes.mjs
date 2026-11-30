@@ -167,6 +167,14 @@ export function githubRoutes(deps) {
     return undefined
   }
 
+  /** GitHub's own record of an installation and its repositories, kept (never who may use it). */
+  async function refresh(installationId) {
+    const info = await deps.installationInfo(installationId)
+    await stores.installations.upsert(installationId, {
+      account: clip(info.account, 100), accountType: clip(info.accountType, 20), suspended: Boolean(info.suspended), allRepos: Boolean(info.allRepos), repos: info.repos || [],
+    })
+  }
+
   async function installed(req, res) {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Referrer-Policy', 'no-referrer')
@@ -174,6 +182,21 @@ export function githubRoutes(deps) {
     const state = openState(await deps.stateSecret(), q.state, now())
     const installationId = /^\d{1,20}$/.test(`${q.installation_id ?? ''}`) ? String(q.installation_id) : null
     const back = (status) => res.redirect(302, `${state?.projectId ? `/projects/${encodeURIComponent(state.projectId)}` : '/projects'}?github=${status}`)
+    const update = q.setup_action === 'update'
+    if (q.state === undefined || q.state === '') {
+      // GitHub's own settings send an admin back here after a change to the App's repository access,
+      // with no Slatebox state. That is a change that worked, not a refusal: an update, or an
+      // installation Slatebox already has linked to someone, gets "updated" and its repositories
+      // read again from GitHub (the App's own record; nothing GitHub sent is trusted, nobody linked).
+      // A new installation with no state is still refused: there is no one to link it to.
+      if (!installationId) return back('refused')
+      const known = await stores.installations.get(installationId).catch(() => null)
+      if (!update && !known?.users?.length) return back('refused')
+      if (known) await refresh(installationId).catch((error) => log({ kind: 'github_refresh_failed', code: error?.code ?? null, status: error?.status ?? null }))
+      log({ kind: 'github_settings_return' })
+      return back('updated')
+    }
+    // A state that is there must be Slatebox's own, signed and fresh, with GitHub's code beside it.
     if (!state?.userId || !installationId) return back('refused')
     if (typeof q.code !== 'string' || !/^[\w-]{1,100}$/.test(q.code)) return back('refused')
     try {
@@ -183,13 +206,10 @@ export function githubRoutes(deps) {
         log({ kind: 'github_install_not_visible' })
         return back('refused')
       }
-      const info = await deps.installationInfo(installationId)
-      await stores.installations.upsert(installationId, {
-        account: clip(info.account, 100), accountType: clip(info.accountType, 20), suspended: Boolean(info.suspended), allRepos: Boolean(info.allRepos), repos: info.repos || [],
-      })
+      await refresh(installationId)
       await stores.installations.linkUser(installationId, state.userId)
       log({ kind: 'github_installed' })
-      return back('installed')
+      return back(update ? 'updated' : 'installed')
     } catch (error) {
       log({ kind: 'github_install_failed', code: error?.code ?? null, status: error?.status ?? null })
       return back('failed')

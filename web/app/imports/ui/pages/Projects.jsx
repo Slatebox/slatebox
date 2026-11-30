@@ -1,7 +1,8 @@
 // /projects — every project the person has: their own drives, then the ones shared with them. On a
 // phone the list is read only (projects are made and shared on a computer or tablet).
 import React, { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -12,7 +13,7 @@ import EmptyState from '../components/EmptyState'
 import usePhoneView from '../common/usePhoneView'
 import useProjects, { useProjectsChanged } from '../components/projects/useProjects'
 import NewProjectDialog from '../components/projects/NewProjectDialog'
-import { PROJECT_COLORS, ROLE_WORDS, projectPath, sortDrives } from '../components/projects/projectsModel.mjs'
+import { PROJECT_COLORS, ROLE_WORDS, githubReturnNote, projectPath, sortDrives } from '../components/projects/projectsModel.mjs'
 import { Meteor } from 'meteor/meteor'
 
 function DriveCard({ drive, shared }) {
@@ -39,11 +40,16 @@ export default function Projects() {
   const history = useNavigate()
   const changed = useProjectsChanged()
   const [making, setMaking] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const githubNote = githubReturnNote(params.toString())
   const { owned, shared } = sortDrives(projects || [], Meteor.userId())
   const grid = { display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', mb: PAGE_SPACE.section }
   return (
     <AppPage data-projects-page="" title="Projects" subtitle="Slates kept together, in folders, and shared like a drive."
       actions={!phone && <Button variant="contained" disableElevation startIcon={<AddIcon />} onClick={() => setMaking(true)}>New project</Button>}>
+      {githubNote && (
+        <Alert severity={githubNote.severity} sx={{ mb: 2 }} data-github-returned="" onClose={() => { params.delete('github'); setParams(params, { replace: true }) }}>{githubNote.text}</Alert>
+      )}
       {projects === null && <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress aria-label="Finding your projects" /></Box>}
       {projects && !owned.length && !shared.length && (
         <EmptyState title="No projects yet"

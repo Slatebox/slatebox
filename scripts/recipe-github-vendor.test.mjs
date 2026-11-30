@@ -187,6 +187,69 @@ test('the install callback links an installation only when the person\'s own Git
   assert.equal(openState('another-secret', state, NOW), null)
 })
 
+test('a return from GitHub\'s own settings (no Slatebox state) says "updated" and reads the repositories again; a new unsigned install is still refused', async () => {
+  let repos = ['acme/api']
+  const asked = []
+  const w = routesWorld({
+    oauth: { exchange: async () => { throw new Error('no code is exchanged on a settings return') } },
+    installationInfo: async (id) => { asked.push(id); return { account: 'acme', accountType: 'Organization', allRepos: false, repos } },
+  })
+  await w.stores.installations.upsert('42', { account: 'acme', repos: ['acme/api'] })
+  await w.stores.installations.linkUser('42', 'ana')
+  repos = ['acme/api', 'acme/web']
+
+  // setup_action=update on a linked installation: neutral, refreshed, nobody new linked.
+  const upd = response()
+  await w.installed.handler(request({ body: '', query: { installation_id: '42', setup_action: 'update' } }), upd)
+  assert.equal(upd.statusCode, 302)
+  assert.equal(upd.location, '/projects?github=updated')
+  assert.deepEqual((await w.stores.installations.get('42')).repos, ['acme/api', 'acme/web'])
+  assert.deepEqual((await w.stores.installations.get('42')).users, ['ana'])
+
+  // A linked installation sent back with setup_action=install (GitHub's settings can say so too): neutral.
+  repos = ['acme/api']
+  const linked = response()
+  await w.installed.handler(request({ body: '', query: { installation_id: '42', setup_action: 'install', code: 'abc' } }), linked)
+  assert.equal(linked.location, '/projects?github=updated')
+  assert.deepEqual((await w.stores.installations.get('42')).repos, ['acme/api'])
+  assert.deepEqual(asked, ['42', '42'])
+
+  // An update for an installation Slatebox never saw: neutral words, but nothing is stored.
+  const unknownUpdate = response()
+  await w.installed.handler(request({ body: '', query: { installation_id: '77', setup_action: 'update' } }), unknownUpdate)
+  assert.equal(unknownUpdate.location, '/projects?github=updated')
+  assert.equal(await w.stores.installations.get('77'), null)
+  assert.deepEqual(asked, ['42', '42'], 'an unknown installation is not read')
+
+  // A new installation with no signed state: refused, not stored, not linked.
+  for (const query of [{ installation_id: '99', setup_action: 'install', code: 'abc' }, { installation_id: '99' }, { setup_action: 'update' }, { installation_id: 'x1', setup_action: 'update' }]) {
+    const r = response()
+    await w.installed.handler(request({ body: '', query }), r)
+    assert.equal(r.location, '/projects?github=refused', JSON.stringify(query))
+  }
+  assert.equal(await w.stores.installations.get('99'), null)
+
+  // A refresh that fails still lands on the neutral words (the webhook keeps the list current too).
+  const failing = routesWorld({ installationInfo: async () => { throw Object.assign(new Error('down'), { status: 502 }) } })
+  await failing.stores.installations.linkUser('42', 'ana')
+  const down = response()
+  await failing.installed.handler(request({ body: '', query: { installation_id: '42', setup_action: 'update' } }), down)
+  assert.equal(down.location, '/projects?github=updated')
+})
+
+test('a signed return with setup_action=update links as before and says "updated"', async () => {
+  const fetch = async (url) => {
+    if (`${url}`.includes('/user/installations')) return new Response(JSON.stringify({ installations: [{ id: 42 }] }), { status: 200 })
+    throw new Error(`unexpected ${url}`)
+  }
+  const w = routesWorld({ fetch, apiBase: 'https://api.github.com', oauth: { exchange: async (code) => `ghu_${code}` }, installationInfo: async () => ({ account: 'acme', accountType: 'Organization', repos: ['acme/api'] }) })
+  const state = signState(SECRET, { userId: 'ana', projectId: 'p1', at: NOW - 60000 })
+  const res = response()
+  await w.installed.handler(request({ body: '', query: { installation_id: '42', setup_action: 'update', state, code: 'abc' } }), res)
+  assert.equal(res.location, '/projects/p1?github=updated')
+  assert.ok(await w.stores.installations.userCanSee('ana', '42'))
+})
+
 test('the App JWT is RS256, issued a minute back, nine minutes long; installation tokens are cached until five minutes before expiry', async () => {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const pem = privateKey.export({ type: 'pkcs1', format: 'pem' })

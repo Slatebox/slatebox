@@ -5,6 +5,7 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Box from '@mui/material/Box'
+import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import { useAtomValue } from 'jotai'
@@ -19,12 +20,12 @@ import ProjectHeader from '../components/projects/ProjectHeader'
 import ProjectFolders from '../components/projects/ProjectFolders'
 import ProjectShareDialog from '../components/projects/ProjectShareDialog'
 import MoveSlatesHereDialog from '../components/projects/MoveSlatesHereDialog'
-import { newSlatePath, projectAbilities, projectEmptyState, projectErrorWords, projectPath } from '../components/projects/projectsModel.mjs'
+import { githubReturnNote, newSlatePath, projectAbilities, projectEmptyState, projectErrorWords, projectPath } from '../components/projects/projectsModel.mjs'
 import { projectsVersion } from '../jotai/atoms'
 
 export default function Project() {
   const { projectId, folderId = null } = useParams()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const linkKey = params.get('p') || null
   const history = useNavigate()
   const phone = usePhoneView()
@@ -59,9 +60,15 @@ export default function Project() {
   const listId = folderId || drive._id
   const refresh = () => setListKey((k) => k + 1)
   const empty = projectEmptyState({ abilities, folder: Boolean(folderId) })
+  const githubNote = githubReturnNote(params.toString())
   const header = (
-    <ProjectHeader drive={drive} here={here} role={role} abilities={abilities} tab={tab} onTab={setTab} linkKey={linkKey}
-      onShare={() => setSharing(true)} onMoveHere={() => setMovingHere(true)} onChanged={refresh} />
+    <>
+      <ProjectHeader drive={drive} here={here} role={role} abilities={abilities} tab={tab} onTab={setTab} linkKey={linkKey}
+        onShare={() => setSharing(true)} onMoveHere={() => setMovingHere(true)} onChanged={refresh} />
+      {githubNote && (
+        <Alert severity={githubNote.severity} sx={{ my: 1 }} data-github-returned="" onClose={() => { params.delete('github'); setParams(params, { replace: true }) }}>{githubNote.text}</Alert>
+      )}
+    </>
   )
   const emptyNode = (
     <EmptyState variant="empty" title={empty.title} body={empty.body}>
