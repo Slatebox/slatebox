@@ -1712,21 +1712,30 @@ export function createConnectorService({
   }
 
   /**
-   * Housekeeping (hourly): a sign-in lives as long as its integration. Forgotten (and revoked): a
-   * sign-in with no integration after a day (someone signed in and never connected).
-   * credentialRows() -> [{ ownerId, address, createdAt }]
+   * Housekeeping (hourly): a connection the person made stays until they disconnect, its grant fails,
+   * or a documented retention rule ends it. Forgotten (and revoked) after a day: only true orphans, a
+   * sign-in begun and never finished (signed in, never connected as an integration) or tokens with no
+   * account record. credentialRows() -> [{ ownerId, address, createdAt }]
    */
-  // inUse(row): whether something else still uses the sign-in (a recipe running for its owner,
-  // credential-users.mjs); such a sign-in is kept even with no integration.
-  async function sweep(credentialRows, { inUse = async () => false } = {}) {
+  // hasAccount(row): the person's own account record for a sign-in with no integration row (Linear,
+  // Miro, Vanta, a compliance tool: credential-accounts.mjs) → true (keep), false, or null (a kind it
+  // does not know: keep). inUse(row): whether something else still uses the sign-in (a recipe running
+  // for its owner, credential-users.mjs). A lookup that fails keeps the sign-in (never revoke on doubt).
+  // onRemoved(row): told of each sign-in the sweep forgot.
+  async function sweep(credentialRows, { inUse = async () => false, hasAccount = async () => false, onRemoved = () => {} } = {}) {
     let removed = 0
     for (const row of await credentialRows()) {
-      const integration = await integrations.findOne({ ownerId: row.ownerId, address: row.address })
-      const orphan = !integration && now() - new Date(row.createdAt).getTime() > AGENT_LIMITS.orphanHours * 3600000
-      if (!orphan) continue
+      // A day to finish connecting (a missing or unreadable date counts as not yet a day).
+      if (!(now() - new Date(row.createdAt).getTime() > AGENT_LIMITS.orphanHours * 3600000)) continue
+      if (await integrations.findOne({ ownerId: row.ownerId, address: row.address })) continue
+      const owned = await Promise.resolve().then(() => hasAccount(row)).catch(() => null)
+      if (owned !== false) continue
       if (await inUse(row)) continue
       await vault.remove(row.ownerId, row.address).catch(() => {})
       removed++
+      try {
+        onRemoved(row)
+      } catch {}
     }
     return { removed }
   }

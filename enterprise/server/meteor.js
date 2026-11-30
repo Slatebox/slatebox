@@ -45,7 +45,8 @@ import { connectGrantHooks, connectRefresher } from './connect/refresh.mjs'
 import { connectHost } from '/server/cloud-connect/host.mjs'
 import { installConnectOn } from '/imports/api/common/connect-protocol.mjs'
 import { vendorAccountSeen } from './vendor-accounts.mjs'
-import { addCredentialUser, credentialInUse } from './credential-users.mjs'
+import { credentialInUse } from './credential-users.mjs'
+import { createAccountRecords, credentialKind } from './credential-accounts.mjs'
 import { createSignIn, probe } from './signin.mjs'
 import { migrateIntegrations, resumeLapsedIntegrations, retireSlackMcp } from './integrations-migrate.mjs'
 import { itemsFromLayout } from './translate.mjs'
@@ -588,8 +589,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     return refusal
   }
   // A Miro sign-in has no integration row: the hourly sweep below keeps it while its Miro account row
-  // does, and the Miro sweep (daily) decides when it goes.
-  addCredentialUser(async (row) => row.address === MIRO_ADDRESS && Boolean(await miroAccountsStore.get(row.ownerId)))
+  // does (credential-accounts.mjs), and the Miro sweep (daily) decides when it goes.
   // Daily, whether or not enterprise code is unlocked (a privacy promise, as an account's removal is):
   // a Miro grant that stopped working (the app removed in Miro, a revoked token) and any sign-in
   // unused for 14 days are forgotten, tokens and the Miro account row both (Miro's Developer Terms).
@@ -758,10 +758,32 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     })
     if (retired?.marked) console.log('[connectors]', JSON.stringify({ kind: 'slack_mcp_retired', ...retired }))
   })
-  // Hourly: forget (and revoke) sign-ins no agent uses any more.
-  const sweep = () => !isUnlocked() ? Promise.resolve() : service.sweep(() => McpCredentials.find({}, { fields: { ownerId: 1, address: 1, createdAt: 1 } }).fetchAsync(), { inUse: credentialInUse })
-    .then(({ removed }) => removed && console.log('[connectors]', JSON.stringify({ kind: 'sweep', removed })))
-    .catch((error) => console.warn('[connectors] sweep failed', error?.message))
+  // Hourly: forget (and revoke) only true orphans: a sign-in never finished (no integration) or tokens
+  // with no account record. Linear, Miro, Vanta and compliance-tool sign-ins have no integration row:
+  // their own account rows keep them (credential-accounts.mjs) until the person disconnects or the grant fails.
+  const hasAccount = createAccountRecords({ linear: linearAccountsStore, miro: miroAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore })
+  const sweep = () => {
+    if (!isUnlocked()) return Promise.resolve()
+    const kinds = {}
+    const unknown = new Set()
+    const owned = async (row) => {
+      const found = await hasAccount(row)
+      // A kind of sign-in credential-accounts.mjs does not know is kept: its scheme is logged.
+      if (found === null) unknown.add(String(row.address).split(':')[0].slice(0, 20))
+      return found
+    }
+    const onRemoved = (row) => {
+      const kind = credentialKind(row.address)
+      kinds[kind] = (kinds[kind] || 0) + 1
+    }
+    return service.sweep(() => McpCredentials.find({}, { fields: { ownerId: 1, address: 1, createdAt: 1 } }).fetchAsync(), { inUse: credentialInUse, hasAccount: owned, onRemoved })
+      .then(({ removed }) => {
+        // Kinds only (mcp, linear, …): never a person, an address or a token.
+        if (removed) console.log('[connectors]', JSON.stringify({ kind: 'sweep', removed, kinds }))
+        if (unknown.size) console.warn('[connectors]', JSON.stringify({ kind: 'sweep_kept_unknown', schemes: [...unknown] }))
+      })
+      .catch((error) => console.warn('[connectors] sweep failed', error?.message))
+  }
   Meteor.setTimeout(sweep, 60000)
   Meteor.setInterval(sweep, 3600000)
   // Add to Slack begun at Slack and never finished in Slatebox: Slack's grant is revoked (every 5 minutes)

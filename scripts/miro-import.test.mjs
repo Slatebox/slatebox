@@ -445,7 +445,9 @@ test('the sweep also forgets sealed Miro tokens with no account (a connect that 
 
 test('the server runs the sweep daily, keeps a connected person\'s Miro sign-in from the hourly connector sweep, and reads the allowance from settings', () => {
   const src = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8')
-  assert.match(src, /addCredentialUser\(async \(row\) => row\.address === MIRO_ADDRESS && Boolean\(await miroAccountsStore\.get\(row\.ownerId\)\)\)/)
+  // The hourly connector sweep keeps a Miro sign-in while its account row is (credential-accounts.mjs;
+  // behaviour in scripts/connector-sweep.test.mjs).
+  assert.match(src, /createAccountRecords\(\{ linear: linearAccountsStore, miro: miroAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore \}\)/)
   assert.match(src, /Meteor\.setInterval\(sweepMiro, MIRO_RETENTION\.sweepHours \* 3600000\)/)
   assert.match(src, /limits: resolveMiroLimits\(Meteor\.settings\.connectors\?\.miroLimits\)/)
   assert.match(src, /quota,\n/)
