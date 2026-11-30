@@ -4,9 +4,14 @@
 // From there it is grown with workshop_edits (slates.applyOperations), kept with library.saveDraft, and
 // shared with library.setAudience or library.submit: the same steps a person takes in the app.
 // The work is server/library/component-draft.mjs (deps.componentDrafts).
+import { randomUUID } from 'node:crypto'
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { COMPONENT_DRAFT_KINDS, COMPONENT_DRAFT_LIMITS } from '../library/component-draft.mjs'
+import { loadSlate } from './slate-access.mjs'
+import { boardIdInput, shareIdInput } from './slate-schemas.mjs'
+import applyOperations from './slate-operations.mjs'
+import { MAIN_BOARD, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
+import { COMPONENT_DRAFT_KINDS, COMPONENT_DRAFT_LIMITS, REFINE_LIMITS } from '../library/component-draft.mjs'
 
 const serviceOf = (deps) => {
   if (!deps.componentDrafts) throw problem(501, 'not_available', 'Drafting smart components is not available on this server.')
@@ -58,4 +63,82 @@ export const smartComponentsDraft = defineAction({
   handler: (principal, input, { deps }) => serviceOf(deps).draft(principal, input),
 })
 
-export default [smartComponentsDraft]
+// smartComponents.refine: the person's way of changing a board in the app (its conversation: workshops.laneChat)
+// for their agent (a map's conversation, workshops.mapChat, stays the person's: an agent edits a map's stations
+// directly with workshop_edits). The board answers in its own words and proposes its change; the change is
+// made as workshop_edits through slates.applyOperations, so it meets every rule an agent's edit meets: people
+// pausing agents (423), the board's rules (409 edit_refused), and an edit that removes a card, a lane, a dependency
+// or an outcome waiting for a person to agree. A move the rules refuse is never made here (needsPerson).
+export const smartComponentsRefine = defineAction({
+  id: 'smartComponents.refine',
+  title: 'Change a board in words',
+  description:
+    'Changes a smart component, or any other board you may edit (not a map), from plain words, as a person asks a board in its conversation: "add a Blocked lane that holds three", "cards move one step at a time", "rename Onsite to Final round". The board\'s own agent answers (reply) and proposes the change, which is saved as workshop_edits by the rules every edit meets (outcome saved; one that removes a card, a lane, a dependency or an outcome waits for a person to agree). outcome reply: it only answered (a question, or nothing to change); needs_person: the change breaks a board rule, which only a person may do (Move anyway). Metered as the board\'s conversation; one reply at a time, a wait shared with your own board conversations. boardId names the board on a slate of several (slates.get boards[]). A map answers 422 not_supported: change it with slates.applyOperations.',
+  toolset: 'drafting',
+  kind: 'write',
+  scope: 'slates:write',
+  // An agent's door: a person changes a board by its conversation in the app.
+  principals: ['agent'],
+  mounts: { http: { method: 'POST', path: '/slates/{shareId}/boards/refine', operationId: 'refineBoard' } },
+  idempotency: 'optional',
+  replay: 'stored',
+  input: {
+    type: 'object',
+    properties: {
+      shareId: shareIdInput,
+      boardId: boardIdInput,
+      words: { type: 'string', minLength: 1, maxLength: REFINE_LIMITS.words, description: 'The change, or a question about the board, in plain words.' },
+    },
+    required: ['shareId', 'words'],
+    additionalProperties: false,
+  },
+  output: {
+    type: 'object',
+    properties: {
+      shareId: { type: 'string' },
+      boardId: { type: 'string' },
+      outcome: { type: 'string', enum: ['saved', 'reply', 'needs_person'] },
+      reply: { type: 'string', description: "The board's answer, in its own words." },
+      edits: { type: 'integer', minimum: 0, description: 'How many workshop_edits made the change.' },
+      revision: { type: 'integer', description: "The board's revision after the change." },
+      receiptId: { type: 'string', description: 'For undo_workshop_edit.' },
+      report: { type: 'object', description: 'What the edits did, as slates.applyOperations reports it (anything waiting for a person included).' },
+    },
+    required: ['shareId', 'boardId', 'outcome', 'reply', 'edits'],
+  },
+  load: loadSlate(true),
+  failure: { code: 'refine_failed', message: 'That could not be changed just now. Try again.' },
+  tool: { name: 'refine_smart_component', title: 'Change a board in words', description: 'Change a smart component or board in plain words (add a lane, set a limit, add a drag rule, rename, move cards); the board answers and its change is saved by its own rules.' },
+  async handler(principal, input, ctx) {
+    const slate = ctx.resource
+    const boardId = input.boardId ?? MAIN_BOARD
+    const board = slateAsBoard(slate, boardId)
+    const workshop = board?.creative?.model?.kind === 'workshop' ? board.creative.model.workshop : null
+    if (!workshop?.lanes?.length) throw problem(404, 'not_found', 'That slate has no board by that boardId for you (slates.get boards[]).')
+    // A map's stations are changed with edit_slate (workshop_edits: add_station, connect_stations, ...).
+    if (workshop.lanes[0].station) throw problem(422, 'not_supported', 'A map is changed with slates.applyOperations (workshop_edits: add_station, connect_stations, and the rest).')
+    // People who paused this slate's agents stop this too, before the board's agent is asked (or charged).
+    const store = ctx.deps.suggestions
+    if (store && (await store.controlsOf(slate._id)).paused)
+      throw problem(423, 'agents_paused', 'People on this slate paused its agents. Ask one of them to resume agents, then retry.')
+    const revision = board.creative.revision ?? 0
+    const turn = await serviceOf(ctx.deps).refine(principal, { shareId: slate.shareId, boardId, revision, words: input.words, map: false, workshop })
+    const said = { shareId: slate.shareId, boardId, reply: turn.reply }
+    if (turn.needsPerson) return { status: 200, body: { ...said, outcome: 'needs_person', edits: 0, revision } }
+    if (!turn.edits.length) return { status: 200, body: { ...said, outcome: 'reply', edits: 0, revision } }
+    if (turn.edits.length > 50) throw problem(422, 'too_many_edits', 'That change is more than 50 edits. Ask for it in smaller steps.')
+    // Saved as the agent's workshop_edits, by the rules every edit meets; the key keeps a retry from saving twice.
+    const saved = await applyOperations.handler(principal, {
+      shareId: slate.shareId,
+      userMessage: input.words,
+      plan: { message: (turn.reply || 'Changed the board.').slice(0, 400), operations: [{ kind: 'workshop_edits', ...(input.boardId && { boardId }), edits: turn.edits, expectedRevision: revision }] },
+    }, { ...ctx, action: applyOperations, mode: 'save', idempotencyKey: ctx.idempotencyKey ?? `refine-${randomUUID()}` })
+    const body = saved.body || {}
+    return {
+      status: saved.status || 200,
+      body: { ...said, outcome: 'saved', edits: turn.edits.length, ...(Number.isInteger(body.revision) && { revision: body.revision }), ...(body.receiptId && { receiptId: body.receiptId }), ...(body.report && { report: body.report }) },
+    }
+  },
+})
+
+export default [smartComponentsDraft, smartComponentsRefine]

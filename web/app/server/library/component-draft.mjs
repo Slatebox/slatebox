@@ -26,9 +26,13 @@ const fail = (status, code, message, details) => Object.assign(new Error(message
  *   draft({ userId, brief, format })   → the drafted board (workshops.js draftForAgent), or throws the drafting's refusal
  *   library                            canBuildDrafted(principal) (throws when today's branches are spent),
  *                                      buildDrafted(principal, { workshop, title }) → { shareId, revision, boardId }
+ *   chat({ userId, map, input })       smartComponents.refine: one turn of the board's own conversation (workshops.js
+ *                                      chatForAgent) → { reply, workshop | null, override?, action? }
+ *   editsBetween(before, after)        the workshop_edits that turn one board into the other (the engine's kits)
  * }
  */
-export function createComponentDrafts({ draft, library }) {
+export const REFINE_LIMITS = Object.freeze({ words: 1200 })
+export function createComponentDrafts({ draft, library, chat = null, editsBetween = null }) {
   async function draftComponent(principal, input = {}) {
     if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', COMPONENT_DRAFT_WORDS.guest)
     const kind = input.kind || 'component'
@@ -47,7 +51,25 @@ export function createComponentDrafts({ draft, library }) {
     const made = await library.buildDrafted(principal, { workshop: { ...board, title }, title })
     return { shareId: made.shareId, revision: made.revision, boardId: made.boardId, kind, title, outline: outlineOf(board, kind) }
   }
-  return { draft: draftComponent }
+  /**
+   * smartComponents.refine: the person's agent asks a board in plain words, as the person asks it in its
+   * conversation (Change this board: "add a Blocked lane that holds three", "cards move one step at a time").
+   * → { reply, edits (workshop_edits that make the board's proposal; none when it only answers), needsPerson }.
+   * The edits are saved by slates.applyOperations, by the rules every edit meets.
+   */
+  async function refineComponent(principal, { shareId, boardId, revision, words, map, workshop }) {
+    if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', COMPONENT_DRAFT_WORDS.guest)
+    if (!chat || !editsBetween) throw fail(501, 'not_available', 'Changing a board in words is not available on this server.')
+    const message = typeof words === 'string' ? words.trim() : ''
+    if (!message || message.length > REFINE_LIMITS.words) throw fail(400, 'invalid_request', `Say the change in 1 to ${REFINE_LIMITS.words} characters.`, { field: 'words' })
+    const turn = await chat({ userId: principal.userId, map: Boolean(map), input: { shareId, boardId, revision, message } })
+    const reply = typeof turn?.reply === 'string' ? turn.reply : ''
+    // a move the board's rules refuse ("Move anyway") is a person's call: said, never made here
+    if (turn?.override) return { reply, edits: [], needsPerson: true }
+    if (!turn?.workshop) return { reply, edits: [], needsPerson: false }
+    return { reply, edits: editsBetween(workshop, turn.workshop), needsPerson: false }
+  }
+  return { draft: draftComponent, refine: refineComponent }
 }
 
 // What was drafted, in brief, so the agent can say it back without reading the slate: lane names, card and rule counts.

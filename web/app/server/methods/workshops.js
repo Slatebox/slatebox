@@ -44,7 +44,22 @@ function workshopChatTurn(input, map) {
   return runAIAction({ feature: map ? 'map-chat' : 'lane-chat' }, () => chatTurn(input, map))
 }
 
-async function chatTurn(input, map) {
+/**
+ * smartComponents.refine (server/library/component-draft.mjs): one turn of a board's own conversation (the lane
+ * board's or the map's, as workshops.laneChat / mapChat), asked by the person's agent. Same instructions, tool,
+ * checks of the board's rules, one-reply-at-a-time lock and meter ('lane-chat' / 'map-chat') as the person's own
+ * turn; the edit rights are the person's (resolveCreativeSlate). It runs outside any Meteor method (a token's call),
+ * so it names its person. Server only. → { reply, workshop (the proposed board) | null, override?, action? }
+ */
+export function chatForAgent({ userId, map, input }) {
+  return runAIAction({ feature: map ? 'map-chat' : 'lane-chat', userId }, async () => {
+    const user = userId ? await Meteor.users.findOneAsync({ _id: userId }) : null
+    if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to ask the agent.')
+    return chatTurn(input, map, user)
+  })
+}
+
+async function chatTurn(input, map, forUser = null) {
   // the tools, instructions and retry are prompts an administrator can edit (ai-control/prompts/workshop.mjs)
   const tool = map ? mapChatTool() : laneTool()
   const prepare = map ? prepareMapReply : prepareLaneReply
@@ -57,7 +72,7 @@ async function chatTurn(input, map) {
   let history
   try { history = mapChatHistory(input.history ?? []) }
   catch { throw new Meteor.Error('invalid-history', 'Reopen the conversation and try again.') }
-  const user = await Meteor.userAsync()
+  const user = forUser ?? await Meteor.userAsync()
   if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to ask the agent.')
   const guest = await guestRefused(user, map ? 'map-chat' : 'lane-chat')
   if (guest) throw guest

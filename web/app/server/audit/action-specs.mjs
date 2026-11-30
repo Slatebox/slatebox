@@ -96,6 +96,7 @@ export const ACTION_AUDIT = Object.freeze({
   'library.fork': { inside: SAVE_CORE },
   'library.branch': { inside: SAVE_CORE },
   'smartComponents.draft': { inside: SAVE_CORE },
+  'smartComponents.refine': { inside: SAVE_CORE },
   'library.saveDraft': { off: 'a private draft of a library listing (sharing it with the team or everyone is library.setAudience or library.submit)' },
   'library.setAudience': { action: 'library.audience_changed', target: (input, output) => ({ type: 'library', id: output?.itemId || input.itemId }), details: (input) => ({ outcome: input.audience }) },
   'library.withdraw': { off: 'takes back a submission before review' },
