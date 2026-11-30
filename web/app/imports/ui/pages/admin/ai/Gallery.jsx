@@ -10,7 +10,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 
 // Admin › AI control › Gallery: the outside agents people can invite onto a slate (Slatebox Cloud and
-// every self-hosted install whose build carries the integrations code). Turn a card on or off, move it, change what it says, and edit its recipe: the
+// every self-hosted install whose build carries the integrations code). Turn a card on or off, move it, change what it says, and edit its agent plan: the
 // asks it runs with fixed steps (no planner reads the server's words), as JSON the server checks. A
 // card's address never changes here. The hint each card's planner gets is a prompt in the Prompts tab
 // (connectors.recipe.<id>), versioned and published there. Every change is in Changes; only a
@@ -18,7 +18,7 @@ import Typography from '@mui/material/Typography'
 const failure = (err, fallback) => err?.reason || err?.message || fallback
 const FIELDS = [['name', 'Name'], ['job', 'What it is for'], ['lands', 'What lands on the slate'], ['try', 'Example ask'], ['cost', 'What it costs'], ['keyHint', 'Key hint']]
 
-/** One card's editor: its words, on/off and recipe; Save sends only what changed. */
+/** One card's editor: its words, on/off and agent plan; Save sends only what changed. */
 function CardEditor({ card, onSaved }) {
   const [draft, setDraft] = useState(() => Object.fromEntries(FIELDS.map(([key]) => [key, card[key] || ''])))
   const [recipe, setRecipe] = useState(() => JSON.stringify(card.recipe ?? { intents: [] }, null, 2))
@@ -31,7 +31,7 @@ function CardEditor({ card, onSaved }) {
       const parsed = JSON.parse(recipe)
       if (JSON.stringify(parsed) !== JSON.stringify(card.recipe ?? { intents: [] })) changes.recipe = parsed
     } catch {
-      return setProblem('The recipe is not valid JSON.')
+      return setProblem('The agent plan is not valid JSON.')
     }
     if (!Object.keys(changes).length) return setProblem('Nothing changed.')
     setBusy(true)
@@ -51,7 +51,7 @@ function CardEditor({ card, onSaved }) {
         <TextField key={key} size="small" label={label} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
       ))}
       <Typography variant="caption" color="text.secondary">Address (fixed: people consented to it): {card.url}</Typography>
-      <TextField label="Recipe (JSON)" multiline minRows={6} maxRows={20} value={recipe} onChange={(e) => setRecipe(e.target.value)}
+      <TextField label="Agent plan (JSON)" multiline minRows={6} maxRows={20} value={recipe} onChange={(e) => setRecipe(e.target.value)}
         inputProps={{ spellCheck: false, style: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12 }, 'data-gallery-recipe': card.id }}
         helperText="intents: [{ key, keywords (patterns), steps: [{ tool, args, extract?, each? }], output? }]. A step calls only tools the inviter allowed, and only lookups." />
       <Typography variant="caption" color="text.secondary">{card.promptId ? <>The planner&apos;s hint for this card is the prompt {card.promptId}, in Prompts.</> : 'This card has no planner hint yet: its agent is planned from its tools\' own descriptions.'}</Typography>

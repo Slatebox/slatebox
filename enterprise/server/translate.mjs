@@ -15,7 +15,7 @@
 //                 whole answer to one ask is one suggestion (one frame, Keep all / Discard all,
 //                 one Undo) people keep or discard on the slate.
 // Diagram elements in Excalidraw's format are drawn by a fixed recipe, with no model at all
-// (excalidraw.mjs), and a gallery agent's known asks by its recipe (recipes.mjs).
+// (excalidraw.mjs), and a gallery agent's known asks by its agent plan (agent-plans.mjs).
 // The model never writes canvas operations itself, never sees ids (refs n1 ... stand for notes)
 // and never chooses where content lands outside this slate.
 import { randomBytes } from 'node:crypto'

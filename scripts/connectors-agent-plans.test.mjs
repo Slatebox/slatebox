@@ -3,12 +3,12 @@
 // (fixed steps whose later arguments come from earlier results by typed extraction, so no planner
 // ever reads the server's words); Excalidraw drawings become native notes and lines with free text
 // merged into its shape and arrows bound by their ends.
-// Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/connectors-recipes.test.mjs
+// Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/connectors-agent-plans.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  checkRecipe, cutWords, dedupeGroups, extract, isReferenceTool, matchIntent, outputNotes, pick, requestBudget, requestValues, stepCalls, trimToBudget,
-} from '../enterprise/server/recipes.mjs'
+  checkAgentPlan, cutWords, dedupeGroups, extract, isReferenceTool, matchIntent, outputNotes, pick, requestBudget, requestValues, stepCalls, trimToBudget,
+} from '../enterprise/server/agent-plans.mjs'
 import { GALLERY } from '../enterprise/common/gallery.mjs'
 import { createConnectorService } from '../enterprise/server/service.mjs'
 import { normalizeTools } from '../enterprise/server/tools.mjs'
@@ -59,7 +59,7 @@ test('extraction passes only short ids and names from one step to the next', () 
 })
 
 test('GitHub\'s recipe covers the obvious asks, in order', () => {
-  const recipe = checkRecipe(GALLERY.find((c) => c.id === 'github').recipe)
+  const recipe = checkAgentPlan(GALLERY.find((c) => c.id === 'github').recipe)
   const key = (text) => matchIntent(recipe, text)?.key ?? null
   assert.equal(key('what are my latest commits? can you make a couple notes on the slate about those?'), 'my-commits')
   assert.equal(key('latest commits on slatebox/slatebox'), 'repo-commits')
@@ -217,7 +217,7 @@ test('"this week/last week" and "and/or" are not repositories; an intent that ne
   assert.equal(w.gh.calls[0].name, 'get_me', 'my-commits, not repo-commits on week/last')
   assert.deepEqual(requestValues('pros and/or cons of vercel/next.js'), { owner: 'vercel', repo: 'next.js', fullName: 'vercel/next.js' })
   assert.deepEqual(requestValues('the 11/24 release and his/her notes'), {})
-  const deepwiki = checkRecipe(GALLERY.find((c) => c.id === 'deepwiki').recipe)
+  const deepwiki = checkAgentPlan(GALLERY.find((c) => c.id === 'deepwiki').recipe)
   assert.equal(matchIntent(deepwiki, 'pros and/or cons of this'), null)
   assert.equal(matchIntent(deepwiki, 'pros and/or cons of vercel/next.js').key, 'repo-question')
 })
@@ -225,11 +225,11 @@ test('"this week/last week" and "and/or" are not repositories; an intent that ne
 test('a stopped recipe says what that agent needs, in its own words (no GitHub words for others)', async () => {
   const w = githubWorld()
   const card = GALLERY.find((c) => c.id === 'github')
-  assert.equal(checkRecipe(card.recipe).intents.find((i) => i.key === 'repo-commits').missing, 'Try naming the repository (owner/name).')
-  const context7 = checkRecipe(GALLERY.find((c) => c.id === 'context7').recipe)
+  assert.equal(checkAgentPlan(card.recipe).intents.find((i) => i.key === 'repo-commits').missing, 'Try naming the repository (owner/name).')
+  const context7 = checkAgentPlan(GALLERY.find((c) => c.id === 'context7').recipe)
   assert.equal(context7.intents[0].missing, undefined)
   // a recipe whose step finds nothing it needs, for an agent with no "missing" words
-  const recipe = checkRecipe({ intents: [{ key: 'x', keywords: ['.'], steps: [{ tool: 'get_me', args: {}, extract: { id: 'nothing' } }, { tool: 'list_commits', args: { owner: '{id}', repo: '{id}' } }] }] })
+  const recipe = checkAgentPlan({ intents: [{ key: 'x', keywords: ['.'], steps: [{ tool: 'get_me', args: {}, extract: { id: 'nothing' } }, { tool: 'list_commits', args: { owner: '{id}', repo: '{id}' } }] }] })
   assert.equal(recipe.intents[0].missing, undefined)
   void w
 })
@@ -244,10 +244,10 @@ test('budget: ordinary words with numbers or "a node" are not counts of notes', 
 })
 
 test('administrators\' patterns: only ones that cannot take exponential time run, on capped text', async () => {
-  const { safePattern } = await import('../enterprise/server/recipes.mjs')
+  const { safePattern } = await import('../enterprise/server/agent-plans.mjs')
   for (const bad of ['(a+)+', '(a|aa)*', '(x\\d+)*y', '^(\\w+\\s?)*$', '(?=a)', '\\1', 'x'.repeat(201)]) assert.equal(safePattern(bad), false, bad)
   for (const ok of GALLERY.flatMap((c) => (c.recipe?.intents || []).flatMap((i) => i.keywords))) assert.equal(safePattern(ok), true, ok)
-  const recipe = checkRecipe({ intents: [{ key: 'x', keywords: ['(a+)+$', 'commits'], steps: [{ tool: 't', args: {} }] }] })
+  const recipe = checkAgentPlan({ intents: [{ key: 'x', keywords: ['(a+)+$', 'commits'], steps: [{ tool: 't', args: {} }] }] })
   assert.deepEqual(recipe.intents[0].keywords, ['commits'], 'a catastrophic pattern is dropped at save')
   const started = Date.now()
   assert.deepEqual(extract(null, { id: 're:(a+)+$' }, 'a'.repeat(50000) + '!'), { id: [] })

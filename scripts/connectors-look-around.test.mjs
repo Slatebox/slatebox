@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createConnectorService, memoryStore, profileSource } from '../enterprise/server/service.mjs'
 import { GALLERY, INVITE_CARDS } from '../enterprise/common/gallery.mjs'
-import { LOOK_LIMITS } from '../enterprise/server/recipes.mjs'
+import { LOOK_LIMITS } from '../enterprise/server/agent-plans.mjs'
 import { normalizeTools } from '../enterprise/server/tools.mjs'
 
 // GitHub's tools as its server lists them (the look-around reads get_me, search_repositories, search_issues).

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { GALLERY, INVITE_CARDS, NATIVE_CARDS, RETIRED, canonicalAddress, cardFor, retiredFor, writesAddress } from '../enterprise/common/gallery.mjs'
 import { KNOWN_PROVIDERS } from '../enterprise/server/oauth.mjs'
-import { checkLookAround, checkRecipe, LOOK_LIMITS, matchIntent, requestValues } from '../enterprise/server/recipes.mjs'
+import { checkLookAround, checkAgentPlan, LOOK_LIMITS, matchIntent, requestValues } from '../enterprise/server/agent-plans.mjs'
 import { classifyTool } from '../enterprise/server/tools.mjs'
 import { PROMPT_IDS } from '../web/app/server/ai-control/prompts/index.mjs'
 
@@ -103,7 +103,7 @@ test('every card has its planner hint in the prompt registry, editable in /admin
 
 test('recipes: asks only look up, known changes are changes, look-arounds only look up, and the tools word puts money, code and SQL behind a switch', () => {
   for (const card of GALLERY) {
-    const recipe = checkRecipe(card.recipe)
+    const recipe = checkAgentPlan(card.recipe)
     assert.equal(recipe.intents.length, (card.recipe.intents || []).length, `${card.id}: every ask survives the check`)
     assert.equal((recipe.writes || []).length, (card.recipe.writes || []).length, `${card.id}: every write survives the check`)
     const kind = (name) => classifyTool({ name }, recipe.tools?.[name] || null)
@@ -119,14 +119,14 @@ test('recipes: asks only look up, known changes are changes, look-arounds only l
       }
     }
   }
-  const destructive = (id, name) => assert.equal(checkRecipe(cardFor(GALLERY.find((c) => c.id === id).url).recipe).tools[name], 'destructive', `${id}: ${name}`)
+  const destructive = (id, name) => assert.equal(checkAgentPlan(cardFor(GALLERY.find((c) => c.id === id).url).recipe).tools[name], 'destructive', `${id}: ${name}`)
   for (const [id, name] of [['supabase', 'execute_sql'], ['supabase', 'apply_migration'], ['neon', 'run_sql'], ['cloudflare', 'execute'],
     ['paypal', 'create_refund'], ['stripe', 'create_refund'], ['lovable', 'deploy_project'], ['vercel', 'buy_domain'], ['microsoft365', 'delete_entity']]) destructive(id, name)
 })
 
 test('where a server\'s own tool list is known, every tool its recipe names is on it', () => {
   for (const [id, tools] of Object.entries(VERIFIED)) {
-    const recipe = checkRecipe(GALLERY.find((c) => c.id === id).recipe)
+    const recipe = checkAgentPlan(GALLERY.find((c) => c.id === id).recipe)
     const steps = [...recipe.intents.flatMap((i) => i.steps), ...(recipe.writes || []), ...(recipe.lookAround?.steps || [])]
     for (const step of steps) assert.ok(options(step.tool).some((name) => tools.includes(name)), `${id}: one of ${options(step.tool).join(', ')} is a tool it lists`)
     for (const name of Object.keys(recipe.tools || {})) assert.ok(tools.includes(name), `${id}: ${name} is a tool it lists`)
@@ -177,11 +177,11 @@ test('a card\'s example ask runs one of its known asks (unless it asks for a cha
   // the example asks that are changes, or that only the planner answers well
   const planned = ['cloudflare', 'lovable', 'v0', 'wix']
   for (const card of INVITE_CARDS) {
-    const recipe = checkRecipe(card.recipe)
+    const recipe = checkAgentPlan(card.recipe)
     if (!recipe.intents.length || planned.includes(card.id)) continue
     assert.ok(matchIntent(recipe, card.try, requestValues(card.try)), `${card.id}: "${card.try}"`)
   }
-  const ask = (id, words) => matchIntent(checkRecipe(INVITE_CARDS.find((c) => c.id === id).recipe), words, requestValues(words))?.key || null
+  const ask = (id, words) => matchIntent(checkAgentPlan(INVITE_CARDS.find((c) => c.id === id).recipe), words, requestValues(words))?.key || null
   // Slack searches first (search.messages is not limited for an unlisted app); it reads a channel only
   // when the request names one and says read or latest, and a thread only by its link.
   assert.equal(ask('slack', 'What did #launch decide about the pricing page this week?'), 'search')

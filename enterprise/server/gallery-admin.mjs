@@ -2,7 +2,7 @@
 // Not MIT: see enterprise/README.md.
 //
 // The agent gallery as data (/admin/ai › Gallery): administrators turn cards on and off, order them,
-// edit what a card says and its recipe (enterprise/server/recipes.mjs). Every change is an aiAgents
+// edit what a card says and its agent plan (enterprise/server/agent-plans.mjs). Every change is an aiAgents
 // document written through the AI control store, so it has an audit row and moves the generation.
 //   - The built-in cards (common/gallery.mjs) serve until a card is edited; a card's address never
 //     changes here (consent is to an address). New servers arrive only as Community cards: a custom
@@ -10,7 +10,7 @@
 //     (library kind integration, communityCard), here or on Slatebox Cloud for a self-hosted install
 //     (cloud-library.mjs). They follow the built-in ones; administrators turn them off, order them and
 //     edit their words like any card.
-//   - A recipe is checked (checkRecipe) before it is saved; at run time a recipe only ever calls a
+//   - An agent plan is checked (checkAgentPlan) before it is saved; at run time an agent plan only ever calls a
 //     tool the inviter allowed. Its intents run lookups only; its writes only offer a change to the
 //     change planner, and every change is an action card a person approves (outside.mjs), unless
 //     the inviter lets the agent act without asking. Its tools word (lookup, change, destructive)
@@ -23,7 +23,7 @@ import { requireAIControlAdmin } from '/server/actions/ai-control-get.mjs'
 import { guardControlWrite } from '/server/actions/ai-providers.mjs'
 import { GALLERY, GROUPS, NATIVE_CARDS, RETIRED, RETIRED_WORDS, canonicalAddress, cardFor } from '../common/gallery.mjs'
 import { checkMcpUrl } from './mcp-fetch.mjs'
-import { checkRecipe } from './recipes.mjs'
+import { checkAgentPlan } from './agent-plans.mjs'
 import { plainText } from './tools.mjs'
 import { PROMPT_IDS } from '/server/ai-control/prompts/index.mjs'
 import { secretInPath } from '/imports/api/common/library-model.mjs'
@@ -120,7 +120,7 @@ export function liveGallery(docs = [], builtin = GALLERY, { all = false, extra =
       ...card,
       ...text,
       url: card.url, // never edited
-      recipe: doc.recipe ? checkRecipe(doc.recipe) || card.recipe : card.recipe,
+      recipe: doc.recipe ? checkAgentPlan(doc.recipe) || card.recipe : card.recipe,
       enabled: doc.enabled !== false,
       order: Number.isFinite(doc.order) ? doc.order : index,
       edited: true,
@@ -130,7 +130,7 @@ export function liveGallery(docs = [], builtin = GALLERY, { all = false, extra =
   return all ? sorted : sorted.filter((card) => card.enabled)
 }
 
-/** One card's edit, checked: plain text within limits, a recipe that reads, enabled a boolean. */
+/** One card's edit, checked: plain text within limits, an agent plan that reads, enabled a boolean. */
 export function checkCardEdit(id, changes = {}, builtin = GALLERY) {
   const card = builtin.find((c) => c.id === id)
   if (!card) throw Object.assign(new Error('That is not a card in the gallery.'), { status: 404, code: 'not_found' })
@@ -144,10 +144,10 @@ export function checkCardEdit(id, changes = {}, builtin = GALLERY) {
   }
   if (changes.enabled !== undefined) out.enabled = changes.enabled === true
   if (changes.recipe !== undefined) {
-    const recipe = checkRecipe(changes.recipe)
-    if (!recipe) throw Object.assign(new Error('That recipe could not be read.'), { status: 400, code: 'invalid_request' })
+    const recipe = checkAgentPlan(changes.recipe)
+    if (!recipe) throw Object.assign(new Error('That agent plan could not be read.'), { status: 400, code: 'invalid_request' })
     const asked = (Array.isArray(changes.recipe?.intents) ? changes.recipe.intents : []).length
-    if (recipe.intents.length !== asked) throw Object.assign(new Error('An ask in that recipe is missing its key, its words or its steps.'), { status: 400, code: 'invalid_request' })
+    if (recipe.intents.length !== asked) throw Object.assign(new Error('An ask in that agent plan is missing its key, its words or its steps.'), { status: 400, code: 'invalid_request' })
     out.recipe = recipe
   }
   if ('url' in changes || 'address' in changes) throw Object.assign(new Error('A card\'s address cannot change: people consented to it.'), { status: 400, code: 'invalid_request' })
@@ -209,7 +209,7 @@ export function galleryActions(finder, configured = null, community = async () =
     defineAction({
       id: 'ai.agents.gallery.list',
       title: 'Agent gallery',
-      description: 'Lists the outside agents the invite gallery offers: each card\'s words, whether it is on, its order, its recipe (the asks it runs without a planner) and the prompt that hints the planner; and the agents no longer listed, with why. Administrators only.',
+      description: 'Lists the outside agents the invite gallery offers: each card\'s words, whether it is on, its order, its agent plan (the asks it runs without a planner) and the prompt that hints the planner; and the agents no longer listed, with why. Administrators only.',
       toolset: 'admin',
       kind: 'read',
       scope: 'ai:admin:read',
@@ -226,7 +226,7 @@ export function galleryActions(finder, configured = null, community = async () =
     defineAction({
       id: 'ai.agents.gallery.save',
       title: 'Save agent gallery card',
-      description: 'Changes one gallery card: on or off, its words, or its recipe (checked before it is saved). Its address never changes. Audited. People only. Administrators only.',
+      description: 'Changes one gallery card: on or off, its words, or its agent plan (checked before it is saved). Its address never changes. Audited. People only. Administrators only.',
       toolset: 'admin',
       kind: 'write',
       scope: 'ai:admin',

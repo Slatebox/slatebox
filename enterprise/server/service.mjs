@@ -70,9 +70,9 @@ import {
 } from './translate.mjs'
 import { excalidrawGroup } from './excalidraw.mjs'
 import {
-  checkRecipe, cutWords, dedupeGroups, extract, interleave, isReferenceTool, LOOK_LIMITS, matchIntent, matchWrite, outputNotes, planLimits, rawData, rawText, RECIPE_LIMITS, requestBudget, requestValues,
+  checkAgentPlan, cutWords, dedupeGroups, extract, interleave, isReferenceTool, LOOK_LIMITS, matchIntent, matchWrite, outputNotes, planLimits, rawData, rawText, AGENT_PLAN_LIMITS, requestBudget, requestValues,
   stepCalls, stepTool, trimToBudget,
-} from './recipes.mjs'
+} from './agent-plans.mjs'
 
 export const AGENT_LIMITS = Object.freeze({ perSlate: 8, perOwnerPerSlate: 3, beatMs: 450, requestChars: 1000, nameChars: 32, orphanHours: 24, concurrentPerUser: 3, helloMs: 8000, integrationsPerOwner: 40 })
 
@@ -181,7 +181,7 @@ export function profileIntegration(doc, cards = GALLERY) {
 
 /**
  * An integration About you can use to personalize (S3, 2026-11-26): one of the person's own MCP
- * integrations whose gallery card has a look-around (recipes.mjs checkLookAround), working now. Its
+ * integrations whose gallery card has a look-around (agent-plans.mjs checkLookAround), working now. Its
  * ref is its card's id (one per person: the switch personalSettings.sources['integration:<ref>']).
  * Names only, like profileIntegration: never an address, a token or a tool. → { ref, name, kind } | null
  */
@@ -189,7 +189,7 @@ export function profileSource(doc, cards = INVITE_CARDS) {
   // An MCP integration, or Slack (native, on its Web API): Google Drive reads only picked files.
   if (!doc || !['mcp', 'slack'].includes(doc.kind || 'mcp') || doc.status !== 'active') return null
   const card = (doc.galleryId && cards.find((c) => c.id === doc.galleryId)) || cardFor(doc.address, cards)
-  if (!card || !checkRecipe(card.recipe)?.lookAround) return null
+  if (!card || !checkAgentPlan(card.recipe)?.lookAround) return null
   return { ref: card.id, name: String(doc.name || card.name || ''), kind: doc.kind || 'mcp' }
 }
 
@@ -363,7 +363,7 @@ export function createConnectorService({
 
   // A server's tools as Slatebox treats them, with the gallery recipe's word for what each does (recipe.tools).
   async function toolsFrom(address, raw) {
-    const recipe = checkRecipe(cardFor(address, await gallery())?.recipe)
+    const recipe = checkAgentPlan(cardFor(address, await gallery())?.recipe)
     return normalizeTools(raw, recipe?.tools || null)
   }
 
@@ -959,7 +959,7 @@ export function createConnectorService({
       return { items: 0, actions: [same.actionId], saved: 0, repeated: true, say: `That answer is still on the slate, waiting: ${what}, then ask again for a new one.`, left: [], added: { notes: 0, lines: 0 } }
     }
     const card = cardFor(doc.address, await gallery())
-    const recipe = checkRecipe(card?.recipe)
+    const recipe = checkAgentPlan(card?.recipe)
     const budget = requestBudget(text)
     const runId = newId('r')
     const agent = connectorPrincipal(doc, runId)
@@ -1049,7 +1049,7 @@ export function createConnectorService({
             }
             const stepEntries = []
             for (const call of planned) {
-              if (calls >= RECIPE_LIMITS.runCalls) break
+              if (calls >= AGENT_PLAN_LIMITS.runCalls) break
               calls++
               const { raw, entry } = await reach(doc, { tool, args: call.args, check, token, toolOf, principal, entries, extra: { run: call.run } })
               entry.data = rawData(raw)
@@ -1330,7 +1330,7 @@ export function createConnectorService({
         await setStatus(doc, 'needs_sign_in')
         throw new ConnectorRefused(401, 'needs_sign_in', `${doc.name} needs ${doc.inviterName || 'its inviter'} to sign in to ${doc.host} again.`)
       }
-      const recipe = checkRecipe(cardFor(doc.address, await gallery())?.recipe)
+      const recipe = checkAgentPlan(cardFor(doc.address, await gallery())?.recipe)
       const listed = normalizeTools(reached.found.tools, recipe?.tools || null)
       const { writable, changed } = reconcile(doc.tools, listed)
       if (changed.length) {
@@ -2142,7 +2142,7 @@ export function createConnectorService({
       const anyStatus = doc || rows.find((row) => (row.galleryId || cardFor(row.address, cards)?.id) === ref) || null
       if (!doc && anyStatus?.status === 'needs_sign_in') refuse(401, 'needs_sign_in', `${anyStatus.name} needs you to sign in again on the Integrations page first.`)
       if (!doc) refuse(404, 'not_found', 'That tool is not connected, or Slatebox has nothing to read from it.')
-      const recipe = checkRecipe(cardFor(doc.address, cards)?.recipe)
+      const recipe = checkAgentPlan(cardFor(doc.address, cards)?.recipe)
       const reached = await discoverAs(principal.userId, doc.address)
       if (reached.needsSignIn) {
         await integrations.update(doc._id, { status: 'needs_sign_in', updatedAt: new Date(now()) })
@@ -2221,13 +2221,13 @@ export function createConnectorService({
         refuse(401, 'needs_sign_in', `${doc.name} needs you to sign in again on the Integrations page first.`)
       }
       const card = cardFor(doc.address, cards)
-      const listed = normalizeTools(reached.found.tools, checkRecipe(card?.recipe)?.tools || null)
+      const listed = normalizeTools(reached.found.tools, checkAgentPlan(card?.recipe)?.tools || null)
       const { allowed, changed } = reconcile(doc.tools, listed)
       if (changed.length) refuse(409, 'tools_changed', `${doc.name}'s tools changed since you connected it. Look at them on the Integrations page first.`)
       const lookups = allowed.filter((tool) => tool.group === 'lookup' && !tool.destructive)
       const names = new Set(lookups.map((tool) => tool.name))
       const check = (fresh) => {
-        if (reconcile(doc.tools, normalizeTools(fresh, checkRecipe(card?.recipe)?.tools || null)).changed.length) refuse(409, 'tools_changed', `${doc.name}'s tools changed since you connected it. Look at them on the Integrations page first.`)
+        if (reconcile(doc.tools, normalizeTools(fresh, checkAgentPlan(card?.recipe)?.tools || null)).changed.length) refuse(409, 'tools_changed', `${doc.name}'s tools changed since you connected it. Look at them on the Integrations page first.`)
       }
       let calls = 0
       const call = async (name, args = {}) => {

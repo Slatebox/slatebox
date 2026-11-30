@@ -17,7 +17,7 @@
 // listed until Slatebox has a chart note (it answers chart configurations only).
 //
 // recipe: what this code does for the asks an agent is known for, with no planner reading the
-// server's words (enterprise/server/recipes.mjs). intents are tried in order; a step's arguments
+// server's words (enterprise/server/agent-plans.mjs). intents are tried in order; a step's arguments
 // are filled from the request ({owner}, {repo}, {topic}, {org}, {request}) or from an earlier
 // step's extraction ({login}); `each` runs a step once per value; `output` turns the last step's
 // answer into notes. A tool may name alternatives (the first the agent may use wins); a server

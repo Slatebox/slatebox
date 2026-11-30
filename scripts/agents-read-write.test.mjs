@@ -15,7 +15,7 @@ import { createConnectorService, memoryStore } from '../enterprise/server/servic
 import { connectorActions, integrationActions } from '../enterprise/server/actions.mjs'
 import { asksForChange, capabilitySummary, changeClauses, classifyTool, defaultPolicy, destructiveArgs, normalizeTools, reconcile } from '../enterprise/server/tools.mjs'
 import { checkWrites, writePlanPrompt } from '../enterprise/server/translate.mjs'
-import { checkRecipe, matchWrite } from '../enterprise/server/recipes.mjs'
+import { checkAgentPlan, matchWrite } from '../enterprise/server/agent-plans.mjs'
 import { cardFor, GALLERY } from '../enterprise/common/gallery.mjs'
 import { actsWithoutAsking, CARD_LIMITS, cardLabel, cardText, fitsOnCard, isApiToken, linkOf, previewOf, publicCard } from '../enterprise/server/outside.mjs'
 import { packContext } from '../enterprise/server/context.mjs'
@@ -455,14 +455,14 @@ test('gallery: Linear is read and write at its full address (its read-only one i
   const linear = cardFor('https://mcp.linear.app/mcp')
   assert.equal(linear.id, 'linear')
   assert.equal(cardFor('https://mcp.linear.app/mcp/readonly').id, 'linear', 'agents invited at the read-only address keep their card')
-  const linearRecipe = checkRecipe(linear.recipe)
+  const linearRecipe = checkAgentPlan(linear.recipe)
   const names = (list) => new Set(list)
   assert.deepEqual(matchWrite(linearRecipe, 'file the retry bug', names(['create_issue', 'update_issue'])).tool, 'create_issue')
   assert.deepEqual(matchWrite(linearRecipe, 'file the retry bug', names(['save_issue'])).tool, 'save_issue', 'newer releases name it save_issue')
   assert.equal(matchWrite(linearRecipe, 'comment on ENG-12 that it is fixed', names(['create_comment'])).write.key, 'comment')
   assert.equal(matchWrite(linearRecipe, 'mark ENG-12 done', names(['update_issue'])).write.key, 'update-status')
   assert.equal(matchWrite(linearRecipe, 'what is in the current cycle?', names(['create_issue'])), null)
-  const github = checkRecipe(GALLERY.find((c) => c.id === 'github').recipe)
+  const github = checkAgentPlan(GALLERY.find((c) => c.id === 'github').recipe)
   const issue = matchWrite(github, 'open an issue for this in ana/shop', names(['issue_write', 'create_pull_request']))
   assert.equal(issue.tool, 'issue_write')
   assert.deepEqual(issue.write.args, { method: 'create' })
@@ -470,7 +470,7 @@ test('gallery: Linear is read and write at its full address (its read-only one i
   assert.equal(matchWrite(github, 'open a PR from fix-retries', names(['create_pull_request'])).write.key, 'create-pr')
   assert.equal(github.tools.merge_pull_request, 'destructive')
   // an administrator's recipe is checked: bad words and patterns are dropped
-  const checked = checkRecipe({ tools: { ok_tool: 'lookup', 'bad name': 'lookup', other: 'admin' }, writes: [{ key: 'x', tool: 'create_issue', keywords: ['(a+)+$'] }, { key: 'y', tool: 'create_issue', keywords: ['\\bfile\\b'], args: { method: 'create', nested: { a: 1 } } }] })
+  const checked = checkAgentPlan({ tools: { ok_tool: 'lookup', 'bad name': 'lookup', other: 'admin' }, writes: [{ key: 'x', tool: 'create_issue', keywords: ['(a+)+$'] }, { key: 'y', tool: 'create_issue', keywords: ['\\bfile\\b'], args: { method: 'create', nested: { a: 1 } } }] })
   assert.deepEqual(checked.tools, { ok_tool: 'lookup' })
   assert.deepEqual(checked.writes.map((w) => [w.key, w.args]), [['y', { method: 'create' }]])
 })
@@ -523,9 +523,9 @@ test('review 1: read questions never reach the change planner; the lookups run a
   ]) assert.equal(asksForChange(change, issue), true, change)
   assert.deepEqual(changeClauses('list the open issues and file one for the retry bug'), ['file one for the retry bug'])
   // the gallery's known changes are tried on those clauses only
-  const github = checkRecipe(GALLERY.find((c) => c.id === 'github').recipe)
+  const github = checkAgentPlan(GALLERY.find((c) => c.id === 'github').recipe)
   assert.equal(matchWrite(github, 'show open issues in slatebox/app', new Set(['issue_write'])), null)
-  const linear = checkRecipe(cardFor('https://mcp.linear.app/mcp').recipe)
+  const linear = checkAgentPlan(cardFor('https://mcp.linear.app/mcp').recipe)
   assert.equal(matchWrite(linear, 'make a list of bugs from last cycle', new Set(['create_issue'])), null)
   // in an ask: the lookup planner runs, the change planner never does, and no card lands
   const world = makeWorld()

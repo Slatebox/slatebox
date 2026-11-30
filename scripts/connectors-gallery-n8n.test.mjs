@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { GALLERY, GROUPS, INVITE_CARDS, OWN_ADDRESS_CARDS, cardFor, filterCards, ownAddressMatches, writesAddress } from '../enterprise/common/gallery.mjs'
 import { EDITABLE } from '../enterprise/server/gallery-admin.mjs'
-import { checkRecipe } from '../enterprise/server/recipes.mjs'
+import { checkAgentPlan } from '../enterprise/server/agent-plans.mjs'
 import { alwaysAsks, actsWithoutAsking } from '../enterprise/server/service.mjs'
 import { secretInPath } from '../web/app/imports/api/common/library-model.mjs'
 
@@ -30,7 +30,7 @@ test('n8n is one card, next to Make, in the Work chip, with honest plain words',
   assert.equal(card.lands, 'Runs your n8n workflows as tools, such as adding a row or posting a message, each when you approve.')
   assert.equal(card.signIn, 'key')
   assert.equal(card.alwaysAsk, true)
-  assert.ok(checkRecipe(card.recipe))
+  assert.ok(checkAgentPlan(card.recipe))
   for (const [key, max] of Object.entries(EDITABLE)) {
     if (card[key] === undefined) continue
     assert.ok(card[key].length > 0 && card[key].length <= max, `${key} fits in ${max}`)

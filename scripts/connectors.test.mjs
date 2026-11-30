@@ -18,9 +18,9 @@ import { connectorPrincipal, createConnectorService } from '../enterprise/server
 import { connectorSettings } from '../enterprise/server/connector-settings.mjs'
 import { canonicalAddress, cardFor, filterCards, GALLERY, GROUPS, groupsIn, INVITE_CARDS, NATIVE_CARDS, OWN_ADDRESS_CARDS, RETIRED } from '../enterprise/common/gallery.mjs'
 import { EDITABLE } from '../enterprise/server/gallery-admin.mjs'
-import { matchIntent } from '../enterprise/server/recipes.mjs'
+import { matchIntent } from '../enterprise/server/agent-plans.mjs'
 import { readFileSync } from 'node:fs'
-import { checkRecipe } from '../enterprise/server/recipes.mjs'
+import { checkAgentPlan } from '../enterprise/server/agent-plans.mjs'
 import { sanitizeClientName } from '../web/app/imports/api/common/agent-label.mjs'
 import { connectorSuggestions } from './connector-suggestions-world.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -298,7 +298,7 @@ test('gallery: curated by what an agent adds that Slatebox cannot do; drawing an
   ])
   // US spelling, and every card has a recipe the server can read
   assert.ok(GALLERY.every((c) => !/summarise|colour|organis/i.test(JSON.stringify(c))), 'US spelling')
-  for (const card of GALLERY) assert.ok(checkRecipe(card.recipe), card.id)
+  for (const card of GALLERY) assert.ok(checkAgentPlan(card.recipe), card.id)
   assert.equal(cardFor('https://mcp.deepwiki.com/mcp').job, 'Code Q&A')
 })
 
@@ -333,7 +333,7 @@ test('gallery: every card is a well-formed listing (https address, unique id and
       assert.ok(!/\bA\.?I\b/.test(card[key]), `${card.id}.${key} says agent, not AI`)
     }
     assert.ok(/[.!?]$/.test(card.lands), `${card.id}: what lands is a sentence`)
-    assert.ok(checkRecipe(card.recipe), card.id)
+    assert.ok(checkAgentPlan(card.recipe), card.id)
   }
   // Agents that only draw what Slatebox draws are not listed (owner, 2026-11-24): Excalidraw, Mermaid, tldraw, whiteboards.
   assert.ok(!GALLERY.some((c) => /excalidraw|mermaid|whiteboard|tldraw/i.test(c.name + c.url)))
@@ -346,11 +346,11 @@ test('gallery: every card is a well-formed listing (https address, unique id and
 })
 
 test('gallery: refunds and destructive tools start off; the open agents need no sign-in; Jina answers papers asks with no planner', () => {
-  assert.equal(checkRecipe(cardFor('https://mcp.stripe.com').recipe).tools.create_refund, 'destructive')
-  assert.equal(checkRecipe(cardFor('https://mcp.atlassian.com/v2/mcp').recipe).tools.executeDestructive, 'destructive')
+  assert.equal(checkAgentPlan(cardFor('https://mcp.stripe.com').recipe).tools.create_refund, 'destructive')
+  assert.equal(checkAgentPlan(cardFor('https://mcp.atlassian.com/v2/mcp').recipe).tools.executeDestructive, 'destructive')
   assert.equal(cardFor('https://mcp.parallel.ai/mcp').signIn, undefined)
   assert.equal(cardFor('https://mcp.jina.ai/v1').signIn, undefined)
-  const jina = checkRecipe(cardFor('https://mcp.jina.ai/v1').recipe)
+  const jina = checkAgentPlan(cardFor('https://mcp.jina.ai/v1').recipe)
   assert.equal(matchIntent(jina, 'Find recent papers on remote team productivity').key, 'papers')
   assert.equal(matchIntent(jina, 'Read https://example.com/report.pdf'), null, 'reading a page is the planner\'s')
   assert.deepEqual(jina.intents[0].steps[0].tool, ['search_arxiv', 'search_ssrn'])

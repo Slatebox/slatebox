@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import {
   appFor, authorizationUrl, checkCallback, chooseRegistration, chooseScopes, discoverSignIn, exchangeCode, KNOWN_PROVIDERS, LEAST_SCOPES, refreshTokens, resourcesOf,
 } from '../enterprise/server/oauth.mjs'
-import { checkRecipe } from '../enterprise/server/recipes.mjs'
+import { checkAgentPlan } from '../enterprise/server/agent-plans.mjs'
 import { GALLERY } from '../enterprise/common/gallery.mjs'
 import { connectorSettings } from '../enterprise/server/connector-settings.mjs'
 
@@ -118,7 +118,7 @@ test('Zoom: its client secret goes in a Basic header, never the body; everyone e
 })
 
 test('Microsoft 365: every Work IQ tool that changes or sends starts off; its known ask is one of Work IQ\'s own tools', () => {
-  const recipe = checkRecipe(GALLERY.find((c) => c.id === 'microsoft365').recipe)
+  const recipe = checkAgentPlan(GALLERY.find((c) => c.id === 'microsoft365').recipe)
   for (const tool of ['create_entity', 'update_entity', 'delete_entity', 'do_action', 'call_function']) assert.equal(recipe.tools[tool], 'destructive', tool)
   assert.ok(!Object.values(recipe.tools).includes('change'), 'no override weakens a tool to a plain change')
   const workIqTools = ['fetch', 'create_entity', 'update_entity', 'delete_entity', 'do_action', 'call_function', 'ask', 'list_agents', 'get_schema', 'search_paths']

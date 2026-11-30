@@ -6,7 +6,7 @@
 //              couple notes" is 2), read from the request's own words; the answer is trimmed to it.
 //   reference  tools that only explain how to call others ("call this before …", read_me) are
 //              never offered to the planner, and never turned into notes.
-//   recipes    a gallery agent's known asks ("my latest commits", "my PRs to review"): fixed steps
+//   plans      a gallery agent's known asks ("my latest commits", "my PRs to review"): fixed steps
 //              this code runs, where a later step's arguments come from an earlier result by typed
 //              extraction (short ids and names only, never the server's words), so the planner
 //              never reads what the server said; and a fixed way to turn the answer into notes.
@@ -14,8 +14,8 @@
 import { changeClauses, plainText } from './tools.mjs'
 import { safeLink } from './results.mjs'
 
-export const RECIPE_LIMITS = Object.freeze({ steps: 4, calls: 5, runCalls: 6, each: 3, rounds: 3, notes: 12, valueChars: 100, rawBytes: 400000, patternChars: 200, patternText: 20000 })
-// Asks with no recipe: one planning round of two calls (a read-me tool never counts).
+export const AGENT_PLAN_LIMITS = Object.freeze({ steps: 4, calls: 5, runCalls: 6, each: 3, rounds: 3, notes: 12, valueChars: 100, rawBytes: 400000, patternChars: 200, patternText: 20000 })
+// Asks with no agent plan: one planning round of two calls (a read-me tool never counts).
 export const DEFAULT_PLAN = Object.freeze({ rounds: 1, calls: 2 })
 
 const WORD_NUMBERS = { one: 1, single: 1, two: 2, pair: 2, couple: 2, three: 3, few: 3, four: 4, several: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, dozen: 12 }
@@ -139,17 +139,17 @@ export function isReferenceTool(tool, recipe = null) {
   return REFERENCE_WORDS.test(String(tool?.description || ''))
 }
 
-/** The planning limits for an ask: a recipe's own, within the ceiling; else one round of two calls. */
+/** The planning limits for an ask: an agent plan's own, within the ceiling; else one round of two calls. */
 export function planLimits(recipe, ceiling) {
-  const rounds = Math.min(RECIPE_LIMITS.rounds, Math.max(1, Number(recipe?.rounds) || DEFAULT_PLAN.rounds))
+  const rounds = Math.min(AGENT_PLAN_LIMITS.rounds, Math.max(1, Number(recipe?.rounds) || DEFAULT_PLAN.rounds))
   const calls = Math.min(ceiling, Math.max(1, Number(recipe?.calls) || DEFAULT_PLAN.calls))
   return { rounds, calls }
 }
 
-// ---- recipes ----------------------------------------------------------------------------------
+// ---- agent plans --------------------------------------------------------------------------------
 
 /**
- * The intent of a recipe the request names (its keywords are patterns, any one matching), or null.
+ * The intent of an agent plan the request names (its keywords are patterns, any one matching), or null.
  * An intent that `needs` values the request does not name (owner/repo, an org) is passed over, so
  * "my commits this week/last week" is not read as the repository week/last.
  */
@@ -174,10 +174,10 @@ export function matchIntent(recipe, request, values = requestValues(request)) {
 /**
  * Whether an administrator's pattern is safe to run on text an outside server controls: short, no
  * back-references or lookarounds, and no quantified group that itself repeats ("(a+)+", "(a|aa)*"),
- * the shapes that can take exponential time. Patterns run on capped text only (RECIPE_LIMITS.patternText).
+ * the shapes that can take exponential time. Patterns run on capped text only (AGENT_PLAN_LIMITS.patternText).
  */
 export function safePattern(pattern) {
-  if (typeof pattern !== 'string' || !pattern || pattern.length > RECIPE_LIMITS.patternChars) return false
+  if (typeof pattern !== 'string' || !pattern || pattern.length > AGENT_PLAN_LIMITS.patternChars) return false
   if (/\\[1-9]|\\k<|\(\?<?[=!]/.test(pattern)) return false
   try {
     new RegExp(pattern)
@@ -211,7 +211,7 @@ const safeValue = (value) => (typeof value === 'number' && Number.isFinite(value
 export function rawData(raw) {
   if (raw?.structuredContent && typeof raw.structuredContent === 'object') return raw.structuredContent
   for (const block of Array.isArray(raw?.content) ? raw.content : []) {
-    if (block?.type !== 'text' || typeof block.text !== 'string' || block.text.length > RECIPE_LIMITS.rawBytes) continue
+    if (block?.type !== 'text' || typeof block.text !== 'string' || block.text.length > AGENT_PLAN_LIMITS.rawBytes) continue
     try {
       return JSON.parse(block.text)
     } catch {
@@ -248,7 +248,7 @@ export function pick(data, path) {
 
 /** A raw result's text blocks, joined (for 're:' extraction). */
 export function rawText(raw) {
-  return (Array.isArray(raw?.content) ? raw.content : []).filter((block) => block?.type === 'text' && typeof block.text === 'string').map((block) => block.text).join('\n').slice(0, RECIPE_LIMITS.rawBytes)
+  return (Array.isArray(raw?.content) ? raw.content : []).filter((block) => block?.type === 'text' && typeof block.text === 'string').map((block) => block.text).join('\n').slice(0, AGENT_PLAN_LIMITS.rawBytes)
 }
 
 /**
@@ -263,12 +263,12 @@ export function extract(data, spec = {}, text = '') {
       // Run on capped text only, and only a pattern that cannot take exponential time.
       if (!safePattern(path.slice(3))) found = []
       else try {
-        found = [...String(text).slice(0, RECIPE_LIMITS.patternText).matchAll(new RegExp(path.slice(3), 'g'))].map((m) => m[1]).slice(0, 10)
+        found = [...String(text).slice(0, AGENT_PLAN_LIMITS.patternText).matchAll(new RegExp(path.slice(3), 'g'))].map((m) => m[1]).slice(0, 10)
       } catch {
         found = []
       }
     } else found = pick(data, path)
-    out[name] = found.map(safeValue).filter(Boolean).slice(0, RECIPE_LIMITS.each)
+    out[name] = found.map(safeValue).filter(Boolean).slice(0, AGENT_PLAN_LIMITS.each)
   }
   return out
 }
@@ -341,7 +341,7 @@ function fill(template, values) {
  * → [{ tool, args }] ([] when a value it needs is missing)
  */
 export function stepCalls(step, values) {
-  const runs = step.each ? (values[step.each] || []).slice(0, RECIPE_LIMITS.each).map((value) => {
+  const runs = step.each ? (values[step.each] || []).slice(0, AGENT_PLAN_LIMITS.each).map((value) => {
     const [owner, repo] = String(value).split('/')
     return { ...values, item: value, ...(repo ? { owner, repo, fullName: value } : {}) }
   }) : [values]
@@ -365,7 +365,7 @@ export function stepCalls(step, values) {
 }
 
 /**
- * Notes from a recipe step's raw answer by its output rule, with no model:
+ * Notes from an agent plan step's raw answer by its output rule, with no model:
  *   { list: path to the items, text: "{repo} · {sha7} · {commit.message}", link: path, maxNotes }
  * {sha7} is the first 7 characters of sha; other {a.b} are paths into the item; {repo} is the
  * repository the call was about. Words are plain text; links only https.
@@ -373,7 +373,7 @@ export function stepCalls(step, values) {
 export function outputNotes(entries, output) {
   if (!output?.list || !output?.text) return []
   const notes = []
-  const max = Math.min(RECIPE_LIMITS.notes, Number(output.maxNotes) || RECIPE_LIMITS.notes)
+  const max = Math.min(AGENT_PLAN_LIMITS.notes, Number(output.maxNotes) || AGENT_PLAN_LIMITS.notes)
   // Every call's items together; with `newest` (a date path), newest first across all of them.
   let found = entries.flatMap((entry) => pick(entry.data, output.list).map((item) => ({ entry, item })))
   if (typeof output.newest === 'string') {
@@ -408,15 +408,15 @@ const repoFromUrl = (url) => {
   return match ? match[1] : ''
 }
 
-/** A recipe (from the gallery or an administrator's edit), checked: anything malformed is dropped. */
-export function checkRecipe(raw) {
+/** An agent plan (from the gallery or an administrator's edit), checked: anything malformed is dropped. */
+export function checkAgentPlan(raw) {
   if (!raw || typeof raw !== 'object') return null
   const intents = []
   for (const intent of Array.isArray(raw.intents) ? raw.intents.slice(0, 12) : []) {
     const key = typeof intent?.key === 'string' && /^[a-z0-9-]{1,40}$/.test(intent.key) ? intent.key : null
     const keywords = (Array.isArray(intent?.keywords) ? intent.keywords : []).filter(safePattern)
     const toolName = (name) => typeof name === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(name)
-    const steps = (Array.isArray(intent?.steps) ? intent.steps.slice(0, RECIPE_LIMITS.steps) : [])
+    const steps = (Array.isArray(intent?.steps) ? intent.steps.slice(0, AGENT_PLAN_LIMITS.steps) : [])
       .filter((step) => (Array.isArray(step?.tool) ? step.tool.length > 0 && step.tool.length <= 4 && step.tool.every(toolName) : toolName(step?.tool)))
     if (!key || !keywords.length || !steps.length) continue
     intents.push({
@@ -430,7 +430,7 @@ export function checkRecipe(raw) {
         ...(step.merge === true && { merge: true }),
         ...(Array.isArray(step.optional) && { optional: step.optional.filter((k) => typeof k === 'string') }),
       })),
-      ...(intent.output && typeof intent.output === 'object' && { output: { ...intent.output, maxNotes: Math.min(RECIPE_LIMITS.notes, Number(intent.output.maxNotes) || 5) } }),
+      ...(intent.output && typeof intent.output === 'object' && { output: { ...intent.output, maxNotes: Math.min(AGENT_PLAN_LIMITS.notes, Number(intent.output.maxNotes) || 5) } }),
       ...(typeof intent.label === 'string' && { label: plainText(intent.label, 60) }),
       ...(Array.isArray(intent.needs) && { needs: intent.needs.filter((n) => typeof n === 'string' && /^[A-Za-z]{1,20}$/.test(n)).slice(0, 4) }),
       // What to say when a step finds nothing it needs ("Try naming the repository (owner/name).").
@@ -438,8 +438,8 @@ export function checkRecipe(raw) {
     })
   }
   return {
-    rounds: Math.min(RECIPE_LIMITS.rounds, Math.max(1, Number(raw.rounds) || DEFAULT_PLAN.rounds)),
-    calls: Math.min(RECIPE_LIMITS.calls, Math.max(1, Number(raw.calls) || DEFAULT_PLAN.calls)),
+    rounds: Math.min(AGENT_PLAN_LIMITS.rounds, Math.max(1, Number(raw.rounds) || DEFAULT_PLAN.rounds)),
+    calls: Math.min(AGENT_PLAN_LIMITS.calls, Math.max(1, Number(raw.calls) || DEFAULT_PLAN.calls)),
     referenceTools: (Array.isArray(raw.referenceTools) ? raw.referenceTools : []).filter((t) => typeof t === 'string').slice(0, 20),
     intents,
     ...checkWriteParts(raw),
@@ -450,7 +450,7 @@ export function checkRecipe(raw) {
 // About you › "Use <tool> to personalize" (S3, 2026-11-26): a few read-only calls, each answer
 // capped, the whole sample capped, never a planner. A step names its tool (or alternatives: the first
 // this agent may use as a lookup wins) and fixed arguments; a later step may take a short value an
-// earlier one extracted ({login}, {cloudId}), as recipe steps do.
+// earlier one extracted ({login}, {cloudId}), as agent plan steps do.
 export const LOOK_LIMITS = Object.freeze({ steps: 3, calls: 3, charsPerCall: 1200, chars: 3600 })
 
 /** A look-around, checked: at most LOOK_LIMITS.steps steps with a tool and fixed arguments. null when there is none. */
@@ -462,7 +462,7 @@ export function checkLookAround(raw) {
     const tool = Array.isArray(step?.tool) ? (step.tool.length && step.tool.length <= 4 && step.tool.every(toolName) ? step.tool : null) : toolName(step?.tool) ? step.tool : null
     // Fixed values only: a planner never fills a look-around's arguments.
     const args = step?.args && typeof step.args === 'object' && !Array.isArray(step.args)
-      ? Object.fromEntries(Object.entries(step.args).filter(([k, v]) => /^[A-Za-z0-9_.$-]{1,40}$/.test(k) && (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= RECIPE_LIMITS.valueChars))).slice(0, 8))
+      ? Object.fromEntries(Object.entries(step.args).filter(([k, v]) => /^[A-Za-z0-9_.$-]{1,40}$/.test(k) && (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= AGENT_PLAN_LIMITS.valueChars))).slice(0, 8))
       : step?.args === undefined ? {} : null
     if (!tool || !args) continue
     steps.push({ tool, args, ...(step.extract && typeof step.extract === 'object' && !Array.isArray(step.extract) && { extract: step.extract }) })
@@ -475,7 +475,7 @@ const FIELD_KEYS = ['title', 'body', 'target', 'item']
 const toolNameOk = (name) => typeof name === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(name)
 
 /**
- * The write half of a recipe (owner, 2026-11-24: agents read and write):
+ * The write half of an agent plan (owner, 2026-11-24: agents read and write):
  *   tools   { toolName: 'lookup' | 'change' | 'destructive' }: an administrator's word for what a
  *           tool does, over its annotations and name (enterprise/server/tools.mjs classifyTool).
  *   writes  the changes the agent is known for, each { key, label, tool (or alternatives), keywords,
@@ -502,7 +502,7 @@ export function checkWriteParts(raw) {
     }
     // Fixed values (strings, numbers, booleans) the planner's arguments never override.
     const args = write.args && typeof write.args === 'object' && !Array.isArray(write.args)
-      ? Object.fromEntries(Object.entries(write.args).filter(([k, v]) => /^[A-Za-z0-9_.-]{1,40}$/.test(k) && (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= RECIPE_LIMITS.valueChars))).slice(0, 8))
+      ? Object.fromEntries(Object.entries(write.args).filter(([k, v]) => /^[A-Za-z0-9_.-]{1,40}$/.test(k) && (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= AGENT_PLAN_LIMITS.valueChars))).slice(0, 8))
       : {}
     writes.push({ key, tool, keywords, label: plainText(write.label || '', 60) || null, ...(Object.keys(fields).length && { fields }), ...(Object.keys(args).length && { args }) })
   }
