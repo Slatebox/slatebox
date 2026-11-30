@@ -34,7 +34,9 @@ test('every recipes action is accepted, with the scopes recipes add', () => {
 
 test('permissions outside Slatebox, approvals and the server switch: people only, in the app', () => {
   const registry = build()
-  for (const id of ['recipes.grant', 'recipes.revoke', 'recipes.decideWrite', 'recipes.admin.setEnabled', 'recipes.admin.status', 'recipes.admin.pauseAll', 'recipes.pauseMine', 'recipes.team.set']) {
+  // Restated (agent parity 2, 2026-11-30): recipes.pauseMine and recipes.team.get reach agents (below); a team's
+  // switch (recipes.team.set) stays a team admin's own, in the app, like every team-wide setting.
+  for (const id of ['recipes.grant', 'recipes.revoke', 'recipes.decideWrite', 'recipes.admin.setEnabled', 'recipes.admin.status', 'recipes.admin.pauseAll', 'recipes.team.set']) {
     const action = registry.get(id)
     assert.deepEqual(action.principals, ['person'], id)
     assert.equal(action.mounts.http, null, id)
@@ -113,4 +115,41 @@ test('testing a webhook reaches an outside server, so its tool is not a read-onl
   )
   // The gate still reads the action: a write that saves nothing here.
   assert.equal(registry.get('recipes.hooks.test').readOnly, true)
+})
+
+// Agent parity 2 (2026-11-30): an agent pauses or resumes everything that runs for its person (recipes:write), and
+// reads whether its person's team allows recipes (recipes:read). Never more than the person: their own recipes, their
+// own team; never a guest; the token's scope first.
+test('an agent pauses and resumes all its person\'s recipes, and reads its team\'s switch; refusals keep their codes', async () => {
+  const registry = build()
+  const pauseMine = registry.get('recipes.pauseMine')
+  assert.deepEqual(pauseMine.principals, ['person', 'agent'])
+  assert.deepEqual(pauseMine.mounts.http, { method: 'POST', path: '/me/recipes/pause', operationId: 'pauseMyRecipes' })
+  assert.equal(pauseMine.scope, 'recipes:write')
+  assert.equal(pauseMine.idempotency, 'optional', 'a bound write declares idempotency (the server will not start otherwise)')
+  assert.equal(pauseMine.destructive, false)
+  assert.equal(pauseMine.tool.name, 'recipes_pause_mine')
+  const teamGet = registry.get('recipes.team.get')
+  assert.deepEqual([teamGet.kind, teamGet.scope, teamGet.mounts.http.method, teamGet.mounts.http.path], ['read', 'recipes:read', 'GET', '/teams/{orgId}/recipes'])
+  const bound = boundActions(registry).map((a) => a.id)
+  assert.ok(bound.includes('recipes.pauseMine') && bound.includes('recipes.team.get') && !bound.includes('recipes.team.set'))
+
+  const w = createRecipeWorld({ recipes: [{ manifest: testGraph.manifest, run: testGraph.run }], vendors: { github: { tree: async () => ({ sha: 's', nodes: [{ key: 'a', text: 'a' }], edges: [] }) } } })
+  const live = build(() => w.service)
+  const token = { kind: 'agent', userId: 'ana', tokenId: 't1', scopes: ['recipes:read', 'recipes:write'] }
+  await assert.rejects(live.run({ ...token, scopes: ['recipes:read'] }, 'recipes.pauseMine', { paused: true }), { status: 403, code: 'insufficient_scope' })
+  assert.equal(w.state.ownerPaused.has('ana'), false, 'nothing paused without the permission')
+  assert.equal((await live.run(token, 'recipes.pauseMine', { paused: true })).body.paused, true)
+  assert.ok(w.state.ownerPaused.has('ana') && !w.state.ownerPaused.has('bo'), 'its own person only')
+  assert.equal((await live.run(token, 'recipes.pauseMine', { paused: false })).body.paused, false)
+  assert.equal(w.state.ownerPaused.has('ana'), false)
+  await assert.rejects(live.run({ kind: 'guest', userId: 'gus' }, 'recipes.pauseMine', { paused: true }), { status: 403 })
+  // the team switch: a member's agent reads it; anyone else's is told the team is not theirs
+  w.state.members.add('ana:team1')
+  w.state.orgOff.add('team1')
+  assert.deepEqual((await live.run(token, 'recipes.team.get', { orgId: 'team1' })).body, { orgId: 'team1', allowed: false })
+  await assert.rejects(live.run({ ...token, userId: 'bo' }, 'recipes.team.get', { orgId: 'team1' }), { status: 404, code: 'not_found' })
+  await assert.rejects(live.run({ ...token, scopes: ['slates:read'] }, 'recipes.team.get', { orgId: 'team1' }), { status: 403, code: 'insufficient_scope' })
+  // changing it stays a team admin's, in the app
+  await assert.rejects(live.run(token, 'recipes.team.set', { orgId: 'team1', allowed: true }), { status: 403, code: 'session_required' })
 })

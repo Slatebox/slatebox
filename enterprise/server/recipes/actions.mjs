@@ -6,7 +6,9 @@
 // (service.mjs). Scopes: recipes:read, recipes:write, recipes:run.
 // Never a token's, a script's or MCP's: recipes.grant and recipes.revoke (a standing permission to
 // change things outside Slatebox), recipes.decideWrite (approving one such change) and
-// recipes.admin.* (the install switch): DDP only, people only, and NEVER_BOUND.
+// recipes.admin.* (the install switch) and recipes.team.set (a team admin's switch for every project of the
+// team, like every team-wide setting): DDP only, people only, and NEVER_BOUND. recipes.pauseMine (stop or
+// restart everything that runs for you) and recipes.team.get (whether your team allows recipes) reach agents.
 // Literal routes come before /recipes/{instanceId} (Express matches in order).
 import { defineAction } from '/server/actions/registry.mjs'
 import { cardIdInput, draftOutput, empty, grantIdInput, hookIdInput, hookOutput, instanceIdInput, obj, open, projectIdInput, recipeOutput, runIdInput, runOutput, setupOutput, shareIdInput, specInput, triggerInput } from './schemas.mjs'
@@ -499,24 +501,27 @@ export function recipeActions(service) {
       handler: call((s, p, i) => s.pauseProject(p, i.projectId, i.paused)),
     }),
     defineAction({
-      ...people,
+      ...recipesBase,
       ...write,
       id: 'recipes.pauseMine',
       title: 'Pause all my recipes',
-      description: 'Pause (paused: true) or resume every recipe that runs for you (Profile). You only.',
+      description: 'Pause (paused: true) or resume every recipe that runs for you, as Profile does: none runs while they are paused. Your own only; a recipe a person paused stays paused for them to resume.',
       scope: 'recipes:write',
+      mounts: { ddp: true, http: { method: 'POST', path: '/me/recipes/pause', operationId: 'pauseMyRecipes' } },
+      tool: { name: 'recipes_pause_mine', title: 'Pause all my recipes', description: 'Stop or restart every recipe that runs for you at once.' },
       input: obj({ paused: { type: 'boolean' } }, ['paused']),
       output: open({ paused: { type: 'boolean' } }),
       audit: { inside: SERVICE },
       handler: call((s, p, i) => s.pauseMine(p, i.paused)),
     }),
     defineAction({
-      ...people,
+      ...recipesBase,
       id: 'recipes.team.get',
       title: 'Recipes in a team',
-      description: 'Whether a team allows recipes (Team settings). Members of the team.',
+      description: 'Whether a team allows recipes (Team settings): when it does not, no recipe runs in its projects. Members of the team. Only a team admin changes it, in the app.',
       kind: 'read',
       scope: 'recipes:read',
+      mounts: { ddp: true, http: { method: 'GET', path: '/teams/{orgId}/recipes', operationId: 'teamRecipes' } },
       input: obj({ orgId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' } }, ['orgId']),
       output: open({ orgId: { type: 'string' }, allowed: { type: 'boolean' } }),
       handler: call((s, p, i) => s.teamGet(p, i.orgId)),

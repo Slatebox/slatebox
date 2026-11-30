@@ -828,7 +828,8 @@ export function createRecipeService(deps) {
 
     /** "Pause all my recipes": none that runs for the caller runs until they turn it back. */
     async pauseMine(principal, paused) {
-      if (principal.kind !== 'person') refuse(403, 'forbidden', 'Only you can pause all your recipes, in your profile.')
+      // the person, or their own agent (a token of theirs): never a guest, never someone else's recipes
+      if (!['person', 'agent'].includes(principal.kind) || !principal.userId) refuse(403, 'forbidden', 'Only you can pause all your recipes.')
       await switches.setOwnerPaused(principal.userId, Boolean(paused))
       const rows = await instances.find({ ownerId: principal.userId }, { limit: 200 }).toArray()
       for (const instance of rows) {
