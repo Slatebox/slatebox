@@ -36,5 +36,13 @@ for (const [edition, { settings, access }] of Object.entries(editions)) {
     for (const action of boundActions(registry).filter((a) => a.kind === 'write'))
       assert.ok(['optional', 'required'].includes(action.idempotency), `${action.id} declares idempotency`)
     assert.ok(JSON.stringify(manifest).includes('live.zoom.unpair'))
+    // Agent parity 2 (2026-11-30): the writes and reads it bound, open-source and enterprise, are in the manifest
+    // the server builds at start (each write declares idempotency, checked above for every bound write).
+    const methods = new Set(manifest.methods.map((method) => method.name))
+    for (const id of ['recipes.pauseMine', 'recipes.team.get', 'smartComponents.refine', 'slates.updateSettings', 'versions.list', 'versions.get', 'versions.restore',
+      'presentations.live.start', 'presentations.live.move', 'presentations.live.end', 'presentations.live.get'])
+      assert.ok(bound.includes(id) && methods.has(id), `${id} is bound into the exec client`)
+    // and what stays a person's own never is
+    for (const id of ['recipes.team.set', 'recipes.grant', 'recipes.decideWrite']) assert.equal(methods.has(id), false, `${id} stays a person's`)
   })
 }

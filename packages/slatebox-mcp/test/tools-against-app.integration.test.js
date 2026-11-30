@@ -56,6 +56,9 @@ const { makeFeedback } = await import(new URL("../../scripts/feedback-test-store
 // smartComponents.draft (2026-11-30): the drafting is a stand-in (no model); the builder slate is the library's own.
 const { createComponentDrafts } = await import(new URL("server/library/component-draft.mjs", app));
 const { parseComponentDraft } = await import(new URL("server/methods/workshop-component-draft.mjs", app));
+// Agent parity 2 (2026-11-30): a board changed in words (its conversation a stand-in), a slate's versions, presenting live.
+const { boardEditsBetween } = await import(new URL("server/library/board-edits.mjs", app));
+const { createSlateVersions } = await import(new URL("server/slate-versions/core.mjs", app));
 
 const at = (doc, path) => path.split(".").reduce((value, key) => value?.[key], doc);
 function put(doc, path, value) {
@@ -219,7 +222,48 @@ async function instance(t) {
         cards: ["Priya Raman", "Tom Becker", "Ana Ruiz", "Lee Park", "Sam Ortiz", "Jo Kim"].map((label, i) => ({ id: `c${i}`, label, laneId: "applied" })),
         rules: [{ kind: "one-step" }] }),
       library: { canBuildDrafted: (principal) => library.library.canBuildDrafted(principal), buildDrafted: (principal, input) => library.library.buildDrafted(principal, input) },
+      // smartComponents.refine: the board's conversation, stood in for (no model): it proposes a Blocked lane
+      chat: async ({ input }) => {
+        const workshop = (await slates.findOne({ shareId: input.shareId })).creative.model.workshop;
+        return { reply: "Added a Blocked lane.", workshop: { ...workshop, lanes: [...workshop.lanes, { id: "blocked", label: "Blocked", capacity: 3 }] } };
+      },
+      editsBetween: boardEditsBetween,
     }),
+    // versions.*: the canvas's one automatic version (its rules: scripts/slate-versions.test.mjs)
+    slateVersions: createSlateVersions({
+      snapshots: (() => {
+        const rows = [{ _id: "ver1", slateId: "canvas-id", userId: "owner", snapshot: JSON.stringify({ options: { id: "canvas-id", name: "Probe" }, nodes: [note("a", "Alpha", 0)] }), created: new Date(1) }];
+        const match = (query) => (row) => Object.entries(query).every(([key, value]) => row[key] === value);
+        return {
+          find: async (query, { skip, limit }) => rows.filter(match(query)).slice(skip, skip + limit),
+          count: async (query) => rows.filter(match(query)).length,
+          findOne: async (query) => rows.find(match(query)) || null,
+        };
+      })(),
+      projectRoleOf: async () => null, projectCan: () => false, saveCore,
+    }),
+    // presentations.live.*: the live session on the canvas's own row (its rules: scripts/presentations-live-agent.test.mjs)
+    liveSessions: {
+      resolve: async (shareId) => { const slate = await slates.findOne({ shareId }); return slate && { slateBase: slate, accessLevel: "edit", canEdit: true }; },
+      boards: {
+        async findOneAndUpdate(selector, update) {
+          // the stored row itself (findOne answers a copy)
+          const slate = slates.rows.find((row) => row.shareId === "canvas");
+          for (const [key, value] of Object.entries(selector)) {
+            if (key === "$expr") { if (!(slate.livePresentation?.expiresAt > Date.now())) return null; continue; }
+            if (key === "livePresentation") { if (JSON.stringify(slate.livePresentation ?? null) !== JSON.stringify(value)) return null; continue; }
+            if ((at(slate, key) ?? null) !== value) return null;
+          }
+          if (update.$unset) delete slate.livePresentation;
+          for (const [key, value] of Object.entries(update.$set || {})) {
+            if (key === "livePresentation") slate.livePresentation = structuredClone(value);
+            else slate.livePresentation[key.split(".")[1]] = value;
+          }
+          for (const [key, value] of Object.entries(update.$max || {})) slate.livePresentation[key.split(".")[1]] = Math.max(slate.livePresentation[key.split(".")[1]], value);
+          return { livePresentation: structuredClone(slate.livePresentation) };
+        },
+      },
+    },
     listSlates: async ({ userId, limit }) => slates.rows.filter((row) => row.userId === userId).slice(0, limit),
     deleteSlate: async (slate) => { deletedSlates.push(slate.shareId); return { deleted: true }; },
     resolveSlateForUser: async (shareId, userId) => {
@@ -688,6 +732,23 @@ return slatebox.agentTasks.update({ shareId: "canvas", taskId: ${JSON.stringify(
   const drafted = await ok(`return slatebox.smartComponents.draft({ description: "A hiring pipeline: Applied, Phone screen, Onsite that holds five, Offer. Cards are candidates; one step at a time." })`);
   assert.deepEqual([drafted.title, drafted.outline.lanes.length, (await stored(drafted.shareId)).library.mode], ["Hiring pipeline", 4, "build"]);
   assert.equal((await ok(`return slatebox.library.saveDraft({ shareId: ${JSON.stringify(drafted.shareId)}, title: "Probe hiring", summary: "Applied to offer" })`)).status, "draft");
+  // Changed in words (smartComponents.refine): the board's proposal saved as workshop_edits, by its rules.
+  const refined = await ok(`return slatebox.smartComponents.refine({ shareId: ${JSON.stringify(drafted.shareId)}, words: "Add a Blocked lane that holds three." })`);
+  assert.deepEqual([refined.outcome, (await stored(drafted.shareId)).creative.model.workshop.lanes.map((lane) => lane.label).at(-1)], ["saved", "Blocked"]);
+  // A slate's settings (slates.updateSettings): the agent conversation switched off, saved as an edit.
+  assert.equal((await ok(`return slatebox.slates.updateSettings({ shareId: "canvas", aiConversation: { active: false } })`)).shareId, "canvas");
+  // Versions: list, read one, and put it back once the person agrees (a restore replaces the slate).
+  const versions = await ok(`return slatebox.versions.list({ shareId: "canvas" })`);
+  assert.equal(versions.versions.length, 1);
+  assert.ok((await ok(`return slatebox.versions.get({ shareId: "canvas", versionId: "ver1" })`)).slate);
+  await confirmed(`return slatebox.versions.restore({ shareId: "canvas", versionId: "ver1" })`, ["removes"]);
+  // Presenting live: start, move, read, end, on the probe's deck.
+  const live = await ok(`const s = await slatebox.presentations.live.start({ shareId: "canvas" });
+const moved = await slatebox.presentations.live.move({ shareId: "canvas", sessionId: s.sessionId, controlKey: s.controlKey, revision: s.revision, step: 1 });
+const seen = await slatebox.presentations.live.get({ shareId: "canvas" });
+const ended = await slatebox.presentations.live.end({ shareId: "canvas", sessionId: s.sessionId, controlKey: s.controlKey, revision: moved.revision });
+return { step: moved.step, following: Boolean(seen), ended: ended.ended }`);
+  assert.deepEqual(live, { step: 1, following: true, ended: true });
   const second = await ok(`const { shareId } = await slatebox.library.branch({ itemId: "triage" });
 return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "Sort what comes in" })`);
   const lib2 = (code) => code.replaceAll("ITEM", JSON.stringify(second.itemId));
