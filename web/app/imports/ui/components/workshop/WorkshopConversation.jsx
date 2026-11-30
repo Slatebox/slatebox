@@ -99,7 +99,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // Few of today's free agent requests left (or none): said under the conversation after the agent answers.
   const [agentLeft, checkAgentLeft] = useAgentLeft()
   const askedAgent = useRef(false)
-  const callAgent = (...args) => { askedAgent.current = true; return Meteor.callAsync(...args) }
+  const viaAgent = (call) => { askedAgent.current = true; return call }
   const [busy, setBusy] = useState(false)
   // A drawing proposal from the slate's own conversation: notes or steps to add beside the workshop.
   const [drawing, setDrawing] = useState(null)
@@ -198,8 +198,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     const via = nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
     let before
     try { before = readNodes?.() } catch { /* Checked again on Keep by the server. */ }
-    const draft = await callAgent(via + '.preview', shareId, message, turns.slice(-6),
-      selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' ? { kind: 'board', label: model.title.slice(0, 120) } : null)
+    const draft = await viaAgent(Meteor.callAsync(via + '.preview', shareId, message, turns.slice(-6),
+      selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' ? { kind: 'board', label: model.title.slice(0, 120) } : null))
     // A question answered in words: nothing to keep.
     if (draft.reply) return { reply: draft.reply }
     return { drawing: { ...draft, message, via, before } }
@@ -217,7 +217,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       }
       try { return { ...proposeDirectMapEdit(model, message, context ?? undefined), revision } } catch (err) {
         if (err.code !== 'not-understood') throw err
-        if (access) return callAgent('workshops.mapChat', { shareId, revision, message, history: spoken(history), ...(context && { selection: context }), ...boardOf(board) })
+        if (access) return viaAgent(Meteor.callAsync('workshops.mapChat', { shareId, revision, message, history: spoken(history), ...(context && { selection: context }), ...boardOf(board) }))
         return drawOnSlate(message)
       }
     }
@@ -248,7 +248,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       const better = focus && lib?.catalogSuggest(message, model)
       if (better) { const turn = lib.recommendTurn(model, better); return { reply: turn.content, catalog: turn.catalog, adds: turn.adds } }
       if (!access) return drawOnSlate(message)
-      const answer = await callAgent('workshops.laneChat', { shareId, revision, selection: context, message, history: spoken(history), ...boardOf(board) })
+      const answer = await viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context, message, history: spoken(history), ...boardOf(board) }))
       const named = answer?.recommend && lib?.catalogEntry(answer.recommend.component)
       if (named && !answer.workshop) return { reply: answer.reply, catalog: [named.id], adds: named.addSay[0] }
       return answer
@@ -262,7 +262,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     if (otherMap) {
       try { return { ...proposeDirectMapEdit(other, message, at ?? undefined), revision: target.revision } } catch (err) {
         if (err.code !== 'not-understood') throw err
-        if (access) return callAgent('workshops.mapChat', { shareId, revision: target.revision, message, history: spoken(history), ...(at && { selection: at }), ...boardOf(target) })
+        if (access) return viaAgent(Meteor.callAsync('workshops.mapChat', { shareId, revision: target.revision, message, history: spoken(history), ...(at && { selection: at }), ...boardOf(target) }))
         return drawOnSlate(message)
       }
     }
@@ -271,7 +271,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (err.code === 'drawing') return drawOnSlate(message)
       if (err.code !== 'not-understood') throw err
       if (!access) return drawOnSlate(message)
-      return callAgent('workshops.laneChat', { shareId, revision: target.revision, selection: at, message, history: spoken(history), ...boardOf(target) })
+      return viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision: target.revision, selection: at, message, history: spoken(history), ...boardOf(target) }))
     }
   }
   // The AI turn names a further board (b2…); the first board's turn is as it always was.
