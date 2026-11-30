@@ -208,7 +208,7 @@ export default function OrganizeDialog({ open, drive, folders, folderId, folderN
         ) : (
           <>
             <Button onClick={onClose} disabled={busy}>Close</Button>
-            {tab === 'ask' && <Button variant="contained" disableElevation onClick={propose} disabled={busy || !cost}>Propose</Button>}
+            {tab === 'ask' && <Button variant="contained" disableElevation onClick={propose} disabled={busy || !cost || cost.usedUp}>Propose</Button>}
           </>
         )}
       </DialogActions>
