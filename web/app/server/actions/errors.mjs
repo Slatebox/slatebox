@@ -16,8 +16,16 @@ export const problem = (status, code, message, extra) =>
 
 // Errors thrown by the existing operation cores carry {status, code}. A 4xx with a code is
 // the caller's to read; anything else is a failure of this server and is not described.
+// A meter refusal (metering/meteor.js refusalError: a Meteor.Error whose details carry the pay
+// action) is the person's own answer, not a failure: a token's call hears it as the person does,
+// 402 with its code (pro, balance, agent_allowance, ...) and the pay action, never a 500.
+const meterRefusal = (error) =>
+  error?.errorType === 'Meteor.Error' && typeof error.error === 'string' && error.details && Object.hasOwn(error.details, 'pay')
+
 export function toActionError(error, failure) {
   if (error instanceof ActionError) return error
+  if (meterRefusal(error))
+    return new ActionError(402, error.error.replace(/-/g, '_'), error.reason || error.message, { details: { pay: error.details.pay } })
   if (
     Number.isInteger(error?.status) &&
     error.status >= 400 &&
