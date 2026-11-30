@@ -2,7 +2,8 @@
 // agent (the app's panel reads them through slates.getSnapshots). The rules and the save are server/slate-versions/core.mjs
 // (deps.slateVersions); who may: the slate's owner, or a manager or owner of its project, and each
 // sees their own versions, as in the app. Putting a version back replaces the slate's notes, so it is
-// destructive and held for the person's OK (confirm), and an agent restores only by the rules its
+// destructive: an exec script holds it for the person's OK (removes), as it holds slates.delete (not
+// confirm, which the gate reads as widening who sees the slate; a restore keeps sharing as it is), and an agent restores only by the rules its
 // edits meet (slate-undo.mjs): not while people paused the slate's agents, and only where a person
 // lets it edit directly.
 import { defineAction } from './registry.mjs'
@@ -106,7 +107,6 @@ export const slatesVersionsRestore = defineAction({
   toolset: 'signoffs',
   kind: 'write',
   destructive: true,
-  confirm: true,
   scope: 'slates:write',
   principals: ['agent'],
   mounts: { http: { method: 'POST', path: '/slates/{shareId}/versions/{versionId}/restore', operationId: 'restoreSlateVersion' } },

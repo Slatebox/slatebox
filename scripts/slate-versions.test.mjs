@@ -61,7 +61,7 @@ async function makeWorld(t, { role = null } = {}) {
   return { world, rows, roles, as, person };
 }
 
-test("one contract: reads with slates:read, a restore with slates:write that is destructive, confirmed and idempotent; bound to agents", () => {
+test("one contract: reads with slates:read, a restore with slates:write that is destructive (held for a person's OK) and idempotent; bound to agents", () => {
   const registry = createAppRegistry();
   const list = registry.get("versions.list");
   const get = registry.get("versions.get");
@@ -74,7 +74,10 @@ test("one contract: reads with slates:read, a restore with slates:write that is 
     assert.equal(action.mounts.ddp, false, "no Meteor method no page calls");
   }
   assert.equal(restore.destructive, true, "it replaces the notes there now");
-  assert.equal(restore.confirm, true, "held for a person's OK, as the app asks");
+  // held for a person's OK in a script as slates.delete is (the gate's removes rule); not confirm, which the gate
+  // reads as widening who sees the slate: a restore keeps sharing and visibility as they are
+  assert.equal(restore.confirm, false, "its hold says removes, never widens_access");
+  assert.equal(registry.get("slates.delete").confirm, false);
   assert.equal(restore.idempotency, "optional", "a bound write declares idempotency, or the server does not start");
   assert.equal(restore.changesNoSlate, false);
   assert.equal(restore.audit.action, "slate.versionRestored");
