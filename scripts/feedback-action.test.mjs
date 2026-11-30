@@ -42,7 +42,6 @@ test('feedback.send: anyone signed in, guests and agents; a write that waits for
   assert.equal(action.bodyLimit, '1536kb')
   assert.deepEqual(action.mounts.http, { method: 'POST', path: '/feedback', operationId: 'sendFeedback' })
   // Restated (project folders, 2026-11-30): tidying a project's folders (organize) is tool-only too.
-  // Restated (agent parity, 2026-11-30): drafting a smart component (smartComponents.draft) is tool-only too.
   // Restated (agent parity, 2026-11-30): drafting a smart component (smartComponents.draft) and reading sign-offs
   // (attestations.list, get) are tool-only too.
   assert.deepEqual(TOOL_ONLY_TOOLSETS, ['feedback', 'organize', 'drafting', 'signoffs'])

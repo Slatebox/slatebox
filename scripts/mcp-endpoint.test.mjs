@@ -119,7 +119,6 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // and undo (projects.organize.*, projects.view.set; it was 96).
 // Restated (agent parity, 2026-11-30): one more, draft_smart_component (smartComponents.draft: a custom smart component
 // from plain words, on a new builder slate; it was 102).
-// from plain words, on a new builder slate; it was 103).
 // Restated (agent parity, 2026-11-30): two more, list_signed_off_versions and get_signed_off_version
 // (attestations.list and get for a token with slates:read; it was 103).
 test("the app's server card comes from the action registry: 105 tools, 6 prompts, as generated", async () => {
