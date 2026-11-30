@@ -16,7 +16,7 @@ import {
 } from '../enterprise/server/oauth.mjs'
 import { createVault, credentialId, SignInNeeded } from '../enterprise/server/credentials.mjs'
 import { createSignIn, probe } from '../enterprise/server/signin.mjs'
-import { COOKIE_PREFIX, readCookies, signInRoutes } from '../enterprise/server/routes.mjs'
+import { CLAIM_PATH, COOKIE_PREFIX, INSTALL_PATHS, readCookies, signInRoutes } from '../enterprise/server/routes.mjs'
 import { connectorSettings } from '../enterprise/server/connector-settings.mjs'
 import { createConnectorService } from '../enterprise/server/service.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
@@ -91,12 +91,12 @@ function clientMemory() {
   return { rows, get: async (id) => rows.get(id) || null, put: async (doc) => void rows.set(doc._id, doc) }
 }
 
-function makeSignIn({ apps = {}, origin = ORIGIN, master = newMaster(), now = Date.now } = {}) {
+function makeSignIn({ apps = {}, origin = ORIGIN, master = newMaster(), now = Date.now, natives = {}, claims = {} } = {}) {
   const credentials = credentialMemory()
   const flows = flowMemory()
   const clients = clientMemory()
   const vault = createVault({ store: credentials, master, fetch: signInFetch, secretFor: (reg) => apps[reg.provider]?.clientSecret || null, now, sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 5))) })
-  const signIn = createSignIn({ flows, clients, vault, master, fetch: signInFetch, apps: () => apps, origin: () => origin, devOrigins: [servers.origin], now })
+  const signIn = createSignIn({ flows, clients, vault, master, fetch: signInFetch, apps: () => apps, origin: () => origin, devOrigins: [servers.origin], natives, claims, now })
   return { credentials, flows, clients, vault, signIn, master }
 }
 
@@ -683,6 +683,7 @@ function fakeRes() {
   res.send = (body) => { res.body = body; return res }
   res.json = (body) => { res.body = body; return res }
   res.redirect = (code, url) => { res.statusCode = code; res.headers.location = url; return res }
+  res.end = () => res
   return res
 }
 
@@ -699,8 +700,9 @@ test('routes: the client document, the start (HttpOnly cookie, then the server\'
   assert.deepEqual(routes.filter((r) => r.method === 'GET').map((r) => r.path).sort(), ['/connectors/oauth/callback', '/connectors/oauth/claim', '/oauth/mcp-client.json'])
   assert.deepEqual(routes.filter((r) => r.path === '/connectors/oauth/claim').map((r) => r.method).sort(), ['GET', 'POST'])
   assert.equal(routes.some((r) => r.path.startsWith('/connectors/oauth/install/')), false, 'no installers: no GET that starts an install')
-  // the GET only reads: a browser without the install's cookie learns nothing and no cookie is set
-  const claimGet = routes.find((r) => r.path === '/connectors/oauth/claim' && r.method === 'GET')
+  // the GET only reads, and only for the browser that started the install (its cookie): an
+  // unknown flow is refused, and no cookie is ever set
+  const claimGet = routes.find((r) => r.path === CLAIM_PATH && r.method === 'GET')
   const peek = fakeRes()
   await claimGet.handler({ query: { flow: `f${'A'.repeat(24)}` }, headers: {} }, peek)
   assert.equal(peek.statusCode, 400)
@@ -708,6 +710,43 @@ test('routes: the client document, the start (HttpOnly cookie, then the server\'
   assert.equal(peek.body.workspace, undefined)
   assert.equal(peek.headers['set-cookie'], undefined)
   assert.equal(peek.headers['cache-control'], 'no-store')
+  // a real install, begun at the vendor and finished there, so it is held: without this browser's
+  // cookie, or with another browser's, its workspace is never told; with it, it is
+  const vendor = makeSignIn({
+    origin: 'https://app.example',
+    natives: { slack: async () => ({ host: 'Acme chat', held: { teamName: 'Acme', token: 'held-token-not-for-strangers' } }) },
+    claims: { slack: async () => ({ host: 'Acme chat', workspace: 'Acme' }) },
+  })
+  const vendorRoutes = signInRoutes({
+    signIn: () => vendor.signIn, origin: () => 'https://app.example', userFor: userFromToken,
+    installers: { slack: () => vendor.signIn.startInstall({ kind: 'slack', issuer: 'https://vendor.example', authorize: (state, redirectUri) => `https://vendor.example/authorize?${new URLSearchParams({ state, redirect_uri: redirectUri })}` }) },
+  })
+  const vendorRoute = (method, path) => vendorRoutes.find((r) => r.method === method && r.path === path).handler
+  const install = fakeRes()
+  await vendorRoute('GET', INSTALL_PATHS.slack)({ query: {}, headers: {} }, install)
+  assert.equal(install.statusCode, 302)
+  const [pair] = install.headers['set-cookie'].split(';')
+  const installFlow = pair.slice(COOKIE_PREFIX.length, pair.indexOf('='))
+  const back = fakeRes()
+  await vendorRoute('GET', '/connectors/oauth/callback')({ query: { state: new URL(install.headers.location).searchParams.get('state'), code: 'vendor-code' }, headers: { cookie: pair } }, back)
+  assert.equal(back.statusCode, 302)
+  assert.equal(back.headers.location, `https://app.example/integrations/slack/installed?flow=${installFlow}`)
+  assert.equal(vendor.flows.rows.get(installFlow).status, 'held')
+  assert.equal(vendor.flows.rows.get(installFlow).workspace, 'Acme')
+  for (const cookie of [undefined, `${COOKIE_PREFIX}${installFlow}=someone-elses-binding`, `other=1; ${COOKIE_PREFIX}f${'B'.repeat(24)}=${pair.split('=')[1]}`]) {
+    const stranger = fakeRes()
+    await vendorRoute('GET', CLAIM_PATH)({ query: { flow: installFlow }, headers: cookie ? { cookie } : {} }, stranger)
+    assert.equal(stranger.statusCode, 400, String(cookie))
+    assert.equal(stranger.body.error, 'unverified', String(cookie))
+    assert.equal(stranger.body.workspace, undefined, String(cookie))
+    assert.ok(!JSON.stringify(stranger.body).includes('Acme'), String(cookie))
+    assert.equal(stranger.headers['set-cookie'], undefined)
+  }
+  const own = fakeRes()
+  await vendorRoute('GET', CLAIM_PATH)({ query: { flow: installFlow }, headers: { cookie: `other=1; ${pair}` } }, own)
+  assert.deepEqual([own.statusCode, own.body], [200, { kind: 'slack', workspace: 'Acme' }])
+  assert.equal(own.headers['set-cookie'], undefined)
+  assert.equal(vendor.flows.rows.get(installFlow).status, 'held', 'the GET claims nothing')
   const doc = fakeRes()
   byPath['/oauth/mcp-client.json'].handler({}, doc)
   assert.equal(doc.body.client_id, 'https://app.example/oauth/mcp-client.json')
