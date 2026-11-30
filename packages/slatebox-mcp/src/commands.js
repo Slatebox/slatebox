@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { apiOrigin, createClient, DEFAULT_ORIGIN, SlateboxError, UsageError } from "./client/index.js";
-import { runLocal, runRemote, summaryLine } from "./exec/index.js";
+import { runLocal, runRemote, summaryLine, withoutViewTokens } from "./exec/index.js";
 import { ExecInputError } from "./exec/result.js";
 import { describe } from "./describe.js";
 import { defaultGenerated } from "./generated.js";
@@ -136,14 +136,15 @@ async function main(argv, io) {
     const input = { code, intent, mode: args.mode, confirm: args.confirm, idempotencyKey: args.idempotencyKey, baseUrl, token, ...extra };
     return args.remote ? runRemote(input) : runLocal({ ...input, generated });
   };
-  let result = await run();
+  // The result is printed for whoever ran it (often an agent): no view token in it.
+  let result = withoutViewTokens(await run());
   if (result.status === "confirmation_required") {
     const { id, reasons } = result.confirmation;
     io.stderr.write(summaryLine(result) + "\n");
     for (const reason of reasons)
       io.stderr.write(`  call ${reason.n}: ${reason.rule}${reason.shareId ? " on " + reason.shareId : ""}${reason.count !== undefined ? ` (${reason.count})` : ""}\n`);
     if (io.stdin?.isTTY && io.stderr?.isTTY && args.source.file !== "-") {
-      if ((await ask(io, "Save anyway? [y/N] ")) === "y") result = await run({ confirm: id, idempotencyKey: result.idempotencyKey });
+      if ((await ask(io, "Save anyway? [y/N] ")) === "y") result = withoutViewTokens(await run({ confirm: id, idempotencyKey: result.idempotencyKey }));
     } else {
       io.stderr.write("To save, run:\n  " + confirmCommand(io.name, argv, id, result.idempotencyKey) + "\n");
       if (args.source.file === "-") io.stderr.write("  with the same script on standard input.\n");

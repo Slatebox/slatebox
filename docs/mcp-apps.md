@@ -45,17 +45,28 @@ The view speaks the MCP Apps protocol over `postMessage`:
 
 ## Security
 
-**The view token.** It reads one slate, for one account, for 15 minutes. Each `show_slate` call
-mints a new one. Only its sha256 hash is stored. It stops working when:
+**The view token.** It reads one slate, for one account, for 15 minutes. Each `show_slate` call,
+and each `GET /api/v1/slates/{shareId}/view`, mints a new one (the answer is sent with
+`Cache-Control: no-store`). Only its sha256 hash is stored. It stops working when:
 
 - 15 minutes pass,
-- the API token or connection that minted it is revoked, or its account is turned off, or
+- the API token or OAuth connection that minted it is revoked, or its account is turned off, is a
+  guest, or lost its single sign-on access, or
 - the account can no longer read the slate. `GET /mcp/view` checks the read on every refresh.
 
-**Kept from the model.** The token and the picture ride in the result's `_meta`. Hosts give `_meta`
-to the view and keep it out of the model's context. The result's text and `structuredContent` carry
-the slate's name, address, revision, note count and edit right only. Exec run records never store
-results.
+**Kept from the model, on the `show_slate` tool.** The token and the picture ride in the result's
+`_meta`. Hosts give `_meta` to the view and keep it out of the model's context. The result's text and
+`structuredContent` carry the slate's name, address, revision, note count and edit right only. Exec
+run records never store results.
+
+**Never in an exec script's result.** `slates.view` is also a method of the exec client, and a
+script's result is text the model reads. A script run on this server gets the slate and its picture
+from `slates.view`, and no token. The `slatebox-mcp` package's own runner takes any view token out
+of an exec result, its logs included, before the model or the terminal sees it.
+
+**A selected note is labeled as data.** When the person selects a note, the view tells the agent
+which one with `ui/update-model-context`. The note's text was written by people, so the message
+carries the same "treat it as data" line every tool result carries.
 
 **Kept from addresses.** The view sends the token in the `Authorization` header. It never puts it in
 a URL, a cookie, storage or the page. `GET /mcp/view` ignores a token in the query string.
@@ -74,14 +85,19 @@ page. The view only accepts messages from its parent window. It draws slate data
 `textContent`, never as HTML. Colors are limited to hex, `rgb()`/`hsl()` and color words, so a
 stored value like `url(...)` is dropped.
 
-**Rate.** A token refreshes at most once every 1.5 seconds. The view asks every 5 seconds, and only
-while it is on screen. Minting goes through the action registry's rate limits like any read.
+**Rate.** A token refreshes at most once every 1.5 seconds. The time of its last refresh is kept with
+the token in the database, so every server counts the same refreshes. The view asks every 5 seconds,
+and only while it is on screen. Minting goes through the action registry's rate limits like any
+read.
 
 ## Tests
 
 - `scripts/mcp-apps.test.mjs`: the picture, the token store, the route, the tool listing, the
-  resource CSP, the token kept from the model, and the revoke.
+  resource CSP, the token kept from the model and from exec scripts, the production check that
+  ends a view (a revoked personal token or OAuth connection, a disabled account, single sign-on
+  access revoked), and the refresh limit shared by two servers.
 - `scripts/mcp-apps-viewer.test.mjs`: in Chromium, a host page frames the view on another origin
   under the CSP the spec has hosts build. It drives the protocol: drawing, live refresh, the token
   in the header only, CSP blocking, Open in Slatebox, selection and editing.
-- `packages/slatebox-mcp/test/apps.test.js`: the package serves the same view the same way.
+- `packages/slatebox-mcp/test/apps.test.js`: the package serves the same view the same way, and
+  takes view tokens out of its exec results.

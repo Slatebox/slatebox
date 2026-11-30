@@ -231,7 +231,9 @@ export function createMcpHandler({
       const typed = typedByName.get(name)
       if (typed) {
         try {
-          const output = await runExec(principal, typedExecArgs(typed, args ?? {}))
+          // Marked as this typed tool's run: a ui tool's result is shaped for its view (uiToolResult
+          // moves the view token into _meta), so only show_slate's own run is given one.
+          const output = await runExec({ ...principal, typedTool: typed.name }, typedExecArgs(typed, args ?? {}))
           challengeIf(output.error, output.calls)
           return typedToolResult(typed, output)
         } catch (error) {

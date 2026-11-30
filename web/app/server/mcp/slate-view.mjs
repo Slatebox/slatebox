@@ -228,6 +228,7 @@ export const hashViewToken = (token) => createHash('sha256').update(String(token
  * read the slate (checked by the route on every read).
  */
 export function createSlateViews({ collection, now = () => Date.now(), ttlMs = VIEW_TOKEN_TTL_MS, parentActive = async () => true }) {
+  const docOf = (result) => (result && typeof result === 'object' && 'value' in result && 'ok' in result ? result.value : result)
   let indexed = null
   const ensureIndex = () => (indexed ??= Promise.resolve(collection.createIndex?.({ expiresAt: 1 }, { expireAfterSeconds: 0 })).catch(() => {}))
   return {
@@ -239,7 +240,7 @@ export function createSlateViews({ collection, now = () => Date.now(), ttlMs = V
       const expiresAt = at + ttlMs
       await collection.insertOne({
         _id: hashViewToken(token), userId, tokenId, slateId: slateId ?? null, shareId,
-        createdAt: new Date(at), expiresAt: new Date(expiresAt),
+        createdAt: new Date(at), expiresAt: new Date(expiresAt), lastReadAt: new Date(0),
       })
       return { token, expiresAt }
     },
@@ -253,6 +254,33 @@ export function createSlateViews({ collection, now = () => Date.now(), ttlMs = V
       if (row.tokenId && !(await parentActive(row.tokenId, row.userId))) return null
       return { userId: row.userId, tokenId: row.tokenId ?? null, slateId: row.slateId ?? null, shareId: row.shareId, expiresAt }
     },
+    /**
+     * Takes this read for the token when its last read is at least minIntervalMs ago, in the
+     * database, so every server counts the same reads. → true when the read may go ahead.
+     */
+    async claimRead(token, minIntervalMs) {
+      const at = now()
+      const _id = hashViewToken(token)
+      const set = { $set: { lastReadAt: new Date(at) } }
+      if (docOf(await collection.findOneAndUpdate({ _id, lastReadAt: { $lt: new Date(at - minIntervalMs + 1) } }, set))) return true
+      // A token minted before reads were counted here.
+      return Boolean(docOf(await collection.findOneAndUpdate({ _id, lastReadAt: { $exists: false } }, set)))
+    },
+  }
+}
+
+/**
+ * parentActive for createSlateViews: the API token or OAuth connection that minted a view is not
+ * revoked (both live in SlateApiTokens; revoking sets revokedAt), and its account is not turned
+ * off, a guest, or one whose single sign-on access was taken away. apiTokens and users are
+ * Meteor collections (findOneAsync).
+ */
+export function viewParentActive({ apiTokens, users }) {
+  return async (tokenId, userId) => {
+    const token = await apiTokens.findOneAsync({ _id: tokenId, userId, revokedAt: null }, { fields: { _id: 1 } })
+    if (!token) return false
+    const account = await users.findOneAsync({ _id: userId }, { fields: { isDisabled: 1, isAnonymous: 1, 'services.sso.revokedAt': 1 } })
+    return Boolean(account && !account.isDisabled && !account.isAnonymous && !account.services?.sso?.revokedAt)
   }
 }
 
@@ -278,8 +306,7 @@ const viewHeaders = (res) => {
  * when that account may read it now, else null (the read check every token read takes).
  * draw(slate) -> the picture (slateViewModel of the slate as the canvas draws it).
  */
-export function createViewHandler({ views, readSlate, draw = slateViewModel, now = () => Date.now(), minIntervalMs = VIEW_MIN_INTERVAL_MS }) {
-  const last = new Map()
+export function createViewHandler({ views, readSlate, draw = slateViewModel, minIntervalMs = VIEW_MIN_INTERVAL_MS }) {
   const refuse = (res, status, code, message, extra = {}) => {
     for (const [name, value] of Object.entries(extra)) res.setHeader(name, value)
     return res.status(status).json({ error: { code, message } })
@@ -295,11 +322,12 @@ export function createViewHandler({ views, readSlate, draw = slateViewModel, now
       grant = token ? await views.resolve(token) : null
     } catch {}
     if (!grant) return refuse(res, 401, 'unauthorized', 'This view has expired. Show the slate again to keep watching.')
-    const key = hashViewToken(token)
-    const at = now()
-    if (at - (last.get(key) ?? -Infinity) < minIntervalMs) return refuse(res, 429, 'rate_limited', 'Too many refreshes.', { 'Retry-After': '2' })
-    last.set(key, at)
-    if (last.size > 5000) for (const [k, t] of last) if (at - t > minIntervalMs) last.delete(k)
+    // One refresh per token every minIntervalMs, counted in the database: every server agrees.
+    let allowed = false
+    try {
+      allowed = minIntervalMs <= 0 || (await views.claimRead(token, minIntervalMs))
+    } catch {}
+    if (!allowed) return refuse(res, 429, 'rate_limited', 'Too many refreshes.', { 'Retry-After': '2' })
     let slate = null
     try {
       slate = await readSlate(grant.userId, grant.shareId)

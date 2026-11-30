@@ -341,7 +341,8 @@ export function createGate({
     try {
       // The call runs as the caller, marked with this run: what it saves shows on the slate as
       // this run's agent (server/presence/agentPresence.mjs).
-      result = await registry.run({ ...ctx.principal, runId: ctx.execId }, action.id, given, runKey ? { idempotencyKey: runKey } : {})
+      // execSurface: which runner (the sealed runner here, or 'local', the slatebox-mcp package's).
+      result = await registry.run({ ...ctx.principal, runId: ctx.execId, execSurface: ctx.surface }, action.id, given, runKey ? { idempotencyKey: runKey } : {})
     } catch (error) {
       const failure = error instanceof ActionError ? error : toActionError(error)
       // A refusal from inside an open slate (a selector that matched nothing, a conflict) can

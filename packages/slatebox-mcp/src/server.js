@@ -11,7 +11,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { defaultGenerated } from "./generated.js";
 import { describe } from "./describe.js";
-import { summaryLine } from "./exec/result.js";
+import { summaryLine, withoutViewTokens } from "./exec/result.js";
 import { clientGuide, matchSlateResource, promptMessages, resourceExecArgs, typedExecArgs, typedToolResult } from "./typed-tools.js";
 import { listedApps, toolUiMeta, viewerHtml, viewerMeta } from "./apps.js";
 
@@ -80,7 +80,8 @@ export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), 
         const allowed = new Set(Object.keys(spec.exec.inputSchema.properties));
         const extra = Object.keys(args).filter((key) => !allowed.has(key));
         if (extra.length) return refusal({ code: "invalid_request", message: `exec does not take ${extra.join(", ")}.` });
-        return execToolResult(await exec(args));
+        // A script's result reaches the model: no view token in it (show_slate keeps its own in _meta).
+        return execToolResult(withoutViewTokens(await exec(args)));
       }
       if (name === spec.describe.name) {
         const out = await describe(args, { generated, instance });

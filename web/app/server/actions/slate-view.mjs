@@ -12,14 +12,18 @@ export const drawnSlate = (slate) =>
 
 // show_slate: the slate drawn inside the conversation (an MCP Apps view, server/mcp/slate-view.mjs).
 // The read check is get_slate's (loadSlate). The view token it mints is read-only, for this slate
-// and this account, and lapses in 15 minutes; an MCP host keeps it (and the picture) out of the
-// model's context. Asking again mints a fresh one.
+// and this account, and lapses in 15 minutes; on the show_slate tool an MCP host keeps it (and the
+// picture) out of the model's context. Asking again mints a fresh one. A script run in this
+// server's sealed runner (principal.runId) gets no token: a script's result goes to the model as
+// text. The show_slate tool's own run (principal.typedTool, set by server/mcp/endpoint.mjs) does.
+// The slatebox-mcp package's runner ('local') keeps the token for its own show_slate and removes it
+// from its exec tool's results itself (packages/slatebox-mcp/src/exec/result.js).
 export default defineAction({
   id: 'slates.view',
   // One word: the exec description lists every slates method in full within its 3,500 characters.
   title: 'Show',
   description:
-    'Show a slate you can open to the person: its name, address (url), revision, note count and whether you may edit it, the picture the view draws (picture: notes and lines), and a view token (view.token, read-only, this slate only, 15 minutes) that the view refreshes the picture with at view.url. On an MCP host that draws views, the slate appears in the conversation; the token and the picture go to the view only. Ask again for a fresh token.',
+    'Show a slate you can open to the person: its name, address (url), revision, note count and whether you may edit it, and the picture the view draws (picture: notes and lines). On an MCP host that draws views, the slate appears in the conversation and keeps itself up to date.',
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',
@@ -37,6 +41,7 @@ export default defineAction({
       canEdit: { type: 'boolean' },
       view: {
         type: 'object',
+        description: 'What the view refreshes with. Not given to an exec script.',
         properties: {
           token: { type: 'string', description: 'The view token: a credential, never log it or show it.' },
           expiresAt: { type: 'integer', description: 'When the token lapses, ms since the epoch.' },
@@ -49,7 +54,7 @@ export default defineAction({
         description: 'What the view draws: name, background, nodes [{id, x, y, w, h, text, shape, fill, stroke, color, ...}], lines [{from, to, label, ...}], truncated.',
       },
     },
-    required: ['shareId', 'name', 'url', 'revision', 'nodeCount', 'canEdit', 'view', 'picture'],
+    required: ['shareId', 'name', 'url', 'revision', 'nodeCount', 'canEdit', 'picture'],
   },
   load: loadSlate(false),
   tool: {
@@ -61,18 +66,20 @@ export default defineAction({
   async handler(principal, input, { deps, resource: slate, access }) {
     if (!deps.slateViews || !deps.appOrigin) throw problem(503, 'unavailable', 'This server cannot show slates in a conversation.')
     const read = await deps.readSlate(slate, access, { limit: 1, fields: 'text' })
-    const { token, expiresAt } = await deps.slateViews.mint({
-      userId: principal.userId, tokenId: principal.tokenId ?? null, slateId: slate._id ?? null, shareId: slate.shareId,
-    })
-    return {
+    const shown = {
       shareId: read.shareId,
       name: read.name,
       url: read.url,
       revision: read.revision,
       nodeCount: read.nodeCount,
       canEdit: Boolean(read.access?.canEdit),
-      view: { token, expiresAt, url: new URL(VIEW_PATH, deps.appOrigin()).href },
       picture: slateViewModel(drawnSlate(slate)),
     }
+    // A script's result is text the model reads: no credential goes into it.
+    if (principal.runId && principal.typedTool !== 'show_slate' && principal.execSurface !== 'local') return shown
+    const { token, expiresAt } = await deps.slateViews.mint({
+      userId: principal.userId, tokenId: principal.tokenId ?? null, slateId: slate._id ?? null, shareId: slate.shareId,
+    })
+    return { ...shown, view: { token, expiresAt, url: new URL(VIEW_PATH, deps.appOrigin()).href } }
   },
 })

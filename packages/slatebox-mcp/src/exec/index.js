@@ -7,7 +7,7 @@ import { runLocal, localLimits } from "./local-runner.js";
 import { validateExecInput } from "./result.js";
 
 export { runLocal, localLimits };
-export { summaryLine, ExecInputError } from "./result.js";
+export { summaryLine, ExecInputError, withoutViewTokens } from "./result.js";
 
 const EXEC_ROUTE = { name: "exec.run", kind: "write", http: { method: "POST", path: "/api/v1/exec", pathParams: [], queryParams: [], bodyParams: [] } };
 

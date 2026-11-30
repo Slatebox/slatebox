@@ -18,7 +18,7 @@ import { renderExecTool } from "../web/app/server/actions/client-render.mjs";
 import { mountMcp } from "../web/app/server/mcp/endpoint.mjs";
 import {
   APPS, MCP_APP_MIME, VIEWER_URI, VIEW_META_KEY, VIEW_PATH, VIEW_TOKEN_TTL_MS, createSlateViews, createViewHandler,
-  hashViewToken, safeColor, slateViewModel, viewerMeta,
+  hashViewToken, safeColor, slateViewModel, viewParentActive, viewerMeta,
 } from "../web/app/server/mcp/slate-view.mjs";
 import { drawnSlate } from "../web/app/server/actions/slate-view.mjs";
 import { SLATE_VIEWER_HTML } from "../web/app/server/mcp/slate-viewer-html.mjs";
@@ -113,6 +113,78 @@ test("a view token is read-only for one slate and one account, kept as a hash, a
   assert.notEqual(second.token, token, "a fresh token per call");
 });
 
+test("a view stops when its personal token or OAuth connection is revoked, or its account is turned off or loses its single sign-on", async () => {
+  const world = makeExecWorld();
+  try {
+    const parentActive = viewParentActive({ apiTokens: world.tokens, users: world.users });
+    const views = createSlateViews({ collection: memoryCollection(), parentActive });
+    const show = async (tokenId) => (await views.mint({ userId: "owner", tokenId, slateId: "slate-1", shareId: "demo" })).token;
+    // A personal API token, revoked the way the app revokes one.
+    const personal = await world.mint();
+    const a = await show(personal.id);
+    assert.ok(await views.resolve(a));
+    assert.equal(await world.deps.apiTokens.revokeApiToken("owner", personal.id), true);
+    assert.equal(await views.resolve(a), null, "a revoked personal token");
+    // An OAuth connection: a SlateApiTokens row of kind oauth; disconnecting sets revokedAt the
+    // way oauth/core.mjs revokeWhere does.
+    const oauthId = await world.tokens.insertAsync({ userId: "owner", kind: "oauth", clientId: "client-1", name: "Claude", scopes: ["slates:read"], revokedAt: null });
+    const b = await show(oauthId);
+    assert.ok(await views.resolve(b));
+    await world.tokens.updateAsync({ _id: oauthId, revokedAt: null }, { $set: { revokedAt: new Date() } });
+    assert.equal(await views.resolve(b), null, "a revoked OAuth connection");
+    // The account turned off, then its single sign-on access taken away.
+    const live = await world.mint();
+    const c = await show(live.id);
+    const owner = world.users.docs.find((u) => u._id === "owner");
+    assert.ok(await views.resolve(c));
+    owner.isDisabled = true;
+    assert.equal(await views.resolve(c), null, "a disabled account");
+    owner.isDisabled = false;
+    assert.ok(await views.resolve(c));
+    owner.services = { ...(owner.services || {}), sso: { revokedAt: new Date() } };
+    assert.equal(await views.resolve(c), null, "single sign-on access revoked");
+    delete owner.services.sso;
+    owner.isAnonymous = true;
+    assert.equal(await views.resolve(c), null, "a guest account");
+    owner.isAnonymous = false;
+    assert.ok(await views.resolve(c));
+    // Someone else's token id never stands for this account's.
+    assert.equal(await parentActive(live.id, "someone-else"), false);
+  } finally { world.close(); }
+});
+
+test("one refresh every 1.5 s per token across every server: the last read is kept in the database", async (t) => {
+  let clock = 9_000_000;
+  const collection = memoryCollection();
+  const slate = { shareId: "demo", revision: 1, options: { name: "Demo" }, nodes: [] };
+  const views = createSlateViews({ collection, now: () => clock });
+  const servers = [];
+  for (let k = 0; k < 2; k += 1) {
+    // Two servers (pods) over one database collection, each with its own handler.
+    const app = express();
+    app.all(VIEW_PATH, createViewHandler({ views: createSlateViews({ collection, now: () => clock }), readSlate: async () => slate }));
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise((resolve) => server.once("listening", resolve));
+    t.after(() => new Promise((resolve) => server.close(resolve)));
+    servers.push(`http://127.0.0.1:${server.address().port}${VIEW_PATH}`);
+  }
+  const { token } = await views.mint({ userId: "owner", tokenId: null, shareId: "demo" });
+  const get = (url) => fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal((await get(servers[0])).status, 200);
+  assert.equal((await get(servers[1])).status, 429, "the other server knows of the read");
+  clock += 1499;
+  assert.equal((await get(servers[1])).status, 429);
+  clock += 1;
+  assert.equal((await get(servers[1])).status, 200);
+  assert.equal((await get(servers[0])).status, 429);
+  // A token minted before reads were counted (no lastReadAt) reads once, then is counted.
+  const legacy = await views.mint({ userId: "owner", tokenId: null, shareId: "demo" });
+  delete collection.docs.get(hashViewToken(legacy.token)).lastReadAt;
+  const legacyGet = (url) => fetch(url, { headers: { Authorization: `Bearer ${legacy.token}` } });
+  assert.equal((await legacyGet(servers[0])).status, 200);
+  assert.equal((await legacyGet(servers[1])).status, 429);
+});
+
 // ---- GET /mcp/view --------------------------------------------------------------------------
 
 async function viewServer(t, { readSlate, now = () => 5_000_000 } = {}) {
@@ -172,10 +244,8 @@ async function setup(t) {
   t.after(() => world.close());
   world.deps.appOrigin = () => ORIGIN;
   const revoked = new Set();
-  world.deps.slateViews = createSlateViews({
-    collection: memoryCollection(),
-    parentActive: async (tokenId) => !revoked.has(tokenId) && Boolean(world.tokens.docs.find((doc) => doc._id === tokenId && !doc.revokedAt)),
-  });
+  // The production check (mount.js passes the same factory the real collections).
+  world.deps.slateViews = createSlateViews({ collection: memoryCollection(), parentActive: viewParentActive({ apiTokens: world.tokens, users: world.users }) });
   const app = express();
   mountMcp(app, {
     express, sdk, registry: world.registry, manifest: world.exec.manifest, tools: renderExecTool(world.exec.manifest),
@@ -299,10 +369,13 @@ test("show_slate meets get_slate's read check, and a revoked connection ends the
   assert.equal((await fetch(base + VIEW_PATH, { headers: { Authorization: `Bearer ${token}` } })).status, 401);
 });
 
-test("exec reaches the same method: slates.view is one client method with the same answer", async (t) => {
+test("exec reaches the same method: slates.view answers a script the slate and its picture, never a view token", async (t) => {
   const { client } = await setup(t);
-  const ran = await client.callTool({ name: "exec", arguments: { intent: "Show", code: 'const v = await slatebox.slates.view({ shareId: "demo" }); return { n: v.picture.nodes.length, ok: v.view.token.startsWith("sbv_") }' } });
-  assert.deepEqual(ran.structuredContent.result, { n: 2, ok: true });
+  const ran = await client.callTool({ name: "exec", arguments: { intent: "Show", code: 'const v = await slatebox.slates.view({ shareId: "demo" }); return { n: v.picture.nodes.length, view: v.view ?? null, all: v }' } });
+  assert.equal(ran.structuredContent.result.n, 2);
+  // A script's result is text the model reads: the view token is never in it.
+  assert.equal(ran.structuredContent.result.view, null);
+  assert.doesNotMatch(JSON.stringify(ran), /sbv_/);
 });
 
 test("APPS names the one view, and only a read may draw in it", () => {

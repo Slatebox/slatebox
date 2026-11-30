@@ -3014,7 +3014,7 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.slates {
-  /** Show. Show a slate you can open to the person: its name, address (url), revision, note count and whether you may edit it, the picture the view draws (picture: notes and lines), and a view token (view.token, read-only, this slate only, 15 minutes) that the view refreshes the picture with at view.url. On an MCP host that draws views, the slate appears in the conversation; the token and the picture go to the view only. Ask again for a fresh token. @scope slates:read */
+  /** Show. Show a slate you can open to the person: its name, address (url), revision, note count and whether you may edit it, and the picture the view draws (picture: notes and lines). On an MCP host that draws views, the slate appears in the conversation and keeps itself up to date. @scope slates:read */
   function view(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -3028,7 +3028,8 @@ declare namespace slatebox.slates {
     /** (at least 0) */
     nodeCount: number;
     canEdit: boolean;
-    view: {
+    /** What the view refreshes with. Not given to an exec script. */
+    view?: {
       /** The view token: a credential, never log it or show it. */
       token: string;
       /** When the token lapses, ms since the epoch. */

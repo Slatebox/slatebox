@@ -1256,7 +1256,7 @@
     {
       "id": "slates.view",
       "title": "Show",
-      "description": "Show a slate you can open to the person: its name, address (url), revision, note count and whether you may edit it, the picture the view draws (picture: notes and lines), and a view token (view.token, read-only, this slate only, 15 minutes) that the view refreshes the picture with at view.url. On an MCP host that draws views, the slate appears in the conversation; the token and the picture go to the view only. Ask again for a fresh token.",
+      "description": "Show a slate you can open to the person: its name, address (url), revision, note count and whether you may edit it, and the picture the view draws (picture: notes and lines). On an MCP host that draws views, the slate appears in the conversation and keeps itself up to date.",
       "action": "slates.view",
       "toolset": "slates",
       "readOnly": true,
@@ -1321,6 +1321,7 @@
           },
           "view": {
             "type": "object",
+            "description": "What the view refreshes with. Not given to an exec script.",
             "properties": {
               "token": {
                 "type": "string",
@@ -1354,7 +1355,6 @@
           "revision",
           "nodeCount",
           "canEdit",
-          "view",
           "picture"
         ]
       },

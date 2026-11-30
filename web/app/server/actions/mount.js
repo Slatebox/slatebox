@@ -39,7 +39,7 @@ import { apiAudiences, viewerClient } from '../oauth/viewer.mjs'
 import { integrationClients } from '../oauth/integrations-meteor'
 import { createRelayLive } from '../common/relay-live.mjs'
 import { mountHttp } from './http.mjs'
-import { createSlateViews } from '../mcp/slate-view.mjs'
+import { createSlateViews, viewParentActive } from '../mcp/slate-view.mjs'
 import { mountDdp } from './ddp.mjs'
 import { mountMermaidFiles } from './mermaid-file.mjs'
 import { createMeteorExec, ensureExecCollections } from '../exec/meteor'
@@ -95,12 +95,7 @@ export const deps = {
     // and its account is not turned off; the view route checks the slate read again every time.
     slateViews: createSlateViews({
       collection: McpSlateViews.rawCollection(),
-      parentActive: async (tokenId, userId) => {
-        const token = await SlateApiTokens.findOneAsync({ _id: tokenId, userId, revokedAt: null }, { fields: { _id: 1 } })
-        if (!token) return false
-        const account = await Meteor.users.findOneAsync({ _id: userId }, { fields: { isDisabled: 1, isAnonymous: 1, 'services.sso.revokedAt': 1 } })
-        return Boolean(account && !account.isDisabled && !account.isAnonymous && !account.services?.sso?.revokedAt)
-      },
+      parentActive: viewParentActive({ apiTokens: SlateApiTokens, users: Meteor.users }),
     }),
     authorizeTokenForSlate: apiTokenService.authorizeTokenForSlate,
     readSlate: createSlateReader({

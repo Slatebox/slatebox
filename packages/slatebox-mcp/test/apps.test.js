@@ -69,3 +69,14 @@ test("a show_slate result keeps the token and the picture out of what the model 
   assert.equal(modelSees.includes("sbv_"), false);
   assert.equal("picture" in result.structuredContent.result, false);
 });
+
+test("an exec script that returns or logs slates.view gets no view token: its result is text the model reads", async (t) => {
+  const client = await connected(t, shown.result);
+  const ran = await client.callTool({ name: "exec", arguments: { intent: "Show", code: 'const v = await slatebox.slates.view({ shareId: "demo" }); console.log(v.view.token); return { token: v.view.token, all: v, text: "it was " + v.view.token }' } });
+  const modelSees = JSON.stringify(ran);
+  assert.equal(modelSees.includes("sbv_"), false, modelSees.slice(0, 400));
+  assert.equal(ran.structuredContent.result.token, "[view token removed]");
+  // show_slate itself still hands its view the token.
+  const shownResult = await client.callTool({ name: "show_slate", arguments: { shareId: "demo" } });
+  assert.equal(shownResult._meta["com.slatebox/view"].token, shown.result.view.token);
+});

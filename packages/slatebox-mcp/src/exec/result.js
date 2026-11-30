@@ -88,3 +88,14 @@ export function summaryLine(result) {
   if (result.confirmation) line += ` · confirm ${result.confirmation.id}: ${result.confirmation.reasons.map((r) => r.rule).join(", ")}`;
   return line;
 }
+
+// A view token (show_slate's, sbv_…) is a credential for the MCP Apps view. The show_slate tool
+// moves it into _meta, which hosts keep from the model; an exec script's result is text the model
+// reads, so a token a script returned or logged is taken out of it.
+export const VIEW_TOKEN_TEXT = /sbv_[A-Za-z0-9_-]{32}/g;
+export function withoutViewTokens(value) {
+  if (typeof value === "string") return value.replace(VIEW_TOKEN_TEXT, "[view token removed]");
+  if (Array.isArray(value)) return value.map(withoutViewTokens);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withoutViewTokens(item)]));
+  return value;
+}
