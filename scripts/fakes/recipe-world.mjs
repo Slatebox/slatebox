@@ -12,6 +12,8 @@ import { createIntercepts } from '../../enterprise/server/recipes/webhooks/inter
 import { createHookAuthority } from '../../enterprise/server/recipes/webhooks/authority.mjs'
 import { createRecipeService } from '../../enterprise/server/recipes/service.mjs'
 import { createSlateSaveListener } from '../../enterprise/server/recipes/slate-saves.mjs'
+import { createRecipeFor } from '../../enterprise/server/recipes/recipe-for.mjs'
+import custom from '../../enterprise/recipes/custom/index.mjs'
 import { createMemoryDb } from './mongo-memory.mjs'
 import { createFakeProjectsApi } from './projects-api.mjs'
 import { createFakeSlates } from './recipe-slates.mjs'
@@ -40,8 +42,8 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
     return new Response(typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body ?? {}), { status: answer.status })
   }
   const sealer = { seal: (hookId, plain) => ({ hookId, plain: Buffer.from(plain).toString('base64') }), open: (hookId, sealed) => (sealed?.hookId === hookId ? Buffer.from(sealed.plain, 'base64').toString() : null) }
-  const byId = new Map(recipes.map((r) => [r.manifest.id, r]))
-  const recipeOf = (id) => byId.get(id) || null
+  // the built-ins a test brings, and recipes built from words (recipeId custom), as the server runs them
+  const recipeFor = createRecipeFor([...recipes, custom])
   const state = { serverOff: false, installEnabled: via === 'cloud', orgOff: new Set(), ownerPaused: new Set(), members: new Set() }
   const switches = {
     serverOff: async () => state.serverOff,
@@ -88,14 +90,14 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
     const intercepts = createIntercepts({ store, clock, fetch, sealer, randomId, hookAllowed })
     const audit = async (entry) => { audits.push(entry) }
     let runner = null
-    const permissions = createPermissions({ store, clock, audit, randomId, manifestOf: (id) => recipeOf(id)?.manifest, vendorOf: (kind) => vendorPlugins.get(kind.split('.')[0]), emit: (e) => outbound.emit(e), onRevoked: (instance) => runner.stopInstance(instance, 'paused', 'grant_revoked') })
+    const permissions = createPermissions({ store, clock, audit, randomId, manifestFor: (instance) => recipeFor(instance)?.manifest, vendorOf: (kind) => vendorPlugins.get(kind.split('.')[0]), emit: (e) => outbound.emit(e), onRevoked: (instance) => runner.stopInstance(instance, 'paused', 'grant_revoked') })
     runner = createRunner({
-      store, queue, clock, recipeOf, projects: projects.api, switches, vendors: vendorPlugins, slates: slates.adapter, permissions, outbound, intercepts, complete,
+      store, queue, clock, recipeFor, projects: projects.api, switches, vendors: vendorPlugins, slates: slates.adapter, permissions, outbound, intercepts, complete,
       audit, notify: async (u, m) => { notices.push({ to: u, ...m }) }, onPaused, firstName: async (id) => (id === 'ana' ? 'Ana' : null), origin: () => 'https://app.test',
     })
     const slateSaves = createSlateSaveListener({ store, queue, clock, ...(saveLimits && { limits: saveLimits }) })
     const service = createRecipeService({
-      store, queue, runner, clock, randomId, recipeOf, catalog: () => recipes.map((r) => r.manifest), projects: projects.api, switches, permissions, outbound, sealer,
+      store, queue, runner, clock, randomId, recipeFor, catalog: () => recipes.map((r) => r.manifest), projects: projects.api, switches, permissions, outbound, sealer,
       syncMapChanged: (shareIds) => slateSaves.forget(shareIds),
       checkHookUrl: (url) => { if (!/^https:\/\//.test(url)) throw new Error('Slatebox sends hooks only to https addresses.') },
       slateIdFor: async (principal, shareId) => {
@@ -109,7 +111,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
       resolveMatch: async (manifest, match, ownerId) => (vendorPlugins.get(manifest.integration)?.resolveMatch ? vendorPlugins.get(manifest.integration).resolveMatch(match, ownerId) : match),
       notify: async (u, m) => { notices.push({ to: u, ...m }) },
     })
-    const inbound = createInbound({ store, clock, sealer, hookAllowed, manifestOf: (id) => recipeOf(id)?.manifest, enqueue: (instance, trigger) => queue.enqueue(instance, trigger), isOn: async () => !state.serverOff && state.installEnabled })
+    const inbound = createInbound({ store, clock, sealer, hookAllowed, manifestFor: (instance) => recipeFor(instance)?.manifest, enqueue: (instance, trigger) => queue.enqueue(instance, trigger), isOn: async () => !state.serverOff && state.installEnabled })
     /** Claims and runs everything due on this pod. → the outcomes */
     async function drain(max = 20) {
       const out = []

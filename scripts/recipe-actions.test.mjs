@@ -21,9 +21,10 @@ test('every recipes action is accepted, with the scopes recipes add', () => {
   const registry = build()
   const ours = registry.list().filter((a) => a.id.startsWith('recipes.'))
   // 27 of the runtime, plus the switches the Recipes UI sets (project, owner, team, server) and its
-  // pickers, plus a synced slate's line and its "Save to repo now"
-  assert.equal(ours.length, 36)
-  for (const id of ['recipes.pauseProject', 'recipes.mine', 'recipes.pauseMine', 'recipes.team.get', 'recipes.team.set', 'recipes.pickerOptions', 'recipes.admin.pauseAll', 'recipes.saveNow', 'recipes.syncedOn']) assert.ok(registry.get(id), id)
+  // pickers, plus a synced slate's line and its "Save to repo now", plus a recipe built from words
+  // (recipes.draft) and a copy to another project (recipes.copyTo)
+  assert.equal(ours.length, 38)
+  for (const id of ['recipes.draft', 'recipes.copyTo', 'recipes.pauseProject', 'recipes.mine', 'recipes.pauseMine', 'recipes.team.get', 'recipes.team.set', 'recipes.pickerOptions', 'recipes.admin.pauseAll', 'recipes.saveNow', 'recipes.syncedOn']) assert.ok(registry.get(id), id)
   const scopes = new Set(ours.map((a) => a.scope))
   for (const scope of ENTERPRISE_ONLY_SCOPES) assert.ok(scopes.has(scope), scope)
   assert.deepEqual(registry.neededScopes().filter((s) => s.startsWith('recipes:')), [...ENTERPRISE_ONLY_SCOPES])

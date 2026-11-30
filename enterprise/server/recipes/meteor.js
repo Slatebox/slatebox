@@ -49,7 +49,9 @@ import { createInbound } from './webhooks/inbound.mjs'
 import { createIntercepts } from './webhooks/intercept.mjs'
 import { createHookAuthority } from './webhooks/authority.mjs'
 import { createRecipeService } from './service.mjs'
-import { recipeRequest, withRecipeAI } from './metering.mjs'
+import { createRecipeAI, recipeRequest, withRecipeAI } from './metering.mjs'
+import { budgetLimits, createBudget } from './budgets.mjs'
+import { createDrafter, DRAFT_LIMITS, DRAFT_SCHEMA } from './draft.mjs'
 import { contentHash } from './reconcile.mjs'
 import { STATUS_ROLE } from './status-slate.mjs'
 import { createPauseMailer } from './pause-mail.mjs'
@@ -146,13 +148,13 @@ const RECIPE_PROMPTS = Object.freeze({ has: (id) => PROMPT_IDS.includes(id), tex
 function completeWith() {
   return async ({ purpose, prompt, schema, maxOut, userId, promptId }) => {
     const turn = await req(recipeRequest({ purpose, prompt, schema, maxOut, userId, promptId, text: RECIPE_PROMPTS.text }))
-    if (turn.abort) throw Object.assign(new Error(turn.abortMessage || 'The agent is not available.'), { code: 'ai_refused' })
+    if (turn.abort) throw Object.assign(new Error(turn.abortMessage || 'The agent is not available.'), { code: 'ai_refused', abortMessage: turn.abortMessage || null })
     return { json: turn.toolCall?.arguments || null, tokensIn: turn.usage?.prompt_tokens ?? turn.usage?.input_tokens, tokensOut: turn.usage?.completion_tokens ?? turn.usage?.output_tokens }
   }
 }
 
 /** Starts recipes on this server. → what index.mjs hands its actions and routes. */
-export function startRecipes({ via = null, isUnlocked = () => true, projects, recipeOf, catalog, vendorFactories = [], log = (entry) => console.log('[recipes]', JSON.stringify(entry)), audit = async () => {} }) {
+export function startRecipes({ via = null, isUnlocked = () => true, projects, recipeFor, catalog, vendorFactories = [], log = (entry) => console.log('[recipes]', JSON.stringify(entry)), audit = async () => {} }) {
   const settings = Meteor.settings.recipes || {}
   const connectors = connectorSettings(Meteor.settings, { development: Meteor.isDevelopment })
   const master = loadMasterKey()
@@ -226,7 +228,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     projectName: async (projectId) => (await Projects.findOneAsync({ _id: projectId }, { fields: { name: 1 } }))?.name || '',
     appOrigin,
   })
-  const queue = createRecipeQueue({ store, clock, worker, onOverLimit: (instance, { limit }) => tellOwner(instance, 'budget', { limit, integration: recipeOf(instance.recipeId)?.manifest?.integration ?? null }) })
+  const queue = createRecipeQueue({ store, clock, worker, onOverLimit: (instance, { limit }) => tellOwner(instance, 'budget', { limit, integration: recipeFor(instance)?.manifest?.integration ?? null }) })
   const scheduler = createScheduler({ store, clock, queue })
   const hookAllowed = createHookAuthority({ projects })
   const outbound = createOutbound({ store, clock, fetch: hookFetch, sealer, notify, hookAllowed, log: (level, code, msg) => log({ kind: 'delivery', level, code, msg }) })
@@ -242,7 +244,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   }
   let runner = null
   const permissions = createPermissions({
-    store, clock, audit, manifestOf: (id) => recipeOf(id)?.manifest || null,
+    store, clock, audit, manifestFor: (instance) => recipeFor(instance)?.manifest || null,
     vendorOf: (kind) => vendors.get(String(kind).split('.')[0]) || null,
     emit: (event) => outbound.emit(event),
     onRevoked: (instance) => runner.stopInstance(instance, 'paused', 'grant_revoked'),
@@ -255,15 +257,35 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     vendors.set(vendor.name, vendor)
   }
   runner = createRunner({
-    store, queue, clock, recipeOf, projects, switches, vendors, slates: slatesAdapter(), presence, permissions, outbound, intercepts,
+    store, queue, clock, recipeFor, projects, switches, vendors, slates: slatesAdapter(), presence, permissions, outbound, intercepts,
     complete: completeWith(), prompts: RECIPE_PROMPTS, withAI: withRecipeAI(runAIAction), audit, notify, onPaused: tellOwner, firstName, quarantine: (value) => quarantine(value), origin: appOrigin,
     budgetOverrides: () => Meteor.settings.selfHosted?.recipes?.budgets || null,
     onUnexpected: (error, where) => console.warn('[recipes] run failed', where.recipeId, where.runId, String(error?.stack || error).split('\n').slice(0, 6).join(' | ')),
   })
   // Slate saves, for the recipes that keep a slate in step with a file (slate_saved triggers).
   const slateSaves = createSlateSaveListener({ store, queue, clock })
+  // whether the person connected the integration a recipe needs (their integrations, by address)
+  // GitHub: an installation of the Slatebox GitHub App the person's own GitHub sign-in sees.
+  // (Linear for recipes is its own sign-in, not the Linear MCP card: its account row, active)
+  const connectedFor = async (userId, integration) => {
+    if (integration === 'github' && vendors.get('github')) return (await vendors.get('github').stores.installations.forUser(userId)).length > 0
+    const db = MongoInternals.defaultRemoteCollectionDriver().mongo.db
+    if (integration === 'linear') return Boolean(await db.collection('linearAccounts').findOne({ _id: userId, status: 'active' }, { projection: { _id: 1 } }))
+    // a row that needs signing in again (or paused) is not connected: Resume waits for the new sign-in
+    return Boolean(await db.collection('integrations').findOne(usableIntegrationQuery(userId, integration), { projection: { _id: 1 } }))
+  }
+  // a picker's choices for the person: GitHub repositories the Slatebox App shows them, their Slack channels, their Linear teams
+  const pickerOptionsFor = async (userId, picker) => {
+    if (picker === 'repos' && vendors.get('github')) {
+      const seen = await vendors.get('github').stores.installations.forUser(userId)
+      return seen.flatMap((i) => i.repos.map((repo) => ({ value: repo, label: i.account ? `${repo} (${i.account})` : repo })))
+    }
+    if (picker === 'channels' && vendors.get('slack')?.channelsFor) return vendors.get('slack').channelsFor(userId)
+    if (picker === 'linear-teams' && vendors.get('linear')?.teamsFor) return vendors.get('linear').teamsFor(userId)
+    return []
+  }
   const service = createRecipeService({
-    store, queue, runner, clock, randomId, recipeOf, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl,
+    store, queue, runner, clock, randomId, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl,
     syncMapChanged: (shareIds) => slateSaves.forget(shareIds),
     slateIdFor: async (principal, shareId) => {
       const opened = await resolvePresentationSlate(shareId, principal.userId)
@@ -275,29 +297,44 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       const { body } = await registry.run(principal, 'slates.undo', { shareId })
       return { revision: body?.revision ?? null }
     },
-    // whether the person connected the integration a recipe needs (their integrations, by address)
-    // GitHub: an installation of the Slatebox GitHub App the person's own GitHub sign-in sees.
-    // (Linear for recipes is its own sign-in, not the Linear MCP card: its account row, active)
-    connected: async (userId, integration) => {
-      if (integration === 'github' && vendors.get('github')) return (await vendors.get('github').stores.installations.forUser(userId)).length > 0
-      const db = MongoInternals.defaultRemoteCollectionDriver().mongo.db
-      if (integration === 'linear') return Boolean(await db.collection('linearAccounts').findOne({ _id: userId, status: 'active' }, { projection: { _id: 1 } }))
-      // a row that needs signing in again (or paused) is not connected: Resume waits for the new sign-in
-      return Boolean(await db.collection('integrations').findOne(usableIntegrationQuery(userId, integration), { projection: { _id: 1 } }))
-    },
+    connected: (userId, integration) => connectedFor(userId, integration),
     // where Connect goes: GitHub's install screen for the Slatebox GitHub App (null until an admin makes the App)
     connectUrl: async (userId, integration) => (integration === 'github' && vendors.get('github') ? vendors.get('github').installUrl(userId).catch(() => null) : null),
     firstName,
     // a config picker's choices: the repositories the Slatebox GitHub App shows the person
-    pickerOptions: async (userId, manifest, picker) => {
-      if (picker === 'repos' && vendors.get('github')) {
-        const seen = await vendors.get('github').stores.installations.forUser(userId)
-        return seen.flatMap((i) => i.repos.map((repo) => ({ value: repo, label: i.account ? `${repo} (${i.account})` : repo })))
-      }
-      if (picker === 'channels' && vendors.get('slack')?.channelsFor) return vendors.get('slack').channelsFor(userId)
-      if (picker === 'linear-teams' && vendors.get('linear')?.teamsFor) return vendors.get('linear').teamsFor(userId)
-      return []
-    },
+    pickerOptions: (userId, _manifest, picker) => pickerOptionsFor(userId, picker),
+    // recipes.draft: one metered call of recipes.draft for the person (their allowance or own key; an install's agent keys on self-host)
+    drafter: createDrafter({
+      ai: ({ userId, prompt }) => runAIAction({ feature: 'recipes', userId, detached: false, countsAsDraft: false }, async () => {
+        let refusal = null
+        const ai = createRecipeAI({ instance: { ownerId: userId }, recipeId: 'custom', budget: createBudget(budgetLimits('low')), complete: async (args) => {
+          try {
+            return await completeWith()(args)
+          } catch (error) {
+            refusal = error?.abortMessage || null
+            throw error
+          }
+        }, prompts: RECIPE_PROMPTS })
+        const answer = await ai.json({ purpose: 'draft', prompt, schema: DRAFT_SCHEMA, maxIn: DRAFT_LIMITS.maxIn, maxOut: DRAFT_LIMITS.maxOut })
+        // the agent's own sentence when it could not answer (no allowance left, no key on this install)
+        if (!answer && refusal) throw Object.assign(new Error(String(refusal).slice(0, 300)), { status: 402, code: 'ai_refused' })
+        return answer
+      }),
+      connected: (userId, integration) => connectedFor(userId, integration),
+      connectUrl: (userId, integration) => (integration === 'github' && vendors.get('github') ? vendors.get('github').installUrl(userId).catch(() => null) : null),
+      options: async (userId, picker, projectId) => {
+        if (picker === 'slates') return projectId ? (await projects.listSlates(projectId, { folders: true })).slice(0, 500).map((row) => ({ value: row.shareId, label: row.name || 'Untitled slate' })) : []
+        return pickerOptionsFor(userId, picker)
+      },
+      // "Make this a recipe": what the slate holds (its name, its boards and their lanes), for someone who can read it
+      slateFacts: async (principal, shareId) => {
+        const opened = await resolvePresentationSlate(shareId, principal.userId)
+        if (!opened?.slateBase || !opened.accessLevel) return null
+        const slate = opened.slateBase
+        const boards = slateBoards(slate).slice(0, 8).map((b) => ({ component: b.model?.workshop?.catalogId || b.model?.workshop?.preset || null, title: String(b.model?.workshop?.title || '').slice(0, 80), lanes: (b.model?.workshop?.lanes || []).slice(0, 12).map((l) => String(l?.label || l?.title || '').slice(0, 60)) }))
+        return { name: String(slate.options?.name || 'Untitled slate').slice(0, 120), boards, notes: (slate.nodes || []).length }
+      },
+    }),
     // each vendor the recipe reads fills in its part (a release map: Linear's workspace, then GitHub's installation)
     resolveMatch: async (manifest, match, ownerId) => {
       let out = match
@@ -310,7 +347,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     audit,
     notify,
   })
-  const inbound = createInbound({ store, clock, sealer, hookAllowed, manifestOf: (id) => recipeOf(id)?.manifest || null, enqueue: (instance, t) => queue.enqueue(instance, t), isOn: async () => !(await switches.serverOff()) && (await switches.installEnabled()) })
+  const inbound = createInbound({ store, clock, sealer, hookAllowed, manifestFor: (instance) => recipeFor(instance)?.manifest || null, enqueue: (instance, t) => queue.enqueue(instance, t), isOn: async () => !(await switches.serverOff()) && (await switches.installEnabled()) })
 
   // A person's sign-in a recipe runs on stays while the recipe is live (the connectors' sweep).
   addCredentialUser(async (row) => (await store.instances.countDocuments({ ownerId: row.ownerId, state: { $in: ['active', 'paused', 'draft'] } })) > 0)

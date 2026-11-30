@@ -1,6 +1,7 @@
 // What recipe code may import. A built-in recipe (enterprise/recipes/<id>/) sees the world only
 // through its context (enterprise/server/recipes/context.mjs): it may import the common recipe
-// modules, the MIT Mermaid and architecture modules (by the app's root path, /imports/..., as the Meteor build
+// modules, the MIT Mermaid and architecture modules and the recipe spec (a recipe built from words,
+// imports/api/common/recipe-spec.mjs: pure, no I/O) (by the app's root path, /imports/..., as the Meteor build
 // resolves it: enterprise/ is staged at web/app/enterprise), the engine's operations and
 // workshops, its own folder, and the shared recipe folders (enterprise/recipes/_<name>/, such as
 // _slack-ledger, the channel ledger four Slack recipes read);
@@ -31,6 +32,8 @@ export function recipeMayImport(file, specifier) {
   if (/^\/imports\/api\/common\/mermaid\/[\w-]+\.mjs$/.test(specifier)) return true
   // The architecture core (MIT since 2026-11-30, shared with the GitHub Action): pure, no I/O.
   if (/^\/imports\/api\/common\/architecture\/(?:extract\/)?[\w-]+\.mjs$/.test(specifier)) return true
+  // The spec format a recipe built from words is written in (MIT, pure): enterprise/recipes/custom reads it.
+  if (specifier === '/imports/api/common/recipe-spec.mjs') return true
   if (!specifier.startsWith('.')) return false
   const target = resolve(dirname(file), specifier)
   const rel = relative(root, target)
@@ -58,6 +61,8 @@ test('the rule itself', () => {
   assert.equal(recipeMayImport(file, '/imports/api/common/architecture/model.mjs'), true, 'the architecture core by the app\'s root path')
   assert.equal(recipeMayImport(file, '/imports/api/common/architecture/extract/terraform.mjs'), true)
   assert.equal(recipeMayImport(file, '/imports/api/common/architecture/../models.js'), false)
+  assert.equal(recipeMayImport(file, '/imports/api/common/recipe-spec.mjs'), true, 'the recipe spec format by the app\'s root path')
+  assert.equal(recipeMayImport(file, '/imports/api/common/recipe-templates.mjs'), false, 'only the spec module itself')
   assert.equal(recipeMayImport(file, '../_slack-ledger/fold.mjs'), true, 'a shared recipe folder')
   const shared = join(root, 'enterprise/recipes/_slack-ledger/fold.mjs')
   assert.equal(recipeMayImport(shared, '../_shared/text.mjs'), true)

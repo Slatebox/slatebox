@@ -31,6 +31,8 @@ export const RECIPE_LIMITS = Object.freeze({
   backoffMs: [60e3, 300e3, 900e3, 3600e3, 21600e3, 86400e3], failuresToPause: 3,
   instancesPerOwner: 20, runsPerDayPerInstance: 96, inboundPerHourPerInstance: 30, minScheduleMinutes: 15,
   manualPerHourPerInstance: 30, lockRetryMs: 30000, tickBatch: 50, claimScan: 20, logLines: 200, logChars: 200,
+  // recipes built from words: what one person may ask for in a day (drafts by the agent, previews of a spec)
+  draftsPerDay: 30, previewsPerDay: 20,
 })
 
 export const RUN_STATES = Object.freeze(['queued', 'running', 'done', 'partial', 'failed', 'skipped', 'cancelled'])

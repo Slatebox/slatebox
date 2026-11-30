@@ -22,7 +22,7 @@
 //                recipe's own), the activity log, queue.finish; then the project's recipes that run
 //                after this one's events (recipe_event) on a slate it saved are queued
 // Preview (mode preview) does 1–6 and reconciles in memory: nothing is saved anywhere.
-import { optionalInUse } from '../../common/recipes/manifest.mjs'
+import { MAX_RECIPE_HOPS, optionalInUse } from '../../common/recipes/manifest.mjs'
 import { budgetLimits, createBudget, BudgetExceeded } from './budgets.mjs'
 import { createRecipeContext } from './context.mjs'
 import { createRecipeAI } from './metering.mjs'
@@ -30,6 +30,7 @@ import { recipePrincipal, recipeTokenId, savesDirectly } from './principal.mjs'
 import { isRetryable, logLine, RECIPE_LIMITS } from './queue.mjs'
 import { reconcileBoard, reconcileSlate, matchNewItems, contentHash } from './reconcile.mjs'
 import { takesOwnership, touchedSince } from './ownership.mjs'
+import { targetLine } from './permissions.mjs'
 import { statusDesired, STATUS_ROLE } from './status-slate.mjs'
 import { applyGraphPatch, applyOutputNotes, InterceptFailed } from './webhooks/intercept.mjs'
 
@@ -62,11 +63,17 @@ export class AccessLost extends Error {
   }
 }
 
+/** The hop a run started by this trigger's events would be (1 for a chain's first), or null past MAX_RECIPE_HOPS. */
+export function nextHop(trigger) {
+  const hop = (Number.isInteger(trigger?.hop) && trigger.hop > 0 ? trigger.hop : 0) + 1
+  return hop > MAX_RECIPE_HOPS ? null : hop
+}
+
 const roleKeyOf = (slate) => (slate.key ? `${slate.role}/${slate.key}` : slate.role)
 const validDesired = (desired) => desired && Array.isArray(desired.slates)
 
 /**
- * deps: { store, queue, clock, recipeOf(id) → { manifest, run }, projects (A.6), switches, vendors (Map),
+ * deps: { store, queue, clock, recipeFor(instance) → { manifest, run } (recipe-for.mjs), projects (A.6), switches, vendors (Map),
  *         slates (the app side: read, waiting, events, apply, applyPreview, comment, paused, board,
  *         addBoard, boardEdits, mermaidHash), presence, permissions, outbound, intercepts,
  *         complete (the model call), prompts (the registry's instructions: has(id), text(id, values)), withAI, audit, notify,
@@ -74,7 +81,7 @@ const validDesired = (desired) => desired && Array.isArray(desired.slates)
  *         budgetOverrides, limits }
  */
 export function createRunner(deps) {
-  const { store, queue, clock = Date.now, recipeOf, projects, switches, vendors = new Map(), slates, presence = null, permissions, outbound, intercepts = null, complete, prompts = null, withAI = (_i, fn) => fn(), audit = async () => {}, notify = async () => {}, onPaused = async () => {}, firstName = async () => null, quarantine = (v) => v, origin = () => '', budgetOverrides = () => null, limits = RECIPE_LIMITS } = deps
+  const { store, queue, clock = Date.now, recipeFor, projects, switches, vendors = new Map(), slates, presence = null, permissions, outbound, intercepts = null, complete, prompts = null, withAI = (_i, fn) => fn(), audit = async () => {}, notify = async () => {}, onPaused = async () => {}, firstName = async () => null, quarantine = (v) => v, origin = () => '', budgetOverrides = () => null, limits = RECIPE_LIMITS } = deps
 
   const emitSafe = (event) => outbound?.emit(event).catch(() => [])
 
@@ -105,7 +112,7 @@ export function createRunner(deps) {
   async function tellOwner(instance, reason) {
     if (reason === 'admin') return
     try {
-      await onPaused(instance, reason, { integration: recipeOf(instance.recipeId)?.manifest?.integration ?? null })
+      await onPaused(instance, reason, { integration: recipeFor(instance)?.manifest?.integration ?? null })
     } catch {
       // a mail failure never breaks the pause
     }
@@ -406,7 +413,7 @@ export function createRunner(deps) {
         if (!ok) controller.abort(Object.assign(new Error('The run was cancelled.'), { code: 'cancelled' }))
       }).catch(() => {})
     }, limits.heartbeatMs)
-    const entry = recipeOf(instance.recipeId)
+    const entry = recipeFor(instance)
     const finish = (outcome) => queue.finish(run._id, outcome)
     try {
       if (!entry) {
@@ -426,7 +433,7 @@ export function createRunner(deps) {
       const outcome = await withAI(instance, () => execute({ run, instance, manifest, recipe: entry, signal: controller.signal, say, log }))
       if (run.mode === 'preview') {
         await finish({ state: outcome.state, stats: outcome.stats, log, skippedReason: outcome.skippedReason || null })
-        return { state: outcome.state, preview: outcome.preview }
+        return { state: outcome.state, preview: outcome.preview, wouldWrite: outcome.wouldWrite || [] }
       }
       const finished = await finish({ state: outcome.state, stats: outcome.stats, changes: outcome.changes, writes: outcome.writes, log, skippedReason: outcome.skippedReason || null, revisionBySlate: outcome.revisionBySlate, cursor: outcome.cursor })
       await afterRun({ instance, manifest, run, outcome, finished, startedAt: started })
@@ -483,7 +490,7 @@ export function createRunner(deps) {
       boardState: (role, key = '') => boardStateOf(instance, role, key),
       project: {
         listSlates: async ({ folders = true } = {}) => (await projects.listSlates(instance.projectId, { folders })).map(({ _id, shareId, name, lastSaved, projectId }) => ({ _id, shareId, name, lastSaved, projectId, url: `${origin()}/canvas/${shareId}` })),
-        recipes: async () => (await store.instances.find({ projectId: instance.projectId }, { limit: 100 }).toArray()).map((r) => ({ id: r._id, name: r.name, agentName: recipeOf(r.recipeId)?.manifest?.agentName || r.name, slateMap: r.slateMap || {} })),
+        recipes: async () => (await store.instances.find({ projectId: instance.projectId }, { limit: 100 }).toArray()).map((r) => ({ id: r._id, name: r.name, agentName: recipeFor(r)?.manifest?.agentName || r.name, slateMap: r.slateMap || {} })),
       },
     })
     let answer
@@ -524,7 +531,9 @@ export function createRunner(deps) {
         for (const key of ['added', 'updated', 'removed', 'keptByPerson']) stats[key] += result.stats[key]
       }
       finalize({})
-      return { state: partial ? 'partial' : 'done', stats, preview, skippedReason: null }
+      // What it would change outside Slatebox, as words only: nothing is posted, no card is made.
+      const wouldWrite = (answer.writes || []).slice(0, 20).map((w) => ({ kind: w.kind, target: targetLine(w.target || {}), text: String(w.body?.text || '').slice(0, 300) }))
+      return { state: partial ? 'partial' : 'done', stats, preview, wouldWrite, skippedReason: null }
     }
 
     // Links a recipe names as { url } or { slate: { role, key } } (one of its own slates) become the
@@ -658,18 +667,25 @@ export function createRunner(deps) {
   }
 
   // The project's recipes that run after this one's events (recipe_event), on a slate this run saved
-  // that is in their sync map: one run each, at once, named after this run (so never twice).
+  // that is in their sync map: one run each, at once, named after this run (so never twice). Each such
+  // run counts one more hop from the run that started the chain: past MAX_RECIPE_HOPS none is queued,
+  // and this run's notes say why (recipes never loop on each other's events).
   async function afterEvents({ instance, run, outcome }) {
     const types = new Set((outcome.emitted || []).map((e) => e.type))
     const saved = (outcome.changed || []).filter((c) => c.shareId && (c.changes || []).some((x) => x.outcome === 'saved')).map((c) => c.shareId)
     if (!types.size || !saved.length) return
+    const hop = nextHop(run.trigger)
     const rows = await store.instances.find({ projectId: instance.projectId, state: 'active', watchSlates: { $in: saved } }, { limit: 50 }).toArray()
     for (const other of rows) {
       if (other._id === instance._id) continue
       const spec = (other.triggers || []).find((t) => t.kind === 'recipe_event' && types.has(t.event))
       if (!spec) continue
+      if (hop === null) {
+        await store.runs.updateOne({ _id: run._id }, { $push: { log: logLine(clock(), 'warn', 'hop_limit', `${other.name} was not started: recipes run at most ${MAX_RECIPE_HOPS} in a row on each other's changes.`) } })
+        continue
+      }
       const shareIds = saved.filter((id) => (other.watchSlates || []).includes(id))
-      await queue.enqueue(other, { kind: 'recipe_event', event: spec.event, from: instance._id, fromRun: run._id, shareIds }, { id: `${other._id}:re:${run._id}` })
+      await queue.enqueue(other, { kind: 'recipe_event', event: spec.event, from: instance._id, fromRun: run._id, shareIds, hop }, { id: `${other._id}:re:${run._id}` })
     }
   }
 

@@ -349,6 +349,9 @@ async function recordRecipes({ metering, promptText, promptIds }) {
     ['google-sheet-board', 'columns', 'Headers: "Task", "Owner"', { board: 'team board', fields: 'title, owner' }],
     ['google-design-doc', 'draft', '# Checkout\n\nThe web app calls the checkout service.', {}],
     ['webhook-render', 'text', 'The gateway calls the auth service.', {}],
+    // Build your own recipe (2026-11-29): a person's words into a spec, and what its agent makes from what it read
+    ['custom', 'draft', { words: 'Every Monday at 9, put open Linear bugs for the Web team on a triage board.', connected: { linear: { names: ['Web'] } } }, {}],
+    ['custom', 'shape', { asked: 'Group the bugs by area.', kind: 'board', read: { bugs: [{ key: 'WEB-1', label: 'WEB-1 Crash on save' }] } }, { kind: 'board', name: 'Monday bug triage' }],
   ]
   for (const [recipeId, purpose, material, values] of calls) {
     let asked = null

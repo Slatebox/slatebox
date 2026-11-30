@@ -30,6 +30,8 @@ import githubMermaidSync from '../../recipes/github-mermaid-sync/index.mjs'
 import linearRoadmap from '../../recipes/linear-roadmap/index.mjs'
 import linearCycleBoard from '../../recipes/linear-cycle-board/index.mjs'
 import linearReleaseMap from '../../recipes/linear-release-map/index.mjs'
+import custom from '../../recipes/custom/index.mjs'
+import { createRecipeFor } from './recipe-for.mjs'
 import { slackVendorFactory } from './vendors/slack/factory.mjs'
 import { googleVendorFactory } from './vendors/google/factory.mjs'
 import { githubVendorFactory } from './vendors/github/factory.mjs'
@@ -42,6 +44,7 @@ export const RECIPE_MODULES = Object.freeze([
   slackDecisionLog, slackTimeline, slackConcepts, slackDigest, // Slack (one channel ledger)
   googleSheetBoard, googleDesignDoc, // Google (drive.file)
   webhookRender, projectIndex, // any system; the project itself
+  custom, // built from words: each instance runs its own spec (recipe-for.mjs), never listed in the catalog
 ])
 
 export const VENDOR_FACTORIES = Object.freeze([
@@ -51,9 +54,11 @@ export const VENDOR_FACTORIES = Object.freeze([
   linearVendorFactory,
 ])
 
-const byId = new Map(RECIPE_MODULES.map((m) => [m.manifest.id, m]))
-export const recipeOf = (id) => byId.get(id) || null
-export const catalog = () => RECIPE_MODULES.map((m) => m.manifest)
+// Which recipe an instance runs: a built-in by id, or its own spec compiled (recipeId custom).
+export const recipeFor = createRecipeFor(RECIPE_MODULES)
+// The catalog lists the built-ins people add as they are; a recipe built from words starts from words (recipes.draft).
+export const CATALOG = Object.freeze(RECIPE_MODULES.filter((m) => m !== custom))
+export const catalog = () => CATALOG.map((m) => m.manifest)
 
 const readRaw = (req, limit) => new Promise((resolve, reject) => {
   if (Buffer.isBuffer(req.body)) return resolve(req.body)
@@ -153,7 +158,7 @@ export function registerRecipes(api, context) {
     }
     const { startRecipes } = await import('./meteor.js')
     started = startRecipes({
-      via: context.via, isUnlocked: context.isUnlocked || (() => true), projects: context.projects, recipeOf, catalog, vendorFactories: VENDOR_FACTORIES,
+      via: context.via, isUnlocked: context.isUnlocked || (() => true), projects: context.projects, recipeFor, catalog, vendorFactories: VENDOR_FACTORIES,
       audit: (entry) => api.audit(auditEntry(entry), { coalesce: Boolean(entry.coalesce) }).catch?.(() => {}),
     })
     // The app tells recipes when a person loses access (removed from a team, unshared, account deleted).

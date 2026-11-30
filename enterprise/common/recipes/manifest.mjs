@@ -13,7 +13,10 @@ export const INTEGRATIONS = Object.freeze(['github', 'slack', 'google', 'linear'
 // slate_saved: a person saved a slate in the recipe's sync map (config.maps), debounced per slate
 // from that slate's last save. recipe_event: another recipe in the project sent `event` after a run
 // that changed a slate in the sync map. Both need a sync map (the instance's watchSlates).
-export const TRIGGER_KINDS = Object.freeze(['vendor', 'schedule', 'manual', 'inbound', 'slate_saved', 'recipe_event'])
+// call_ended: a call in the recipe's project ended (Slatebox Live), with what it decided and asked.
+export const TRIGGER_KINDS = Object.freeze(['vendor', 'schedule', 'manual', 'inbound', 'slate_saved', 'recipe_event', 'call_ended'])
+// How many recipes may run one after another on each other's events (recipe_event): past it, none is queued.
+export const MAX_RECIPE_HOPS = 3
 export const OUTPUT_KINDS = Object.freeze(['diagram', 'board', 'index', 'presentation'])
 // Changes outside Slatebox a recipe may propose. Each needs a standing permission per recipe
 // (enterprise/server/recipes/permissions.mjs) or a person's approval on an action card.
@@ -35,8 +38,12 @@ const isRange = (value) => Array.isArray(value) && value.length === 2 && value.e
 const isObjectSchema = (schema) => schema && typeof schema === 'object' && schema.type === 'object' && typeof schema.properties === 'object' && schema.additionalProperties === false
 const sentenceCase = (text) => /^[A-Z0-9]/.test(text) && !/\s[A-Z][a-z]+\s[A-Z][a-z]+/.test(text.replace(/GitHub|Slack|Google|Slatebox|Mermaid|Drive|Sheets|Docs|API|PR|Linear/g, 'x'))
 
-/** The manifest's first problem as a sentence, or null. */
-export function validateManifest(m) {
+/**
+ * The manifest's first problem as a sentence, or null. data: a manifest compiled from a recipe built
+ * from words (enterprise/recipes/custom/compile.mjs): it may read one integration and post through
+ * another it needs, and a write may say its scope as a sentence (describe) instead of a function.
+ */
+export function validateManifest(m, { data = false } = {}) {
   if (!m || typeof m !== 'object') return 'a manifest is an object'
   if (typeof m.id !== 'string' || !RECIPE_ID.test(m.id)) return 'id is 3 to 41 lowercase letters, digits and dashes'
   if (!Number.isInteger(m.version) || m.version < 1) return 'version is a whole number from 1'
@@ -95,8 +102,9 @@ export function validateManifest(m) {
   }
   for (const [k, w] of (m.writes || []).entries()) {
     if (!WRITE_KINDS.includes(w?.kind)) return `writes[${k}].kind is one of ${WRITE_KINDS.join(', ')}`
-    if (m.integration && !w.kind.startsWith(m.integration + '.')) return `writes[${k}] writes to another integration`
-    if (typeof w.describe !== 'function') return `writes[${k}].describe(scope) says the scope in plain words`
+    const through = data ? [m.integration, ...Object.keys(m.needs || {}), ...Object.keys(m.optional || {})].filter(Boolean) : [m.integration].filter(Boolean)
+    if (through.length && !through.some((v) => w.kind.startsWith(v + '.'))) return `writes[${k}] writes to another integration`
+    if (typeof w.describe !== 'function' && !(data && isText(w.describe, 200))) return `writes[${k}].describe(scope) says the scope in plain words`
     if (!isObjectSchema(w.scopeSchema)) return `writes[${k}].scopeSchema is an object schema`
   }
   for (const name of m.events || []) {
@@ -110,8 +118,8 @@ export function validateManifest(m) {
 }
 
 /** Checks and freezes a manifest. Throws ManifestError. */
-export function defineRecipe(manifest) {
-  const wrong = validateManifest(manifest)
+export function defineRecipe(manifest, options = {}) {
+  const wrong = validateManifest(manifest, options)
   if (wrong) throw new ManifestError(manifest?.id, wrong)
   const deep = (value) => {
     if (value && typeof value === 'object' && !Object.isFrozen(value)) {

@@ -91,15 +91,15 @@ export function hardLimit(write, grant = null, vendorLimit = null) {
 const alive = (grant, now) => !grant.revokedAt && (!grant.expiresAt || new Date(grant.expiresAt).getTime() > now)
 
 /**
- * deps: { store, clock, audit(entry), randomId, manifestOf(recipeId), vendorOf(kind) → vendor plug-in,
+ * deps: { store, clock, audit(entry), randomId, manifestFor(instance), vendorOf(kind) → vendor plug-in,
  *         onRevoked(instance, grant) (pauses the instance), emit(event) }
  */
-export function createPermissions({ store, clock = Date.now, audit = async () => {}, randomId, manifestOf, vendorOf = () => null, onRevoked = async () => {}, emit = async () => {} }) {
+export function createPermissions({ store, clock = Date.now, audit = async () => {}, randomId, manifestFor, vendorOf = () => null, onRevoked = async () => {}, emit = async () => {} }) {
   const { grants, cards, instances } = store
   const newId = randomId || (() => Math.random().toString(36).slice(2, 14))
 
   function writeSpec(instance, kind) {
-    const manifest = manifestOf(instance.recipeId)
+    const manifest = manifestFor(instance)
     return manifest?.writes?.find((w) => w.kind === kind) || null
   }
 
@@ -187,7 +187,7 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     // The recipe's own events for this write (G3: mermaid.sync.pr_opened, .pr_updated), named in its
     // manifest: opened when the vendor opened one, updated when it added a commit to an open one.
     const own = answer.opened ? write.events?.opened : answer.commit ? write.events?.updated : null
-    const manifest = own ? manifestOf(instance.recipeId) : null
+    const manifest = own ? manifestFor(instance) : null
     if (own && manifest?.events?.includes(own)) {
       await emit({ type: own, instance, run, manifest, data: { repo: String(write.target?.repo || '').slice(0, 200), number: Number.parseInt(ref, 10) || 0, files: (answer.files || []).map((f) => String(f).slice(0, 300)).slice(0, 40), ...(answer.commit && { commit: String(answer.commit).slice(0, 40) }) } }).catch(() => {})
     }

@@ -231,7 +231,7 @@ test('a vendor\'s refusal is not logged as a change made', async () => {
   const instance = await w.store.instances.findOne({ _id: id })
   const refusing = { perform: async () => ({ refused: 'protected_branch' }), checkHardLimits: () => null }
   const audits = []
-  const p = createPermissions({ store: w.store, clock: w.clock, audit: async (e) => { audits.push(e) }, manifestOf: () => testGraph.manifest, vendorOf: () => refusing })
+  const p = createPermissions({ store: w.store, clock: w.clock, audit: async (e) => { audits.push(e) }, manifestFor: () => testGraph.manifest, vendorOf: () => refusing })
   const out = await p.perform(instance, { kind: 'github.pr_comment', target: { repo: 'acme/api', number: 7 }, body: { text: 'x' }, key: 'pr:7' }, { _id: 'r1' })
   assert.equal(out.state, 'refused')
   assert.ok(!audits.some((a) => a.action === 'recipe.outside_write'))

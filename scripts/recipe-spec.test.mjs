@@ -1,0 +1,175 @@
+// A recipe as data (web/app/imports/api/common/recipe-spec.mjs): what a spec may say, what it must
+// never carry, the card's four lines, and what stays behind when a recipe travels.
+// Run: node --test scripts/recipe-spec.test.mjs
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { BOARD_COMPONENTS, cronWords, describeSpec, fillTemplate, readCron, RECIPE_SCHEMA, specChanges, specHash, specIntegrations, stripRecipe, validateSpec } from '../web/app/imports/api/common/recipe-spec.mjs'
+import { RECIPE_TEMPLATES, templateForPage } from '../web/app/imports/api/common/recipe-templates.mjs'
+
+const triage = () => structuredClone(RECIPE_TEMPLATES.find((t) => t.id === 'web-bugs-triage').spec)
+const problems = (spec) => validateSpec(spec).problems.join(' | ')
+
+test('every template the library seeds is a valid spec', () => {
+  for (const t of RECIPE_TEMPLATES) assert.deepEqual(validateSpec(t.spec), { ok: true, problems: [] }, t.id)
+  assert.ok(RECIPE_TEMPLATES.filter((t) => t.spec.engine !== 'custom').length >= 14)
+  assert.equal(templateForPage('weekly-status-update').id, 'slack-digest', 'a page opens its built-in first')
+  assert.equal(templateForPage('client-call-record'), null, 'no Use button until call recipes ship')
+})
+
+test('the board list is the one webhook-render draws', async () => {
+  const { RENDER_COMPONENTS } = await import('../enterprise/recipes/webhook-render/manifest.mjs')
+  assert.deepEqual([...BOARD_COMPONENTS], [...RENDER_COMPONENTS])
+})
+
+test('secrets, addresses, contact details and ids are refused', () => {
+  const cases = [
+    ['token', (s) => { s.make = { kind: 'board', via: 'agent', component: 'triage', instruction: 'Use xoxb-1234567890-abcdefghij to read' } }, /access token/],
+    ['github token', (s) => { s.summary = 'Reads with ghp_abcdefghijklmnopqrstuvwxyz0123' }, /access token/],
+    ['linear key', (s) => { s.summary = 'Uses lin_api_abcdefghij0123456789' }, /access token/],
+    ['openai key', (s) => { s.name = 'Bugs sk-proj0123456789abcdefgh' }, /access token/],
+    ['url', (s) => { s.summary = 'Bugs from https://linear.app/acme' }, /web addresses/],
+    ['userinfo', (s) => { s.into.name = 'ftp://ana:pw@host' }, /sign-in in it/],
+    ['email', (s) => { s.summary = 'Bugs, then mail ana@example.com' }, /email addresses/],
+    ['phone', (s) => { s.name = 'Call 415-555-0134 about bugs' }, /phone numbers/],
+    ['channel id', (s) => { s.into.name = 'Bugs C0123ABCD45' }, /by its id/],
+    ['uuid', (s) => { s.read[0].filter.label = '9f1c2d3e-1234-4abc-8def-0123456789ab' }, /by its id|short name/],
+    ['personal field', (s) => { s.config = { team: 'x' } }, /Personal settings stay with your copy/],
+    ['targetShareId', (s) => { s.into.targetShareId = 'abcd' }, /has no "targetShareId"/],
+  ]
+  for (const [name, change, pattern] of cases) {
+    const s = triage()
+    change(s)
+    const out = validateSpec(s)
+    assert.equal(out.ok, false, name)
+    assert.match(out.problems.join(' '), pattern, name)
+  }
+})
+
+test('loops and floods are refused', () => {
+  let s = triage()
+  s.when = { kind: 'recipe_event', event: 'x.y' }
+  assert.match(problems(s), /never runs after another recipe/)
+  s = triage()
+  s.when = { kind: 'schedule', cron: '*/5 * * * *' }
+  assert.match(problems(s), /at most every 15 minutes/)
+  s.when = { kind: 'schedule', cron: '0,10 9 * * *' }
+  assert.match(problems(s), /at most every 15 minutes/)
+  s.when = { kind: 'schedule', cron: '0 * * * *' }
+  assert.equal(validateSpec(s).ok, true, 'hourly is fine')
+  // posting into the channel it reads
+  s = structuredClone(RECIPE_TEMPLATES.find((t) => t.id === 'weekly-status-words').spec)
+  s.write[0].to = '{channel}'
+  assert.match(problems(s), /post into the channel it reads/)
+  // a slate it watches that it also writes
+  s = triage()
+  s.slots.board = { picker: 'slatemaps', label: 'Board' }
+  s.when = { kind: 'slate_saved', slot: 'board' }
+  s.into = { slate: 'slot', slot: 'board', name: 'Bugs', per: 'run', merge: 'replace' }
+  assert.match(problems(s), /when its own slate is saved/)
+  // too big
+  s = triage()
+  s.summary = 'x'.repeat(17000)
+  assert.match(problems(s), /at most 16 KB/)
+  s = triage()
+  s.read = Array.from({ length: 5 }, (_, i) => ({ op: 'linear.projects', slot: 'team', as: `p${i}` }))
+  assert.match(problems(s), /at most 4 things/)
+  s = triage()
+  s.write.push({ kind: 'slack.post', to: '{channel}', text: 'link', mode: 'approve' }, { kind: 'slack.post', to: '{channel}', text: 'link', mode: 'approve' })
+  assert.match(problems(s), /at most 2 things/)
+})
+
+test('only the writes a spec may make, and they ask first', () => {
+  let s = triage()
+  s.write[0].mode = 'auto'
+  assert.match(problems(s), /asks you first/)
+  s = triage()
+  s.write = [{ kind: 'linear.update_item', to: '{team}', text: 'summary', mode: 'approve' }]
+  assert.match(problems(s), /may only post a link or summary to Slack/)
+  s = triage()
+  s.write = [{ kind: 'email.send', to: '{channel}', text: 'link', mode: 'approve' }]
+  assert.match(problems(s), /may only post/)
+  s = triage()
+  s.read.push({ op: 'linear.delete_issues', slot: 'team', as: 'gone' })
+  assert.match(problems(s), /reads one of/)
+  s = triage()
+  s.make = { kind: 'board', via: 'agent', component: 'triage', instruction: 'Run ${process.exit()} please' }
+  assert.match(problems(s), /plain words, without code/)
+})
+
+test('templates fill only what a recipe reads', () => {
+  const s = triage()
+  s.make.cards = { from: 'bugs', label: '{bugs.label|lower}', lane: '{bugs.status}' }
+  assert.equal(validateSpec(s).ok, true)
+  s.make.cards.label = '{constructor.prototype}'
+  assert.match(problems(s), /not something Slatebox can fill in/)
+  s.make.cards.label = '{bugs.label|eval}'
+  assert.match(problems(s), /filter Slatebox does not have/)
+  s.make.cards.label = '{other.label}'
+  assert.match(problems(s), /names nothing the recipe reads/)
+  const t = triage()
+  t.into.name = 'Bugs {bugs.label}'
+  assert.match(problems(t), /fills in only \{date\} and \{title\}/)
+  assert.equal(fillTemplate('{title} for {date}', { title: 'Web bugs', date: '2026-11-30' }), 'Web bugs for 2026-11-30')
+  assert.equal(fillTemplate('{item.label|lower}', { item: { label: 'Crash ON Save' } }), 'crash on save')
+  assert.equal(fillTemplate('{bugs|count} open', { bugs: [1, 2, 3] }), '3 open')
+})
+
+test('schedules in words', () => {
+  assert.equal(cronWords('0 9 * * 1'), 'Mondays 9:00')
+  assert.equal(cronWords('30 7 * * 1-5'), 'Weekdays 7:30')
+  assert.equal(cronWords('0 18 * * *'), 'Every day 18:00')
+  assert.equal(cronWords('0 * * * *'), 'Every hour')
+  assert.equal(readCron('nonsense').ok, false)
+  assert.equal(readCron('0 9 * * 1').gap, 60)
+})
+
+test('the card is the spec, line by line', () => {
+  const lines = describeSpec(triage())
+  assert.deepEqual(lines.map((l) => l.key), ['when', 'reads', 'keeps', 'posts'])
+  assert.equal(lines[0].text, 'Mondays 9:00 (your time zone)')
+  assert.match(lines[1].text, /^Open issues in Linear labeled Bug in a Linear team you pick$/)
+  assert.deepEqual(lines[1].slots, ['team'])
+  assert.match(lines[2].text, /^A Triage board, in lanes by status on a new slate, "Bugs"/)
+  assert.match(lines[3].text, /^The link to a Slack channel you pick\. It asks you first each time/)
+  const picked = describeSpec(triage(), { team: 'Web', channel: '#eng' })
+  assert.match(picked[1].text, /in Web$/)
+  assert.match(picked[3].text, /to #eng in Slack/)
+  const builtinLines = describeSpec(RECIPE_TEMPLATES.find((t) => t.id === 'slack-digest').spec)
+  assert.equal(builtinLines[0].text, 'Mondays 7:30 (your time zone)')
+  const before = triage()
+  const after = triage()
+  after.read[0].filter.label = 'Urgent'
+  assert.deepEqual(specChanges(before, after).map((c) => c.key), ['reads'])
+  assert.deepEqual(specIntegrations(triage()).sort(), ['linear', 'slack'])
+})
+
+test('stripRecipe keeps the recipe and drops every personal field', () => {
+  const instance = {
+    _id: 'i1', ownerId: 'ana', orgId: 'org1', projectId: 'p1', config: { team: ['9f1c2d3e-1234-4abc-8def-0123456789ab'], channel: ['C0123ABCD45'] },
+    match: { linear: { teams: ['x'] } }, cursor: { at: 1 }, watchSlates: ['abcd'], slateMap: { main: 's1' }, grants: [{ kind: 'slack.post' }],
+    spec: { ...triage(), hookId: 'rh_1', secret: 'shh', targetShareId: 'abcd', watchSlates: ['abcd'], ledger: [1], ownerId: 'ana', orgId: 'org1', config: { x: 1 } },
+  }
+  const out = stripRecipe(instance)
+  const text = JSON.stringify(out)
+  for (const word of ['ownerId', 'orgId', 'config', 'match', 'cursor', 'watchSlates', 'slateMap', 'grants', 'hookId', 'secret', 'targetShareId', 'ledger', 'C0123ABCD45', '9f1c2d3e']) assert.ok(!text.includes(word), word)
+  assert.deepEqual(out, triage())
+  assert.equal(validateSpec(out).ok, true)
+  assert.equal(specHash(out), specHash(triage()))
+  assert.equal(specHash(instance.spec), specHash(triage()), 'the hash ignores what strip drops')
+  const other = triage()
+  other.name = 'Other'
+  assert.notEqual(specHash(other), specHash(triage()))
+  assert.equal(stripRecipe({ ...triage(), schema: 'x' }).schema, RECIPE_SCHEMA)
+})
+
+test('a built-in carries only its preset', () => {
+  const digest = structuredClone(RECIPE_TEMPLATES.find((t) => t.id === 'slack-digest').spec)
+  digest.read = [{ op: 'slack.channel_messages', slot: 'c', as: 'm' }]
+  assert.match(problems(digest), /carries only its preset/)
+  const preset = structuredClone(RECIPE_TEMPLATES.find((t) => t.id === 'slack-digest').spec)
+  preset.preset.channels = ['C0123ABCD45']
+  assert.match(problems(preset), /A preset has no "channels"/)
+  const unknown = structuredClone(preset)
+  unknown.engine = 'delete-everything'
+  assert.match(problems(unknown), /no built-in recipe/)
+})

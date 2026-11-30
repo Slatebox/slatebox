@@ -1,0 +1,136 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// recipes.draft: a person's words (or a change to a recipe, in words) as a spec, checked. One call of
+// the fixed, versioned prompt recipes.draft (web/app/server/ai-control/prompts/recipes.mjs) answers a
+// spec in a closed schema; validateSpec checks it; a spec that does not check gets one repair turn,
+// then its problems are answered in plain words. What the model is given about the person: the
+// integrations they connected and the names their pickers offer (never an id, a token or an address).
+// Picks are matched back to ids here: a slot is filled in when exactly one choice matches the name the
+// model gave, or when the picker offers only one. The card is built from the spec (describeSpec),
+// never the model's words, so it says what will really run.
+import {
+  BOARD_COMPONENTS, describeSpec, LANES_BY, MAKE_KINDS, PICKERS, READ_OP_NAMES, RECIPE_SCHEMA, SINCE, SPEC_LIMITS, SPEC_WRITE_KINDS, specChanges,
+  stripRecipe, TRIGGER_KINDS_CUSTOM, validateSpec, VENDOR_EVENTS,
+} from '/imports/api/common/recipe-spec.mjs'
+import { LIBRARY_CATEGORIES } from '/imports/api/common/library-model.mjs'
+
+export const DRAFT_LIMITS = Object.freeze({ words: 2000, choices: 40, maxIn: 8000, maxOut: 2000 })
+const PICKER_OF_VENDOR = Object.freeze({ linear: 'linear-teams', slack: 'slack-channels', github: 'repos', google: 'google-file' })
+// The settings pickers that list a person's own choices (recipes.pickerOptions): slots map onto them.
+export const OPTION_PICKER = Object.freeze({ 'linear-teams': 'linear-teams', 'slack-channels': 'channels', repos: 'repos', slatemaps: 'slates' })
+
+const text = (max) => ({ type: 'string', maxLength: max })
+const slotName = { type: 'string', pattern: '^[a-z][a-z0-9_]{0,23}$' }
+const filter = { type: 'object', additionalProperties: false, properties: { state: { enum: ['open', 'closed', 'all'] }, label: text(60), author: text(60) } }
+
+/** The answer tool's parameters: a spec in its closed shape, the names it would pick, or why it cannot. */
+export const DRAFT_SCHEMA = Object.freeze({
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    cannot: { type: 'string', maxLength: 300, description: 'Only when Slatebox cannot do this as a recipe: one plain sentence saying why and what it can do instead.' },
+    spec: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        name: text(SPEC_LIMITS.name), summary: text(SPEC_LIMITS.summary), agentName: text(SPEC_LIMITS.agentName), category: { enum: [...LIBRARY_CATEGORIES] },
+        when: { type: 'object', additionalProperties: false, required: ['kind'], properties: { kind: { enum: [...TRIGGER_KINDS_CUSTOM.filter((k) => k !== 'call_ended')] }, cron: text(SPEC_LIMITS.cron), tz: text(SPEC_LIMITS.tz), event: { enum: Object.keys(VENDOR_EVENTS) }, slot: slotName, filter } },
+        read: { type: 'array', minItems: 1, maxItems: SPEC_LIMITS.reads, items: { type: 'object', additionalProperties: false, required: ['op', 'as'], properties: { op: { enum: [...READ_OP_NAMES] }, slot: slotName, since: { enum: [...SINCE] }, filter, as: slotName, path: text(SPEC_LIMITS.path), range: text(SPEC_LIMITS.range) } } },
+        make: { type: 'object', additionalProperties: false, required: ['kind'], properties: { kind: { enum: [...MAKE_KINDS] }, via: { enum: ['agent'] }, component: { enum: [...BOARD_COMPONENTS] }, lanesBy: { enum: [...LANES_BY] }, instruction: text(SPEC_LIMITS.instruction) } },
+        into: { type: 'object', additionalProperties: false, required: ['slate', 'name', 'per', 'merge'], properties: { slate: { enum: ['new', 'slot'] }, slot: slotName, name: text(SPEC_LIMITS.slateName), per: { enum: ['run', 'key'] }, merge: { enum: ['replace', 'append'] } } },
+        write: { type: 'array', maxItems: SPEC_LIMITS.writes, items: { type: 'object', additionalProperties: false, required: ['kind', 'to', 'text', 'mode'], properties: { kind: { enum: [...SPEC_WRITE_KINDS] }, to: { type: 'string', pattern: '^\\{[a-z][a-z0-9_]{0,23}\\}$' }, text: { enum: ['summary', 'link'] }, mode: { enum: ['approve'] } } } },
+        slots: { type: 'object', additionalProperties: { type: 'object', additionalProperties: false, required: ['picker'], properties: { picker: { enum: Object.keys(PICKERS) }, label: text(SPEC_LIMITS.label), max: { type: 'integer', minimum: 1, maximum: 10 }, optional: { type: 'boolean' } } } },
+      },
+    },
+    picks: { type: 'object', additionalProperties: { type: 'string', maxLength: 80 }, description: 'For each slot, the name of the choice the person named (a team, a channel, a repository), exactly as listed in connected. Leave a slot out when they named none.' },
+  },
+})
+
+const norm = (s) => String(s || '').trim().toLowerCase().replace(/^#/, '')
+
+/** A slot's picks: the one choice whose name matches, or the only choice there is. → [value] | null */
+export function autofill(options, named) {
+  if (!Array.isArray(options) || !options.length) return null
+  if (named) {
+    const hits = options.filter((o) => norm(o.label).replace(/\s*\(.*\)$/, '') === norm(named) || norm(o.label) === norm(named))
+    if (hits.length === 1) return [hits[0].value]
+    return null
+  }
+  return options.length === 1 ? [options[0].value] : null
+}
+
+/**
+ * deps: {
+ *   ai({ userId, prompt, values }) → the answer tool's object | null (one metered call of recipes.draft)
+ *   connected(userId, integration) → boolean, connectUrl(userId, integration) → url | null
+ *   options(userId, picker, projectId) → [{ value, label }] the person's own choices for a picker
+ *   slateFacts(principal, shareId) → { name, boards: [{ component, lanes: [label] }], recipe: name | null } | null
+ *   now() (ms)
+ * }
+ * draft(principal, { words, projectId, spec, from }) → { spec, lines, slots, missing, problems, config, changes? }
+ */
+export function createDrafter({ ai, connected = async () => false, connectUrl = async () => null, options = async () => [], slateFacts = async () => null, now = Date.now }) {
+  return async function draft(principal, { words, projectId = null, spec: previous = null, from = null } = {}) {
+    const asked = String(words || '').replace(/\s+/g, ' ').trim().slice(0, DRAFT_LIMITS.words)
+    if (!asked && !from) throw Object.assign(new Error('Say what the recipe should keep up to date.'), { status: 400, code: 'invalid_request' })
+    const before = previous ? stripRecipe(previous) : null
+    // What the person has connected, and the names (never the ids) of what they can pick.
+    const connectedNow = {}
+    const choices = {}
+    for (const [vendor, picker] of Object.entries(PICKER_OF_VENDOR)) {
+      const yes = Boolean(await connected(principal.userId, vendor))
+      connectedNow[vendor] = yes
+      if (yes && OPTION_PICKER[picker]) choices[picker] = ((await options(principal.userId, OPTION_PICKER[picker], projectId).catch(() => [])) || []).slice(0, 500)
+    }
+    if (projectId) choices.slatemaps = ((await options(principal.userId, 'slates', projectId).catch(() => [])) || []).slice(0, 500)
+    const facts = from?.shareId ? await slateFacts(principal, from.shareId) : null
+    const material = {
+      words: asked || `Make a recipe that keeps the slate "${facts?.name || 'this slate'}" up to date.`,
+      ...(before && { change: before }),
+      ...(facts && { slate: facts }),
+      today: new Date(now()).toISOString().slice(0, 10),
+      schema: RECIPE_SCHEMA,
+      connected: Object.fromEntries(Object.entries(connectedNow).map(([vendor, yes]) => [vendor, yes ? { names: (choices[PICKER_OF_VENDOR[vendor]] || []).slice(0, DRAFT_LIMITS.choices).map((o) => o.label) } : 'not connected'])),
+      ...(choices.slatemaps?.length && { slates: choices.slatemaps.slice(0, DRAFT_LIMITS.choices).map((o) => o.label) }),
+    }
+    let answer = await ai({ userId: principal.userId, prompt: material, values: {} })
+    if (!answer) throw Object.assign(new Error('The agent could not draft this just now. Try again in a moment.'), { status: 503, code: 'ai_refused' })
+    if (answer.cannot && !answer.spec) return { spec: before, lines: before ? describeSpec(before) : [], slots: [], missing: [], problems: [String(answer.cannot).slice(0, 300)], config: {} }
+    let spec = stripRecipe({ ...(answer.spec || {}), schema: RECIPE_SCHEMA, engine: 'custom' })
+    let checked = validateSpec(spec)
+    if (!checked.ok) {
+      const again = await ai({ userId: principal.userId, prompt: { ...material, last: answer.spec, problems: checked.problems.slice(0, 8), fix: 'That spec did not check. Answer again with the problems fixed, or say cannot.' }, values: {} })
+      if (again?.spec) {
+        answer = again
+        spec = stripRecipe({ ...again.spec, schema: RECIPE_SCHEMA, engine: 'custom' })
+        checked = validateSpec(spec)
+      } else if (again?.cannot) return { spec: before, lines: before ? describeSpec(before) : [], slots: [], missing: [], problems: [String(again.cannot).slice(0, 300)], config: {} }
+    }
+    // Slots, with what can be filled in now (exactly one match), and what to connect first.
+    const config = {}
+    const labels = {}
+    const slots = []
+    for (const [name, slot] of Object.entries(spec.slots || {})) {
+      const named = answer.picks?.[name]
+      const list = choices[slot.picker] || []
+      const picked = autofill(list, named)
+      if (picked) {
+        config[name] = picked
+        labels[name] = list.filter((o) => picked.includes(o.value)).map((o) => o.label)
+      }
+      slots.push({ slot: name, picker: slot.picker, label: slot.label || PICKERS[slot.picker]?.many || name, optional: Boolean(slot.optional), max: slot.max || 10, ...(picked && { picked: labels[name] }) })
+    }
+    const missing = []
+    const vendors = new Set([...(spec.read || []).map((r) => r.op.split('.')[0]), ...(spec.write || []).map((w) => w.kind.split('.')[0]), ...Object.values(spec.slots || {}).map((s) => PICKERS[s.picker]?.vendor)].filter((v) => v && PICKER_OF_VENDOR[v]))
+    for (const vendor of vendors) {
+      if (connectedNow[vendor]) continue
+      const url = await Promise.resolve(connectUrl(principal.userId, vendor)).catch(() => null)
+      missing.push({ integration: vendor, ...(url && { connectUrl: url }) })
+    }
+    return {
+      spec, lines: describeSpec(spec, labels), slots, missing, problems: checked.ok ? [] : checked.problems.slice(0, 12), config,
+      ...(before && { changes: specChanges(before, spec) }),
+    }
+  }
+}

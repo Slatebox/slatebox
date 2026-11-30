@@ -37,7 +37,25 @@ export const recipeOutput = open({
   config: { type: 'object' }, triggers: { type: 'array', items: { type: 'object' } }, nextRunAt: { type: ['string', 'null'] },
   lastRun: { type: ['object', 'null'] }, slates: { type: 'array', items: open({ role: { type: 'string' }, slateId: { type: 'string' } }) },
   colorIndex: { type: 'integer' }, mine: { type: 'boolean' }, created: { type: 'string' },
+  spec: { type: 'object', description: 'A recipe built from words: its own copy of the spec (slatebox.recipe/1).' },
+  specHash: { type: 'string' }, card: { type: 'array', items: { type: 'object' }, description: 'Its card: When, Reads, Keeps and Posts, from the spec.' },
+  libraryItemId: { type: 'string', description: 'The library item it was added from.' }, libraryVersion: { type: ['integer', 'null'] },
 })
+
+// A recipe built from words (slatebox.recipe/1, web/app/imports/api/common/recipe-spec.mjs): a plain
+// object, checked on the server (validateSpec). Make one with recipes.draft.
+export const specInput = { type: 'object', maxProperties: 14, description: 'A recipe\'s spec, as recipes.draft answered it (schema slatebox.recipe/1). Checked on the server; it never holds a channel, team or file id: those are config, picked by the person.' }
+export const draftOutput = open({
+  spec: { type: ['object', 'null'] }, lines: { type: 'array', items: open({ key: { type: 'string' }, label: { type: 'string' }, text: { type: 'string' }, slots: { type: 'array', items: { type: 'string' } } }) },
+  slots: { type: 'array', items: open({ slot: { type: 'string' }, picker: { type: 'string' }, label: { type: 'string' }, optional: { type: 'boolean' }, picked: { type: 'array', items: { type: 'string' } } }) },
+  missing: { type: 'array', items: open({ integration: { type: 'string' }, connectUrl: { type: 'string' } }) },
+  problems: { type: 'array', items: { type: 'string' } }, config: { type: 'object', description: 'The picks it could fill in (one match each): pass them as config to recipes.preview or recipes.create.' },
+  changes: { type: 'array', items: open({ key: { type: 'string' }, before: { type: ['string', 'null'] }, after: { type: 'string' } }) },
+})
+export const setupOutput = {
+  slots: { type: 'array', items: open({ slot: { type: 'string' }, label: { type: 'string' }, picker: { type: ['string', 'null'] } }), description: 'What it still needs picked before it turns on.' },
+  missing: { type: 'array', items: open({ integration: { type: 'string' }, connectUrl: { type: 'string' } }), description: 'Integrations to connect first, with where Connect goes.' },
+}
 
 export const runOutput = open({
   runId: { type: 'string' }, trigger: { type: 'object' }, state: { type: 'string', enum: ['queued', 'running', 'done', 'partial', 'failed', 'skipped', 'cancelled'] },

@@ -9,7 +9,7 @@
 // recipes.admin.* (the install switch): DDP only, people only, and NEVER_BOUND.
 // Literal routes come before /recipes/{instanceId} (Express matches in order).
 import { defineAction } from '/server/actions/registry.mjs'
-import { cardIdInput, empty, grantIdInput, hookIdInput, hookOutput, instanceIdInput, obj, open, projectIdInput, recipeOutput, runIdInput, runOutput, shareIdInput, triggerInput } from './schemas.mjs'
+import { cardIdInput, draftOutput, empty, grantIdInput, hookIdInput, hookOutput, instanceIdInput, obj, open, projectIdInput, recipeOutput, runIdInput, runOutput, setupOutput, shareIdInput, specInput, triggerInput } from './schemas.mjs'
 
 const SERVICE = 'the recipes service records it (enterprise/server/recipes/service.mjs)'
 const RUNS = 'each run is recorded by the runner as recipe.run, coalesced per recipe per hour'
@@ -21,6 +21,27 @@ const people = { toolset: 'recipes', principals: ['person'], mounts: { ddp: true
 export function recipeActions(service) {
   const call = (fn) => async (principal, input) => ({ status: 200, body: await fn(service(), principal, input) })
   return [
+    defineAction({
+      ...recipesBase,
+      kind: 'write',
+      idempotency: 'optional',
+      readOnly: true,
+      changesNoSlate: true,
+      id: 'recipes.draft',
+      title: 'Draft a recipe from words',
+      description: 'The way in to a recipe of your own: say in plain words what should stay up to date ("every Monday at 9, put open Linear bugs for the Web team on a triage board and post the link in #eng") and get its spec (slatebox.recipe/1), its card (When, Reads, Keeps, Posts: from the spec, never the model\'s words), the slots to pick (filled in when exactly one of your choices matches: config), the integrations to connect first (connectUrl) and any problems in plain words. Nothing is added: preview it with recipes.preview { spec, config, projectId }, then add it with recipes.create { recipeId: custom, spec, config }. To change a recipe, pass its spec with the change in words; from { shareId } drafts one that keeps that slate up to date. At most 30 a day; uses your agent allowance or your own key (on a self-hosted install, its agent keys).',
+      scope: 'recipes:write',
+      mounts: { ddp: true, http: { method: 'POST', path: '/recipes/drafts', operationId: 'draftRecipe' } },
+      tool: { name: 'recipes_draft', title: 'Draft a recipe from words', description: 'Turn plain words into a recipe that keeps a slate up to date: when it runs, what it reads, what it keeps and where it posts. Start here; nothing is added until it is turned on.' },
+      input: obj({
+        words: { type: 'string', minLength: 1, maxLength: 2000, description: 'What it should do, in plain words.' },
+        projectId: projectIdInput,
+        spec: { ...specInput, description: 'The recipe to change, with words saying the change.' },
+        from: obj({ shareId: shareIdInput }),
+      }),
+      output: draftOutput,
+      handler: call((s, p, i) => s.draft(p, i)),
+    }),
     defineAction({
       ...recipesBase,
       id: 'recipes.catalog',
@@ -172,14 +193,14 @@ export function recipeActions(service) {
       ...write,
       id: 'recipes.create',
       title: 'Add a recipe to a project',
-      description: 'Add a recipe to a project, to run for you: recipeId from recipes.catalog, its config (the recipe\'s configSchema) and optionally its triggers. It starts as a draft: preview it with recipes.preview, then turn it on with recipes.activate.',
+      description: 'Add a recipe to a project, to run for you: recipeId from recipes.catalog with its config (the recipe\'s configSchema), or recipeId custom with a spec from recipes.draft and its picks as config; optionally its triggers. It keeps its own copy of the spec. It starts as a draft: preview it with recipes.preview, then turn it on with recipes.activate. Answers what it still needs (slots to pick, integrations to connect).',
       scope: 'recipes:write',
       mounts: { ddp: true, http: { method: 'POST', path: '/projects/{projectId}/recipes', operationId: 'createProjectRecipe' } },
       tool: { name: 'recipes_create', title: 'Add a recipe', description: 'Add a recipe to one of your projects, to keep slates up to date for you. It starts as a draft until you turn it on.' },
-      input: obj({ projectId: projectIdInput, recipeId: { type: 'string', pattern: '^[a-z][a-z0-9-]{2,40}$' }, config: { type: 'object' }, triggers: { type: 'array', maxItems: 8, items: triggerInput }, name: { type: 'string', maxLength: 120 } }, ['projectId', 'recipeId']),
-      output: open({ recipe: recipeOutput }),
+      input: obj({ projectId: projectIdInput, recipeId: { type: 'string', pattern: '^[a-z][a-z0-9-]{2,40}$' }, spec: specInput, config: { type: 'object' }, triggers: { type: 'array', maxItems: 8, items: triggerInput }, name: { type: 'string', maxLength: 120 } }, ['projectId', 'recipeId']),
+      output: open({ recipe: recipeOutput, ...setupOutput }),
       audit: { inside: SERVICE },
-      handler: call((s, p, i) => s.create(p, i.projectId, i)),
+      handler: call((s, p, i) => s.create(p, i.projectId, { recipeId: i.recipeId, spec: i.spec ?? null, config: i.config, triggers: i.triggers, name: i.name })),
     }),
     defineAction({
       ...recipesBase,
@@ -199,11 +220,11 @@ export function recipeActions(service) {
       ...write,
       id: 'recipes.update',
       title: 'Change a recipe',
-      description: 'Change a recipe that runs for you: its config, triggers, name, or applyMode (auto saves its updates directly on the slates it made, once you kept its first run\'s suggestions; suggest shows them for people to keep).',
+      description: 'Change a recipe that runs for you: its config, triggers, name, applyMode (auto saves its updates directly on the slates it made, once you kept its first run\'s suggestions; suggest shows them for people to keep; auto is for you, signed in, only), or, for a recipe built from words, its spec (a change recipes.draft made, once you confirmed it).',
       scope: 'recipes:write',
       mounts: { ddp: true, http: { method: 'PATCH', path: '/recipes/{instanceId}', operationId: 'updateRecipe' } },
       tool: { name: 'recipes_update', title: 'Change a recipe', description: 'Change a recipe that runs for you: what it reads, when it runs, its name, or whether its updates apply without asking.' },
-      input: obj({ instanceId: instanceIdInput, config: { type: 'object' }, triggers: { type: 'array', maxItems: 8, items: triggerInput }, name: { type: 'string', maxLength: 120 }, applyMode: { type: 'string', enum: ['suggest', 'auto'] } }, ['instanceId']),
+      input: obj({ instanceId: instanceIdInput, spec: specInput, config: { type: 'object' }, triggers: { type: 'array', maxItems: 8, items: triggerInput }, name: { type: 'string', maxLength: 120 }, applyMode: { type: 'string', enum: ['suggest', 'auto'] } }, ['instanceId']),
       output: open({ recipe: recipeOutput }),
       audit: { inside: SERVICE },
       handler: call((s, p, i) => s.update(p, i.instanceId, i)),
@@ -216,14 +237,18 @@ export function recipeActions(service) {
       openWorld: true,
       id: 'recipes.preview',
       title: 'Preview a recipe',
-      description: 'Run a recipe once without saving anything: each slate it would make or change (as slate JSON for a picture), the counts of notes added, changed and removed, and the tokens it used. Waits up to a minute.',
+      description: 'Run a recipe once without saving anything: a recipe in a project (instanceId), or one not added yet (spec from recipes.draft, its config and the projectId it would go in: "Try it"). Answers each slate it would make or change (as slate JSON for a picture), what it would post outside Slatebox (wouldWrite, as words: nothing is posted), the counts of notes added, changed and removed, and the tokens it used. Its reads and its agent call are real (and metered); nothing is written, saved or remembered. Waits up to a minute; at most 20 tries of a spec a day.',
       scope: 'recipes:run',
-      bodyLimit: '16kb',
-      mounts: { ddp: true, http: { method: 'POST', path: '/recipes/{instanceId}/preview', operationId: 'previewRecipe' } },
-      tool: { name: 'recipes_preview', title: 'Preview a recipe', description: 'See what a recipe would make or change, without saving anything.' },
-      input: obj({ instanceId: instanceIdInput }, ['instanceId']),
-      output: open({ runId: { type: 'string' }, state: { type: 'string' }, slates: { type: 'array', items: { type: 'object' } }, stats: { type: ['object', 'null'] }, log: { type: 'array', items: { type: 'object' } } }),
-      handler: call((s, p, i) => s.preview(p, i.instanceId)),
+      bodyLimit: '32kb',
+      mounts: { ddp: true, http: { method: 'POST', path: '/recipes/previews', operationId: 'previewRecipe' } },
+      tool: { name: 'recipes_preview', title: 'Preview a recipe', description: 'See what a recipe would make, change or post, without saving or posting anything: one in a project, or a drafted one before it is added.' },
+      input: obj({ instanceId: instanceIdInput, spec: specInput, config: { type: 'object' }, projectId: projectIdInput }),
+      output: open({ runId: { type: 'string' }, state: { type: 'string' }, slates: { type: 'array', items: { type: 'object' } }, wouldWrite: { type: 'array', items: open({ kind: { type: 'string' }, target: { type: 'string' }, text: { type: 'string' } }) }, stats: { type: ['object', 'null'] }, log: { type: 'array', items: { type: 'object' } }, card: { type: 'array', items: { type: 'object' } } }),
+      handler: call((s, p, i) => {
+        if (i.instanceId) return s.preview(p, i.instanceId)
+        if (!i.spec || !i.projectId) throw Object.assign(new Error('Name the recipe (instanceId), or give its spec and the project (projectId).'), { status: 400, code: 'invalid_request' })
+        return s.preview(p, { spec: i.spec, config: i.config ?? {}, projectId: i.projectId })
+      }),
     }),
     defineAction({
       ...recipesBase,
@@ -394,6 +419,20 @@ export function recipeActions(service) {
       output: open({ recipe: recipeOutput }),
       audit: { inside: SERVICE },
       handler: call((s, p, i) => s.transfer(p, i.instanceId)),
+    }),
+    defineAction({
+      ...recipesBase,
+      ...write,
+      id: 'recipes.copyTo',
+      title: 'Copy a recipe to another project',
+      description: 'Make a copy of a recipe in another project you edit, to run for you: what it is (its spec, or which built-in it is), never its picks, permissions, webhooks or their secrets. The copy is a draft that waits for your own picks (slots) and connections (missing).',
+      scope: 'recipes:write',
+      mounts: { ddp: true, http: { method: 'POST', path: '/recipes/{instanceId}/copies', operationId: 'copyRecipe' } },
+      tool: { name: 'recipes_copy_to', title: 'Copy a recipe to another project', description: 'Copy a recipe into another of your projects. You pick and connect your own; nothing personal comes along.' },
+      input: obj({ instanceId: instanceIdInput, projectId: projectIdInput }, ['instanceId', 'projectId']),
+      output: open({ recipe: recipeOutput, ...setupOutput }),
+      audit: { inside: SERVICE },
+      handler: call((s, p, i) => s.copyTo(p, i.instanceId, i.projectId)),
     }),
     // People only, in the app: never a token, a script or MCP (NEVER_BOUND).
     defineAction({

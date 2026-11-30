@@ -97,6 +97,14 @@ export const QUERIES = Object.freeze({
     }
   }
 }`,
+  // A team's issues for a recipe built from words (custom: linear.issues): open, closed or all, one label at most.
+  teamIssues: `query TeamIssues($filter: IssueFilter!, $after: String) {
+  issues(first: 100, after: $after, filter: $filter) {
+    nodes { id identifier title url priority dueDate updatedAt state { type name } assignee { name } team { key }
+      project { name } labels(first: 5) { nodes { name } } }
+    pageInfo { hasNextPage endCursor }
+  }
+}`,
   issuesByIdentifier: `query IssuesByIdentifier($filter: IssueFilter!, $first: Int!) {
   issues(first: $first, filter: $filter) {
     nodes { id identifier number title url completedAt state { type name } project { id name url progress } team { key } }
@@ -289,6 +297,36 @@ export function createLinearRecipeSession({ userId, tokenFor, fetch, endpoint = 
         after = c.issues.pageInfo.endCursor
       }
       return { team, cycle: { ...cycle, issues }, complete: false }
+    },
+
+    /**
+     * The issues of these teams (open: not completed or canceled; closed: those; all), optionally with
+     * one label, newest first, up to 6 pages of 100. → { issues: [{ id, identifier, title, url, state,
+     * assignee, team, project, labels, due, updatedAt, priority }], complete }
+     */
+    async teamIssues(teamIds, { state = 'open', label = null } = {}) {
+      const teams = (teamIds || []).slice(0, 10).map(idOk)
+      if (!teams.length) return { issues: [], complete: true }
+      const filter = { team: { id: { in: teams } } }
+      if (state === 'open') filter.state = { type: { nin: ['completed', 'canceled'] } }
+      if (state === 'closed') filter.state = { type: { in: ['completed', 'canceled'] } }
+      if (label) filter.labels = { some: { name: { eqIgnoreCase: clip(label, 60) } } }
+      const out = []
+      let after = null
+      for (let page = 0; page < LINEAR_RECIPE_LIMITS.issuePages; page += 1) {
+        const { data } = await gql('teamIssues', QUERIES.teamIssues, { filter, after })
+        for (const i of nodes(data.issues)) {
+          out.push({
+            id: i.id, identifier: clip(i.identifier, 20), title: clip(i.title, 200), url: https(i.url), priority: Number.isFinite(i.priority) ? i.priority : null,
+            state: { type: clip(i.state?.type || '', 20), name: clip(i.state?.name || '', 40) }, assignee: i.assignee?.name ? clip(i.assignee.name, 60) : null,
+            team: clip(i.team?.key || '', 10), project: i.project?.name ? clip(i.project.name, 120) : null, labels: nodes(i.labels).map((l) => clip(l.name, 40)),
+            due: day(i.dueDate), updatedAt: i.updatedAt || null,
+          })
+        }
+        if (!data.issues?.pageInfo?.hasNextPage) return { issues: out, complete: true }
+        after = data.issues.pageInfo.endCursor
+      }
+      return { issues: out, complete: false }
     },
 
     /** Issues by identifier (ENG-123), 50 a call; the ones Linear does not show this person are left out. */

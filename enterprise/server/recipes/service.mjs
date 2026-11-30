@@ -20,11 +20,14 @@ import { defaultTriggers, MIN_SCHEDULE_MINUTES, publicManifest } from '../../com
 import { eventsFor } from '../../common/recipes/events.mjs'
 import { RECIPES_OFF, RECIPES_OFF_TEAM, STATE_WORDS, runsFor } from '../../common/recipes/words.mjs'
 import { nextDueFor, RECIPE_LIMITS } from './queue.mjs'
+import { docOf } from './store.mjs'
 import { newSecret, ROTATION_OVERLAP_MS } from './webhooks/sign.mjs'
 import { hostOf } from './webhooks/outbound.mjs'
 import { makeMine } from './ownership.mjs'
 import { targetLine } from './permissions.mjs'
 import { pointerOf } from './webhooks/inbound.mjs'
+import { compileSpec } from './recipe-for.mjs'
+import { describeSpec, specHash, specIntegrations, stripRecipe } from '/imports/api/common/recipe-spec.mjs'
 
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 export const HOOK_LIMITS = Object.freeze({ perScope: 10, urlChars: 2000 })
@@ -96,7 +99,7 @@ export function watchSlatesFor(manifest, config) {
 /**
  * deps: {
  *   store, queue, runner, clock, randomId,
- *   recipeOf(id) → { manifest, run } | null, catalog() → manifests,
+ *   recipeFor({ recipeId, spec? }) → { manifest, run, matchFor?, watchSlates? } | null (recipe-for.mjs), catalog() → manifests,
  *   projects (A.6), switches { serverOff, installEnabled, setInstallEnabled, orgRecipesOff, ownerPaused, isMember },
  *   permissions, outbound, sealer { seal(hookId, plain), open(hookId, sealed) }, checkHookUrl(url) (throws),
  *   slateIdFor(principal, shareId) → { slateId, canRead } | null, undo(principal, slateId, operationRunId),
@@ -105,22 +108,26 @@ export function watchSlatesFor(manifest, config) {
  *   isServerAdmin(userId), audit(entry), notify(userId, message), via ('cloud'|'self-host'),
  *   resolveMatch(manifest, match, ownerId) → match (a vendor fills in what config does not say, such
  *     as the GitHub installation holding the picked repositories; refuses when there is none)
+ *   drafter(principal, { words, projectId, spec, from }) → a draft (draft.mjs createDrafter)
  * }
  */
 export function createRecipeService(deps) {
-  const { store, queue, runner, clock = Date.now, recipeOf, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl = () => {}, slateIdFor, undo, connected = async () => false, connectUrl = async () => null, firstName = async () => null, isServerAdmin = async () => false, audit = async () => {}, notify = async () => {} } = deps
+  const { store, queue, runner, clock = Date.now, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl = () => {}, slateIdFor, undo, connected = async () => false, connectUrl = async () => null, firstName = async () => null, isServerAdmin = async () => false, audit = async () => {}, notify = async () => {} } = deps
   const newId = deps.randomId || (() => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10))
   const { instances, runs, hooks, deliveries, notes, grants, cards } = store
   const resolveMatch = deps.resolveMatch || (async (_manifest, match) => match)
   const syncMapChanged = deps.syncMapChanged || (() => {})
 
+  // A recipe built from words says its own watched slates and vendor match (from its slots); a built-in's come from its config.
+  const watchOf = (entry, config) => (entry.watchSlates ? entry.watchSlates(config) : watchSlatesFor(entry.manifest, config))
+  const matchOf = (entry, config) => (entry.matchFor ? entry.matchFor(config) : matchFor(entry.manifest, config))
   // A sync map names only slates in the recipe's own project (a slate elsewhere is refused by name).
-  async function checkWatched(manifest, config, projectId) {
-    const watch = watchSlatesFor(manifest, config)
+  async function checkWatched(entry, config, projectId) {
+    const watch = watchOf(entry, config)
     if (!watch.length) return watch
     const inProject = new Set((await projects.listSlates(projectId, { folders: true })).map((s) => s.shareId))
     const outside = watch.findIndex((id) => !inProject.has(id))
-    if (outside >= 0) refuse(400, 'bad_config', 'Pick slates from this project.', { pointer: `/maps/${(config.maps || []).findIndex((m) => m?.shareId === watch[outside])}/shareId` })
+    if (outside >= 0) refuse(400, 'bad_config', 'Pick slates from this project.', { pointer: entry.watchSlates ? '/' : `/maps/${(config.maps || []).findIndex((m) => m?.shareId === watch[outside])}/shareId` })
     return watch
   }
 
@@ -152,11 +159,20 @@ export function createRecipeService(deps) {
   const ownerOnly = (principal, instance, doing) => {
     if (instance.ownerId !== principal.userId) refuse(403, 'not_owner', `Only the person this recipe runs for can ${doing}.`)
   }
-  const manifestOf = (recipeId) => recipeOf(recipeId)?.manifest || null
+  const manifestFor = (instance) => recipeFor(instance)?.manifest || null
+  // A recipe built from words, compiled from its spec, or refused with every problem in plain words.
+  const compiled = (spec) => {
+    try {
+      return compileSpec(spec)
+    } catch (error) {
+      if (error?.code === 'bad_spec') refuse(400, 'bad_spec', error.message, { problems: (error.problems || []).slice(0, 12) })
+      throw error
+    }
+  }
   const record = (action, instance, details = {}, extra = {}) => audit({ action, instance, details: { instanceId: instance._id, recipeId: instance.recipeId, ...details }, ...extra })
 
   async function publicInstance(instance, viewerId) {
-    const manifest = manifestOf(instance.recipeId)
+    const manifest = manifestFor(instance)
     const first = await firstName(instance.ownerId).catch(() => null)
     return {
       instanceId: instance._id, recipeId: instance.recipeId, projectId: instance.projectId, name: instance.name,
@@ -168,16 +184,21 @@ export function createRecipeService(deps) {
       lastRun: instance.lastRun ? { at: new Date(instance.lastRun.at).toISOString(), runId: instance.lastRun.runId, outcome: instance.lastRun.outcome, changed: instance.lastRun.changed ?? 0 } : null,
       slates: Object.entries(instance.slateMap || {}).map(([role, slateId]) => ({ role, slateId })),
       colorIndex: instance.colorIndex ?? 0, mine: instance.ownerId === viewerId, created: new Date(instance.created).toISOString(),
+      ...(instance.spec && { spec: instance.spec, specHash: instance.specHash || specHash(instance.spec), card: describeSpec(instance.spec) }),
+      ...(instance.libraryItemId && { libraryItemId: instance.libraryItemId, libraryVersion: instance.libraryVersion ?? null }),
     }
   }
 
-  function checkConfig(manifest, config) {
-    const invalid = validate(manifest.configSchema, config ?? {})
+  // partial: a recipe added before its picks are made (a library install, a copy) may miss its required
+  // picks; it is checked in full before it previews or turns on.
+  function checkConfig(manifest, config, { partial = false } = {}) {
+    const schema = partial ? { ...manifest.configSchema, required: [] } : manifest.configSchema
+    const invalid = validate(schema, config ?? {})
     if (invalid) refuse(400, 'bad_config', invalid.message, { pointer: pointerOf(invalid.path) })
     return config ?? {}
   }
 
-  return {
+  const api = {
     async catalog(principal) {
       const out = []
       for (const m of catalog()) {
@@ -187,6 +208,20 @@ export function createRecipeService(deps) {
         out.push({ ...publicManifest(m), connected: isConnected, ...(url && { connectUrl: url }) })
       }
       return { recipes: out, on: !(await switches.serverOff()) && Boolean(await switches.installEnabled()) }
+    },
+
+    /**
+     * A person's words as a recipe's spec and its card (draft.mjs), at most draftsPerDay a day each.
+     * Nothing is added: the card's Try it previews it, Turn on adds it (recipes.create).
+     */
+    async draft(principal, { words, projectId = null, spec = null, from = null } = {}) {
+      await requireOn(projectId ? (await projects.get(projectId))?.orgId ?? null : null)
+      if (projectId) await needRole(principal, projectId, 'editor', 'add recipes')
+      if (!deps.drafter) refuse(409, 'recipes_off', RECIPES_OFF)
+      const day = new Date(clock()).toISOString().slice(0, 10)
+      const counted = docOf(await store.inbox.findOneAndUpdate({ _id: `drafts:${principal.userId}:${day}` }, { $inc: { n: 1 }, $setOnInsert: { at: new Date(clock()) } }, { upsert: true, returnDocument: 'after' }))
+      if ((counted?.n || 1) > RECIPE_LIMITS.draftsPerDay) refuse(429, 'rate_limited', `You can draft ${RECIPE_LIMITS.draftsPerDay} recipes a day. Turn one of these on, or try again tomorrow.`)
+      return deps.drafter(principal, { words, projectId, spec, from })
     },
 
     async list(principal, projectId) {
@@ -217,40 +252,65 @@ export function createRecipeService(deps) {
       }
     },
 
-    async create(principal, projectId, { recipeId, config, triggers, name } = {}) {
-      const entry = recipeOf(recipeId)
+    /**
+     * Adds a recipe to a project, to run for the caller, as a draft. recipeId custom takes a spec (a
+     * recipe built from words: checked, kept as the instance's own copy, so later edits to where it came
+     * from never change it). partial: picks may be missing (a library install or a copy waits for them).
+     */
+    async create(principal, projectId, { recipeId, config, triggers, name, spec = null, libraryItemId = null, libraryVersion = null, partial = false } = {}) {
+      const own = recipeId === 'custom' ? stripRecipe(spec) : null
+      if (recipeId === 'custom' && !own) refuse(400, 'bad_spec', 'Describe the recipe first (recipes.draft makes its spec).')
+      if (recipeId !== 'custom' && spec) refuse(400, 'invalid_request', 'Only a recipe built from words (recipeId custom) takes a spec.')
+      const entry = own ? compiled(own) : recipeFor({ recipeId })
       if (!entry) refuse(404, 'unknown_recipe', 'There is no such recipe.')
       await needRole(principal, projectId, 'editor', 'add recipes')
       const project = await projects.get(projectId)
       await requireOn(project?.orgId ?? null)
       if ((await instances.countDocuments({ ownerId: principal.userId })) >= RECIPE_LIMITS.instancesPerOwner) refuse(409, 'too_many', `A person runs at most ${RECIPE_LIMITS.instancesPerOwner} recipes.`)
       const { manifest } = entry
-      const checked = checkConfig(manifest, config)
-      const watchSlates = await checkWatched(manifest, checked, projectId)
+      const checked = checkConfig(manifest, config, { partial })
+      const watchSlates = await checkWatched(entry, checked, projectId)
       const now = new Date(clock())
+      const complete = !validate(manifest.configSchema, checked)
       const doc = {
-        _id: newId(), recipeId, recipeVersion: manifest.version, projectId, ownerId: principal.userId, orgId: project?.orgId ?? null,
+        _id: newId(), recipeId: manifest.id, recipeVersion: manifest.version, projectId, ownerId: principal.userId, orgId: project?.orgId ?? null,
         name: String(name || defaultName(manifest, checked)).replace(/\s+/g, ' ').trim().slice(0, 120),
         config: checked, triggers: zonedTriggers(triggers ? checkTriggers(manifest, triggers) : defaultTriggers(manifest), checked),
-        match: await resolveMatch(manifest, matchFor(manifest, checked), principal.userId), state: 'draft', pausedBy: null, pausedReason: null, applyMode: 'suggest', firstRunKept: false,
+        match: complete ? await resolveMatch(manifest, matchOf(entry, checked), principal.userId) : matchOf(entry, checked), state: 'draft', pausedBy: null, pausedReason: null, applyMode: 'suggest', firstRunKept: false,
         nextDueAt: null, debounceUntil: null, pendingTrigger: null, watchSlates, slateSaves: [], savesDueAt: null, lock: null, cursor: {}, slateMap: {}, failures: 0, lastRun: null,
         colorIndex: (await instances.countDocuments({ projectId })) % PALETTE, created: now, updated: now, rev: 0,
+        ...(own && { spec: own, specHash: specHash(own) }),
+        ...(libraryItemId && { libraryItemId: String(libraryItemId).slice(0, 80), libraryVersion: Number.isInteger(libraryVersion) ? libraryVersion : null }),
       }
       await instances.insertOne(doc)
       if (watchSlates.length) syncMapChanged(watchSlates)
       await record('recipe.created', doc)
-      return { recipe: await publicInstance(doc, principal.userId) }
+      return { recipe: await publicInstance(doc, principal.userId), ...(await setupNeeds(principal, doc, entry)) }
     },
 
-    async update(principal, instanceId, { config, triggers, name, applyMode } = {}) {
+    async update(principal, instanceId, { config, triggers, name, applyMode, spec } = {}) {
       const { instance } = await instanceFor(principal, instanceId)
       ownerOnly(principal, instance, 'change it')
-      const manifest = manifestOf(instance.recipeId)
       const set = {}
-      if (config !== undefined) {
-        set.config = checkConfig(manifest, config)
-        set.match = await resolveMatch(manifest, matchFor(manifest, set.config), instance.ownerId)
-        set.watchSlates = await checkWatched(manifest, set.config, instance.projectId)
+      let entry = recipeFor(instance)
+      if (spec !== undefined) {
+        // A change in words (recipes.draft with the spec), confirmed on its card: the instance's own copy.
+        if (instance.recipeId !== 'custom') refuse(400, 'invalid_request', 'Only a recipe built from words takes a spec.')
+        const own = stripRecipe(spec)
+        entry = compiled(own)
+        set.spec = own
+        set.specHash = specHash(own)
+        if (JSON.stringify(own.when) !== JSON.stringify(instance.spec?.when) && triggers === undefined) set.triggers = defaultTriggers(entry.manifest)
+      }
+      const manifest = entry?.manifest
+      if (!manifest) refuse(409, 'unknown_recipe', 'This server no longer carries this recipe.')
+      if (config !== undefined || set.spec) {
+        // config the new spec no longer has is dropped (a slot removed); what it keeps is checked again
+        const given = config !== undefined ? config : Object.fromEntries(Object.entries(instance.config || {}).filter(([key]) => manifest.configSchema.properties[key]))
+        set.config = checkConfig(manifest, given, { partial: instance.state === 'draft' })
+        const complete = !validate(manifest.configSchema, set.config)
+        set.match = complete ? await resolveMatch(manifest, matchOf(entry, set.config), instance.ownerId) : matchOf(entry, set.config)
+        set.watchSlates = await checkWatched(entry, set.config, instance.projectId)
       }
       if (triggers !== undefined) set.triggers = checkTriggers(manifest, triggers)
       if (set.triggers || set.config) {
@@ -260,6 +320,8 @@ export function createRecipeService(deps) {
       if (name !== undefined) set.name = String(name).replace(/\s+/g, ' ').trim().slice(0, 120) || instance.name
       if (applyMode !== undefined) {
         if (applyMode === 'auto' && !instance.firstRunKept) refuse(409, 'keep_first_run', 'Keep the first run\'s suggestions first; then its updates can apply automatically.')
+        // Auto stays with people: an agent may keep a recipe suggesting, never switch it to apply on its own.
+        if (applyMode === 'auto' && principal.kind !== 'person') refuse(403, 'session_required', 'Only you, signed in to Slatebox, can let a recipe apply its updates on its own.')
         set.applyMode = applyMode
       }
       if (instance.state === 'active' && set.triggers) set.nextDueAt = nextDueFor(set.triggers, clock())
@@ -269,12 +331,56 @@ export function createRecipeService(deps) {
       return { recipe: await publicInstance({ ...instance, ...set }, principal.userId) }
     },
 
-    /** The first run, in memory: what each slate would look like, its counts and token use. Nothing is saved. */
-    async preview(principal, instanceId, { waitMs = 60000 } = {}) {
-      const { instance } = await instanceFor(principal, instanceId, 'editor', 'preview recipes')
-      await requireOn(instance.orgId)
+    /**
+     * A recipe copied into another project the caller edits: what it is (a spec, or a built-in's id)
+     * and nothing personal. Its picks, permissions, webhooks and their secrets stay with the original;
+     * the copy is a draft that waits for the caller's own picks. → { recipe, slots, missing }
+     */
+    async copyTo(principal, instanceId, projectId) {
+      const { instance } = await instanceFor(principal, instanceId)
+      if (instance.projectId === projectId) refuse(409, 'same_project', 'It is in this project already. Pick another project.')
+      return api.create(principal, projectId, {
+        recipeId: instance.recipeId, name: instance.name, partial: true,
+        ...(instance.spec && { spec: stripRecipe(instance) }),
+        ...(instance.libraryItemId && { libraryItemId: instance.libraryItemId, libraryVersion: instance.libraryVersion }),
+      })
+    },
+
+    /**
+     * The first run, in memory: what each slate would look like, what it would post (wouldWrite, as
+     * words), its counts and token use. Nothing is saved, posted or remembered. Either a recipe in a
+     * project (instanceId), or a spec not added yet ({ spec, config, projectId }: "Try it" on its card;
+     * the reads and the agent call are real and metered, at most previewsPerDay a person a day).
+     */
+    async preview(principal, target, { waitMs = 60000 } = {}) {
+      let instance
+      if (target && typeof target === 'object') {
+        const { spec, config = {}, projectId } = target
+        await needRole(principal, projectId, 'editor', 'preview recipes')
+        const project = await projects.get(projectId)
+        await requireOn(project?.orgId ?? null)
+        const own = stripRecipe(spec)
+        if (!own) refuse(400, 'bad_spec', 'Describe the recipe first (recipes.draft makes its spec).')
+        const entry = compiled(own)
+        const checked = checkConfig(entry.manifest, config)
+        const today = await runs.countDocuments({ ownerId: principal.userId, mode: 'preview', 'trigger.spec': true, created: { $gt: new Date(clock() - 86400e3) } })
+        if (today >= RECIPE_LIMITS.previewsPerDay) refuse(429, 'rate_limited', `You can try ${RECIPE_LIMITS.previewsPerDay} recipes a day. Turn this one on, or try again tomorrow.`)
+        instance = {
+          _id: `pi_${newId()}`, recipeId: entry.manifest.id, projectId, ownerId: principal.userId, orgId: project?.orgId ?? null, name: own.name, spec: own, specHash: specHash(own),
+          config: checked, triggers: defaultTriggers(entry.manifest), match: await resolveMatch(entry.manifest, matchOf(entry, checked), principal.userId),
+          watchSlates: await checkWatched(entry, checked, projectId), state: 'draft', cursor: {}, slateMap: {}, applyMode: 'suggest',
+        }
+      } else {
+        instance = (await instanceFor(principal, target, 'editor', 'preview recipes')).instance
+        await requireOn(instance.orgId)
+        const entry = recipeFor(instance)
+        if (entry) {
+          const invalid = validate(entry.manifest.configSchema, instance.config || {})
+          if (invalid) refuse(400, 'bad_config', `Pick what it needs first: ${invalid.message}`, { pointer: pointerOf(invalid.path) })
+        }
+      }
       const now = new Date(clock())
-      const run = { _id: `pv_${newId()}`, instanceId: instance._id, ownerId: instance.ownerId, recipeId: instance.recipeId, projectId: instance.projectId, trigger: { kind: 'manual', by: principal.userId, preview: true }, mode: 'preview', state: 'running', dueAt: now, attempts: 0, leaseUntil: new Date(clock() + RECIPE_LIMITS.leaseMs), worker: 'preview', created: now, startedAt: now, finishedAt: null, log: [], changes: [], writes: [] }
+      const run = { _id: `pv_${newId()}`, instanceId: instance._id, ownerId: instance.ownerId, recipeId: instance.recipeId, projectId: instance.projectId, trigger: { kind: 'manual', by: principal.userId, preview: true, ...(instance._id.startsWith('pi_') && { spec: true }) }, mode: 'preview', state: 'running', dueAt: now, attempts: 0, leaseUntil: new Date(clock() + RECIPE_LIMITS.leaseMs), worker: 'preview', created: now, startedAt: now, finishedAt: null, log: [], changes: [], writes: [] }
       await runs.insertOne(run)
       let timer
       const result = await Promise.race([
@@ -285,7 +391,11 @@ export function createRecipeService(deps) {
       const finished = await runs.findOne({ _id: run._id })
       if (result.state === 'failed') refuse(422, 'preview_failed', 'The preview failed. Check the recipe\'s settings and its integration.', { code: finished?.error?.code || 'failed' })
       if (result.state === 'skipped') refuse(409, finished?.skippedReason === 'blocked_access' ? 'forbidden' : 'recipes_paused', finished?.skippedReason === 'blocked_access' ? 'The recipe\'s owner cannot edit this project.' : 'Recipes are paused here.')
-      return { runId: run._id, state: result.state, slates: result.preview || [], stats: finished?.stats || null, log: (finished?.log || []).map((l) => ({ level: l.level, code: l.code, msg: l.msg })) }
+      return {
+        runId: run._id, state: result.state, slates: result.preview || [], wouldWrite: result.wouldWrite || [], stats: finished?.stats || null,
+        log: (finished?.log || []).map((l) => ({ level: l.level, code: l.code, msg: l.msg })),
+        ...(instance.spec && { card: describeSpec(instance.spec) }),
+      }
     },
 
     async activate(principal, instanceId) {
@@ -293,6 +403,15 @@ export function createRecipeService(deps) {
       ownerOnly(principal, instance, 'turn it on')
       await requireOn(instance.orgId)
       if (!['draft', 'paused', 'needs_sign_in', 'blocked_limit', 'failed'].includes(instance.state)) refuse(409, 'already_on', 'This recipe is already on.')
+      const entry = recipeFor(instance)
+      if (!entry) refuse(409, 'unknown_recipe', 'This server no longer carries this recipe.')
+      const invalid = validate(entry.manifest.configSchema, instance.config || {})
+      if (invalid) refuse(400, 'bad_config', `Pick what it needs first: ${invalid.message}`, { pointer: pointerOf(invalid.path) })
+      // Its vendor match is filled in once its picks are made (a draft from the library waited for them).
+      if (instance.state === 'draft') {
+        const match = await resolveMatch(entry.manifest, matchOf(entry, instance.config || {}), instance.ownerId)
+        await instances.updateOne({ _id: instance._id }, { $set: { match } })
+      }
       const nextDueAt = nextDueFor(instance.triggers, clock())
       await instances.updateOne({ _id: instance._id }, { $set: { state: 'active', pausedBy: null, pausedReason: null, failures: 0, nextDueAt, updated: new Date(clock()) }, $inc: { rev: 1 } })
       const active = { ...instance, state: 'active', nextDueAt }
@@ -306,7 +425,7 @@ export function createRecipeService(deps) {
       const { instance } = await instanceFor(principal, instanceId, 'editor', 'run recipes')
       await requireOn(instance.orgId)
       if (instance.state !== 'active') refuse(409, 'recipe_not_on', 'Turn this recipe on first.')
-      const manifest = manifestOf(instance.recipeId)
+      const manifest = manifestFor(instance)
       if (data !== undefined) {
         if (!manifest.inputSchema) refuse(400, 'bad_payload', 'This recipe takes no data.', { pointer: '/data' })
         const invalid = validate(manifest.inputSchema, data)
@@ -427,7 +546,7 @@ export function createRecipeService(deps) {
       for (const [instanceId, noteIds] of byInstance) {
         const instance = await instances.findOne({ _id: instanceId })
         if (!instance) continue
-        const manifest = manifestOf(instance.recipeId)
+        const manifest = manifestFor(instance)
         out.push({ instanceId, name: instance.name, runsFor: runsFor(manifest?.agentName || instance.recipeId, await firstName(instance.ownerId).catch(() => null)), colorIndex: instance.colorIndex ?? 0, noteIds })
       }
       return { recipes: out }
@@ -461,7 +580,7 @@ export function createRecipeService(deps) {
       const scope = await hookScope(principal, { instanceId, projectId }, true)
       if (!['outbound', 'inbound', 'intercept'].includes(direction)) refuse(400, 'bad_hook', 'A hook is outbound, inbound or intercept.')
       if (direction === 'inbound' && !scope.instanceId) refuse(400, 'bad_hook', 'An inbound hook runs one recipe: add it on the recipe.')
-      const manifest = scope.instance ? manifestOf(scope.instance.recipeId) : null
+      const manifest = scope.instance ? manifestFor(scope.instance) : null
       if (direction === 'inbound' && !manifest?.inputSchema) refuse(400, 'bad_hook', 'This recipe takes no data, so it has no inbound hook.')
       if (direction !== 'inbound') {
         if (typeof url !== 'string' || url.length > HOOK_LIMITS.urlChars) refuse(400, 'bad_url', 'A hook needs an https address.')
@@ -648,7 +767,7 @@ export function createRecipeService(deps) {
 
     /** The choices a config picker offers the caller: GitHub repositories the App sees, Slack channels. */
     async pickerOptions(principal, recipeId, picker, projectId = null) {
-      const manifest = manifestOf(recipeId)
+      const manifest = manifestFor({ recipeId })
       if (!manifest) refuse(404, 'unknown_recipe', 'There is no such recipe.')
       if (picker === 'slates') {
         // A sync map's choices: the slates of the project the recipe goes in, for an editor of it.
@@ -684,6 +803,21 @@ export function createRecipeService(deps) {
       await hooks.deleteMany({ 'scope.projectId': projectId })
       return { deleted: rows.length }
     },
+  }
+  return api
+
+  /** What a new draft still needs before it turns on: its slots to pick, the integrations to connect (with where Connect goes). */
+  async function setupNeeds(principal, instance, entry) {
+    const schema = entry.manifest.configSchema
+    const slots = Object.entries(schema.properties || {}).filter(([key]) => (schema.required || []).includes(key) && !(Array.isArray(instance.config?.[key]) ? instance.config[key].length : instance.config?.[key] !== undefined)).map(([key, p]) => ({ slot: key, label: p.title || key, picker: p['x-slatebox-picker'] || null }))
+    const vendors = instance.spec ? specIntegrations(instance.spec) : [entry.manifest.integration, ...Object.keys(entry.manifest.needs || {})].filter(Boolean)
+    const missing = []
+    for (const integration of [...new Set(vendors)]) {
+      if (await connected(principal.userId, integration)) continue
+      const url = await Promise.resolve(connectUrl(principal.userId, integration)).catch(() => null)
+      missing.push({ integration, ...(url && { connectUrl: url }) })
+    }
+    return { slots, missing }
   }
 
   async function purge(instanceId) {

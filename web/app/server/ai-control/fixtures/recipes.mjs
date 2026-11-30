@@ -4,6 +4,7 @@
 // it from the team's tools; MIT code never imports it). parses() checks the answer is the answer
 // tool with an object, as the recipe reads it.
 import { toolCallOf, verdict } from './answer.mjs'
+import { checkDraft, draftMaterial, DRAFT_CASES } from './recipes-draft/cases.mjs'
 
 const object = { type: 'object' }
 const sample = (id, title, promptId, material, { values = {}, schema = object } = {}) => ({ id, title, promptId, material, schema, values: { [promptId]: values } })
@@ -25,6 +26,9 @@ export default {
     sample('columns', 'Which sheet column is which', 'recipes.google-sheet-board.columns', 'Headers: "Task", "Owner", "Status", "Due"\nFirst rows:\n- Book the hall | Ana | Doing | 2026-03-05', { values: { board: 'team board', fields: 'title, status, owner, due' } }),
     sample('draft', 'A design doc into a diagram', 'recipes.google-design-doc.draft', '# Checkout\n\nThe web app calls the checkout service, which reads the cart store and writes orders to the orders database.'),
     sample('text', 'Text posted to a webhook into a diagram', 'recipes.webhook-render.text', 'The API gateway sends requests to the auth service and the order service. The order service writes to Postgres.'),
+    sample('shape', 'A recipe built from words: its agent makes a board from what it read', 'recipes.custom.shape', JSON.stringify({ asked: 'Group the bugs by area.', kind: 'board', component: 'triage', read: { bugs: [{ key: 'WEB-1', label: 'WEB-1 Crash on save', status: 'Todo' }, { key: 'WEB-2', label: 'WEB-2 Slow search', status: 'Todo' }] } }), { values: { kind: 'board', name: 'Monday bug triage' } }),
+    // Build your own recipe: each phrasing drafted (recipes.draft), checked by checkDraft
+    ...DRAFT_CASES.map((kase) => ({ ...sample(`draft-${kase.id}`, `Drafting a recipe: ${kase.words}`.slice(0, 120), 'recipes.draft', JSON.stringify(draftMaterial(kase))), draft: kase })),
   ],
   request: async (s, render) => ({
     sdkChat: true,
@@ -33,9 +37,11 @@ export default {
     functions: [{ name: 'answer', description: `The ${s.id} this recipe asked for.`, parameters: s.schema }],
     function_call: { name: 'answer' },
   }),
-  parses: (response) => verdict(() => {
+  parses: (response, sample) => verdict(() => {
     const call = toolCallOf(response)
     if (call?.name !== 'answer') return 'It did not call answer.'
-    return call.arguments && typeof call.arguments === 'object' && Object.keys(call.arguments).length ? null : 'The answer is empty.'
+    if (!(call.arguments && typeof call.arguments === 'object' && Object.keys(call.arguments).length)) return 'The answer is empty.'
+    // a draft: its spec checks and says what the phrasing asked for (fixtures/recipes-draft/cases.mjs)
+    return sample?.draft ? checkDraft(sample.draft, call.arguments) : null
   }),
 }
