@@ -3,6 +3,7 @@
 import { ActionError, errorBody, problem } from './errors.mjs'
 import { pathParams } from './registry.mjs'
 import { buildOpenApi } from './openapi.mjs'
+import { buildClientManifest, renderExecTool } from './client-render.mjs'
 import { declaredProperty, resolveRef } from './schema.mjs'
 import { principalFromVisitor } from './principal.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
@@ -112,6 +113,20 @@ export function mountHttp(app, registry, { express, authenticate, forwardedCount
   router.get('/openapi.json', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.json(servedOpenApi(openApi, origin?.()))
+  })
+  // This server's own exec client: the methods a token may call here (enterprise actions included where they run)
+  // and their typed MCP tools, as data. The published slatebox-mcp package and the slatebox CLI read it at start, so
+  // they reach everything this server serves (recipes, integrations, Live), not only what their own release carried.
+  // Public, like openapi.json: it says what the API is, never anything of anyone's.
+  // (Built at the first request: exec's own start checks the same binding, scripts/exec-binding.mjs checkBinding.)
+  let servedClient = null
+  router.get('/client.json', (_req, res) => {
+    if (!servedClient) {
+      const manifest = buildClientManifest(registry)
+      servedClient = { contract: manifest.contract, methods: manifest.methods, typed: renderExecTool(manifest).typed }
+    }
+    res.setHeader('Cache-Control', 'no-store')
+    res.json(servedClient)
   })
   // The actions' own routes sit in a router of their own, ahead of the 404 below.
   const actionRoutes = express.Router()

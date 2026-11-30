@@ -8,7 +8,7 @@ import { apiOrigin, createClient, DEFAULT_ORIGIN, SlateboxError, UsageError } fr
 import { runLocal, runRemote, summaryLine, withoutViewTokens } from "./exec/index.js";
 import { ExecInputError } from "./exec/result.js";
 import { describe } from "./describe.js";
-import { defaultGenerated } from "./generated.js";
+import { defaultGenerated, generatedFor } from "./generated.js";
 
 const help = `Usage:
   slatebox exec FILE | - | -e CODE  [--intent TEXT] [--preview] [--confirm ID]
@@ -22,7 +22,8 @@ exec runs a JavaScript or TypeScript script. The global \`slatebox\` is a typed 
 what your token may do: slatebox.slates.get({ shareId }), and so on. Top-level await and
 return work; the returned value is printed as JSON. Use - to read the script from standard
 input, or -e to pass it inline. describe lists the methods; describe --method NAME prints
-a method's TypeScript declaration.
+a method's TypeScript declaration. With SLATEBOX_API_TOKEN set, both use the methods your
+Slatebox serves (GET /api/v1/client.json): recipes, integrations and Live where it runs them.
 
 The script runs here, on your machine, with your rights: there is no sandbox. Each call it
 makes through slatebox is checked by your Slatebox exactly as if you made it yourself, and
@@ -119,7 +120,10 @@ async function ask(io, question) {
 async function main(argv, io) {
   const args = parse(argv);
   if (args.command === "help") { io.stdout.write(help); return 0; }
-  const generated = defaultGenerated();
+  // The Slatebox you talk to says what it serves (generatedFor): with a token, describe and exec use its methods,
+  // so a newer server's, and its recipes, integrations and Live, are there too. Without one, this release's.
+  const origin = apiOrigin((args.command === "exec" ? args.baseUrl : undefined) ?? io.env.SLATEBOX_BASE_URL ?? DEFAULT_ORIGIN);
+  const generated = io.env.SLATEBOX_API_TOKEN ? await generatedFor(origin, { fetchImpl: io.fetch ?? fetch }) : defaultGenerated();
   if (args.command === "describe") {
     const out = await describe({ query: args.query, methods: args.methods }, { generated });
     if (args.json) io.stdout.write(JSON.stringify(out, null, 2) + "\n");
@@ -178,7 +182,7 @@ export async function run(argv, io = {}) {
     write: (chunk, ...rest) => stream.write(typeof chunk === "string" ? redact(chunk) : chunk, ...rest),
   });
   const name = io.name ?? "slatebox";
-  const streams = { name, env, stdin: io.stdin ?? process.stdin, stdout: guard(io.stdout ?? process.stdout), stderr: guard(io.stderr ?? process.stderr) };
+  const streams = { name, env, fetch: io.fetch, stdin: io.stdin ?? process.stdin, stdout: guard(io.stdout ?? process.stdout), stderr: guard(io.stderr ?? process.stderr) };
   try {
     return await main(argv, streams);
   } catch (error) {

@@ -10,7 +10,7 @@ import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { apiOrigin, createClient, DEFAULT_ORIGIN, UsageError } from "./client/index.js";
 import { createExec } from "./exec/index.js";
-import { defaultGenerated } from "./generated.js";
+import { defaultGenerated, generatedFor } from "./generated.js";
 import { createSlateboxMcpServer } from "./server.js";
 import { startHttp } from "./http-server.js";
 import { typedToolsEnabled } from "./typed-tools.js";
@@ -79,10 +79,12 @@ export async function startMcp(argv = [], io = {}) {
     await createSlateboxMcpServer({ exec, generated, typedTools, origin: baseUrl }).connect(new StdioServerTransport());
     return;
   }
-  const client = createClient({ baseUrl, token, generated });
-  const exec = createExec({ baseUrl, token, generated });
+  // With a token: the methods and typed tools this Slatebox serves (its recipes, integrations and Live too), checked.
+  const served = await generatedFor(baseUrl);
+  const client = createClient({ baseUrl, token, generated: served });
+  const exec = createExec({ baseUrl, token, generated: served });
   const instance = client.instance?.describe ? () => client.instance.describe({}) : undefined;
-  const createServerForRequest = () => createSlateboxMcpServer({ exec, generated, instance, typedTools, origin: baseUrl });
+  const createServerForRequest = () => createSlateboxMcpServer({ exec, generated: served, instance, typedTools, origin: baseUrl });
   if (!values.http) {
     if (values.port !== undefined || values.host !== undefined) throw new UsageError("--port and --host go with --http.");
     await createServerForRequest().connect(new StdioServerTransport());

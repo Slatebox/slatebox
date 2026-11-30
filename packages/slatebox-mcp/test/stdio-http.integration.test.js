@@ -15,8 +15,17 @@ const token = "sbx_fake_mcp_fixture";
 
 async function fakeSlatebox(t) {
   const received = [];
+  const asked = [];
   const server = createServer((req, res) => {
     // The fake is a Slatebox that runs exec: the runner asks /api/v1/instance before sending anything.
+    // At start the package asks what this Slatebox serves (GET /api/v1/client.json), never with the token; this one is
+    // older and does not say, so the package's own client is used.
+    if (req.url === "/api/v1/client.json") {
+      asked.push({ url: req.url, authorization: req.headers.authorization });
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { code: "unknown_route" } }));
+      return;
+    }
     if (req.url === "/api/v1/instance") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ view: "account", limits: { exec: { callsPerScript: 64 } } }));
@@ -28,7 +37,7 @@ async function fakeSlatebox(t) {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
-  return { received, origin: "http://127.0.0.1:" + server.address().port };
+  return { received, asked, origin: "http://127.0.0.1:" + server.address().port };
 }
 
 function start(t, args, origin) {
@@ -50,7 +59,7 @@ const until = async (check, ms = 5000) => {
 };
 
 test("over stdio, a script's console and process output stay out of the JSON-RPC stream", async (t) => {
-  const { received, origin } = await fakeSlatebox(t);
+  const { received, asked, origin } = await fakeSlatebox(t);
   const { child, out } = start(t, [], origin);
   const send = (message) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
   send({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "probe", version: "1" } } });
@@ -71,6 +80,7 @@ test("over stdio, a script's console and process output stay out of the JSON-RPC
   assert.deepEqual(call.structuredContent.logs.sort(), ["err", "more noise", "noise"]);
   assert.equal(received.length, 1);
   assert.equal(received[0].headers.authorization, "Bearer " + token);
+  assert.deepEqual(asked, [{ url: "/api/v1/client.json", authorization: undefined }], "asked once at start, without the token");
   assert.ok(!out.stderr.includes(token));
 });
 
