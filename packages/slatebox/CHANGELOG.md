@@ -13,6 +13,10 @@ release's highlights.
 
 ## [Unreleased]
 
+- New installs get Slatebox 2.2.1 (`ghcr.io/slatebox/slatebox@sha256:4701dc66…`, built and signed by GitHub
+  from the `v2.2.1` tag): per-team single sign-on, SCIM 2.0 at `/scim/v2` and the activity log, whose
+  retention `SLATEBOX_AUDIT_RETENTION_DAYS` sets.
+
 - Optional registration. At the end of `npx slatebox install`, a person at the terminal is asked once
   for an email and a company; Enter skips, and skipping is the default. `--register <email>`,
   `--register-company <name>` and `--no-register` answer ahead, on the command line only.

@@ -15,11 +15,12 @@ export const DEFAULT_REPOSITORY = 'ghcr.io/slatebox/slatebox'
 // support menu; 2.1.0 is the first image GitHub builds and signs from a release tag (the image
 // version now equals the app version) and adds `slatebox updates` (automatic updates); 2.1.2
 // rewrites the host updater after each update; 2.1.4 has free integrations, About you, voice, passkeys
-// and room-bound relay tokens. PINNED_DIGEST is the published multi-arch index of
-// ghcr.io/slatebox/slatebox:2.1.4 (linux/amd64 and linux/arm64); `npm publish` refuses to run
+// and room-bound relay tokens; 2.2.1 has per-team single sign-on, SCIM 2.0 and the activity log
+// (SLATEBOX_AUDIT_RETENTION_DAYS). PINNED_DIGEST is the published multi-arch index of
+// ghcr.io/slatebox/slatebox:2.2.1 (linux/amd64 and linux/arm64); `npm publish` refuses to run
 // without it.
-export const PINNED_TAG = '2.1.4'
-export const PINNED_DIGEST = 'sha256:0094cd5dfe3e5bf44f5f7b7dbc02cacd7d97a0a4d6b1fbd692ef159646df050c'
+export const PINNED_TAG = '2.2.1'
+export const PINNED_DIGEST = 'sha256:4701dc667d8eabf8f1c310927304dd2e98e2aafd1826d362a05372f7ea2e34a7'
 export const DEFAULT_IMAGE = PINNED_DIGEST ? `${DEFAULT_REPOSITORY}@${PINNED_DIGEST}` : `${DEFAULT_REPOSITORY}:${PINNED_TAG}`
 
 // What the pinned image accepts: its own `slatebox settings --json` (self-host/rootfs/opt/slatebox/
@@ -32,7 +33,7 @@ export const PINNED_CAPABILITIES = Object.freeze({
     'SLATEBOX_AI_URL', 'SLATEBOX_AI_MODEL', 'SLATEBOX_AI_CONFIG', 'SLATEBOX_AI_PROVIDERS', 'SLATEBOX_AI_DEFAULT', 'SLATEBOX_AI_OWN_PROVIDERS',
     'SLATEBOX_AI_PRIVATE_ENDPOINTS', 'SLATEBOX_SETTINGS', 'SLATEBOX_SSO', 'SLATEBOX_SSO_ONLY', 'SLATEBOX_SSO_ADMIN', 'SLATEBOX_SSO_DEFAULT_ROLE',
     'SLATEBOX_SSO_DOMAINS', 'SLATEBOX_KEY_ENCRYPTION_KEY', 'SLATEBOX_TUNNEL_TOKEN', 'SLATEBOX_LICENSE', 'SLATEBOX_LICENSE_FILE', 'SLATEBOX_UPDATES',
-    'SLATEBOX_UPDATE_FEED', 'MONGO_URL', 'MONGO_OPLOG_URL',
+    'SLATEBOX_UPDATE_FEED', 'SLATEBOX_AUDIT_RETENTION_DAYS', 'MONGO_URL', 'MONGO_OPLOG_URL',
   ]),
   commands: Object.freeze(['backup', 'restore', 'password-link', 'setup-link', 'health', 'version', 'sso', 'ai', 'settings', 'tunnel', 'updates', 'restore-on-start']),
   source: 'pinned',
