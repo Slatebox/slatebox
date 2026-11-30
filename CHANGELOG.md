@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-11-30
+
+### Highlights
+
 - **team sign-in and security:** a self-hosted Slatebox now has single sign-on, SCIM 2.0 and an
   activity log for every team, free. In Team settings › Sign-in & security a team owner or admin
   connects the company's identity provider (OpenID Connect or SAML 2.0), verifies the team's email
@@ -44,6 +48,156 @@ shipped early. The next release is 2.0.0, which is above both lines.
   update_slate (an https address or a picture uploaded to Slatebox).
 - **accounts:** Meteor 3.6.1. A link to verify an email address now expires after 3 days (before, it
   never did); an expired link offers a resend. Password hashing uses bcrypt 6.
+
+### Added
+
+- **admin:** Integration apps — enter each vendor's OAuth client id and secret in admin ([8e51c87c](https://github.com/Slatebox/slatebox/commit/8e51c87ca7fd8c2120ff7ecd76cfb90ffd38e6d3))
+- **help:** What's new in Help and support, with an unread dot per release line ([2da82658](https://github.com/Slatebox/slatebox/commit/2da826581214e36d25824a1dece1ed7c0b83c58e))
+- **profile:** learn from a data export in About you (profile.import, S3) ([74dd3f93](https://github.com/Slatebox/slatebox/commit/74dd3f93538ba92f3a118a028954b0d392673e0b))
+- **viewer-decks:** presentations.get returns each step's notes and camera frame ([feda9143](https://github.com/Slatebox/slatebox/commit/feda91432f7318c41af79434dd2b189de5860814))
+- **viewer-photos:** slates.addPhoto, the phone app's one write ([69548b99](https://github.com/Slatebox/slatebox/commit/69548b9984cbd76f4d52be41aca91deee3d5b17f))
+- **phone:** phones view slates; making and changing them waits for a computer or tablet ([0b33221d](https://github.com/Slatebox/slatebox/commit/0b33221df6497c97aeb6465d97670016067b9ade))
+- **slate-style:** gradient and picture backgrounds in the style's Background control ([ba3f0046](https://github.com/Slatebox/slatebox/commit/ba3f004631fb361a58ceb608a6dbe1cf6ea52a8f))
+- **share:** "Made with Slatebox" mark on every shared surface ([61aecaeb](https://github.com/Slatebox/slatebox/commit/61aecaebd539ca33e13bbbad01a77e9453a6fcba))
+- **growth:** first-party growth funnel and Admin > Growth (Slatebox Cloud only) ([8be1d556](https://github.com/Slatebox/slatebox/commit/8be1d556a334ba106280cb9a1a3ec1cc163ccf15))
+- **growth:** an automated browser (navigator.webdriver) is never counted ([9709a8af](https://github.com/Slatebox/slatebox/commit/9709a8af6376c6dd6024a849a0c1ea470d7b0fc4))
+- **enterprise:** per-team single sign-on, SCIM 2.0 and a tamper-evident activity log ([3e5f7611](https://github.com/Slatebox/slatebox/commit/3e5f7611ef90795c5f0718a009010c618a7b35c0))
+- **canvas:** one calm presence pill in the bottom-left corner ([cdbfda52](https://github.com/Slatebox/slatebox/commit/cdbfda522e542808e1911964f5f3b5cb80ab6e9c))
+- **integrations:** Slack as a native integration on its Web API, replacing its MCP card ([1269a3d1](https://github.com/Slatebox/slatebox/commit/1269a3d14457da73c0c806e854f330a16b0f9a90))
+- **projects:** drives of slates people make, nest folders in and share ([370990e4](https://github.com/Slatebox/slatebox/commit/370990e45db9442047005e43432fe1a7c247cf69))
+- **recipes:** the core hooks recipes run through ([55f72e8f](https://github.com/Slatebox/slatebox/commit/55f72e8f0de8ae9c65d39d431c3038425cc7deab))
+- **recipes:** the recipes runtime, scheduler, webhooks and developer API (enterprise) ([66c67301](https://github.com/Slatebox/slatebox/commit/66c67301e3fc2c853d25a29505bd34808716e65c))
+- **mermaid:** canonical export and sync import, the base for diagrams kept in a repository ([2a85711b](https://github.com/Slatebox/slatebox/commit/2a85711b0e75fc6dcbe545ae88500e8d20a3d5a6))
+- **recipes:** GitHub vendor and the living architecture recipe (G1) ([b2804243](https://github.com/Slatebox/slatebox/commit/b28042439c255f2a686a0be389504c2e59056661))
+- **recipes:** PR impact (G2) and diagrams as code (G3), GitHub App actions, tests ([ec601d95](https://github.com/Slatebox/slatebox/commit/ec601d95939db7fd404137b51a7eb4ce5fd50d68))
+- **recipes:** Slack, Google and webhook recipes, with their vendors (enterprise) ([1ff4e3d8](https://github.com/Slatebox/slatebox/commit/1ff4e3d842c0512d4085275f7ee39f795a6aa746))
+- **recipes:** the Slack, Google and webhook recipes run on the recipes runtime ([b2201a88](https://github.com/Slatebox/slatebox/commit/b2201a88ddbca43e669bdf7da84b9d655d2930a0))
+- **projects-ui:** projects in the sidebar, the project page, share like a drive, move slates ([d41570e1](https://github.com/Slatebox/slatebox/commit/d41570e11c206e2a63fc573a0e95bd1b8edbae61))
+- **recipes-ui:** Recipes tab, add recipe with preview, runs, webhooks, permissions, switches ([e59e53e6](https://github.com/Slatebox/slatebox/commit/e59e53e66a5a968b2351418950fb5e9f04a3086f))
+- **recipes:** wire GitHub into the runtime; the switches and pickers the Recipes UI calls ([1d2d175f](https://github.com/Slatebox/slatebox/commit/1d2d175f230917861094f7e84ee31ab1e635f144))
+- **recipes:** one public Slatebox GitHub App on Cloud, made from Admin in one click ([e99cde2c](https://github.com/Slatebox/slatebox/commit/e99cde2c6098e971eef689b20271ccc0e5ac608a))
+- **recipes:** Diagrams as code is on: edits go to the repository by themselves, Save to repo now ([0b274050](https://github.com/Slatebox/slatebox/commit/0b274050d49edf5083b7da8c8833ce1dd4f62c27))
+- **linear:** connect Linear for recipes in one click, its grant sealed and renewed in the vault ([81ea85af](https://github.com/Slatebox/slatebox/commit/81ea85afa00087d5847c59ac5f4b944e419d0819))
+- **recipes:** Linear as a recipe vendor: signed webhooks, fixed GraphQL reads, two guarded writes ([3a139710](https://github.com/Slatebox/slatebox/commit/3a139710164057a7146b2dfcea555b4fd3257b38))
+- **recipes:** live roadmap from Linear (LIN-L1) ([6b0f58d0](https://github.com/Slatebox/slatebox/commit/6b0f58d0568a4fc35384847de8a65a3f622d6159))
+- **recipes:** cycle board from Linear (LIN-L2), with status write-back under a permission ([ce72f22a](https://github.com/Slatebox/slatebox/commit/ce72f22ad1aa162c6fbad1cbfe7393d172da5238))
+- **recipes:** release map from Linear and GitHub (XJ-1) ([be2a5e1f](https://github.com/Slatebox/slatebox/commit/be2a5e1fcce6b5fcb5d7c129c28f19e9a810dd6e))
+- **recipes:** Connect Linear in one click from Add a recipe ([1b460b3d](https://github.com/Slatebox/slatebox/commit/1b460b3d694850acb8fd7cf6a33a217459ace63d))
+- **projects:** project slate lists update live ([ead5d970](https://github.com/Slatebox/slatebox/commit/ead5d97008a60516817b3ab64964185e4f7ce810))
+- **ai-control:** recipes' prompts in the AI control catalog ([f5d8eb12](https://github.com/Slatebox/slatebox/commit/f5d8eb12e0b0df09f74ea16c051ad34da7f6fc27))
+- **recipes:** email the owner when a recipe pauses itself ([75c0a0df](https://github.com/Slatebox/slatebox/commit/75c0a0df401e40cafb826590cee43ab29663ddef))
+- **recipes:** Linear project target-date write, behind an opt-in date grant ([c3fcdc7e](https://github.com/Slatebox/slatebox/commit/c3fcdc7e9ef2f6e3bfff2e030167044feb292820))
+- **recipes:** moving a card on the live roadmap changes the project's target date in Linear ([24094d0d](https://github.com/Slatebox/slatebox/commit/24094d0d32b5a85abaf12d524ea9d608a8354151))
+- **recipes:** a Linear section in the weekly digest ([97405a47](https://github.com/Slatebox/slatebox/commit/97405a47ea669c80b7bf162a0602759547e91727))
+- **integrations:** a Linear section on the Integrations page ([dcb298a5](https://github.com/Slatebox/slatebox/commit/dcb298a54cfef030be947a99d4507f37f6695bae))
+- **uploads:** orphan photo sweep for files left before the fix ([afaf3abc](https://github.com/Slatebox/slatebox/commit/afaf3abc371d3af8ad57467fc7efbb2ec7ddd2bd))
+- **recipes/slack:** read new messages by search when Slack sends no message events ([889bb471](https://github.com/Slatebox/slatebox/commit/889bb4717443a7b8750aa4200c347946a3db503c))
+- **live:** Slatebox Live P2 - plan gating, listening minutes and the Cloud-wide budget switch ([045a1cec](https://github.com/Slatebox/slatebox/commit/045a1cec1e9ccf4ae28f74a8db038386948c9b59))
+- **live:** Slatebox Live P3 - CallSession, speech-to-text adapters and the listen-only socket ([3735dd37](https://github.com/Slatebox/slatebox/commit/3735dd375f0c0293cca4cba5b819854ad5c96034))
+- **live:** Slatebox Live P4 - window, fold, ledger, desired state, reconcile and save, with per-window undo ([5b633da1](https://github.com/Slatebox/slatebox/commit/5b633da186af45220212342d4898cfbf365fb129))
+- **live:** Slatebox Live P5 - smart components, recap, steering, undo everything and opt-out ([e4342cf1](https://github.com/Slatebox/slatebox/commit/e4342cf198c56ac5ceceac09a80257c6d4ce66b3))
+- **live:** Slatebox Live P6 - Listen to a call, Tell the room, the Listening bar and the huddle source ([4d95deb1](https://github.com/Slatebox/slatebox/commit/4d95deb1b64a7df1ec81f6b0122c82d42f6776b3))
+- **live:** Slatebox Live P7 - privacy and admin controls, audit, transcript retention and deletion ([ba0f2aef](https://github.com/Slatebox/slatebox/commit/ba0f2aef9729c39f6b0f8a8fda04430d706c8636))
+- **live:** Slatebox Live P8 - Zoom: RTMS receiver, in-meeting side panel, after-call import, deauthorization ([8ed1e2b3](https://github.com/Slatebox/slatebox/commit/8ed1e2b3951f2a72ede2134719a1b51418fd2656))
+- **integrations:** each integration shows its vendor's current logo ([75300422](https://github.com/Slatebox/slatebox/commit/75300422b6802a88965a2dfc326697bb4c6f1d7a))
+- **admin:** Installs page from public npm and GitHub counts; share of voice asks with web search too ([e832cdc7](https://github.com/Slatebox/slatebox/commit/e832cdc7d70df3e89ebb8ec90623a2a9e3be255c))
+- **oauth:** Zapier signs in to Slatebox Cloud as Slatebox's own client ([2ca966b7](https://github.com/Slatebox/slatebox/commit/2ca966b7efad5a07405b5d5dfdb7092050742f39))
+- **api:** slates.list sorts by creation; importMermaid takes an outline ([9a05d66b](https://github.com/Slatebox/slatebox/commit/9a05d66ba6fd9ad1fbad6cecee0586e1fbb1753a))
+- **oauth:** Zapier's sign-in may list a project's recipes ([dbf93720](https://github.com/Slatebox/slatebox/commit/dbf9372082e49dd0ac5b5fe6ee4b1584e3fcecfb))
+- **zapier:** the Slatebox app for Zapier ([716da4f7](https://github.com/Slatebox/slatebox/commit/716da4f7907972ee47be7faa4a0fb4a1dca0bfb9))
+- **guest:** count signups on the server, Save your work instead of a dead end, a nudge to keep the slate ([da85053a](https://github.com/Slatebox/slatebox/commit/da85053ade145adbff7a58ac81d8d9998a6ec135))
+- **n8n:** n8n-nodes-slatebox, the Slatebox nodes for n8n (unpublished) ([7a6e81d0](https://github.com/Slatebox/slatebox/commit/7a6e81d004bbc4184d1a71b057444859e8c53628))
+- **make:** Slatebox for Make, the custom app's source (not uploaded, not published) ([a5969fd5](https://github.com/Slatebox/slatebox/commit/a5969fd59d66147393a6cc13a5f91515cdfcccf4))
+- **gallery:** an n8n card for people who run n8n (their own instance's address) ([d1f9e50a](https://github.com/Slatebox/slatebox/commit/d1f9e50a0becec0b40fbf0cc17c80917d00e2499))
+- **architecture:** move the code extractors out of enterprise/ into MIT core ([1a05091a](https://github.com/Slatebox/slatebox/commit/1a05091a7cfd5f7173dd75058fa79ab92a02a16b))
+- **live:** pick a past Zoom meeting and build the slate from its transcript or Zoom's summary ([e2facbc5](https://github.com/Slatebox/slatebox/commit/e2facbc5952f3e1b23aa96a245777103fe912d53))
+- **slack:** Add to Slack from Slack's side (direct install), its finish page, and /slatebox help ([3bb9b92b](https://github.com/Slatebox/slatebox/commit/3bb9b92bccf9e9611a6165b6b92489720aa5718b))
+
+### Removed
+
+- **uploads:** remove a person's files with their account, and a deleted photo note's file ([1c296278](https://github.com/Slatebox/slatebox/commit/1c29627828e41f815cf6343660b71a080664843a))
+
+### Fixed
+
+- **ai-control:** re-record the exec prompt sites for slates.live; self-host copy names integration secrets ([a639c1ec](https://github.com/Slatebox/slatebox/commit/a639c1ecef55c0dade53f632ab02786ef169c579))
+- **oauth:** verified first-party consent for the Slatebox viewer app ([4fe5279d](https://github.com/Slatebox/slatebox/commit/4fe5279d2fe46d89d3ef7bf84509654f34dc8f96))
+- **passkeys:** never raise the passkey sheet uninvited on sign-in ([69fbf312](https://github.com/Slatebox/slatebox/commit/69fbf3124488e7c899469cf8e52a347450c6cc35))
+- **help:** put the What's new dot on the Help and support icon ([0df9ba6c](https://github.com/Slatebox/slatebox/commit/0df9ba6c9064d283e7d579d61a341e9e9f9ae9da))
+- **oauth:** the default-named viewer still shows 'Slatebox for iPhone and Android' ([7a55daba](https://github.com/Slatebox/slatebox/commit/7a55dabab4ff6038290ea93a5815921e385eae97))
+- **viewer-photos:** a stored photo keeps none of a PNG's text chunks ([c5ccf1c6](https://github.com/Slatebox/slatebox/commit/c5ccf1c66373103237175e996e444094d92a9d88))
+- **phone:** an unknown slate link makes no slate on a phone; slate cards there only open ([db1ecd60](https://github.com/Slatebox/slatebox/commit/db1ecd60f70ef8093213f649f5bf42b57f588bac))
+- **slate-style:** an upload on a self-host over http is named by its path (/files/...), as a photo note's is ([b2e627c7](https://github.com/Slatebox/slatebox/commit/b2e627c7154a12143fdc084bf6a60c6504a1e9e1))
+- **slate-style:** the picture preview escapes its address as the canvas does ([d96a9cbc](https://github.com/Slatebox/slatebox/commit/d96a9cbcd8f48b0eb6acc306c9c05301b8ad1af6))
+- **share:** the mark never shows while someone edits, nor before the viewer's account is known ([c3c86bef](https://github.com/Slatebox/slatebox/commit/c3c86befc538bb1c5ae64d7c06455b65fdcec64c))
+- **growth:** raw events keep no account id; made-up labels and many connections cannot fill the database ([913565c5](https://github.com/Slatebox/slatebox/commit/913565c59af1f24b537de2dba23ca8dba9596b29))
+- **canvas:** corner pill fits beside the zoom control at 1024px; sentence case; honest empty state ([150dff8d](https://github.com/Slatebox/slatebox/commit/150dff8df6d6ca0160d16579cd04523f10297607))
+- **integrations:** say an MCP server refused the app, not "not an MCP server" ([185e3447](https://github.com/Slatebox/slatebox/commit/185e3447c94632ad0b67fcb98d9499801abc2df5))
+- **integrations:** account deletion forgets sign-ins; Disconnect revokes at each vendor; Slack asks for 14 scopes ([cdd85b02](https://github.com/Slatebox/slatebox/commit/cdd85b027bbba42bb045f21f07a96ebdb90e6760))
+- **integrations:** account deletion removes its agents' suggestions; Slack/GitHub revoke a live access token ([64b8d487](https://github.com/Slatebox/slatebox/commit/64b8d4873384b47236539a9c2e75855743843e9e))
+- **uploads:** an account's agent and presentation pictures go too; every removal path removes the same rows ([5ed9dd28](https://github.com/Slatebox/slatebox/commit/5ed9dd287959e70ab3799222198e3b98960446ef))
+- **teams:** deleting a team removes every slate of the owner's, as Team settings says ([a8118216](https://github.com/Slatebox/slatebox/commit/a8118216b818bfe0ef25553b840983c6d4f5a64f))
+- **teams:** removing a member reads the account once, for the activity log and its uploads ([a9d05e5f](https://github.com/Slatebox/slatebox/commit/a9d05e5f91de9781ec0fb10cfac5f5bf02a66aad))
+- **slack:** sign-check the exact bytes Slack sent; US spelling in new comments ([85914720](https://github.com/Slatebox/slatebox/commit/85914720f185ffc33b3999f2710a5fa762aa7e13))
+- **tests:** SCIM and Slack wiring checks find their own path in the JSON skip line, whatever sits beside it ([b0c4b1f3](https://github.com/Slatebox/slatebox/commit/b0c4b1f308739f609aaeaca78824d7cf70efbed6))
+- **canvas:** slate menu keeps Rename and Slate style on a new workshop board ([76dc5d73](https://github.com/Slatebox/slatebox/commit/76dc5d73f6cb72c6042adeaccf7e03f75ca34d17))
+- **presence:** on a phone the corner pill rises above a board's docked "View only" row ([91245f0f](https://github.com/Slatebox/slatebox/commit/91245f0f0e583b3ba8b39d09d1e440ecd93bf518))
+- **photos:** a kept photo suggestion keeps its picture; removed files leave the CDN ([93fee7d8](https://github.com/Slatebox/slatebox/commit/93fee7d8a1bb28b1ff1040d56c835f19e9541fcd))
+- **uploads:** say once at start whether removed files are dropped from the CDN ([a96618c7](https://github.com/Slatebox/slatebox/commit/a96618c78d6c49602908732c9ce1bc7fb49955f3))
+- **invite:** who can add agents moves to the dialog header's corner; headings in sentence case ([f590fe7b](https://github.com/Slatebox/slatebox/commit/f590fe7bac6c9a2f74378441796fd827facf7744))
+- **agents:** agent details panel stays on screen as its controls load ([9912e56f](https://github.com/Slatebox/slatebox/commit/9912e56fcf6ca5f861fcd6c8c26da33e10a84b88))
+- **recipes:** a closed diagram PR is not reopened for the same files; rewritten history falls back to a full scan ([b6eda3d5](https://github.com/Slatebox/slatebox/commit/b6eda3d52b0c92011c97ed1770638e066718d7fe))
+- **slack:** after the rebase onto main, SCIM's path also skips express.json beside Slack's ([5e0f48a3](https://github.com/Slatebox/slatebox/commit/5e0f48a36ed7f27462949e4d01c16402f5bfa7ed))
+- **recipes:** what the first local run found; docs for projects, recipes and webhooks ([ed937e37](https://github.com/Slatebox/slatebox/commit/ed937e37680bb516be620793e2e7c4000045593b))
+- **recipes:** a prompt given as data reaches the agent as JSON, not "[object Object]" ([cb3cbbc0](https://github.com/Slatebox/slatebox/commit/cb3cbbc0cb2b2a65d5d50df13a6d68fa559c7449))
+- **recipes:** architecture modules named alike are told apart; a folder holding most of the code is split ([b99c6981](https://github.com/Slatebox/slatebox/commit/b99c69819c6b162f68b2e95a4d5da386029e7644))
+- **recipes:** the Recipes tab is view-only on a phone, Pause kept; US spelling for canceled runs ([f9f3d6c5](https://github.com/Slatebox/slatebox/commit/f9f3d6c50c6b35f180e6e69025d2db187c842340))
+- **recipes:** a card says who its recipe runs for, and why it stopped ([7ac42e22](https://github.com/Slatebox/slatebox/commit/7ac42e229b0e7fed2bb1ca889efc61ee5791afdd))
+- **recipes:** security review: hooks, replays, write-back and access loss ([df597969](https://github.com/Slatebox/slatebox/commit/df59796982eb719739fa5d6d12db60c676a9382f))
+- **recipes:** Diagrams as code never writes over a person, never storms, keeps a file's prose ([9b2381c1](https://github.com/Slatebox/slatebox/commit/9b2381c1059e9b51d4605bc855e31d257a32efac))
+- **projects:** New project no longer sends orgId, which projects.create refuses ([6c943ac9](https://github.com/Slatebox/slatebox/commit/6c943ac9b5216e961e629ca97467ec954873c453))
+- **projects:** Add a slate files the new slate in the project ([859c7e91](https://github.com/Slatebox/slatebox/commit/859c7e916990c108f696b9d92f749f232cd99734))
+- **projects:** the save that makes a new slate carries its project ([fee97dc6](https://github.com/Slatebox/slatebox/commit/fee97dc6e5a0d9db7e0a18f72c0b4f7c804b7e63))
+- **invite:** the invite dialog no longer runs off the right edge of a narrow window ([60fbc6d4](https://github.com/Slatebox/slatebox/commit/60fbc6d4f227711514e10c91cd0ee320dbb214e0))
+- **projects:** slate cards name the slate's owner, not the viewer ([ccd3e831](https://github.com/Slatebox/slatebox/commit/ccd3e83177ea2ed90cc99bcb07ec3aef8ea0fe76))
+- **recipes:** a recipe's board follows its source: no component rules, lanes in order, moved cards reclaimed ([4486dd71](https://github.com/Slatebox/slatebox/commit/4486dd71f28146b6ed1cb113973cdc32e7a233b6))
+- **recipes:** the Linear recipes' review findings (write-back, boards, lookups, dates) ([78833da2](https://github.com/Slatebox/slatebox/commit/78833da2af719786a0545b24eb9912bd61658770))
+- **ai-control:** re-record the exec prompt sites for slate backgrounds and projects ([c8b7fa5c](https://github.com/Slatebox/slatebox/commit/c8b7fa5c6f6a45ef5f717e47436336688346a16d))
+- **projects:** a project link's holder sees the slates the link grants ([0a181e82](https://github.com/Slatebox/slatebox/commit/0a181e824cf19fba4bce7dab637b116b4852273a))
+- **recipes:** one-click Connect for Slack and Google recipes ([ed6fd5db](https://github.com/Slatebox/slatebox/commit/ed6fd5db85d58fe39e6788edaa2d8cc1a59481e6))
+- **projects:** a watcher who loses access stops hearing about the project's slates ([9f236274](https://github.com/Slatebox/slatebox/commit/9f23627433052ab632189518c6f6c81165112ae7))
+- **recipes:** the daily limit's own skips no longer keep a recipe over it; one email per burst ([a7c22ac6](https://github.com/Slatebox/slatebox/commit/a7c22ac64c2fde6b1659bcfa80cc60c4c876dd5c))
+- **recipes:** a stop the recipe is already in sends no second pause email ([743c9171](https://github.com/Slatebox/slatebox/commit/743c91719a062a71d9fd06a688f0cf45f5e21ddf))
+- **recipes:** Resume after sign-in waits for the new sign-in (Slack, Google) ([bc3910c6](https://github.com/Slatebox/slatebox/commit/bc3910c68db76e650f670fb23e2ed737fc5a158d))
+- **linear:** keep the write grant a connect asked for, and keep it on Connect again ([88c4f853](https://github.com/Slatebox/slatebox/commit/88c4f8530d79446e3e7e01ccd152fd25fee1fc5d))
+- **recipes:** a waiting Linear change says what it changes, in plain words ([f6955b92](https://github.com/Slatebox/slatebox/commit/f6955b92bfdf9ff484030501708ad09cd5ccf2d8))
+- **recipes:** the digest's Linear frame compares only with the week just before ([051d2fbb](https://github.com/Slatebox/slatebox/commit/051d2fbb93a5d294d50d391056b3946bf727ca50))
+- **photos:** discarded and expired photo suggestions no longer orphan their files ([45599f68](https://github.com/Slatebox/slatebox/commit/45599f68062ff1da42641f9873dd0298ea86a0fe))
+- **photos:** a direct agent edit holds the photos it adds, removes or replaces past its action ([f36a0592](https://github.com/Slatebox/slatebox/commit/f36a0592de6cfb3a9c3919882440500bd86b1170))
+- **uploads:** an orphan sweep after one that hit the limit queues the next photos ([64124cc6](https://github.com/Slatebox/slatebox/commit/64124cc6d8d3022e0c81c4b3066fdf510510ab98))
+- **recipes:** the digest's Slack post links its slate and goes out once a week ([6f50a336](https://github.com/Slatebox/slatebox/commit/6f50a33639670d391e78c5402764676e0f8c5599))
+- **recipes/slack:** decision and timeline cards show who, when and the slip ([9dd4ed67](https://github.com/Slatebox/slatebox/commit/9dd4ed6787910363fd06527c908c433adc5adbdd))
+- **recipes/slack:** a look reads newest first, and the digest's setup keeps busy threads ([440441d0](https://github.com/Slatebox/slatebox/commit/440441d0aa4a445dc0bd8e3ee6f270b17ee17295))
+- **recipes:** a write made once claims its card before it is made ([372cc1bb](https://github.com/Slatebox/slatebox/commit/372cc1bb0439ca5c291a6e2e0ba0c52a573da0a0))
+- **recipes:** the time zone in a recipe's settings sets its schedules ([72a4efab](https://github.com/Slatebox/slatebox/commit/72a4efaba071f29882273c54208e19ddf98972bb))
+- **admin:** Integration apps says at a glance which secrets are saved; point to AI control › Integration apps ([67ba8918](https://github.com/Slatebox/slatebox/commit/67ba891826115a68c1902602cf594fad140b2d63))
+- **integrations:** a grant wider than asked says to connect again, and the log names the extra scopes ([dac69b02](https://github.com/Slatebox/slatebox/commit/dac69b029c1931682bfee74ceb3e10c25ae380f7))
+- **integration-apps:** a client id must have its vendor's shape; a typo fix keeps the saved secrets ([4fd4c450](https://github.com/Slatebox/slatebox/commit/4fd4c450b25e1f1b6b30a614fa1dc3a068d542d8))
+- **admin:** Integration apps page crashed: the new-client-id warning sat in the Slack manifest, outside the card that owns its state ([50b28c9c](https://github.com/Slatebox/slatebox/commit/50b28c9c2806ea8113ba38e9b3a27c6c8be0aea0))
+- **live:** review fixes - one queue per call, honest opt-outs, moves, Zoom binding, undo after the call ([8e3a5372](https://github.com/Slatebox/slatebox/commit/8e3a537279a125b85ceb39eebc9df72be56038d0))
+- **ai-control:** import the settings file's Deepgram key as the Deepgram service key ([6cdd2c94](https://github.com/Slatebox/slatebox/commit/6cdd2c941ccc61a7a65288d6d50f12eb396e3a48))
+- **live:** boards the agent adds reach open canvases cleanly; the Listening badge leaves when a call ends ([b7974666](https://github.com/Slatebox/slatebox/commit/b79746666fdfff8350b9abd2d38c213d3ede9f45))
+- **integrations:** Salesforce connects for every kind of org (My Domain, sandbox, per-org address) ([1518eac8](https://github.com/Slatebox/slatebox/commit/1518eac8aa77131225d4bee0701ef628e71f61fe))
+- **integrations:** vet every gallery server against its live sign-in metadata (2026-11-29) ([052b8088](https://github.com/Slatebox/slatebox/commit/052b8088cc6023f7b87c26b385a2c6ef14715907))
+- **recipes:** a 410 Gone turns an outbound webhook off at once ([ee0e688c](https://github.com/Slatebox/slatebox/commit/ee0e688cc176ca5ce2bae43e68ddf7e46b5bfcdd))
+- **zapier:** harden the sign-in, scopes and recipe hooks after review ([e3af1975](https://github.com/Slatebox/slatebox/commit/e3af197557ad1e7729365b4b8a4038ccd091f5e5))
+- **ai-control:** re-record the exec prompt sites for slates.list sort and importMermaid outline ([e1ce3eb1](https://github.com/Slatebox/slatebox/commit/e1ce3eb1d9793701c471aa053f2a38a596a66a14))
+- **admin:** Installs tables align their numbers; changes say which span they compare ([313ad204](https://github.com/Slatebox/slatebox/commit/313ad204dbcfdac1a31a65ee29bf15969915d4db))
+- **zapier:** Add Notes sends the slate's revision ([32cb211e](https://github.com/Slatebox/slatebox/commit/32cb211e522d297b278bf634446d9b4b3d56fa89))
+- **n8n, make:** a new slate is one made since the trigger started, never an edited old one ([ff8feec3](https://github.com/Slatebox/slatebox/commit/ff8feec3cd86b16004004565c5aa150a4f2e7e63))
+- **gallery:** the n8n card shows n8n's logo (rebase onto the vendor-logos rule) ([217e1a6a](https://github.com/Slatebox/slatebox/commit/217e1a6a4dab710d4294367444f35a110b5addbe))
+- **make:** ask only for the automation scopes Slatebox offers; say the sign-in's project webhook is refused ([519f7fc1](https://github.com/Slatebox/slatebox/commit/519f7fc139e654c3cec11906d32e9d383f0f8c7a))
+- **admin:** Installs ends npm's range on the last day npm has counted ([22288c25](https://github.com/Slatebox/slatebox/commit/22288c25ec1a16b151c9af3dff59d96c9a5ba208))
+- **gallery:** retire the Microsoft Entra directory card; Slack keeps the neutral mark ([5fbb49f1](https://github.com/Slatebox/slatebox/commit/5fbb49f1cc43c4f874a7b8970ff6aed613497aca))
 
 ## [2.1.4] - 2026-11-27
 
@@ -1481,7 +1635,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.1.4...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/Slatebox/slatebox/compare/v2.1.4...v2.2.0
 [2.1.4]: https://github.com/Slatebox/slatebox/compare/v2.1.3...v2.1.4
 [2.1.3]: https://github.com/Slatebox/slatebox/compare/v2.1.2...v2.1.3
 [2.1.2]: https://github.com/Slatebox/slatebox/compare/v2.1.1...v2.1.2
