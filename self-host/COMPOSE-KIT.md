@@ -7,11 +7,11 @@ Run the Meteor web app, its authenticated collaboration relay, and a single-memb
 
 ## Start the stack
 
-Install Docker Engine and Docker Compose v2 or newer. The initializer uses Node bundled in the app image. Run these commands from this directory on the Docker host. With Docker Desktop or Colima, keep this checkout and the instance state in a folder shared with the Docker VM so it can mount the configuration files. Slatebox supplies matched Linux ARM64 and AMD64 release kits on request. Give the release contact your Docker server architecture and ask for the exact release tag and archive SHA-256 checksum. The kit includes the app, collaboration relay, MongoDB, optional Caddy proxy and startup files. Verify and load the archive before starting the services. [Install a supplied release kit](https://docs.slatebox.com/installation/install-with-docker/#start-from-a-release-kit)
+Install Docker Engine and Docker Compose v2 or newer. The initializer uses Node bundled in the app image. Run these commands from this directory on the Docker host. With Docker Desktop or Colima, keep this checkout and the instance state in a folder shared with the Docker VM so it can mount the configuration files. This kit has no published images: build the app and relay images yourself ([Build from the three source checkouts](#build-from-the-three-source-checkouts)), or run [the one image](https://docs.slatebox.com/installation/install-with-docker/) instead.
 
-For a first evaluation on a remote VM, use the two-port SSH tunnel to reach the app and relay while keeping both ports on loopback. [Try a remote host over SSH](https://docs.slatebox.com/installation/install-with-docker/#try-a-remote-host-over-ssh)
+For a first evaluation on a remote VM, forward both ports over SSH (`ssh -L 7070:localhost:7070 -L 7071:localhost:7071 user@host`) to reach the app and relay while keeping both ports on loopback.
 
-The commands below use a separately supplied image pair or a local build. Current release kits are distributed directly. Anonymous registry downloads of the current release are pending.
+The commands below use the tags of your local build.
 
 ```sh
 APP_IMAGE=registry.example.com/slatebox/app:release \
@@ -21,7 +21,7 @@ APP_IMAGE=registry.example.com/slatebox/app:release \
 curl --fail http://localhost:7070/readyz
 ```
 
-Replace the two image references with the supplied release tags or your local build tags. Sign in to your registry first if it requires authentication. The browser entry is http://localhost:7070/start and the relay listens on ws://localhost:7071. Both ports bind to loopback. MongoDB is reachable only inside the Compose network.
+Replace the two image references with your local build tags. Sign in to your registry first if it requires authentication. The browser entry is http://localhost:7070/start and the relay listens on ws://localhost:7071. Both ports bind to loopback. MongoDB is reachable only inside the Compose network.
 
 To run multiple instances, use a distinct COMPOSE_PROJECT_NAME, SLATEBOX_STATE directory, APP_PORT and COLLAB_PORT for each one. Keep the project name and state path the same for later commands. `./run stop` stops the containers. `./run up -d` starts them again. `./run down` recreates containers on the next start and preserves the Mongo data volume. Removing the volume deletes the instance data.
 
@@ -51,11 +51,11 @@ export SLATEBOX_STATE=.team-state
 ./run up -d --wait
 ```
 
-Continue using this state directory and the same Compose project for later commands. The app and relay keep their credentials and Mongo volume. Sign in at the new app hostname and reopen the saved board path. Give collaborators links with the new hostname. [Operator guide](https://docs.slatebox.com/installation/install-with-docker/#keep-the-boards-from-your-pilot)
+Continue using this state directory and the same Compose project for later commands. The app and relay keep their credentials and Mongo volume. Sign in at the new app hostname and reopen the saved board path. Give collaborators links with the new hostname. [Your own domain](https://docs.slatebox.com/installation/install-with-docker/#your-own-domain) covers the same move for the one image.
 
 ## Build from the three source checkouts
 
-Use the Slatebox app, SlateboxJS engine and Slatebox collaboration relay repositories. The relay is the Slatebox fork of y-websocket. Use a compatible set of commits supplied by your release contact. With this app checkout open in the self-host directory, run:
+Use the Slatebox app, SlateboxJS engine and Slatebox collaboration relay repositories. The relay is the Slatebox fork of y-websocket. Check out the engine and relay at the commits this app pins in [sources.json](sources.json). With this app checkout open in the self-host directory, run:
 
 ```sh
 ./build-images.sh /path/to/slateboxjs-v2 /path/to/y-websocket
@@ -134,7 +134,7 @@ The Docker stack runs the app, collaboration relay and MongoDB. For workshop dra
 
 1. Start a model server that accepts OpenAI-compatible chat completions with function tools. Give it a private address reachable from the **app container**. Inside that container, `localhost` refers to the app itself. Use a service name on a shared Docker network or an internal hostname for a separate inference machine. A separate host lets you budget model memory and GPU time independently of the board and database.
 2. In `.state/settings.json`, set `selfHosted.workshopAI` to `true`. Add an `ai` object beside `selfHosted` (outside the browser-visible `public` object) with one named connection and make it the default: `"ai": { "connections": { "local": { "type": "openai-compatible", "baseUrl": "http://inference:8080/v1", "model": "slatebox-local" } }, "use": { "default": "local" } }`. `baseUrl` is the API root, including `/v1` when required, and `model` the exact model name served. If your server requires a bearer credential, add `apiKey` to the connection. This path does not require a DeepInfra key. [Choose your AI](https://docs.slatebox.com/using-slatebox/choose-your-ai/) covers mixing connections per feature.
-3. Run `./run up -d --no-deps --force-recreate --wait app`. Open `/new/map` as a registered user and try the **Canvas AI** edit above. The model receives the current map, your request and recent conversation turns. Checking that the proposed branch survives a reload verifies the model's tool call and the saved change. [Self-hosted model setup](https://docs.slatebox.com/installation/install-with-docker/#run-workshop-ai-on-your-own-infrastructure)
+3. Run `./run up -d --no-deps --force-recreate --wait app`. Open `/new/map` as a registered user and try the **Canvas AI** edit above. The model receives the current map, your request and recent conversation turns. Checking that the proposed branch survives a reload verifies the model's tool call and the saved change. [Connect AI](https://docs.slatebox.com/installation/install-with-docker/#connect-ai) covers the same setup for the one image.
 
 A tested configuration used llama.cpp build 9910 with Qwen3-4B-Instruct-2507 in Q4_K_M GGUF format, `--jinja --ctx-size 8192 --alias slatebox-local`, Set `model` to the alias. A registered operator generated a workshop, moved a card on its private slate and presented it. A separate branching map draft retained both requested cue messages. The model weights take about 2.5 GB on disk. Allow extra memory for inference, and test your intended workload. [llama.cpp server setup](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) · [GGUF model files](https://huggingface.co/lmstudio-community/Qwen3-4B-Instruct-2507-GGUF)
 
@@ -158,8 +158,6 @@ Any provider with an OpenAI-compatible chat API is a named connection in `.state
 
 Recreate the app after any of these changes with `./run up -d --no-deps --force-recreate --wait app`. The app container must reach the provider's address.
 
-### Move a backed-up instance to another Docker host
+### Move an instance to another Docker host
 
-Use the [current backup and recovery procedure](https://docs.slatebox.com/installation/install-with-docker/#move-a-backed-up-instance-to-another-docker-host). The backup helper checks the running app, its settings and the actual database volume before taking the instance offline. A routine backup restarts the same services. For a final migration, choose `--leave-stopped` so the source stays at the snapshot until cutover.
-
-On the receiving host, extract a matched release kit and restore the checksum-verified backup into a fresh Compose project. The recovery tool loads the bundled images and preserves the original accounts, boards and invitations. Reopen a private slate as its owner and have a teammate edit it using the existing invitation. [Download the release tools for offline use](https://docs.slatebox.com/assets/self-host/release-tools.tar.gz)
+This kit has no backup or recovery tool of its own. Stop the stack with `./run stop`, then copy the Mongo data volume (or a dump made with MongoDB's own tools, such as `mongodump`) together with the state directory: `.state/instance.env` holds the database credentials the volume was made with. On the new host, restore both, keep the same Compose project name, and run `./run up -d --wait`. Reopen a private slate as its owner and have a teammate edit it using the existing invitation. The one image has `slatebox backup` and `slatebox restore` for this: see [Move to another server](https://docs.slatebox.com/installation/install-with-docker/#move-to-another-server).

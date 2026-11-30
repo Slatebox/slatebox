@@ -1,6 +1,6 @@
 # Security architecture on a slate
 
-Any regular slate can carry security properties. A note can be a person, a service, a data store, a queue, a way in, an outside system, a device or a trust boundary. A line can say what it carries and how it is protected. People set them in the canvas, and agents set them through the API, MCP or an exec script. Everything here is MIT and free on every plan, Cloud and self-hosted.
+Any regular slate can carry security properties. A note can be a person, a service, a data store, a queue, a way in, an outside system, a device or a trust boundary. A line can say what it carries and how it is protected. People set them in the canvas, and agents set them through the API, MCP or an exec script. Everything here is MIT and free for everyone, on Slatebox Cloud and self-hosted.
 
 ## What a note and a line can say
 

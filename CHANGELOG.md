@@ -27,7 +27,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   has a public check page (`/verify/<id>`) that checks a file in the browser, and an evidence bundle
   (PDF, PNG and JSON drawn by the server, review history, README). Versions lists them for everyone
   who can open the slate; a slate made by Import a diagram can be marked as reviewed as it is made.
-  Free on every plan. Self-hosters set `SLATEBOX_REVIEW_RETENTION_DAYS` (730 or more, or 0). See
+  Free for everyone, on Slatebox Cloud and self-hosted. Self-hosters set `SLATEBOX_REVIEW_RETENTION_DAYS` (730 or more, or 0). See
   [docs/signed-off-versions.md](docs/signed-off-versions.md).
 - **import a diagram:** bring a diagram from another tool into Slatebox as notes, lines and frames
   you can edit, where its shapes were drawn: draw.io (also compressed, `.drawio.svg` and

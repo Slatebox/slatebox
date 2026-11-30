@@ -194,7 +194,7 @@ export default function SlateSnapshots({
           onClose={closeSlateSnapshots}
           title="Versions"
           description={tab === 'signed'
-            ? 'Versions someone reviewed and signed off. Free on every plan.'
+            ? 'Versions someone reviewed and signed off. Free for everyone.'
             : 'Saved automatically for three days. Click one to go back to it: changes made since are lost.'}
         />
         {manage && (

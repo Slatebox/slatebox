@@ -1,7 +1,7 @@
 // Versions › Signed off: a slate's signed-off versions (server/attestations), newest first, each
 // with who signed it off, when, their note, the hash, a flag when the reviewer changed the slate
 // themselves, the public page that checks a file, and the files (JSON, picture, PDF, evidence
-// bundle). Free on every plan. Restore loads a signed-off version onto the canvas.
+// bundle). Free for everyone. Restore loads a signed-off version onto the canvas.
 import React, { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'

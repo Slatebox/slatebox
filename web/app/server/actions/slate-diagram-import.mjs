@@ -1,7 +1,7 @@
 // Import a diagram from another tool (server/diagram-import): a draw.io, Visio, Lucidchart,
 // Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML or Markdown outline file
 // drawn as native notes, lines and frames, on a new private slate or beside what a slate holds.
-// Free on every plan (MIT). The Miro board import (enterprise/server/miro) draws through
+// Free for everyone (MIT). The Miro board import (enterprise/server/miro) draws through
 // drawImport too, so every import lands the same way.
 import { createHash } from 'node:crypto'
 import { defineAction } from './registry.mjs'

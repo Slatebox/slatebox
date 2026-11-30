@@ -88,6 +88,22 @@ jobs:
       - name: Every test file is in a group
         run: npm run test:groups
 
+  doc-links:
+    name: README and Compose kit links answer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+      # Every link (and #section) the repository README and the Compose kit send people to
+      # must answer. The kit once linked a release-tools archive and docs sections that 404ed.
+      - name: Links answer
+        env:
+          README_LINK_ATTEMPTS: '3'
+          README_LINK_WAIT_MS: '10000'
+        run: node scripts/check-readme-links.mjs README.md self-host/COMPOSE-KIT.md
+
   installer:
     name: Installer (slatebox)
     needs: changes

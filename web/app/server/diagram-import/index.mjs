@@ -2,7 +2,7 @@
 // into native notes, lines and frames (never a picture). A file's format comes from its name, or
 // from what it holds when the name says nothing (sniffing), so a dropped file just works.
 //
-// Pure: bytes in, a model out (graph.mjs importPlans draws it). MIT, free on every plan.
+// Pure: bytes in, a model out (graph.mjs importPlans draws it). MIT, free for everyone.
 import { DiagramImportError, IMPORT_LIMITS, refuse } from './common.mjs'
 import { importPlans as drawPlans, IMPORT_ORIGIN } from './graph.mjs'
 import { withBudget } from './budget.mjs'

@@ -148,7 +148,7 @@ export const actions = [
   projectsMoveSlate,
   projectsAccess,
   projectsShare,
-  // signed-off diagram versions and diagram imports (server/attestations), free on every plan
+  // signed-off diagram versions and diagram imports (server/attestations), free for everyone
   ...attestationActions,
 ]
 

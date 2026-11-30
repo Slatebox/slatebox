@@ -3,7 +3,11 @@
 // people to download docs.slatebox.com/assets/downloads/slatebox-mcp-<version>.tgz, which the
 // release never copied there, so 0.4.1 and 0.5.x answered 404 on npm and GitHub alike.
 //
-//   node scripts/check-readme-links.mjs packages/slatebox-mcp/README.md
+//   node scripts/check-readme-links.mjs packages/slatebox-mcp/README.md [more.md ...]
+//
+// A link with a #section must also land on that section: self-host/COMPOSE-KIT.md once sent
+// people to docs.slatebox.com sections (and a release-tools archive) that no longer existed.
+// CI (ci.yml, informational) checks README.md and self-host/COMPOSE-KIT.md on every push.
 //
 // The npm publish workflow runs this right after publishing (the GitHub Release for the tag is
 // made by release.yml at the same moment, so a link is retried for a few minutes before it
@@ -14,19 +18,42 @@ import { pathToFileURL } from 'node:url'
 // 401 and 405 mean the address is there but wants a token or another method (the hosted /mcp
 // endpoint answers a plain GET with 405). Anything else from 400 up, 404 above all, fails.
 const answers = (status) => typeof status === 'number' && (status < 400 || status === 401 || status === 405)
-const PLACEHOLDER = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?:[:/]|$)|^https?:\/\/[^/]*\.example(?:\.com)?(?:[:/]|$)|[<>{}]/
+// A host without a dot (http://inference:8080) is a name on someone's own network, not a link.
+const PLACEHOLDER = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]|[a-z0-9-]+)(?:[:/]|$)|^https?:\/\/[^/]*\.example(?:\.com)?(?:[:/]|$)|[<>{}]/
 
-/** The distinct http(s) links in a Markdown text, in order, without placeholders. */
+/** The distinct http(s) links in a Markdown text, in order, without placeholders. Addresses in a
+ * fenced code block are settings for an API (a provider's base URL), not pages to open. */
 export function readmeLinks(text) {
   const links = []
-  for (const [raw] of text.matchAll(/https?:\/\/[^\s)`"'<>\]]+/g)) {
+  for (const [raw] of text.replace(/^```[^\n]*\n[\s\S]*?^```/gm, '').matchAll(/https?:\/\/[^\s)`"'<>\]]+/g)) {
     const link = raw.replace(/[.,;:]+$/, '')
     if (!PLACEHOLDER.test(link) && !links.includes(link)) links.push(link)
   }
   return links
 }
 
+/** Whether a fetched page has the section a #fragment names (GitHub prefixes "user-content-"). */
+export function hasSection(html, fragment) {
+  const id = decodeURIComponent(fragment).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`\\b(?:id|name)=["']?(?:user-content-)?${id}["'\\s>]`, 'i').test(html)
+}
+
+// npm's package pages refuse scripts (403); the registry answers for the same package.
+const npmPage = /^https:\/\/www\.npmjs\.com\/package\/((?:@[^/]+\/)?[^/?#]+)\/?$/
+
 async function status(link) {
+  const pkg = link.match(npmPage)
+  if (pkg) link = `https://registry.npmjs.org/${pkg[1]}`
+  const fragment = new URL(link).hash.slice(1)
+  if (fragment) {
+    try {
+      const res = await fetch(link, { redirect: 'follow', headers: { 'user-agent': 'slatebox-readme-link-check' } })
+      if (!answers(res.status)) return res.status
+      return hasSection(await res.text(), fragment) ? res.status : `${res.status}, no #${fragment}`
+    } catch (error) {
+      return String(error?.cause?.code || error?.message || error)
+    }
+  }
   for (const method of ['HEAD', 'GET']) {
     try {
       const res = await fetch(link, { method, redirect: 'follow', headers: { 'user-agent': 'slatebox-readme-link-check' } })
@@ -38,7 +65,14 @@ async function status(link) {
 }
 
 async function main() {
-  const file = process.argv[2] || 'packages/slatebox-mcp/README.md'
+  const files = process.argv.slice(2)
+  if (!files.length) files.push('packages/slatebox-mcp/README.md')
+  let failedFiles = 0
+  for (const file of files) if (!(await checkFile(file))) failedFiles++
+  if (failedFiles) process.exit(1)
+}
+
+async function checkFile(file) {
   const attempts = Number(process.env.README_LINK_ATTEMPTS || 10)
   const waitMs = Number(process.env.README_LINK_WAIT_MS || 30000)
   const links = readmeLinks(await readFile(file, 'utf8'))
@@ -56,9 +90,10 @@ async function main() {
   }
   if (failed.length) {
     console.error(`::error::${file}: ${failed.length} link(s) do not answer: ${failed.join(' ')}`)
-    process.exit(1)
+    return false
   }
   console.log(`${file}: all ${links.length} links answer.`)
+  return true
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) await main()

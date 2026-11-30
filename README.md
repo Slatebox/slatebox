@@ -19,6 +19,7 @@ People and agents on one live canvas: diagrams, mind maps, smart boards, plans a
   <a href="https://www.npmjs.com/package/slatebox"><img alt="npm: slatebox" src="https://img.shields.io/npm/v/slatebox?label=npm%20slatebox&color=b5562a"></a>
   <a href="https://www.npmjs.com/package/slatebox-mcp"><img alt="npm: slatebox-mcp" src="https://img.shields.io/npm/v/slatebox-mcp?label=npm%20slatebox-mcp&color=b5562a"></a>
   <a href="https://registry.modelcontextprotocol.io/v0/servers?search=com.slatebox/slatebox"><img alt="MCP Registry: com.slatebox/slatebox" src="https://img.shields.io/badge/MCP%20Registry-com.slatebox%2Fslatebox-2f5d50"></a>
+  <a href="https://glama.ai/mcp/servers/Slatebox/slatebox"><img alt="Slatebox MCP server on Glama" src="https://glama.ai/mcp/servers/Slatebox/slatebox/badges/score.svg"></a>
   <a href="https://github.com/Slatebox/slatebox/discussions"><img alt="GitHub Discussions" src="https://img.shields.io/github/discussions/Slatebox/slatebox?color=2f5d50"></a>
   <a href="https://github.com/Slatebox/slatebox/commits/main"><img alt="Commit activity" src="https://img.shields.io/github/commit-activity/m/Slatebox/slatebox?color=2f5d50"></a>
 </p>

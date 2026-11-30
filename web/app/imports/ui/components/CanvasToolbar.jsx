@@ -186,7 +186,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     manage && { key: 'rename', label: 'Rename', icon: <Edit />, run: () => { afterSlateMenu.current = startRename } },
     manage && { key: 'settings', label: 'Slate settings', icon: <SettingsOutlined />, run: () => onSettings('settingsPanel'), disabled: busy },
     manage && { key: 'colors', label: 'Slate style', icon: <Brush />, run: () => onSettings('colorPanel'), disabled: busy },
-    // Signed-off versions (free on every plan): an editor, or someone in the slate's team, signs off the version
+    // Signed-off versions (free for everyone): an editor, or someone in the slate's team, signs off the version
     // saved now; everyone signed in reads the signed-off versions (and an editor the recent ones) in Versions.
     user && !guest && (manage || (user.orgId && slate?.orgId === user.orgId)) && { key: 'review', label: 'Mark as reviewed', hint: 'Sign off this version', icon: <VerifiedOutlined />, run: () => openSignOff('review'), disabled: busy },
     user && !guest && { key: 'history', label: 'Versions', icon: <History />, run: onHistory, disabled: busy },

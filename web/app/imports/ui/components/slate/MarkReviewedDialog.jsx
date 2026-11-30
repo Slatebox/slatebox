@@ -1,7 +1,7 @@
 // Mark as reviewed (the slate menu): the reviewer writes what they checked, adds the links the
 // version comes from, and signs off the slate as it is saved now (slates.attest). The record names
 // them, the date, the note, the sources and the hash, and has a public page that checks a file.
-// Free on every plan.
+// Free for everyone, on Slatebox Cloud and self-hosted.
 import React, { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'

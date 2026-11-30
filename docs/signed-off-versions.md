@@ -4,7 +4,7 @@ A signed-off version is a slate that a person reviewed and marked as reviewed. S
 that version and keeps a record of the review. Auditors ask for this record: who reviewed the
 diagram, when, what they checked, and proof that the file they see is the one that was reviewed.
 
-Signed-off versions are free on every plan, on Slatebox Cloud and on a self-hosted server.
+Signed-off versions are free for everyone, on Slatebox Cloud and on a self-hosted server.
 
 ## Mark a version as reviewed
 

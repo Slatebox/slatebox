@@ -1,6 +1,6 @@
 // Signed-off diagram versions: "Mark as reviewed" freezes the slate as it is saved now, records
 // who signed it off, when, their note, the sources it came from and the SHA-256 of its canonical
-// JSON, and keeps that record (with the frozen JSON) for at least 24 months. Free on every plan.
+// JSON, and keeps that record (with the frozen JSON) for at least 24 months. Free for everyone.
 // Pure, with the stores and lookups passed in (meteor.js passes the real ones; the tests fakes).
 //
 // Each record is chained to the slate's record before it: entryHash = sha256 of its canonical
