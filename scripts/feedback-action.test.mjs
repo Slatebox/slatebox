@@ -44,7 +44,7 @@ test('feedback.send: anyone signed in, guests and agents; a write that waits for
   // Restated (project folders, 2026-11-30): tidying a project's folders (organize) is tool-only too.
   // Restated (agent parity, 2026-11-30): drafting a smart component (smartComponents.draft) and reading sign-offs
   // (attestations.list, get) are tool-only too.
-  assert.deepEqual(TOOL_ONLY_TOOLSETS, ['feedback', 'organize', 'drafting', 'signoffs'])
+  assert.deepEqual(TOOL_ONLY_TOOLSETS, ['feedback', 'organize', 'drafting', 'signoffs', 'presenting'])
   const manifest = buildClientManifest(registry)
   const tools = renderExecTool(manifest)
   const tool = tools.typed.find((t) => t.method === 'feedback.send')

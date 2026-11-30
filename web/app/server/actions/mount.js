@@ -133,6 +133,9 @@ export const deps = {
       return access ? { slate: access.slateBase, canRead: Boolean(access.accessLevel), canEdit: access.canEdit } : null
     },
     newId: () => Random.id(),
+    // presentations.live.*: the live session on the slate, through the core the person's Present to
+    // everyone here calls (methods/live-presentation.mjs), under the same rule (resolvePresentationSlate).
+    liveSessions: { boards: Slates.rawCollection(), resolve: resolvePresentationSlate },
     publishedPresentation: (shareId) => SlatePresentations.findOneAsync({ slateShareId: shareId, isPublished: true }),
     // presentations.get and presentations.setStyle: the caller's latest deck of a slate.
     latestPresentation: (shareId, userId) => SlatePresentations.findOneAsync(

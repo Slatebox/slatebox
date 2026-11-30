@@ -108,7 +108,7 @@ async function deckOf(deps, shareId, principal) {
 
 // The deck a reader plays: their own latest, else the slate's published presentation when it was made
 // by someone who may edit the slate (the deck the web's Present link plays to everyone who opens it).
-async function playedDeckOf(deps, shareId, principal, slate) {
+export async function playedDeckOf(deps, shareId, principal, slate) {
   const own = await deps.latestPresentation?.(shareId, principal.userId)
   if (own) return own
   const published = await deps.publishedPresentation?.(shareId)

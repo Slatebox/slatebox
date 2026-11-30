@@ -42,7 +42,9 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // script can still call (describe names them). So is drafting (smartComponents.draft, 2026-11-30):
 // one slow, metered model call that makes a builder slate (draft_smart_component), which a script then edits.
 // Reading sign-offs (attestations.list, get) is one check an agent makes on its own too.
-export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs'])
+// Reading sign-offs (attestations.list, get) is one check an agent makes on its own too. Presenting live
+// (presentations.live.*) is a session the agent leads step by step, apart from any canvas script.
+export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting'])
 const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 export const DESCRIBE_BUDGET = 40000
 const REF = '#/components/schemas/'

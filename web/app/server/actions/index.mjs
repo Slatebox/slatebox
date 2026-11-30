@@ -45,6 +45,7 @@ import teamTransfer from './team-transfer.mjs'
 import teamScimActions from './team-scim.mjs'
 import shapeActions from './shapes.mjs'
 import presentationActions from './presentations.mjs'
+import livePresentationActions from './presentations-live.mjs'
 import slatesList from './slate-list.mjs'
 import slatesDelete from './slate-delete.mjs'
 import commentActions from './comments.mjs'
@@ -125,6 +126,8 @@ export const actions = [
   ...teamScimActions,
   ...shapeActions,
   ...presentationActions,
+  // presenting a slate live to everyone on it (Present to everyone here)
+  ...livePresentationActions,
   slatesList,
   slatesDelete,
   ...commentActions,
