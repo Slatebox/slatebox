@@ -54,3 +54,23 @@ test('the shortest gap tells a 15-minute floor apart', () => {
   assert.equal(shortestGapMinutes('*/5 * * * *', 'UTC', at('2026-01-05T00:00:00Z')), 5)
   assert.equal(shortestGapMinutes('0 3 * * *', 'UTC', at('2026-01-05T00:00:00Z')), 1440)
 })
+
+// Dogfood 2026-11-30: schedules run in the person's time zone, so a DST night must neither skip a run nor run it twice.
+test('DST: a time the clocks skip runs once, at the first minute after the skip', () => {
+  // New York, 2026-03-08: 02:00 EST jumps to 03:00 EDT; 02:30 does not exist that night
+  assert.equal(nextAfter('30 2 * * *', 'America/New_York', at('2026-03-08T05:00:00Z')).toISOString(), '2026-03-08T07:00:00.000Z')
+  // and the next night is 02:30 EDT as usual
+  assert.equal(nextAfter('30 2 * * *', 'America/New_York', at('2026-03-08T07:00:00Z')).toISOString(), '2026-03-09T06:30:00.000Z')
+})
+
+test('DST: a time that comes twice runs once, the first time', () => {
+  // New York, 2026-11-01: 01:30 EDT (05:30Z), then 01:30 EST (06:30Z) an hour later
+  assert.equal(nextAfter('30 1 * * *', 'America/New_York', at('2026-11-01T04:00:00Z')).toISOString(), '2026-11-01T05:30:00.000Z')
+  assert.equal(nextAfter('30 1 * * *', 'America/New_York', at('2026-11-01T05:30:00Z')).toISOString(), '2026-11-02T06:30:00.000Z')
+  // a schedule that names every hour keeps running by the clock through the repeated hour
+  assert.equal(nextAfter('*/15 * * * *', 'America/New_York', at('2026-11-01T05:50:00Z')).toISOString(), '2026-11-01T06:00:00.000Z')
+})
+
+test('a person in Puerto Rico who picks 03:00 gets 03:00 there (07:00Z), not 03:00 UTC', () => {
+  assert.equal(nextAfter('0 3 * * *', 'America/Puerto_Rico', at('2026-11-30T20:00:00Z')).toISOString(), '2026-12-01T07:00:00.000Z')
+})
