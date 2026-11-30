@@ -11,8 +11,17 @@
 //   is counted under the link that brought them.
 // - What is stored is a source label (the ref or utm_source of the link, or the referring site's
 //   host name), a step and a day. Never a full address, a query, a name or an email.
+// - An account's first touch (where its browser first came from: source, campaign, day) is also kept on the
+//   account itself (users.firstTouch, server only), so it carries over when a guest signs up.
+// - Our own probe and test traffic is marked, so funnel reads can leave it out: a link with ?probe=1 (the
+//   browser remembers it), or a user agent that contains PROBE_UA_MARK. A probe is kept apart, never in
+//   the Growth page's counts.
 
 export const GROWTH_STORAGE_KEY = 'sb-growth'
+/** The address parameter that marks our own probe and test traffic (?probe=1). */
+export const PROBE_PARAM = 'probe'
+/** A user agent that contains this marks our own probe and test traffic. */
+export const PROBE_UA_MARK = 'slatebox-probe'
 
 /** The funnel, in order. 'paid' is any first payment; the paid kinds are counted beside it. */
 export const STEPS = Object.freeze(['landing', 'visit', 'slate', 'signup', 'share', 'return', 'invite', 'paid'])
@@ -94,6 +103,16 @@ export function privacySignalFromHeaders(headers) {
   return String(headers.dnt ?? '').trim() === '1' || String(headers['sec-gpc'] ?? '').trim() === '1'
 }
 
+/** Whether a user agent is one of our own probes (it contains PROBE_UA_MARK). */
+export function probeUserAgent(userAgent) {
+  return typeof userAgent === 'string' && userAgent.toLowerCase().includes(PROBE_UA_MARK)
+}
+
+/** The same from request headers (Meteor passes user-agent over DDP). */
+export function probeFromHeaders(headers) {
+  return Boolean(headers && typeof headers === 'object' && probeUserAgent(headers['user-agent']))
+}
+
 /** A source label as stored: lower case, letters, digits, '.', '_' and '-', at most 40. Else null. */
 export function cleanLabel(value) {
   if (typeof value !== 'string') return null
@@ -125,6 +144,7 @@ export function referrerHost(referrer) {
  * - else a shared slate or presentation opened straight from a link ('shared-link');
  * - else 'direct'.
  * A tag that does not clean is 'other', and still a landing.
+ * With ?probe=1 the result also says probe: true (our own probe and test traffic).
  */
 export function sourceFromLocation({ search = '', path = '/', referrer = '' } = {}) {
   let params
@@ -135,11 +155,12 @@ export function sourceFromLocation({ search = '', path = '/', referrer = '' } = 
   }
   const raw = params.get('ref') ?? params.get('utm_source')
   const campaign = cleanLabel(params.get('utm_campaign') ?? '') || null
-  if (raw !== null && raw.trim()) return { source: cleanLabel(raw) || OTHER, campaign, tagged: true }
+  const probe = params.get(PROBE_PARAM) === '1' ? { probe: true } : {}
+  if (raw !== null && raw.trim()) return { source: cleanLabel(raw) || OTHER, campaign, tagged: true, ...probe }
   const host = referrerHost(referrer)
-  if (host) return { source: host, campaign, tagged: false }
-  if (/^\/(?:canvas|present)\/[^/]+/.test(path || '')) return { source: SHARED_LINK, campaign, tagged: false }
-  return { source: DIRECT, campaign, tagged: false }
+  if (host) return { source: host, campaign, tagged: false, ...probe }
+  if (/^\/(?:canvas|present)\/[^/]+/.test(path || '')) return { source: SHARED_LINK, campaign, tagged: false, ...probe }
+  return { source: DIRECT, campaign, tagged: false, ...probe }
 }
 
 /** The day (UTC, YYYY-MM-DD) of a time in ms. */
@@ -154,7 +175,8 @@ export function weekOf(day) {
 }
 
 /**
- * What this browser remembers (GROWTH_STORAGE_KEY), or null: { s: source, c: campaign|null, d: day }.
+ * What this browser remembers (GROWTH_STORAGE_KEY), or null: { s: source, c: campaign|null, d: day },
+ * and p: 1 when this browser is one of our own probes.
  */
 export function readRemembered(storage = globalThis.localStorage) {
   try {
@@ -163,7 +185,7 @@ export function readRemembered(storage = globalThis.localStorage) {
     const s = cleanLabel(value.s)
     const d = typeof value.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.d) ? value.d : null
     if (!s || !d) return null
-    return { s, c: cleanLabel(value.c ?? '') || null, d }
+    return { s, c: cleanLabel(value.c ?? '') || null, d, ...(value.p === 1 && { p: 1 }) }
   } catch {
     return null
   }
@@ -190,11 +212,13 @@ export function forgetRemembered(storage = globalThis.localStorage) {
  * → { send: { source, campaign, first, tagged, tagSource, tagCampaign }, keep }
  * first: no earlier entry (the browser's first visit). The first source is kept for good: a later
  * tagged link counts as a landing under its own tag, never moves the account's source.
+ * A probe (?probe=1 on this or any earlier load) is remembered, and every report says probe: true.
  */
 export function planVisit({ location, remembered, now = Date.now() }) {
   const here = sourceFromLocation(location)
   const first = !remembered
-  const keep = remembered || { s: here.source, c: here.campaign, d: dayOf(now) }
+  let keep = remembered || { s: here.source, c: here.campaign, d: dayOf(now) }
+  if (here.probe && keep.p !== 1) keep = { ...keep, p: 1 }
   return {
     send: {
       source: keep.s,
@@ -203,6 +227,7 @@ export function planVisit({ location, remembered, now = Date.now() }) {
       tagged: here.tagged,
       tagSource: here.tagged ? here.source : null,
       tagCampaign: here.tagged ? here.campaign : null,
+      ...(keep.p === 1 && { probe: true }),
     },
     keep,
   }

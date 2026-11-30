@@ -10,13 +10,21 @@
 // - people: one row per counted account { source, campaign, firstDay, steps: { step: day } }, so
 //   each step counts once per account. The account's own id, nothing else about them. Removed with
 //   the account, when the browser asks not to be tracked, or PEOPLE_TTL_DAYS after it was made.
+// - the account's first touch (io.keepFirstTouch: users.firstTouch { source, campaign, day }), copied once
+//   from its people row, so where a guest came from stays with the account when it signs up, and outlives
+//   the people row. Removed with the people row (forget) and with the account. Never for an account from
+//   before the funnel ('existing').
+//
+// Our own probe and test traffic (a report with probe: true, from ?probe=1, or a user agent with
+// PROBE_UA_MARK) is still recorded, so a probe can check the path end to end, but marked: probe: true on
+// its raw events, its people row and its first touch, and never in the days counts the Growth page reads.
 //
 // Counting never fails the request it rides on, and counts nothing:
 // - where this is not Slatebox Cloud (on() false),
 // - for a request whose headers say Do Not Track or Global Privacy Control,
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
-import { AGENT_STEPS, PAID_KINDS, STEPS, DIRECT, EXISTING, OTHER, cleanLabel, dayOf, privacySignalFromHeaders, weekOf } from '../../imports/api/common/growth.mjs'
+import { AGENT_STEPS, PAID_KINDS, STEPS, DIRECT, EXISTING, OTHER, cleanLabel, dayOf, privacySignalFromHeaders, probeFromHeaders, weekOf } from '../../imports/api/common/growth.mjs'
 
 export const RAW_TTL_DAYS = 90
 export const AGGREGATE_TTL_DAYS = 800
@@ -55,13 +63,15 @@ export function readVisit(input) {
     tagged,
     tagSource: tagged ? cleanLabel(value.tagSource) || 'other' : null,
     tagCampaign: tagged ? cleanLabel(value.tagCampaign ?? '') || null : null,
+    ...(value.probe === true && { probe: true }),
   }
 }
 
 /**
  * The recorder.
  * stores: { events, days, people } (raw Mongo collections)
- * io: { account(userId) -> { createdAt, isAnonymous } | null, state(userId) -> { slate, share, invite, paid: { kind: bool } } }
+ * io: { account(userId) -> { createdAt, isAnonymous } | null, state(userId) -> { slate, share, invite, paid: { kind: bool } },
+ *       keepFirstTouch(userId, { source, campaign, day, probe? }) (optional), forgetFirstTouch(userId) (optional) }
  * on(): whether this server is Slatebox Cloud.
  */
 export function createGrowthFunnel({ events, days, people, io, on = () => false, now = () => Date.now(), log = console, recheckMs = RECHECK_MS, remembered = 5000, labelsPerDay = LABELS_PER_DAY }) {
@@ -78,11 +88,13 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     labels.seen.add(key)
     return { source, campaign }
   }
-  async function bump({ step, kind = null, source, campaign = null }) {
+  async function bump({ step, kind = null, source, campaign = null, probe = false }) {
     const at = now()
     const day = dayOf(at)
     const week = weekOf(day)
-    await events.insertOne({ step, kind, source, campaign, day, week, at: new Date(at) })
+    await events.insertOne({ step, kind, source, campaign, day, week, at: new Date(at), ...(probe && { probe: true }) })
+    // our own probes: raw events only (marked), never in the counts
+    if (probe) return
     await days.updateOne(
       { _id: [day, source, campaign || NO_CAMPAIGN, step, kind || NO_KIND].join('|') },
       { $inc: { n: 1 }, $setOnInsert: { day, week, source, campaign, step, kind, at: new Date(Date.parse(`${day}T00:00:00Z`)) } },
@@ -105,20 +117,30 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     let counted = false
     if (step === 'paid') {
       if (await markOnce(person, `paid_${kind}`)) {
-        await bump({ step, kind, source: person.source, campaign: person.campaign })
+        await bump({ step, kind, source: person.source, campaign: person.campaign, probe: person.probe === true })
         counted = true
       }
       if (await markOnce(person, 'paid')) {
-        await bump({ step, source: person.source, campaign: person.campaign })
+        await bump({ step, source: person.source, campaign: person.campaign, probe: person.probe === true })
         counted = true
       }
       return counted
     }
     if (await markOnce(person, step)) {
-      await bump({ step, source: person.source, campaign: person.campaign })
+      await bump({ step, source: person.source, campaign: person.campaign, probe: person.probe === true })
       counted = true
     }
     return counted
+  }
+
+  /**
+   * The account keeps where it first came from (users.firstTouch), copied from its people row: set once,
+   * so a later link never moves it, and a row from before this existed gets it at its next report.
+   */
+  async function keepFirstTouch(userId, person) {
+    if (!io.keepFirstTouch || person.source === EXISTING) return
+    const day = typeof person.firstDay === 'string' ? person.firstDay : dayOf(now())
+    await io.keepFirstTouch(userId, { source: person.source, campaign: person.campaign ?? null, day, ...(person.probe === true && { probe: true }) })
   }
 
   async function personFor(userId, visit) {
@@ -131,16 +153,20 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     try {
       await people.updateOne(
         { _id: userId },
-        { $setOnInsert: { source: existing ? EXISTING : visit.source, campaign: existing ? null : visit.campaign, firstDay: today, at: new Date(now()), steps: {} } },
+        { $setOnInsert: { source: existing ? EXISTING : visit.source, campaign: existing ? null : visit.campaign, firstDay: today, at: new Date(now()), steps: {}, ...(visit.probe && { probe: true }) } },
         { upsert: true },
       )
     } catch (error) {
       // a duplicate key from a race is the row already there
       if (error?.code !== 11000) throw error
     }
+    // a browser marked as a probe after its account was first counted: the row says so from now on
+    if (visit.probe) await people.updateOne({ _id: userId, probe: { $exists: false } }, { $set: { probe: true } })
     const person = await people.findOne({ _id: userId })
+    if (person) await keepFirstTouch(userId, person)
     return person ? { person, account } : null
   }
+
 
   /** Catches up on every step this account has reached (the visit report, and after a known change). */
   async function reconcile(person, account) {
@@ -178,16 +204,18 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
   async function visit({ userId = null, input, headers = {} }) {
     if (!on() || privacySignalFromHeaders(headers)) return { counted: [] }
     const report = readVisit(input)
+    if (probeFromHeaders(headers)) report.probe = true
+    const probe = report.probe === true
     ;({ source: report.source, campaign: report.campaign } = admit(report.source, report.campaign))
     if (report.tagged) ({ source: report.tagSource, campaign: report.tagCampaign } = admit(report.tagSource, report.tagCampaign))
     const counted = []
     if (report.tagged) {
-      await bump({ step: 'landing', source: report.tagSource, campaign: report.tagCampaign })
+      await bump({ step: 'landing', source: report.tagSource, campaign: report.tagCampaign, probe })
       counted.push('landing')
     }
     if (!userId) {
       if (report.first) {
-        await bump({ step: 'visit', source: report.source, campaign: report.campaign })
+        await bump({ step: 'visit', source: report.source, campaign: report.campaign, probe })
         counted.push('visit')
       }
       return { counted }
@@ -213,10 +241,11 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     checked.delete(userId)
   }
 
-  /** Forget an account: its people row (the browser asked, or the account went). Raw events never hold its id. */
+  /** Forget an account: its people row and its first touch (the browser asked, or the account went). Raw events never hold its id. */
   async function forget(userId) {
     if (typeof userId !== 'string' || !userId) return false
     await people.deleteOne({ _id: userId })
+    if (io.forgetFirstTouch) await io.forgetFirstTouch(userId)
     return true
   }
 

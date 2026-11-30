@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
-  DIRECT, EXISTING, automatedBrowser, GROWTH_STORAGE_KEY, OTHER, SHARED_LINK, STEPS, cleanLabel, funnelRows, growthOn, planVisit,
-  privacySignal, privacySignalFromHeaders, rate, readRemembered, referrerHost, remember, sourceFromLocation, weekOf,
+  DIRECT, EXISTING, automatedBrowser, GROWTH_STORAGE_KEY, OTHER, PROBE_PARAM, PROBE_UA_MARK, SHARED_LINK, STEPS, cleanLabel, funnelRows, growthOn, planVisit,
+  privacySignal, privacySignalFromHeaders, probeFromHeaders, probeUserAgent, rate, readRemembered, referrerHost, remember, sourceFromLocation, weekOf,
 } from '../web/app/imports/api/common/growth.mjs'
 import { RAW_TTL_DAYS, createGrowthFunnel, ensureGrowthIndexes, growthSummary, readVisit } from '../web/app/server/growth/funnel-core.mjs'
 
@@ -62,15 +62,22 @@ function collection() {
 function setup({ on = true, accounts = {}, states = {}, now = T0, labelsPerDay } = {}) {
   const clock = { at: now }
   const stores = { events: collection(), days: collection(), people: collection() }
+  // users.firstTouch as the Meteor glue keeps it: set once, a probe mark added, removed on forget
+  const touches = new Map()
   const io = {
     account: async (id) => accounts[id] ?? null,
     state: async (id) => states[id] ?? { slate: false, share: false, invite: false, paid: {} },
+    keepFirstTouch: async (id, touch) => {
+      if (!touches.has(id)) touches.set(id, structuredClone(touch))
+      if (touch.probe) touches.get(id).probe = true
+    },
+    forgetFirstTouch: async (id) => { touches.delete(id) },
   }
   const funnel = createGrowthFunnel({ ...stores, io, on: () => on, now: () => clock.at, log: { warn() {} }, ...(labelsPerDay && { labelsPerDay }) })
   const count = (step, source, kind = null) => [...stores.days.rows.values()]
     .filter((r) => r.step === step && (source === undefined || r.source === source) && (r.kind ?? null) === kind)
     .reduce((n, r) => n + r.n, 0)
-  return { funnel, stores, clock, accounts, states, count }
+  return { funnel, stores, clock, accounts, states, count, touches }
 }
 
 // --- sources -----------------------------------------------------------------------------------
@@ -406,4 +413,120 @@ test('the Growth admin page exists only where the funnel runs', () => {
   const routes = read('web/app/imports/ui/SBRoutes.jsx')
   assert.match(routes, /growthOn\(Meteor\.settings\) && <Route path="\/admin\/growth"/)
   assert.match(read('web/app/imports/ui/pages/AdminTools.jsx'), /growthOn\(Meteor\.settings\) && CLOUD_SECTIONS/)
+})
+
+// --- first touch on the account, and our own probes (growth tick 9, 2026-11-30) --------------------
+test('a guest keeps its first touch on the account, and it carries over when it signs up', async () => {
+  const { funnel, accounts, touches, clock } = setup({ accounts: { g: { createdAt: new Date(T0), isAnonymous: true } } })
+  const store = new Map()
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }
+  // a click on a tagged slatebox.com link lands on /new; the browser reports, then the guest starts
+  const plan = planVisit({ location: { search: '?ref=slatebox.com&utm_campaign=site-home', path: '/new' }, remembered: readRemembered(storage), now: T0 })
+  remember(plan.keep, storage)
+  await funnel.visit({ input: { ...plan.send, since: plan.keep.d } })
+  assert.equal(touches.size, 0, 'no account yet, nothing on any account')
+  await funnel.visit({ userId: 'g', input: { source: plan.keep.s, campaign: plan.keep.c, first: false, tagged: false, since: plan.keep.d } })
+  assert.deepEqual(touches.get('g'), { source: 'slatebox.com', campaign: 'site-home', day: '2026-11-27' })
+  // the guest signs up (same account id) and later arrives by another tagged link: the first touch stays
+  accounts.g.isAnonymous = false
+  assert.equal(await funnel.step({ userId: 'g', step: 'signup' }), true)
+  clock.at = T0 + 2 * DAY
+  const later = planVisit({ location: { search: '?utm_source=hn' }, remembered: readRemembered(storage), now: clock.at })
+  await funnel.visit({ userId: 'g', input: { ...later.send, since: later.keep.d } })
+  assert.deepEqual(touches.get('g'), { source: 'slatebox.com', campaign: 'site-home', day: '2026-11-27' })
+})
+
+test('a new account in the same browser (a guest who signs in another way) gets the same first touch', async () => {
+  const { funnel, touches } = setup({ accounts: { g: { createdAt: new Date(T0), isAnonymous: true }, m: { createdAt: new Date(T0 + 60_000), isAnonymous: false } } })
+  await funnel.visit({ userId: 'g', input: { source: 'compare-miro', campaign: null, first: true, tagged: true, tagSource: 'compare-miro', since: '2026-11-27' } })
+  await funnel.visit({ userId: 'm', input: { source: 'compare-miro', campaign: null, first: false, since: '2026-11-27' } })
+  assert.equal(touches.get('g').source, 'compare-miro')
+  assert.equal(touches.get('m').source, 'compare-miro')
+})
+
+test('an account counted before first touch existed gets it from its own row, never from the current report', async () => {
+  const { funnel, stores, touches } = setup({ accounts: { u: { createdAt: new Date(T0), isAnonymous: true } } })
+  await stores.people.insertOne({ _id: 'u', source: 'made-with', campaign: null, firstDay: '2026-11-26', at: new Date(T0), steps: {} })
+  await funnel.visit({ userId: 'u', input: { source: 'direct', first: false, tagged: true, tagSource: 'hn', since: '2026-11-26' } })
+  assert.deepEqual(touches.get('u'), { source: 'made-with', campaign: null, day: '2026-11-26' })
+})
+
+test('no first touch for an account from before the funnel, and forget removes it', async () => {
+  const { funnel, touches } = setup({ accounts: { old: { createdAt: new Date(T0 - 400 * DAY), isAnonymous: false }, u: { createdAt: new Date(T0), isAnonymous: true } } })
+  await funnel.visit({ userId: 'old', input: { source: 'hn', first: true, tagged: true, tagSource: 'hn', since: '2026-11-27' } })
+  assert.equal(touches.has('old'), false)
+  await funnel.visit({ userId: 'u', input: { source: 'hn', first: true, since: '2026-11-27' } })
+  assert.equal(touches.has('u'), true)
+  assert.equal(await funnel.forget('u'), true)
+  assert.equal(touches.has('u'), false)
+  // Do Not Track: nothing kept on the account either
+  const dnt = setup({ accounts: { d: { createdAt: new Date(T0), isAnonymous: true } } })
+  await dnt.funnel.visit({ userId: 'd', input: { source: 'hn', first: true, since: '2026-11-27' }, headers: { dnt: '1' } })
+  assert.equal(dnt.touches.size, 0)
+})
+
+test('?probe=1 marks our own probe for good in this browser, and every report says so', () => {
+  assert.equal(PROBE_PARAM, 'probe')
+  assert.deepEqual(sourceFromLocation({ search: '?ref=slatebox.com&probe=1' }), { source: 'slatebox.com', campaign: null, tagged: true, probe: true })
+  assert.deepEqual(sourceFromLocation({ search: '?probe=1' }), { source: DIRECT, campaign: null, tagged: false, probe: true })
+  assert.equal('probe' in sourceFromLocation({ search: '?probe=0' }), false)
+  const store = new Map()
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }
+  const first = planVisit({ location: { search: '?ref=slatebox.com&probe=1' }, remembered: readRemembered(storage), now: T0 })
+  assert.equal(first.send.probe, true)
+  assert.equal(first.keep.p, 1)
+  remember(first.keep, storage)
+  // a later load without the parameter is still the probe
+  const later = planVisit({ location: { search: '' }, remembered: readRemembered(storage), now: T0 + DAY })
+  assert.equal(later.send.probe, true)
+  assert.equal(later.send.source, 'slatebox.com')
+  // a real visitor's reports never carry it
+  assert.equal('probe' in planVisit({ location: { search: '?ref=hn' }, remembered: null, now: T0 }).send, false)
+  // the beacon's later reports carry it too
+  assert.match(read('web/app/imports/ui/components/GrowthBeacon.jsx'), /plan\.keep\.p === 1 && \{ probe: true \}/)
+})
+
+test('a probe user agent is our own traffic too', () => {
+  assert.equal(PROBE_UA_MARK, 'slatebox-probe')
+  assert.equal(probeUserAgent('Mozilla/5.0 (Macintosh) Chrome/131 slatebox-probe/1'), true)
+  assert.equal(probeUserAgent('Mozilla/5.0 (Macintosh) Chrome/131'), false)
+  assert.equal(probeFromHeaders({ 'user-agent': 'x Slatebox-Probe' }), true)
+  assert.equal(probeFromHeaders({}), false)
+  assert.equal(probeFromHeaders(null), false)
+})
+
+test('a probe is recorded end to end but marked, and never in the counts the Growth page reads', async () => {
+  const { funnel, stores, touches, states, accounts } = setup({ accounts: { p: { createdAt: new Date(T0), isAnonymous: true }, q: { createdAt: new Date(T0), isAnonymous: true } } })
+  let out = await funnel.visit({ input: { source: 'slatebox.com', campaign: 'site-home', first: true, tagged: true, tagSource: 'slatebox.com', tagCampaign: 'site-home', probe: true, since: '2026-11-27' } })
+  assert.deepEqual(out.counted, ['landing', 'visit'])
+  states.p = { slate: true, share: false, invite: false, paid: {} }
+  out = await funnel.visit({ userId: 'p', input: { source: 'slatebox.com', campaign: 'site-home', first: false, probe: true, since: '2026-11-27' } })
+  assert.deepEqual(out.counted, ['slate'])
+  accounts.p.isAnonymous = false
+  assert.equal(await funnel.step({ userId: 'p', step: 'signup' }), true)
+  assert.equal(stores.days.rows.size, 0, 'nothing in the counts')
+  assert.equal(stores.events.rows.size, 4)
+  for (const row of stores.events.rows.values()) assert.equal(row.probe, true)
+  assert.equal(stores.people.rows.get('p').probe, true)
+  assert.deepEqual(touches.get('p'), { source: 'slatebox.com', campaign: 'site-home', day: '2026-11-27', probe: true })
+  // by user agent, without the parameter
+  await funnel.visit({ userId: 'q', input: { source: 'direct', first: true, since: '2026-11-27' }, headers: { 'user-agent': 'Chrome slatebox-probe' } })
+  assert.equal(stores.people.rows.get('q').probe, true)
+  assert.equal(touches.get('q').probe, true)
+  assert.equal(stores.days.rows.size, 0)
+})
+
+test('a probe report is cleaned like any other: probe only when it is exactly true', () => {
+  assert.equal(readVisit({ source: 'hn', probe: true }).probe, true)
+  assert.equal('probe' in readVisit({ source: 'hn', probe: 'yes' }), false)
+  assert.equal('probe' in readVisit({ source: 'hn' }), false)
+})
+
+test('the first touch is a top-level account field, set once, never published, removed on forget', () => {
+  const server = read('web/app/server/growth/meteor.js')
+  assert.match(server, /updateOne\(\{ _id: userId, firstTouch: \{ \$exists: false \} \}, \{ \$set: \{ firstTouch: touch \} \}\)/)
+  assert.match(server, /\$unset: \{ firstTouch: '' \}/)
+  // signing up sets the profile, never the first touch
+  assert.doesNotMatch(read('web/app/server/methods/users.js'), /firstTouch/)
+  assert.doesNotMatch(read('web/app/server/publications.js'), /firstTouch/)
 })

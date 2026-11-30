@@ -3,7 +3,8 @@
 // during it, and one when the tab comes back after a while. It draws nothing, loads no script and
 // sets no cookie. An automated browser (navigator.webdriver) reports nothing. With Do Not Track or
 // Global Privacy Control on, it sends nothing, removes its local entry and asks the server to forget
-// what it kept for the account.
+// what it kept for the account. A load with ?probe=1 marks this browser as our own probe for good
+// (growth.mjs PROBE_PARAM): its reports say so, and the funnel keeps them out of its counts.
 import { useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -29,7 +30,7 @@ function report(userId) {
   }
   // the load's first report carries the landing and the first visit; later ones only who is here
   const input = reported
-    ? { source: plan.keep.s, campaign: plan.keep.c, first: false, tagged: false, since: plan.keep.d }
+    ? { source: plan.keep.s, campaign: plan.keep.c, first: false, tagged: false, since: plan.keep.d, ...(plan.keep.p === 1 && { probe: true }) }
     : { ...plan.send, since: plan.keep.d }
   reported = true
   lastAt = Date.now()

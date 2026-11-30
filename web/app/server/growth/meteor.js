@@ -32,6 +32,16 @@ if (Meteor.settings.public && typeof Meteor.settings.public === 'object') {
 const exists = async (collection, filter) => Boolean(await raw(collection).findOne(filter, { projection: { _id: 1 } }))
 
 const io = {
+  // where the account first came from (funnel-core keepFirstTouch): a top-level field, so it outlives a guest
+  // signing up (users.identify sets the profile, never this), set once; never published to browsers
+  async keepFirstTouch(userId, touch) {
+    const users = Meteor.users.rawCollection()
+    await users.updateOne({ _id: userId, firstTouch: { $exists: false } }, { $set: { firstTouch: touch } })
+    if (touch.probe) await users.updateOne({ _id: userId, 'firstTouch.probe': { $ne: true } }, { $set: { 'firstTouch.probe': true } })
+  },
+  async forgetFirstTouch(userId) {
+    await Meteor.users.rawCollection().updateOne({ _id: userId }, { $unset: { firstTouch: '' } })
+  },
   async account(userId) {
     return Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { createdAt: 1, isAnonymous: 1 } })
   },
