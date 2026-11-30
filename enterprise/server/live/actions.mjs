@@ -18,7 +18,8 @@
 // starter and their team's admins; transcripts.mjs) and live.sessions.list. Every change is in the
 // activity log: live.settings.changed for a team's or the server's, live.transcript.deleted.
 // Zoom (zoom/): live.zoom.prepare, .state and .stop for the side panel inside a meeting (zoom/panel.mjs),
-// and live.zoom.import, a past meeting's transcript into the slate (zoom/import.mjs).
+// live.zoom.meetings (the person's recent meetings, to pick one) and live.zoom.import, a past meeting's
+// transcript or Zoom's summary of it into the slate (zoom/import.mjs).
 import { defineAction } from '/server/actions/registry.mjs'
 import { problem } from '/server/actions/errors.mjs'
 import { MESSAGE_CODES } from '../../common/live/words.mjs'
@@ -279,16 +280,28 @@ export function liveActions(service) {
     }),
     defineAction({
       ...people,
+      id: 'live.zoom.meetings',
+      title: 'Listening to calls: your recent Zoom meetings',
+      description: 'Your Zoom meetings of the last 90 days (or those whose titles have the words in query), read through your own Zoom connection (the Zoom card on Integrations), for you to pick the one live.zoom.import builds: each one\'s uuid, meetingId, topic, startTime and minutes. Nothing is kept.',
+      kind: 'read',
+      input: obj({ query: { type: 'string', maxLength: 200 } }),
+      output: open({ meetings: { type: 'array', items: open({ uuid: { type: ['string', 'null'] }, meetingId: { type: ['string', 'null'] }, topic: { type: ['string', 'null'] }, startTime: { type: ['string', 'null'] }, minutes: { type: ['number', 'null'] } }) } }),
+      handler: call(guarded((s, p, i) => s.zoom.meetings(p, i))),
+    }),
+    defineAction({
+      ...people,
       id: 'live.zoom.import',
       title: 'Listening to calls: turn a past Zoom meeting into a slate',
-      description: 'The Slatebox agent reads a past Zoom meeting\'s transcript through your own Zoom connection (the Zoom card on Integrations) and builds the slate from it: a mind map, decisions, actions, open questions and a recap, each window one update that undo takes back. Name the meeting by meetingId (its number or UUID), or give words from its title (query; neither: your most recent meeting with a transcript). The slate: slateId or shareId. Counts a quarter of the meeting\'s minutes against your listening minutes on Slatebox Cloud.',
+      description: 'The Slatebox agent reads a past Zoom meeting\'s transcript through your own Zoom connection (the Zoom card on Integrations) and builds the slate from it: a mind map, decisions, actions, open questions and a recap, each window one update that undo takes back. Name the meeting by uuid (as live.zoom.meetings gives it), by meetingId (its number or UUID), or give words from its title (query; none of them: your most recent meeting with a transcript). prefer: build from the transcript (the default; Zoom\'s meeting summary where there is none) or from the summary (the transcript where there is none); the answer\'s from says which. The slate: slateId or shareId. Counts a quarter of the meeting\'s minutes against your listening minutes on Slatebox Cloud.',
       kind: 'write',
       input: obj({
         slateId: ID, shareId: ID,
+        uuid: { type: 'string', minLength: 1, maxLength: 128 },
         meetingId: { type: 'string', minLength: 1, maxLength: 128 },
         query: { type: 'string', maxLength: 200 },
+        prefer: { type: 'string', enum: ['transcript', 'summary'] },
       }),
-      output: open({ ok: { type: 'boolean' }, sessionId: { type: 'string' }, updates: { type: 'integer' }, recap: { type: 'boolean' }, topic: { type: ['string', 'null'] }, minutes: { type: 'integer' }, shareId: { type: ['string', 'null'] }, code: { type: 'string' }, message: { type: 'string' } }),
+      output: open({ ok: { type: 'boolean' }, sessionId: { type: 'string' }, updates: { type: 'integer' }, recap: { type: 'boolean' }, topic: { type: ['string', 'null'] }, minutes: { type: 'integer' }, shareId: { type: ['string', 'null'] }, from: { type: 'string', enum: ['transcript', 'summary'] }, code: { type: 'string' }, message: { type: 'string' } }),
       audit: { inside: 'the import records live.session.started and live.session.ended (source zoom.after), and the save core records each save' },
       handler: call(guarded((s, p, i) => {
         if ((i.slateId === undefined) === (i.shareId === undefined)) throw new LiveError('invalid', 'Name the slate to build, by its id or its share id.', 400)

@@ -25,7 +25,7 @@ Each source becomes one input format, `{ sessionId, source, speakerLabel?, text,
 | `device` | **Listen to a call** on a slate: a call in another browser tab (Google Meet, Microsoft Teams, Zoom in the browser, with "Share tab audio" turned on), the person's microphone, or both | On everywhere |
 | `daily` | **Listen to this huddle** in a Slatebox huddle: everyone's audio, mixed in the browser | On wherever huddles run |
 | `zoom.rtms` | Zoom's live meeting audio (Realtime Media Streams), started from the Slatebox side panel inside a Zoom meeting. No bot joins the call | Off until Zoom turns RTMS on for the Slatebox app (`settings.live.zoom.rtms`, `settings.live.zoom.panel`) |
-| `zoom.after` | **Turn a past Zoom meeting into a slate**: a meeting's transcript, read through the person's own Zoom connection | On where the Zoom card is connected (`settings.live.zoom.import`) |
+| `zoom.after` | **Turn a past Zoom meeting into a slate**: a meeting you pick, built from its transcript or Zoom's summary of it, read through the person's own Zoom connection | On where the Zoom card is connected (`settings.live.zoom.import`) |
 
 While a Zoom piece is off, the app says so in one sentence and shows no control for it ("Listening
 inside Zoom is waiting on Zoom's review. Use a call tab or your microphone for now.").
@@ -216,6 +216,29 @@ addresses:
 | `POST /integrations/zoom/events` | Every Zoom event of the app, checked first (`x-zm-signature` over the raw body with the app's secret token, `oauthApps.zoom.webhookSecret`, signed in the last five minutes), then answered at once: `endpoint.url_validation`, `meeting.rtms_started`, `meeting.rtms_stopped` and `app_deauthorized`. It is also the deauthorization address |
 | `GET /zoom/panel` | The side panel's home page inside a meeting, with the headers Zoom requires (HSTS, nosniff, a CSP for Zoom's Apps SDK, a referrer policy) |
 
+#### Turn a past Zoom meeting into a slate
+
+On a slate, open **+ › Turn a past Zoom meeting into a slate** (or **Listen to a call › Zoom**).
+
+1. **Find meetings** lists your Zoom meetings from the last 90 days (or those whose titles have the
+   words you typed), newest first, with when they were and how long. Pick one. You can also type a
+   meeting ID instead, or leave everything empty for your most recent meeting with a transcript.
+2. **Build it from**: **The transcript** (who said what; the default) or **Zoom's meeting summary**.
+   When the one you picked is missing, the other is used, and the result says which.
+3. **Build the slate**. The agent builds it the same way as a live call: the mind map, the
+   decisions, actions and open questions, the boards, then the recap. **Undo everything from this
+   call** takes it all back.
+
+Zoom keeps a transcript when the meeting was recorded to the cloud with audio transcripts on, and a
+summary when meeting summaries are on. Everything is read through your own Zoom connection (the
+Zoom card on Integrations) with its read scopes only: `meeting:read:search`, `meeting:read:assets`,
+`cloud_recording:read:list_user_recordings` and `cloud_recording:read:content`. The tools it uses
+are Zoom's `search_meetings` (the list), `get_recording_resource` (the transcript) and
+`get_meeting_assets` (the summary). The list is never kept. The meeting's words are kept only where
+the team keeps transcripts, as for a live call. A summary's points are said by "Zoom summary" on
+the agent's notes. The same is available to scripts as `live.zoom.meetings` and `live.zoom.import`
+(`uuid`, `prefer: "transcript" | "summary"`).
+
 The RTMS stream is read over Zoom's WebSocket protocol directly (`zoom/rtms.mjs`, no native SDK):
 audio only, L16 16 kHz mono, the mixed stream, with the speaker Zoom names in each packet. A dropped
 stream leaves a "Gap in listening at 2:41 PM" note and carries on as the same call when started
@@ -228,7 +251,8 @@ the transcripts of their Zoom calls. The side panel needs Zoom 6.5.5 or later.
 - One session per person; 20 per server by default.
 - At most 6 new notes a window, 8 words a note, 8 boards a slate.
 - A typed instruction is at most 500 characters.
-- A Zoom import reads the transcript in windows of 20 lines, one save each, then the recap.
+- A Zoom import reads the transcript (or the summary, one point a line) in windows of 20 lines, one
+  save each, then the recap.
 
 ## Slatebox Cloud
 

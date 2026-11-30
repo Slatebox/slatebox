@@ -497,7 +497,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
       team,
       admin,
       transcripts,
-      zoom: { prepare: zoomPanel.prepare, state: zoomPanel.state, stop: zoomPanel.stop, importMeeting: zoomImport.importMeeting, importReady: zoomImport.importReady,
+      zoom: { prepare: zoomPanel.prepare, state: zoomPanel.state, stop: zoomPanel.stop, importMeeting: zoomImport.importMeeting, meetings: zoomImport.meetings, importReady: zoomImport.importReady,
         async slates(principal) {
           const user = await Meteor.users.findOneAsync({ _id: principal.userId }, { fields: { orgId: 1 } })
           const rows = await actionDeps.listSlates({ userId: principal.userId, orgId: user?.orgId || null, scope: 'mine', limit: 10 })

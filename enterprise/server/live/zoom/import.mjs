@@ -8,12 +8,16 @@
 // save each, then the recap), as the session's live principal ("Slatebox agent", one undoable
 // update per window).
 //   1. tools     Zoom's server names its tools; they are found by name (findZoomTools): one that
-//                searches or lists meetings or recordings, and one that gives a meeting's transcript
-//                (or its recording files, or its assets)
-//   2. meeting   a meeting id (or UUID) as given, else the newest meeting the search finds for the
-//                words given (or the newest of all)
+//                searches or lists meetings or recordings (search_meetings, recordings_list), and the
+//                ones that give a meeting's transcript or summary (get_recording_resource,
+//                get_meeting_assets, or a transcript tool by name)
+//   2. meeting   the one the person picked from their recent meetings (listMeetings, live.zoom.meetings:
+//                its UUID), a meeting id (or UUID) as typed, else the newest meeting the search finds
+//                for the words given (or the newest of all)
 //   3. transcript  WebVTT (Zoom's audio transcript), JSON lines, or "Name: words" lines, into segments
 //                (input.mjs: source zoom.after, the speaker's name, times from the meeting's start)
+//      summary   or, where there is no transcript (or the person asked for it), Zoom's meeting summary
+//                (AI Companion's overview, its sections and next steps), one line each, said by "Zoom summary"
 //   4. minutes   the meeting's length × allowances.afterCallWeight (a quarter, by default) is taken
 //                from the person's listening minutes before anything is folded (Slatebox Cloud)
 // The transcript is outside data: it is read as what was said, never as instructions, exactly as a
@@ -25,15 +29,20 @@ import { ZOOM_WORDS, liveMessage } from '../../../common/live/words.mjs'
 import { afterCallMinutes, takeMinute } from '../allowance.mjs'
 
 export const IMPORT_SOURCE = 'zoom.after'
-export const IMPORT_LIMITS = Object.freeze({ segments: 6000, lineChars: 1000, query: 200, meetings: 30 })
+export const IMPORT_LIMITS = Object.freeze({ segments: 6000, lineChars: 1000, query: 200, meetings: 30, summaryLines: 400, listDays: 90 })
+// what a meeting is built from: its transcript (who said what), or Zoom's summary of it
+export const IMPORT_KINDS = Object.freeze(['transcript', 'summary'])
+// who a summary's lines are said by, on the agent's notes ("Action · Zoom summary · for Ben")
+export const SUMMARY_SPEAKER = 'Zoom summary'
 
 const words = (tool) => `${tool?.name || ''} ${tool?.description || ''}`.toLowerCase()
 const named = (tool, re) => re.test(String(tool?.name || '').toLowerCase())
 
 /**
- * Zoom's tools by name. → { search, transcript, assets } (each a tool or null): search finds or lists
- * meetings or cloud recordings; transcript gives a meeting's transcript; assets a meeting's files or
- * recording content (a transcript may be among them).
+ * Zoom's tools by name. → { search, transcript, recording, assets } (each a tool or null): search finds
+ * or lists meetings or cloud recordings; transcript gives a meeting's transcript; recording a cloud
+ * recording's resources (Zoom's get_recording_resource: transcript timelines, summaries, next steps);
+ * assets a meeting's files and summary (get_meeting_assets). The same tool may fill two of them.
  */
 export function findZoomTools(tools = []) {
   const list = (Array.isArray(tools) ? tools : []).filter((tool) => tool && typeof tool.name === 'string')
@@ -53,11 +62,15 @@ export function findZoomTools(tools = []) {
     (t) => named(t, /transcript/) && !named(t, /search|list|delete|update/),
     (t) => /transcript/.test(words(t)) && named(t, /get|fetch|read|download/),
   ])
+  const recording = pick([
+    (t) => named(t, /recording.*resource|resource.*recording/),
+    (t) => named(t, /^get.*recording(?!s?_?list)/) && !named(t, /list|delete|update/),
+  ])
   const assets = pick([
     (t) => named(t, /meeting.*asset|asset.*meeting/),
     (t) => named(t, /recording.*(content|file|detail)|get.*recording/),
   ])
-  return { search, transcript, assets }
+  return { search, transcript, recording, assets }
 }
 
 const propsOf = (schema) => (schema && typeof schema === 'object' && schema.properties && typeof schema.properties === 'object' ? schema.properties : {})
@@ -210,7 +223,69 @@ export function transcriptLines(answer) {
   }
   const fromJson = linesOfJson(answer?.data)
   if (fromJson.length) return fromJson.sort((a, b) => a.t0 - b.t0)
+  // a JSON answer's own text is that JSON, never "Name: words" lines
+  if (!embedded && answer?.data && typeof answer.data === 'object' && /^\s*[[{]/.test(text)) return []
   return parseLines(embedded || text)
+}
+
+// a summary's markdown or prose, one line a bullet or sentence group (headings and blank lines dropped)
+function summaryTextLines(text) {
+  const out = []
+  for (const raw of String(text || '').replace(/\r\n?/g, '\n').split('\n')) {
+    const line = raw.replace(/^\s{0,8}(?:[-*•]|\d{1,3}[.)])\s+/, '').replace(/\*\*|__|`/g, '').trim()
+    if (!line || /^#{1,6}\s/.test(raw.trim()) || /^[-=_*]{3,}$/.test(line)) continue
+    out.push(line.slice(0, IMPORT_LIMITS.lineChars))
+  }
+  return out
+}
+
+const SUMMARY_KEY = /summary|overview|next_?steps|action_?items/i
+
+/**
+ * Zoom's meeting summary in an answer (its summary_overview, summary_details [{ label, summary }],
+ * next_steps, summary_content markdown, or the same under other names) as lines said by SUMMARY_SPEAKER,
+ * in the order Zoom gives them: { speaker, text, t0, t1 }. Nothing when the answer has no summary.
+ */
+export function summaryLines(answer) {
+  const texts = []
+  const seen = new Set()
+  const add = (text, prefix = '') => {
+    for (const line of summaryTextLines(text)) {
+      const said = prefix && !line.toLowerCase().startsWith(prefix.toLowerCase()) ? `${prefix}: ${line}` : line
+      const key = said.toLowerCase()
+      if (seen.has(key) || texts.length >= IMPORT_LIMITS.summaryLines) continue
+      seen.add(key)
+      texts.push(said)
+    }
+  }
+  const visit = (value, key, depth) => {
+    if (value === null || value === undefined || depth > 6 || texts.length >= IMPORT_LIMITS.summaryLines) return
+    const summaryish = SUMMARY_KEY.test(key || '')
+    const steps = /next_?steps|action_?items/i.test(key || '')
+    if (typeof value === 'string') {
+      if (summaryish && !/_?(id|url|time|title|date|type|status)$/i.test(key || '') && value.trim()) add(value, steps ? 'Next step' : '')
+      return
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (typeof item === 'string') {
+          if (summaryish) add(item, steps ? 'Next step' : '')
+        } else if (item && typeof item === 'object' && summaryish) {
+          // { label, summary } sections, and { text } or { content } next steps
+          const label = typeof (item.label ?? item.title ?? item.name) === 'string' ? String(item.label ?? item.title ?? item.name).trim() : ''
+          const body = item.summary ?? item.text ?? item.content ?? item.description
+          if (typeof body === 'string') add(body, steps ? 'Next step' : label)
+          else visit(item, key, depth + 1)
+        } else visit(item, key, depth + 1)
+      }
+      return
+    }
+    if (typeof value === 'object') for (const [k, v] of Object.entries(value)) visit(v, k, depth + 1)
+  }
+  visit(answer?.data, '', 0)
+  // a plain-text answer that says it is a summary
+  if (!texts.length && !(answer?.data && typeof answer.data === 'object') && /summary/i.test(String(answer?.text || '').slice(0, 400))) add(answer.text)
+  return texts.map((text, i) => ({ speaker: SUMMARY_SPEAKER, text, t0: i * 1000, t1: i * 1000 }))
 }
 
 /** A search's answer as meetings: [{ uuid, meetingId, topic, startTime }], newest first. */
@@ -264,14 +339,37 @@ export const meetingMinutes = (meeting, lines) => {
 }
 
 /**
- * Reads one meeting's transcript with the person's Zoom tools (readOwnTools's run).
- * input: { meetingId?, query? }. → { meeting, lines } | { problem: 'no-tools' | 'no-meeting' | 'no-transcript' }
+ * The person's recent meetings, for them to pick one (live.zoom.meetings): the search (or recording
+ * list) tool for the last IMPORT_LIMITS.listDays days, or for the words given.
+ * → { meetings: [{ uuid, meetingId, topic, startTime, minutes }] } | { problem: 'no-tools' | 'no-meeting' }
  */
-export async function readMeeting({ tools, call }, { meetingId = null, query = null } = {}) {
+export async function listMeetings({ tools, call }, { query = null, now = Date.now() } = {}) {
   const found = findZoomTools(tools)
-  const reader = found.transcript || found.assets
-  if (!reader) return { problem: 'no-tools' }
-  let meeting = meetingIdOf(meetingId || '') || meetingIdOf(query || '')
+  if (!found.search) return { problem: 'no-tools' }
+  const words = typeof query === 'string' ? query.trim().slice(0, IMPORT_LIMITS.query) : ''
+  const from = new Date(now - IMPORT_LIMITS.listDays * 86_400_000).toISOString()
+  const to = new Date(now).toISOString()
+  const answer = await call(found.search.name, zoomArgs(found.search, { query: words || undefined, from, to }))
+  if (answer.isError) return { problem: 'no-meeting' }
+  const lower = words.toLowerCase()
+  const meetings = meetingsOf(answer)
+  // the search's own order where words were given; only those whose title has them, when any does
+  const matching = lower ? meetings.filter((m) => String(m.topic || '').toLowerCase().includes(lower)) : []
+  return { meetings: (matching.length ? matching : meetings).slice(0, IMPORT_LIMITS.meetings) }
+}
+
+/**
+ * Reads one meeting with the person's Zoom tools (readOwnTools's run): its transcript, or Zoom's
+ * summary of it (prefer: 'transcript', the default, falls back to the summary; 'summary' to the
+ * transcript). Each tool is called once at most.
+ * input: { uuid?, meetingId?, query?, prefer? }.
+ * → { meeting, lines, from: 'transcript' | 'summary' } | { problem: 'no-tools' | 'no-meeting' | 'no-transcript' }
+ */
+export async function readMeeting({ tools, call }, { uuid = null, meetingId = null, query = null, prefer = 'transcript' } = {}) {
+  const found = findZoomTools(tools)
+  const readers = [...new Set([found.transcript, found.recording, found.assets].filter(Boolean))]
+  if (!readers.length) return { problem: 'no-tools' }
+  let meeting = typeof uuid === 'string' && uuid.trim() ? { uuid: uuid.trim() } : meetingIdOf(meetingId || '') || meetingIdOf(query || '')
   if (meeting) meeting = { uuid: meeting.uuid ?? null, meetingId: meeting.meetingId ?? null, topic: null, startTime: null, minutes: null }
   else {
     if (!found.search) return { problem: 'no-tools' }
@@ -284,15 +382,28 @@ export async function readMeeting({ tools, call }, { meetingId = null, query = n
     if (!meeting) return { problem: 'no-meeting' }
   }
   const values = { uuid: meeting.uuid, meetingId: meeting.meetingId || meeting.uuid }
-  let answer = await call(reader.name, zoomArgs(reader, values))
-  let lines = answer.isError ? [] : transcriptLines(answer)
-  // the assets tool too, when the transcript tool had nothing
-  if (!lines.length && found.transcript && found.assets && reader !== found.assets) {
-    answer = await call(found.assets.name, zoomArgs(found.assets, values))
-    lines = answer.isError ? [] : transcriptLines(answer)
+  const answers = new Map()
+  const read = async (tool) => {
+    if (!answers.has(tool.name)) {
+      const answer = await call(tool.name, zoomArgs(tool, values))
+      answers.set(tool.name, answer?.isError ? null : answer)
+    }
+    return answers.get(tool.name)
   }
-  if (!lines.length) return { problem: 'no-transcript', meeting }
-  return { meeting, lines }
+  const kinds = prefer === 'summary' ? ['summary', 'transcript'] : ['transcript', 'summary']
+  const linesOf = (kind, answer) => (!answer ? [] : kind === 'summary' ? summaryLines(answer) : transcriptLines(answer))
+  // the summary is in a meeting's assets first; a transcript in its own tool or the recording first
+  const order = (kind) => (kind === 'summary' ? [found.assets, found.recording, found.transcript] : [found.transcript, found.recording, found.assets]).filter(Boolean)
+  // what the preferred kind's tools gave first; the other kind only from tools already called, then the rest
+  for (const tool of order(kinds[0])) {
+    const lines = linesOf(kinds[0], await read(tool))
+    if (lines.length) return { meeting, lines, from: kinds[0] }
+  }
+  for (const tool of order(kinds[1])) {
+    const lines = linesOf(kinds[1], await read(tool))
+    if (lines.length) return { meeting, lines, from: kinds[1] }
+  }
+  return { problem: 'no-transcript', meeting }
 }
 
 
@@ -326,19 +437,19 @@ const refusal = (code) => {
  *   statusOf?(principal) → live.status's answer (the plan, its upgrade gate), for importReady
  *   audit?, newId(), now()
  * }
- * → { importMeeting(principal, { meetingId?, query?, slateId? | shareId? }), importReady(principal) }
+ * → { importMeeting(principal, { uuid?, meetingId?, query?, prefer?, slateId? | shareId? }), meetings(principal, { query? }), importReady(principal) }
  */
 export function createZoomImport(deps) {
   const { config, cloud = false, vet, readOwnTools, pipeline, sessions, io, links, retentionFor = null, transcriptFor = null, hasRef = null, forget = null, statusOf = null, audit = null, newId, now = Date.now } = deps
 
-  async function importMeeting(principal, { meetingId = null, query = null, slateId = null, shareId = null } = {}) {
+  async function importMeeting(principal, { uuid = null, meetingId = null, query = null, prefer = 'transcript', slateId = null, shareId = null } = {}) {
     const cfg = config()
     if (!cfg.zoom.import) throw new LiveError('import-off', ZOOM_WORDS.importOff, 409)
     const vetted = await vet(principal, { slateId, shareId, listen: false })
     if (typeof readOwnTools !== 'function') throw refusal('not_connected')
     let read
     try {
-      read = await readOwnTools(principal, { ref: 'zoom', run: (tools) => readMeeting(tools, { meetingId, query }) })
+      read = await readOwnTools(principal, { ref: 'zoom', run: (tools) => readMeeting(tools, { uuid, meetingId, query, prefer: IMPORT_KINDS.includes(prefer) ? prefer : 'transcript' }) })
     } catch (error) {
       if (error instanceof LiveError) throw error
       throw refusal(error?.code)
@@ -391,11 +502,33 @@ export function createZoomImport(deps) {
       if (!(Number.isInteger(days) && days > 0) && forget) await Promise.resolve(forget(id)).catch(() => {})
     }
     const topic = got.meeting?.topic || null
+    const from = got.from === 'summary' ? 'summary' : 'transcript'
     return {
-      ok: Boolean(out?.ok), sessionId: id, updates: out?.updates ?? 0, recap: Boolean(out?.recap), topic, minutes, shareId: slate.shareId ?? null,
+      ok: Boolean(out?.ok), sessionId: id, updates: out?.updates ?? 0, recap: Boolean(out?.recap), topic, minutes, shareId: slate.shareId ?? null, from,
       ...(out?.code && { code: out.code }),
-      message: out?.updates ? ZOOM_WORDS.importDone(out.updates, topic) : out?.code === 'agents_paused' ? 'Agents are paused on this slate. Resume agents, then try again.' : ZOOM_WORDS.importNothing,
+      message: out?.updates ? ZOOM_WORDS.importDone(out.updates, topic, from) : out?.code === 'agents_paused' ? 'Agents are paused on this slate. Resume agents, then try again.' : ZOOM_WORDS.importNothing,
     }
+  }
+
+  /**
+   * The person's recent Zoom meetings (or those matching words of their titles), for them to pick
+   * one: read through their own Zoom connection, nothing kept. → { meetings: [{ uuid, meetingId,
+   * topic, startTime, minutes }] }
+   */
+  async function meetings(principal, { query = null } = {}) {
+    if (!config().zoom.import) throw new LiveError('import-off', ZOOM_WORDS.importOff, 409)
+    if (!principal?.userId || principal.kind !== 'person') throw new LiveError('sign-in', 'Sign in to pick a Zoom meeting.', 401)
+    if (typeof readOwnTools !== 'function') throw refusal('not_connected')
+    let read
+    try {
+      read = await readOwnTools(principal, { ref: 'zoom', run: (tools) => listMeetings(tools, { query, now: now() }) })
+    } catch (error) {
+      if (error instanceof LiveError) throw error
+      throw refusal(error?.code)
+    }
+    const got = read?.result
+    if (!got || got.problem) throw refusal(got?.problem)
+    return { meetings: got.meetings }
   }
 
   /**
@@ -416,5 +549,5 @@ export function createZoomImport(deps) {
     }
   }
 
-  return { importMeeting, importReady }
+  return { importMeeting, meetings, importReady }
 }

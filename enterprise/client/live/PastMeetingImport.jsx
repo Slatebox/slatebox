@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// "Turn a past Zoom meeting into a slate" (live.zoom.import): a meeting id or words from its title
-// (empty: the most recent meeting with a transcript), then the agent builds this slate from the
-// meeting's transcript, read through the person's own Zoom connection. In Listen to a call (Zoom),
+// "Turn a past Zoom meeting into a slate" (live.zoom.import): Find meetings lists the person's recent
+// Zoom meetings (live.zoom.meetings, or those matching the words typed) to pick one, or a meeting id
+// or words from its title (empty: the most recent meeting with a transcript); then the agent builds
+// this slate from the meeting's transcript, or Zoom's summary of it (Build it from), read through the
+// person's own Zoom connection. In Listen to a call (Zoom),
 // and in the + menu (addmenu.import: ZoomImportEntry). Offered where the import is on and the
 // person's Zoom card is connected (live.zoom.importReady); where it is on and Zoom is not connected,
 // Listen to a call says so with the way to connect it, and the + menu shows nothing. Where their plan
@@ -23,6 +25,11 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import TextField from '@mui/material/TextField'
+import Radio from '@mui/material/Radio'
+import RadioGroup from '@mui/material/RadioGroup'
+import FormControl from '@mui/material/FormControl'
+import FormControlLabel from '@mui/material/FormControlLabel'
+import FormLabel from '@mui/material/FormLabel'
 import Typography from '@mui/material/Typography'
 import DialogContentText from '@mui/material/DialogContentText'
 import { currentSlate } from '/imports/ui/jotai/atoms'
@@ -83,23 +90,56 @@ function UndoImport({ sessionId }) {
 }
 UndoImport.propTypes = { sessionId: PropTypes.string.isRequired }
 
-/** The form: a meeting, then Build the slate. */
+// "Mon, Nov 27, 10:00 AM · 20 min" in the person's own time zone
+function meetingWhen(meeting) {
+  const at = meeting?.startTime ? new Date(meeting.startTime) : null
+  const when = at && !Number.isNaN(at.getTime()) ? at.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : null
+  return [when, Number.isFinite(meeting?.minutes) && meeting.minutes > 0 ? `${Math.round(meeting.minutes)} min` : null].filter(Boolean).join(' · ')
+}
+const meetingKey = (meeting) => meeting?.uuid || meeting?.meetingId || ''
+
+/** The form: find and pick a meeting (or type one), what to build it from, then Build the slate. */
 export default function PastMeetingImport({ shareId, onDone = null }) {
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState(null)
+  const [found, setFound] = useState(null)
+  const [finding, setFinding] = useState(false)
+  const [picked, setPicked] = useState('')
+  const [prefer, setPrefer] = useState('transcript')
+  const failed = (error) => {
+    const code = error?.error || error?.code
+    setSaid({ ok: false, text: String(error?.reason || error?.message || ZOOM_WORDS.importFailed), connect: code === 'not-connected' })
+  }
+  async function find() {
+    if (finding || busy) return
+    setFinding(true)
+    setSaid(null)
+    try {
+      const out = await Meteor.callAsync('live.zoom.meetings', { ...(query.trim() && { query: query.trim() }) })
+      const list = Array.isArray(out?.meetings) ? out.meetings.filter((m) => meetingKey(m)) : []
+      setFound(list)
+      setPicked(list[0] ? meetingKey(list[0]) : '')
+    } catch (error) {
+      setFound(null)
+      failed(error)
+    } finally {
+      setFinding(false)
+    }
+  }
   async function go(e) {
     e?.preventDefault?.()
     if (busy || !shareId) return
     setBusy(true)
     setSaid(null)
+    const meeting = picked && found ? found.find((m) => meetingKey(m) === picked) : null
+    const which = meeting ? (meeting.uuid ? { uuid: meeting.uuid } : { meetingId: String(meeting.meetingId) }) : query.trim() ? { query: query.trim() } : {}
     try {
-      const out = await Meteor.callAsync('live.zoom.import', { shareId, ...(query.trim() && { query: query.trim() }) })
+      const out = await Meteor.callAsync('live.zoom.import', { shareId, prefer, ...which })
       setSaid({ ok: Boolean(out?.ok), text: out?.message || ZOOM_WORDS.importNothing, connect: false, sessionId: out?.ok && out?.updates ? out.sessionId : null })
       if (out?.ok) onDone?.(out)
     } catch (error) {
-      const code = error?.error || error?.code
-      setSaid({ ok: false, text: String(error?.reason || error?.message || ZOOM_WORDS.importFailed), connect: code === 'not-connected' })
+      failed(error)
     } finally {
       setBusy(false)
     }
@@ -108,8 +148,34 @@ export default function PastMeetingImport({ shareId, onDone = null }) {
     <Box component="form" onSubmit={go} sx={{ display: 'grid', gap: 1 }} data-live-zoom-import="">
       <Typography variant="subtitle2">{ZOOM_WORDS.importTitle}</Typography>
       <Typography variant="body2" color="text.secondary">{ZOOM_WORDS.importHint}</Typography>
-      <TextField size="small" label={ZOOM_WORDS.importField} helperText={ZOOM_WORDS.importFieldHint} value={query}
-        onChange={(e) => setQuery(e.target.value)} inputProps={{ maxLength: 200 }} disabled={busy} />
+      <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        <TextField size="small" label={ZOOM_WORDS.importField} helperText={ZOOM_WORDS.importFieldHint} value={query} sx={{ flex: '1 1 220px' }}
+          onChange={(e) => setQuery(e.target.value)} inputProps={{ maxLength: 200 }} disabled={busy} />
+        <Button size="small" variant="outlined" onClick={find} disabled={busy || finding} sx={{ mt: 0.5 }} data-live-zoom-find="">
+          {finding ? ZOOM_WORDS.importFinding : ZOOM_WORDS.importFind}
+        </Button>
+      </Box>
+      {found && !found.length && <Typography variant="body2" role="status">{ZOOM_WORDS.importNoneListed}</Typography>}
+      {found && found.length > 0 && (
+        <FormControl component="fieldset" disabled={busy} data-live-zoom-meetings="">
+          <FormLabel component="legend" sx={{ fontSize: 13 }}>{ZOOM_WORDS.importListLabel}</FormLabel>
+          <RadioGroup value={picked} onChange={(e) => setPicked(e.target.value)} sx={{ maxHeight: 240, overflowY: 'auto', flexWrap: 'nowrap' }}>
+            {found.map((meeting) => (
+              <FormControlLabel key={meetingKey(meeting)} value={meetingKey(meeting)} control={<Radio size="small" />} data-live-zoom-meeting=""
+                label={<span><Typography component="span" variant="body2" sx={{ display: 'block' }}>{meeting.topic || 'Zoom meeting'}</Typography>
+                  <Typography component="span" variant="caption" color="text.secondary">{meetingWhen(meeting)}</Typography></span>} />
+            ))}
+            <FormControlLabel value="" control={<Radio size="small" />} label={<Typography variant="body2">{ZOOM_WORDS.importTyped}</Typography>} />
+          </RadioGroup>
+        </FormControl>
+      )}
+      <FormControl component="fieldset" disabled={busy}>
+        <FormLabel component="legend" sx={{ fontSize: 13 }}>{ZOOM_WORDS.importUse}</FormLabel>
+        <RadioGroup row value={prefer} onChange={(e) => setPrefer(e.target.value)} data-live-zoom-prefer="">
+          <FormControlLabel value="transcript" control={<Radio size="small" />} label={<Typography variant="body2">{ZOOM_WORDS.importUseTranscript}</Typography>} />
+          <FormControlLabel value="summary" control={<Radio size="small" />} label={<Typography variant="body2">{ZOOM_WORDS.importUseSummary}</Typography>} />
+        </RadioGroup>
+      </FormControl>
       <Button type="submit" variant="contained" size="small" disabled={busy || !shareId} sx={{ justifySelf: 'start' }} data-live-zoom-import-go="">
         {busy ? ZOOM_WORDS.importing : ZOOM_WORDS.importAction}
       </Button>
