@@ -4,6 +4,8 @@
 
 *Not affiliated with or endorsed by Miro. Miro is a trademark of its owner.*
 
+Listed in the [official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=com.slatebox/slatebox) as `com.slatebox/slatebox` and on [Glama](https://glama.ai/mcp/servers/Slatebox/slatebox).
+
 **Connect without installing anything:** add `https://app.slatebox.com/mcp` as a remote MCP server (a custom connector) in your assistant. It signs you in to Slatebox and asks which permissions to give it. Your own Slatebox serves the same endpoint at `/mcp`. Install this package when you want the server or the `slatebox` command on your own machine. [Setup for Claude, ChatGPT and other clients](https://docs.slatebox.com/developers/slateboxapi/mcp/)
 
 Agents create and edit Slatebox slates (mind maps, flowcharts, diagrams, project plans, slides and boards) by running a short script, or by calling one tool per task. This package gives them two ways to do it:
