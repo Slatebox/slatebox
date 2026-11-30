@@ -48,10 +48,21 @@ test('the header says Do more, and On Slatebox Cloud after a move (which opens t
   const button = read('web/app/imports/ui/components/selfhost/MoveToCloudButton.jsx')
   assert.match(button, /cloudMoveOffer/)
   assert.match(button, /headerLabel\(status\)/)
-  assert.match(button, /onReasonsSheetRequest/)
-  assert.match(button, /<ReasonsSheet open /)
-  assert.match(button, /<MoveToCloudPanel open /)
-  assert.match(read('web/app/imports/ui/Main.jsx'), /\{signedIn && <MoveToCloudButton \/>\}/)
+  assert.match(button, /openReasonsSheet\(null\)/)
+  assert.match(button, /openMovePanel\(\)/)
+  // The sheet and the move panel live in one host, mounted outside the header: the canvas has its own
+  // toolbar (no Do more), and a hint beside signed-off versions there must still open the sheet.
+  const host = read('web/app/imports/ui/components/selfhost/ReasonsSheetHost.jsx')
+  assert.match(host, /cloudMoveOffer/)
+  assert.match(host, /onReasonsSheetRequest\(setOpen\)/)
+  assert.match(host, /<ReasonsSheet open /)
+  assert.match(host, /<MoveToCloudPanel open /)
+  const main = read('web/app/imports/ui/Main.jsx')
+  assert.match(main, /\{signedIn && <MoveToCloudButton \/>\}/)
+  const ternary = main.indexOf('{isOnCanvas ? <CanvasToolbar')
+  const appBarEnd = main.indexOf('</AppBar>', ternary)
+  const hostAt = main.indexOf('{signedIn && <ReasonsSheetHost />}')
+  assert.ok(ternary > 0 && appBarEnd > ternary && hostAt > appBarEnd, 'the host is mounted after the header, outside the canvas/toolbar choice')
 })
 
 test('two paths: the three owner-picked reasons lead, then every other reason here, then what Cloud adds', () => {
@@ -89,7 +100,8 @@ test('truthful and plain: no price or payment, no upgrade or unlock, "agent" not
     assert.doesNotMatch(w, /colour|organis|licence|behaviour|favourite|cancelled/i, w)
     assert.doesNotMatch(w, /\b(?!SCIM\b|SAML\b|LDAP\b)[A-Z]{4,}\b/, w) // no all-caps placeholder tokens (acronyms aside)
   }
-  // Not built or not offered (facts, 2026-11-30): Vanta and other evidence connectors are not on main,
+  // Not claimed (facts, 2026-11-30): sending to Vanta on a self-hosted server needs the admin to become a
+  // Vanta integration partner and register an app (docs/integrations.md), so no card says it comes ready;
   // there is no priority support offer, and nothing connects a self-hosted server to Cloud's services.
   for (const w of words) assert.doesNotMatch(w, /vanta|drata|sprinto|priority support|support plan|always-on runner/i, w)
   // What path 1 says is free here is free here (the same list Move to Cloud says once).
@@ -98,7 +110,8 @@ test('truthful and plain: no price or payment, no upgrade or unlock, "agent" not
 })
 
 test('the hints: admin only, never on Cloud, dismissed for good per administrator and per reason', () => {
-  assert.deepEqual(Object.keys(HINTS).sort(), ['audit', 'meetings', 'workforce'])
+  // Only where a hint says something new: none on Admin › Recipes, which already shows what it would say.
+  assert.deepEqual(Object.keys(HINTS).sort(), ['audit', 'meetings'])
   const storage = memory()
   const admin = { settings: selfHost, signedIn: true, serverAdmin: true, userId: 'u_admin', storage }
   for (const reason of Object.keys(HINTS)) assert.equal(hintShows({ ...admin, reason }), true, reason)
@@ -117,7 +130,8 @@ test('the hints: admin only, never on Cloud, dismissed for good per administrato
   assert.doesNotThrow(() => dismissHint({ userId: 'u_admin', reason: 'audit', storage: refusing }))
   // Wired where each reason comes up.
   const admin_ = read('web/app/imports/ui/pages/AdminTools.jsx')
-  assert.match(admin_, /id="recipes"[\s\S]*<ReasonHint reason="workforce"[\s\S]*name="admin.recipes"/)
+  assert.match(admin_, /id="recipes"[\s\S]*name="admin.recipes"/)
+  assert.doesNotMatch(admin_, /<ReasonHint reason="workforce"/)
   assert.match(admin_, /id="live"[\s\S]*<ReasonHint reason="meetings"[\s\S]*name="admin.live"/)
   assert.match(read('web/app/imports/ui/components/slate/SignedOffVersions.jsx'), /list\.length > 0 && <ReasonHint reason="audit"/)
   const hint = read('web/app/imports/ui/components/selfhost/ReasonHint.jsx')
@@ -165,7 +179,7 @@ test('rendered: a hint\'s focus marks its card, and a focus past Show all draws 
   const meetings = render({ focus: 'meetings' })
   assert.match(meetings, /data-testid="reason-meetings" data-size="large" data-focused="true"/)
   assert.equal(count(meetings, /data-focused="true"/g), 1)
-  assert.match(text(meetings), /On Slatebox Cloud, Live needs no speech or model keys\./)
+  assert.match(text(meetings), /On a Slatebox Cloud plan, Live needs no speech or model keys\./)
   const last = MORE_HERE.at(-1).id
   const all = render({ focus: last })
   for (const r of MORE_HERE) assert.ok(all.includes(`data-testid="reason-${r.id}"`), r.id)
@@ -173,4 +187,30 @@ test('rendered: a hint\'s focus marks its card, and a focus past Show all draws 
   assert.ok(!all.includes('data-testid="reasons-show-all"'))
   // Without a move handler (nothing to move), there is no Move your team button.
   assert.ok(!renderToStaticMarkup(React.createElement(ReasonsSheetBody, {})).includes('sheet-move'))
+})
+
+// ------------------------------------------------------------------ the claims, tied to the code
+
+test('the claims match the code: Live and single sign-on are on here; on Cloud Live needs a plan, and the copy says so', async () => {
+  await import('./enterprise-resolve.mjs')
+  const { liveAccess } = await import('../enterprise/server/live/entitlement.mjs')
+  const { teamSecurityOn } = await import('../web/app/imports/api/common/team-security.mjs')
+  const user = { _id: 'ana', emails: [{ address: 'ana@example.com', verified: true }] }
+  // Path 1: Live (the meetings card) and single sign-on, SCIM and the activity log (sso, workforce) are on here.
+  assert.deepEqual(liveAccess({ settings: selfHost, user }), { on: true, plan: 'self-host', pool: null })
+  assert.equal(teamSecurityOn({ settings: selfHost, org: null }), true)
+  // Path 2: on Slatebox Cloud a free account has neither, so every Cloud line about Live, the agent or
+  // calls says "on a Slatebox Cloud plan" (no price: that is on slatebox.com).
+  assert.equal(liveAccess({ settings: cloud, user }).code, 'needs-plan')
+  assert.equal(teamSecurityOn({ settings: cloud, org: null }), false)
+  const planned = [...CLOUD_ADDS.filter((r) => /\b(Live|agent|huddle|call)/i.test(`${r.title} ${r.proof}`)), ...LEAD_REASONS.filter((r) => r.cloud).map((r) => ({ id: r.id, proof: r.cloud, plan: true })), ...Object.entries(HINTS).filter(([, h]) => /Slatebox Cloud/.test(h.text)).map(([id, h]) => ({ id, proof: h.text, plan: true }))]
+  assert.ok(planned.length >= 3)
+  for (const r of planned) {
+    assert.equal(r.plan, true, `${r.id}: marked as needing a Cloud plan`)
+    assert.match(r.proof, /on a Slatebox Cloud plan/i, `${r.id}: says it comes with a Slatebox Cloud plan`)
+  }
+  for (const w of shownWords()) assert.doesNotMatch(w, /nothing to sign up for|ready from the start/i, w)
+  // Linear and Slack on a self-hosted server need the admin's own apps (docs/integrations.md), so the card says so.
+  const meetings = LEAD_REASONS.find((r) => r.id === 'meetings')
+  assert.match(meetings.proof, /Linear and Slack once you add those apps/)
 })

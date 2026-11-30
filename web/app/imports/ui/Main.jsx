@@ -81,6 +81,7 @@ import getUserDisplayName from '../api/common/getUserName'
 import { rememberSignedIn } from './common/accountCopy.mjs'
 import { enterpriseState } from '../api/common/edition.mjs'
 import MoveToCloudButton from './components/selfhost/MoveToCloudButton'
+import ReasonsSheetHost from './components/selfhost/ReasonsSheetHost'
 import usePhoneView from './common/usePhoneView'
 import MovedBanner from './components/selfhost/MovedBanner'
 import ProjectsNav from './components/projects/ProjectsNav'
@@ -454,6 +455,8 @@ export default function Main() {
             <AccountMenu sheet={narrow} />
           </Toolbar>}
       </AppBar>
+      {/* Self-hosted, for its administrator: the Do more sheet and the move panel, on every page (the canvas included), opened by the header or a hint */}
+      {signedIn && <ReasonsSheetHost />}
       {isOnCanvas && canvasNav}
       {Meteor.user() && !embeddedSlate && !isOnCanvas && (
         <SwipeableDrawer

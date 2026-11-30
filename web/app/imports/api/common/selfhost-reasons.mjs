@@ -67,9 +67,9 @@ export const LEAD_REASONS = Object.freeze([
     id: 'meetings',
     icon: 'meeting',
     title: 'Every meeting becomes a living plan',
-    proof: 'Slatebox Live listens to a call and turns decisions and actions into notes on a slate. Recipes send them on to Linear and Slack.',
-    see: Object.freeze({ label: 'Switch it on', to: '/admin#live' }),
-    cloud: 'On Slatebox Cloud, Live needs no speech or model keys.',
+    proof: 'Slatebox Live listens to a call and turns decisions and actions into notes on a slate. Recipes send them on to Linear and Slack once you add those apps.',
+    see: Object.freeze({ label: 'Set it up', to: '/admin#live' }),
+    cloud: 'On a Slatebox Cloud plan, Live needs no speech or model keys.',
   }),
   Object.freeze({
     id: 'workforce',
@@ -112,14 +112,17 @@ export const MORE_HERE = Object.freeze([
   }),
 ])
 
-// What Slatebox Cloud adds on top, ranked. Only what is true on Cloud for every team today and is not
-// on this server.
+// What Slatebox Cloud adds on top, ranked. Only what is true on Cloud today and is not on this server.
+// Live, the agent and calls come with a Slatebox Cloud plan there (enterprise/server/live/entitlement.mjs
+// liveAccess, server/metering), so their cards say "on a Slatebox Cloud plan" and name no price: what
+// each plan includes is on slatebox.com. The tests tie each card to the code that makes it true.
 export const CLOUD_ADDS = Object.freeze([
   Object.freeze({
     id: 'nokeys',
     icon: 'key',
     title: 'Live and the agent with no keys',
-    proof: 'Speech, models and the agent come ready. Nothing to sign up for, store or rotate.',
+    proof: 'On a Slatebox Cloud plan, Slatebox supplies the speech and models for Live and the agent. No keys to store or rotate.',
+    plan: true,
   }),
   Object.freeze({
     id: 'apps',
@@ -131,7 +134,8 @@ export const CLOUD_ADDS = Object.freeze([
     id: 'calls',
     icon: 'call',
     title: 'Calls with no Daily account',
-    proof: 'Voice and video huddles on any slate, ready from the start.',
+    proof: 'Voice and video huddles on any slate on a Slatebox Cloud plan, with no Daily account of your own.',
+    plan: true,
   }),
   Object.freeze({
     id: 'noops',
@@ -150,12 +154,13 @@ export const ALREADY_FREE = 'Already yours here, free: every canvas feature, int
 
 // ------------------------------------------------------------------ the hints where a reason comes up
 
-// One line where each lead reason naturally comes up, for this server's administrator. Each opens the
+// One line where a lead reason naturally comes up and says something new there (beside signed-off
+// versions and Admin › Listening to calls; none on Admin › Recipes, which already shows it), for this
+// server's administrator. Each opens the
 // sheet on its reason; each can be dismissed, and stays dismissed for that administrator.
 export const HINTS = Object.freeze({
   audit: Object.freeze({ text: 'Signed-off versions are one part of audit-ready architecture: diagrams from your code can redraw on every pull request too.', action: 'See how' }),
-  meetings: Object.freeze({ text: 'Live runs here on this server\'s own speech and model keys. On Slatebox Cloud it needs none.', action: 'See both ways' }),
-  workforce: Object.freeze({ text: 'Recipes run here for the whole team, governed by single sign-on, SCIM and the activity log.', action: 'See what else' }),
+  meetings: Object.freeze({ text: 'Live runs here on this server\'s own speech and model keys. On a Slatebox Cloud plan it needs none.', action: 'See both ways' }),
 })
 
 /** The storage key that remembers one administrator's dismissal of one hint. */

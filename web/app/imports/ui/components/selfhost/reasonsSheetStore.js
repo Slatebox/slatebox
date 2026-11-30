@@ -1,15 +1,24 @@
-// Opens the header's Do more sheet from anywhere (a hint beside signed-off versions, Live or recipes),
-// on the reason that came up. The header button (MoveToCloudButton) listens and opens it, so the sheet
-// exists once and only where the header shows it: for this server's administrator.
+// Opens the Do more sheet or the move panel from anywhere: the header's Do more button, or a hint
+// beside signed-off versions or Live (on the reason that came up). ReasonsSheetHost listens and draws
+// them; it is mounted once in Main.jsx for every signed-in page, the canvas included, so a request is
+// never lost to a header that is not on screen.
 const listeners = new Set()
 
-/** Ask the header to open the sheet, scrolled to and marking this reason (an id from selfhost-reasons.mjs). */
+/** Open the sheet, scrolled to and marking this reason (an id from selfhost-reasons.mjs), or null. */
 export function openReasonsSheet(focus = null) {
-  listeners.forEach((listener) => listener(focus))
+  listeners.forEach((listener) => listener({ sheet: true, focus }))
 }
 
-/** The header's subscription: listener(focus) on every request; returns the unsubscribe. */
+/** Open the move panel itself (the header after a finished move). */
+export function openMovePanel() {
+  listeners.forEach((listener) => listener({ move: true }))
+}
+
+/** The host's subscription: listener(request) on every request; returns the unsubscribe. */
 export function onReasonsSheetRequest(listener) {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
+
+/** Whether anything is listening (the host is mounted). */
+export const reasonsSheetListening = () => listeners.size > 0

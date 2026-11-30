@@ -41,11 +41,16 @@ const ICONS = {
   code: GitHubIcon, apps: AppsOutlined, key: KeyOutlined, call: VideocamOutlined, cloud: CloudDoneOutlined,
 }
 const focusSx = { outline: `3px solid ${GOLD}`, outlineOffset: 2 }
+// Dark green on gold in the light theme; gold on dark green would vanish into the dark theme's cards,
+// so there the tiles and the primary button turn gold with dark ink.
+const dark = (theme) => theme.palette.mode === 'dark'
+const tileSx = (theme) => ({ bgcolor: dark(theme) ? GOLD : INK, color: dark(theme) ? INK : GOLD })
+const primarySx = (theme) => ({ bgcolor: dark(theme) ? GOLD : INK, color: dark(theme) ? INK : '#fff', '&:hover': { bgcolor: dark(theme) ? '#f7dca4' : '#2c5444' } })
 
 function Tile({ icon, size = 40 }) {
   const Icon = ICONS[icon] || AppsOutlined
   return (
-    <Box aria-hidden="true" sx={{ width: size, height: size, borderRadius: 2, bgcolor: INK, color: GOLD, display: 'grid', placeItems: 'center', flex: 'none' }}>
+    <Box aria-hidden="true" sx={(theme) => ({ width: size, height: size, borderRadius: 2, ...tileSx(theme), display: 'grid', placeItems: 'center', flex: 'none' })}>
       <Icon sx={{ fontSize: size * 0.55 }} />
     </Box>
   )
@@ -166,7 +171,7 @@ export function ReasonsSheetBody({ focus = null, onMove, onNavigate, onClose }) 
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
         <Typography variant="caption" data-testid="already-free" sx={{ color: 'text.secondary', flex: '1 1 320px' }}>{ALREADY_FREE}</Typography>
         <Button variant="contained" href={SITE_URL} target="_blank" rel="noopener" endIcon={<OpenInNewIcon />} data-testid="reasons-site"
-          sx={{ bgcolor: INK, color: '#fff', '&:hover': { bgcolor: '#2c5444' }, textTransform: 'none', fontWeight: 800, flex: 'none' }}>
+          sx={(theme) => ({ ...primarySx(theme), textTransform: 'none', fontWeight: 800, flex: 'none' })}>
           {SITE_LABEL}
         </Button>
       </Box>

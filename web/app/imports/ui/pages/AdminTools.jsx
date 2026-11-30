@@ -48,11 +48,20 @@ export default function AdminTools() {
   )
   const [, setGlobalMessage] = useAtom(globalMessage)
   const hasUberMenschClaim = useServerAdmin() === true
-  // /admin#recipes and /admin#live (the Do more sheet's Switch it on): scroll to that section once it is drawn.
+  // /admin#recipes and /admin#live (the Do more sheet's links): scroll to that section once it is drawn.
+  // Its contents load lazily (EnterpriseSlot), so try a few times until the section has height.
   const { hash } = useLocation()
   useEffect(() => {
     if (!hash || !hasUberMenschClaim) return undefined
-    const timer = setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 400)
+    let tries = 0
+    let timer
+    const attempt = () => {
+      const el = document.getElementById(hash.slice(1))
+      if (el && el.offsetHeight > 0) return el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      if (++tries < 20) timer = setTimeout(attempt, 250)
+      return undefined
+    }
+    timer = setTimeout(attempt, 150)
     return () => clearTimeout(timer)
   }, [hash, hasUberMenschClaim])
 
@@ -172,8 +181,6 @@ export default function AdminTools() {
             </Grid>
             {/* Admin › Recipes: the install's switch for recipes (enterprise/client/recipes/RecipesAdmin.jsx); empty elsewhere */}
             <Grid size={12} id="recipes" sx={{ scrollMarginTop: 80 }}>
-              {/* Self-hosted only, for this server's administrator: the Do more sheet on its agent workforce reason. */}
-              <ReasonHint reason="workforce" sx={{ mb: 1.5 }} />
               <EnterpriseSlot name="admin.recipes" />
             </Grid>
             {/* Admin › Listening to calls: the install's switches for Slatebox Live (enterprise/client/live); empty elsewhere */}
