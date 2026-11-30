@@ -21,6 +21,7 @@ const recipes = [
   'Weekly, put the open questions from Slack on a board',
   'On every push, redraw the repo diagram',
   'When a call ends, put its action items on a board',
+  'When someone saves our planning slate, turn its notes into a board',
 ]
 const drawings = [
   'Draw a flowchart of our signup process',
@@ -34,6 +35,8 @@ const drawings = [
   'Brainstorm ideas for our Slack community',
   'Make it interactive',
   'Map the issues we discussed',
+  'a lesson plan grid for a week: warm-up, main activity, practice and exit ticket each day',
+  'Every sprint has issues and bugs to sort',
 ]
 
 test('recipe requests are recipes, tested before boards, drawings and play', () => {

@@ -23,12 +23,16 @@ export function libraryLoaded() { return library !== null }
 // together with a source it would read ("every Monday, put open Linear bugs on a board", "whenever
 // someone decides something in #eng", "keep our roadmap from Linear up to date"), or asked for by name.
 const recipeCadence = /\b(?:every\s+(?:day|morning|evening|night|week(?:day)?|month|hour|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d+\s+(?:minutes?|hours?|days?)|other\s+\w+)|each\s+(?:day|morning|week(?:day)?|monday|tuesday|wednesday|thursday|friday|saturday|sunday|time)|daily|weekly|nightly|hourly|whenever|when\s+(?:an?|the|our|my|someone|anyone)\b[^.?!]{0,60}\b(?:is|are|gets?|opens?|closes?|changes?|merges?|ships?|posts?|lands?|ends?|decides?|writes?|saves?|pushes?|publishes?)\b|keep\b[^.?!]{0,80}\bup\s+to\s+date|automatically|on\s+every\s+(?:push|release|pull\s+request|change|save))/i
-const recipeSource = /(?:^|\s)#[a-z0-9][\w-]*|\b(?:slack|channels?|linear|github|repo(?:sitory)?|pull\s+requests?|prs?|commits?|releases?|issues?|bugs?|tickets?|sheets?|google\s+(?:sheet|doc)s?|docs?|webhooks?|alerts?|ci|calls?|meetings?|slates?)\b/i
+// the tools and places a recipe reads (a tool by name, a channel, a repository's events, a webhook, a call): never a
+// plain noun like "issues" or "tickets", which a lesson plan or a board can hold too
+const recipeSource = /(?:^|\s)#[a-z0-9][\w-]*|\b(?:slack|channels?|linear|github|repo(?:sitory)?|pull\s+requests?|prs?|commits?|releases?|google\s+(?:sheet|doc)s?|spreadsheets?|webhooks?|alerts?|alerting|ci|calls?)\b/i
+// someone saving a slate in the project, which a recipe may watch
+const savedSlate = /\bwhen(?:ever)?\s+(?:someone|anyone|a\s+person)\s+saves?\b[^.?!]{0,40}\bslate\b/i
 const recipeByName = /^(?:turn\s+this\s+into|make\s+(?:this|it)(?:\s+into)?|make|create|build|set\s+up|add)\s+(?:an?\s+)?recipe\b/i
 export function isRecipeRequest(message) {
   const words = String(message ?? '').trim()
   if (!words || words.length > 1200) return false
-  if (recipeByName.test(words)) return true
+  if (recipeByName.test(words) || savedSlate.test(words)) return true
   return recipeCadence.test(words) && recipeSource.test(words)
 }
 
