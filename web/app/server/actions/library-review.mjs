@@ -67,7 +67,7 @@ export const reviewRefine = defineAction({
     properties: { itemId: { type: 'string' }, reply: { type: 'string' }, proposal: { type: 'object' }, diff: { type: 'object' }, previewId: { type: 'string' }, kept: { type: 'boolean' }, revision: { type: 'integer' } },
     required: ['itemId', 'reply'],
   },
-  tool: { name: 'refine_library_item', title: 'Refine a library submission', description: 'For administrators: change a library submission in review by asking in plain words; preview the change, then keep it.' },
+  tool: { name: 'refine_library_item', title: 'Refine a library submission', description: 'For administrators: change a library submission in review by asking in plain words; preview the change, then keep it.', annotations: { destructiveHint: true } },
   // When the AI fails (a provider error, an answer that could not be read), the reviewer is told so in
   // plain words, with the changes that need no AI, instead of a bare "could not be completed".
   failure: { code: 'refine_failed', message: 'The AI could not answer just now. Ask again, or say the change itself: "rename it to …", "put it in Decide", "summary: …".' },
@@ -82,7 +82,7 @@ export const reviewUpdate = defineAction({
   mounts: { ddp: true, http: { method: 'PATCH', path: '/library/review/{itemId}', operationId: 'updateLibraryItem' } },
   input: object({ itemId: itemRef, ...metaInputs, selfReview }, ['itemId']),
   output: { type: 'object', properties: { item: itemDetail }, required: ['item'] },
-  tool: { name: 'update_library_item', title: 'Edit a library item\'s details', description: 'For administrators: change a library item\'s title, summary, description, category or search words.' },
+  tool: { name: 'update_library_item', title: 'Edit a library item\'s details', description: 'For administrators: change a library item\'s title, summary, description, category or search words.', annotations: { destructiveHint: true } },
   handler: (principal, input, { deps }) => deps.library.review.update(principal, input),
 })
 

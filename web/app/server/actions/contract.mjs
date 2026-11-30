@@ -39,11 +39,13 @@ export function buildContract(registry) {
               name: action.tool.name,
               title: action.tool.title || action.title,
               ...(action.tool.description && { description: action.tool.description }),
+              // The action's flags with the hints its tool states apart from the exec gate
+              // (tool.annotations, only ever more caution), as the MCP tool carries them.
               annotations: {
-                readOnlyHint: action.readOnly,
-                destructiveHint: action.destructive,
-                idempotentHint: action.idempotent,
-                openWorldHint: action.openWorld,
+                readOnlyHint: action.readOnly && action.tool.annotations?.readOnlyHint !== false,
+                destructiveHint: action.destructive || action.tool.annotations?.destructiveHint === true,
+                idempotentHint: action.tool.annotations?.idempotentHint === false ? false : action.idempotent,
+                openWorldHint: action.openWorld || action.tool.annotations?.openWorldHint === true,
               },
             }
           : null,

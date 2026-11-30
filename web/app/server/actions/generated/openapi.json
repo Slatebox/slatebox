@@ -20044,7 +20044,7 @@
                       "journey",
                       "calm"
                     ],
-                    "description": "The style to play it in. Left out, the AI chooses."
+                    "description": "The style to play it in. Left out, the Slatebox agent chooses."
                   },
                   "palette": {
                     "type": "array",

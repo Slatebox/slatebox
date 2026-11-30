@@ -19,6 +19,8 @@ Every call a script makes is checked as if you made it yourself: token permissio
 
 The typed tools are generated from the same client: each one is an `exec` script of exactly one call (`get_slate({shareId})` runs `return await slatebox.slates.get(...)`), so it meets exactly the checks a script meets, and a held change is confirmed the same way (call the tool again with `confirm` and the `idempotencyKey`). `exec` is always listed. To list only `exec` and `describe`, start the server with `--typed-tools off` or set `SLATEBOX_MCP_TYPED_TOOLS=off`; the hosted `/mcp` endpoint reads the same variable.
 
+The hosted server also answers at `/mcp/apps` (for example `https://app.slatebox.com/mcp/apps`), the address the Claude and ChatGPT directories list: the same sign-in and checks, with 26 typed slate tools only (no `exec` or `describe`) and results that carry only what the caller acts on next.
+
 ## Where your script runs: no sandbox
 
 **This package runs scripts on your own machine, in its own process, with your rights. There is no sandbox.** A script can do anything a program you start can do: read your files, use your network and read the process memory, which holds your token. Approve an agent's `exec` call as you would approve a shell command it wants to run.

@@ -1898,7 +1898,7 @@
       "annotations": {
         "title": "Refine a library submission",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -2129,7 +2129,7 @@
       "annotations": {
         "title": "Edit a library item's details",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -2819,7 +2819,7 @@
               "journey",
               "calm"
             ],
-            "description": "The style to play it in. Left out, the AI chooses."
+            "description": "The style to play it in. Left out, the Slatebox agent chooses."
           },
           "palette": {
             "type": "array",
@@ -2959,7 +2959,7 @@
       "annotations": {
         "title": "Restyle a presentation",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": true,
         "openWorldHint": false
       },
@@ -3233,7 +3233,7 @@
       "annotations": {
         "title": "Change a fact about the person",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -3716,7 +3716,7 @@
       "annotations": {
         "title": "Rename or reorganize a project",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -4236,7 +4236,7 @@
       "annotations": {
         "title": "Set security properties on a slate",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -4308,7 +4308,7 @@
       "annotations": {
         "title": "Give notes a shape",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },

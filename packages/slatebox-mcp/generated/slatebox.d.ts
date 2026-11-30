@@ -1651,7 +1651,7 @@ declare namespace slatebox.presentations {
   function create(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
-    /** The style to play it in. Left out, the AI chooses. */
+    /** The style to play it in. Left out, the Slatebox agent chooses. */
     style?: "voyage" | "stage" | "editorial" | "neon" | "sketch" | "blueprint" | "journey" | "calm";
     /** Your own colors, with a style: the first three lead, the background stays the style's. (3–6 items) */
     palette?: string[];

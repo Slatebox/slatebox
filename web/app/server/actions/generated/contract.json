@@ -9979,7 +9979,7 @@
         "description": "Say what notes and lines are in security terms: a service, data store or trust boundary; what data a line carries, its protocol, encryption and sign-in. Answers the checks and STRIDE prompts that follow.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }
@@ -17835,7 +17835,7 @@
         "description": "Give notes on a slate a built-in or custom shape, such as one from the shape library or one just drawn.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }
@@ -17897,7 +17897,7 @@
               "journey",
               "calm"
             ],
-            "description": "The style to play it in. Left out, the AI chooses."
+            "description": "The style to play it in. Left out, the Slatebox agent chooses."
           },
           "palette": {
             "type": "array",
@@ -18501,7 +18501,7 @@
         "description": "Put another style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm) on a slate and its presentation, keeping its steps. The slate itself wears it: its background, its notes' look, and the style's title cards, captions and art as real notes on the canvas; Present only plays the slate. undo_my_edit takes it back.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": true,
           "openWorldHint": false
         }
@@ -20685,7 +20685,7 @@
         "description": "For administrators: change a library submission in review by asking in plain words; preview the change, then keep it.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }
@@ -21009,7 +21009,7 @@
         "description": "For administrators: change a library item's title, summary, description, category or search words.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }
@@ -23741,7 +23741,7 @@
         "description": "Change the words or the kind of one About you fact.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }
@@ -26011,7 +26011,7 @@
         "description": "Rename a project or folder, move a folder within its project, or pause its recipes.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }

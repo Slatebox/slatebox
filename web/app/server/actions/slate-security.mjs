@@ -159,7 +159,7 @@ export const securitySet = defineAction({
     properties: { ok: { type: 'boolean' }, mode: { type: 'string' }, shareId: { type: 'string' }, revision: { type: 'integer', minimum: 0 }, labeled: { type: 'integer' }, ...REPORT },
     required: ['ok', 'shareId', 'revision', 'security', 'findings'],
   },
-  tool: { name: 'set_slate_security', title: 'Set security properties on a slate', description: 'Say what notes and lines are in security terms: a service, data store or trust boundary; what data a line carries, its protocol, encryption and sign-in. Answers the checks and STRIDE prompts that follow.' },
+  tool: { name: 'set_slate_security', title: 'Set security properties on a slate', description: 'Say what notes and lines are in security terms: a service, data store or trust boundary; what data a line carries, its protocol, encryption and sign-in. Answers the checks and STRIDE prompts that follow.', annotations: { destructiveHint: true } },
   async handler(principal, input, { deps, mode, now, idempotencyKey }) {
     const slate = await securitySlate(principal, input.shareId, deps, true)
     plainSlate(slate)

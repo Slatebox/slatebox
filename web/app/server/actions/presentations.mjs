@@ -159,7 +159,7 @@ export const presentationsCreate = defineAction({
     type: 'object',
     properties: {
       shareId: shareIdInput,
-      style: { type: 'string', enum: STYLE_IDS, description: 'The style to play it in. Left out, the AI chooses.' },
+      style: { type: 'string', enum: STYLE_IDS, description: 'The style to play it in. Left out, the Slatebox agent chooses.' },
       palette: { type: 'array', minItems: 3, maxItems: 6, items: hex, description: 'Your own colors, with a style: the first three lead, the background stays the style\'s.' },
       brief: { type: 'string', minLength: 1, maxLength: MAX_REFINEMENT_CHARS, description: 'What the presentation should focus on or bring out, in plain words.' },
     },
@@ -245,7 +245,7 @@ export const presentationsSetStyle = defineAction({
   },
   output: deckOutput,
   load: loadSlate(true),
-  tool: { name: 'style_presentation', title: 'Restyle a presentation', description: 'Put another style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm) on a slate and its presentation, keeping its steps. The slate itself wears it: its background, its notes\' look, and the style\'s title cards, captions and art as real notes on the canvas; Present only plays the slate. undo_my_edit takes it back.' },
+  tool: { name: 'style_presentation', title: 'Restyle a presentation', description: 'Put another style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm) on a slate and its presentation, keeping its steps. The slate itself wears it: its background, its notes\' look, and the style\'s title cards, captions and art as real notes on the canvas; Present only plays the slate. undo_my_edit takes it back.', annotations: { destructiveHint: true } },
   async handler(principal, input, ctx) {
     const { deps } = ctx
     const slate = ctx.resource

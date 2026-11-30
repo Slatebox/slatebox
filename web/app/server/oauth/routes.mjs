@@ -62,6 +62,8 @@ export function mountOAuth(app, { express, handlers, core, rateLimit, scopes = u
   const limit = rateLimit === undefined ? {} : { rateLimit }
 
   const resourceMetadata = metadataHandler(protectedResourceMetadata(urls, scopes))
+  // The directory profile's (/mcp/apps) first: the /mcp one is a prefix of its address.
+  app.use(OAUTH_PATHS.directoryResourceMetadata, metadataHandler(protectedResourceMetadata({ ...urls, resource: urls.directoryResource }, scopes)))
   app.use(OAUTH_PATHS.resourceMetadata, resourceMetadata)
   app.use('/.well-known/oauth-protected-resource', (req, res, next) => (req.path === '/' ? resourceMetadata(req, res, next) : notFound(req, res)))
   app.use('/.well-known/oauth-authorization-server', (req, res, next) =>

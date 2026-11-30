@@ -199,7 +199,7 @@ export const shapesApply = defineAction({
     required: ['ok', 'shareId', 'message'],
   },
   load: loadSlate(true),
-  tool: { name: 'apply_shape', title: 'Give notes a shape', description: 'Give notes on a slate a built-in or custom shape, such as one from the shape library or one just drawn.' },
+  tool: { name: 'apply_shape', title: 'Give notes a shape', description: 'Give notes on a slate a built-in or custom shape, such as one from the shape library or one just drawn.', annotations: { destructiveHint: true } },
   async handler(principal, input, ctx) {
     const { deps, resource: slate } = ctx
     const who = await shapePrincipal(principal, deps)

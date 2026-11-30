@@ -144,17 +144,25 @@ export function typedToolFor(method, input) {
     title,
     description,
     inputSchema: toolInputSchema(method, input, describePointer),
-    annotations: {
-      title,
-      readOnlyHint: method.readOnly,
-      destructiveHint: !method.readOnly && Boolean(method.destructive),
-      idempotentHint: method.readOnly || Boolean(method.idempotent),
-      openWorldHint: Boolean(method.openWorld),
-    },
+    // The action's flags, then the hints its tool states apart from the exec gate (tool.annotations:
+    // only ever more caution, checked in registry.mjs). A hint that is no longer read-only is no
+    // longer idempotent by being read-only.
+    annotations: toolAnnotations(title, method, tool.annotations),
     // The MCP Apps view a host draws this tool's result in (server/mcp/slate-view.mjs).
     ...(tool.ui && { ui: tool.ui }),
     method: method.name,
     kind: method.kind,
+  }
+}
+
+export function toolAnnotations(title, method, override = {}) {
+  const readOnlyHint = method.readOnly && override?.readOnlyHint !== false
+  return {
+    title,
+    readOnlyHint,
+    destructiveHint: !readOnlyHint && (Boolean(method.destructive) || override?.destructiveHint === true),
+    idempotentHint: override?.idempotentHint === false ? false : readOnlyHint || Boolean(method.idempotent),
+    openWorldHint: Boolean(method.openWorld) || override?.openWorldHint === true,
   }
 }
 

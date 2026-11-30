@@ -79,6 +79,11 @@ async function setup(t) {
   mountMcp(app, {
     express, sdk, registry: world.registry, manifest: world.exec.manifest, tools: renderExecTool(world.exec.manifest),
     authenticate: mcpAuthenticate, appOrigin: origin, version: "1.0", resourceMetadata: core.urls.resourceMetadata,
+    // The directory profile (/mcp/apps): its own resource, or /mcp's, as server/mcp/meteor.js mounts it.
+    directory: {
+      authenticate: async (req) => principalFromToken(await service.authenticateApiRequest(req, { audience: [core.urls.directoryResource, core.urls.resource] })),
+      resourceMetadata: core.urls.directoryResourceMetadata,
+    },
   });
   mountHttp(app, gatedRegistry(world.registry, world.exec.gate), { express, authenticate: apiAuthenticate });
 
@@ -101,29 +106,29 @@ async function setup(t) {
   const user = (id) => world.users.docs.find((doc) => doc._id === id);
 
   // The whole dance for one public client: register, authorize, consent as `as`, exchange.
-  async function grant({ scope = "slates:read slates:write", as = "owner", allowScopes, redirect = "http://127.0.0.1:7777/callback" } = {}) {
+  async function grant({ scope = "slates:read slates:write", as = "owner", allowScopes, redirect = "http://127.0.0.1:7777/callback", resource = core.urls.resource } = {}) {
     const client = (await register({ redirect_uris: [redirect] })).body;
     const { verifier, challenge } = pkce();
     const started = await authorize({
       response_type: "code", client_id: client.client_id, redirect_uri: redirect, code_challenge: challenge,
-      code_challenge_method: "S256", state: "s-1", scope, resource: core.urls.resource,
+      code_challenge_method: "S256", state: "s-1", scope, ...(resource && { resource }),
     });
     const decided = await core.decide({ requestId: requestIdOf(started.location), user: user(as), allow: true, scopes: allowScopes });
     const code = new URL(decided.redirectTo).searchParams.get("code");
     const tokens = await tokenRequest({
-      grant_type: "authorization_code", client_id: client.client_id, code, code_verifier: verifier, redirect_uri: redirect, resource: core.urls.resource,
+      grant_type: "authorization_code", client_id: client.client_id, code, code_verifier: verifier, redirect_uri: redirect, ...(resource && { resource }),
     });
     return { client, verifier, code, tokens: tokens.body, status: tokens.status };
   }
 
-  const mcp = async (bearer) => {
+  const mcp = async (bearer, path = "/mcp") => {
     const client = new Client({ name: "oauth-test", version: "1.0" });
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${bearer}` } } }));
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}${path}`), { requestInit: { headers: { Authorization: `Bearer ${bearer}` } } }));
     t.after(() => client.close());
     return client;
   };
-  const rawMcp = (headers = {}) =>
-    fetch(`${origin}/mcp`, {
+  const rawMcp = (headers = {}, path = "/mcp") =>
+    fetch(`${origin}${path}`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "raw", version: "1" } } }),
@@ -495,6 +500,45 @@ test("tokens are bound to /mcp: another resource is refused, and an OAuth token 
   // A personal token keeps working on both.
   const { token } = await world.mint();
   assert.equal((await api("/slates/demo", token)).status, 200);
+});
+
+test("the directory profile /mcp/apps: its own protected resource, the same sign-in, tokens bound to it", async (t) => {
+  const { origin, core, world, grant, mcp, rawMcp, register, authorize, tokenRequest } = await setup(t);
+  // Its metadata names /mcp/apps as the resource; /mcp's is unchanged.
+  const metadata = await (await fetch(`${origin}/.well-known/oauth-protected-resource/mcp/apps`)).json();
+  assert.equal(metadata.resource, `${origin}/mcp/apps`);
+  assert.deepEqual(metadata.authorization_servers, [origin]);
+  assert.deepEqual(metadata.scopes_supported, world.registry.neededScopes());
+  assert.equal((await (await fetch(`${origin}/.well-known/oauth-protected-resource/mcp`)).json()).resource, `${origin}/mcp`);
+  // Its 401 points there.
+  const unsigned = await rawMcp({}, "/mcp/apps");
+  assert.equal(unsigned.status, 401);
+  assert.match(unsigned.headers.get("www-authenticate"), new RegExp(`resource_metadata="${origin}/\\.well-known/oauth-protected-resource/mcp/apps"`));
+
+  // A client that asks for /mcp/apps gets a token bound to it: it opens /mcp/apps, not /mcp.
+  const { tokens, client } = await grant({ resource: core.urls.directoryResource });
+  const stored = world.tokens.docs.find((doc) => doc.tokenHash === hashApiToken(tokens.access_token));
+  assert.equal(stored.resource, `${origin}/mcp/apps`);
+  const apps = await mcp(tokens.access_token, "/mcp/apps");
+  assert.ok((await apps.listTools()).tools.some((tool) => tool.name === "get_slate"));
+  assert.equal((await apps.callTool({ name: "get_slate", arguments: { shareId: "demo" } })).isError, false);
+  assert.equal((await rawMcp({ authorization: `Bearer ${tokens.access_token}` })).status, 401);
+  // Its refresh stays bound to /mcp/apps; asking for /mcp instead is refused.
+  const elsewhere = await tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token: tokens.refresh_token, resource: core.urls.resource });
+  assert.equal(elsewhere.body.error, "invalid_target");
+  const refreshed = await tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token: tokens.refresh_token, resource: core.urls.directoryResource });
+  assert.equal(refreshed.status, 200, JSON.stringify(refreshed.body));
+  assert.equal((await rawMcp({ authorization: `Bearer ${refreshed.body.access_token}` }, "/mcp/apps")).status, 200);
+
+  // A /mcp token (a client that found /mcp's metadata first), or one that named no resource, opens /mcp/apps too.
+  const full = await grant();
+  assert.equal((await rawMcp({ authorization: `Bearer ${full.tokens.access_token}` }, "/mcp/apps")).status, 200);
+  const unnamed = await grant({ resource: null });
+  assert.equal(world.tokens.docs.find((doc) => doc.tokenHash === hashApiToken(unnamed.tokens.access_token)).resource, `${origin}/mcp`);
+  // Anything else is still refused.
+  const other = (await register()).body;
+  const refused = await authorize({ response_type: "code", client_id: other.client_id, code_challenge: pkce().challenge, code_challenge_method: "S256", resource: `${origin}/mcp/other` });
+  assert.equal(new URL(refused.location).searchParams.get("error"), "invalid_target");
 });
 
 test("personal access tokens keep working on /mcp unchanged", async (t) => {

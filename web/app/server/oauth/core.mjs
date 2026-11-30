@@ -7,7 +7,8 @@
 //   request    one authorization request waiting for the person (oauthRequests, 10 minutes).
 //   code       one authorization code (oauthCodes, by its hash, 2 minutes, used once).
 //   token      a connection: one row in slateApiTokens, kind 'oauth', like a personal token
-//              but bound to the /mcp resource, with a 1-hour access token and a 30-day refresh
+//              but bound to the /mcp resource (or /mcp/apps, the directory profile, when the
+//              client asks for it), with a 1-hour access token and a 30-day refresh
 //              token, both rotated on refresh. Revoking the row (the client's revoke, or
 //              Disconnect in Profile → Developer) ends both.
 //   first-party  a pre-registered public client (firstParty: the viewer app, viewer.mjs), never
@@ -48,6 +49,9 @@ export const OAUTH_PATHS = {
   consent: '/oauth/consent',
   resource: '/mcp',
   resourceMetadata: '/.well-known/oauth-protected-resource/mcp',
+  // The directory profile (server/mcp/directory.mjs): the same server and sign-in, its own resource.
+  directoryResource: '/mcp/apps',
+  directoryResourceMetadata: '/.well-known/oauth-protected-resource/mcp/apps',
 }
 
 export function oauthUrls(origin) {
@@ -56,6 +60,8 @@ export function oauthUrls(origin) {
     issuer: at,
     resource: at + OAUTH_PATHS.resource,
     resourceMetadata: at + OAUTH_PATHS.resourceMetadata,
+    directoryResource: at + OAUTH_PATHS.directoryResource,
+    directoryResourceMetadata: at + OAUTH_PATHS.directoryResourceMetadata,
     authorize: at + OAUTH_PATHS.authorize,
     token: at + OAUTH_PATHS.token,
     register: at + OAUTH_PATHS.register,
@@ -139,6 +145,14 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
   const resourceOf = async (clientId) => {
     const client = await knownOf(clientId)
     return client ? urls.issuer + client.resourcePath : urls.resource
+  }
+  // The resource a request is for: a registered client may name /mcp or /mcp/apps (none means
+  // /mcp); Slatebox's own clients their own resource only. null: a resource this server does not serve.
+  const requestedResource = async (clientId, asked) => {
+    const bound = await resourceOf(clientId)
+    if (!asked) return bound
+    const served = (await knownOf(clientId)) ? [bound] : [urls.resource, urls.directoryResource]
+    return served.find((resource) => sameResource(asked, resource)) || null
   }
   const refreshSecondsOf = (client) => client?.refreshSeconds || REFRESH_TOKEN_SECONDS
   // A stable connection's access token, made from its refresh token, the access token's serial and
@@ -315,7 +329,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       const { InvalidScopeError, InvalidTargetError } = errors
       const asked = (params.scopes || []).filter(Boolean)
       const first = await knownOf(client.client_id)
-      const resource = await resourceOf(client.client_id)
+      const resource = await requestedResource(client.client_id, params.resource?.href)
       if (first) {
         // A first-party app asks for its own scopes only (none means its default ones, defaultScopes).
         const outside = asked.filter((scope) => !first.scopes.includes(scope))
@@ -323,8 +337,10 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       }
       const unknown = asked.filter((scope) => !API_TOKEN_SCOPES.includes(scope))
       if (unknown.length) throw new InvalidScopeError(`Unknown scope ${unknown[0].slice(0, 40)}. Slatebox offers ${API_TOKEN_SCOPES.join(', ')}.`)
-      if (params.resource && !sameResource(params.resource.href, resource))
-        throw new InvalidTargetError(`This server issues tokens for ${resource} only.`)
+      if (!resource) {
+        const served = first ? [await resourceOf(client.client_id)] : [urls.resource, urls.directoryResource]
+        throw new InvalidTargetError(`This server issues tokens for ${served.join(' and ')} only.`)
+      }
       const id = random(16).toString('hex')
       await requests.insertAsync({
         _id: id,

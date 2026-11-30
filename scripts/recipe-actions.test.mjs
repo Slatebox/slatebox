@@ -88,3 +88,15 @@ test('settings.recipes.off adds nothing: no actions, no routes', () => {
   assert.ok(on.actions.some((a) => a.id === 'recipes.run'))
   assert.ok(on.routes.some((r) => r.method === 'POST' && r.path === '/hooks/recipes/:hookId'))
 })
+
+test('testing a webhook reaches an outside server, so its tool is not a read-only hint', async () => {
+  const { buildClientManifest, renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
+  const registry = build()
+  const tool = renderExecTool(buildClientManifest(registry)).typed.find((t) => t.name === 'recipes_hooks_test')
+  assert.deepEqual(
+    { readOnlyHint: tool.annotations.readOnlyHint, destructiveHint: tool.annotations.destructiveHint, idempotentHint: tool.annotations.idempotentHint, openWorldHint: tool.annotations.openWorldHint },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }
+  )
+  // The gate still reads the action: a write that saves nothing here.
+  assert.equal(registry.get('recipes.hooks.test').readOnly, true)
+})

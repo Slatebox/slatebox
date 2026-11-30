@@ -46,6 +46,14 @@ export function mountMcp(app) {
     // A personal token, or a connected app's token issued for this endpoint (server/oauth).
     authenticate: async (req) => principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: oauth.urls.resource })),
     resourceMetadata: oauth.urls.resourceMetadata,
+    // POST /mcp/apps, the directory profile (directory.mjs): typed slate tools only, for the Claude
+    // and ChatGPT directories. A connected app's token for it, or for /mcp (a client that found
+    // /mcp's metadata first), or a personal token; its own metadata names /mcp/apps.
+    directory: {
+      authenticate: async (req) =>
+        principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: [oauth.urls.directoryResource, oauth.urls.resource] })),
+      resourceMetadata: oauth.urls.directoryResourceMetadata,
+    },
     appOrigin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(),
     version: CONTRACT_VERSION,
     // The one option: SLATEBOX_MCP_TYPED_TOOLS=off serves exec and describe only. exec is always on.

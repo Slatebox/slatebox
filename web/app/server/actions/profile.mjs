@@ -160,7 +160,7 @@ const update = defineAction({
   },
   output: { type: 'object', properties: { fact: factSchema }, required: ['fact'] },
   failure: { code: 'profile_failed', message: 'That could not be changed. Retry.' },
-  tool: { name: 'update_profile_fact', title: 'Change a fact about the person', description: 'Change the words or the kind of one About you fact.' },
+  tool: { name: 'update_profile_fact', title: 'Change a fact about the person', description: 'Change the words or the kind of one About you fact.', annotations: { destructiveHint: true } },
   precheck(_principal, input) {
     if (input.kind === undefined && input.text === undefined) throw problem(400, 'invalid_request', 'Send kind, text or both.')
   },

@@ -684,6 +684,11 @@ test('the connector actions join the one registry: Meteor method, /api/v1 route,
   const manifest = buildClientManifest(registry)
   assert.ok(JSON.stringify(manifest).includes('connectors'))
   assert.ok(renderExecTool(manifest).exec)
+  // Removing an agent removes its waiting suggestions: a host asks first (destructiveHint), while
+  // the exec gate still reads the action (changesNoSlate, never held).
+  const remove = renderExecTool(manifest).typed.find((tool) => tool.name === 'remove_agent')
+  assert.equal(remove.annotations.destructiveHint, true)
+  assert.equal(registry.get('connectors.disconnect').destructive, false)
 })
 
 // ---------- review fixes (2026-11-23): tokens, pause, conflicts, greeting, removal, placement ----------

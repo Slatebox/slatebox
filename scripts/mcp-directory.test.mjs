@@ -1,0 +1,249 @@
+// The directory profile, POST /mcp/apps (server/mcp/directory.mjs): what the Claude connector
+// directory and the ChatGPT app directory list. Typed slate tools only (no exec, no describe),
+// words that name only the tools it serves, the same hints and checks as /mcp's typed tools, and
+// results without the run's own data (its id, call log and usage). /mcp itself is unchanged
+// (mcp-endpoint.test.mjs); the OAuth side (its own protected resource) is in mcp-oauth.test.mjs.
+import assert from "node:assert/strict";
+import express from "express";
+import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import {
+  CallToolRequestSchema, GetPromptRequestSchema, ListPromptsRequestSchema, ListResourcesRequestSchema,
+  ListResourceTemplatesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import { buildClientManifest, listedTools, renderExecTool } from "../web/app/server/actions/client-render.mjs";
+import { createAppRegistry } from "../web/app/server/actions/index.mjs";
+import { promotionalWords } from "../web/app/server/actions/agent-surface.mjs";
+import { isMcpPath, mountMcp } from "../web/app/server/mcp/endpoint.mjs";
+import {
+  DIRECTORY_INSTRUCTIONS, DIRECTORY_PATH, DIRECTORY_PROMPTS, DIRECTORY_TOOLS, EDIT_PLAN_DESCRIPTION, directoryOutput, directoryTools,
+} from "../web/app/server/mcp/directory.mjs";
+import { VIEW_META_KEY, createSlateViews, slateViewModel, viewParentActive } from "../web/app/server/mcp/slate-view.mjs";
+import { drawnSlate } from "../web/app/server/actions/slate-view.mjs";
+import { EXEC_LIMITS } from "../web/app/server/exec/limits.mjs";
+import { makeExecWorld, memoryCollection } from "./exec-test-world.mjs";
+
+const sdk = {
+  Server, StreamableHTTPServerTransport, ListToolsRequestSchema, CallToolRequestSchema, ListPromptsRequestSchema,
+  GetPromptRequestSchema, ListResourcesRequestSchema, ListResourceTemplatesRequestSchema, ReadResourceRequestSchema,
+};
+const ORIGIN = "https://app.slatebox.test";
+
+// The curated slate tools, in the order tools/list answers them (G2 of the directory packs).
+const PROFILE = [
+  "list_slates", "get_slate", "create_slate", "import_mermaid", "import_diagram", "export_mermaid", "edit_slate", "show_slate",
+  "copy_slate", "delete_slate", "undo_my_edit", "redo_my_edit", "list_comments", "add_comment", "resolve_comments", "remove_comment",
+  "create_slate_invite", "revoke_slate_invite", "create_presentation", "get_presentation", "style_presentation",
+  "list_components", "get_component", "search_icons", "list_shapes", "apply_shape",
+];
+
+const registry = createAppRegistry();
+const manifest = buildClientManifest(registry);
+const tools = renderExecTool(manifest);
+
+async function setup(t, options = {}) {
+  const world = makeExecWorld({ limits: { ...EXEC_LIMITS, cpuMs: 1500, wallMs: 8000 } });
+  t.after(() => world.close());
+  world.deps.appOrigin = () => ORIGIN;
+  world.deps.slateViews = createSlateViews({ collection: memoryCollection(), parentActive: viewParentActive({ apiTokens: world.tokens, users: world.users }) });
+  const app = express();
+  mountMcp(app, {
+    express, sdk, registry: world.registry, manifest: world.exec.manifest, tools: renderExecTool(world.exec.manifest),
+    authenticate: world.authenticate, appOrigin: ORIGIN, version: "1.0",
+    views: {
+      views: world.deps.slateViews,
+      readSlate: async (userId, shareId) => {
+        const { slate, authorized } = await world.deps.authorizeTokenForSlate({ userId }, shareId, false);
+        return authorized ? slate : null;
+      },
+      draw: (slate) => slateViewModel(drawnSlate(slate)),
+      minIntervalMs: 0,
+    },
+    directory: { authenticate: world.authenticate, resourceMetadata: `${ORIGIN}/.well-known/oauth-protected-resource/mcp/apps` },
+    ...options,
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const { token } = await world.mint();
+  const connect = async (path = DIRECTORY_PATH, bearer = token) => {
+    if (Array.isArray(bearer)) bearer = (await world.mint(bearer)).token;
+    const client = new Client({ name: "test", version: "1.0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(base + path), { requestInit: { headers: { Authorization: `Bearer ${bearer}` } } }));
+    t.after(() => client.close());
+    return client;
+  };
+  return { world, base, connect };
+}
+
+const runs = (world) => [...world.collections.runs.docs.values()];
+
+test("tools/list on /mcp/apps is the curated slate tools only: no exec, no describe", async (t) => {
+  const { connect } = await setup(t);
+  const client = await connect();
+  const { tools: listed } = await client.listTools();
+  assert.deepEqual(listed.map((tool) => tool.name), PROFILE);
+  assert.deepEqual(DIRECTORY_TOOLS.map((tool) => tool.name), PROFILE);
+  assert.ok(listed.length >= 20 && listed.length <= 30, String(listed.length));
+  assert.equal(JSON.stringify(listed), JSON.stringify(directoryTools(tools).map(({ served }) => served)));
+  assert.equal(client.getInstructions(), DIRECTORY_INSTRUCTIONS);
+  // /mcp still serves exec and describe first, then every typed tool.
+  const full = await connect("/mcp");
+  const all = (await full.listTools()).tools;
+  assert.deepEqual(all.slice(0, 2).map((tool) => tool.name), ["exec", "describe"]);
+  assert.equal(JSON.stringify(all), JSON.stringify(listedTools(tools)));
+  assert.ok(isMcpPath("/mcp/apps") && isMcpPath("/mcp") && !isMcpPath("/mcp/view"));
+});
+
+test("each directory tool is /mcp's typed tool: the same name, title, input fields, hints and view", () => {
+  const typed = new Map(tools.typed.map((tool) => [tool.name, tool]));
+  for (const { served } of directoryTools(tools)) {
+    const same = typed.get(served.name);
+    assert.ok(same, served.name);
+    assert.equal(served.title, same.title);
+    assert.deepEqual(served.annotations, same.annotations, served.name);
+    assert.deepEqual(Object.keys(served.inputSchema.properties), Object.keys(same.inputSchema.properties), served.name);
+    assert.deepEqual(served.inputSchema.required ?? [], same.inputSchema.required ?? [], served.name);
+    assert.equal(Boolean(served._meta), Boolean(same.ui), served.name);
+    for (const hint of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"])
+      assert.equal(typeof served.annotations[hint], "boolean", `${served.name}.${hint}`);
+  }
+  // A name the profile lists that /mcp does not serve fails at once, never a tool that cannot run.
+  assert.throws(() => directoryTools({ ...tools, typed: tools.typed.filter((tool) => tool.name !== "get_slate") }), /lists get_slate/);
+});
+
+test("the profile's words name only its own tools: no exec, describe, client method or promotional word", () => {
+  const listed = directoryTools(tools).map(({ served }) => served);
+  const names = new Set(listed.map((tool) => tool.name));
+  const methods = manifest.methods.map((method) => method.name);
+  const texts = [
+    ["instructions", DIRECTORY_INSTRUCTIONS],
+    ...listed.map((tool) => [tool.name, JSON.stringify({ title: tool.title, description: tool.description, inputSchema: tool.inputSchema })]),
+    ...DIRECTORY_PROMPTS.map((prompt) => [`prompt ${prompt.name}`, JSON.stringify(prompt)]),
+  ];
+  // Any tool /mcp serves (or a workshop tool words elsewhere name) that the text names must be one this profile serves.
+  const known = new Set([...tools.typed.map((tool) => tool.name), "undo_workshop_edit"]);
+  const toolLike = (text) => [...text.matchAll(/\b([a-z]+_[a-z_]+)\b/g)].map((m) => m[1]).filter((word) => known.has(word));
+  for (const [where, text] of texts) {
+    assert.doesNotMatch(text, /\bexec\b|\bdescribe\b|exec script/, where);
+    assert.deepEqual(methods.filter((id) => text.includes(id)), [], where);
+    assert.deepEqual(promotionalWords(text), [], where);
+    for (const word of toolLike(text)) assert.ok(names.has(word), `${where} names ${word}, which the profile does not serve`);
+    assert.doesNotMatch(text, /\bAI\b/, `${where}: say agent`);
+  }
+  for (const tool of listed) assert.ok(tool.description.length <= 600, tool.name);
+  assert.ok(!DIRECTORY_PROMPTS.some((prompt) => prompt.name === "install_slatebox"));
+  // edit_slate's plan says what a plan is, from the operation kinds the client declares.
+  const edit = listed.find((tool) => tool.name === "edit_slate");
+  assert.equal(edit.inputSchema.properties.plan.description, EDIT_PLAN_DESCRIPTION);
+  const kinds = /kind: "add_nodes"[^;]*;/.exec(manifest.types.CanvasPlan)[0].match(/"([a-z_]+)"/g).map((kind) => kind.slice(1, -1));
+  for (const kind of kinds) assert.ok(EDIT_PLAN_DESCRIPTION.includes(kind), kind);
+  assert.ok(EDIT_PLAN_DESCRIPTION.includes("add_component"));
+});
+
+test("exec and describe are not tools here", async (t) => {
+  const { connect, world } = await setup(t);
+  const client = await connect();
+  const before = runs(world).length;
+  for (const name of ["exec", "describe"]) {
+    const answer = await client.callTool({ name, arguments: name === "exec" ? { intent: "x", code: "return 1" } : {} });
+    assert.equal(answer.isError, true, name);
+    assert.equal(answer.content[0].text, `unknown_tool: there is no tool ${name}.`);
+  }
+  assert.equal(runs(world).length, before, "nothing ran");
+});
+
+test("a directory call is /mcp's typed call; its result carries only what the caller acts on", async (t) => {
+  const { connect, world } = await setup(t);
+  const client = await connect();
+  const full = await connect("/mcp");
+  const read = await client.callTool({ name: "get_slate", arguments: { shareId: "demo" } });
+  assert.equal(read.isError, false);
+  assert.deepEqual(Object.keys(read.structuredContent), ["status", "result"]);
+  const same = await full.callTool({ name: "get_slate", arguments: { shareId: "demo" } });
+  assert.deepEqual(read.structuredContent.result, same.structuredContent.result);
+  assert.equal(read.content[0].text, same.content[0].text);
+  for (const key of ["execId", "calls", "usage", "logs", "mode", "idempotencyKey"]) assert.equal(key in read.structuredContent, false, key);
+  // Audited as a run of its own, like any typed call.
+  const run = runs(world).at(-2);
+  assert.equal(run.surface, "mcp");
+  assert.equal(run.intent, "Read a slate");
+
+  // A write that removes notes is held; the hold says how to confirm; confirming saves.
+  const args = { shareId: "demo", expectedRevision: 0, plan: { message: "Remove", operations: [{ kind: "delete_nodes", target: { ids: ["second"] } }] } };
+  const held = await client.callTool({ name: "edit_slate", arguments: args });
+  assert.equal(held.isError, false);
+  assert.deepEqual(Object.keys(held.structuredContent), ["status", "confirmation", "idempotencyKey"]);
+  assert.deepEqual(Object.keys(held.structuredContent.confirmation), ["id", "expiresAt", "reasons"]);
+  assert.match(held.content[0].text, /held for the person to agree: removes on demo \(1\)/);
+  assert.equal(world.slate("demo").nodes.length, 2);
+  const { confirmation, idempotencyKey } = held.structuredContent;
+  const saved = await client.callTool({ name: "edit_slate", arguments: { ...args, confirm: confirmation.id, idempotencyKey } });
+  assert.equal(saved.isError, false, saved.content[0].text);
+  assert.deepEqual(Object.keys(saved.structuredContent), ["status", "result"]);
+  assert.equal(world.slate("demo").nodes.length, 1);
+
+  // A refusal: the error's code, message and details, nothing about the run.
+  const reader = await connect(DIRECTORY_PATH, ["slates:read"]);
+  const refused = await reader.callTool({ name: "edit_slate", arguments: { shareId: "demo", expectedRevision: 1, plan: { message: "Add", operations: [{ kind: "add_nodes", count: 1, text: "No" }] } } });
+  assert.equal(refused.isError, true);
+  assert.deepEqual(Object.keys(refused.structuredContent), ["status", "error"]);
+  assert.equal(refused.structuredContent.error.code, "insufficient_scope");
+  assert.match(refused.content[0].text, /^edit_slate: insufficient_scope: /);
+});
+
+test("show_slate on /mcp/apps: the view gets its token and picture, the model the slate and no run data", async (t) => {
+  const { connect } = await setup(t);
+  const client = await connect();
+  const shown = await client.callTool({ name: "show_slate", arguments: { shareId: "demo" } });
+  assert.equal(shown.isError, false);
+  assert.match(shown._meta[VIEW_META_KEY].token, /^sbv_/);
+  assert.deepEqual(Object.keys(shown.structuredContent), ["status", "result"]);
+  assert.equal(shown.structuredContent.result.shareId, "demo");
+  assert.equal(JSON.stringify(shown.structuredContent).includes("sbv_"), false);
+});
+
+test("resources and prompts on /mcp/apps: the view and a slate as JSON or Mermaid; no client docs", async (t) => {
+  const { connect } = await setup(t);
+  const client = await connect();
+  assert.deepEqual((await client.listResources()).resources.map((r) => r.uri), ["ui://slatebox/slate-viewer.html"]);
+  assert.deepEqual((await client.listResourceTemplates()).resourceTemplates.map((r) => r.uriTemplate), ["slatebox://slates/{shareId}", "slatebox://slates/{shareId}/mermaid"]);
+  assert.match((await client.readResource({ uri: "ui://slatebox/slate-viewer.html" })).contents[0].text, /<html/i);
+  assert.equal(JSON.parse((await client.readResource({ uri: "slatebox://slates/demo" })).contents[0].text).shareId, "demo");
+  await assert.rejects(() => client.readResource({ uri: "slatebox://client/slatebox.d.ts" }), /no resource/);
+  await assert.rejects(() => client.readResource({ uri: "slatebox://client/guide.md" }), /no resource/);
+  const { prompts } = await client.listPrompts();
+  assert.deepEqual(prompts.map((p) => p.name), ["mind_map", "flowchart", "project_plan", "presentation", "brainstorm"]);
+  const filled = await client.getPrompt({ name: "presentation", arguments: { topic: "our roadmap", style: "neon" } });
+  assert.match(filled.messages[0].content.text, /Draw it with import_mermaid\. .*with style_presentation\.$/);
+  await assert.rejects(() => client.getPrompt({ name: "install_slatebox", arguments: {} }), /no prompt/);
+});
+
+test("/mcp/apps asks for a token with its own resource metadata, and is not served when typed tools are off", async (t) => {
+  const { base } = await setup(t);
+  const unsigned = await fetch(base + DIRECTORY_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  assert.equal(unsigned.status, 401);
+  assert.match(unsigned.headers.get("www-authenticate"), /resource_metadata="https:\/\/app\.slatebox\.test\/\.well-known\/oauth-protected-resource\/mcp\/apps"/);
+  assert.match(unsigned.headers.get("www-authenticate"), /scope="slates:read slates:write"/);
+  assert.equal((await fetch(base + DIRECTORY_PATH)).status, 405);
+  const off = await setup(t, { typedTools: false });
+  assert.equal((await fetch(off.base + DIRECTORY_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, 404);
+});
+
+test("directoryOutput keeps the result, the hold or the error; a pending call keeps its idempotencyKey", () => {
+  const run = { execId: "e1", mode: "save", idempotencyKey: "k1", logs: ["x"], usage: { calls: 1, maxCalls: 64 } };
+  assert.deepEqual(directoryOutput({ ...run, status: "completed", result: { shareId: "a" }, calls: [{ n: 1, method: "slates.get", ok: true, status: 200, ms: 3 }] }),
+    { status: "completed", result: { shareId: "a" } });
+  assert.deepEqual(directoryOutput({ ...run, status: "completed", result: "long", truncated: { chars: 9 }, calls: [] }),
+    { status: "completed", result: "long", truncated: { chars: 9 } });
+  assert.deepEqual(directoryOutput({ ...run, status: "confirmation_required", confirmation: { id: "cf_1", expiresAt: "t", reasons: [{ rule: "removes" }] }, calls: [] }),
+    { status: "confirmation_required", confirmation: { id: "cf_1", expiresAt: "t", reasons: [{ rule: "removes" }] }, idempotencyKey: "k1" });
+  assert.deepEqual(directoryOutput({ ...run, status: "failed", error: { code: "not_found", message: "No.", line: 1, column: 2 }, calls: [] }),
+    { status: "failed", error: { code: "not_found", message: "No." } });
+  assert.deepEqual(directoryOutput({ ...run, status: "failed", error: { code: "timeout", message: "Slow.", details: { s: 1 } }, calls: [{ n: 1, method: "slates.applyOperations", pending: true }] }),
+    { status: "failed", error: { code: "timeout", message: "Slow.", details: { s: 1 } }, idempotencyKey: "k1" });
+});

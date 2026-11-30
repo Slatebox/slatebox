@@ -28,7 +28,7 @@ export default defineAction({
     additionalProperties: false,
   },
   output: { type: 'object', properties: { ...projectOutput.properties, mode: { type: 'string' } }, required: projectOutput.required },
-  tool: { name: 'update_project', title: 'Rename or reorganize a project', description: 'Rename a project or folder, move a folder within its project, or pause its recipes.' },
+  tool: { name: 'update_project', title: 'Rename or reorganize a project', description: 'Rename a project or folder, move a folder within its project, or pause its recipes.', annotations: { destructiveHint: true } },
   async handler(principal, input, { deps }) {
     const { projectId, ...patch } = input
     return projectsOf(deps).update(principal, projectId, patch)

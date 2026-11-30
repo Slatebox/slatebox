@@ -12,6 +12,9 @@
 // tool call refused only for a missing permission answers 403 insufficient_scope with the scope
 // to ask for (the MCP authorization spec's scope challenge), the refusal still in the body; a
 // personal token has no sign-in to repeat, so it keeps the refusal in a 200 tool result.
+// profile 'directory' is POST /mcp/apps (directory.mjs): the same handler with a curated set of
+// typed tools only, no exec and no describe, the resources and prompts that need neither, and
+// results without the run's own data.
 import { clientGuide, matchSlateResource, promptMessages, resourceExecArgs, servedPrompt, typedExecArgs, typedToolResult } from '../actions/agent-surface.mjs'
 import { describeClient, listedPrompts, listedTemplates, listedTools, renderDeclarations } from '../actions/client-render.mjs'
 import { ActionError } from '../actions/errors.mjs'
@@ -20,10 +23,11 @@ import { withAuditContext } from '../audit/recorder.mjs'
 import { cleanClient } from '../agent-reach/usage-core.mjs'
 import { VIEW_PATH, createViewHandler, listedApps, viewerMeta } from './slate-view.mjs'
 import { SLATE_VIEWER_HTML } from './slate-viewer-html.mjs'
+import { DIRECTORY_INSTRUCTIONS, DIRECTORY_PATH, DIRECTORY_PROMPTS, DIRECTORY_RESOURCE_TEMPLATES, directoryOutput, directoryPrompts, directoryTools } from './directory.mjs'
 
 export const MCP_PATH = '/mcp'
 export const MCP_BODY_LIMIT = '128kb'
-export const isMcpPath = (path) => /^\/mcp\/?$/i.test(path)
+export const isMcpPath = (path) => /^\/mcp(?:\/apps)?\/?$/i.test(path)
 export const SERVER_CARD_PATH = '/.well-known/mcp/server-card.json'
 export const MCP_DOCS_URL = 'https://docs.slatebox.com/developers/slateboxapi/mcp/'
 
@@ -145,7 +149,7 @@ function missingScope(registry, principal, refusal, calls = []) {
 
 export function createMcpHandler({
   sdk, registry, manifest, tools, authenticate, appOrigin, version, recordClient = null, typedTools = true,
-  resourceMetadata = null, challengeScopes = null, usage = null, lastClientOf = null,
+  resourceMetadata = null, challengeScopes = null, usage = null, lastClientOf = null, profile = 'full',
 }) {
   const {
     Server, StreamableHTTPServerTransport, ListToolsRequestSchema, CallToolRequestSchema, ListPromptsRequestSchema,
@@ -157,8 +161,18 @@ export function createMcpHandler({
   // that needs one answers 403 insufficient_scope naming it (the step-up), and the person grants
   // it then. Every scope stays listed in the metadata's scopes_supported.
   const advertised = challengeScopes || ['slates:read', 'slates:write']
-  const listed = listedTools(tools, { typed: typedTools })
-  const typedByName = new Map(typedTools ? tools.typed.map((tool) => [tool.name, tool]) : [])
+  if (!['full', 'directory'].includes(profile)) throw new Error(`Unknown MCP profile ${profile}`)
+  const directory = profile === 'directory'
+  const curated = directory ? directoryTools(tools) : null
+  const listed = directory ? curated.map(({ served }) => served) : listedTools(tools, { typed: typedTools })
+  const runnable = directory ? curated.map(({ typed }) => typed) : (typedTools && tools.typed) || []
+  const typedByName = new Map(runnable.map((tool) => [tool.name, tool]))
+  const fullInstructions = typedTools ? tools.instructions : tools.instructionsExecOnly
+  const instructions = directory ? DIRECTORY_INSTRUCTIONS : fullInstructions
+  const prompts = directory ? directoryPrompts() : tools.prompts.map(servedPrompt)
+  const promptSource = directory ? DIRECTORY_PROMPTS : tools.prompts
+  const resources = directory ? listedApps(allowedOrigin, tools.apps || []) : null
+  const templates = directory ? DIRECTORY_RESOURCE_TEMPLATES.map(({ uriTemplate, name, title, description, mimeType }) => ({ uriTemplate, name, title, description, mimeType })) : null
   const withResources = Boolean(ListResourcesRequestSchema && ReadResourceRequestSchema && ListResourceTemplatesRequestSchema)
   const withPrompts = Boolean(ListPromptsRequestSchema && GetPromptRequestSchema)
   // A request the host should see as a JSON-RPC error (an unknown prompt or resource).
@@ -177,14 +191,14 @@ export function createMcpHandler({
       { name: 'slatebox', title: 'Slatebox', ...tools.server, version },
       {
         capabilities: { tools: {}, ...(withPrompts && { prompts: {} }), ...(withResources && { resources: {} }) },
-        instructions: typedTools ? tools.instructions : tools.instructionsExecOnly,
+        instructions,
       }
     )
     server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listed }))
     if (withPrompts) {
-      server.setRequestHandler(ListPromptsRequestSchema, async () => ({ prompts: tools.prompts.map(servedPrompt) }))
+      server.setRequestHandler(ListPromptsRequestSchema, async () => ({ prompts }))
       server.setRequestHandler(GetPromptRequestSchema, async (request) => {
-        const prompt = tools.prompts.find((p) => p.name === request.params.name)
+        const prompt = promptSource.find((p) => p.name === request.params.name)
         if (!prompt) throw rpcFailure(`There is no prompt ${String(request.params.name).slice(0, 40)}.`)
         try {
           return promptMessages(prompt, request.params.arguments)
@@ -194,14 +208,15 @@ export function createMcpHandler({
       })
     }
     if (withResources) {
-      server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: listedResources(tools, allowedOrigin) }))
-      server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: listedTemplates(tools) }))
+      server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: resources || listedResources(tools, allowedOrigin) }))
+      server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: templates || listedTemplates(tools) }))
       server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
         const { uri } = request.params
         // An MCP Apps view: the same HTML for every slate; the host applies its CSP (_meta.ui.csp).
         const app = (tools.apps || []).find((a) => a.uri === uri)
         if (app) return { contents: [{ uri, mimeType: app.mimeType, text: SLATE_VIEWER_HTML, _meta: viewerMeta(allowedOrigin) }] }
-        const doc = tools.resources.find((r) => r.uri === uri)
+        // The client docs teach exec scripts: the directory profile has none.
+        const doc = directory ? null : tools.resources.find((r) => r.uri === uri)
         if (doc) {
           const text = uri.endsWith('.d.ts') ? renderDeclarations(manifest) : clientGuide(manifest)
           return { contents: [{ uri, mimeType: doc.mimeType, text }] }
@@ -235,12 +250,15 @@ export function createMcpHandler({
           // moves the view token into _meta), so only show_slate's own run is given one.
           const output = await runExec({ ...principal, typedTool: typed.name }, typedExecArgs(typed, args ?? {}))
           challengeIf(output.error, output.calls)
-          return typedToolResult(typed, output)
+          const reply = typedToolResult(typed, output)
+          return directory ? { ...reply, structuredContent: directoryOutput(reply.structuredContent) } : reply
         } catch (error) {
           challengeIf(error)
           return { isError: true, content: [{ type: 'text', text: `${typed.name}: ${refusalText(error)}` }] }
         }
       }
+      if (directory || (name !== 'describe' && name !== 'exec'))
+        return { isError: true, content: [{ type: 'text', text: `unknown_tool: there is no tool ${String(name).slice(0, 40)}.` }] }
       if (name === 'describe') {
         const input = validDescribe(args)
         if (!input) return { isError: true, content: [{ type: 'text', text: 'invalid_request: describe takes {query?: string, methods?: string[]} (at most 12 methods).' }] }
@@ -253,7 +271,6 @@ export function createMcpHandler({
         const out = describeClient(manifest, input, { instance })
         return { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out }
       }
-      if (name !== 'exec') return { isError: true, content: [{ type: 'text', text: `unknown_tool: there is no tool ${String(name).slice(0, 40)}.` }] }
       try {
         const result = await registry.run({ ...principal, via: 'mcp' }, 'exec.run', args && typeof args === 'object' ? { ...args } : {})
         const output = result.body
@@ -338,8 +355,14 @@ export function createMcpHandler({
 
 // Mounts POST /mcp (and 405 for other methods), GET the server card and, with views (a view
 // token store and the read check, server/mcp/slate-view.mjs), GET /mcp/view on an express app.
-export function mountMcp(app, { express, views = null, ...options }) {
+// With directory ({ authenticate, resourceMetadata }: the tokens it takes and its own protected
+// resource metadata), POST /mcp/apps too, the directory profile (directory.mjs), unless typed
+// tools are off (then /mcp/apps is not served: the profile is typed tools only).
+export function mountMcp(app, { express, views = null, directory = null, ...options }) {
   const handle = createMcpHandler(options)
+  const parse = express.json({ limit: MCP_BODY_LIMIT })
+  if (directory && options.typedTools !== false)
+    app.all(DIRECTORY_PATH, parse, createMcpHandler({ ...options, ...directory, profile: 'directory' }))
   if (views) app.all(VIEW_PATH, createViewHandler(views))
   const card = JSON.stringify(buildServerCard(options), null, 2)
   app.get(SERVER_CARD_PATH, (_req, res) => {
@@ -349,7 +372,6 @@ export function mountMcp(app, { express, views = null, ...options }) {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.status(200).send(card)
   })
-  const parse = express.json({ limit: MCP_BODY_LIMIT })
   app.all(MCP_PATH, parse, handle)
   app.use(MCP_PATH, (error, _req, res, next) => {
     if (error?.type === 'entity.too.large') return rpcError(res, 413, -32600, 'The request body is too large.')

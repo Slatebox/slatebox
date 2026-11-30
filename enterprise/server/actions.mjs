@@ -209,7 +209,7 @@ export function connectorActions(service) {
       mounts: { ddp: true, http: { method: 'POST', path: '/agents/{connectionId}/remove', operationId: 'removeAgent' } },
       input: { type: 'object', properties: { connectionId }, required: ['connectionId'], additionalProperties: false },
       output: OUT.removed,
-      tool: { name: 'remove_agent', title: 'Remove an outside agent you invited', description: 'Remove an outside agent you invited from a slate, with its suggestions that are still waiting.' },
+      tool: { name: 'remove_agent', title: 'Remove an outside agent you invited', description: 'Remove an outside agent you invited from a slate, with its suggestions that are still waiting.', annotations: { destructiveHint: true } },
       handler: run('disconnect'),
     }),
     defineAction({

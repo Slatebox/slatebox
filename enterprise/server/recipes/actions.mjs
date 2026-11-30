@@ -154,7 +154,7 @@ export function recipeActions(service) {
       description: 'Send a signed ping to an outbound webhook now, and answer whether your server took it (a 2xx).',
       scope: 'recipes:write',
       mounts: { ddp: true, http: { method: 'POST', path: '/recipes/hooks/{hookId}/test', operationId: 'testRecipeHook' } },
-      tool: { name: 'recipes_hooks_test', title: 'Test a webhook', description: 'Send a signed test event to a webhook now and see whether your server took it.' },
+      tool: { name: 'recipes_hooks_test', title: 'Test a webhook', description: 'Send a signed test event to a webhook now and see whether your server took it.', annotations: { readOnlyHint: false } },
       input: obj({ hookId: hookIdInput }, ['hookId']),
       output: open({ delivered: { type: 'boolean' }, status: { type: ['integer', 'null'] } }),
       handler: call((s, p, i) => s.hooksTest(p, i.hookId)),

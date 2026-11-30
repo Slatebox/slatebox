@@ -69,14 +69,22 @@ test("every tool carries a title and all four annotations as booleans, true to i
     for (const hint of ANNOTATIONS) assert.equal(typeof tool.annotations[hint], "boolean", `${tool.name}.${hint}`);
     if (tool.annotations.readOnlyHint) assert.equal(tool.annotations.destructiveHint, false, tool.name);
   }
+  // Restated (directory review, 2026-11-30): the action's flags, then the hints its tool states apart
+  // from the exec gate (tool.annotations), which only ever say more caution.
   for (const tool of tools.typed) {
     const action = registry.get(tool.method);
+    const said = action.tool.annotations || {};
+    const readOnlyHint = action.readOnly && said.readOnlyHint !== false;
     assert.deepEqual(tool.annotations, {
       title: tool.title,
-      readOnlyHint: action.readOnly,
-      destructiveHint: !action.readOnly && action.destructive,
-      idempotentHint: action.idempotent,
-      openWorldHint: action.openWorld,
+      readOnlyHint,
+      destructiveHint: !readOnlyHint && (action.destructive || said.destructiveHint === true),
+      idempotentHint: said.idempotentHint === false ? false : readOnlyHint || action.idempotent,
+      openWorldHint: action.openWorld || said.openWorldHint === true,
+    }, tool.name);
+    if (!action.tool.annotations) assert.deepEqual(tool.annotations, {
+      title: tool.title, readOnlyHint: action.readOnly, destructiveHint: !action.readOnly && action.destructive,
+      idempotentHint: action.idempotent, openWorldHint: action.openWorld,
     }, tool.name);
   }
   assert.deepEqual(tools.exec.annotations, { title: tools.exec.title, readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true });
@@ -86,6 +94,39 @@ test("every tool carries a title and all four annotations as booleans, true to i
   assert.equal(byName.edit_slate.annotations.destructiveHint, true);
   assert.equal(byName.revoke_slate_invite.annotations.destructiveHint, true);
   assert.equal(byName.create_slate_invite.annotations.openWorldHint, true);
+});
+
+test("overwrite-style tools are destructive hints for hosts, while the exec gate keeps reading the action", () => {
+  const byName = Object.fromEntries(tools.typed.map((tool) => [tool.name, tool]));
+  // An overwrite a host should ask about first, even when undo can take it back.
+  for (const name of ["update_project", "update_profile_fact", "set_slate_security", "style_presentation", "apply_shape", "update_library_item", "refine_library_item"]) {
+    assert.equal(byName[name].annotations.destructiveHint, true, name);
+    assert.equal(byName[name].annotations.readOnlyHint, false, name);
+    // The gate is unchanged: these actions are still not destructive, so nothing new is held.
+    assert.equal(registry.get(byName[name].method).destructive, false, name);
+  }
+  const contract = buildContract(registry);
+  for (const name of ["style_presentation", "apply_shape"])
+    assert.equal(contract.actions.find((a) => a.tool?.name === name).tool.annotations.destructiveHint, true, `contract ${name}`);
+});
+
+test("a tool's annotations may only say more caution than its action, never less", () => {
+  const base = {
+    id: "demo.write", title: "Demo", description: "Demo.", toolset: "demo", kind: "write", scope: "slates:write", principals: ["person", "agent"],
+    mounts: { ddp: false, http: { method: "POST", path: "/demo" } },
+    input: { type: "object", properties: {}, additionalProperties: false }, output: { type: "object" }, handler: async () => ({}),
+  };
+  const tool = (annotations) => ({ name: "demo_write", description: "Demo.", annotations });
+  assert.doesNotThrow(() => defineAction({ ...base, tool: tool({ destructiveHint: true }) }));
+  assert.doesNotThrow(() => defineAction({ ...base, readOnly: true, tool: tool({ readOnlyHint: false, idempotentHint: false, openWorldHint: true }) }));
+  assert.throws(() => defineAction({ ...base, tool: tool({ destructiveHint: false }) }), /may only be true/);
+  assert.throws(() => defineAction({ ...base, tool: tool({ readOnlyHint: true }) }), /may only be false/);
+  assert.throws(() => defineAction({ ...base, tool: tool({ idempotentHint: true }) }), /may only be false/);
+  assert.throws(() => defineAction({ ...base, tool: tool({ openWorldHint: false }) }), /may only be true/);
+  assert.throws(() => defineAction({ ...base, tool: tool({ title: "x" }) }), /not title/);
+  assert.throws(() => defineAction({ ...base, tool: tool([]) }), /an object of hints/);
+  const read = { ...base, id: "demo.read", kind: "read", mounts: { ddp: false, http: { method: "GET", path: "/demo" } } };
+  assert.throws(() => defineAction({ ...read, tool: tool({ destructiveHint: true }) }), /never destructiveHint/);
 });
 
 test("exec and describe speak the person's words and link the public client docs", () => {

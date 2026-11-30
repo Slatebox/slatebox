@@ -142,7 +142,7 @@ export function defineAction(definition) {
     if (wrong) fail(id, `audit ${wrong}`)
   }
   if (definition.tool) {
-    const { name, title: toolTitle, description: toolDescription, ui, ...rest } = definition.tool
+    const { name, title: toolTitle, description: toolDescription, ui, annotations, ...rest } = definition.tool
     if (typeof name !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(name))
       fail(id, 'tool.name is snake_case, at most 64 characters')
     if (toolTitle !== undefined && (typeof toolTitle !== 'string' || !toolTitle)) fail(id, 'tool.title is text')
@@ -151,7 +151,22 @@ export function defineAction(definition) {
     // ui: the MCP Apps view a host draws the result in (server/mcp/slate-view.mjs APPS), for a read.
     if (ui !== undefined && (!APPS.some((app) => app.uri === ui) || kind !== 'read'))
       fail(id, 'tool.ui is the uri of one of the apps (APPS), on a read')
-    if (Object.keys(rest).length) fail(id, `tool takes name, title, description and ui, not ${Object.keys(rest).join(', ')}`)
+    // annotations: the MCP hints a host shows, apart from the exec gate (which reads destructive,
+    // readOnly and confirm, and is never changed by these). They may only say more caution than the
+    // action's own flags give: readOnlyHint false, destructiveHint true, idempotentHint false,
+    // openWorldHint true. An overwrite a host should ask about first is destructiveHint true even
+    // when undo can take it back; a write that saves nothing here but reaches an outside address
+    // is not readOnlyHint.
+    if (annotations !== undefined) {
+      const allowed = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+      if (!annotations || typeof annotations !== 'object' || Array.isArray(annotations)) fail(id, 'tool.annotations is an object of hints')
+      for (const [hint, value] of Object.entries(annotations)) {
+        if (!Object.hasOwn(allowed, hint)) fail(id, `tool.annotations takes ${Object.keys(allowed).join(', ')}, not ${hint}`)
+        if (value !== allowed[hint]) fail(id, `tool.annotations.${hint} may only be ${allowed[hint]}: a hint says more caution than the action, never less`)
+      }
+      if (kind === 'read' && annotations.destructiveHint) fail(id, 'a read is never destructiveHint')
+    }
+    if (Object.keys(rest).length) fail(id, `tool takes name, title, description, ui and annotations, not ${Object.keys(rest).join(', ')}`)
   }
 
   return Object.freeze({
