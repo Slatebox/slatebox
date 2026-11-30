@@ -1,6 +1,6 @@
 {
 	"name": "n8n-nodes-slatebox",
-	"version": "0.1.2",
+	"version": "0.1.3",
 	"description": "n8n nodes for Slatebox, the free, open-source canvas for your team and agents: make slates from text or outlines, add sticky notes and board rows, ask the Slatebox agent to draw, make presentations, and start workflows when a slate is made.",
 	"license": "MIT",
 	"homepage": "https://github.com/Slatebox/slatebox/tree/main/packages/n8n-nodes-slatebox#readme",
@@ -33,7 +33,7 @@
 		"dev": "n8n-node dev",
 		"lint": "n8n-node lint",
 		"lint:fix": "n8n-node lint --fix",
-		"test": "npm run build && node --test test/",
+		"test": "npm run build && node --test test/*.test.mjs",
 		"release": "n8n-node release",
 		"prepublishOnly": "n8n-node prerelease"
 	},
