@@ -1,6 +1,6 @@
 {
 	"name": "n8n-nodes-slatebox",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "n8n nodes for Slatebox, the free, open-source canvas for your team and agents: make slates from text or outlines, add sticky notes and board rows, ask the Slatebox agent to draw, make presentations, and start workflows when a slate is made.",
 	"license": "MIT",
 	"homepage": "https://github.com/Slatebox/slatebox/tree/main/packages/n8n-nodes-slatebox#readme",
