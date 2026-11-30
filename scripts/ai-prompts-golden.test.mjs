@@ -63,6 +63,11 @@
 // another file people keep, nor one in a hidden folder; every other site kept its bytes.
 // Auto-organize with the agent (2026-11-30) added two sites (projects:organize, projects:organizeWish): a project's
 // slates as data, and the person's own words apart; every other site kept its bytes.
+// Agent parity 2 (2026-11-30) changed the exec tool's generated text only: its rules say describe has every method
+// (`describe`: every method, full types.), slates.updateSettings joined the client (an agent changes a slate's
+// settings), and moving a team (team.export, teamImports.*) became a tool-only toolset to keep the index in its budget;
+// the three exec sites (exec:first, exec:fix, exec:noChange) were recorded again, no prompt text changed, every other
+// site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:
