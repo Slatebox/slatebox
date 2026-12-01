@@ -24,6 +24,8 @@ import {
   NOT_SET_UP_MESSAGE, SETUP_COOKIE, SETUP_ID, claimFilter, completedModifier, cookieValue, defaultTeamFrom, formErrors, gatedRequest, linkProblemPage,
   linkState, notSetUpPage, pageHeaders, parseForm, parseSetupPath, setupCookie, setupFormPage, signedInPage, suggestedTeam,
 } from './core.mjs'
+// Invite-only sign-up and per-address sign-in limits (guard.mjs), on a self-hosted server only.
+import './guard-meteor.js'
 
 const applies = setupAppliesHere
 // Set for the one account the setup link makes; validateNewUser lets only that one through.

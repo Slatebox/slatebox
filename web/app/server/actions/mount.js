@@ -40,6 +40,8 @@ import { createIdempotencyStore, ensureIdempotencyIndexes } from './idempotency.
 import { createRateLimiter, createWindowQuota } from './rate-limit.mjs'
 import { principalFromToken } from './principal.mjs'
 import { apiAudiences, viewerClient } from '../oauth/viewer.mjs'
+import { phonesOn } from '../mobile/phones-meteor'
+import { phonesGate } from '../mobile/phones.mjs'
 import { integrationClients } from '../oauth/integrations-meteor'
 import { createRelayLive } from '../common/relay-live.mjs'
 import { mountHttp } from './http.mjs'
@@ -421,7 +423,9 @@ export function mountActions(app) {
     authenticate: async (req) => {
       const integrations = await integrationClients.enabled()
       const audiences = apiAudiences({ origin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(), viewer, integrations })
-      return principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: Object.keys(audiences) }), { audiences })
+      const principal = principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: Object.keys(audiences) }), { audiences })
+      // The phone app's token works only while phones are on: turning them off ends its access at the next request.
+      return phonesGate(principal, phonesOn)
     },
     forwardedCount,
     // a token's calls, counted by action and User-Agent (agent-reach), for Admin › Overview

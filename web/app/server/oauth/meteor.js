@@ -17,6 +17,8 @@ import { createOAuthCore, REQUEST_ID } from './core.mjs'
 import { createDeviceFlow, createWindowCounter, DeviceError, teamClaimsConfigured } from './device.mjs'
 import { mountOAuth as mount } from './routes.mjs'
 import { viewerClient } from './viewer.mjs'
+import { phonesOn } from '../mobile/phones-meteor'
+import { withPhonesSwitch } from '../mobile/phones.mjs'
 import { integrationClients } from './integrations-meteor'
 import { licenseIssuerConfigured } from '../licenses/issuer.mjs'
 import { connectHubFlags } from '../../imports/api/common/connect-protocol.mjs'
@@ -51,7 +53,8 @@ export const oauth = createOAuthCore({
   origin: appOrigin(),
   errors: load('@modelcontextprotocol/sdk/server/auth/errors.js'),
   // The Slatebox viewer app (viewer.mjs): pre-registered, read only, settings.mobile.
-  firstParty: [viewerClient(Meteor.settings)].filter(Boolean),
+  // It works only while phones are on (Admin › Phones, settings.mobile): mobile/phones.mjs.
+  firstParty: [withPhonesSwitch(viewerClient(Meteor.settings), phonesOn)].filter(Boolean),
   // Automation services (integrations.mjs: Zapier, Make): confidential, off until Admin turns them on.
   integrations: integrationClients,
   // a token here holds only the scopes some action checks (no recipes:* or live:* without the enterprise code)

@@ -147,6 +147,12 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
   const integrationOf = async (clientId) => (integrations && reserved(clientId) && !firstPartyOf(clientId) ? (await integrations.client(clientId)) || null : null)
   // Slatebox's own client for an id: a first-party app or an integration that is on.
   const knownOf = async (clientId) => firstPartyOf(clientId) || integrationOf(clientId)
+  // A first-party client an operator can turn off (the phone app: active() is Admin › Phones):
+  // checked when a sign-in starts, when its code is exchanged and at every refresh.
+  const inactive = async (clientId) => {
+    const first = firstPartyOf(clientId)
+    return first?.active && !(await first.active()) ? first.inactiveMessage || `${first.name} is turned off on this server.` : null
+  }
   const resourceOf = async (clientId) => {
     const client = await knownOf(clientId)
     return client ? urls.issuer + client.resourcePath : urls.resource
@@ -271,8 +277,8 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
   }
 
   async function validAccount(userId) {
-    const account = await users.findOneAsync({ _id: userId }, { fields: { _id: 1, isAnonymous: 1 } })
-    return Boolean(account && !account.isAnonymous)
+    const account = await users.findOneAsync({ _id: userId }, { fields: { _id: 1, isAnonymous: 1, isDisabled: 1 } })
+    return Boolean(account && !account.isAnonymous && !account.isDisabled)
   }
 
   const revokeWhere = (selector) => apiTokens.updateAsync({ ...selector, revokedAt: null }, { $set: { revokedAt: now() } })
@@ -335,6 +341,8 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       const asked = (params.scopes || []).filter(Boolean)
       const first = await knownOf(client.client_id)
       const resource = await requestedResource(client.client_id, params.resource?.href)
+      const off = await inactive(client.client_id)
+      if (off) throw new errors.AccessDeniedError(off)
       if (first) {
         // A first-party app asks for its own scopes only (none means its default ones, defaultScopes).
         const outside = asked.filter((scope) => !first.scopes.includes(scope))
@@ -392,6 +400,8 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         throw new InvalidGrantError('The authorization code was already used.')
       }
       if (!(await validAccount(row.userId))) throw new InvalidGrantError('The account that authorized this app is not available.')
+      const offAtExchange = await inactive(client.client_id)
+      if (offAtExchange) throw new InvalidGrantError(offAtExchange)
       const integration = await integrationOf(client.client_id)
       const stable = integration?.rotateRefresh === false
       const refresh = mint('sbr')
@@ -447,6 +457,8 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       const grant = row.grantedScopes || row.scopes
       if (asked.some((scope) => !grant.includes(scope))) throw new InvalidScopeError('A refresh may not add scopes the person did not grant.')
       if (!(await validAccount(row.userId))) throw new InvalidGrantError('The account that authorized this app is not available.')
+      const offAtRefresh = await inactive(client.client_id)
+      if (offAtRefresh) throw new InvalidGrantError(offAtRefresh)
       if (row.stableRefresh) {
         const integration = await integrationOf(client.client_id)
         // The integration was turned off: its connections stop refreshing until it is on again.

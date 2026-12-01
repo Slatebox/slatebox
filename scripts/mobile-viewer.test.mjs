@@ -35,6 +35,7 @@ import { createRelayLive } from "../web/app/server/common/relay-live.mjs";
 import { verifyRoomToken } from "../web/app/server/common/relay-token.mjs";
 import { APP_LINK_PATHS, appleAppSiteAssociation, assetLinks, mountAppLinks } from "../web/app/server/mobile/app-links.mjs";
 import { ANDROID_APP_ORIGIN, relyingParty } from "../web/app/server/passkeys/core.mjs";
+import { PHONES_OFF, PHONES_OFF_MESSAGE, phonesBasis, phonesGate, phonesState, withPhonesSwitch } from "../web/app/server/mobile/phones.mjs";
 import { makeExecWorld } from "./exec-test-world.mjs";
 import { memoryMeteorCollection } from "./action-test-stores.mjs";
 
@@ -50,6 +51,9 @@ const pkce = () => {
 };
 
 async function setup(t, { settings: extra = {} } = {}) {
+  // Admin › Phones as the app reads it (mobile/phones.mjs): tests turn phones off with phones.on = false.
+  const phones = { on: true };
+  const isOn = async () => phones.on;
   const world = makeExecWorld({ limits: { ...EXEC_LIMITS, cpuMs: 1500, wallMs: 8000 } });
   t.after(() => world.close());
   world.users.docs.push({ _id: "guest", isAnonymous: true });
@@ -95,11 +99,11 @@ async function setup(t, { settings: extra = {} } = {}) {
   };
   const stores = { clients: memoryMeteorCollection("client"), requests: memoryMeteorCollection("request"), codes: memoryMeteorCollection("code"), refreshFamily: family };
   const viewer = viewerClient(settings);
-  const core = createOAuthCore({ ...stores, apiTokens: world.tokens, users: world.users, origin, errors, now, firstParty: [viewer].filter(Boolean) });
+  const core = createOAuthCore({ ...stores, apiTokens: world.tokens, users: world.users, origin, errors, now, firstParty: [withPhonesSwitch(viewer, isOn)].filter(Boolean) });
   mountOAuth(app, { express, handlers, core, rateLimit: false, scopes: world.registry.neededScopes() });
   // /api/v1 as server/actions/mount.js authenticates it.
   const audiences = apiAudiences({ origin, viewer });
-  const authenticate = async (req) => principalFromToken(await service.authenticateApiRequest(req, { audience: Object.keys(audiences) }), { audiences });
+  const authenticate = async (req) => phonesGate(principalFromToken(await service.authenticateApiRequest(req, { audience: Object.keys(audiences) }), { audiences }), isOn);
   mountHttp(app, gatedRegistry(world.registry, world.exec.gate), { express, authenticate });
   // /mcp as server/mcp/meteor.js authenticates it: the /mcp resource only.
   const mcpPrincipal = async (bearer) =>
@@ -134,7 +138,7 @@ async function setup(t, { settings: extra = {} } = {}) {
       headers: { ...(bearer && { authorization: `Bearer ${bearer}` }), ...(body !== undefined && { "content-type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     }));
-  return { app, world, core, origin, settings, viewer, service, stores, authorize, tokenRequest, signIn, api, mcpPrincipal, user, tick: (seconds) => (clock += seconds * 1000), now };
+  return { phones, app, world, core, origin, settings, viewer, service, stores, authorize, tokenRequest, signIn, api, mcpPrincipal, user, tick: (seconds) => (clock += seconds * 1000), now };
 }
 
 // ---- the viewer client -------------------------------------------------------------------------
@@ -621,4 +625,69 @@ test("passkeys: the web rules do not loosen; an app origin is never a web origin
   assert.ok(relyingParty({ rootUrl: "http://boards.example.com", settings: { mobile: { android: { passkeyOrigins: [`android:apk-key-hash:${hash}`] } } } }).off);
   // Not a list: nothing added.
   assert.deepEqual(relyingParty({ rootUrl: "https://app.slatebox.com", settings: { mobile: { android: { passkeyOrigins: `android:apk-key-hash:${hash}` } } } }).origins, ["https://app.slatebox.com"]);
+});
+
+// ---- phones on and off (Admin › Phones, SLATEBOX_MOBILE; server/mobile/phones.mjs) ----------------
+
+test("phones state: the settings allow, the stored Admin › Phones choice decides, SLATEBOX_MOBILE=off and the address are final", () => {
+  const allowed = { mobile: { enabled: true, initial: false, setBy: "default", redirects: [APP_REDIRECT] } };
+  assert.deepEqual(phonesState(allowed), { permitted: true, on: false, initial: false, lockedBy: null, setBy: "default", chosen: null });
+  assert.equal(phonesState(allowed, { on: true, by: "admin", at: 1, basis: phonesBasis(allowed) }).on, true);
+  const startsOn = { mobile: { ...allowed.mobile, initial: true } };
+  assert.equal(phonesState(startsOn, { on: false, basis: phonesBasis(startsOn) }).on, false);
+  // slatebox phones on (SLATEBOX_MOBILE=on) after an admin turned phones off: the new setting decides again.
+  const envOn = { mobile: { ...allowed.mobile, initial: true, setBy: "SLATEBOX_MOBILE" } };
+  assert.equal(phonesState(envOn, { on: false, basis: phonesBasis(allowed) }).on, true);
+  assert.equal(phonesState(envOn, { on: false, basis: phonesBasis(envOn) }).on, false);
+  // Cloud's settings.json (no initial): on until someone chooses.
+  assert.equal(phonesState({ mobile: { redirects: [APP_REDIRECT] } }).on, true);
+  const lockedOff = phonesState({ mobile: { enabled: false, setBy: "SLATEBOX_MOBILE", lockedBy: "SLATEBOX_MOBILE" } }, { on: true });
+  assert.equal(lockedOff.on, false);
+  assert.equal(lockedOff.lockedBy, "SLATEBOX_MOBILE");
+  assert.equal(phonesState({ mobile: { enabled: false, lockedBy: "address" } }, { on: true }).lockedBy, "address");
+  assert.equal(phonesState({}).permitted, false);
+});
+
+test("phones off ends a signed-in phone's access at its next request, and its refresh; on again, it reads again", async (t) => {
+  const w = await setup(t);
+  const signed = await w.signIn();
+  assert.equal(signed.status, 200);
+  assert.equal((await w.api("/me", signed.tokens.access_token)).status, 200);
+  w.phones.on = false;
+  const refused = await w.api("/me", signed.tokens.access_token);
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.error.code, PHONES_OFF);
+  assert.equal(refused.body.error.message, PHONES_OFF_MESSAGE);
+  const refresh = await w.tokenRequest({ grant_type: "refresh_token", client_id: VIEWER_CLIENT_ID, refresh_token: signed.tokens.refresh_token });
+  assert.equal(refresh.status, 400);
+  assert.equal(refresh.body.error, "invalid_grant");
+  assert.match(refresh.body.error_description, /phone app is off/);
+  w.phones.on = true;
+  assert.equal((await w.api("/me", signed.tokens.access_token)).status, 200);
+  const again = await w.tokenRequest({ grant_type: "refresh_token", client_id: VIEWER_CLIENT_ID, refresh_token: signed.tokens.refresh_token });
+  assert.equal(again.status, 200, "the refresh token was not used up by the refusal");
+});
+
+test("phones off: a new phone sign-in is refused before the consent page, and a code already given is not exchanged", async (t) => {
+  const w = await setup(t);
+  w.phones.on = false;
+  const { started } = await w.signIn();
+  assert.equal(started.status, 302);
+  const back = new URL(started.location);
+  assert.equal(back.protocol, "com.slatebox.viewer:");
+  assert.equal(back.searchParams.get("error"), "access_denied");
+  assert.match(back.searchParams.get("error_description"), /phone app is off/);
+  assert.equal(w.stores.requests.docs.length, 0, "no consent request was kept");
+});
+
+test("a deactivated account's phone cannot refresh, and an MCP or personal token is never held to the phones switch", async (t) => {
+  const w = await setup(t);
+  const signed = await w.signIn();
+  w.user("owner").isDisabled = true;
+  const refresh = await w.tokenRequest({ grant_type: "refresh_token", client_id: VIEWER_CLIENT_ID, refresh_token: signed.tokens.refresh_token });
+  assert.equal(refresh.status, 400);
+  assert.match(refresh.body.error_description, /not available/);
+  delete w.user("owner").isDisabled;
+  assert.equal(await phonesGate({ kind: "agent", userId: "owner" }, async () => false).then((p) => p.userId), "owner");
+  assert.equal(await phonesGate(null, async () => false), null);
 });

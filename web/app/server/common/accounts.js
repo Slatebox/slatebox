@@ -12,6 +12,12 @@ export function createTrustedUser(options, fields = {}) {
   return trusted.withValue(fields, () => Accounts.createUserAsync(options))
 }
 
+/** Whether the account being made right now is one the server makes itself (an invitation), not a guest. */
+export function createdByServer() {
+  const fields = trusted.get()
+  return Boolean(fields) && fields.isAnonymous !== true
+}
+
 /** Run make() with the fields only the server may set (the team), e.g. around Accounts.insertUserDoc. */
 export function withTrustedFields(fields, make) {
   return trusted.withValue(fields, make)
