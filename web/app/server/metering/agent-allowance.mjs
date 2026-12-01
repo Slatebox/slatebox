@@ -41,8 +41,9 @@ import { proPriceWords } from '../../imports/api/pro/prices.mjs'
 // The meter features it pays for (ai-control/catalogue.mjs meterFeatures): the conversation on a
 // slate and its routing ('welcome'), its drafts ('generation'), the canvas conversation, the agent on
 // a note and board drafts ('workshop'), the lane and map conversations, custom shapes, and
-// Auto-organize with the agent on a project ('project-organize').
-export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize'])
+// Auto-organize with the agent on a project ('project-organize'), and a picture or document read into a
+// diagram ('picture-diagram').
+export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram'])
 
 // The one place the defaults live. The operator changes them with settings.metering.agentAllowance
 // (checked at start) and an administrator in Admin → AI control → Free agent allowance (stored in the

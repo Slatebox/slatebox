@@ -16,6 +16,7 @@ import start from './start.mjs'
 import recipes from './recipes.mjs'
 import live from './live.mjs'
 import projects from './projects.mjs'
+import vision from './vision.mjs'
 
-export const EVALS = Object.freeze({ shape, workshop, 'workshop.draft': workshopDraft, canvas, 'agent.slatebox': agent, presentation, library, connectors, interview, 'personal.suggest': personal, ...voice, 'profile.sources': profileSources, 'profile.import': profileImport, 'start.interview': start, recipes, 'call.build': live, 'projects.organize': projects })
+export const EVALS = Object.freeze({ shape, workshop, 'workshop.draft': workshopDraft, canvas, 'agent.slatebox': agent, presentation, library, connectors, interview, 'personal.suggest': personal, ...voice, 'profile.sources': profileSources, 'profile.import': profileImport, 'start.interview': start, recipes, 'call.build': live, 'projects.organize': projects, 'vision.diagram': vision })
 export const evalsFor = (surface) => EVALS[surface] || []

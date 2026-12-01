@@ -64,9 +64,10 @@ export const IMPORT_FORMATS = Object.freeze({
 })
 export const FORMAT_IDS = Object.freeze(Object.keys(IMPORT_FORMATS))
 /** Every extension a file picker offers. */
-export const IMPORT_EXTENSIONS = Object.freeze([...new Set(Object.values(IMPORT_FORMATS).flatMap((f) => f.extensions)), '.xml', '.svg', '.png', '.json', '.vsd', '.vdx'])
+// The pictures and documents the agent reads (vision.mjs) are offered too.
+export const IMPORT_EXTENSIONS = Object.freeze([...new Set(Object.values(IMPORT_FORMATS).flatMap((f) => f.extensions)), '.xml', '.svg', '.png', '.json', '.vsd', '.vdx', '.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.docx'])
 
-export const UNSUPPORTED = 'Slatebox imports draw.io, Visio (.vsdx), Lucidchart (CSV or .vsdx), Excalidraw, tldraw, Graphviz (.dot), PlantUML, Mermaid, XMind, FreeMind, OPML and Markdown outlines. Export the diagram as one of those.'
+export const UNSUPPORTED = 'Slatebox imports draw.io, Visio (.vsdx), Lucidchart (CSV or .vsdx), Excalidraw, tldraw, Graphviz (.dot), PlantUML, Mermaid, XMind, FreeMind, OPML and Markdown outlines, and the agent reads pictures (PNG, JPEG, GIF, WebP), PDFs and Word documents. Export the diagram as one of those.'
 
 /** What the bytes hold, when the name says nothing (or says .xml, .json, .svg, .png). */
 export function sniffFormat(bytes) {

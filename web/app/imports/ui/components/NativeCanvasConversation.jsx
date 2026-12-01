@@ -16,7 +16,7 @@ import {loadLibrary} from './library/libraryBus'
 import BoardRules from './workshop/BoardRules'
 import {previewAsksForCards,previewHeading,previewKeepSentence,previewSaidLine} from '../../api/common/conversation-preview.mjs'
 import {useAtom,useAtomValue,useSetAtom} from 'jotai'
-import {agentStarterRun,askableAgentsAtom,feedbackOpenAtom,openChatWithAtom} from '../jotai/atoms'
+import {agentStarterRun,askableAgentsAtom,feedbackOpenAtom,importDiagramDialog,openChatWithAtom} from '../jotai/atoms'
 import {agentChatReply,agentErrorReply,agentOfTurn,mentionItems,routeMessage,sameAgentName} from '../../api/common/agent-mention.mjs'
 import {inviteAvailableAtom,inviteRequestAtom,openAgentAtom} from './AgentPresenceListener'
 import {enterpriseState} from '../../api/common/edition.mjs'
@@ -113,6 +113,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const openChip=useSetAtom(openAgentAtom)
   // Edit on a feedback card: the Send feedback dialog, with the draft (components/feedback/FeedbackDialog.jsx).
   const openFeedback=useSetAtom(feedbackOpenAtom)
+  // Import a diagram, opened at a picture or document (the agent reads it; ImportDiagramDialog).
+  const openImport=useSetAtom(importDiagramDialog)
   // Who the conversation is with: after "@GitHub", follow-ups go to GitHub until the person clears it
   // ("Replying to GitHub ×") or names someone else ("@Slatebox", "@Linear"). For this visit only: a
   // reload starts with Slatebox, so a message is never sent to an agent the person can't see chosen.
@@ -437,6 +439,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       </Box>}
       {/* One way to browse at a time: not under the library, nor under the first turn's own cards. */}
       {!view && !firstTurn && <AddStrip empty={empty} hasBoard={false} onAdd={addEntry} onBrowse={()=>browse()} compact={history.length>0 || Boolean(draft)} />}
+      {/* A whiteboard photo, a sketch, a screenshot or a document: the agent reads it, plans first, and suggests it here. */}
+      {!view && !draft && <Button size="small" data-picture-to-diagram="" onClick={()=>openImport('picture')} sx={{mt:.5,px:.5,minWidth:0,textTransform:'none'}}>From a picture or document…</Button>}
     </>}
     prompt={empty ? null : 'What should happen on this slate?'}
     starters={!empty && <Box aria-label="Starter messages" sx={{display:'flex',flexWrap:'wrap',gap:.5,my:1}}>

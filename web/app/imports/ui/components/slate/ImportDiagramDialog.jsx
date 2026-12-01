@@ -6,18 +6,22 @@
 // the file's name and hash, and may be signed off at once ("Mark as reviewed", slates.attest: the
 // record names the file and its hash). Where the server has the Miro app, Import from Miro sits
 // below (enterprise, the diagramimport.sources slot).
+// A whiteboard photo, a sketch, a screenshot, a PDF or a Word document is read by the agent instead
+// (one agent request). With "Plan first" (on unless turned off) the agent answers its plan and up to
+// three questions before anything is drawn; the person answers or changes it, then builds it or
+// discards it. Drawn on this slate, it arrives as the agent's suggestions to keep or discard.
 import React, { useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useNavigate } from 'react-router-dom'
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, Radio, RadioGroup, Stack, TextField, Typography,
+  Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, Radio, RadioGroup, Stack, Switch, TextField, Typography,
 } from '@mui/material'
 import Close from '@mui/icons-material/Close'
 import UploadFile from '@mui/icons-material/UploadFile'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import { expectOwnRuns } from '../../../api/client/ownRuns.mjs'
-import { IMPORT_ACCEPT, IMPORT_MAX_BYTES, IMPORT_TOOLS, isExcalidrawLink, pastedFileName } from '../../../api/common/diagram-formats.mjs'
+import { AGENT_READ_EXTENSIONS, IMPORT_ACCEPT, IMPORT_MAX_BYTES, IMPORT_TOOLS, agentReads, isExcalidrawLink, pastedFileName } from '../../../api/common/diagram-formats.mjs'
 import { vendorMark } from '../../../api/common/vendor-logos.mjs'
 import VendorLogo from '../VendorLogo.jsx'
 
@@ -44,11 +48,18 @@ async function excalidrawScene(link) {
   }
 }
 
+// What one agent request costs, in the words of this server: Slatebox Cloud says how it is paid for; a
+// server of one's own has no prices.
+const agentCost = () => (Meteor.settings.public?.metered === true
+  ? 'One agent request: from your free agent requests, then Pro credits or your own key.'
+  : 'One agent request.')
+
 /**
  * shareId: the open slate; canAddHere: the person may edit it (then "Add to this slate" is offered).
  * slate: the open canvas (its own runs are one undo step). onClose(result): result.created when drawn here.
+ * picture: opened from Ask Slatebox at a picture or document (the agent reads it).
  */
-export default function ImportDiagramDialog({ open, onClose, shareId = null, canAddHere = false, slate = null }) {
+export default function ImportDiagramDialog({ open, onClose, shareId = null, canAddHere = false, slate = null, picture = false }) {
   const navigate = useNavigate()
   const picker = useRef(null)
   const [file, setFile] = useState(null)
@@ -62,13 +73,23 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
   const [reviewNote, setReviewNote] = useState('')
   // What was drawn, when the import left something out: shown before the dialog closes.
   const [done, setDone] = useState(null)
+  // A picture or document: the agent's plan first (on unless turned off), what to draw, the plan it
+  // answered (with its draft) and the person's answers to its questions.
+  const [planFirst, setPlanFirst] = useState(true)
+  const [wish, setWish] = useState('')
+  const [plan, setPlan] = useState(null)
+  const [answers, setAnswers] = useState({})
   const here = where === 'here' && canAddHere && Boolean(shareId)
+  const byAgent = Boolean(file && agentReads(file.name))
 
   const close = (result) => {
     setFile(null)
     setPasted('')
     setError('')
     setDone(null)
+    setPlan(null)
+    setAnswers({})
+    setWish('')
     setReview(false)
     setReviewNote('')
     onClose(result)
@@ -90,6 +111,8 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
     }
     setFile(chosen)
     setPasted('')
+    setPlan(null)
+    setAnswers({})
   }
 
   // One import, whichever source: slates.importDiagram for a file or text, miro.importBoard from the Miro row.
@@ -98,8 +121,19 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
     setError('')
     try {
       const asked = Meteor.callAsync(method, { ...input, ...(here ? { shareId } : {}) })
-      // Drawn into the open slate, the import is one step its person can undo.
-      const made = await (here && slate ? expectOwnRuns(slate, asked, (answer) => answer?.revision) : asked)
+      // Drawn into the open slate, the import is one step its person can undo (suggestions save nothing yet).
+      const made = await (here && slate ? expectOwnRuns(slate, asked, (answer) => (answer?.outcome === 'suggested' ? null : answer?.revision)) : asked)
+      // The agent's plan: shown, nothing drawn yet.
+      if (input.planOnly && made?.plan) {
+        setPlan(made)
+        setAnswers({})
+        return
+      }
+      // Suggested on this slate: the ghosts are on the canvas to keep or discard.
+      if (made?.outcome === 'suggested') {
+        close()
+        return
+      }
       // A new slate marked as reviewed is signed off now: the version as imported, naming the file.
       if (!here && review && made.shareId) await Meteor.callAsync('slates.attest', { shareId: made.shareId, note: reviewNote.trim() })
       // Something was left out (an SVG or unreachable picture, loose lines): say so, and what was drawn, before leaving.
@@ -120,7 +154,13 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
     }
   }
 
+  // The person's words for the agent: what to draw, then each answer to its plan's questions.
+  const said = () => [wish.trim(), ...(plan?.plan?.questions || []).map((q, i) => (answers[i]?.trim() ? `${q} ${answers[i].trim()}` : '')).filter(Boolean)].filter(Boolean).join('\n').slice(0, 1000)
+
   async function submit() {
+    // The plan kept: drawn from its draft (no request), or changed first by the agent with the person's answers.
+    if (plan) return run('slates.importDiagram', { draft: plan.draft, ...(said() && { instructions: said() }) })
+    if (file && byAgent) return run('slates.importDiagram', { fileName: file.name, data: base64(await file.arrayBuffer()), ...(planFirst && { planOnly: true }), ...(wish.trim() && { instructions: wish.trim().slice(0, 1000) }) })
     if (file) return run('slates.importDiagram', { fileName: file.name, data: base64(await file.arrayBuffer()) })
     const text = pasted.trim()
     if (!text) return undefined
@@ -139,11 +179,14 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
   }
 
   const ready = Boolean(file || pasted.trim())
-  const goLabel = !here && review ? 'Import and sign off' : 'Import'
+  const goLabel = byAgent
+    ? planFirst ? (busy ? 'Reading…' : 'Show the plan') : here ? 'Suggest on this slate' : 'Make the slate'
+    : !here && review ? 'Import and sign off' : 'Import'
+  const buildLabel = here ? 'Suggest on this slate' : review ? 'Make the slate and sign off' : 'Make the slate'
   return (
     <Dialog open={open} onClose={() => (done ? finish() : close())} maxWidth="sm" fullWidth aria-labelledby="import-diagram-title" data-import-diagram="">
       <DialogTitle id="import-diagram-title" sx={{ pr: 6 }}>
-        Import a diagram
+        {picture ? 'Turn a picture or document into a diagram' : 'Import a diagram'}
         <IconButton aria-label="Close" onClick={() => (done ? finish() : close())} sx={{ position: 'absolute', right: 8, top: 8 }}><Close /></IconButton>
       </DialogTitle>
       {done ? (
@@ -160,18 +203,52 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
             <Button variant="contained" data-import-done="" onClick={finish}>{done.drawnHere ? 'Done' : 'Open the slate'}</Button>
           </DialogActions>
         </>
+      ) : plan ? (
+        <>
+          <DialogContent>
+            <Stack spacing={2} data-import-plan="">
+              <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>{plan.plan.title}</Typography>
+              {plan.plan.summary && <Typography variant="body2">{plan.plan.summary}</Typography>}
+              <Typography variant="body2" color="text.secondary">
+                The agent's plan: {plan.plan.notes} {plan.plan.notes === 1 ? 'note' : 'notes'}, {plan.plan.lines} {plan.plan.lines === 1 ? 'line' : 'lines'}{plan.plan.frames ? `, ${plan.plan.frames} ${plan.plan.frames === 1 ? 'frame' : 'frames'}` : ''}. Nothing is drawn until you build it.
+              </Typography>
+              <Box component="ul" aria-label="What it will draw" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, listStyle: 'none', p: 0, m: 0 }}>
+                {plan.plan.outline.slice(0, 16).map((text, i) => <Box component="li" key={i}><Chip size="small" label={text} /></Box>)}
+                {plan.plan.outline.length > 16 && <Box component="li"><Chip size="small" variant="outlined" label={`+${plan.plan.notes - 16} more`} /></Box>}
+              </Box>
+              {plan.plan.questions.map((question, i) => (
+                <TextField key={question} label={question} size="small" value={answers[i] || ''} onChange={(e) => setAnswers({ ...answers, [i]: e.target.value })} inputProps={{ maxLength: 300, 'data-import-answer': '' }} />
+              ))}
+              <TextField label="Anything to change?" size="small" value={wish} onChange={(e) => setWish(e.target.value)} inputProps={{ maxLength: 500 }}
+                helperText={said() ? `The agent changes the plan as you say, then draws it. ${agentCost()}` : 'Build it as planned: no further agent request.'} />
+              {!here && review && (
+                <TextField label="Review note" required multiline minRows={2} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} helperText="What you checked, and why this diagram is right." inputProps={{ maxLength: 4000 }} />
+              )}
+              {error && <Alert severity="error">{error}</Alert>}
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button data-import-discard="" onClick={() => { setPlan(null); setAnswers({}) }}>Discard</Button>
+            <Button variant="contained" data-import-build="" disabled={busy || (!here && review && reviewNote.trim().length < 3)} onClick={submit}>{busy ? 'Drawing…' : buildLabel}</Button>
+          </DialogActions>
+        </>
       ) : (
         <>
           <DialogContent>
             <Stack spacing={2}>
-              <Typography variant="body2" color="text.secondary">
-                Bring a diagram in as notes, lines and frames you can edit, where its shapes were drawn: {IMPORT_TOOLS.join(', ')}. Pictures come in too, as photo notes.
-              </Typography>
-              <Box component="ul" aria-label="Diagram tools it reads" data-import-tools="" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, listStyle: 'none', p: 0, m: 0 }}>
+              {picture && (
+                <Typography variant="body2" data-import-picture-intro="">
+                  Drop a whiteboard photo, a napkin sketch, a screenshot of a diagram, a PDF or a Word document. The agent reads it and draws it as notes and lines you can edit.
+                </Typography>
+              )}
+              {!picture && <Typography variant="body2" color="text.secondary">
+                Bring a diagram in as notes, lines and frames you can edit, where its shapes were drawn: {IMPORT_TOOLS.join(', ')}. Pictures come in too, as photo notes. A whiteboard photo, a sketch, a screenshot, a PDF or a Word document is read by the agent.
+              </Typography>}
+              {!picture && <Box component="ul" aria-label="Diagram tools it reads" data-import-tools="" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, listStyle: 'none', p: 0, m: 0 }}>
                 {IMPORT_TOOLS.filter((tool) => vendorMark(tool)).map((tool) => (
                   <Box component="li" key={tool} title={tool}><VendorLogo vendor={tool} size={28} mark={16} radius="8px" /></Box>
                 ))}
-              </Box>
+              </Box>}
               <Box
                 role="button"
                 tabIndex={0}
@@ -184,10 +261,17 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
                 sx={{ border: '2px dashed', borderColor: dragging ? 'primary.main' : 'divider', borderRadius: 2, p: 3, textAlign: 'center', cursor: 'pointer', bgcolor: dragging ? 'action.hover' : 'transparent', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}
               >
                 <UploadFile color="action" />
-                <Typography variant="body2" sx={{ mt: 0.5 }}>{file ? file.name : 'Drop a file here, or choose one'}</Typography>
-                <input ref={picker} hidden type="file" accept={IMPORT_ACCEPT.join(',')} data-import-file="" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
+                <Typography variant="body2" sx={{ mt: 0.5 }}>{file ? file.name : picture ? 'Drop a picture or document here, or choose one' : 'Drop a file here, or choose one'}</Typography>
+                <input ref={picker} hidden type="file" accept={(picture ? [...AGENT_READ_EXTENSIONS, '.md', '.txt'] : IMPORT_ACCEPT).join(',')} data-import-file="" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
               </Box>
-              <TextField
+              {byAgent && (
+                <Stack spacing={1} data-import-agent="">
+                  <Alert severity="info">The agent reads this {/\.(pdf|docx)$/i.test(file.name) ? 'document' : 'picture'} and draws what it shows. {agentCost()}</Alert>
+                  <FormControlLabel control={<Switch checked={planFirst} onChange={(e) => setPlanFirst(e.target.checked)} inputProps={{ 'data-import-plan-first': '' }} />} label="Plan first: see what it will draw, and answer its questions" />
+                  <TextField label="What to draw (optional)" size="small" value={wish} onChange={(e) => setWish(e.target.value)} inputProps={{ maxLength: 500 }} helperText="For example: only the payment steps, or one frame per team." />
+                </Stack>
+              )}
+              {!picture && <TextField
                 label="Or paste the diagram's text, or an excalidraw.com link"
                 multiline
                 minRows={2}
@@ -196,10 +280,10 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
                 onChange={(e) => { setPasted(e.target.value); setFile(null); setError('') }}
                 inputProps={{ 'data-import-paste': '' }}
                 helperText="Mermaid, Graphviz, PlantUML, draw.io XML, or an outline (one item per line)."
-              />
-              <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>
-                From Lucidchart, export as Visio (.vsdx) to keep where shapes are, or as CSV. Whimsical and FigJam have no diagram export: paste their text as an outline.
-              </Typography>
+              />}
+              {!picture && <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>
+                From Lucidchart, export as Visio (.vsdx) to keep where shapes are, or as CSV. Whimsical and FigJam have no diagram export: paste their text as an outline, or drop a screenshot for the agent to read.
+              </Typography>}
               {canAddHere && shareId && (
                 <RadioGroup row value={where} onChange={(e) => setWhere(e.target.value)} aria-label="Where to draw it">
                   <FormControlLabel value="here" control={<Radio size="small" />} label="Add to this slate" />
@@ -213,7 +297,7 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
                 <TextField label="Review note" required multiline minRows={2} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} helperText="What you checked, and why this diagram is right." inputProps={{ maxLength: 4000 }} />
               )}
               {error && <Alert severity="error">{error}</Alert>}
-              <EnterpriseSlot name="diagramimport.sources" busy={busy} onImport={(method, input) => run(method, input)} />
+              {!picture && <EnterpriseSlot name="diagramimport.sources" busy={busy} onImport={(method, input) => run(method, input)} />}
             </Stack>
           </DialogContent>
           <DialogActions>
@@ -232,4 +316,5 @@ ImportDiagramDialog.propTypes = {
   shareId: PropTypes.string,
   canAddHere: PropTypes.bool,
   slate: PropTypes.object,
+  picture: PropTypes.bool,
 }

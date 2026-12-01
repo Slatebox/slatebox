@@ -60,6 +60,7 @@ import { posterAllowedFor, createHourlyLimit } from '../media/media-lookup.mjs'
 import { cleanPhoto } from '../common/photo-clean.mjs'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
 import { PICTURE_KINDS } from '../diagram-import/pictures.mjs'
+import { pictureReader } from '../diagram-import/reader-meteor'
 import { deleteStoredFile, newUploadKey, storeFile, storedFileBase, storedFileKey } from '../common/fileStore'
 import { uploadKeyFor } from '../common/upload-keys.mjs'
 import { PHOTO_LIMITS } from './photos.mjs'
@@ -328,6 +329,8 @@ Object.assign(deps, { teamSso, teamPerson, startSsoTry, ssoSignOutUrl })
 deps.projects = projectsCore
 // projects.organize.* (server/projects/organize.mjs): Auto-organize with the agent
 deps.projectOrganizer = projectOrganizer
+// slates.importDiagram on a picture or document (server/diagram-import/vision.mjs): the agent reads it, metered
+deps.pictureReader = pictureReader
 deps.placeSlate = (user, projectId, options) => checkPlacement({ access: projectAccess }, user, projectId, options)
 // slates.attest, slates.attestations, attestations.* (server/attestations): signed-off versions
 deps.attestations = attestations

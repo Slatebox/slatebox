@@ -68,6 +68,9 @@
 // settings), and moving a team (team.export, teamImports.*) became a tool-only toolset to keep the index in its budget;
 // the three exec sites (exec:first, exec:fix, exec:noChange) were recorded again, no prompt text changed, every other
 // site kept its bytes.
+// Picture or document to diagram (2026-11-30) added four sites (vision:picture, vision:pdf, vision:document,
+// vision:revise): a picture, a PDF, a document's words and a draft, each with the person's words apart as data;
+// every other site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

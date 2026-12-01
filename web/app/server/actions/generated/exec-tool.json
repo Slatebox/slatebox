@@ -5609,8 +5609,8 @@
     },
     {
       "name": "import_diagram",
-      "title": "Import a draw.io, Visio, Lucid, Excalidraw, PlantUML or other diagram",
-      "description": "Turn a diagram file from another tool (draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML, Markdown outline) into editable notes, lines and frames on a slate, keeping where its shapes were drawn, its pictures as photo notes. Returns the slate link. The full reference is in describe, methods [\"slates.importDiagram\"].",
+      "title": "Import a diagram file, or a picture or document the agent reads",
+      "description": "Turn a diagram file from another tool (draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML, Markdown outline) into editable notes, lines and frames on a slate, keeping where its shapes were drawn, its pictures as photo notes. A whiteboard photo, sketch, screenshot, PDF or Word document is read by the agent (planOnly first for its plan and questions). Returns the slate link. The full reference is in describe, methods [\"slates.importDiagram\"].",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5652,9 +5652,72 @@
               "opml",
               "freemind",
               "xmind",
-              "outline"
+              "outline",
+              "picture",
+              "document"
             ],
-            "description": "The format, when the file name does not say it."
+            "description": "The format, when the file name does not say it. picture or document: the agent reads it (a picture or PDF is found from its bytes without this)."
+          },
+          "url": {
+            "type": "string",
+            "minLength": 9,
+            "maxLength": 2000,
+            "pattern": "^https://",
+            "description": "A picture or document at a public https address, instead of data."
+          },
+          "planOnly": {
+            "type": "boolean",
+            "description": "A picture or document: answer the agent's plan and questions and the draft, drawing nothing."
+          },
+          "draft": {
+            "type": "object",
+            "description": "The draft a planOnly answer gave: draws it without reading the file again (no agent request), or with instructions the agent changes it first.",
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "summary": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "layout": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "shapes": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 150,
+                "items": {
+                  "type": "object"
+                }
+              },
+              "lines": {
+                "type": "array",
+                "maxItems": 300,
+                "items": {
+                  "type": "object"
+                }
+              },
+              "questions": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "string",
+                  "maxLength": 500
+                }
+              }
+            },
+            "required": [
+              "shapes"
+            ]
+          },
+          "instructions": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "A picture or document: what to draw, or your answers to the plan's questions, in your words."
           },
           "shareId": {
             "type": "string",
@@ -5693,7 +5756,7 @@
         "additionalProperties": false
       },
       "annotations": {
-        "title": "Import a draw.io, Visio, Lucid, Excalidraw, PlantUML or other diagram",
+        "title": "Import a diagram file, or a picture or document the agent reads",
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false,

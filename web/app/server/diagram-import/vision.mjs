@@ -1,0 +1,424 @@
+// Picture or document to diagram: a whiteboard photo, a napkin sketch, a screenshot of a diagram, a
+// PDF, a Word document or a written plan, read by the agent into the one model every reader returns
+// (common.mjs), so it is drawn as every import is (graph.mjs): real notes, lines and frames.
+//
+// The agent answers with one forced draw_diagram call (surface vision.diagram, request and meter
+// feature picture-diagram; its model is the one bound in Admin → AI control, never named here). Its
+// answer is checked here, never trusted: shapes, lines and words are capped, ids must match, colors
+// are colors. The checked answer is also the "draft" a plan answers with, so a person (or an agent)
+// can look at the plan, then draw it without the file being read again.
+//
+// Pure: bytes and answers in, requests and models out. The action (actions/slate-diagram-import.mjs)
+// runs the request through deps.pictureReader, inside the meter.
+import { cleanText, color, refuse } from './common.mjs'
+import { readZip } from './zip.mjs'
+import { decodeEntities } from './xml.mjs'
+import { withBudget } from './budget.mjs'
+import { promptText } from '../ai-control/prompts/index.mjs'
+import { textOf, toolCallOf } from '../ai-control/fixtures/answer.mjs'
+
+export const PICTURE_FEATURE = 'picture-diagram'
+export const AGENT_FORMATS = Object.freeze({ picture: 'a picture', document: 'a document' })
+export const VISION_LIMITS = Object.freeze({
+  bytes: 5 * 1024 * 1024,
+  shapes: 150,
+  lines: 300,
+  questions: 3,
+  shapeChars: 300,
+  labelChars: 120,
+  titleChars: 120,
+  summaryChars: 400,
+  questionChars: 200,
+  instructionsChars: 1000,
+  documentChars: 60000,
+  idChars: 40,
+  grid: 1000,
+})
+// A 1000-wide grid drawn at twice its size: a box a fifth of the picture wide is a 400-wide note.
+const SCALE = 2
+const SHAPES = Object.freeze(['rectangle', 'roundedrectangle', 'ellipse', 'circle', 'diamond', 'hexagon', 'parallelogram'])
+const LAYOUTS = Object.freeze(['as drawn', 'top to bottom', 'left to right'])
+const ARROWS = Object.freeze(['end', 'both', 'none'])
+
+// The one tool the agent answers with. Its description is a prompt (tool.draw_diagram).
+export const DRAW_TOOL = Object.freeze({
+  name: 'draw_diagram',
+  parameters: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', description: 'A short name for the diagram.' },
+      summary: { type: 'string', description: 'One or two sentences: what you drew.' },
+      layout: { type: 'string', enum: LAYOUTS },
+      shapes: {
+        type: 'array',
+        maxItems: VISION_LIMITS.shapes,
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            text: { type: 'string' },
+            shape: { type: 'string', enum: SHAPES },
+            x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' },
+            fill: { type: 'string', description: 'A hex color, only when the picture shows one.' },
+            frame: { type: 'boolean', description: 'true for a box that holds other shapes.' },
+            in: { type: 'string', description: 'The id of the frame this shape is inside.' },
+          },
+          required: ['id', 'text'],
+        },
+      },
+      lines: {
+        type: 'array',
+        maxItems: VISION_LIMITS.lines,
+        items: {
+          type: 'object',
+          properties: {
+            from: { type: 'string' }, to: { type: 'string' }, label: { type: 'string' },
+            dashed: { type: 'boolean' }, arrow: { type: 'string', enum: ARROWS },
+          },
+          required: ['from', 'to'],
+        },
+      },
+      questions: { type: 'array', maxItems: VISION_LIMITS.questions, items: { type: 'string' } },
+    },
+    required: ['title', 'layout', 'shapes', 'lines'],
+  },
+})
+export const drawTool = () => ({ ...DRAW_TOOL, description: promptText('tool.draw_diagram') })
+
+// What a file is, from its first bytes (never its name alone).
+const startsWith = (bytes, text, at = 0) => bytes.length >= at + text.length && bytes.toString('latin1', at, at + text.length) === text
+export const isPngBytes = (bytes) => bytes.length >= 8 && bytes.readUInt32BE(0) === 0x89504e47 && bytes.readUInt32BE(4) === 0x0d0a1a0a
+const isJpeg = (bytes) => bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+const isGif = (bytes) => startsWith(bytes, 'GIF87a') || startsWith(bytes, 'GIF89a')
+const isWebp = (bytes) => startsWith(bytes, 'RIFF') && startsWith(bytes, 'WEBP', 8)
+const isPdf = (bytes) => startsWith(bytes, '%PDF-')
+const isZip = (bytes) => bytes.length >= 4 && bytes.readUInt32LE(0) === 0x04034b50
+
+/** The picture's media type, or null: PNG, JPEG, GIF or WebP. */
+export function pictureType(bytes) {
+  if (!Buffer.isBuffer(bytes)) return null
+  if (isPngBytes(bytes)) return 'image/png'
+  if (isJpeg(bytes)) return 'image/jpeg'
+  if (isGif(bytes)) return 'image/gif'
+  if (isWebp(bytes)) return 'image/webp'
+  return null
+}
+
+/** Whether a PNG carries a draw.io diagram (its mxfile text chunk): then the draw.io reader takes it, for free. */
+export function pngHoldsDrawio(bytes) {
+  if (!isPngBytes(bytes)) return false
+  let at = 8
+  while (at + 12 <= bytes.length) {
+    const size = bytes.readUInt32BE(at)
+    const type = bytes.toString('latin1', at + 4, at + 8)
+    if (type === 'tEXt' || type === 'zTXt' || type === 'iTXt') {
+      const keyword = bytes.toString('latin1', at + 8, Math.min(at + 8 + 80, at + 8 + size)).split('\0')[0]
+      if (keyword === 'mxfile' || keyword === 'mxGraphModel') return true
+    }
+    if (type === 'IEND') break
+    at += 12 + size
+  }
+  return false
+}
+
+function isDocx(bytes) {
+  if (!isZip(bytes)) return false
+  try {
+    return readZip(bytes).has('word/document.xml')
+  } catch {
+    return false
+  }
+}
+
+const textLike = (bytes) => {
+  const head = bytes.subarray(0, 4096)
+  // Text has no NUL bytes and decodes as UTF-8 without replacement characters.
+  return !head.includes(0) && !bytes.toString('utf8', 0, Math.min(bytes.length, 65536)).includes('�')
+}
+
+/**
+ * Whether the agent reads this file, and as what: 'picture' (a PNG, JPEG, GIF or WebP that is not
+ * a draw.io PNG) or 'document' (a PDF or a Word .docx), or with format named outright 'document'
+ * for a text file too (a Markdown plan read by the agent, not as an outline). null: a diagram reader
+ * takes it (or no one does). Refuses a named format the bytes are not.
+ */
+export function agentFormatOf(bytes, given) {
+  if (given === 'picture') {
+    if (!pictureType(bytes)) refuse('A picture is a PNG, JPEG, GIF or WebP file.', 'diagram_unsupported')
+    return 'picture'
+  }
+  if (given === 'document') {
+    if (isPdf(bytes) || isDocx(bytes) || textLike(bytes)) return 'document'
+    refuse('A document is a PDF, a Word file (.docx), or text such as Markdown.', 'diagram_unsupported')
+  }
+  if (given) return null
+  if (pictureType(bytes)) return isPngBytes(bytes) && pngHoldsDrawio(bytes) ? null : 'picture'
+  if (isPdf(bytes) || isDocx(bytes)) return 'document'
+  return null
+}
+
+/** A Word document's words, a paragraph a line (headings marked with #), at most documentChars. */
+export function docxText(bytes) {
+  return withBudget(() => {
+    let entries
+    try {
+      entries = readZip(bytes)
+    } catch {
+      return refuse('This Word file could not be opened.')
+    }
+    const part = entries.get('word/document.xml')
+    if (!part) return refuse('This is not a Word document (.docx).', 'diagram_unsupported')
+    const xml = part().toString('utf8')
+    const lines = []
+    let length = 0
+    const paragraph = /<w:p[\s>][\s\S]*?<\/w:p>/g
+    for (let match = paragraph.exec(xml); match && length < VISION_LIMITS.documentChars; match = paragraph.exec(xml)) {
+      const p = match[0]
+      const words = [...p.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((m) => decodeEntities(m[1])).join('')
+      if (!words.trim()) continue
+      const heading = /<w:pStyle\s+w:val="(?:Heading|Title)(\d?)"/i.exec(p)
+      const listed = /<w:numPr[\s>/]/.test(p)
+      const line = heading ? `${'#'.repeat(Math.min(6, Number(heading[1]) || 1))} ${words.trim()}` : listed ? `- ${words.trim()}` : words.trim()
+      lines.push(line)
+      length += line.length + 1
+    }
+    return lines.join('\n').slice(0, VISION_LIMITS.documentChars)
+  })
+}
+
+/**
+ * What the agent reads: { kind: 'image', mediaType, base64 } for a picture, { kind: 'pdf', base64 }
+ * for a PDF, { kind: 'text', text } for a Word document or a text file. Refuses an empty one.
+ */
+export function sourceOf(format, bytes) {
+  if (!Buffer.isBuffer(bytes) || !bytes.length) refuse('The file is empty.', 'diagram_empty')
+  if (bytes.length > VISION_LIMITS.bytes) refuse('The file is larger than 5 MB.', 'diagram_too_large')
+  if (format === 'picture') return { kind: 'image', mediaType: pictureType(bytes), base64: bytes.toString('base64') }
+  if (isPdf(bytes)) return { kind: 'pdf', base64: bytes.toString('base64') }
+  const text = isDocx(bytes) ? docxText(bytes) : cleanText(bytes.toString('utf8').replace(/^\uFEFF/, '')).slice(0, VISION_LIMITS.documentChars)
+  if (!text.trim()) refuse('The document has no words to draw.', 'diagram_empty')
+  return { kind: 'text', text }
+}
+
+/**
+ * The one request: the instructions, the picture (or PDF, or the document's words, or a draft to
+ * change), and the person's words apart, marked as theirs. Pure apart from promptText.
+ *   source        sourceOf(...), or null when a draft is changed
+ *   draft         a checked draft (draftOf) to change, or null
+ *   instructions  the person's words, or ''
+ */
+export function readRequest({ source = null, draft = null, instructions = '' }) {
+  const content = []
+  if (source?.kind === 'image') {
+    content.push({ type: 'image', source: { type: 'base64', media_type: source.mediaType, data: source.base64 } })
+    content.push({ type: 'text', text: promptText('vision.diagram.picture', { what: 'picture' }) })
+  } else if (source?.kind === 'pdf') {
+    content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: source.base64 } })
+    content.push({ type: 'text', text: promptText('vision.diagram.picture', { what: 'document' }) })
+  } else if (source?.kind === 'text') {
+    content.push({ type: 'text', text: promptText('vision.diagram.document', { document: source.text }) })
+  }
+  if (draft) content.push({ type: 'text', text: promptText('vision.diagram.draft', { draft: JSON.stringify(draft) }) })
+  const wish = String(instructions || '').trim().slice(0, VISION_LIMITS.instructionsChars)
+  if (wish) content.push({ type: 'text', text: promptText('vision.diagram.wish', { instructions: wish }) })
+  return {
+    system: promptText('vision.diagram.system', { maxShapes: VISION_LIMITS.shapes, maxLines: VISION_LIMITS.lines, maxQuestions: VISION_LIMITS.questions }),
+    prompts: [{ role: 'user', content }],
+    functions: [drawTool()],
+    function_call: { name: DRAW_TOOL.name },
+    // Pictures and PDFs go as file parts, which the AI SDK path sends to every provider in its own shape.
+    sdkChat: true,
+    allowPlainText: true,
+    maxTokens: 12000,
+  }
+}
+
+/** The draw_diagram input from the agent's answer, whatever shape req() gives it: a tool call (object or JSON text), or JSON in its text. */
+export function readAnswer(response) {
+  const json = response?.json
+  const content = Array.isArray(json?.content) ? json.content : []
+  const candidates = [toolCallOf(response)?.arguments, content.find((part) => part?.type === 'tool_use')?.input, json?.arguments, json, textOf(response)]
+  for (const candidate of candidates) {
+    let value = candidate
+    if (typeof value === 'string') {
+      const start = value.indexOf('{')
+      const end = value.lastIndexOf('}')
+      if (start < 0 || end <= start) continue
+      try {
+        value = JSON.parse(value.slice(start, end + 1))
+      } catch {
+        continue
+      }
+    }
+    if (value && typeof value === 'object' && Array.isArray(value.shapes)) return value
+  }
+  return null
+}
+
+const words = (value, max) => cleanText(typeof value === 'string' ? value : '').replace(/\s*\n\s*/g, max > 200 ? '\n' : ' ').slice(0, max)
+const finite = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+const onGrid = (value) => {
+  const n = finite(value)
+  return n === null ? null : Math.min(VISION_LIMITS.grid * 4, Math.max(-VISION_LIMITS.grid, Math.round(n)))
+}
+const idOf = (value) => (typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, VISION_LIMITS.idChars) : '')
+
+/**
+ * The agent's answer (or a draft sent back), checked: the shapes with an id each (repeats dropped),
+ * words capped, positions on the grid, frames only where they hold something, lines only between
+ * shapes that are there. → the draft: { title, summary, layout, shapes, lines, questions }
+ */
+export function draftOf(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.shapes)) refuse('The agent did not draw a diagram. Try again, or tell it more about what to draw.', 'diagram_empty')
+  const seen = new Set()
+  const shapes = []
+  for (const item of raw.shapes.slice(0, VISION_LIMITS.shapes)) {
+    if (!item || typeof item !== 'object') continue
+    const id = idOf(item.id)
+    if (!id || seen.has(id)) continue
+    const frame = item.frame === true
+    const text = words(item.text, VISION_LIMITS.shapeChars)
+    if (!text && !frame) continue
+    seen.add(id)
+    const shape = { id, text, shape: SHAPES.includes(item.shape) ? item.shape : 'roundedrectangle' }
+    for (const key of ['x', 'y', 'width', 'height']) {
+      const n = onGrid(item[key])
+      if (n !== null) shape[key] = key === 'width' || key === 'height' ? Math.max(1, n) : n
+    }
+    const fill = color(item.fill)
+    if (fill) shape.fill = fill
+    if (frame) shape.frame = true
+    const inside = idOf(item.in)
+    if (inside && inside !== id) shape.in = inside
+    shapes.push(shape)
+  }
+  // A frame names nothing inside it, or "in" names no frame: it is a plain shape, or a plain placement.
+  const frameIds = new Set(shapes.filter((s) => s.frame).map((s) => s.id))
+  for (const s of shapes) if (s.in && !frameIds.has(s.in)) delete s.in
+  const holding = new Set(shapes.filter((s) => s.in).map((s) => s.in))
+  for (const s of shapes) if (s.frame && !holding.has(s.id) && !(s.width && s.height)) delete s.frame
+  for (const s of shapes) if (!s.frame && !s.text) s.text = ' '
+  const ids = new Set(shapes.map((s) => s.id))
+  const lines = []
+  const pairs = new Set()
+  for (const item of Array.isArray(raw.lines) ? raw.lines.slice(0, VISION_LIMITS.lines) : []) {
+    if (!item || typeof item !== 'object') continue
+    const from = idOf(item.from)
+    const to = idOf(item.to)
+    if (!ids.has(from) || !ids.has(to) || from === to || pairs.has(`${from}>${to}`)) continue
+    pairs.add(`${from}>${to}`)
+    const line = { from, to }
+    const label = words(item.label, VISION_LIMITS.labelChars)
+    if (label) line.label = label
+    if (item.dashed === true) line.dashed = true
+    if (ARROWS.includes(item.arrow) && item.arrow !== 'end') line.arrow = item.arrow
+    lines.push(line)
+  }
+  const questions = (Array.isArray(raw.questions) ? raw.questions : []).map((q) => words(q, VISION_LIMITS.questionChars)).filter(Boolean).slice(0, VISION_LIMITS.questions)
+  if (!shapes.some((s) => !s.frame)) refuse('The agent found nothing to draw in it. Try a clearer picture, or tell it what to draw.', 'diagram_empty')
+  return {
+    title: words(raw.title, VISION_LIMITS.titleChars) || 'Diagram',
+    summary: words(raw.summary, VISION_LIMITS.summaryChars),
+    layout: LAYOUTS.includes(raw.layout) ? raw.layout : 'top to bottom',
+    shapes,
+    lines,
+    questions,
+  }
+}
+
+/**
+ * A checked draft as the model graph.mjs draws. "as drawn" with places for most shapes keeps them
+ * (a positioned graph: frames behind, sizes on the grid at twice its scale); otherwise it is laid out
+ * in its direction, its frames as groups.
+ */
+export function modelOf(draft) {
+  const placed = draft.shapes.filter((s) => s.x !== undefined && s.y !== undefined)
+  const positioned = draft.layout === 'as drawn' && placed.length >= Math.ceil(draft.shapes.length * 0.8)
+  const warnings = []
+  if (positioned) {
+    // A shape the agent gave no place goes under the drawing, one beside another.
+    const bottom = Math.max(...placed.map((s) => s.y + (s.height || 60)))
+    const left = Math.min(...placed.map((s) => s.x))
+    let unplaced = 0
+    const where = new Map(draft.shapes.map((s) => [s.id, s.x !== undefined && s.y !== undefined ? { x: s.x, y: s.y, width: s.width, height: s.height } : { x: left + 220 * unplaced++, y: bottom + 60 }]))
+    // A frame drawn with no size wraps what it holds.
+    for (const s of draft.shapes) {
+      const at = where.get(s.id)
+      if (!s.frame || (at.width && at.height)) continue
+      const inside = draft.shapes.filter((m) => m.in === s.id).map((m) => where.get(m.id))
+      const x = Math.min(...inside.map((m) => m.x)) - 20
+      const y = Math.min(...inside.map((m) => m.y)) - 40
+      where.set(s.id, { x, y, width: Math.max(...inside.map((m) => m.x + (m.width || 100))) + 20 - x, height: Math.max(...inside.map((m) => m.y + (m.height || 50))) + 20 - y })
+    }
+    const notes = draft.shapes.map((s) => {
+      const at = where.get(s.id)
+      return {
+        key: s.id,
+        text: s.text.trim(),
+        shape: s.shape,
+        x: at.x * SCALE,
+        y: at.y * SCALE,
+        ...(at.width && at.height && { width: Math.max(40, at.width * SCALE), height: Math.max(30, at.height * SCALE) }),
+        ...(s.fill && { fill: s.fill }),
+        ...(s.frame && { frame: true }),
+      }
+    })
+    return { type: 'graph', title: draft.title, positioned: true, notes, lines: linesOf(draft), warnings }
+  }
+  const frames = draft.shapes.filter((s) => s.frame)
+  const notes = draft.shapes.filter((s) => !s.frame).map((s) => ({ key: s.id, text: s.text.trim(), shape: s.shape, ...(s.fill && { fill: s.fill }) }))
+  const groups = frames.map((f) => ({ key: f.id, title: f.text, members: draft.shapes.filter((s) => s.in === f.id).map((s) => s.id) })).filter((g) => g.members.length)
+  const frameIds = new Set(frames.map((f) => f.id))
+  return {
+    type: 'graph', title: draft.title, positioned: false, direction: draft.layout === 'left to right' ? 'LR' : 'TB',
+    notes, lines: linesOf(draft).filter((l) => !frameIds.has(l.from) && !frameIds.has(l.to)), groups, warnings,
+  }
+}
+
+const linesOf = (draft) => draft.lines.map((l) => ({
+  from: l.from,
+  to: l.to,
+  ...(l.label && { label: l.label }),
+  ...(l.dashed && { dashed: true }),
+  endArrow: l.arrow !== 'none',
+  startArrow: l.arrow === 'both',
+}))
+
+/** The plan a person reads before anything is drawn: what it is, how big, and the agent's questions. */
+export function planOf(draft) {
+  const frames = draft.shapes.filter((s) => s.frame).length
+  return {
+    title: draft.title,
+    summary: draft.summary,
+    layout: draft.layout,
+    notes: draft.shapes.length - frames,
+    frames,
+    lines: draft.lines.length,
+    outline: draft.shapes.filter((s) => !s.frame).slice(0, 40).map((s) => s.text.trim().split('\n')[0].slice(0, 80)),
+    questions: draft.questions,
+  }
+}
+
+// Scoring a reading against what the picture holds (the eval set, ai-control/evals/vision.mjs): how
+// many expected notes and lines it found. Words are compared loosely (case, spacing, punctuation).
+const norm = (text) => String(text ?? '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
+/**
+ * Recall of a draft against the expected { notes: [text], lines: [[from text, to text]] }: a note is
+ * found when a shape's words hold its words as whole words (or the other way round); a line when a line joins two
+ * such shapes, either way round. → { notes, lines, foundNotes, foundLines }
+ */
+export function recallOf(draft, expected) {
+  const shapes = (draft?.shapes || []).filter((s) => !s.frame).map((s) => ({ id: s.id, text: norm(s.text) }))
+  const match = (text) => {
+    const want = norm(text)
+    // whole words only: "api" is found in "public api", never in "rapid"
+    const holds = (a, b) => ` ${a} `.includes(` ${b} `)
+    return shapes.filter((s) => s.text && want && (holds(s.text, want) || holds(want, s.text))).map((s) => s.id)
+  }
+  const foundNotes = (expected.notes || []).filter((text) => match(text).length > 0)
+  const joined = new Set((draft?.lines || []).flatMap((l) => [`${l.from}>${l.to}`, `${l.to}>${l.from}`]))
+  const foundLines = (expected.lines || []).filter(([a, b]) => match(a).some((x) => match(b).some((y) => joined.has(`${x}>${y}`))))
+  const ratio = (found, all) => (all.length ? found.length / all.length : 1)
+  return { notes: ratio(foundNotes, expected.notes || []), lines: ratio(foundLines, expected.lines || []), foundNotes, foundLines }
+}

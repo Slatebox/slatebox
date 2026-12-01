@@ -50,8 +50,8 @@ const ESTIMATES_BEFORE = {
 // 50,000 µ$ and may spend at most 200,000 µ$ (server/voice/meter.mjs).
 // Slatebox Live (2026-11-29): listening to a call is metered per minute held (8,000 µ$, at most 20,000 µ$ a
 // minute), and folding a window of it into the slate as a conversation turn (2,000 and 50,000 µ$).
-const ESTIMATES_ADDED = { interview: 2000, 'personal.suggest': 3000, 'personal.build': 5000, 'start.interview': 2000, 'start.build': 5000, 'profile.sources': 2000, 'profile.import': 3000, voice: 50_000, 'voice-chat': 50_000, 'voice-interview': 50_000, 'call-listen': 8000, 'call-build': 2000, 'project-organize': 6000 }
-const CEILINGS_ADDED = { interview: 50_000, 'personal.suggest': 50_000, 'personal.build': 50_000, 'start.interview': 50_000, 'start.build': 50_000, 'profile.sources': 50_000, 'profile.import': 50_000, voice: 200_000, 'voice-chat': 200_000, 'voice-interview': 200_000, 'call-listen': 20_000, 'call-build': 50_000, 'project-organize': 80_000 }
+const ESTIMATES_ADDED = { interview: 2000, 'personal.suggest': 3000, 'personal.build': 5000, 'start.interview': 2000, 'start.build': 5000, 'profile.sources': 2000, 'profile.import': 3000, voice: 50_000, 'voice-chat': 50_000, 'voice-interview': 50_000, 'call-listen': 8000, 'call-build': 2000, 'project-organize': 6000, 'picture-diagram': 8000 }
+const CEILINGS_ADDED = { interview: 50_000, 'personal.suggest': 50_000, 'personal.build': 50_000, 'start.interview': 50_000, 'start.build': 50_000, 'profile.sources': 50_000, 'profile.import': 50_000, voice: 200_000, 'voice-chat': 200_000, 'voice-interview': 200_000, 'call-listen': 20_000, 'call-build': 50_000, 'project-organize': 80_000, 'picture-diagram': 200_000 }
 const CEILINGS_BEFORE = { generation: 200_000, vision: 200_000, presentation: 200_000, shape: 60_000 }
 
 test('every request feature reaches the same choice as before the catalogue', () => {
@@ -114,8 +114,11 @@ test('library and connectors have landed: both are in this build; connectors run
   assert.equal(surface('connectors').inBuild, true)
   assert.equal(surface('connectors').edition, null)
   const inBuild = SURFACES.filter((s) => s.inBuild && s.useKey).map((s) => s.id)
-  assert.deepEqual(inBuild, ['default', 'chat', 'chat.route', 'generation', 'generation.notes', 'presentation', 'vision', 'images', 'shape',
+  assert.deepEqual(inBuild, ['default', 'chat', 'chat.route', 'generation', 'generation.notes', 'presentation', 'vision', 'vision.diagram', 'images', 'shape',
     'workshop', 'workshop.draft', 'canvas', 'agent.slatebox', 'library', 'connectors', 'projects.organize', 'recipes', 'interview', 'personal.suggest', 'profile.sources', 'profile.import', 'start.interview', 'voice', 'voice.chat', 'voice.interview'])
+  // Picture or document to diagram (2026-11-30): a part of its own, following Reading images until bound.
+  assert.deepEqual(followChain('vision.diagram'), ['vision.diagram', 'vision', 'default'])
+  assert.equal(surfaceForRequest('picture-diagram'), 'vision.diagram')
   // Restated (project folders, 2026-11-30): Auto-organize with the agent is a part of its own (projects.organize),
   // following the conversation until an administrator binds it.
   assert.deepEqual(followChain('projects.organize'), ['projects.organize', 'chat', 'default'])

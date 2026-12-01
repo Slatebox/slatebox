@@ -312,6 +312,14 @@
                         "maxLength": 48,
                         "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
                       },
+                      "vision.diagram": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 48,
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                      },
                       "images": {
                         "type": [
                           "string",
@@ -1075,7 +1083,7 @@
                   "changes": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 27,
+                    "maxItems": 28,
                     "items": {
                       "type": "object",
                       "properties": {
@@ -1088,6 +1096,7 @@
                             "generation",
                             "presentation",
                             "vision",
+                            "vision.diagram",
                             "images",
                             "shape",
                             "workshop",
@@ -2265,7 +2274,13 @@
                       "projects.organize.system",
                       "projects.organize.user",
                       "projects.organize.wish",
-                      "tool.propose_organization"
+                      "tool.propose_organization",
+                      "vision.diagram.system",
+                      "vision.diagram.picture",
+                      "vision.diagram.document",
+                      "vision.diagram.draft",
+                      "vision.diagram.wish",
+                      "tool.draw_diagram"
                     ],
                     "description": "The prompt, for example shape.system."
                   },
@@ -2584,7 +2599,13 @@
                       "projects.organize.system",
                       "projects.organize.user",
                       "projects.organize.wish",
-                      "tool.propose_organization"
+                      "tool.propose_organization",
+                      "vision.diagram.system",
+                      "vision.diagram.picture",
+                      "vision.diagram.document",
+                      "vision.diagram.draft",
+                      "vision.diagram.wish",
+                      "tool.draw_diagram"
                     ],
                     "description": "The prompt, for example shape.system."
                   },
@@ -2624,6 +2645,7 @@
                       "generation",
                       "presentation",
                       "vision",
+                      "vision.diagram",
                       "images",
                       "shape",
                       "workshop",
@@ -2911,7 +2933,13 @@
                 "projects.organize.system",
                 "projects.organize.user",
                 "projects.organize.wish",
-                "tool.propose_organization"
+                "tool.propose_organization",
+                "vision.diagram.system",
+                "vision.diagram.picture",
+                "vision.diagram.document",
+                "vision.diagram.draft",
+                "vision.diagram.wish",
+                "tool.draw_diagram"
               ],
               "description": "The prompt, for example shape.system."
             }
@@ -3169,7 +3197,13 @@
                 "projects.organize.system",
                 "projects.organize.user",
                 "projects.organize.wish",
-                "tool.propose_organization"
+                "tool.propose_organization",
+                "vision.diagram.system",
+                "vision.diagram.picture",
+                "vision.diagram.document",
+                "vision.diagram.draft",
+                "vision.diagram.wish",
+                "tool.draw_diagram"
               ],
               "description": "The prompt, for example shape.system."
             }
@@ -3733,6 +3767,7 @@
                       "generation",
                       "presentation",
                       "vision",
+                      "vision.diagram",
                       "images",
                       "shape",
                       "workshop",
@@ -3940,7 +3975,13 @@
                       "projects.organize.system",
                       "projects.organize.user",
                       "projects.organize.wish",
-                      "tool.propose_organization"
+                      "tool.propose_organization",
+                      "vision.diagram.system",
+                      "vision.diagram.picture",
+                      "vision.diagram.document",
+                      "vision.diagram.draft",
+                      "vision.diagram.wish",
+                      "tool.draw_diagram"
                     ],
                     "description": "For target prompt: the prompt."
                   },
@@ -17256,7 +17297,7 @@
       "post": {
         "operationId": "importDiagram",
         "summary": "Import",
-        "description": "Draw a diagram from another tool as real notes, lines and frames you can edit: draw.io (.drawio, .xml, .drawio.svg, .drawio.png; compressed or not), Visio (.vsdx), Lucidchart (its CSV export, or .vsdx), Excalidraw (.excalidraw), tldraw (.tldr), Graphviz (.dot, .gv), PlantUML (.puml: component, use case, deployment, state, simple activity, mind maps and work breakdowns), Mermaid (.mmd, or Markdown with a ```mermaid block), XMind (.xmind), FreeMind and Freeplane (.mm), OPML (.opml) and Markdown or text outlines (.md, .txt). Shapes keep where they were drawn, with their colors; connectors become lines with their labels, arrows and dashes; containers, frames, swimlanes and clusters become frames; files with no positions (Graphviz, PlantUML, Lucid CSV, outlines) are laid out again. Pictures come in as photo notes where they were drawn, their size: a PNG, JPEG, GIF or WebP the file holds (draw.io image shapes, Excalidraw files, tldraw assets, Visio media, XMind images) or links to over https (fetched from public addresses only), cleaned as photos are (no metadata, at most 2560 pixels) and stored once however often the file uses it; up to 50 pictures and 16 MB of them per import. An SVG, another kind of file, or a picture past those limits is left out and named in warnings. The format comes from fileName, else from what the file holds (format names it outright). Give the file as data (base64), or a text format as text. With shareId the diagram is drawn beside what that slate holds (edit access; everyone on it sees it drawn); without, it becomes a new private slate named name (else the diagram's title, else the file name) that remembers the file's name and SHA-256. Refused with 415 diagram_unsupported for another kind of file (an older Visio .vsd names what to do), 413 diagram_too_large past 5 MB or a slate's limits (1,000 notes, 5,000 lines), 422 diagram_invalid for a damaged file, 422 diagram_empty for one with nothing to draw. mode \"preview\" says what would be drawn without saving.",
+        "description": "Draw a diagram from another tool as real notes, lines and frames you can edit: draw.io (.drawio, .xml, .drawio.svg, .drawio.png; compressed or not), Visio (.vsdx), Lucidchart (its CSV export, or .vsdx), Excalidraw (.excalidraw), tldraw (.tldr), Graphviz (.dot, .gv), PlantUML (.puml: component, use case, deployment, state, simple activity, mind maps and work breakdowns), Mermaid (.mmd, or Markdown with a ```mermaid block), XMind (.xmind), FreeMind and Freeplane (.mm), OPML (.opml) and Markdown or text outlines (.md, .txt). Shapes keep where they were drawn, with their colors; connectors become lines with their labels, arrows and dashes; containers, frames, swimlanes and clusters become frames; files with no positions (Graphviz, PlantUML, Lucid CSV, outlines) are laid out again. Pictures come in as photo notes where they were drawn, their size: a PNG, JPEG, GIF or WebP the file holds (draw.io image shapes, Excalidraw files, tldraw assets, Visio media, XMind images) or links to over https (fetched from public addresses only), cleaned as photos are (no metadata, at most 2560 pixels) and stored once however often the file uses it; up to 50 pictures and 16 MB of them per import. An SVG, another kind of file, or a picture past those limits is left out and named in warnings. The format comes from fileName, else from what the file holds (format names it outright). Give the file as data (base64), or a text format as text. With shareId the diagram is drawn beside what that slate holds (edit access; everyone on it sees it drawn); without, it becomes a new private slate named name (else the diagram's title, else the file name) that remembers the file's name and SHA-256. A picture (a whiteboard photo, a sketch or a screenshot: PNG, JPEG, GIF or WebP) or a document (a PDF or Word .docx; with format \"document\", text such as a Markdown plan) is read by the agent instead: one agent request (your free agent requests, then Pro credits or your own key), its model the one your administrator chooses. planOnly answers its plan (what it would draw, and up to three questions) and the draft, drawing nothing; send that draft back to draw it (no request), with instructions to have the agent change it first. On a slate, what the agent read arrives as suggestions people keep or discard (outcome suggested). Give a picture or document as data or as url (a public https address). Refused with 415 diagram_unsupported for another kind of file (an older Visio .vsd names what to do), 413 diagram_too_large past 5 MB or a slate's limits (1,000 notes, 5,000 lines), 422 diagram_invalid for a damaged file, 422 diagram_empty for one with nothing to draw, 402 when no agent requests are left. mode \"preview\" says what would be drawn without saving.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "slates.importDiagram",
@@ -17345,9 +17386,72 @@
                       "opml",
                       "freemind",
                       "xmind",
-                      "outline"
+                      "outline",
+                      "picture",
+                      "document"
                     ],
-                    "description": "The format, when the file name does not say it."
+                    "description": "The format, when the file name does not say it. picture or document: the agent reads it (a picture or PDF is found from its bytes without this)."
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 9,
+                    "maxLength": 2000,
+                    "pattern": "^https://",
+                    "description": "A picture or document at a public https address, instead of data."
+                  },
+                  "planOnly": {
+                    "type": "boolean",
+                    "description": "A picture or document: answer the agent's plan and questions and the draft, drawing nothing."
+                  },
+                  "draft": {
+                    "type": "object",
+                    "description": "The draft a planOnly answer gave: draws it without reading the file again (no agent request), or with instructions the agent changes it first.",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "summary": {
+                        "type": "string",
+                        "maxLength": 1000
+                      },
+                      "layout": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "shapes": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 150,
+                        "items": {
+                          "type": "object"
+                        }
+                      },
+                      "lines": {
+                        "type": "array",
+                        "maxItems": 300,
+                        "items": {
+                          "type": "object"
+                        }
+                      },
+                      "questions": {
+                        "type": "array",
+                        "maxItems": 3,
+                        "items": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      }
+                    },
+                    "required": [
+                      "shapes"
+                    ]
+                  },
+                  "instructions": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "description": "A picture or document: what to draw, or your answers to the plan's questions, in your words."
                   },
                   "shareId": {
                     "type": "string",
@@ -17449,6 +17553,72 @@
                     },
                     "message": {
                       "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "suggested"
+                      ],
+                      "description": "suggested: what the agent read is on the slate as suggestions people keep or discard (nothing saved yet)."
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "The suggestions made, as list_suggestions gives them: keep or discard them with suggestions.decide."
+                    },
+                    "plan": {
+                      "type": "object",
+                      "description": "planOnly: what the agent would draw (its title, summary, counts, the first notes) and its questions for you.",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "summary": {
+                          "type": "string"
+                        },
+                        "layout": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "integer"
+                        },
+                        "frames": {
+                          "type": "integer"
+                        },
+                        "lines": {
+                          "type": "integer"
+                        },
+                        "outline": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "questions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "draft": {
+                      "type": "object",
+                      "description": "A picture or document: what the agent read. Send it back as draft to draw it without reading the file again."
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string",
+                          "description": "allowance (free agent requests), credits, balance, byok (your own key) or unmetered."
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -17534,6 +17704,72 @@
                     },
                     "message": {
                       "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "suggested"
+                      ],
+                      "description": "suggested: what the agent read is on the slate as suggestions people keep or discard (nothing saved yet)."
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "The suggestions made, as list_suggestions gives them: keep or discard them with suggestions.decide."
+                    },
+                    "plan": {
+                      "type": "object",
+                      "description": "planOnly: what the agent would draw (its title, summary, counts, the first notes) and its questions for you.",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "summary": {
+                          "type": "string"
+                        },
+                        "layout": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "integer"
+                        },
+                        "frames": {
+                          "type": "integer"
+                        },
+                        "lines": {
+                          "type": "integer"
+                        },
+                        "outline": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "questions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "draft": {
+                      "type": "object",
+                      "description": "A picture or document: what the agent read. Send it back as draft to draw it without reading the file again."
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string",
+                          "description": "allowance (free agent requests), credits, balance, byok (your own key) or unmetered."
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
                     }
                   },
                   "required": [

@@ -18,8 +18,9 @@ import start from './start.mjs'
 import recipes from './recipes.mjs'
 import live from './live.mjs'
 import projects from './projects.mjs'
+import vision from './vision.mjs'
 
-export const prompts = createPromptRegistry([shape, workshop, exec, agent, presentation, library, connectors, interview, personal, voice, profileSources, profileImport, start, recipes, live, projects])
+export const prompts = createPromptRegistry([shape, workshop, exec, agent, presentation, library, connectors, interview, personal, voice, profileSources, profileImport, start, recipes, live, projects, vision])
 
 /** The text a call site sends for a prompt: a pinned or published version, else version 0. */
 export const promptText = (id, values) => prompts.text(id, values)

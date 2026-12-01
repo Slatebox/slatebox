@@ -36,6 +36,9 @@ function sdkMessages(prompts) {
           toolName: toolNames.get(part.tool_use_id), output: { type: 'text', value: flattenDeepInfraContent(part.content) } }] })
       } else if (part.type === 'image' && part.source?.type === 'base64') {
         parts.push({ type: 'file', data: part.source.data, mediaType: part.source.media_type })
+      } else if (part.type === 'document' && part.source?.type === 'base64') {
+        // a PDF read whole (picture or document to diagram): a file part, never its base64 as text
+        parts.push({ type: 'file', data: part.source.data, mediaType: part.source.media_type })
       } else if (part.type === 'image_url') {
         parts.push({ type: 'file', data: new URL(part.image_url.url), mediaType: 'image' })
       } else {

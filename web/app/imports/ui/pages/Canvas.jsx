@@ -1655,6 +1655,7 @@ export default function Canvas() {
             <React.Suspense fallback={null}>
               <ImportDiagramDialog
                 open
+                picture={importOpen === 'picture'}
                 shareId={slate.current.shareId ?? id}
                 slate={slate.current}
                 // A slate that keeps its own drawing (a presentation, a board kind other than a workshop) takes no import.

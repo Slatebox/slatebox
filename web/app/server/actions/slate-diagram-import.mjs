@@ -6,6 +6,11 @@
 // saved, and released with the slate or the note like every photo (common/upload-removal.mjs).
 // Free for everyone (MIT). The Miro board import (enterprise/server/miro) draws through
 // drawImport too, so every import lands the same way.
+// A picture (a whiteboard photo, a sketch, a screenshot) or a document (a PDF, a Word file, a written
+// plan) is read by the agent instead (diagram-import/vision.mjs, deps.pictureReader): one agent request,
+// on the free agent allowance, then Pro credits or the person's own key. planOnly answers the agent's
+// plan and questions without drawing; draft draws a plan without reading the file again (no request).
+// Drawn on a slate, what the agent read arrives as suggestions people keep or discard.
 import { createHash } from 'node:crypto'
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
@@ -13,6 +18,8 @@ import { shareIdInput } from './slate-schemas.mjs'
 import { applyAll, createImportedSlate, editableSlate, placementOn, refuseOwnDrawing, saveIntoSlate } from './slate-import-core.mjs'
 import { DiagramImportError, FORMAT_IDS, IMPORT_FORMATS, IMPORT_LIMITS, IMPORT_ORIGIN, formatOf, importPlans, readDiagram, UNSUPPORTED } from '../diagram-import/index.mjs'
 import { hasPictures, settlePictures } from '../diagram-import/pictures.mjs'
+import { AGENT_FORMATS, VISION_LIMITS, agentFormatOf, draftOf, modelOf, planOf, readAnswer, readRequest, sourceOf } from '../diagram-import/vision.mjs'
+import { suggestToCanvas } from './slate-operations.mjs'
 
 const USER_MESSAGE = 'Import a diagram'
 // Where an imported slate's original lives (a connection's own source, never a file): https only.
@@ -122,6 +129,121 @@ async function drawOnto(principal, input, model, source, { deps, mode, now, idem
   return { status: 201, body: { ...told(drawn), mode, ...made } }
 }
 
+// ---------- a picture or document, read by the agent ----------
+
+// The Slatebox agent, drawing what a person asked it to read: its suggestions are filed under its own
+// name on the slate (one agent per person there), for people to keep or discard.
+const readerAgent = (principal) => ({
+  kind: 'agent',
+  userId: principal.userId,
+  tokenId: 'agent:slatebox:picture:' + principal.userId,
+  tokenName: 'Slatebox agent',
+  scopes: ['slates:read', 'slates:write'],
+  builtin: 'slatebox',
+})
+
+const readerOf = (deps) => {
+  if (!deps.pictureReader) throw problem(501, 'not_available', 'Reading pictures and documents is not available on this server.')
+  return deps.pictureReader
+}
+
+/**
+ * What the agent read, checked (vision.mjs draftOf): from input.draft as it is (no request), else
+ * one request to the agent with the file and/or the draft and the person's words. → { draft, cost }
+ */
+async function agentDraft(principal, input, source, deps) {
+  const given = input.draft !== undefined ? draftOf(input.draft) : null
+  if (given && !input.instructions) return { draft: given, cost: null }
+  const { response, cost } = await readerOf(deps).read(principal, readRequest({ source, draft: given, instructions: input.instructions }))
+  if (response?.abort) {
+    const status = response.disabled ? 403 : Number.isInteger(response.status) ? response.status : 503
+    throw problem(status, response.disabled ? 'feature_off' : response.code || 'agent_unavailable', response.abortMessage || 'The agent could not read this just now. Try again in a moment.')
+  }
+  return { draft: draftOf(readAnswer(response)), cost }
+}
+
+/**
+ * The agent's reading drawn on a slate as suggestions (Keep or Discard), one per plan, each built on
+ * the ones before it; where suggestions are not available (no presence), saved as an import is.
+ */
+async function suggestOnto(principal, input, slate, model, source, ctx) {
+  const { deps, mode } = ctx
+  if (mode === 'preview' || !deps.suggestions || !deps.presence?.identify) return null
+  let drawn
+  try {
+    drawn = importPlans(model, { ...placementOn(slate), label: source.label })
+  } catch (error) {
+    throw importProblem(error)
+  }
+  const agent = principal.kind === 'agent' ? principal : readerAgent(principal)
+  const who = await deps.presence.identify(agent, slate)
+  const suggestions = []
+  for (const plan of drawn.plans) {
+    const answer = await suggestToCanvas(agent, { plan, userMessage: USER_MESSAGE, expectedRevision: slate.revision ?? 0 }, { ...ctx, resource: slate }, who)
+    if (answer.body.suggestion) suggestions.push(answer.body.suggestion)
+  }
+  const url = new URL('/canvas/' + slate.shareId, deps.appOrigin()).href
+  return {
+    status: 202,
+    body: {
+      ...summary(source.label, drawn),
+      format: source.format,
+      mode,
+      shareId: slate.shareId,
+      url,
+      revision: slate.revision ?? 0,
+      outcome: 'suggested',
+      suggestions,
+      message: `The agent drew ${AGENT_FORMATS[source.format]} as ${plural(drawn.notes, 'note')} and ${plural(drawn.lines, 'line')}, suggested on the slate for people to keep or discard.`,
+    },
+  }
+}
+
+/** What the agent reads of a file: a picture cleaned first (upright, at most 2560 pixels, no metadata), as every photo is. */
+async function sourceFor(format, bytes, deps) {
+  if (format !== 'picture' || !deps.pictureReader?.clean) return sourceOf(format, bytes)
+  let cleaned
+  try {
+    cleaned = await deps.pictureReader.clean(bytes)
+  } catch (error) {
+    throw problem(Number.isInteger(error?.status) ? error.status : 415, error?.code || 'diagram_unsupported', error?.message || 'That picture could not be read.')
+  }
+  return sourceOf(format, cleaned.bytes)
+}
+
+/** A picture or document read by the agent: its plan (planOnly), or drawn on a new slate or as suggestions on one. */
+async function readByAgent(principal, input, { format, bytes, fileName }, ctx, checked) {
+  const source = bytes ? await sourceFor(format, bytes, ctx.deps) : null
+  const { draft, cost } = await agentDraft(principal, input, source, ctx.deps)
+  const sha256 = bytes ? createHash('sha256').update(bytes).digest('hex') : undefined
+  const told = { format, label: format, fileName, ...(sha256 && { sha256 }) }
+  const extra = { draft, ...(cost && { cost }) }
+  if (input.planOnly) {
+    const plan = planOf(draft)
+    return {
+      status: 200,
+      body: {
+        ok: true, shareId: input.shareId ?? null, url: null, revision: 0, format, notes: plan.notes, frames: plan.frames, lines: plan.lines,
+        created: [], warnings: [], ...(sha256 && { fileSha256: sha256 }), plan, ...extra,
+        message: `The agent read ${AGENT_FORMATS[format]}: ${plan.title}, ${plural(plan.notes, 'note')} and ${plural(plan.lines, 'line')}.${plan.questions.length ? ` It asks: ${plan.questions.join(' ')}` : ''} Draw it by sending this draft back (with instructions to change it first).`,
+      },
+    }
+  }
+  const model = modelOf(draft)
+  if (checked.slate) {
+    const suggested = await suggestOnto(principal, input, checked.slate, model, told, ctx)
+    if (suggested) return { ...suggested, body: { ...suggested.body, ...extra, ...(sha256 && { fileSha256: sha256 }) } }
+  }
+  const answer = await drawImport(principal, input, model, told, ctx, checked)
+  const body = answer.body
+  return {
+    ...answer,
+    body: { ...body, ...extra, message: `The agent drew ${AGENT_FORMATS[format]} as ${plural(body.notes, 'note')} and ${plural(body.lines, 'line')}${body.frames ? ` in ${plural(body.frames, 'frame')}` : ''}.` },
+  }
+}
+
+const PICTURE_INPUT_RULE = 'planOnly, draft and instructions are for a picture or a document the agent reads; this file is a diagram Slatebox reads as it is.'
+
 export const IMPORT_OUTPUT = {
   type: 'object',
   properties: {
@@ -139,15 +261,39 @@ export const IMPORT_OUTPUT = {
     fileSha256: { ...hash, description: 'SHA-256 of the file read.' },
     warnings: { type: 'array', items: { type: 'string' }, description: 'What was left out (an SVG or linked picture that could not be fetched, free-hand strokes, lines with a loose end) and why.' },
     message: { type: 'string' },
+    outcome: { type: 'string', enum: ['suggested'], description: 'suggested: what the agent read is on the slate as suggestions people keep or discard (nothing saved yet).' },
+    suggestions: { type: 'array', items: { type: 'object' }, description: 'The suggestions made, as list_suggestions gives them: keep or discard them with suggestions.decide.' },
+    plan: {
+      type: 'object',
+      description: 'planOnly: what the agent would draw (its title, summary, counts, the first notes) and its questions for you.',
+      properties: { title: { type: 'string' }, summary: { type: 'string' }, layout: { type: 'string' }, notes: { type: 'integer' }, frames: { type: 'integer' }, lines: { type: 'integer' }, outline: { type: 'array', items: { type: 'string' } }, questions: { type: 'array', items: { type: 'string' } } },
+    },
+    draft: { type: 'object', description: 'A picture or document: what the agent read. Send it back as draft to draw it without reading the file again.' },
+    cost: { type: 'object', properties: { route: { type: 'string', description: 'allowance (free agent requests), credits, balance, byok (your own key) or unmetered.' }, micros: { type: 'integer' } } },
   },
   required: ['ok', 'mode', 'shareId', 'format', 'notes', 'lines', 'message'],
+}
+
+// A plan's draft sent back (vision.mjs draftOf checks every part of it again).
+const DRAFT_INPUT = {
+  type: 'object',
+  description: 'The draft a planOnly answer gave: draws it without reading the file again (no agent request), or with instructions the agent changes it first.',
+  properties: {
+    title: { type: 'string', maxLength: 200 },
+    summary: { type: 'string', maxLength: 1000 },
+    layout: { type: 'string', maxLength: 40 },
+    shapes: { type: 'array', minItems: 1, maxItems: VISION_LIMITS.shapes, items: { type: 'object' } },
+    lines: { type: 'array', maxItems: VISION_LIMITS.lines, items: { type: 'object' } },
+    questions: { type: 'array', maxItems: VISION_LIMITS.questions, items: { type: 'string', maxLength: 500 } },
+  },
+  required: ['shapes'],
 }
 
 export default defineAction({
   id: 'slates.importDiagram',
   title: 'Import',
   description:
-    'Draw a diagram from another tool as real notes, lines and frames you can edit: draw.io (.drawio, .xml, .drawio.svg, .drawio.png; compressed or not), Visio (.vsdx), Lucidchart (its CSV export, or .vsdx), Excalidraw (.excalidraw), tldraw (.tldr), Graphviz (.dot, .gv), PlantUML (.puml: component, use case, deployment, state, simple activity, mind maps and work breakdowns), Mermaid (.mmd, or Markdown with a ```mermaid block), XMind (.xmind), FreeMind and Freeplane (.mm), OPML (.opml) and Markdown or text outlines (.md, .txt). Shapes keep where they were drawn, with their colors; connectors become lines with their labels, arrows and dashes; containers, frames, swimlanes and clusters become frames; files with no positions (Graphviz, PlantUML, Lucid CSV, outlines) are laid out again. Pictures come in as photo notes where they were drawn, their size: a PNG, JPEG, GIF or WebP the file holds (draw.io image shapes, Excalidraw files, tldraw assets, Visio media, XMind images) or links to over https (fetched from public addresses only), cleaned as photos are (no metadata, at most 2560 pixels) and stored once however often the file uses it; up to 50 pictures and 16 MB of them per import. An SVG, another kind of file, or a picture past those limits is left out and named in warnings. The format comes from fileName, else from what the file holds (format names it outright). Give the file as data (base64), or a text format as text. With shareId the diagram is drawn beside what that slate holds (edit access; everyone on it sees it drawn); without, it becomes a new private slate named name (else the diagram\'s title, else the file name) that remembers the file\'s name and SHA-256. Refused with 415 diagram_unsupported for another kind of file (an older Visio .vsd names what to do), 413 diagram_too_large past 5 MB or a slate\'s limits (1,000 notes, 5,000 lines), 422 diagram_invalid for a damaged file, 422 diagram_empty for one with nothing to draw. mode "preview" says what would be drawn without saving.',
+    'Draw a diagram from another tool as real notes, lines and frames you can edit: draw.io (.drawio, .xml, .drawio.svg, .drawio.png; compressed or not), Visio (.vsdx), Lucidchart (its CSV export, or .vsdx), Excalidraw (.excalidraw), tldraw (.tldr), Graphviz (.dot, .gv), PlantUML (.puml: component, use case, deployment, state, simple activity, mind maps and work breakdowns), Mermaid (.mmd, or Markdown with a ```mermaid block), XMind (.xmind), FreeMind and Freeplane (.mm), OPML (.opml) and Markdown or text outlines (.md, .txt). Shapes keep where they were drawn, with their colors; connectors become lines with their labels, arrows and dashes; containers, frames, swimlanes and clusters become frames; files with no positions (Graphviz, PlantUML, Lucid CSV, outlines) are laid out again. Pictures come in as photo notes where they were drawn, their size: a PNG, JPEG, GIF or WebP the file holds (draw.io image shapes, Excalidraw files, tldraw assets, Visio media, XMind images) or links to over https (fetched from public addresses only), cleaned as photos are (no metadata, at most 2560 pixels) and stored once however often the file uses it; up to 50 pictures and 16 MB of them per import. An SVG, another kind of file, or a picture past those limits is left out and named in warnings. The format comes from fileName, else from what the file holds (format names it outright). Give the file as data (base64), or a text format as text. With shareId the diagram is drawn beside what that slate holds (edit access; everyone on it sees it drawn); without, it becomes a new private slate named name (else the diagram\'s title, else the file name) that remembers the file\'s name and SHA-256. A picture (a whiteboard photo, a sketch or a screenshot: PNG, JPEG, GIF or WebP) or a document (a PDF or Word .docx; with format "document", text such as a Markdown plan) is read by the agent instead: one agent request (your free agent requests, then Pro credits or your own key), its model the one your administrator chooses. planOnly answers its plan (what it would draw, and up to three questions) and the draft, drawing nothing; send that draft back to draw it (no request), with instructions to have the agent change it first. On a slate, what the agent read arrives as suggestions people keep or discard (outcome suggested). Give a picture or document as data or as url (a public https address). Refused with 415 diagram_unsupported for another kind of file (an older Visio .vsd names what to do), 413 diagram_too_large past 5 MB or a slate\'s limits (1,000 notes, 5,000 lines), 422 diagram_invalid for a damaged file, 422 diagram_empty for one with nothing to draw, 402 when no agent requests are left. mode "preview" says what would be drawn without saving.',
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',
@@ -164,7 +310,11 @@ export default defineAction({
       text: { type: 'string', minLength: 1, maxLength: 1_000_000, description: 'A text format (Graphviz, PlantUML, Mermaid, an outline, draw.io XML, OPML ...) as plain text, instead of data.' },
       name: { type: 'string', minLength: 1, maxLength: 200, description: 'The new slate\'s name (without shareId).' },
       fileName: { type: 'string', minLength: 1, maxLength: 200, description: 'The file\'s name; its extension names the format when format is left out. Without either, the format comes from what the file holds.' },
-      format: { type: 'string', enum: FORMAT_IDS, description: 'The format, when the file name does not say it.' },
+      format: { type: 'string', enum: [...FORMAT_IDS, ...Object.keys(AGENT_FORMATS)], description: 'The format, when the file name does not say it. picture or document: the agent reads it (a picture or PDF is found from its bytes without this).' },
+      url: { type: 'string', minLength: 9, maxLength: 2000, pattern: '^https://', description: 'A picture or document at a public https address, instead of data.' },
+      planOnly: { type: 'boolean', description: 'A picture or document: answer the agent\'s plan and questions and the draft, drawing nothing.' },
+      draft: DRAFT_INPUT,
+      instructions: { type: 'string', minLength: 1, maxLength: VISION_LIMITS.instructionsChars, description: 'A picture or document: what to draw, or your answers to the plan\'s questions, in your words.' },
       shareId: { ...shareIdInput, description: 'Draw beside what this slate holds. Leave out to make a new private slate.' },
       projectId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'Make the new slate in this project or folder (without shareId; you need to be an editor of it).' },
     },
@@ -174,16 +324,16 @@ export default defineAction({
   failure: { code: 'diagram_import_failed', message: 'The diagram could not be imported. Retry with the same key.' },
   tool: {
     name: 'import_diagram',
-    title: 'Import a draw.io, Visio, Lucid, Excalidraw, PlantUML or other diagram',
-    description: 'Turn a diagram file from another tool (draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML, Markdown outline) into editable notes, lines and frames on a slate, keeping where its shapes were drawn, its pictures as photo notes. Returns the slate link.',
+    title: 'Import a diagram file, or a picture or document the agent reads',
+    description: 'Turn a diagram file from another tool (draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML, Markdown outline) into editable notes, lines and frames on a slate, keeping where its shapes were drawn, its pictures as photo notes. A whiteboard photo, sketch, screenshot, PDF or Word document is read by the agent (planOnly first for its plan and questions). Returns the slate link.',
   },
   async handler(principal, input, ctx) {
     if (input.shareId !== undefined && input.projectId !== undefined)
       throw problem(400, 'invalid_request', 'projectId is for a new slate: leave out shareId, or move the slate with projects.moveSlate.')
-    if ((input.data === undefined) === (input.text === undefined)) throw problem(400, 'invalid_request', 'Give the file as data (base64) or text, not both.')
+    const given = ['data', 'text', 'url', 'draft'].filter((field) => input[field] !== undefined)
+    if (given.length !== 1) throw problem(400, 'invalid_request', 'Give the file as data (base64), text or url, or a plan\'s draft: one of them.')
     if (input.data !== undefined && !/^[A-Za-z0-9+/=\s]+$/.test(input.data)) throw problem(400, 'invalid_request', 'data is the file as base64.', { details: { field: 'data' } })
-    const bytes = input.data !== undefined ? Buffer.from(input.data, 'base64') : Buffer.from(input.text, 'utf8')
-    if (bytes.length > IMPORT_LIMITS.bytes) throw problem(413, 'diagram_too_large', 'The file is larger than 5 MB.')
+    if (input.draft !== undefined && input.planOnly && !input.instructions) throw problem(400, 'invalid_request', 'A draft is already a plan: send it without planOnly to draw it, or with instructions to change it.')
     // Who may draw where is settled before the file is read: reading is the costly part.
     const checked = {}
     if (input.shareId !== undefined) {
@@ -193,9 +343,25 @@ export default defineAction({
       checked.user = await ctx.deps.loadUser(principal.userId)
       if (!checked.user || checked.user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
     }
+    let bytes = null
+    if (input.url !== undefined) {
+      try {
+        bytes = (await readerOf(ctx.deps).fetch(input.url)).bytes
+      } catch (error) {
+        if (error?.status) throw error
+        throw problem(422, 'url_unreadable', `That address could not be read: ${String(error?.message || 'no answer').slice(0, 200)}`)
+      }
+    } else if (input.data !== undefined) bytes = Buffer.from(input.data, 'base64')
+    else if (input.text !== undefined) bytes = Buffer.from(input.text, 'utf8')
+    if (bytes && bytes.length > IMPORT_LIMITS.bytes) throw problem(413, 'diagram_too_large', 'The file is larger than 5 MB.')
     let format
     let model
     try {
+      // A picture or a document the agent reads (a draft is one already read); any other file a reader takes as it is.
+      const agentFormat = bytes ? agentFormatOf(bytes, input.format) : Object.hasOwn(AGENT_FORMATS, input.format) ? input.format : 'picture'
+      if (agentFormat) return await readByAgent(principal, input, { format: agentFormat, bytes, fileName: input.fileName }, ctx, checked)
+      if (input.url !== undefined) throw problem(415, 'diagram_unsupported', 'A url is for a picture or a document. Send a diagram file as data or text.')
+      if (input.planOnly || input.instructions !== undefined) throw problem(400, 'invalid_request', PICTURE_INPUT_RULE)
       format = formatOf(input.fileName ?? '', bytes, input.format)
       if (!format) throw problem(415, 'diagram_unsupported', UNSUPPORTED)
       model = readDiagram(format, bytes, { name: input.name })

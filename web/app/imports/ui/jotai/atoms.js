@@ -110,7 +110,8 @@ export const slateOutputOpen = atom(null)
 
 // The Mermaid dialog: null (closed), 'export' or 'import'.
 export const mermaidDialog = atom(null)
-// Import a diagram (draw.io, Visio, Lucidchart, Miro and more): open or not.
+// Import a diagram (draw.io, Visio, Lucidchart, Miro and more): false (closed), true, or 'picture' (opened from
+// Ask Slatebox at a picture or document the agent reads).
 export const importDiagramDialog = atom(false)
 
 // extensions drawer

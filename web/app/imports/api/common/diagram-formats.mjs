@@ -4,7 +4,17 @@
 export const IMPORT_ACCEPT = Object.freeze([
   '.drawio', '.dio', '.xml', '.svg', '.png', '.vsdx', '.vssx', '.vstx', '.vsd', '.vdx', '.csv', '.excalidraw', '.json', '.tldr',
   '.dot', '.gv', '.puml', '.plantuml', '.pu', '.iuml', '.wsd', '.mmd', '.mermaid', '.opml', '.mm', '.xmind', '.md', '.markdown', '.txt',
+  // what the agent reads: a whiteboard photo, a sketch, a screenshot, a PDF or a Word document
+  '.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.docx',
 ])
+
+// The kinds of file the agent reads into a diagram (server/diagram-import/vision.mjs), by name: the
+// dialog offers its plan first for these. A PNG is read by draw.io first when it holds a diagram.
+export const AGENT_READ_EXTENSIONS = Object.freeze(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.docx'])
+export const agentReads = (name) => {
+  const lower = String(name || '').toLowerCase()
+  return !lower.endsWith('.drawio.png') && AGENT_READ_EXTENSIONS.some((ext) => lower.endsWith(ext))
+}
 
 // The tools named in the dialog, in the order people look for them.
 export const IMPORT_TOOLS = Object.freeze(['draw.io', 'Visio', 'Lucidchart', 'Excalidraw', 'tldraw', 'Graphviz', 'PlantUML', 'Mermaid', 'XMind', 'FreeMind', 'OPML', 'Markdown outlines'])

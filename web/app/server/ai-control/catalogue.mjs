@@ -90,6 +90,11 @@ export const SURFACES = defineSurfaces([
   { id: 'generation.notes', title: 'Rewriting, shortening and expanding a note', follows: 'generation', needs: [] },
   { id: 'presentation', title: 'Presentation planning', follows: 'default', needs: ['tools'], requestFeatures: ['presentation'], meterFeatures: ['presentation'], estimate: 10000, ceiling: 200000 },
   { id: 'vision', title: 'Reading images and diagrams', follows: 'default', needs: ['vision'], requestFeatures: ['vision'], meterFeatures: ['vision'], ceiling: 200000 },
+  // Picture or document to diagram (server/diagram-import/vision.mjs, slates.importDiagram): one forced draw_diagram call reads
+  // a whiteboard photo, a sketch, a screenshot, a PDF or a document into notes and lines, drawn as a new slate or as suggestions
+  // to keep or discard. An agent request: the free agent allowance pays for it (metering/agent-allowance.mjs AGENT_FEATURES),
+  // then Pro credits, a balance or the person's own key. Unset, it follows Reading images and diagrams.
+  { id: 'vision.diagram', title: 'Turning pictures and documents into diagrams', follows: 'vision', needs: ['vision', 'tools'], requestFeatures: ['picture-diagram'], meterFeatures: ['picture-diagram'], estimate: 8000, ceiling: 200000 },
   { id: 'images', title: 'Generating images', follows: 'default', needs: ['images'], requestFeatures: ['image-generation', 'images'], meterFeatures: ['image-generation'], estimate: 30000 },
   { id: 'images.search', title: 'Finding pictures on the web', builtinOnly: true, requestFeatures: ['image-search'], meterFeatures: ['image-search'], estimate: 5000 },
   { id: 'shape', title: 'Drawing custom shapes', follows: 'default', needs: ['tools'], requestFeatures: ['shape'], meterFeatures: ['shape'], estimate: 8000, ceiling: 60000 },
