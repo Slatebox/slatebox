@@ -1471,6 +1471,63 @@
       "kind": "read"
     },
     {
+      "name": "protect_slate_invite",
+      "title": "Password or end date on a slate link",
+      "description": "Put a password or an end date on a slate's invitation link, or remove them (null). Turn the link on first with create_slate_invite.\n\nProtect link. Set a link password or end date. Null removes. It is the slate's unlisted invitation link. Anyone opening the link then enters the password first; after the end date the link opens for nobody. People the sharing names, and the project's people, still open the slate. A new password signs out everyone who entered the old one.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128,
+            "writeOnly": true,
+            "description": "6 to 128 characters; null removes it; leave it out to keep the current one. Never shown again."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the link stops working (ISO 8601, at most two years ahead); null removes it; leave it out to keep the current one."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Password or end date on a slate link",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "invites.protect",
+      "kind": "write"
+    },
+    {
       "name": "branch_library_component",
       "title": "Branch off a smart component",
       "description": "Start your own smart component on a new slate: a copy of one from the library to change, or an empty one (itemId \"new\").\n\nBranch off a component. Start building a smart component on a new private slate (a builder slate): a copy of a library component to change (itemId), or an empty one (itemId \"new\"). Grow it by chat and with the controls on the board, then library.saveDraft and library.submit. A branch keeps its parent's category.",
@@ -5521,7 +5578,7 @@
     {
       "name": "delete_slate",
       "title": "Delete a slate",
-      "description": "Delete one of the person's own slates. This cannot be undone.\n\nDelete slate. Delete one of your own slates, with its sharing, comments and messages. Only the slate's owner can, or the owner of the project it is in. This cannot be undone.",
+      "description": "Delete one of the person's own slates. It stays in the trash for 30 days (restore_slate).\n\nDelete slate. Delete one of your own slates: it goes to the trash with its sharing, comments and messages, and is deleted for good after 30 days unless trash.restore brings it back. Only the slate's owner can, or the owner of the project it is in.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6781,6 +6838,105 @@
         "openWorldHint": false
       },
       "method": "timer.set",
+      "kind": "write"
+    },
+    {
+      "name": "list_trash",
+      "title": "List the trash",
+      "description": "List deleted slates that can still be restored, with when each is deleted for good.\n\nTrash. Slates in the trash. Kept 30 days. You may restore yours, and those in projects you own; each is deleted for good 30 days after it was deleted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List the trash",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "trash.list",
+      "kind": "read"
+    },
+    {
+      "name": "delete_slate_for_good",
+      "title": "Delete a slate for good",
+      "description": "Delete a slate in the trash for good. This cannot be undone.\n\nDelete for good. Delete a trashed slate for good. No undo. Its sharing, comments, chat and versions go with it. Only its owner, or the owner of its project, can.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Delete a slate for good",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "trash.purge",
+      "kind": "write"
+    },
+    {
+      "name": "restore_slate",
+      "title": "Restore a deleted slate",
+      "description": "Bring a slate back from the trash (list_trash), with its sharing and comments.\n\nRestore. Undo a delete. Sharing comes back. The slate leaves the trash; its comments and messages come back with it, into its project when that is still there. Only its owner, or the owner of its project, can.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Restore a deleted slate",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "trash.restore",
       "kind": "write"
     },
     {

@@ -9224,6 +9224,114 @@
       }
     },
     {
+      "id": "invites.protect",
+      "title": "Protect link",
+      "description": "Set a link password or end date. Null removes. It is the slate's unlisted invitation link. Anyone opening the link then enters the password first; after the end date the link opens for nobody. People the sharing names, and the project's people, still open the slate. A new password signs out everyone who entered the old one.",
+      "action": "invites.protect",
+      "toolset": "safety",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": true,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:share",
+      "http": {
+        "method": "PUT",
+        "path": "/api/v1/slates/{shareId}/invite/protection",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "password",
+          "expiresAt"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128,
+            "writeOnly": true,
+            "description": "6 to 128 characters; null removes it; leave it out to keep the current one. Never shown again."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the link stops working (ISO 8601, at most two years ahead); null removes it; leave it out to keep the current one."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "inviteId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "passwordProtected": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the link stops working, or null."
+          }
+        },
+        "required": [
+          "shareId",
+          "passwordProtected",
+          "expiresAt"
+        ]
+      },
+      "tool": {
+        "name": "protect_slate_invite",
+        "title": "Password or end date on a slate link",
+        "description": "Put a password or an end date on a slate's invitation link, or remove them (null). Turn the link on first with create_slate_invite.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "id": "slates.updateSettings",
       "title": "Slate settings",
       "description": "Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite).",
@@ -20214,7 +20322,7 @@
     {
       "id": "slates.delete",
       "title": "Delete slate",
-      "description": "Delete one of your own slates, with its sharing, comments and messages. Only the slate's owner can, or the owner of the project it is in. This cannot be undone.",
+      "description": "Delete one of your own slates: it goes to the trash with its sharing, comments and messages, and is deleted for good after 30 days unless trash.restore brings it back. Only the slate's owner can, or the owner of the project it is in.",
       "action": "slates.delete",
       "toolset": "slates",
       "readOnly": false,
@@ -20274,7 +20382,256 @@
       "tool": {
         "name": "delete_slate",
         "title": "Delete a slate",
-        "description": "Delete one of the person's own slates. This cannot be undone.",
+        "description": "Delete one of the person's own slates. It stays in the trash for 30 days (restore_slate).",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "trash.list",
+      "title": "Trash",
+      "description": "Slates in the trash. Kept 30 days. You may restore yours, and those in projects you own; each is deleted for good 30 days after it was deleted.",
+      "action": "trash.list",
+      "toolset": "safety",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "scope": "slates:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/trash",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "slates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "shareId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "projectId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The project it was in, or null."
+                },
+                "yours": {
+                  "type": "boolean",
+                  "description": "false: a slate of someone else's, in a project you own."
+                },
+                "deletedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "purgeAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When it is deleted for good."
+                }
+              },
+              "required": [
+                "shareId",
+                "name",
+                "projectId",
+                "yours",
+                "deletedAt",
+                "purgeAt"
+              ]
+            }
+          },
+          "keptDays": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slates"
+        ]
+      },
+      "tool": {
+        "name": "list_trash",
+        "title": "List the trash",
+        "description": "List deleted slates that can still be restored, with when each is deleted for good.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "trash.restore",
+      "title": "Restore",
+      "description": "Undo a delete. Sharing comes back. The slate leaves the trash; its comments and messages come back with it, into its project when that is still there. Only its owner, or the owner of its project, can.",
+      "action": "trash.restore",
+      "toolset": "safety",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:delete",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/trash/{shareId}/restore",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "restored": {
+            "type": "boolean"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "shareId",
+          "restored"
+        ]
+      },
+      "tool": {
+        "name": "restore_slate",
+        "title": "Restore a deleted slate",
+        "description": "Bring a slate back from the trash (list_trash), with its sharing and comments.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "trash.purge",
+      "title": "Delete for good",
+      "description": "Delete a trashed slate for good. No undo. Its sharing, comments, chat and versions go with it. Only its owner, or the owner of its project, can.",
+      "action": "trash.purge",
+      "toolset": "safety",
+      "readOnly": false,
+      "destructive": true,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/v1/trash/{shareId}",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "purged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "shareId",
+          "purged"
+        ]
+      },
+      "tool": {
+        "name": "delete_slate_for_good",
+        "title": "Delete a slate for good",
+        "description": "Delete a slate in the trash for good. This cannot be undone.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": true,
@@ -26444,11 +26801,14 @@
               "slate.settingsChanged",
               "slate.versionRestored",
               "slate.deleted",
+              "slate.restored",
+              "slate.purged",
               "diagram.attested",
               "sharing.linkChanged",
               "sharing.memberChanged",
               "sharing.inviteIssued",
               "sharing.inviteRevoked",
+              "sharing.linkProtected",
               "sharing.embedOpened",
               "sharing.cloudLink",
               "sharing.guestAdmitted",
@@ -26907,11 +27267,14 @@
               "slate.settingsChanged",
               "slate.versionRestored",
               "slate.deleted",
+              "slate.restored",
+              "slate.purged",
               "diagram.attested",
               "sharing.linkChanged",
               "sharing.memberChanged",
               "sharing.inviteIssued",
               "sharing.inviteRevoked",
+              "sharing.linkProtected",
               "sharing.embedOpened",
               "sharing.cloudLink",
               "sharing.guestAdmitted",

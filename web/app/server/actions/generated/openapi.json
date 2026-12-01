@@ -4351,11 +4351,14 @@
                 "slate.settingsChanged",
                 "slate.versionRestored",
                 "slate.deleted",
+                "slate.restored",
+                "slate.purged",
                 "diagram.attested",
                 "sharing.linkChanged",
                 "sharing.memberChanged",
                 "sharing.inviteIssued",
                 "sharing.inviteRevoked",
+                "sharing.linkProtected",
                 "sharing.embedOpened",
                 "sharing.cloudLink",
                 "sharing.guestAdmitted",
@@ -4772,11 +4775,14 @@
                       "slate.settingsChanged",
                       "slate.versionRestored",
                       "slate.deleted",
+                      "slate.restored",
+                      "slate.purged",
                       "diagram.attested",
                       "sharing.linkChanged",
                       "sharing.memberChanged",
                       "sharing.inviteIssued",
                       "sharing.inviteRevoked",
+                      "sharing.linkProtected",
                       "sharing.embedOpened",
                       "sharing.cloudLink",
                       "sharing.guestAdmitted",
@@ -18760,7 +18766,7 @@
       "delete": {
         "operationId": "deleteSlate",
         "summary": "Delete slate",
-        "description": "Delete one of your own slates, with its sharing, comments and messages. Only the slate's owner can, or the owner of the project it is in. This cannot be undone.",
+        "description": "Delete one of your own slates: it goes to the trash with its sharing, comments and messages, and is deleted for good after 30 days unless trash.restore brings it back. Only the slate's owner can, or the owner of the project it is in.",
         "x-required-scope": "slates:delete",
         "x-slatebox": {
           "action": "slates.delete",
@@ -21400,6 +21406,146 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Invitation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slates/{shareId}/invite/protection": {
+      "put": {
+        "operationId": "protectSlateInvite",
+        "summary": "Protect link",
+        "description": "Set a link password or end date. Null removes. It is the slate's unlisted invitation link. Anyone opening the link then enters the password first; after the end date the link opens for nobody. People the sharing names, and the project's people, still open the slate. A new password signs out everyone who entered the old one.",
+        "x-required-scope": "slates:share",
+        "x-slatebox": {
+          "action": "invites.protect",
+          "toolset": "safety",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": true,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 128,
+                    "writeOnly": true,
+                    "description": "6 to 128 characters; null removes it; leave it out to keep the current one. Never shown again."
+                  },
+                  "expiresAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time",
+                    "description": "When the link stops working (ISO 8601, at most two years ahead); null removes it; leave it out to keep the current one."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "inviteId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "passwordProtected": {
+                      "type": "boolean"
+                    },
+                    "expiresAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "When the link stops working, or null."
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "passwordProtected",
+                    "expiresAt"
+                  ]
                 }
               }
             }
@@ -31549,6 +31695,311 @@
                   "required": [
                     "tokenId",
                     "revoked"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trash": {
+      "get": {
+        "operationId": "listTrash",
+        "summary": "Trash",
+        "description": "Slates in the trash. Kept 30 days. You may restore yours, and those in projects you own; each is deleted for good 30 days after it was deleted.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "trash.list",
+          "toolset": "safety",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ]
+        },
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "slates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "shareId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "projectId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The project it was in, or null."
+                          },
+                          "yours": {
+                            "type": "boolean",
+                            "description": "false: a slate of someone else's, in a project you own."
+                          },
+                          "deletedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "purgeAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "When it is deleted for good."
+                          }
+                        },
+                        "required": [
+                          "shareId",
+                          "name",
+                          "projectId",
+                          "yours",
+                          "deletedAt",
+                          "purgeAt"
+                        ]
+                      }
+                    },
+                    "keptDays": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "slates"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trash/{shareId}": {
+      "delete": {
+        "operationId": "purgeSlate",
+        "summary": "Delete for good",
+        "description": "Delete a trashed slate for good. No undo. Its sharing, comments, chat and versions go with it. Only its owner, or the owner of its project, can.",
+        "x-required-scope": "slates:delete",
+        "x-slatebox": {
+          "action": "trash.purge",
+          "toolset": "safety",
+          "readOnly": false,
+          "destructive": true,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "purged": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "purged"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trash/{shareId}/restore": {
+      "post": {
+        "operationId": "restoreSlate",
+        "summary": "Restore",
+        "description": "Undo a delete. Sharing comes back. The slate leaves the trash; its comments and messages come back with it, into its project when that is still there. Only its owner, or the owner of its project, can.",
+        "x-required-scope": "slates:delete",
+        "x-slatebox": {
+          "action": "trash.restore",
+          "toolset": "safety",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "restored": {
+                      "type": "boolean"
+                    },
+                    "projectId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "restored"
                   ]
                 }
               }

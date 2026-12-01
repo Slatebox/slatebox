@@ -1131,6 +1131,25 @@ declare namespace slatebox.instance {
   }>;
 }
 
+declare namespace slatebox.invites {
+  /** Protect link. Set a link password or end date. Null removes. It is the slate's unlisted invitation link. Anyone opening the link then enters the password first; after the end date the link opens for nobody. People the sharing names, and the project's people, still open the slate. A new password signs out everyone who entered the old one. @scope slates:share @confirm @idempotent */
+  function protect(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** 6 to 128 characters; null removes it; leave it out to keep the current one. Never shown again. (at most 128 characters) */
+    password?: string | null;
+    /** When the link stops working (ISO 8601, at most two years ahead); null removes it; leave it out to keep the current one. */
+    expiresAt?: string | null;
+  }): Promise<({
+    shareId: string;
+    inviteId?: string | null;
+    passwordProtected: boolean;
+    /** When the link stops working, or null. */
+    expiresAt: string | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
 declare namespace slatebox.library {
   /** Branch off a component. Start building a smart component on a new private slate (a builder slate): a copy of a library component to change (itemId), or an empty one (itemId "new"). Grow it by chat and with the controls on the board, then library.saveDraft and library.submit. A branch keeps its parent's category. @scope slates:write */
   function branch(input: {
@@ -3524,7 +3543,7 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.slates {
-  /** Delete slate. Delete one of your own slates, with its sharing, comments and messages. Only the slate's owner can, or the owner of the project it is in. This cannot be undone. @scope slates:delete @destructive */
+  /** Delete slate. Delete one of your own slates: it goes to the trash with its sharing, comments and messages, and is deleted for good after 30 days unless trash.restore brings it back. Only the slate's owner can, or the owner of the project it is in. @scope slates:delete @destructive */
   function delete(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -4256,6 +4275,51 @@ declare namespace slatebox.timer {
       endsAt: string | null;
       [key: string]: unknown;
     } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.trash {
+  /** Trash. Slates in the trash. Kept 30 days. You may restore yours, and those in projects you own; each is deleted for good 30 days after it was deleted. @scope slates:read */
+  function list(input: Record<string, unknown>): Promise<{
+    slates: Array<{
+      shareId: string;
+      name: string;
+      /** The project it was in, or null. */
+      projectId: string | null;
+      /** false: a slate of someone else's, in a project you own. */
+      yours: boolean;
+      deletedAt: string;
+      /** When it is deleted for good. */
+      purgeAt: string;
+      [key: string]: unknown;
+    }>;
+    keptDays?: number;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.trash {
+  /** Delete for good. Delete a trashed slate for good. No undo. Its sharing, comments, chat and versions go with it. Only its owner, or the owner of its project, can. @scope slates:delete @destructive */
+  function purge(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<({
+    shareId: string;
+    purged: boolean;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.trash {
+  /** Restore. Undo a delete. Sharing comes back. The slate leaves the trash; its comments and messages come back with it, into its project when that is still there. Only its owner, or the owner of its project, can. @scope slates:delete */
+  function restore(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<({
+    shareId: string;
+    restored: boolean;
+    projectId?: string | null;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
