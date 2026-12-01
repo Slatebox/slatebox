@@ -4164,6 +4164,8 @@ declare namespace slatebox.timer {
       voters: number;
       /** How many dots are on the slate. */
       dots: number;
+      /** After votes.summarize: the Slatebox agent's task for this vote. */
+      summaryTaskId?: string | null;
       /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */
       results?: Array<{
         noteId: string;
@@ -4256,7 +4258,7 @@ declare namespace slatebox.votes {
   function cast(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
-    /** The note's id, as slates.get gives it. (1–128 characters) */
+    /** The note's id, as slates.get gives it. A board card (a retro, pros and cons, must/should/could) is card-<card id> on the first board, <board id>:card-<card id> on another. (1–128 characters) */
     noteId: string;
     /** Take one of your dots back from the note. (default false) */
     remove?: boolean;
@@ -4288,6 +4290,8 @@ declare namespace slatebox.votes {
       voters: number;
       /** How many dots are on the slate. */
       dots: number;
+      /** After votes.summarize: the Slatebox agent's task for this vote. */
+      summaryTaskId?: string | null;
       /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */
       results?: Array<{
         noteId: string;
@@ -4345,6 +4349,8 @@ declare namespace slatebox.votes {
       voters: number;
       /** How many dots are on the slate. */
       dots: number;
+      /** After votes.summarize: the Slatebox agent's task for this vote. */
+      summaryTaskId?: string | null;
       /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */
       results?: Array<{
         noteId: string;
@@ -4402,6 +4408,8 @@ declare namespace slatebox.votes {
       voters: number;
       /** How many dots are on the slate. */
       dots: number;
+      /** After votes.summarize: the Slatebox agent's task for this vote. */
+      summaryTaskId?: string | null;
       /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */
       results?: Array<{
         noteId: string;
@@ -4459,6 +4467,8 @@ declare namespace slatebox.votes {
       voters: number;
       /** How many dots are on the slate. */
       dots: number;
+      /** After votes.summarize: the Slatebox agent's task for this vote. */
+      summaryTaskId?: string | null;
       /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */
       results?: Array<{
         noteId: string;
@@ -4484,7 +4494,7 @@ declare namespace slatebox.votes {
 }
 
 declare namespace slatebox.votes {
-  /** Start a vote. Start a dot vote on a slate: each person gets budget dots (default 3) and puts at most perNote (default 1) on one note. Any vote before it, and its dots, go. seconds also starts the shared timer. Needs edit access. @scope slates:write */
+  /** Start a vote. Start a dot vote on a slate: each person gets budget dots (default 3) and puts at most perNote (default 1) on one note. Refused with vote_in_progress while a vote is on the slate; replace: true removes that vote and everyone's dots (an agent's script waits for its person to agree). seconds also starts the shared timer. Needs edit access. @scope slates:write @destructive */
   function start(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -4494,6 +4504,8 @@ declare namespace slatebox.votes {
     perNote?: number;
     /** The timer, in seconds (300 is 5 minutes). (10 to 7200) */
     seconds?: number;
+    /** Remove the vote already on the slate, and everyone's dots, and start this one. (default false) */
+    replace?: boolean;
   }): Promise<({
     shareId: string;
     /** The vote on this slate, or null when there is none. */
@@ -4522,6 +4534,8 @@ declare namespace slatebox.votes {
       voters: number;
       /** How many dots are on the slate. */
       dots: number;
+      /** After votes.summarize: the Slatebox agent's task for this vote. */
+      summaryTaskId?: string | null;
       /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */
       results?: Array<{
         noteId: string;
@@ -4547,10 +4561,12 @@ declare namespace slatebox.votes {
 }
 
 declare namespace slatebox.votes {
-  /** Summarize votes. After the reveal, ask the Slatebox agent to add a decision note naming the winners and the next step. It runs as an agent task you can follow (agentTasks.list) and spends agent requests: your allowance first, then your credits. Needs edit access. @scope slates:write */
+  /** Summarize votes. After the reveal, ask the Slatebox agent to add a decision note naming the winners and the next step. It runs as an agent task you can follow (agentTasks.list) and spends agent requests: your allowance first, then your credits. One summary per vote: asking again gives the same task, unless again is true. Needs edit access. @scope slates:write */
   function summarize(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
+    /** Ask for another summary of this vote (it spends agent requests again). (default false) */
+    again?: boolean;
   }): Promise<({
     shareId: string;
     /** The Slatebox agent's task (agentTasks.list). */
@@ -4559,6 +4575,8 @@ declare namespace slatebox.votes {
     status: string;
     /** What the agent was asked. */
     text: string;
+    /** false when this vote's summary was asked for already and this is that task. */
+    asked: boolean;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

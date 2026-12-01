@@ -6823,7 +6823,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128,
-            "description": "The note's id, as slates.get gives it."
+            "description": "The note's id, as slates.get gives it. A board card (a retro, pros and cons, must/should/could) is card-<card id> on the first board, <board id>:card-<card id> on another."
           },
           "remove": {
             "type": "boolean",
@@ -6970,7 +6970,7 @@
     {
       "name": "start_vote",
       "title": "Start a dot vote",
-      "description": "Start a dot vote on a slate: everyone gets a few dots to put on the notes they like most, with the tallies hidden until the reveal. Can start a shared timer too.\n\nStart a vote. Start a dot vote on a slate: each person gets budget dots (default 3) and puts at most perNote (default 1) on one note. Any vote before it, and its dots, go. seconds also starts the shared timer. Needs edit access.",
+      "description": "Start a dot vote on a slate: everyone gets a few dots to put on the notes they like most, with the tallies hidden until the reveal. Can start a shared timer too.\n\nStart a vote. Start a dot vote on a slate: each person gets budget dots (default 3) and puts at most perNote (default 1) on one note. Refused with vote_in_progress while a vote is on the slate; replace: true removes that vote and everyone's dots (an agent's script waits for its person to agree). seconds also starts the shared timer. Needs edit access.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6999,6 +6999,11 @@
             "maximum": 7200,
             "description": "The timer, in seconds (300 is 5 minutes)."
           },
+          "replace": {
+            "type": "boolean",
+            "default": false,
+            "description": "Remove the vote already on the slate, and everyone's dots, and start this one."
+          },
           "confirm": {
             "type": "string",
             "pattern": "^cf_[A-Za-z0-9]{24}$",
@@ -7018,7 +7023,7 @@
       "annotations": {
         "title": "Start a dot vote",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -7028,7 +7033,7 @@
     {
       "name": "summarize_votes",
       "title": "Summarize a dot vote",
-      "description": "After a dot vote is revealed, have the Slatebox agent add a decision note with the winners and the next step.\n\nSummarize votes. After the reveal, ask the Slatebox agent to add a decision note naming the winners and the next step. It runs as an agent task you can follow (agentTasks.list) and spends agent requests: your allowance first, then your credits. Needs edit access.",
+      "description": "After a dot vote is revealed, have the Slatebox agent add a decision note with the winners and the next step.\n\nSummarize votes. After the reveal, ask the Slatebox agent to add a decision note naming the winners and the next step. It runs as an agent task you can follow (agentTasks.list) and spends agent requests: your allowance first, then your credits. One summary per vote: asking again gives the same task, unless again is true. Needs edit access.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7038,6 +7043,11 @@
             "maxLength": 80,
             "pattern": "^[A-Za-z0-9_-]+$",
             "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "again": {
+            "type": "boolean",
+            "default": false,
+            "description": "Ask for another summary of this vote (it spends agent requests again)."
           },
           "confirm": {
             "type": "string",

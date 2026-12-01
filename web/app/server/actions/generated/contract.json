@@ -30654,6 +30654,13 @@
                 "type": "integer",
                 "description": "How many dots are on the slate."
               },
+              "summaryTaskId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "After votes.summarize: the Slatebox agent's task for this vote."
+              },
               "results": {
                 "type": "array",
                 "description": "After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people.",
@@ -30750,11 +30757,11 @@
     {
       "id": "votes.start",
       "title": "Start a vote",
-      "description": "Start a dot vote on a slate: each person gets budget dots (default 3) and puts at most perNote (default 1) on one note. Any vote before it, and its dots, go. seconds also starts the shared timer. Needs edit access.",
+      "description": "Start a dot vote on a slate: each person gets budget dots (default 3) and puts at most perNote (default 1) on one note. Refused with vote_in_progress while a vote is on the slate; replace: true removes that vote and everyone's dots (an agent's script waits for its person to agree). seconds also starts the shared timer. Needs edit access.",
       "action": "votes.start",
       "toolset": "facilitation",
       "readOnly": false,
-      "destructive": false,
+      "destructive": true,
       "idempotent": false,
       "openWorld": false,
       "confirm": false,
@@ -30778,7 +30785,8 @@
         "bodyParams": [
           "budget",
           "perNote",
-          "seconds"
+          "seconds",
+          "replace"
         ],
         "idempotencyKey": "optional"
       },
@@ -30809,6 +30817,11 @@
             "minimum": 10,
             "maximum": 7200,
             "description": "The timer, in seconds (300 is 5 minutes)."
+          },
+          "replace": {
+            "type": "boolean",
+            "default": false,
+            "description": "Remove the vote already on the slate, and everyone's dots, and start this one."
           }
         },
         "required": [
@@ -30898,6 +30911,13 @@
                 "type": "integer",
                 "description": "How many dots are on the slate."
               },
+              "summaryTaskId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "After votes.summarize: the Slatebox agent's task for this vote."
+              },
               "results": {
                 "type": "array",
                 "description": "After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people.",
@@ -30985,7 +31005,7 @@
         "description": "Start a dot vote on a slate: everyone gets a few dots to put on the notes they like most, with the tallies hidden until the reveal. Can start a shared timer too.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }
@@ -31039,7 +31059,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128,
-            "description": "The note's id, as slates.get gives it."
+            "description": "The note's id, as slates.get gives it. A board card (a retro, pros and cons, must/should/could) is card-<card id> on the first board, <board id>:card-<card id> on another."
           },
           "remove": {
             "type": "boolean",
@@ -31134,6 +31154,13 @@
               "dots": {
                 "type": "integer",
                 "description": "How many dots are on the slate."
+              },
+              "summaryTaskId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "After votes.summarize: the Slatebox agent's task for this vote."
               },
               "results": {
                 "type": "array",
@@ -31357,6 +31384,13 @@
                 "type": "integer",
                 "description": "How many dots are on the slate."
               },
+              "summaryTaskId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "After votes.summarize: the Slatebox agent's task for this vote."
+              },
               "results": {
                 "type": "array",
                 "description": "After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people.",
@@ -31578,6 +31612,13 @@
               "dots": {
                 "type": "integer",
                 "description": "How many dots are on the slate."
+              },
+              "summaryTaskId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "After votes.summarize: the Slatebox agent's task for this vote."
               },
               "results": {
                 "type": "array",
@@ -31820,6 +31861,13 @@
                 "type": "integer",
                 "description": "How many dots are on the slate."
               },
+              "summaryTaskId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "After votes.summarize: the Slatebox agent's task for this vote."
+              },
               "results": {
                 "type": "array",
                 "description": "After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people.",
@@ -31916,7 +31964,7 @@
     {
       "id": "votes.summarize",
       "title": "Summarize votes",
-      "description": "After the reveal, ask the Slatebox agent to add a decision note naming the winners and the next step. It runs as an agent task you can follow (agentTasks.list) and spends agent requests: your allowance first, then your credits. Needs edit access.",
+      "description": "After the reveal, ask the Slatebox agent to add a decision note naming the winners and the next step. It runs as an agent task you can follow (agentTasks.list) and spends agent requests: your allowance first, then your credits. One summary per vote: asking again gives the same task, unless again is true. Needs edit access.",
       "action": "votes.summarize",
       "toolset": "facilitation",
       "readOnly": false,
@@ -31940,7 +31988,9 @@
           "shareId"
         ],
         "queryParams": [],
-        "bodyParams": [],
+        "bodyParams": [
+          "again"
+        ],
         "idempotencyKey": "optional"
       },
       "input": {
@@ -31952,6 +32002,11 @@
             "maxLength": 80,
             "pattern": "^[A-Za-z0-9_-]+$",
             "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "again": {
+            "type": "boolean",
+            "default": false,
+            "description": "Ask for another summary of this vote (it spends agent requests again)."
           }
         },
         "required": [
@@ -31976,13 +32031,18 @@
           "text": {
             "type": "string",
             "description": "What the agent was asked."
+          },
+          "asked": {
+            "type": "boolean",
+            "description": "false when this vote's summary was asked for already and this is that task."
           }
         },
         "required": [
           "shareId",
           "taskId",
           "status",
-          "text"
+          "text",
+          "asked"
         ]
       },
       "tool": {
