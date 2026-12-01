@@ -40,11 +40,20 @@ const rules = (methods, perUser, perAddress) => methods.flatMap(method => [
   { method, per: 'address', count: perAddress, intervalMs: 60_000 },
 ])
 
+// Guest accounts one network address may start per 10 minutes. 30 is the default everywhere; a shared
+// staging deployment that many automated walkers use from one address raises it with
+// SLATEBOX_GUEST_LIMIT_PER_ADDRESS (a whole number, 1-1000; anything else keeps 30).
+export function guestLimitPerAddress(env = process.env) {
+  const text = String(env?.SLATEBOX_GUEST_LIMIT_PER_ADDRESS ?? '')
+  const count = /^\d{1,4}$/.test(text) ? Number(text) : 30
+  return count >= 1 && count <= 1000 ? count : 30
+}
+
 export const METER_RATE_LIMITS = Object.freeze([
   // A guest account is free to make, and a guest gets a few presentation plans a day: one
   // address makes a bounded number of them (per connection is not enough: a reconnect is new).
   // The machine's own address (a developer's or a test run's) is not counted.
-  { method: 'users.createAnonymous', per: 'address', count: 30, intervalMs: 10 * 60_000, exceptLocal: true },
+  { method: 'users.createAnonymous', per: 'address', count: guestLimitPerAddress(), intervalMs: 10 * 60_000, exceptLocal: true },
   ...rules(AI, 20, 60),
   ...rules(CALLS, 10, 40),
   ...rules(MONEY, 3, 10),

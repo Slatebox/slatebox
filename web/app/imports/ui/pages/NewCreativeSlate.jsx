@@ -11,6 +11,7 @@ import { mapFromQuestion } from '../../api/common/map-direct-edits.mjs'
 import { readCreationBrief } from '../../api/common/native-diagram-brief.mjs'
 import { readTeamMapBrief, workshopFromTeamBrief } from '../../api/common/team-map-brief.mjs'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
+import { guestRefusal } from '../../api/common/guest-refusal.mjs'
 import { creativeSlates, nativeSlateStarters } from '../../api/common/creativeSlates.mjs'
 import { BOARD_SAMPLES, boardInLink, loadBoardRoute } from '../../api/common/board-routes.mjs'
 import { readBuildHash } from '../components/library/build/buildTurns.mjs'
@@ -139,7 +140,7 @@ function NewSlateFromRoute({fromBrief = false}) {
         } catch { /* The drawing is saved independently of the local conversation. */ }
       }
       navigate('/canvas/' + shareId, { replace: true })
-    }).catch(() => { if (active) setError('Could not open this slate.') })
+    }).catch(failure => { if (active) setError(guestRefusal(failure) || 'Could not open this slate.') })
     return () => { active = false }
   }, [creativeKind, title, data, invalidLink, loggingIn, navigate, retry, starterMap, state, creation, waiting])
 
