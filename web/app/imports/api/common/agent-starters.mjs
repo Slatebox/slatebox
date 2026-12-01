@@ -90,12 +90,22 @@ export const BOARD_CASES = Object.freeze({
   'builtin-pros-cons': example('moving our team to a four-day week'),
   'builtin-impact-effort': starter('fill', 'Fill this in with five ideas for growing a newsletter'),
   'builtin-triage': example('bugs in a new mobile app'),
-  'builtin-incident-review': starter('fill', 'Fill this in for a 30-minute checkout outage'),
+  // a tree that keeps the cards it came with (growth tick 15): renamed to the case, like a launch plan (growth tick 18)
+  'builtin-incident-review': starter('fill', 'Make this review about a 30-minute checkout outage: rename each card to fit'),
   'builtin-discovery-tree': starter('fill', 'Fill this in for why customers leave during a free trial'),
   'builtin-break-down-problem': example('why customers leave during a free trial'),
   'builtin-decision-path': starter('fill', 'Fill this in for choosing a billing system'),
   'builtin-sort-evidence': starter('fill', 'Fill this in with evidence on why free trials stall'),
 })
+// Growth tick 18 (2026-12-01): the first three real guests after the auto-run shipped copied impact × effort, incident
+// review and goals & owners, none in EXAMPLE_BOARDS, so the agent ran nothing for them. Each board's own first request
+// below was measured to come back as a preview with Keep and Discard (one try each, fresh marked guests): on test the
+// launch plan 7 s, customer go-live 4 s, goals & owners 16 s, must/should/could 9 s, sales pipeline 4 s, impact × effort
+// 5 s, decision path 5 s; on prod the incident review's rename 4 s (all seven cards). The budget, reorg sandbox, sort the
+// evidence and discovery tree are not measured yet (or only renamed the board's title), so they keep the choices only.
+export const AUTO_BOARDS = Object.freeze([...EXAMPLE_BOARDS, 'builtin-launch-plan', 'builtin-customer-go-live', 'builtin-goals-owners',
+  'builtin-must-should-could', 'builtin-sales-pipeline', 'builtin-impact-effort', 'builtin-decision-path', 'builtin-incident-review'])
+
 // Boards that hold a plan: the agent can point out what could go wrong.
 const PLAN_BOARDS = new Set(['builtin-hiring-plan', 'builtin-goals-owners',
   'builtin-now-next-later', 'builtin-must-should-could', 'builtin-budget', 'builtin-reorg-sandbox', 'builtin-team-board'])
@@ -179,8 +189,8 @@ export function starterPlace({ conversationOpen = false, minimised = false } = {
 // Growth tick 15 (2026-12-01): starters were shown 6 times and used 0 times, and no real guest asked the agent in 7
 // days, though they were in sight above the fold in the open Ask Slatebox. So on a guest's FIRST library board (this
 // browser), the board's own example request runs by itself, once: a preview on the canvas with Keep and Discard, nothing
-// saved until kept, said so above the conversation (STARTER_COPY.autoHeading). Only the example requests measured to
-// preview (exampleRequest), only inside Ask Slatebox already open (never opened over a board by itself), only while
+// saved until kept, said so above the conversation (STARTER_COPY.autoHeading). Only the board requests measured to
+// preview (AUTO_BOARDS), only inside Ask Slatebox already open (never opened over a board by itself), only while
 // the free agent allowance has a request left, never for an automated browser. One per browser, ever.
 export const STARTER_AUTO_KEY = 'slatebox:agent-starters:auto'
 // the growth side step's kind for a request the agent ran by itself (kept apart from a starter a guest picked)
@@ -193,7 +203,7 @@ export const autoKind = (id) => `auto-${id}`
  *   automated: navigator.webdriver.
  */
 export function autoStarter({ origin = null, itemId = null, starters = [], place = null, done = false, left = null, automated = false } = {}) {
-  if (origin !== 'library-board' || !EXAMPLE_BOARDS.includes(itemId) || place !== 'panel' || done || automated) return null
+  if (origin !== 'library-board' || !AUTO_BOARDS.includes(itemId) || place !== 'panel' || done || automated) return null
   if (!(Number.isInteger(left) && left > 0)) return null
   const first = Array.isArray(starters) ? starters[0] : null
   return first && first.id === 'fill' && first.text === BOARD_CASES[itemId]?.text ? first : null

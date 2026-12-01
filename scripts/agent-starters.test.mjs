@@ -11,7 +11,7 @@ import 'slateboxjs/workshops/rules'
 import { catalogAddRequest, catalogPreset } from 'slateboxjs/catalog'
 import { catalogSamples as samples } from 'slateboxjs/workshops/samples'
 import {
-  BOARD_CASES, EXAMPLE_BOARDS, KEEPS_TASKS, ORIGINS, STARTER_AUTO_KEY, STARTER_COPY, STARTER_SHOWN, STARTER_USED, agentStarters, autoKind,
+  AUTO_BOARDS, BOARD_CASES, EXAMPLE_BOARDS, KEEPS_TASKS, ORIGINS, STARTER_AUTO_KEY, STARTER_COPY, STARTER_SHOWN, STARTER_USED, agentStarters, autoKind,
   autoStarter, exampleRequest, slateTexts, slateTheme, starterOrigin, starterPlace, starterSeenKey, startersDue,
 } from '../web/app/imports/api/common/agent-starters.mjs'
 import { libraryTurn } from '../web/app/imports/api/common/library.mjs'
@@ -287,8 +287,8 @@ test('the agent runs a guest\'s first library board\'s example once by itself: i
   const starters = agentStarters({ origin: 'library-board', itemId: 'builtin-team-board', title: 'Team board' })
   const base = { origin: 'library-board', itemId: 'builtin-team-board', starters, place: 'panel', done: false, left: 3, automated: false }
   assert.deepEqual(autoStarter(base), BOARD_CASES['builtin-team-board'])
-  for (const off of [{ origin: 'library-presentation' }, { origin: 'filled' }, { itemId: 'builtin-budget' }, { itemId: 'builtin-launch-plan' },
-    { itemId: 'builtin-decision-path' }, { itemId: 'community-x' }, { place: 'chip' }, { place: null }, { done: true }, { left: 0 }, { left: null },
+  for (const off of [{ origin: 'library-presentation' }, { origin: 'filled' }, { itemId: 'builtin-budget' }, { itemId: 'builtin-reorg-sandbox' },
+    { itemId: 'builtin-sort-evidence' }, { itemId: 'builtin-discovery-tree' }, { itemId: 'community-x' }, { place: 'chip' }, { place: null }, { done: true }, { left: 0 }, { left: null },
     { left: 1.5 }, { automated: true }, { starters: [] }, { starters: starters.slice(1) }]) {
     assert.equal(autoStarter({ ...base, ...off }), null, JSON.stringify(off))
   }
@@ -311,4 +311,44 @@ test('the page: the agent\'s own run asks the allowance first, is marked once pe
   assert.match(page, /if \(here && auto === shareId && away !== shareId && available && place === 'panel' && slot\) \{\n\s*return createPortal\(<Box role="status" aria-label=\{STARTER_COPY\.autoHeading\} data-agent-starters="auto"/)
   assert.match(page, /if \(busy\) previewed\.current = true\n\s*else if \(previewed\.current\) setAway\(shareId\)/)
   assert.ok(page.indexOf('data-agent-starters="auto"') < page.indexOf('|| busy || place === null) return null'), 'the note is drawn before the guard that hides starters while a preview waits')
+})
+
+// Growth tick 18 (2026-12-01): the first three real guests after the auto-run shipped copied impact × effort, incident review
+// and goals & owners, none in EXAMPLE_BOARDS, so nothing ran. Each board in AUTO_BOARDS had its own first request measured
+// to come back as a preview with Keep and Discard; the agent now runs that one, with every other guard as before.
+test('the agent runs by itself on each board whose own first request was measured to preview, and on no other', () => {
+  assert.deepEqual(AUTO_BOARDS, [...EXAMPLE_BOARDS, 'builtin-launch-plan', 'builtin-customer-go-live', 'builtin-goals-owners',
+    'builtin-must-should-could', 'builtin-sales-pipeline', 'builtin-impact-effort', 'builtin-decision-path', 'builtin-incident-review'])
+  for (const itemId of AUTO_BOARDS) {
+    const model = validateWorkshop(catalogPreset(itemId.replace(/^builtin-/, ''), undefined, samples))
+    const map = Boolean(model.lanes[0].station)
+    const starters = agentStarters({ origin: 'library-board', itemId, map, kind: model.kind, title: model.title })
+    const base = { origin: 'library-board', itemId, starters, place: 'panel', done: false, left: 1, automated: false }
+    assert.deepEqual(autoStarter(base), BOARD_CASES[itemId], itemId)
+    // it goes to the agent (never read by the board as one of its own sentences)
+    assert.ok(['not-understood', 'drawing'].includes(boardReads(model, BOARD_CASES[itemId].text)), itemId)
+    // every guard still holds on each of them
+    for (const off of [{ place: 'chip' }, { done: true }, { left: 0 }, { left: null }, { automated: true }, { origin: 'library-slate' }]) {
+      assert.equal(autoStarter({ ...base, ...off }), null, `${itemId} ${JSON.stringify(off)}`)
+    }
+  }
+  // the three boards the guests picked are covered
+  for (const itemId of ['builtin-impact-effort', 'builtin-incident-review', 'builtin-goals-owners']) assert.ok(AUTO_BOARDS.includes(itemId), itemId)
+  // the rest of the library's boards keep the choices only
+  for (const itemId of Object.keys(BOARD_CASES).filter((id) => !AUTO_BOARDS.includes(id))) {
+    const starters = agentStarters({ origin: 'library-board', itemId })
+    assert.equal(autoStarter({ origin: 'library-board', itemId, starters, place: 'panel', left: 3 }), null, itemId)
+  }
+  assert.deepEqual(Object.keys(BOARD_CASES).filter((id) => !AUTO_BOARDS.includes(id)).sort(),
+    ['builtin-budget', 'builtin-discovery-tree', 'builtin-reorg-sandbox', 'builtin-sort-evidence'])
+})
+
+// The incident review keeps the cards it came with (growth tick 15: "add four made-up cards" was refused), so like a launch
+// plan its case renames them to fit (growth tick 18, prod: all seven cards renamed, a preview in 4 s).
+test('the incident review is renamed to its case, never added to', () => {
+  const model = validateWorkshop(catalogPreset('incident-review', undefined, samples))
+  const [first] = agentStarters({ origin: 'library-board', itemId: 'builtin-incident-review', kind: model.kind, title: model.title })
+  assert.equal(first.text, 'Make this review about a 30-minute checkout outage: rename each card to fit')
+  assert.doesNotMatch(first.text, /^(?:Add|Fill)\b/)
+  assert.equal(boardReads(model, first.text), 'not-understood')
 })
