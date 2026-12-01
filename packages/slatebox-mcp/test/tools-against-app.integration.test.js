@@ -194,6 +194,7 @@ async function instance(t) {
   // tests (scripts/agent-parity.test.mjs). Here: the routes and the calls, on the same store.
   const comments = [];
   const deletedSlates = [];
+  const protections = [];
   // Projects (drives of slates): the core's rules have their own tests (scripts/project-core.test.mjs,
   // project-actions-contract.test.mjs). Here: the routes and the calls, on the core's own stores.
   const projectsWorld = projectWorld({ users: [{ _id: "owner", profile: { firstName: "Owner" }, emails: [{ address: "owner@example.test", verified: true }] }] });
@@ -271,6 +272,16 @@ async function instance(t) {
     },
     listSlates: async ({ userId, limit }) => slates.rows.filter((row) => row.userId === userId).slice(0, limit),
     deleteSlate: async (slate) => { deletedSlates.push(slate.shareId); return { deleted: true }; },
+    // Sharing safety (invites.protect, trash.*): the cores' rules have their own tests
+    // (scripts/link-protection.test.mjs, scripts/slate-trash.test.mjs). Here: the routes and the calls.
+    linkProtection: {
+      protect: async (_p, { shareId, password, expiresAt }) => { protections.push({ shareId, password, expiresAt }); return { shareId, inviteId: null, passwordProtected: typeof password === "string", expiresAt: expiresAt ?? null }; },
+    },
+    trash: {
+      list: async () => ({ slates: deletedSlates.map((shareId) => ({ shareId, name: "Probe copy", projectId: null, yours: true, deletedAt: new Date(0).toISOString(), purgeAt: new Date(30 * 86400000).toISOString() })), keptDays: 30 }),
+      restore: async (_p, shareId) => { deletedSlates.splice(deletedSlates.indexOf(shareId), 1); return { shareId, restored: true, projectId: null }; },
+      purge: async (_p, shareId) => ({ shareId, purged: true }),
+    },
     resolveSlateForUser: async (shareId, userId) => {
       const slate = await slates.findOne({ shareId });
       return slate && { slate, canRead: true, canEdit: slate.userId === userId };
@@ -422,7 +433,7 @@ async function instance(t) {
   };
   const stored = async (shareId) => slates.findOne({ shareId });
   const texts = async () => (await stored("canvas")).nodes.map((n) => n.options.text);
-  return { client, exec, ok, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, handedOff, projectsWorld };
+  return { client, exec, ok, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld };
 }
 
 // Every canvas edit names the revision it was made on (required since release/agentic): the
@@ -474,7 +485,7 @@ test("canvas edits change exactly the notes they name, and only when saved", asy
 });
 
 test("every client method succeeds against the app, and refusals keep status, code and details", async (t) => {
-  const { ok, exec, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, handedOff, projectsWorld } = await instance(t);
+  const { ok, exec, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld } = await instance(t);
 
   const created = await ok(`return slatebox.slates.create({ brief: "Request -> Review", kind: "diagram" })`);
   assert.equal(created.shareId, "created");
@@ -668,6 +679,14 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   assert.equal((await stored("copied")).options.name, "Probe copy");
   await confirmed(`return slatebox.slates.delete({ shareId: "copied" })`, ["removes"]);
   assert.deepEqual(deletedSlates, ["copied"]);
+  // Sharing safety: the trash lists it, restores it, deletes it for good (held); a password and an end date on a link (held).
+  assert.deepEqual((await ok(`return slatebox.trash.list({})`)).slates.map((row) => row.shareId), ["copied"]);
+  assert.deepEqual(await ok(`return slatebox.trash.restore({ shareId: "copied" })`), { shareId: "copied", restored: true, projectId: null, mode: "save" });
+  assert.deepEqual(deletedSlates, []);
+  await confirmed(`return slatebox.trash.purge({ shareId: "copied" })`, ["removes"]);
+  const guarded = await confirmed(`return slatebox.invites.protect({ shareId: "canvas", password: "open sesame", expiresAt: "2030-01-01T00:00:00.000Z" })`, ["widens_access"]);
+  assert.deepEqual([guarded.passwordProtected, guarded.expiresAt], [true, "2030-01-01T00:00:00.000Z"]);
+  assert.equal(protections.length, 1);
   const comment = await ok(`return slatebox.comments.add({ shareId: "canvas", noteId: "a", text: "Is this right?" })`);
   assert.deepEqual([comment.author, comment.text, comment.resolved], ["Owner", "Is this right?", false]);
   assert.equal((await ok(`return slatebox.comments.list({ shareId: "canvas" })`)).comments.length, 1);

@@ -23,6 +23,7 @@ export function createSlateInviteOperation({
   users,
   slates,
   grants,
+  secrets = null,
   runs,
   withTransaction,
   generateKey,
@@ -110,7 +111,11 @@ export function createSlateInviteOperation({
             {
               ...identity,
               inviteId: prior.inviteId,
-              slateAccessPermissionId: body.role.toUpperCase(),
+              // A protected link keeps its role under guard.role (server/link-protection/guard.mjs).
+              $or: [
+                { slateAccessPermissionId: body.role.toUpperCase() },
+                { slateAccessPermissionId: 'NONE', 'guard.role': body.role.toUpperCase() },
+              ],
             },
             { session }
           ))
@@ -143,6 +148,7 @@ export function createSlateInviteOperation({
         board,
         boards: slates,
         grants,
+        secrets,
         owner: { _id: board._id, userId: token.userId },
         session,
       }

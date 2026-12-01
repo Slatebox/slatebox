@@ -51,6 +51,8 @@ export const ACTION_AUDIT = Object.freeze({
   'slates.addMedia': { inside: SAVE_CORE },
   'slates.addPhoto': { inside: SAVE_CORE },
   'slates.delete': { inside: 'deleteOwnedSlate records slate.deleted (server/methods/slates.js)' },
+  'trash.restore': { inside: 'the trash records slate.restored (server/trash/meteor.js)' },
+  'trash.purge': { inside: 'the trash records slate.purged (server/trash/meteor.js)' },
   'shapes.apply': { inside: SAVE_CORE },
   'shapes.generate': { off: 'draws shapes into the shape library; it changes no slate' },
   'suggestions.decide': { inside: SAVE_CORE },
@@ -65,6 +67,7 @@ export const ACTION_AUDIT = Object.freeze({
   // Sharing
   'slates.issueInvite': own('sharing.inviteIssued', { details: (input) => ({ role: input.role }) }),
   'slates.revokeInvite': own('sharing.inviteRevoked'),
+  'invites.protect': own('sharing.linkProtected'),
   // Comments (never their text)
   'comments.add': own('comment.added'),
   'comments.resolve': own('comment.resolved'),

@@ -107,6 +107,17 @@ export function releaseUploads(keys, options) {
  * suggested on them (their suggestions go with them, suggestions-removal.js), are released (removed
  * after the grace period when nothing else shows them). Never throws.
  */
+/** The files slate documents show (a slate deleted for good from the trash). Never throws. */
+export async function releaseUploadsOfDocs(docs) {
+  try {
+    const keys = new Set()
+    for (const doc of docs) uploadKeysIn(doc).forEach((key) => keys.add(key))
+    await releaseUploads([...keys])
+  } catch (error) {
+    log('could not read the slates\' uploads', { name: error?.name })
+  }
+}
+
 export async function releaseUploadsOfSlates(selector) {
   try {
     const keys = new Set()

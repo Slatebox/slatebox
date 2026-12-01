@@ -83,6 +83,8 @@ import { feedbackService } from '../feedback/meteor'
 import { slateVersions } from '../slate-versions/meteor'
 import { growthPrompts } from '../growth/meteor'
 import { voting } from '../voting/meteor'
+import { linkProtection, SlateLinkSecrets } from '../link-protection/meteor'
+import { trash } from '../trash/meteor'
 
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
 // show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
@@ -137,6 +139,8 @@ export const deps = {
     manageInvite: createSlateInviteOperation({
       ...store,
       grants: SlateAccess.rawCollection(),
+      // a withdrawn link's password hash goes with it (server/link-protection)
+      secrets: SlateLinkSecrets.rawCollection(),
       users: Meteor.users.rawCollection(),
       generateKey: () => Random.id(8),
       appOrigin,
@@ -352,6 +356,10 @@ deps.pictureReader = pictureReader
 deps.placeSlate = (user, projectId, options) => checkPlacement({ access: projectAccess }, user, projectId, options)
 // slates.attest, slates.attestations, attestations.* (server/attestations): signed-off versions
 deps.attestations = attestations
+// invites.protect (server/link-protection): a password or an end date on the invitation link
+deps.linkProtection = linkProtection
+// trash.list, trash.restore, trash.purge (server/trash): a deleted slate kept 30 days
+deps.trash = trash
 // feedback.send (server/feedback): an idea, a problem or a question for the Slatebox team or this server's admin
 deps.feedback = feedbackService
 // slates.versions.* (server/slate-versions): a slate's automatic versions, listed, read and restored

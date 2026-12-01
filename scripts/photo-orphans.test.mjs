@@ -270,11 +270,16 @@ test("the app's queue keeps the later wait for a file, and the suggestion store 
 test("deleting a slate releases the photos suggested on it, before the suggestions go", () => {
   const glue = app("server/upload-removal.js");
   assert.match(glue, /AgentSuggestions\.rawCollection\(\)\.find\(\{ slateId: \{ \$in: ids \} \}/);
-  for (const file of ["server/methods/users.js", "server/methods/organizations.js", "server/methods/team-member-slates.js", "server/methods/slates.js"]) {
+  for (const file of ["server/methods/users.js", "server/methods/organizations.js", "server/methods/team-member-slates.js"]) {
     const text = app(file);
     const release = text.indexOf("await releaseUploadsOfSlates(");
     assert.ok(release > 0 && release < text.indexOf("await removeSuggestionsOfSlates("), `${file}: released while the suggestions are still there`);
   }
+  // Restated (sharing safety): Delete puts a slate in the trash for 30 days; what it shows is released
+  // when it is deleted for good (server/trash/meteor.js onPurge), before its suggestions go.
+  const trash = app("server/trash/meteor.js");
+  const release = trash.indexOf("await releaseUploadsOfDocs([row.slate])");
+  assert.ok(release > 0 && release < trash.indexOf("await removeSuggestionsOfSlateIds([row._id])"), "server/trash/meteor.js: released while the suggestions are still there");
 });
 
 // ---- the orphan sweep ------------------------------------------------------------------------

@@ -4,6 +4,7 @@ import { commandLiveSession, visibleLiveSession } from './live-presentation.mjs'
 import { Meteor } from 'meteor/meteor'
 import { rememberJoinedSlate, rememberInvitedEdit } from './joined-slates'
 import { getSlatesForUser } from './slates'
+import { isLinkUnlocked } from '../link-protection/meteor'
 import { createGuestAccount, guestLoginToken } from '../common/accounts'
 import { canEditNativeSlate, sharedSaveConditions } from './native-slate-save.mjs'
 import { slateProjectRoleOf } from '../projects/access-meteor'
@@ -55,6 +56,7 @@ export async function resolvePresentationSlate(shareId, userId, includeNative = 
     access: SlateAccess.rawCollection(),
     isTeamAdmin: id => AuthManager.userHasClaim(id, [CONSTANTS.claims.admin._id]),
     projectRoleOf: slateProjectRoleOf,
+    isLinkUnlocked,
   }, user, access.slateBase, undefined, shareId))
   let canJoin = false
   if (!userId && access.accessLevel === edit) {

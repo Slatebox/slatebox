@@ -10,6 +10,7 @@ import slatesCreate from './slate-create.mjs'
 import slatesApplyOperations from './slate-operations.mjs'
 import slatesIssueInvite from './slate-invite-issue.mjs'
 import slatesRevokeInvite from './slate-invite-revoke.mjs'
+import slatesProtectInvite from './slate-protect-invite.mjs'
 import slatesUpdateSettings from './slate-update-settings.mjs'
 import slatesCopy from './slate-copy.mjs'
 import slatesExportMermaid from './slate-mermaid-export.mjs'
@@ -50,6 +51,7 @@ import presentationActions from './presentations.mjs'
 import livePresentationActions from './presentations-live.mjs'
 import slatesList from './slate-list.mjs'
 import slatesDelete from './slate-delete.mjs'
+import trashActions from './slate-trash.mjs'
 import commentActions from './comments.mjs'
 import agentTaskActions from './agent-tasks.mjs'
 import agentSuggestionActions from './agent-suggestions.mjs'
@@ -92,6 +94,8 @@ export const actions = [
   slatesApplyOperations,
   slatesIssueInvite,
   slatesRevokeInvite,
+  // a password or an end date on the invitation link (server/link-protection)
+  slatesProtectInvite,
   slatesUpdateSettings,
   slatesCopy,
   slatesExportMermaid,
@@ -137,6 +141,8 @@ export const actions = [
   ...livePresentationActions,
   slatesList,
   slatesDelete,
+  // the trash: a deleted slate kept 30 days, restored or deleted for good (server/trash)
+  ...trashActions,
   ...commentActions,
   ...agentTaskActions,
   ...agentSuggestionActions,

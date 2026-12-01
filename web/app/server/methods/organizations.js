@@ -33,6 +33,8 @@ import { removeAccountRows } from './account-rows'
 import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { projectsCore } from '../projects/meteor'
+import { canReadSlate } from '../common/slate-access'
+import { purgeTrashOf } from '../trash/meteor'
 
 const method = {}
 
@@ -164,6 +166,8 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
       // The owner's projects go by the project rule: what is left of theirs is deleted, everyone
       // else's slates go back to them; their shares in other projects end.
       await projectsCore.personGone(user._id)
+      // what they left in the trash goes for good now, not in 30 days (server/trash)
+      await purgeTrashOf(user._id)
 
       await GuestViews.removeAsync({ slateOrgId: user.orgId })
 
@@ -234,6 +238,10 @@ async function admitSlateGuest(slateId, viewer, visitor) {
     !slate ||
     (!viewer && !slate.options.isUnlisted && !slate.options.isPublic)
   )
+    return { allow: false }
+  // An unlisted slate whose link has a password or an end date admits only whoever it is open to
+  // (server/link-protection): nobody at its gate learns whose slate it is.
+  if (slate.options.isUnlisted && !slate.options.isPublic && !await canReadSlate(viewer?._id || null, slate))
     return { allow: false }
   // Anyone with the link is admitted, however many people visit. The receipt is the
   // 24-hour access record other code checks.

@@ -48,7 +48,9 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // So is asking for a link's embed code (embeds.get, get_embed: oEmbed, 2026-11-30).
 // So is facilitation (2026-11-30): dot voting and the shared timer (votes.*, timer.set) are calls an agent makes one at a time.
 // So is exporting a file (exports.slate, exports.presentation, 2026-11-30): the last step, handing a person a download link.
-export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports'])
+// So is sharing safety (2026-11-30): a password or an end date on a link (protect_slate_invite) and the
+// trash (list_trash, restore_slate, delete_slate_for_good), each one step a person asks for.
+export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety'])
 const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 export const DESCRIBE_BUDGET = 40000
 const REF = '#/components/schemas/'

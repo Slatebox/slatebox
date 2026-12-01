@@ -15,6 +15,7 @@ import { removeAccountRows } from './account-rows'
 import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { projectsCore } from '../projects/meteor'
+import { purgeTrashOf } from '../trash/meteor'
 
 // A team member with canRemoveUsers removes another member: the slates that member owns in the
 // team, then the account, in one call. Never the owner, never yourself, and an admin only by an
@@ -49,6 +50,8 @@ Meteor.methods({
     // Their projects go by the project rule (others' slates in them go back to their owners), their
     // shares in other projects end, and what ran on their behalf there is told (recipes stop).
     await projectsCore.personGone(memberId)
+    // what they left in the trash goes for good now, not in 30 days (server/trash)
+    await purgeTrashOf(memberId)
     await Permissions.removeAsync({ userId: memberId, orgId })
     // About you: every fact they kept and their personalization switches
     await removePersonalData(memberId)

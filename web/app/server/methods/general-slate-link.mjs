@@ -13,8 +13,12 @@ export const generalGrantSelector = (slateId) => ({
   type: { $in: ['public', 'unlisted'] },
 })
 
+// A link with a password or an end date (server/link-protection/guard.mjs) keeps its role under guard.role and
+// 'NONE' as its own permission; changing its role changes guard.role. Only an unlisted link is
+// protected: made public, the protection goes (and its stored password hash, when secrets is given);
+// made private, the link and its protection go.
 export async function configureGeneralLink(
-  { board, boards, grants, owner, session },
+  { board, boards, grants, owner, session, secrets = null },
   { type, permission, initialize = false, generateKey }
 ) {
   const current = sharingVisibility(board)
@@ -23,6 +27,7 @@ export async function configureGeneralLink(
   const general = generalGrantSelector(slateId)
   const canonical = { _id: slateId, userId: null }
   if (type === 'private' || current === 'private') {
+    if (secrets) await secrets.deleteMany({ slateId }, { session })
     await grants.deleteMany({ $or: [canonical, general] }, { session })
   }
   let link = null
@@ -32,12 +37,30 @@ export async function configureGeneralLink(
       (await grants.findOne({ ...general, type: current }, { session }))
     if (link) {
       if (!initialize) {
-        await grants.updateOne(
-          { _id: link._id },
-          { $set: { type, slateAccessPermissionId: permission } },
-          { session }
-        )
-        link = { ...link, type, slateAccessPermissionId: permission }
+        if (link.guard && type === 'unlisted') {
+          await grants.updateOne(
+            { _id: link._id },
+            { $set: { type, slateAccessPermissionId: 'NONE', 'guard.role': permission } },
+            { session }
+          )
+          link = { ...link, type, slateAccessPermissionId: 'NONE', guard: { ...link.guard, role: permission } }
+        } else if (link.guard) {
+          await grants.updateOne(
+            { _id: link._id },
+            { $set: { type, slateAccessPermissionId: permission }, $unset: { guard: '' } },
+            { session }
+          )
+          if (secrets) await secrets.deleteMany({ _id: link._id }, { session })
+          const { guard: _gone, ...rest } = link
+          link = { ...rest, type, slateAccessPermissionId: permission }
+        } else {
+          await grants.updateOne(
+            { _id: link._id },
+            { $set: { type, slateAccessPermissionId: permission } },
+            { session }
+          )
+          link = { ...link, type, slateAccessPermissionId: permission }
+        }
       }
     } else {
       link = {

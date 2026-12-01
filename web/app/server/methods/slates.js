@@ -14,12 +14,8 @@ import rawMongoSearch from '../common/rawMongoSearch'
 import {
   Slates,
   SlateAccess,
-  AgentTasks,
-  Comments,
-  Messages,
   GuestViews,
   SlateSnapshots,
-  SlatePresentations,
 } from '../../imports/api/common/models'
 import { readCreativeState } from '../../imports/api/common/creativeSlates.mjs'
 import { openSlateRole } from '../common/slate-open-role.mjs'
@@ -27,8 +23,6 @@ import { rememberInvitedEdit } from './joined-slates'
 import { recordNativeGuestEdit } from './kept-native-slate'
 import { saveNativeSlate } from './native-slate-save.mjs'
 import { slateSaveCore } from '../slate-save'
-import { releaseUploadsOfSlates } from '../upload-removal'
-import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
@@ -38,6 +32,8 @@ import { checkPlacement } from '../projects/place.mjs'
 import { slateSort, slatesByOwnerName } from '../projects/core.mjs'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { withAuthorNames } from '../common/slate-authors.mjs'
+import { isLinkUnlocked } from '../link-protection/meteor'
+import { SlateTrash, trash } from '../trash/meteor'
 
 // Where published board pictures are served from: the instance itself when self-hosted.
 export const embedViewerOrigin = () =>
@@ -49,6 +45,10 @@ async function attempt(asId) {
   let exists = await Slates.findOneAsync(query, { _id: 1 })
   if (!exists) {
     exists = await SlateAccess.findOneAsync({ accessKey: shareId })
+  }
+  // a slate in the trash keeps its id: it may come back
+  if (!exists && !asId) {
+    exists = await SlateTrash.findOneAsync({ shareId }, { fields: { _id: 1 } })
   }
   if (exists) {
     return attempt()
@@ -63,8 +63,10 @@ export const slateOpenStores = {
   findSlate: query => Slates.findOneAsync(query),
   findGrant: query => SlateAccess.findOneAsync(query),
   listGrants: query => SlateAccess.find(query, {
-    fields: { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1 },
+    fields: { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1 },
   }).fetchAsync(),
+  // A link with a password opens for whoever entered it (server/link-protection).
+  isLinkUnlocked,
   isTeamAdmin: userId => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]),
   // A slate in a project: the project's people get its role (server/projects).
   projectRoleOf: slateProjectRoleOf,
@@ -91,30 +93,28 @@ method[CONSTANTS.methods.slates.translate] = async (opts) => {
   return null
 }
 
-// Deletes one slate the caller owns, with its sharing, messages, comments and a workshop's own
-// presentation. The Slates page's Delete (below) and the API's slates.delete both delete through here.
+// Deletes one slate the caller owns: it goes to the trash (server/trash), with its sharing, comments
+// and messages waiting there, and is deleted for good after 30 days unless it is restored. The
+// Slates page's Delete (below), the API's slates.delete and a project's delete all delete through here.
 export async function deleteOwnedSlate(slate) {
-  // The activity log keeps its name: there is no restore, so the entry is what remains of it.
-  const logged = audit.record({
+  const row = await trash.put(slate, { by: currentUserId() })
+  if (!row) return { deleted: false }
+  await audit.record({
     action: 'slate.deleted',
-    target: { type: 'slate', id: slate.shareId || slate._id, name: slate.options?.name || 'Untitled slate' },
+    target: { type: 'slate', id: slate.shareId || slate._id, name: slate.options?.name || row.name || 'Untitled slate' },
     slateId: slate.shareId || slate._id,
-    ...(slate.orgId && { orgId: slate.orgId }),
+    ...((slate.orgId || row.orgId) && { orgId: slate.orgId || row.orgId }),
   })
-  // the slate's pictures: removed after the grace period when no other slate shows them
-  await releaseUploadsOfSlates({ _id: slate._id })
-  await SlateAccess.removeAsync({ slateId: slate._id })
-  await Messages.removeAsync({ slateId: slate._id })
-  await Comments.removeAsync({ slateId: slate._id })
-  await AgentTasks.removeAsync({ slateId: slate._id })
-  // what agents suggested on it: nothing is left to keep or undo
-  await removeSuggestionsOfSlates({ _id: slate._id })
-  await Slates.removeAsync({ _id: slate._id })
-  if (slate.creative?.model?.kind === 'workshop') {
-    await SlatePresentations.removeAsync({ slateShareId: slate.shareId, userId: slate.userId, workshop: { $exists: true } })
-  }
-  await logged
   return { deleted: true }
+}
+
+// Who is deleting, when a person's call is running (the API's token, or no one for a server job).
+function currentUserId() {
+  try {
+    return Meteor.userId() || null
+  } catch {
+    return null
+  }
 }
 
 method[CONSTANTS.methods.slates.remove] = async (opts) => {
@@ -152,6 +152,7 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(request) {
     guestViews: GuestViews.rawCollection(),
     isTeamAdmin: userId => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]),
     projectRoleOf: slateProjectRoleOf,
+    isLinkUnlocked,
     // /new?projectId=: the first save puts the slate in that project, for an editor of it
     placeSlate: (user, projectId) => checkPlacement({ access: projectAccess }, user, projectId),
     denied: () => new Meteor.Error('save-denied', 'You do not have permission to save this slate.'),

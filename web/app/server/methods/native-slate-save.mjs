@@ -1,4 +1,5 @@
 import { resolveSlateRole, slateVisibility } from './slate-role.mjs'
+import { openGuardedRows } from '../link-protection/guard.mjs'
 import { hasWorkshop, workshopNamesSlate } from '../../imports/api/common/workshop-notes.mjs'
 import { holdsManyBoards, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { applySavePatch, validSavePatch } from '../../imports/api/common/slate-save-patch.mjs'
@@ -70,7 +71,9 @@ export function sharedSaveConditions(board, userId) {
 // projectRoleOf(board, user, { projectKey }) -> the person's role in the slate's project (drive), the
 // slate rule's projectRole (server/projects/access-meteor.js); projectKey is a drive link's key the
 // address carried (?p=<key>).
-export async function canEditNativeSlate({ access, guestViews, isTeamAdmin, projectRoleOf = null, now = Date.now() }, user, board, guestCollaboratorId, routeKey, { projectKey = null } = {}) {
+// isLinkUnlocked(grant, user): whether this person entered a protected link's password
+// (server/link-protection); without it a password link lets nobody save through it.
+export async function canEditNativeSlate({ access, guestViews, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, now = Date.now() }, user, board, guestCollaboratorId, routeKey, { projectKey = null } = {}) {
   if (user?._id && board.userId === user._id) return true
   const visibility = slateVisibility(board)
   if (!user?._id && (visibility === 'private' || typeof guestCollaboratorId !== 'string' ||
@@ -78,9 +81,9 @@ export async function canEditNativeSlate({ access, guestViews, isTeamAdmin, proj
         userId: null, actualGuest: { $ne: false }, timestamp: { $gt: now - 86400000 } }))) return false
   const admin = user?.isMasterUser === true ||
     Boolean(user?.orgId && user.orgId === board.orgId && await isTeamAdmin(user._id))
-  const grants = await access.find({ slateId: board._id, type: visibility }, {
-    projection: { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1 },
-  }).toArray()
+  const grants = await openGuardedRows(await access.find({ slateId: board._id, type: visibility }, {
+    projection: { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1 },
+  }).toArray(), { user, now, isUnlocked: isLinkUnlocked })
   const invitation = routeKey !== board.shareId && routeKey !== board.options?.url_name ? routeKey : undefined
   // Older clients omit their URL. Existing unsigned admissions can use the
   // sole general edit grant; mixed-grant slates require a specific invitation.
@@ -99,7 +102,7 @@ const browserActor = (user, request) => user?._id
 
 // placeSlate(user, projectId) -> { projectId, orgId }: where a new slate's first save may put it
 // (server/projects/place.mjs checkPlacement); request.projectId names the project (/new?projectId=).
-export async function saveNativeSlate({ slates, saveCore, access, guestViews, isTeamAdmin, projectRoleOf = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
+export async function saveNativeSlate({ slates, saveCore, access, guestViews, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
   const snapshot = request?.slate
   const id = snapshot?.options?.id
   if (typeof id !== 'string' || !id.length || !Array.isArray(snapshot.nodes)) throw denied()
@@ -136,7 +139,7 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, is
     if (!board || board.userId !== user._id || board.shareId !== snapshot.shareId) throw denied()
   }
 
-  if (!await canEditNativeSlate({ access, guestViews, isTeamAdmin, projectRoleOf, now }, user, board, request.guestCollaboratorId, request.routeKey,
+  if (!await canEditNativeSlate({ access, guestViews, isTeamAdmin, projectRoleOf, isLinkUnlocked, now }, user, board, request.guestCollaboratorId, request.routeKey,
     { projectKey: typeof request.projectKey === 'string' ? request.projectKey : null })) throw denied()
 
   // A workshop slate is edited by people who have joined it. A visitor who has not joined reads it,
@@ -190,7 +193,7 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, is
     const latest = revision !== undefined && await slates.findOne({ _id: id }, { projection })
     const moved = latest?.creative && ((latest.creative.revision ?? null) !== revision || (many && (latest.boardsRevision ?? null) !== (board.boardsRevision ?? null)))
     if (moved && attempt < 4) {
-      return saveNativeSlate({ slates, saveCore, access, guestViews, isTeamAdmin, projectRoleOf, placeSlate, rememberInvitedEdit, recordGuestEdit, denied, now }, user, request, attempt + 1)
+      return saveNativeSlate({ slates, saveCore, access, guestViews, isTeamAdmin, projectRoleOf, isLinkUnlocked, placeSlate, rememberInvitedEdit, recordGuestEdit, denied, now }, user, request, attempt + 1)
     }
     throw denied()
   }

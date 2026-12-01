@@ -8,6 +8,8 @@ import { GuestViews, SlateAccess, Slates } from '../../imports/api/common/models
 import { resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
 import { canEditNativeSlate } from '../methods/native-slate-save.mjs'
 import { slateProjectRoleOf } from '../projects/access-meteor'
+import { isLinkUnlocked } from '../link-protection/meteor'
+import { isGuarded, openGuardedRows } from '../link-protection/guard.mjs'
 
 // A slate in a project (projectId) gives the project's people its role on top of its own sharing.
 const slateFields = { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, sharingRevision: 1, projectId: 1 }
@@ -37,16 +39,24 @@ async function viewer(userId) {
 
 // A slate is readable by its owner, by anyone when it is public or unlisted (the slate's own id
 // is what an unlisted link resolves to), and otherwise by whoever its sharing names.
+// An unlisted slate whose link has a password or an end date (server/link-protection) is read only
+// by whoever that link is open to now, and by whoever the sharing names: the same rule as the canvas.
+const grantFields = { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1 }
+const grantsFor = async (slate, user) => openGuardedRows(await SlateAccess.find({ slateId: slate._id, type: slateVisibility(slate) }, {
+  fields: grantFields,
+}).fetchAsync(), { user, isUnlocked: isLinkUnlocked })
+
 export async function canReadSlate(userId, slate) {
   if (!slate) return false
   if (userId && slate.userId === userId) return true
-  if (slate.options?.isPublic || slate.options?.isUnlisted) return true
+  if (slate.options?.isPublic) return true
   const user = await viewer(userId)
-  if (!user) return false
-  const isAdmin = user.isMasterUser === true || Boolean(user.orgId && user.orgId === slate.orgId && await isTeamAdmin(user._id))
-  const grants = await SlateAccess.find({ slateId: slate._id, type: slateVisibility(slate) }, {
-    fields: { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1 },
-  }).fetchAsync()
+  if (slate.options?.isUnlisted) {
+    const links = await SlateAccess.find({ slateId: slate._id, type: 'unlisted', userId: null }, { fields: { _id: 1, guard: 1 } }).fetchAsync()
+    if (!links.some(isGuarded)) return true
+  } else if (!user) return false
+  const isAdmin = Boolean(user && (user.isMasterUser === true || (user.orgId && user.orgId === slate.orgId && await isTeamAdmin(user._id))))
+  const grants = await grantsFor(slate, user)
   return Boolean(resolveSlateRole(slate, user, isAdmin, grants, undefined, await projectRoleFor(slate, user)))
 }
 
@@ -59,9 +69,7 @@ export async function canCommentSlate(userId, slate) {
   if (!user) return false
   if (await canEditSlate(userId, slate)) return true
   const isAdmin = user.isMasterUser === true || Boolean(user.orgId && user.orgId === slate.orgId && await isTeamAdmin(user._id))
-  const grants = await SlateAccess.find({ slateId: slate._id, type: slateVisibility(slate) }, {
-    fields: { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1 },
-  }).fetchAsync()
+  const grants = await grantsFor(slate, user)
   return ['COMMENT', 'EDIT'].includes(resolveSlateRole(slate, user, isAdmin, grants, undefined, await projectRoleFor(slate, user)))
 }
 
@@ -71,7 +79,7 @@ export async function canEditSlate(userId, slate) {
   const user = await viewer(userId)
   if (!user) return false
   return Boolean(await canEditNativeSlate({
-    access: SlateAccess.rawCollection(), guestViews: GuestViews.rawCollection(), isTeamAdmin, projectRoleOf: slateProjectRoleOf,
+    access: SlateAccess.rawCollection(), guestViews: GuestViews.rawCollection(), isTeamAdmin, projectRoleOf: slateProjectRoleOf, isLinkUnlocked,
   }, user, await withProjectId(slate)))
 }
 

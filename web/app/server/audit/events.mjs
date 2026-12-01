@@ -26,6 +26,9 @@ export const AUDIT_ACTIONS = Object.freeze({
   'slate.settingsChanged': { group: 'slates', text: 'changed the settings of {target}' },
   'slate.versionRestored': { group: 'slates', text: 'restored an earlier version of {target}' },
   'slate.deleted': { group: 'slates', text: 'deleted {target}' },
+  // The trash (server/trash): a deleted slate is kept 30 days, then deleted for good
+  'slate.restored': { group: 'slates', text: 'restored {target} from the trash' },
+  'slate.purged': { group: 'slates', text: 'deleted {target} for good' },
   // Signed-off versions (server/attestations): a person marked a version as reviewed
   'diagram.attested': { group: 'slates', text: 'signed off a version of {target} (revision {revision}, SHA-256 {hash})' },
   // Sharing
@@ -33,6 +36,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'sharing.memberChanged': { group: 'sharing', text: "set a teammate's access to {target}: {role}" },
   'sharing.inviteIssued': { group: 'sharing', text: 'made an invitation link to {target}' },
   'sharing.inviteRevoked': { group: 'sharing', text: 'turned off an invitation link to {target}' },
+  'sharing.linkProtected': { group: 'sharing', text: 'changed the password or end date of the link to {target}' },
   'sharing.embedOpened': { group: 'sharing', text: 'opened the embed code of {target}' },
   'sharing.cloudLink': { group: 'sharing', text: 'made a {format} cloud link to a picture of {target}' },
   'sharing.guestAdmitted': { group: 'sharing', text: 'opened {target} as a guest' },

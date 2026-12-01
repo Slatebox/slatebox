@@ -17,6 +17,11 @@ const controls = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db.c
  */
 export async function removeSuggestionsOfSlates(selector) {
   const ids = (await Slates.rawCollection().find(selector, { projection: { _id: 1 } }).toArray()).map((slate) => slate._id)
+  return removeSuggestionsOfSlateIds(ids)
+}
+
+/** The same, for slates already out of the slates collection (a slate deleted for good from the trash). */
+export async function removeSuggestionsOfSlateIds(ids) {
   await removalHooks.slatesRemoved(ids)
   return removeSuggestionsOn(ids, { suggestions: AgentSuggestions.rawCollection(), controls: controls(), release: releaseUploads })
 }

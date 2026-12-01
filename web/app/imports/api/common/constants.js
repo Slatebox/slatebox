@@ -453,6 +453,9 @@ const CONSTANTS = {
       configureLink: 'slateAccess.configureLink',
       configureMember: 'slateAccess.configureMember',
       recipients: 'slateAccess.recipients',
+      // a protected invitation link: what stands at it, and entering its password (server/link-protection)
+      linkGate: 'slateAccess.linkGate',
+      unlockLink: 'slateAccess.unlockLink',
     },
     chatWoot: {
       identifyUser: 'chatWoot.identifyUser',

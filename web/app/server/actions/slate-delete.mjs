@@ -1,5 +1,7 @@
 // Delete a slate, for agents: the rule the Slates page's Delete follows (slates.remove). Only
-// the slate's owner may, and the owner of the project it sits in (server/projects). Deleting takes the slate's sharing, comments and messages with it. In an exec script it is held for the person to agree.
+// the slate's owner may, and the owner of the project it sits in (server/projects). The slate goes
+// to the trash with its sharing, comments and messages for 30 days (trash.restore brings it back,
+// server/trash). In an exec script it is held for the person to agree.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
@@ -9,7 +11,7 @@ export default defineAction({
   id: 'slates.delete',
   title: 'Delete slate',
   description:
-    'Delete one of your own slates, with its sharing, comments and messages. Only the slate\'s owner can, or the owner of the project it is in. This cannot be undone.',
+    'Delete one of your own slates: it goes to the trash with its sharing, comments and messages, and is deleted for good after 30 days unless trash.restore brings it back. Only the slate\'s owner can, or the owner of the project it is in.',
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:delete',
@@ -34,7 +36,7 @@ export default defineAction({
     if (projectRole !== 'owner') throw problem(403, 'forbidden', 'Only the slate\'s owner, or the owner of its project, can delete it.')
     return slate
   },
-  tool: { name: 'delete_slate', title: 'Delete a slate', description: 'Delete one of the person\'s own slates. This cannot be undone.' },
+  tool: { name: 'delete_slate', title: 'Delete a slate', description: 'Delete one of the person\'s own slates. It stays in the trash for 30 days (restore_slate).' },
   async handler(_principal, input, { deps, resource: slate }) {
     await deps.deleteSlate(slate)
     return { shareId: input.shareId, deleted: true }

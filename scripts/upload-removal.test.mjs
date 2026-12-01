@@ -488,9 +488,17 @@ test("every account removal removes the account's tokens, presentations, AI keys
 test("both save cores release deleted notes' files, and a deleted slate releases its pictures", () => {
   const save = app("server/slate-save.js");
   assert.equal(save.match(/onReleased: \(keys\) => releaseUploads\(keys\)/g)?.length, 2);
+  // Restated (sharing safety): a deleted slate waits in the trash (its pictures stay: the sweep reads
+  // slateTrash too), and releases them when it is deleted for good, before its trash row goes.
   const slates = app("server/methods/slates.js");
-  const del = slates.slice(slates.indexOf("export async function deleteOwnedSlate"));
-  assert.ok(del.indexOf("await releaseUploadsOfSlates({ _id: slate._id })") < del.indexOf("await Slates.removeAsync({ _id: slate._id })"));
+  const del = slates.slice(slates.indexOf("export async function deleteOwnedSlate"), slates.indexOf("method[CONSTANTS.methods.slates.remove]"));
+  assert.match(del, /await trash\.put\(slate,/);
+  assert.doesNotMatch(del, /Slates\.removeAsync/);
+  const trash = app("server/trash/meteor.js");
+  assert.ok(trash.indexOf("await releaseUploadsOfDocs([row.slate])") > 0);
+  const core = app("server/trash/core.mjs");
+  const purgeRow = core.slice(core.indexOf("async function purgeRow"));
+  assert.ok(purgeRow.indexOf("await onPurge(row, principal)") < purgeRow.indexOf("await trash.deleteOne({ _id: row._id })"));
   // a removed upload or team logo is released, never deleted at once: a slate that shows it keeps it
   const images = app("server/methods/images.js");
   const remove = images.slice(images.indexOf("async function removeImage"), images.indexOf("async function removeImage") + 400);
@@ -699,13 +707,17 @@ test("every path that deletes slates removes their suggestions first", () => {
     "server/methods/users.js": ["await removeSuggestionsOfSlates(owner)", "await Slates.removeAsync(owner)"],
     "server/methods/organizations.js": ["await removeSuggestionsOfSlates({ userId: user._id })", "await Slates.removeAsync({ userId: user._id })"],
     "server/methods/team-member-slates.js": ["await removeSuggestionsOfSlates({ _id: { $in: ids } })", "await Slates.removeAsync({ _id: { $in: ids } })"],
-    "server/methods/slates.js": ["await removeSuggestionsOfSlates({ _id: slate._id })", "await Slates.removeAsync({ _id: slate._id })"],
   };
   for (const [file, [suggestions, slates]] of Object.entries(paths)) {
     const text = app(file);
     assert.match(text, /import \{ removeSuggestionsOfSlates \} from '\.\.\/agents\/suggestions-removal'/, file);
     assert.ok(text.indexOf(suggestions) > 0 && text.indexOf(suggestions) < text.indexOf(slates), `${file}: suggestions before the slates go`);
   }
+  // Restated (sharing safety): Delete puts a slate in the trash; deleting it for good (server/trash)
+  // removes its suggestions, and tells enterprise code, before its trash row goes.
+  const trash = app("server/trash/meteor.js");
+  assert.match(trash, /import \{ removeSuggestionsOfSlateIds \} from '\.\.\/agents\/suggestions-removal'/);
+  assert.ok(trash.indexOf("await removeSuggestionsOfSlateIds([row._id])") > 0);
   // only the collections, the removal hooks and the upload-removal glue: no action layer
   // (suggestions-meteor.js loads server/actions/mount); removal-hooks.mjs imports nothing, the
   // upload-removal glue loads only the collections and the file store, and enterprise code hears first

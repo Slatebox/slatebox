@@ -11,11 +11,16 @@
 //   or null (server/projects/access-meteor.js); optional.
 // options.projectKey: a drive link's key the address carried (/canvas/<id>?p=<key>): it opens every
 // slate of that drive at the link's role.
+//   isLinkUnlocked(grant, user) -> whether this person entered a protected link's password
+//   (server/link-protection/core.mjs); optional: without it a password link lets nobody in.
+// A link with a password or an end date (server/link-protection/guard.mjs) gives its role only while it is
+// open for this person; at its gate the person is turned away (null) with nothing of the slate.
 // Returns { found: false } when nothing has that key (a new slate's address), null when the
 // person may not open it, and { slate, accessLevel, invitation } when they may.
 import { resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
+import { openGuardedRows } from '../link-protection/guard.mjs'
 
-export async function openSlateRole({ findSlate, findGrant, listGrants, isTeamAdmin, projectRoleOf = null }, key, user, { projectKey = null } = {}) {
+export async function openSlateRole({ findSlate, findGrant, listGrants, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, now = Date.now }, key, user, { projectKey = null } = {}) {
   if (typeof key !== 'string' || !key.length) return null
   let invitation
   let slate = await findSlate({ $or: [{ shareId: key }, { 'options.url_name': key }] })
@@ -36,8 +41,13 @@ export async function openSlateRole({ findSlate, findGrant, listGrants, isTeamAd
   const isAdmin = Boolean(user?.isMasterUser === true ||
     (user?.orgId && user.orgId === slate.orgId && await isTeamAdmin(user._id)))
   const grants = user?._id && slate.userId === user._id ? [] :
-    await listGrants({ slateId: slate._id, type: slateVisibility(slate) })
-  const accessLevel = resolveSlateRole(slate, user, isAdmin, grants, invitation, projectRole)
+    await openGuardedRows(await listGrants({ slateId: slate._id, type: slateVisibility(slate) }), { user, now: now(), isUnlocked: isLinkUnlocked })
+  let accessLevel = resolveSlateRole(slate, user, isAdmin, grants, invitation, projectRole)
+  // A protected link that is closed to this person: whoever the slate's sharing names, a team admin
+  // and the project's people still open it as they would by its own address.
+  if (!accessLevel && invitation !== undefined && grants.some(row => row.accessKey === invitation && row.guard)) {
+    accessLevel = resolveSlateRole(slate, user, isAdmin, grants.filter(row => row.userId), undefined, projectRole)
+  }
   if (!accessLevel) return null
   return { slate, accessLevel, invitation }
 }

@@ -61,6 +61,7 @@ import { membersChanged } from './business'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, loginLink as loginLinkEmail } from '../email/templates.mjs'
 import { removalHooks } from '../removal-hooks.mjs'
+import { purgeTrashOf } from '../trash/meteor'
 
 
 async function sendVerification(userId) {
@@ -653,6 +654,8 @@ method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {
   await SlatePresentationConversations.removeAsync(owner)
   // their projects by the project rule (others' slates go back to them), and their shares in others
   await projectsCore.personGone(user._id)
+  // what they left in the trash goes for good now, not in 30 days (server/trash)
+  await purgeTrashOf(user._id)
   await Messages.removeAsync(owner)
   // the person's own AI connections, keys and choices
   await ProviderKeys.removeAsync({ ownerType: 'user', ownerId: user._id })

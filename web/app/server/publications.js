@@ -260,7 +260,8 @@ Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
 Meteor.publish(CONSTANTS.publications.orgUsersForGuest, async function (opts) {
   if (!Match.test(opts, Match.ObjectIncluding({ slateId: String }))) return this.ready()
   const slate = await findSlate({ slateId: opts.slateId })
-  if (slate?.orgId && (slate.options?.isUnlisted || slate.options?.isPublic)) {
+  // An unlisted slate behind a link password or end date: only for whoever it is open to.
+  if (slate?.orgId && (slate.options?.isPublic || (slate.options?.isUnlisted && await canReadSlate(this.userId, slate)))) {
     return Meteor.users.find(
       { orgId: slate.orgId },
       { fields: { 'profile.firstName': 1, 'profile.lastName': 1, isAnonymous: 1 } }
