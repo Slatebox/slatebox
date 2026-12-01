@@ -136,11 +136,13 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // presenter; it was 128).
 // Restated (private ideas, 2026-11-30): six more, get_private_round, start_private_round, add_private_idea,
 // reveal_private_round, clear_private_round and cluster_ideas (ideas.*; it was 129).
-test("the app's server card comes from the action registry: 135 tools, 6 prompts, as generated", async () => {
+// Restated (walkthroughs, 2026-12-01): three more, list_walkthroughs, get_walkthrough and delete_walkthrough
+// (walkthroughs.*: a voice recorded over a slate's presentation; it was 135).
+test("the app's server card comes from the action registry: 138 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 135);
+  assert.equal(card.tools.length, 138);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);

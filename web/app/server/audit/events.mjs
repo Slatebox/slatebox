@@ -60,6 +60,9 @@ export const AUDIT_ACTIONS = Object.freeze({
   // Publishing
   'presentation.published': { group: 'publishing', text: 'published the presentation of {target}' },
   'presentation.unpublished': { group: 'publishing', text: 'unpublished the presentation of {target}' },
+  // Walkthroughs (server/walkthroughs): a recorded voice over the presentation; never what was said
+  'walkthrough.recorded': { group: 'publishing', text: 'recorded a walkthrough of {target} ({count} seconds)' },
+  'walkthrough.deleted': { group: 'publishing', text: 'deleted a walkthrough of {target}' },
   'library.submitted': { group: 'publishing', text: 'sent {target} to the library' },
   'library.published': { group: 'publishing', text: 'published {target} in the library' },
   'library.unpublished': { group: 'publishing', text: 'took {target} out of the library' },

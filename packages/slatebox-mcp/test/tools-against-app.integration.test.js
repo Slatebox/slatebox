@@ -213,7 +213,20 @@ async function instance(t) {
     run: (fn) => fn({ route: "allowance", spentMicros: 4000 }),
     newId: () => `org${++organizeId}`,
   });
+  // Walkthroughs: a stand-in store holding one saved walkthrough of the canvas (the real store's rules, the recorder and
+  // the transcript: scripts/walkthroughs.test.mjs). Agents list, read and delete; only a browser records.
+  const walkthroughRows = new Map([["walk1", {
+    _id: "walk1", slateId: "canvas-id", shareId: "canvas", userId: "owner", by: "Owner", title: "Tour", status: "ready",
+    createdAt: new Date(0), expiresAt: new Date(86400000), durationMs: 30000, parts: 1, type: "audio/webm",
+    deck: { name: "Tour", viewpoints: [{ nodeIds: ["a"], narrative: "" }] }, transcript: { state: "done" }, summary: "A short tour.",
+    chapters: [{ index: 0, step: 0, t0: 0, t1: 30000, title: "Start", text: "Hello there." }],
+  }]]);
   const registry = createAppRegistry({ deps: {
+    walkthroughs: {
+      read: async (id) => walkthroughRows.get(id) || null,
+      list: async (slateId) => [...walkthroughRows.values()].filter((row) => row.slateId === slateId),
+      remove: async (id) => walkthroughRows.delete(id),
+    },
     voting: createVoting({ collection: memoryDriverCollection(), newId: () => "round1" }),
     ideas: createIdeas({ collection: memoryDriverCollection(), newId: () => "idea" + Math.random().toString(36).slice(2, 8) }),
     feedback: feedbackWorld.service,
@@ -774,6 +787,15 @@ return { mine: added.round.mine.length, counted: read.round.ideas, status: shown
   assert.deepEqual(handedOff, ["slatebox", "slatebox"], "a grouping that could not be a draft starts no agent");
   const clearedIdeas = await confirmed(`return slatebox.ideas.clear({ shareId: "canvas" })`, ["removes"]);
   assert.equal(clearedIdeas.round, null);
+
+  // Walkthroughs (walkthroughs.*): list the canvas's, read one to cite it (summary, chapters, what was said; never the
+  // player's deck), and delete it (held: it removes the recording).
+  const walked = await ok(`const list = await slatebox.walkthroughs.list({ shareId: "canvas" })
+const one = await slatebox.walkthroughs.get({ shareId: "canvas", id: list.walkthroughs[0].id })
+return { count: list.walkthroughs.length, summary: one.summary, said: one.chapters[0].transcript, start: one.chapters[0].start, deck: one.deck === undefined }`);
+  assert.deepEqual(walked, { count: 1, summary: "A short tour.", said: "Hello there.", start: 0, deck: true });
+  const deletedWalk = await confirmed(`return slatebox.walkthroughs.delete({ shareId: "canvas", id: "walk1" })`, ["removes"]);
+  assert.equal(deletedWalk.deleted, true);
 
   // Agent suggestions need the app's suggestion store, which this app runs without (its agents save,
   // as a self-hosted app before suggestions did): the call is refused in the API's words.

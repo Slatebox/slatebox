@@ -74,6 +74,8 @@
 // Freehand ink (gap W3.3, 2026-12-01) gave add_nodes its ink field (one pen or highlighter stroke) and the plan a
 // tidy_ink kind: the three exec sites' plan typings, generated from the engine contract, name them; recorded again, no
 // prompt text changed, every other site kept its bytes.
+// Walkthroughs (2026-12-01) added one site (walkthrough:summary): a recording's chapters and what was said in each,
+// as one data variable; every other site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

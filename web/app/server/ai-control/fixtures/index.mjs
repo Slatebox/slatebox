@@ -19,7 +19,8 @@ import start from './start.mjs'
 import recipes from './recipes.mjs'
 import live from './live.mjs'
 import projects from './projects.mjs'
+import walkthrough from './walkthrough.mjs'
 import vision from './vision.mjs'
 
-export const FIXTURES = Object.freeze(Object.fromEntries([shape, workshop, workshopDraft, canvas, agent, presentation, library, connectors, interview, personal, ...voice, profileSources, profileImport, start, recipes, live, projects, vision].map((f) => [f.surface, f])))
+export const FIXTURES = Object.freeze(Object.fromEntries([shape, workshop, workshopDraft, canvas, agent, presentation, library, connectors, interview, personal, ...voice, profileSources, profileImport, start, recipes, live, projects, vision, walkthrough].map((f) => [f.surface, f])))
 export const fixtureFor = (surface) => FIXTURES[surface] || null

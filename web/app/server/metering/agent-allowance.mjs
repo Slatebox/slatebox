@@ -6,8 +6,8 @@
 // confirmed their email more again. Past it the meter applies unchanged (Pro, a balance, an own key).
 //
 // What it pays for: asking the agent on a slate (the conversation, its drafts and edits), drawing on
-// the canvas, board drafts and the lane and map conversations, custom shapes, and organizing a
-// project's slates (AGENT_FEATURES).
+// the canvas, board drafts and the lane and map conversations, custom shapes, organizing a project's
+// slates, and a walkthrough's transcript and summary (AGENT_FEATURES).
 // Not: talking by voice, images, presentations (they have their own free plan), library review,
 // outside agents and recipes, and never Slatebox Live (its listening and building are a paid plan's
 // own features, policy.mjs PLAN_PAID_FEATURES). Self-host has no meter, so none of this runs there.
@@ -41,9 +41,12 @@ import { proPriceWords } from '../../imports/api/pro/prices.mjs'
 // The meter features it pays for (ai-control/catalogue.mjs meterFeatures): the conversation on a
 // slate and its routing ('welcome'), its drafts ('generation'), the canvas conversation, the agent on
 // a note and board drafts ('workshop'), the lane and map conversations, custom shapes, and
-// Auto-organize with the agent on a project ('project-organize'), and a picture or document read into a
-// diagram ('picture-diagram').
-export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram'])
+// Auto-organize with the agent on a project ('project-organize'), a picture or document read into a
+// diagram ('picture-diagram'), and a saved walkthrough's transcript ('walkthrough-listen': the recording
+// to text, at the speech-to-text model's price per minute) and its chapter titles and summary
+// ('walkthrough'), one request each (owner 2026-12-01: free gets a few walkthroughs with transcripts,
+// Pro covers the rest).
+export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'walkthrough-listen', 'walkthrough'])
 
 // The one place the defaults live. The operator changes them with settings.metering.agentAllowance
 // (checked at start) and an administrator in Admin → AI control → Free agent allowance (stored in the

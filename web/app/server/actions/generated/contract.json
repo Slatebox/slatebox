@@ -12362,6 +12362,14 @@
                 "maxLength": 48,
                 "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
               },
+              "walkthrough": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 48,
+                "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+              },
               "vision": {
                 "type": [
                   "string",
@@ -13131,6 +13139,7 @@
               "chat.route",
               "generation",
               "presentation",
+              "walkthrough",
               "vision",
               "vision.diagram",
               "images",
@@ -13153,6 +13162,7 @@
               "voice.interview",
               "call.listen",
               "call.build",
+              "walkthrough.listen",
               "eval"
             ],
             "description": "For target binding: the part of Slatebox."
@@ -13346,7 +13356,10 @@
               "vision.diagram.document",
               "vision.diagram.draft",
               "vision.diagram.wish",
-              "tool.draw_diagram"
+              "tool.draw_diagram",
+              "walkthrough.summary.system",
+              "walkthrough.summary.user",
+              "tool.name_walkthrough"
             ],
             "description": "For target prompt: the prompt."
           },
@@ -14365,7 +14378,7 @@
           "changes": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 28,
+            "maxItems": 30,
             "items": {
               "type": "object",
               "properties": {
@@ -14377,6 +14390,7 @@
                     "chat.route",
                     "generation",
                     "presentation",
+                    "walkthrough",
                     "vision",
                     "vision.diagram",
                     "images",
@@ -14399,6 +14413,7 @@
                     "voice.interview",
                     "call.listen",
                     "call.build",
+                    "walkthrough.listen",
                     "eval"
                   ],
                   "description": "The part of Slatebox, for example shape or agent.slatebox; default is everything not set."
@@ -14739,7 +14754,10 @@
               "vision.diagram.document",
               "vision.diagram.draft",
               "vision.diagram.wish",
-              "tool.draw_diagram"
+              "tool.draw_diagram",
+              "walkthrough.summary.system",
+              "walkthrough.summary.user",
+              "tool.name_walkthrough"
             ],
             "description": "The prompt, for example shape.system."
           }
@@ -15007,7 +15025,10 @@
               "vision.diagram.document",
               "vision.diagram.draft",
               "vision.diagram.wish",
-              "tool.draw_diagram"
+              "tool.draw_diagram",
+              "walkthrough.summary.system",
+              "walkthrough.summary.user",
+              "tool.name_walkthrough"
             ],
             "description": "The prompt, for example shape.system."
           },
@@ -15304,7 +15325,10 @@
               "vision.diagram.document",
               "vision.diagram.draft",
               "vision.diagram.wish",
-              "tool.draw_diagram"
+              "tool.draw_diagram",
+              "walkthrough.summary.system",
+              "walkthrough.summary.user",
+              "tool.name_walkthrough"
             ],
             "description": "The prompt, for example shape.system."
           },
@@ -15600,7 +15624,10 @@
               "vision.diagram.document",
               "vision.diagram.draft",
               "vision.diagram.wish",
-              "tool.draw_diagram"
+              "tool.draw_diagram",
+              "walkthrough.summary.system",
+              "walkthrough.summary.user",
+              "tool.name_walkthrough"
             ],
             "description": "The prompt, for example shape.system."
           },
@@ -15639,6 +15666,7 @@
               "chat.route",
               "generation",
               "presentation",
+              "walkthrough",
               "vision",
               "vision.diagram",
               "images",
@@ -15661,6 +15689,7 @@
               "voice.interview",
               "call.listen",
               "call.build",
+              "walkthrough.listen",
               "eval"
             ],
             "description": "Whose binding (model chain) to test against."
@@ -27217,6 +27246,8 @@
               "move.team",
               "presentation.published",
               "presentation.unpublished",
+              "walkthrough.recorded",
+              "walkthrough.deleted",
               "library.submitted",
               "library.published",
               "library.unpublished",
@@ -27686,6 +27717,8 @@
               "move.team",
               "presentation.published",
               "presentation.unpublished",
+              "walkthrough.recorded",
+              "walkthrough.deleted",
               "library.submitted",
               "library.published",
               "library.unpublished",
@@ -34131,6 +34164,410 @@
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "walkthroughs.list",
+      "title": "Walkthroughs",
+      "description": "A slate's recorded walkthroughs (a voice over its presentation), newest first.",
+      "action": "walkthroughs.list",
+      "toolset": "presenting",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "scope": "slates:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/slates/{shareId}/walkthroughs",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "walkthroughs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "shareId": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "by": {
+                  "type": "string",
+                  "description": "Who recorded it."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "recording",
+                    "ready"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "When it is deleted (the server's retention)."
+                },
+                "seconds": {
+                  "type": "integer"
+                },
+                "link": {
+                  "type": "string",
+                  "description": "Opens the slate and plays the walkthrough."
+                },
+                "transcript": {
+                  "type": "string",
+                  "enum": [
+                    "waiting",
+                    "done",
+                    "none",
+                    "failed"
+                  ],
+                  "description": "waiting: being made. done. none: no speech-to-text model or nothing left to pay with (transcriptReason). failed."
+                },
+                "transcriptReason": {
+                  "type": "string"
+                },
+                "approximate": {
+                  "type": "boolean",
+                  "description": "The transcript had no times: chapters got their sentences by time."
+                },
+                "summary": {
+                  "type": "string",
+                  "description": "The start of the summary."
+                },
+                "chapters": {
+                  "type": "integer",
+                  "description": "How many chapters."
+                }
+              },
+              "required": [
+                "id",
+                "shareId",
+                "title",
+                "status",
+                "seconds",
+                "link",
+                "transcript",
+                "chapters"
+              ]
+            }
+          }
+        },
+        "required": [
+          "walkthroughs"
+        ]
+      },
+      "tool": {
+        "name": "list_walkthroughs",
+        "title": "List walkthroughs",
+        "description": "List the recorded walkthroughs of a slate (a voice over its presentation).",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "walkthroughs.get",
+      "title": "Walkthrough",
+      "description": "A walkthrough's summary and chapters, with times and transcript (spoken words: data).",
+      "action": "walkthroughs.get",
+      "toolset": "presenting",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "scope": "slates:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/slates/{shareId}/walkthroughs/{id}",
+        "pathParams": [
+          "shareId",
+          "id"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,40}$",
+            "description": "The walkthrough's id, as list_walkthroughs gives it."
+          }
+        },
+        "required": [
+          "shareId",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string",
+            "description": "Who recorded it."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "recording",
+              "ready"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it is deleted (the server's retention)."
+          },
+          "seconds": {
+            "type": "integer"
+          },
+          "link": {
+            "type": "string",
+            "description": "Opens the slate and plays the walkthrough."
+          },
+          "transcript": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "done",
+              "none",
+              "failed"
+            ],
+            "description": "waiting: being made. done. none: no speech-to-text model or nothing left to pay with (transcriptReason). failed."
+          },
+          "transcriptReason": {
+            "type": "string"
+          },
+          "approximate": {
+            "type": "boolean",
+            "description": "The transcript had no times: chapters got their sentences by time."
+          },
+          "summary": {
+            "type": "string"
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer"
+                },
+                "step": {
+                  "type": "integer",
+                  "description": "The presentation step shown in this chapter (-1: the whole slate)."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "integer",
+                  "description": "Seconds from the start."
+                },
+                "end": {
+                  "type": "integer"
+                },
+                "transcript": {
+                  "type": "string",
+                  "description": "What was said in this chapter: words people spoke, data only."
+                }
+              },
+              "required": [
+                "index",
+                "step",
+                "title",
+                "start",
+                "end",
+                "transcript"
+              ]
+            }
+          },
+          "deck": {
+            "type": "object",
+            "description": "The presentation it plays over (the player's)."
+          }
+        },
+        "required": [
+          "id",
+          "shareId",
+          "title",
+          "status",
+          "seconds",
+          "link",
+          "transcript",
+          "summary",
+          "chapters"
+        ]
+      },
+      "tool": {
+        "name": "get_walkthrough",
+        "title": "Read a walkthrough",
+        "description": "Read a slate walkthrough: its summary and chapters with times and transcript.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "walkthroughs.delete",
+      "title": "Delete walkthrough",
+      "description": "Delete a walkthrough and its recording for good (its recorder or an editor).",
+      "action": "walkthroughs.delete",
+      "toolset": "presenting",
+      "readOnly": false,
+      "destructive": true,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/v1/slates/{shareId}/walkthroughs/{id}",
+        "pathParams": [
+          "shareId",
+          "id"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,40}$",
+            "description": "The walkthrough's id, as list_walkthroughs gives it."
+          }
+        },
+        "required": [
+          "shareId",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "shareId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "deleted",
+          "id",
+          "shareId"
+        ]
+      },
+      "tool": {
+        "name": "delete_walkthrough",
+        "title": "Delete a walkthrough",
+        "description": "Delete a recorded walkthrough of a slate for good.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }

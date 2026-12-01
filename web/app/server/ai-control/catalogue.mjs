@@ -89,6 +89,8 @@ export const SURFACES = defineSurfaces([
   // Its own request feature arrives with the server-side ad-hoc prompts; until then it follows Drafting.
   { id: 'generation.notes', title: 'Rewriting, shortening and expanding a note', follows: 'generation', needs: [] },
   { id: 'presentation', title: 'Presentation planning', follows: 'default', needs: ['tools'], requestFeatures: ['presentation'], meterFeatures: ['presentation'], estimate: 10000, ceiling: 200000 },
+  // Walkthroughs (server/walkthroughs): naming a recorded walkthrough's chapters and writing its summary.
+  { id: 'walkthrough', title: 'Walkthroughs: chapter titles and summary', follows: 'presentation', needs: ['tools'], requestFeatures: ['walkthrough'], meterFeatures: ['walkthrough'], estimate: 3000, ceiling: 50000 },
   { id: 'vision', title: 'Reading images and diagrams', follows: 'default', needs: ['vision'], requestFeatures: ['vision'], meterFeatures: ['vision'], ceiling: 200000 },
   // Picture or document to diagram (server/diagram-import/vision.mjs, slates.importDiagram): one forced draw_diagram call reads
   // a whiteboard photo, a sketch, a screenshot, a PDF or a document into notes and lines, drawn as a new slate or as suggestions
@@ -163,6 +165,14 @@ export const SURFACES = defineSurfaces([
   // the call's recap and plain-language steering); unset, it follows the conversation's binding.
   { id: 'call.listen', title: 'Listening to calls: speech to text', follows: null, needs: ['listen'], useKey: false, bindable: true, requestFeatures: ['call-listen'], meterFeatures: ['call-listen'], estimate: 8000, ceiling: 20000 },
   { id: 'call.build', title: 'Building a slate from a call', follows: 'chat', needs: ['tools'], useKey: false, bindable: true, requestFeatures: ['call-build', 'call-recap', 'call-steer'], meterFeatures: ['call-build'], estimate: 2000, ceiling: 50000 },
+  // Walkthroughs (server/walkthroughs): a voice recorded over a slate's presentation. Its speech to text
+  // turns the saved recording into a transcript once it is saved (one file, not a stream); unset, it
+  // follows Listening to calls. Its text part (walkthrough, above) names the chapters and writes the
+  // summary; unset, it follows Presentation planning. Both are metered as agent use, never the plan
+  // route (the free allowance first, then Pro credits or a balance): listening is held up front at the
+  // model's price per minute for the recording's length; the estimate is a full-length recording at the
+  // dearest price, the ceiling twice that.
+  { id: 'walkthrough.listen', title: 'Walkthroughs: speech to text', follows: 'call.listen', needs: ['listen'], useKey: false, bindable: true, requestFeatures: ['walkthrough-listen'], meterFeatures: ['walkthrough-listen'], estimate: 120000, ceiling: 240000 },
   // Prompt test runs and eval gates name their model per call; the row keeps them out of `chat`.
   { id: 'admin.test', title: 'Admin test runs', follows: null, useKey: false, estimate: 30000, ceiling: 200000 },
   // The judge of the live evals (scripts/evals): an administrator's choice only, never a person's, so a model other

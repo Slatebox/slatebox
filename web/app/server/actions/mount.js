@@ -87,6 +87,7 @@ import { voting } from '../voting/meteor'
 import { linkProtection, SlateLinkSecrets } from '../link-protection/meteor'
 import { trash } from '../trash/meteor'
 import { ideas } from '../ideas/meteor'
+import { walkthroughs } from '../walkthroughs/meteor'
 
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
 // show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
@@ -378,6 +379,8 @@ deps.growthPrompts = growthPrompts
 deps.voting = voting
 // ideas.* (server/ideas): private rounds on a slate, revealed together
 deps.ideas = ideas
+// walkthroughs.* (server/walkthroughs): recorded walkthroughs of a slate's presentation
+deps.walkthroughs = walkthroughs
 
 export const limiter = createRateLimiter({ collection: RateWindows.rawCollection() })
 // Longer allowances per person (an hour, a day: Import from Miro), in the same collection.

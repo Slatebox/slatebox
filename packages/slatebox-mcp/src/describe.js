@@ -26,9 +26,10 @@ function checkInput(input) {
 // 100 since dot voting (2026-11-30): with agent parity 2 and the seven votes.* and timer.set methods bound, 120
 // came to 40,800. 90 since sharing safety (2026-11-30): with export and the four invites.protect and trash.* methods
 // bound, 100 came to 40,348. 80 since private ideas (2026-11-30): with the six ideas.* methods bound, 90 came to
-// 40,670.
+// 40,670. 76 since walkthroughs (2026-12-01): with list_walkthroughs, get_walkthrough and delete_walkthrough
+// bound, 80 came to 40,354.
 const SENTENCES = /[^]*?[.!?](?=\s+[A-Z("“]|$)/g;
-export const INDEX_SUMMARY_MAX = 80;
+export const INDEX_SUMMARY_MAX = 76;
 export function firstSentence(text) {
   const whole = String(text ?? "");
   const [first = whole, second = ""] = whole.match(SENTENCES) ?? [];

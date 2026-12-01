@@ -37,6 +37,7 @@ import AccountMenu, { Avatar, displayName, useSaveYourWork } from './AccountMenu
 import MessagesMenu, { useUnreadNotifications, unreadColor } from './MessagesMenu'
 import HeaderMenu from './HeaderMenu'
 import { useLivePresentation } from './presentations/useLivePresentation'
+import { useWalkthroughs } from './walkthroughs/useWalkthroughs'
 import { presentTarget } from './presentations/presentTarget.mjs'
 import { CreativeStates } from '../../api/client/creativeSlateStates'
 import copySlate from '../../api/client/copySlate'
@@ -111,6 +112,9 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   const overlayKind = presentTarget(slate) === 'overlay'
   const live = useLivePresentation({ enabled: Boolean(route && slate && !overlayKind), shareId: route,
     title: title || slate?.options?.name, workshop: draft, mayLead: Boolean(manage) })
+  // Walkthroughs (Present ▾): record a voice over the presentation, and play the slate's walkthroughs.
+  const walkthroughs = useWalkthroughs({ enabled: Boolean(route && slate && !overlayKind), shareId: route, slate,
+    title: title || slate?.options?.name, workshop: draft, mayRecord: Boolean(manage), userId: user ? Meteor.userId() : null })
 
   const guest = Boolean(user?.isAnonymous)
   const owner = Boolean(user && user._id === slate?.userId)
@@ -223,6 +227,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     { key: 'here', label: 'Present on this screen', icon: <PlayArrow />, run: startPresentation },
     live.canStart && { key: 'everyone', label: 'Present to everyone here',
       hint: 'Everyone on this slate follows your presentation', icon: <CastIcon />, run: live.start, disabled: live.disabled },
+    ...walkthroughs.items,
   ].filter(Boolean)
 
   const menuItem = (item, close) => <MenuItem key={item.key} disabled={item.disabled} onClick={() => { close(); item.run() }}
@@ -359,6 +364,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     </HeaderMenu>
 
     {live.view}
+    {walkthroughs.view}
     <Snackbar open={Boolean(told)} autoHideDuration={4000} onClose={() => setTold('')} message={told}
       anchorOrigin={{ vertical: 'top', horizontal: 'center' }} ContentProps={{ role: 'status' }} />
     {projection && <Dialog fullScreen open onClose={() => setProjection(null)} slotProps={{ paper: { 'aria-label': 'Slate presentation' } }}>
