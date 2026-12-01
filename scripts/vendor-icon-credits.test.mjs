@@ -105,7 +105,7 @@ test("the picker and the settings panel: one helper, the server's record, the cr
   assert.match(server, /canEdit/, "only a person who may edit the slate");
   assert.match(read("web/app/server/actions/mount.js"), /iconCredits: iconCreditStore/);
   const panel = read("web/app/imports/ui/components/slate/SlateSettings.jsx");
-  assert.match(panel, /<IconCredits nodes=\{slate\?\.nodes\?\.allNodes\} \/>/);
+  assert.match(panel, /<IconCredits slate=\{slate\} \/>/);
   const credits = read("web/app/imports/ui/components/slate/IconCredits.jsx");
   assert.match(credits, /creditLines\(packs\)/);
   assert.doesNotMatch(credits + helper, /defaultProps|\sref="/);

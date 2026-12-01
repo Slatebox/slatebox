@@ -627,6 +627,9 @@ export default function Canvas() {
           default: {
             // A change someone else made to the slate (not where they are looking or pointing).
             if (!BAR_VIEW_ONLY.has(pkg?.type)) setBarTick((t) => t + 1)
+            // A collaborator's note added, deleted or given a picture reaches the slate panels too
+            // (the settings panel's icon credits), as this page's own changes do. Not moves or typing.
+            if (slate.current && /^onNodes?(Added|Deleted|ImageChanged)$/.test(String(pkg?.type ?? ''))) contextuallySetSlate(slate.current)
             break
           }
         }

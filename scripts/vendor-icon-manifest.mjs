@@ -78,7 +78,7 @@ function azure() {
       if (['other', 'general'].includes(entry.category) && !['other', 'general'].includes(category)) Object.assign(entry, { file, category })
       continue
     }
-    const title = name.replace(/\.svg$/, '').replace(/^\d+-icon-service-/, '').replace(/-/g, ' ').replace(/\s+/g, ' ').trim()
+    const title = name.replace(/\.svg$/, '').replace(/^\d+\s*-icon-service-/i, '').replace(/-/g, ' ').replace(/\s+/g, ' ').trim()
     byFile.set(name, { name: title, file, category, categories: [category], hash: sha(path), size: svgSize(readFileSync(path, 'utf8')) })
   }
   return keyed([...byFile.values()].sort((a, b) => a.name.localeCompare(b.name)).map((e) => ({

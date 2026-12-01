@@ -201,7 +201,7 @@ export default function SlateSettings({ onChange }) {
         </Tooltip>
       </Grid>
       <Grid size={12}>
-        <IconCredits nodes={slate?.nodes?.allNodes} />
+        <IconCredits slate={slate} />
       </Grid>
     </Grid>
   )

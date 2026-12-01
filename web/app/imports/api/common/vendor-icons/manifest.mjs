@@ -4,7 +4,6 @@
 // The icons are NOT under the MIT License: see THIRD_PARTY.md and the credits page (/credits).
 export const VENDOR_ICON_ROWS = Object.freeze({
   'azure-icons': Object.freeze([
-    ["030777508-icon-service-service-group-relationships","030777508 icon service Service Group Relationships","Icons/new icons/030777508 -icon-service-Service-Group-Relationships.svg",18,18,"new icons","0a5c58469c13371d"],
     ["abs-member","ABS Member","Icons/blockchain/10374-icon-service-ABS-Member.svg",18,18,"blockchain","8743e6dcc451bfdf"],
     ["aca-sandboxes","ACA Sandboxes","Icons/new icons/038647133-icon-service-ACA-Sandboxes.svg",18,18,"new icons","8607e43370333efd"],
     ["active-directory-connect-health","Active Directory Connect Health","Icons/identity/10224-icon-service-Active-Directory-Connect-Health.svg",18,18,"identity","4b9a592f8d3cd019"],
@@ -543,6 +542,7 @@ export const VENDOR_ICON_ROWS = Object.freeze({
     ["service-endpoint-policies","Service Endpoint Policies","Icons/networking/10085-icon-service-Service-Endpoint-Policies.svg",18,18,"networking","3e94ad31b2a6a9e5"],
     ["service-fabric-clusters","Service Fabric Clusters","Icons/compute/10036-icon-service-Service-Fabric-Clusters.svg",18,18,"compute containers","2142871284eceb5d"],
     ["service-group-relationships","Service Group Relationships","Icons/management + governance/030777508-icon-service-Service-Group-Relationships.svg",18,18,"management governance","0a5c58469c13371d"],
+    ["service-group-relationships-2","Service Group Relationships","Icons/new icons/030777508 -icon-service-Service-Group-Relationships.svg",18,18,"new icons","0a5c58469c13371d"],
     ["service-groups","Service Groups","Icons/containers/029637767-icon-service-Service-Groups.svg",18,18,"containers","7c889a3b15a01e87"],
     ["service-health","Service Health","Icons/general/10004-icon-service-Service-Health.svg",18,18,"","52dd1e99f2d75c8a"],
     ["service-providers","Service Providers","Icons/management + governance/00025-icon-service-Service-Providers.svg",18,18,"management governance","2f7a5a83b5d65a52"],
