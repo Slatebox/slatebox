@@ -184,7 +184,7 @@ async function instance(t) {
   const deckLayout = { nodes: [{ nodeId: "a", description: "Plan", metrics: box(0), childrenNodes: [
     { nodeId: "b", description: "Beta", metrics: box(300), childrenNodes: [] },
     { nodeId: "c", description: "Gamma", metrics: box(600), childrenNodes: [] }] }] };
-  const deckRow = { _id: "deck1", version: 1, name: "Probe deck", presentationData: JSON.stringify(deckLayout), ...deckRecord({ layout: deckLayout, name: "Probe" }) };
+  const deckRow = { _id: "deck1", userId: "owner", version: 1, name: "Probe deck", presentationData: JSON.stringify(deckLayout), ...deckRecord({ layout: deckLayout, name: "Probe" }) };
   const restyles = [];
   // The library: the probe's owner is also this server's administrator, so its token may review.
   const library = makeLibrary({ slates, saveCore, reviewers: ["owner"], users: { owner: { name: "Owner" } }, applyWorkshopOperations: createWorkshopOperations(stores) });
@@ -671,6 +671,13 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   const deckPdf = await ok(`return slatebox.exports.presentation({ shareId: "canvas" })`);
   assert.deepEqual([deckPdf.mimeType, deckPdf.width, deckPdf.height], ["application/pdf", 960, 540]);
   assert.equal(deckPdf.pages, restyled.steps.length);
+  // Speaker notes (new): written on the caller's own deck, read back with it, and on the PowerPoint file's notes pages.
+  const noted = await ok(`return slatebox.presentations.notes.set({ shareId: "canvas", notes: [{ step: 0, text: "Open with the goal." }] })`);
+  assert.equal(noted.steps[0].speakerNotes, "Open with the goal.");
+  assert.equal((await ok(`return slatebox.presentations.get({ shareId: "canvas" })`)).steps[0].speakerNotes, "Open with the goal.");
+  const deckPptx = await ok(`return slatebox.exports.presentation({ shareId: "canvas", format: "pptx" })`);
+  assert.deepEqual([deckPptx.format, deckPptx.pages], ["pptx", restyled.steps.length]);
+  assert.match(deckPptx.fileName, /_presentation_canvas\.pptx$/);
   // Parity: list, copy and delete slates; read, add, resolve and remove comments. A removal is held.
   const listed = await ok(`return slatebox.slates.list({})`);
   assert.ok(listed.slates.some((slate) => slate.shareId === "canvas" && slate.owner === "you"));

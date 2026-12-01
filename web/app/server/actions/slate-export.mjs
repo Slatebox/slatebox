@@ -15,7 +15,7 @@ import { shareIdInput } from './slate-schemas.mjs'
 import { drawnSlate } from './slate-view.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
-import { ExportError, exportLane, exportSlateFile, FORMATS } from '../common/slate-export.mjs'
+import { ExportError, exportLane, exportSlateFile, FILE_FORMATS, FORMATS } from '../common/slate-export.mjs'
 import { ExportRoomError, exportFileUrl } from './export-files.mjs'
 import { exportFileName, LAYOUTS, PAPER_IDS, PNG_SCALES } from '../../imports/api/common/export-layout.mjs'
 import { DIAGRAM_FORMATS, DiagramExportError, slateToDiagram } from '../../imports/api/common/diagram-export/index.mjs'
@@ -32,12 +32,12 @@ export const exportFileOutput = {
   properties: {
     shareId: { type: 'string' },
     name: { type: 'string' },
-    format: { type: 'string', enum: SLATE_EXPORT_FORMATS },
+    format: { type: 'string', enum: [...FILE_FORMATS, ...DIAGRAM_FORMATS] },
     mimeType: { type: 'string' },
     fileName: { type: 'string' },
     size: { type: 'integer', minimum: 0, description: 'The file\'s size in bytes.' },
     pages: { type: 'integer', minimum: 1 },
-    width: { type: 'number', description: 'A PNG\'s or SVG\'s width in pixels; a PDF\'s first page in points.' },
+    width: { type: 'number', description: 'A PNG\'s or SVG\'s width in pixels; a PDF\'s first page, or a PowerPoint file\'s slide, in points.' },
     height: { type: 'number' },
     scale: { type: 'number', description: 'png: the scale drawn (a slate too large for the scale asked is drawn at the largest that fits; warnings says so).' },
     url: { type: 'string', format: 'uri', description: 'Download the file here (GET, no token): good for 15 minutes while the token that asked still stands and its person may still read the slate. Anyone with the address may download the file until then.' },

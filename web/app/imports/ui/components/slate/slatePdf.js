@@ -3,10 +3,14 @@
 // placed by the page sums in api/common/export-layout.mjs and bound by api/common/export-pdf.mjs.
 //   PDF of the slate: one fitted page, or tiled at true size, on Letter or A4.
 //   PDF of the presentation: a 16:9 page per step, framing what the step's camera frames.
+//   PowerPoint of the presentation: the same pages as slides, the presenter's speaker notes on
+//   each slide's notes page (api/common/export-pptx.mjs).
 //   PNG at 1x, 2x or 4x.
 // All free, on every plan, with nothing added to the picture.
 import { withNativeInk } from '../../common/canvasTheme.mjs'
 import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
+import { picturesToPptx } from '../../../api/common/export-pptx.mjs'
+import { notesForSteps } from '../../../api/common/speaker-notes.mjs'
 import { deckFrame, deckPage, slatePages, validBox } from '../../../api/common/export-layout.mjs'
 
 // A browser draws a canvas up to about 16k pixels a side, and far fewer in all than 16k × 16k:
@@ -69,7 +73,9 @@ export async function slatePdfBytes(engine, { layout = 'fit', paper = 'letter', 
 
 /**
  * The presentation's steps as the player frames them (presentations.get + playableDeck): each step's
- * box, fill and the style's notes hidden on it. Empty when the slate has no presentation.
+ * box, fill and the style's notes hidden on it, its kicker and caption, its speaker notes (your own
+ * deck's: a published deck someone else made comes without them), and whether its pictures show the
+ * captions (a deck that wears a style). Empty when the slate has no presentation.
  */
 export async function presentationSteps({ shareId, slateJSON, call }) {
   const { playableDeck } = await import('../presentations/presentationBake.mjs')
@@ -88,11 +94,23 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
   } catch {
     deck = null
   }
-  return (deck?.steps || []).map((step) => ({ box: step.box || null, fill: step.camera?.fill, hide: Array.isArray(step.hide) ? step.hide.map(String) : [] }))
+  // The words go with their steps only when the player plays a step for each of the deck's.
+  const points = Array.isArray(row.viewpoints) && row.viewpoints.length === deck?.steps?.length ? row.viewpoints : []
+  const said = notesForSteps(points, row.speakerNotes)
+  const worn = Boolean(row.style?.id)
+  return (deck?.steps || []).map((step, i) => ({
+    box: step.box || null,
+    fill: step.camera?.fill,
+    hide: Array.isArray(step.hide) ? step.hide.map(String) : [],
+    kicker: String(points[i]?.kicker || ''),
+    caption: String(points[i]?.narrative || ''),
+    speakerNotes: said[i] || '',
+    captionAsText: !worn,
+  }))
 }
 
-/** The presentation as a PDF: one 16:9 page per step. */
-export async function deckPdfBytes(engine, steps, { title = '', onPage = null } = {}) {
+// Each step's page: its frame, drawn by the engine, with the step's words beside it.
+async function deckPictures(engine, steps, onPage) {
   if (!steps.length) throw new Error('This slate has no presentation yet. Press Present to make one.')
   const bounds = contentBounds(engine)
   const all = engine?.nodes?.allNodes ?? []
@@ -104,10 +122,25 @@ export async function deckPdfBytes(engine, steps, { title = '', onPage = null } 
     const page = deckPage(frame)
     const hidden = new Set(step.hide)
     const nodes = hidden.size ? all.filter((node) => !hidden.has(node.id)) : null
-    pictures.push({ size: page.size, place: page.place, png: await framedPng(engine, page.frame, pageScale(page), nodes) })
+    pictures.push({
+      size: page.size, place: page.place, png: await framedPng(engine, page.frame, pageScale(page), nodes),
+      kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: Boolean(step.captionAsText),
+    })
   }
   if (!pictures.length) throw new Error('This slate has nothing to export yet.')
+  return pictures
+}
+
+/** The presentation as a PDF: one 16:9 page per step. */
+export async function deckPdfBytes(engine, steps, { title = '', onPage = null } = {}) {
+  const pictures = await deckPictures(engine, steps, onPage)
   return { bytes: await picturesToPdf(pictures, { title, date: new Date() }), pages: pictures.length }
+}
+
+/** The presentation as a PowerPoint file: one 16:9 slide per step, its speaker notes on its notes page. */
+export async function deckPptxBytes(engine, steps, { title = '', onPage = null } = {}) {
+  const pictures = await deckPictures(engine, steps, onPage)
+  return { bytes: picturesToPptx(pictures, { title, date: new Date() }), pages: pictures.length }
 }
 
 /** Save bytes as a file the browser downloads. */

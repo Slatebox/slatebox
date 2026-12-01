@@ -174,11 +174,15 @@ export const deps = {
       { slateShareId: shareId, userId, viewpoints: { $type: 'array' }, ...(withSteps && { 'viewpoints.0': { $exists: true } }) },
       { sort: { version: -1 } }
     ),
+    // presentations.notes.set: one of the caller's own decks of a slate, by its id.
+    ownPresentation: (id, shareId, userId) => SlatePresentations.findOneAsync({ _id: id, slateShareId: shareId, userId, viewpoints: { $type: 'array' } }),
     savePresentation: (id, set) => SlatePresentations.updateAsync({ _id: id }, { $set: set }),
     // presentations.create: Present's plan, on the server (methods/presentations.js).
     createPresentation: (request) => createPresentationFor(request),
     async copyPresentation(presentation, { shareId, sourceShareId, user, now }) {
-      const { isFeatured: _retired, ...deck } = structuredClone(presentation)
+      const { isFeatured: _retired, speakerNotes, ...deck } = structuredClone(presentation)
+      // The author's speaker notes go with the copy only when the author copies it.
+      if (presentation.userId === user._id && speakerNotes) deck.speakerNotes = speakerNotes
       await SlatePresentations.insertAsync({
         ...deck,
         _id: Random.id(),

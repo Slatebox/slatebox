@@ -19,6 +19,7 @@ import PublishIcon from '@mui/icons-material/Publish'
 import SettingsIcon from '@mui/icons-material/Settings'
 import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh'
 import PaletteIcon from '@mui/icons-material/Palette'
+import SpeakerNotesIcon from '@mui/icons-material/SpeakerNotes'
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
 import Chip from '@mui/material/Chip'
 import Popover from '@mui/material/Popover'
@@ -59,6 +60,7 @@ import { carryImages, composeDeck, deckRecord, pictureSlots, remixDirection } fr
 import { hasStyleOriginal, ownNotesOf, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
 import { layoutOfNodes } from '../../api/common/slate-layout-core.mjs'
 import StyleSheet from './presentations/StyleSheet'
+import SpeakerNotes from './presentations/SpeakerNotes'
 import PayNotice from './PayNotice'
 
 // How long the presenter waits for the AI's plan before it keeps the automatic one.
@@ -146,6 +148,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   // Whether the slate keeps an original (Revert to original): read once when the style sheet opens
   // and after each change of style there, not on every render (it exports the whole slate).
   const [styleCanRevert, setStyleCanRevert] = useState(false)
+  // Presenter view: the presenter's own speaker notes, the next step and a clock (SpeakerNotes.jsx).
+  const [notesOpen, setNotesOpen] = useState(false)
   // A styled deck's "More" sheet: versions, settings, publishing and sharing.
   const [moreAnchorEl, setMoreAnchorEl] = useState(null)
   const [settingsAnchorEl, setSettingsAnchorEl] = useState(null)
@@ -1567,6 +1571,19 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             )}
     </>
   )
+  const notesButton = (
+    <Tooltip title="Speaker notes" disableTouchListener disableFocusListener>
+      <IconButton
+        aria-label="Speaker notes"
+        aria-pressed={notesOpen}
+        data-present-notes-button
+        onClick={() => setNotesOpen((open) => !open)}
+        sx={{ color: curPresentation?.presentationControlsColorKey || 'common.white' }}
+      >
+        <SpeakerNotesIcon />
+      </IconButton>
+    </Tooltip>
+  )
   const deckTools = (
     <>
             <Tooltip title="Presentation Settings">
@@ -1742,6 +1759,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               {planStatus}
               {refineButton}
               {styleButton}
+              {notesButton}
               <Tooltip title="Publish, share, versions and settings" disableTouchListener disableFocusListener>
                 <IconButton
                   aria-label="More presenter options"
@@ -1759,11 +1777,21 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             {planStatus}
             {refineButton}
             {styleButton}
+            {notesButton}
             {deckTools}
           </>
           )
         ) : (livePlanning || readyPlan) ? () => planStatus : undefined}
       />
+      {authoring && notesOpen && (
+        <SpeakerNotes
+          shareId={slate?.shareId}
+          presentationId={presentationId}
+          viewpoints={curPresentation.viewpoints}
+          currentView={curPresentation.currentView}
+          onClose={() => setNotesOpen(false)}
+        />
+      )}
 
       <Popover
         open={drawerOpen}

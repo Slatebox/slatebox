@@ -9104,6 +9104,10 @@
                     "type": "string",
                     "description": "A short label over the caption, like \"01 · Free and open\""
                   },
+                  "speakerNotes": {
+                    "type": "string",
+                    "description": "Speaker notes: what the presenter says here, never shown to the audience, 25 words or less"
+                  },
                   "headline": {
                     "type": "string",
                     "description": "Big words placed beside the notes, 6 words or less"
@@ -9236,6 +9240,14 @@
             "closing": {
               "type": "string",
               "description": "The closing narrative over the whole slate, 15 words or less"
+            },
+            "openingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the opening, 25 words or less"
+            },
+            "closingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the closing, 25 words or less"
             },
             "style": {
               "type": "string",
@@ -9402,6 +9414,10 @@
                     "type": "string",
                     "description": "A short label over the caption, like \"01 · Free and open\""
                   },
+                  "speakerNotes": {
+                    "type": "string",
+                    "description": "Speaker notes: what the presenter says here, never shown to the audience, 25 words or less"
+                  },
                   "headline": {
                     "type": "string",
                     "description": "Big words placed beside the notes, 6 words or less"
@@ -9534,6 +9550,14 @@
             "closing": {
               "type": "string",
               "description": "The closing narrative over the whole slate, 15 words or less"
+            },
+            "openingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the opening, 25 words or less"
+            },
+            "closingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the closing, 25 words or less"
             },
             "style": {
               "type": "string",
@@ -9700,6 +9724,10 @@
                     "type": "string",
                     "description": "A short label over the caption, like \"01 · Free and open\""
                   },
+                  "speakerNotes": {
+                    "type": "string",
+                    "description": "Speaker notes: what the presenter says here, never shown to the audience, 25 words or less"
+                  },
                   "headline": {
                     "type": "string",
                     "description": "Big words placed beside the notes, 6 words or less"
@@ -9832,6 +9860,14 @@
             "closing": {
               "type": "string",
               "description": "The closing narrative over the whole slate, 15 words or less"
+            },
+            "openingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the opening, 25 words or less"
+            },
+            "closingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the closing, 25 words or less"
             },
             "style": {
               "type": "string",
@@ -9998,6 +10034,10 @@
                     "type": "string",
                     "description": "A short label over the caption, like \"01 · Free and open\""
                   },
+                  "speakerNotes": {
+                    "type": "string",
+                    "description": "Speaker notes: what the presenter says here, never shown to the audience, 25 words or less"
+                  },
                   "headline": {
                     "type": "string",
                     "description": "Big words placed beside the notes, 6 words or less"
@@ -10130,6 +10170,14 @@
             "closing": {
               "type": "string",
               "description": "The closing narrative over the whole slate, 15 words or less"
+            },
+            "openingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the opening, 25 words or less"
+            },
+            "closingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the closing, 25 words or less"
             },
             "style": {
               "type": "string",
@@ -10306,6 +10354,10 @@
                     "type": "string",
                     "description": "A short label over the caption, like \"01 · Free and open\""
                   },
+                  "speakerNotes": {
+                    "type": "string",
+                    "description": "Speaker notes: what the presenter says here, never shown to the audience, 25 words or less"
+                  },
                   "headline": {
                     "type": "string",
                     "description": "Big words placed beside the notes, 6 words or less"
@@ -10438,6 +10490,14 @@
             "closing": {
               "type": "string",
               "description": "The closing narrative over the whole slate, 15 words or less"
+            },
+            "openingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the opening, 25 words or less"
+            },
+            "closingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the closing, 25 words or less"
             },
             "style": {
               "type": "string",
@@ -10614,6 +10674,10 @@
                     "type": "string",
                     "description": "A short label over the caption, like \"01 · Free and open\""
                   },
+                  "speakerNotes": {
+                    "type": "string",
+                    "description": "Speaker notes: what the presenter says here, never shown to the audience, 25 words or less"
+                  },
                   "headline": {
                     "type": "string",
                     "description": "Big words placed beside the notes, 6 words or less"
@@ -10746,6 +10810,14 @@
             "closing": {
               "type": "string",
               "description": "The closing narrative over the whole slate, 15 words or less"
+            },
+            "openingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the opening, 25 words or less"
+            },
+            "closingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the closing, 25 words or less"
             },
             "style": {
               "type": "string",
@@ -10912,6 +10984,10 @@
                     "type": "string",
                     "description": "A short label over the caption, like \"01 · Free and open\""
                   },
+                  "speakerNotes": {
+                    "type": "string",
+                    "description": "Speaker notes: what the presenter says here, never shown to the audience, 25 words or less"
+                  },
                   "headline": {
                     "type": "string",
                     "description": "Big words placed beside the notes, 6 words or less"
@@ -11044,6 +11120,14 @@
             "closing": {
               "type": "string",
               "description": "The closing narrative over the whole slate, 15 words or less"
+            },
+            "openingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the opening, 25 words or less"
+            },
+            "closingNotes": {
+              "type": "string",
+              "description": "Speaker notes for the closing, 25 words or less"
             },
             "style": {
               "type": "string",

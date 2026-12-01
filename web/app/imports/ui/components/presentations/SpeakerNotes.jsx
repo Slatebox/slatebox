@@ -1,0 +1,133 @@
+import React, { useEffect, useRef, useState } from 'react'
+import PropTypes from 'prop-types'
+import { Meteor } from 'meteor/meteor'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import IconButton from '@mui/material/IconButton'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
+import CloseIcon from '@mui/icons-material/Close'
+import CONSTANTS from '../../../api/common/constants'
+import { MAX_SPEAKER_NOTE_CHARS, notesForSteps } from '../../../api/common/speaker-notes.mjs'
+import { presenterClock, presenterView } from './speakerNotesView.mjs'
+
+/**
+ * Presenter view: the presenter's own speaker notes for the step on screen (theirs to edit; saved
+ * when the box loses focus, through presentations.notes.set, the action agents call), what comes
+ * next, and how long they have been presenting. Only the deck's author sees it: the notes are never
+ * on the slate, never sent to people following a live presentation, never in the published deck.
+ * The Slatebox agent drafts the notes when it plans the deck.
+ */
+export default function SpeakerNotes({ shareId, presentationId, viewpoints, currentView, onClose }) {
+  const [row, setRow] = useState(null)
+  const [loaded, setLoaded] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [started, setStarted] = useState(() => Date.now())
+  const [now, setNow] = useState(() => Date.now())
+  const editedStep = useRef(null)
+
+  // The saved deck's notes: the presenter's own row, read fresh when the deck changes.
+  useEffect(() => {
+    let alive = true
+    setLoaded(false)
+    if (!presentationId || !shareId) return undefined
+    Meteor.callAsync(CONSTANTS.methods.presentations.get, { slateShareId: shareId, asPublished: false })
+      .then((got) => {
+        if (!alive) return
+        setRow((got?.presentations || []).find((p) => p._id === presentationId) || null)
+        setLoaded(true)
+      })
+      .catch(() => alive && setLoaded(true))
+    return () => { alive = false }
+  }, [shareId, presentationId])
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const view = presenterView({ row, viewpoints, currentView, presentationId, loaded })
+  const said = view.editable ? notesForSteps(row.viewpoints, row.speakerNotes) : []
+  const current = view.editable ? said[currentView] || '' : ''
+
+  // The box shows the step's saved notes whenever the step changes (or the saved notes do).
+  useEffect(() => {
+    editedStep.current = view.editable ? currentView : null
+    setDraft(current)
+    setError('')
+  }, [currentView, current, view.editable])
+
+  const save = async () => {
+    const step = editedStep.current
+    if (step == null || draft.trim() === current.trim()) return
+    setSaving(true)
+    setError('')
+    try {
+      await Meteor.callAsync('presentations.notes.set', { shareId, presentationId, notes: [{ step, text: draft }] })
+      // Kept as the server keeps them, read back with the deck.
+      const got = await Meteor.callAsync(CONSTANTS.methods.presentations.get, { slateShareId: shareId, asPublished: false })
+      setRow((got?.presentations || []).find((p) => p._id === presentationId) || row)
+    } catch (e) {
+      setError(e?.reason || e?.message || 'The notes could not be saved. Try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Box
+      role="complementary"
+      aria-label="Speaker notes"
+      data-speaker-notes=""
+      sx={{
+        position: 'absolute', right: { xs: 8, sm: 16 }, top: { xs: 56, sm: 72 }, zIndex: 12,
+        width: 'min(380px, calc(100% - 16px))', maxHeight: 'calc(100% - 160px)', overflow: 'auto',
+        bgcolor: 'background.paper', color: 'text.primary', borderRadius: 2, boxShadow: 6, p: 2,
+        display: 'flex', flexDirection: 'column', gap: 1,
+      }}
+    >
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 700, flex: 1 }}>Speaker notes</Typography>
+        <Typography variant="subtitle1" aria-label="Time presenting" data-presenter-clock="" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+          {presenterClock(now - started)}
+        </Typography>
+        <Button size="small" onClick={() => { setStarted(Date.now()); setNow(Date.now()) }}>Restart</Button>
+        <IconButton size="small" aria-label="Close speaker notes" onClick={onClose}><CloseIcon fontSize="small" /></IconButton>
+      </Box>
+      <Typography variant="caption" color="text.secondary">Only you see these. They are not on the slate or in the published presentation.</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 600 }}>{view.heading}</Typography>
+      {view.editable ? (
+        <TextField
+          multiline
+          minRows={4}
+          maxRows={12}
+          fullWidth
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={save}
+          placeholder="What you will say on this step"
+          inputProps={{ maxLength: MAX_SPEAKER_NOTE_CHARS, 'aria-label': 'Speaker notes for this step', 'data-speaker-notes-text': '' }}
+          helperText={error || (saving ? 'Saving…' : 'Saved when you click away.')}
+          error={Boolean(error)}
+        />
+      ) : (
+        <Typography variant="body2" color="text.secondary" data-speaker-notes-wait="">{view.message}</Typography>
+      )}
+      {view.next && (
+        <Typography variant="body2" color="text.secondary" data-speaker-notes-next="">
+          <strong>Next:</strong> {view.next}
+        </Typography>
+      )}
+    </Box>
+  )
+}
+
+SpeakerNotes.propTypes = {
+  shareId: PropTypes.string,
+  presentationId: PropTypes.string,
+  viewpoints: PropTypes.array,
+  currentView: PropTypes.number,
+  onClose: PropTypes.func.isRequired,
+}

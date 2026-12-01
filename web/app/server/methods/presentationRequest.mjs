@@ -93,6 +93,8 @@ export function sanitizeLayout(raw) {
 }
 
 const NARRATIVE_WORDS = 15
+// Speaker notes are drafted with the plan, short, so the plan stays inside PLAN_OUTPUT_TOKENS.
+const NOTES_WORDS = 25
 
 // The planning instructions are prompts an administrator can edit (server/ai-control/prompts/
 // presentation.mjs): how to plan segments, how to art-direct the deck, and one system prompt per kind
@@ -176,6 +178,7 @@ export function planFunctions(text = promptText) {
               duration: { type: 'number', description: 'How long the segment is shown, in milliseconds' },
               layout: { type: 'string', enum: STEP_LAYOUTS, description: 'How the camera and stage show this segment' },
               kicker: { type: 'string', description: 'A short label over the caption, like "01 · Free and open"' },
+              speakerNotes: { type: 'string', description: `Speaker notes: what the presenter says here, never shown to the audience, ${NOTES_WORDS} words or less` },
               headline: { type: 'string', description: 'Big words placed beside the notes, 6 words or less' },
               headlines: { type: 'array', items: { type: 'string' }, description: 'compare: the two sides\' headings' },
               number: { type: 'string', description: 'bigNumber: the number, as written on the slate' },
@@ -194,6 +197,8 @@ export function planFunctions(text = promptText) {
           },
         },
         closing: { type: 'string', description: `The closing narrative over the whole slate, ${NARRATIVE_WORDS} words or less` },
+        openingNotes: { type: 'string', description: `Speaker notes for the opening, ${NOTES_WORDS} words or less` },
+        closingNotes: { type: 'string', description: `Speaker notes for the closing, ${NOTES_WORDS} words or less` },
         style: { type: 'string', enum: STYLE_IDS, description: 'The style that fits this slate' },
         title: { type: 'string', description: 'The title card, 8 words or less' },
         kicker: { type: 'string', description: 'A kicker over the title, 5 words or less' },

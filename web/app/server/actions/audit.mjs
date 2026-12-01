@@ -171,7 +171,7 @@ export const auditRecordDownload = defineAction({
     type: 'object',
     properties: {
       shareId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,80}$' },
-      format: { type: 'string', enum: ['png', 'svg', 'pdf', 'drawio', 'excalidraw', 'mermaid'] },
+      format: { type: 'string', enum: ['png', 'svg', 'pdf', 'pptx', 'drawio', 'excalidraw', 'mermaid'] },
     },
     required: ['shareId', 'format'],
     additionalProperties: false,

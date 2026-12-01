@@ -714,9 +714,9 @@ test('people: the dialog labels Paper, says how far a PDF is, and holds every do
   assert.match(panel, /aria-busy=\{busy\}/)
   assert.match(panel, /setProgress\(`Making page \$\{n\} of \$\{total\}…`\)/)
   assert.match(panel, /role="status" aria-live="polite"/)
-  for (const marker of ['data-export-png', 'data-export-svg', 'data-export-pdf', 'data-export-deck-pdf', 'data-export-drawio', 'data-export-excalidraw'])
+  for (const marker of ['data-export-png', 'data-export-svg', 'data-export-pdf', 'data-export-deck-pdf', 'data-export-drawio', 'data-export-excalidraw', 'data-export-deck-pptx'])
     assert.match(panel, new RegExp(`disabled=\\{busy\\}[^>]*${marker}|${marker}[^>]*disabled=\\{busy\\}`), marker)
-  assert.equal((panel.match(/disabled=\{busy\}/g) || []).length, 8, 'PNG, SVG, both cloud links, both PDFs and the draw.io and Excalidraw files')
+  assert.equal((panel.match(/disabled=\{busy\}/g) || []).length, 9, 'PNG, SVG, both cloud links, both PDFs, the PowerPoint file and the draw.io and Excalidraw files')
   assert.match(panel, /if \(made\.trueSize === false\) msg\(SMALLER_TILES_NOTE, saved\)/)
   // propTypes once, at module level.
   assert.match(panel, /\n\}\n\nSlateExport\.propTypes = \{/)

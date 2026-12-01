@@ -35,12 +35,24 @@ import { cleanStyleRef } from '../../imports/ui/components/presentations/present
 import { storedSlateLayout } from './presentationLayout.mjs'
 import { promptsKey } from '../ai-control/prompts/index.mjs'
 import { audit } from '../audit/recorder.mjs'
+import { draftedNotes, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
 
 // The largest slate copy a published deck keeps for its live player (characters of JSON).
 const MAX_SLATE_JSON = 5_000_000
 // The largest picture a deck copies into Slatebox's storage.
 const MAX_PICTURE_BYTES = 6 * 1024 * 1024
 const today = () => new Date().toISOString().slice(0, 10)
+// Every note id in a sanitized layout (the AI's drafted notes are kept only for notes on the slate).
+function layoutIds(layout) {
+  const ids = []
+  const stack = [...(layout?.nodes || [])]
+  while (stack.length) {
+    const node = stack.pop()
+    if (node?.nodeId != null) ids.push(String(node.nodeId))
+    stack.push(...(node?.childrenNodes || []))
+  }
+  return ids
+}
 
 // A searched picture, copied into Slatebox's own storage: a published deck never hotlinks a
 // stranger's server (their link may vanish, or count its viewers). Only a public https image
@@ -229,7 +241,8 @@ method[CONSTANTS.methods.presentations.get] = async ({
     }
 
     const ret = {
-      presentation,
+      // The author's speaker notes are theirs: anyone else plays the deck without them.
+      presentation: presentation && presentation.userId !== Meteor.userId() ? withoutSpeakerNotes(presentation) : presentation,
       presentationMenuBgColorKey,
       presentationControlsColorKey,
       logoUrl,
@@ -608,6 +621,8 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     record = { ...record, direction: pictured.direction, viewpoints: composeDeck(layout, pictured.direction, { style: record.style }).steps }
   }
   const { viewpoints, direction, style } = record
+  // The speaker notes the AI drafted with its plan, kept for the deck's steps (speaker-notes.mjs).
+  const speakerNotes = automatic ? [] : draftedNotes(plan, layoutIds(layout), viewpoints)
   const imagesFound = foundImages + (latestDeck?.imagesDay === today() ? Number(latestDeck.imagesFound) || 0 : 0)
   const name = String(plan?.name || '').trim() || `${slate.name || 'Slate'} presentation`
   const description = String(plan?.description || '').trim()
@@ -620,7 +635,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // the planning prompts' versions it was made with: a publish or rollback plans the slate again
   const promptsKeyNow = keyed ? promptsKey('presentation') : null
   if (!persist) {
-    return { presentationId: null, version: null, name, description, viewpoints, direction, style, automatic,
+    return { presentationId: null, version: null, name, description, viewpoints, direction, style, automatic, speakerNotes,
       ...(automatic && { reason: planned.reason }), ...(planned.trivial && { trivial: true }) }
   }
 
@@ -633,7 +648,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     presentationId = replace._id
     version = replace.version
     await SlatePresentations.updateAsync({ _id: replace._id }, {
-      $set: { timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
+      $set: { timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, speakerNotes, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
     })
   } else {
     version = (latestDeck?.version || 0) + 1
@@ -652,6 +667,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       viewpoints,
       direction,
       style,
+      speakerNotes,
       imagesDay: today(),
       imagesFound: foundImages,
       // Made without the AI (no provider key, no allowance): the presenter rebuilds it from the
@@ -707,6 +723,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     viewpoints,
     direction,
     style,
+    speakerNotes,
     automatic,
     // a refusal by the meter says which, with the pay sheet's action (the banner offers it)
     ...(automatic && { reason: planned.reason, ...(planned.pay && { code: planned.code, pay: planned.pay }) }),
@@ -759,7 +776,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
   const made = await singleFlight(`${user._id}:${slate.shareId}:create`, () =>
     analyzePresentation(args, user, stored, layout, counted, { brief, persist: !preview, keyed: false }))
   let row = { _id: made.presentationId, version: made.version, name: made.name, isPublished: false,
-    viewpoints: made.viewpoints, direction: made.direction, style: made.style, presentationData: layout }
+    viewpoints: made.viewpoints, direction: made.direction, style: made.style, speakerNotes: made.speakerNotes || [], presentationData: layout, userId: user._id }
   if (style && row.direction?.steps) {
     const change = styleChange(row, palette ? { id: style, overrides: { palette } } : { id: style })
     if (change) {

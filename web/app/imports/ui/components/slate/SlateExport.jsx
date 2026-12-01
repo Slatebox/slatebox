@@ -1,5 +1,6 @@
 // The slate's export panel: Mermaid, PNG (1x, 2x or 4x), SVG and PDF downloads (the slate on one
-// page or tiled, on Letter or A4, and the presentation a page per step: slatePdf.js), and cloud
+// page or tiled, on Letter or A4, and the presentation a page per step: slatePdf.js), the
+// presentation as a PowerPoint file with the presenter's speaker notes, and cloud
 // links where the host has an image store. Every download is free and adds nothing to the picture.
 // The slate also downloads as a draw.io or Excalidraw file (api/common/diagram-export), the formats
 // Slatebox imports, written here in the browser from the slate as it is.
@@ -22,8 +23,9 @@ import { currentSlate, globalMessage, mermaidDialog, slateOutputOpen } from '../
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import noteDownload from '../../../api/client/noteDownload'
 import { exportFileName, SMALLER_TILES_NOTE } from '../../../api/common/export-layout.mjs'
-import { contentBounds, deckPdfBytes, drawableScale, drawnDataUrl, presentationSteps, saveFile, slatePdfBytes } from './slatePdf'
+import { contentBounds, deckPdfBytes, deckPptxBytes, drawableScale, drawnDataUrl, presentationSteps, saveFile, slatePdfBytes } from './slatePdf'
 import { slateToDiagram } from '../../../api/common/diagram-export/index.mjs'
+import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
 
 // A cloud link stores the image in the hosted service's S3 bucket. A
 // self-hosted instance offers it only when its operator configured one.
@@ -107,6 +109,26 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
       else msg(`Saved the ${format === 'drawio' ? 'draw.io' : 'Excalidraw'} file.`)
     } catch (error) {
       msg(error?.code === 'diagram_empty' ? 'Add a note first: there is nothing to save as a diagram yet.' : 'The file could not be made.')
+    }
+  }
+
+  // The presentation as a PowerPoint file: a slide per step, the speaker notes on its notes pages.
+  const downloadPptx = async () => {
+    if (busy || !engine()) return
+    setBusy(true)
+    setProgress('Making the PowerPoint file…')
+    const onPage = (n, total) => setProgress(`Making slide ${n} of ${total}…`)
+    try {
+      const steps = await presentationSteps({ shareId: slate?.shareId, slateJSON: slateJSONOf(engine()), call: (...args) => Meteor.callAsync(...args) })
+      const made = await deckPptxBytes(engine(), steps, { title: slate?.options?.name || 'Presentation', onPage })
+      saveFile(made.bytes, fileName('pptx', 'presentation'), PPTX_MIME)
+      noteDownload(slate?.shareId, 'pptx')
+      msg(made.pages === 1 ? 'Saved the PowerPoint file (1 slide).' : `Saved the PowerPoint file (${made.pages} slides).`)
+    } catch (error) {
+      msg(error?.message || 'The PowerPoint file could not be made.')
+    } finally {
+      setBusy(false)
+      setProgress('')
     }
   }
 
@@ -301,6 +323,11 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
       <Grid size={12}>
         <Button variant="outlined" color="secondary" fullWidth disabled={busy} data-export-deck-pdf="" onClick={() => downloadPdf('deck')}>
           Download presentation PDF
+        </Button>
+      </Grid>
+      <Grid size={12}>
+        <Button variant="outlined" color="secondary" fullWidth disabled={busy} data-export-deck-pptx="" onClick={downloadPptx}>
+          Download presentation PowerPoint
         </Button>
       </Grid>
       <Grid size={12}>

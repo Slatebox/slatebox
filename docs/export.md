@@ -1,8 +1,8 @@
-# Export: PDF, PNG, SVG, draw.io, Excalidraw and Mermaid
+# Export: PDF, PNG, SVG, PowerPoint, draw.io, Excalidraw and Mermaid
 
 [< Back to Documentation Home](./README.md)
 
-A slate leaves Slatebox as a file people can open anywhere: a PDF to send or print, a PNG at 1x, 2x or 4x, or an SVG; or as a diagram file another tool opens and edits, in the formats Slatebox imports: draw.io, Excalidraw and Mermaid. A diagram is never locked in. A presentation leaves as a PDF with one page per step. Every export is free on every plan, for anyone who can open the slate, and adds nothing to the picture: no footer, no logo, no watermark.
+A slate leaves Slatebox as a file people can open anywhere: a PDF to send or print, a PNG at 1x, 2x or 4x, or an SVG; or as a diagram file another tool opens and edits, in the formats Slatebox imports: draw.io, Excalidraw and Mermaid. A diagram is never locked in. A presentation leaves as a PDF with one page per step, or as a PowerPoint file (.pptx) with a slide per step and the presenter's speaker notes. Every export is free on every plan, for anyone who can open the slate, and adds nothing to the picture: no footer, no logo, no watermark.
 
 ## For people: Export in the slate menu
 
@@ -14,18 +14,29 @@ The Export dialog (`web/app/imports/ui/components/slate/SlateExport.jsx`) offers
 | **Download SVG** | The whole slate as an SVG. |
 | **PDF**: **One page** or **Tiled, true size**; **Letter** or **A4**; then **Download PDF** | One page: the whole slate as large as the half-inch margins allow, centered, the page turned to the slate's shape. Tiled: the slate at true size (96 canvas pixels to the inch) over as many pages as it needs, left to right, then down. The page turns whichever way takes fewer pages. A slate that would need more than 48 pages is drawn smaller until it fits, and the dialog says "Too large for 48 pages at true size: saved smaller." |
 | **Open in another tool**: **draw.io file**, **Excalidraw file** | The slate as a `.drawio` or `.excalidraw` file, written in the browser from the slate as it is (see [Diagram files](#diagram-files-drawio-excalidraw-mermaid)). Mermaid is in **Mermaid: export or import**. |
+| **Download presentation PowerPoint** | The same pages as 16:9 slides in a .pptx that PowerPoint, Keynote and Google Slides open. Each slide is the step's picture; a presentation that wears no style also has the step's kicker and caption on the slide as real, editable text (a style's captions are already in its picture). Your speaker notes for each step are on the slide's notes page, so they show in presenter view there. A published presentation someone else made comes without their notes. |
 | **Download presentation PDF** | Your latest presentation of the slate (or, if you have none, the slate's published one): one 16:9 page (13.33 × 7.5 in) per step, framing what the step's camera frames. A style's title cards and captions are notes on the slate, so they are on their pages. |
 
 Paper defaults to Letter in the US, Canada and Mexico, and to A4 everywhere else. While a download is being made, every download button waits, and the dialog says how far it is ("Making page 3 of 8…").
 
 Everything is drawn in the browser by the engine's own export (`Slate.png` with a frame for each page, the same way a grid sheet's pages print), in the slate's own colors even on the dark canvas (`withNativeInk`). Each download is noted in the team's activity log (`audit.recordDownload`, format `png`, `svg`, `pdf`, `drawio`, `excalidraw` or `mermaid`).
 
+## Speaker notes and presenter view
+
+Speaker notes are what the presenter says on each step. They are the presenter's own words, kept on their presentation (`speakerNotes` on the deck, `web/app/imports/api/common/speaker-notes.mjs`), and never shown to the audience: not on the slate, not sent to people following a live presentation, not in the published presentation others play, and not in a copy someone else makes of the slate.
+
+- **Drafted by the agent.** When the Slatebox agent plans a presentation (Present, or `create_presentation`), it writes short notes for each step with the plan (at most 25 words a step, inside the plan's usual size and cost).
+- **Presenter view.** In Present, **Speaker notes** opens a panel with the notes of the step on screen (edit them there; they save when you click away), what comes next, and a clock of how long you have been presenting (**Restart** sets it back to 0:00). Only the presentation's author sees the button.
+- **Agents** write them with `presentations.notes.set` (`set_speaker_notes`, `POST /api/v1/slates/{shareId}/presentation/notes`, `slatebox.presentations.notes.set({ shareId, notes: [{ step, text }] })`): steps are numbered from 0 as `get_presentation` numbers them, each step at most 1,500 characters, an empty text clears it, and other steps keep theirs. Your latest presentation, or `presentationId`. `get_presentation` answers each step's `speakerNotes` on your own presentation only. Presenter view saves through the same action. The toolset is tool-only (`presenting`).
+
+Each step's notes are kept with the step's notes on the slate and its place, so a restyle, a publish or a step removed by hand keeps every other step's notes with its own step.
+
 ## For agents: the same exports through the API, MCP and exec
 
 | Action | Route | MCP tool | exec |
 | --- | --- | --- | --- |
 | `exports.slate` | `GET /api/v1/slates/{shareId}/export?format=pdf\|png\|svg\|drawio\|excalidraw\|mermaid&layout=fit\|tiled&paper=letter\|a4&scale=1\|2\|4` | `export_slate` | `slatebox.exports.slate({ shareId, format, layout, paper, scale })` |
-| `exports.presentation` | `GET /api/v1/slates/{shareId}/presentation/export` | `export_presentation` | `slatebox.exports.presentation({ shareId })` |
+| `exports.presentation` | `GET /api/v1/slates/{shareId}/presentation/export?format=pdf\|pptx` | `export_presentation` | `slatebox.exports.presentation({ shareId, format })` |
 
 - Both are reads: the `slates:read` scope on any slate the token's account may open. A token whose account cannot open the slate gets `403`/`404` "Slate not found or unavailable", a token without `slates:read` gets `403 insufficient_scope`, and a call with no token gets `401`.
 - The answer holds the file's name, type, size, page count and size, and a **download address** (`url`) that works for 15 minutes. GET it with no token. The bytes are never in the answer, so a script or an MCP host does not carry a file through its context. The `slatebox` CLI reaches both through `slatebox exec` (`slatebox describe --method exports.slate` prints the types).
@@ -33,6 +44,7 @@ Everything is drawn in the browser by the engine's own export (`Slate.png` with 
 - The pages are the browser's: the same page sums (`web/app/imports/api/common/export-layout.mjs`) and the same PDF path (`web/app/imports/api/common/export-pdf.mjs`). The picture is drawn on the server from the slate as saved (`web/app/server/common/slate-export-svg.mjs`): each note's box, shape, colors and words, and each line with its label and arrows, the picture `show_slate` draws. The words are drawn as paths in a bundled face. A note's own picture (a photo) is not fetched; its note is drawn without it, and `warnings` says so. A PNG too large to draw at the scale asked (more than 36 million pixels) is drawn at the largest scale that fits, named for the scale drawn, and `warnings` says so. Tiles drawn smaller than true size say so in `warnings` too. A tile draws only the notes and lines that cross it.
 - The renderer is the time-boxed child process every server-side picture uses (`web/app/server/common/render-svg.mjs`): no environment, a small heap, two at a time. A PDF's pages come back as JPEGs, which the PDF takes as they are, so the app never decodes a picture on its own thread. All a PDF's pages together are at most 60 million pixels: past that, each page is drawn a little less sharp.
 - Limits, so one caller cannot hold the server up (`web/app/server/common/slate-export.mjs`, `createExportLane`): one export at a time per person (`429 export_running`); one export drawing at a time on each server, so `show_slate` and share cards always have a turn of the renderer (a waiting export waits inside its budget, then `503 busy`); one minute per export from its turn to its file, every page included (`503 too_slow`); 60 exports an hour per person, counted in `apiRateWindows` (`429 rate_limited`). A busy or slow render answers `503 busy`.
+- `format=pptx` makes the PowerPoint file (`web/app/imports/api/common/export-pptx.mjs`, the browser's too): the same pages as slides, your speaker notes on each slide's notes page (your own presentation's only), and a presentation that wears no style has each caption on its slide as text. The file is a plain zip of XML parts, stored, with no library behind it, and the same slides give the same bytes.
 - An export is noted in the activity log as a download (`export.download`).
 
 ### Diagram files: draw.io, Excalidraw, Mermaid
@@ -60,6 +72,8 @@ The server draws the saved slate, not the engine's picture, so an agent's file i
 - a PNG is at most 36 million pixels, so a 2500 × 1490 slate asked at 4x comes back at 2x (the browser draws 4x up to 64 million).
 
 ## Tests
+
+`npm run test:export` also runs `scripts/presentation-pptx.test.mjs`: the PowerPoint file's parts (unzipped, every CRC checked: a slide per step, its picture, the caption as text when asked, the notes page), the same bytes for the same slides, escaping and characters XML forbids, notes kept with their steps through a restyle, a removed or moved step, writing and clearing notes, the notes the agent drafts with its plan, the notes never in a live session, a published deck read by someone else or a copy by someone else, `set_speaker_notes` over HTTP and as a person over DDP, `export_presentation` with `format=pptx` for the author and for a reader, the contract, presenter view and the Export button.
 
 `npm run test:export` (`scripts/slate-export.test.mjs`) covers:
 

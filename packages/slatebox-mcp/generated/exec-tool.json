@@ -1236,8 +1236,8 @@
     },
     {
       "name": "export_presentation",
-      "title": "Export a presentation as PDF",
-      "description": "Export a slate's presentation (its slides) as a PDF with one page per step, to send to people without Slatebox. Returns a download link good for 15 minutes.\n\nExport deck. Export your latest presentation of a slate as a PDF, one 16:9 page per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages.",
+      "title": "Export a presentation as PDF or PowerPoint",
+      "description": "Export a slate's presentation (its slides) as a PDF or a PowerPoint file with speaker notes, one page or slide per step, to send to people without Slatebox. Returns a download link good for 15 minutes.\n\nExport deck. Export your latest presentation of a slate as a PDF or a PowerPoint file (pptx), one 16:9 page or slide per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. pptx: each slide's notes page holds your speaker notes for the step (presentations.notes.set; another person's deck goes without them), and a deck that wears no style has each step's caption on its slide as text. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1251,9 +1251,11 @@
           "format": {
             "type": "string",
             "enum": [
-              "pdf"
+              "pdf",
+              "pptx"
             ],
-            "default": "pdf"
+            "default": "pdf",
+            "description": "pdf, or pptx (PowerPoint, with speaker notes)."
           }
         },
         "required": [
@@ -1262,7 +1264,7 @@
         "additionalProperties": false
       },
       "annotations": {
-        "title": "Export a presentation as PDF",
+        "title": "Export a presentation as PDF or PowerPoint",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -3149,7 +3151,7 @@
     {
       "name": "get_presentation",
       "title": "Read a presentation",
-      "description": "Read a slate's presentation (its slides): its style and each step's layout and caption.\n\nDeck. Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). The deck plays on the live canvas with Prezi-style camera moves.",
+      "description": "Read a slate's presentation (its slides): its style and each step's layout and caption.\n\nDeck. Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). On your own deck each step also has its speakerNotes (what the presenter says; never shown to the audience). The deck plays on the live canvas with Prezi-style camera moves.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3363,6 +3365,78 @@
         "openWorldHint": false
       },
       "method": "presentations.live.start",
+      "kind": "write"
+    },
+    {
+      "name": "set_speaker_notes",
+      "title": "Write speaker notes",
+      "description": "Write what the presenter says on steps of your presentation of a slate (speaker notes): shown in presenter view and on the notes pages of a PowerPoint export, never to the audience.\n\nSpeaker notes. Write the speaker notes of your presentation of a slate: what the presenter says on each step (0 is the first step, as presentations.get numbers them), at most 1500 characters a step; an empty text clears a step's notes. Other steps keep theirs. Your latest presentation, or presentationId. The notes are yours: never on the slate, never shown to the audience (people following a live presentation, readers of the published deck, copies others make). They show in presenter view and on each slide's notes page of a PowerPoint export. Answers each step's notes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "presentationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Which of your presentations of the slate (presentations.get answers it). Left out: your latest."
+          },
+          "notes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 199
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 3000,
+                  "description": "What the presenter says on that step (kept to 1500 characters, trimmed). Empty clears it."
+                }
+              },
+              "required": [
+                "step",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "notes"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Write speaker notes",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "presentations.notes.set",
       "kind": "write"
     },
     {

@@ -22,7 +22,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Dot voting and the shared timer](voting.md) (Vote and timer on the canvas, the rules agents vote by too, hidden until the reveal, `votes.*` and `set_timer`)
   - [Send feedback](feedback.md) (the button in every Slatebox, Ask Slatebox and `send_feedback`, Admin › Feedback, what a self-hosted install sends and how to turn it off)
   - [Embeds](embeds.md) (a live slate in Notion, Confluence, Jira and any web page: oEmbed, discovery, what embeds, owner steps)
-  - [Export: PDF, PNG and SVG](export.md) (the slate on one page or tiled, Letter or A4, PNG at 1x/2x/4x, a presentation's PDF; free, no mark; `export_slate` and `export_presentation` for agents)
+  - [Export: PDF, PNG, SVG and PowerPoint](export.md) (the slate on one page or tiled, Letter or A4, PNG at 1x/2x/4x, a presentation's PDF or PowerPoint file with speaker notes; free, no mark; `export_slate`, `export_presentation` and `set_speaker_notes` for agents)
   - [The slate in the conversation](mcp-apps.md) (show_slate's MCP Apps view, its view tokens and its security)
   - [Mermaid in and out](mermaid.md) (every kind read: flowchart, mind map, Gantt, class, state, ER, C4, architecture; a kanban as a team board, a quadrant chart as an impact × effort board; class, state and ER export)
   - [Signed-off diagram versions](signed-off-versions.md) (Mark as reviewed, the check page, evidence bundles, draw.io, Visio and Lucid imports)

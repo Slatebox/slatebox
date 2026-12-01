@@ -17,8 +17,9 @@ import { showAgent } from './slate-operations.mjs'
 import { playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { drawnSlate } from './slate-view.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
-import { exportDeckFile } from '../common/slate-export.mjs'
+import { DECK_FORMATS, exportDeckFile } from '../common/slate-export.mjs'
 import { deliverExport, EXPORT_TOOLSET, exportFileOutput, exportProblem, runExport } from './slate-export.mjs'
+import { MAX_SPEAKER_NOTE_CHARS, MAX_SPEAKER_NOTE_STEPS, notesForSteps, withNotes } from '../../imports/api/common/speaker-notes.mjs'
 
 const hex = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }
 
@@ -50,6 +51,7 @@ const deckOutput = {
           fill: { type: 'number', description: 'How much of the screen the box fills (0 to 1).' },
           hide: { type: 'array', items: { type: 'string' }, description: 'Notes of the style hidden on this step (a caption or card of another step).' },
           duration: { type: 'integer', description: 'How long the step usually shows, in milliseconds.' },
+          speakerNotes: { type: 'string', description: 'What the presenter says on this step (your own deck only; never shown to the audience).' },
         },
         required: ['step', 'layout', 'caption'],
       },
@@ -75,8 +77,10 @@ const boxOf = (box) =>
   box && [box.x, box.y, box.width, box.height].every(Number.isFinite) ? { x: box.x, y: box.y, width: box.width, height: box.height } : null
 
 // `slate` (optional): the slate as stored, so a deck that wears no style frames its notes where they are now.
-export const deckSummary = (row, slate = null) => {
+// withNotes: the caller's own deck, so each step carries its speaker notes (another's deck never does).
+export const deckSummary = (row, slate = null, { withNotes: ownNotes = false } = {}) => {
   const frames = framesOf(row, slate)
+  const said = ownNotes ? notesForSteps(row.viewpoints || [], row.speakerNotes) : null
   return {
     presentationId: row._id,
     version: row.version ?? 1,
@@ -98,6 +102,7 @@ export const deckSummary = (row, slate = null) => {
         fill: Number.isFinite(frame?.camera?.fill) ? frame.camera.fill : 0.86,
         hide: Array.isArray(frame?.hide) ? frame.hide.map(String) : [],
         duration: Math.round(Number(frame?.duration ?? step.duration) || 3200),
+        ...(said && { speakerNotes: said[index] || '' }),
       }
     }),
   }
@@ -195,7 +200,7 @@ export const presentationsCreate = defineAction({
       throw error
     }
     if (made.empty || made.tooMany) throw problem(409, 'conflict', made.reason, { details: { reason: made.empty ? 'empty' : 'too_many_notes' } })
-    const summary = deckSummary(made.row)
+    const summary = deckSummary(made.row, null, { withNotes: true })
     return {
       ...summary,
       presentationId: preview ? null : summary.presentationId,
@@ -211,7 +216,7 @@ export const presentationsGet = defineAction({
   id: 'presentations.get',
   title: 'Deck',
   description:
-    'Read your latest presentation of a slate (or, when you have none, the slate\'s published one): its style, and each step\'s layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). The deck plays on the live canvas with Prezi-style camera moves.',
+    'Read your latest presentation of a slate (or, when you have none, the slate\'s published one): its style, and each step\'s layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). On your own deck each step also has its speakerNotes (what the presenter says; never shown to the audience). The deck plays on the live canvas with Prezi-style camera moves.',
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',
@@ -222,7 +227,8 @@ export const presentationsGet = defineAction({
   load: loadSlate(false),
   tool: { name: 'get_presentation', title: 'Read a presentation', description: 'Read a slate\'s presentation (its slides): its style and each step\'s layout and caption.' },
   async handler(principal, input, { deps, resource }) {
-    return deckSummary(await playedDeckOf(deps, input.shareId, principal, resource), resource)
+    const row = await playedDeckOf(deps, input.shareId, principal, resource)
+    return deckSummary(row, resource, { withNotes: ownDeck(row, principal) })
   },
 })
 
@@ -304,7 +310,7 @@ export const presentationsSetStyle = defineAction({
     if (extra.onApplied) await extra.onApplied({ before, after: worn.slate, revision: saved.revision })
     await showAgent(principal, slate, { message, report: { targets: worn.deck.steps[0]?.nodeIds || [] } }, deps)
     await deps.savePresentation(row._id, worn.change)
-    return deckSummary({ ...row, ...worn.change }, worn.slate)
+    return deckSummary({ ...row, ...worn.change }, worn.slate, { withNotes: true })
   },
 })
 
@@ -326,14 +332,118 @@ async function asAgentWearing(principal, slate, ctx) {
   }
 }
 
-// export_presentation: the deck as a PDF, a 16:9 page per step framing what the step's camera frames
-// (a style's title cards and captions are notes on the slate, so they are on their pages), the same
-// pages a person downloads from Export. Kept for 15 minutes under a download address, like export_slate.
+// Each step named once in a set_speaker_notes call.
+const onceEach = (input) => {
+  const steps = (input.notes || []).map((note) => note.step)
+  if (new Set(steps).size !== steps.length) throw problem(400, 'invalid_request', 'Name each step once.', { details: { field: 'notes' } })
+}
+
+// The caller's own deck (their speaker notes are theirs alone).
+const ownDeck = (row, principal) => Boolean(row?.userId) && row.userId === principal.userId
+
+// set_speaker_notes: what the presenter says on each step, kept on the caller's own deck (their
+// latest, or the version named). Never on the slate and never shown to the audience: followers of a
+// live presentation, readers of the published deck and copies by others go without them. Exported on
+// each slide's notes page (export_presentation, format pptx) and shown in presenter view.
+export const presentationsSetNotes = defineAction({
+  id: 'presentations.notes.set',
+  title: 'Speaker notes',
+  description:
+    `Write the speaker notes of your presentation of a slate: what the presenter says on each step (0 is the first step, as presentations.get numbers them), at most ${MAX_SPEAKER_NOTE_CHARS} characters a step; an empty text clears a step's notes. Other steps keep theirs. Your latest presentation, or presentationId. The notes are yours: never on the slate, never shown to the audience (people following a live presentation, readers of the published deck, copies others make). They show in presenter view and on each slide's notes page of a PowerPoint export. Answers each step's notes.`,
+  toolset: 'presenting',
+  kind: 'write',
+  scope: 'slates:write',
+  principals: ['person', 'agent'],
+  // Setting the same words twice leaves the same notes: a retried call is answered again.
+  idempotent: true,
+  idempotency: 'optional',
+  replay: 'rerun',
+  // The notes are the caller's own, on their own deck: the slate does not change.
+  changesNoSlate: true,
+  audit: { off: 'speaker notes are the presenter\'s own words on their own deck; the slate does not change' },
+  // An update of the deck's notes, never a new resource.
+  successStatus: 200,
+  mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/presentation/notes', operationId: 'setSpeakerNotes' } },
+  input: {
+    type: 'object',
+    properties: {
+      shareId: shareIdInput,
+      presentationId: { type: 'string', minLength: 1, maxLength: 64, description: 'Which of your presentations of the slate (presentations.get answers it). Left out: your latest.' },
+      notes: {
+        type: 'array',
+        minItems: 1,
+        maxItems: MAX_SPEAKER_NOTE_STEPS,
+        items: {
+          type: 'object',
+          properties: {
+            step: { type: 'integer', minimum: 0, maximum: MAX_SPEAKER_NOTE_STEPS - 1 },
+            text: { type: 'string', maxLength: MAX_SPEAKER_NOTE_CHARS * 2, description: `What the presenter says on that step (kept to ${MAX_SPEAKER_NOTE_CHARS} characters, trimmed). Empty clears it.` },
+          },
+          required: ['step', 'text'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['shareId', 'notes'],
+    additionalProperties: false,
+  },
+  output: {
+    type: 'object',
+    properties: {
+      presentationId: { type: 'string' },
+      version: { type: 'integer' },
+      steps: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { step: { type: 'integer' }, caption: { type: 'string' }, speakerNotes: { type: 'string' } },
+          required: ['step', 'speakerNotes'],
+        },
+      },
+    },
+    required: ['presentationId', 'steps'],
+  },
+  load: loadSlate(true),
+  tool: {
+    name: 'set_speaker_notes',
+    title: 'Write speaker notes',
+    description: 'Write what the presenter says on steps of your presentation of a slate (speaker notes): shown in presenter view and on the notes pages of a PowerPoint export, never to the audience.',
+  },
+  precheck: (_principal, input) => onceEach(input),
+  async handler(principal, input, { deps }) {
+    onceEach(input)
+    const row = input.presentationId
+      ? await deps.ownPresentation?.(input.presentationId, input.shareId, principal.userId)
+      : await deckOf(deps, input.shareId, principal)
+    if (!row || !ownDeck(row, principal)) throw problem(404, 'not_found', 'You have no such presentation of this slate. Read yours with presentations.get.')
+    const steps = Array.isArray(row.viewpoints) ? row.viewpoints : []
+    let speakerNotes
+    try {
+      speakerNotes = withNotes(steps, row.speakerNotes, input.notes)
+    } catch (error) {
+      if (error instanceof RangeError) throw problem(400, 'invalid_step', `${error.message} It has ${steps.length} step${steps.length === 1 ? '' : 's'} (0 to ${Math.max(0, steps.length - 1)}).`)
+      throw error
+    }
+    await deps.savePresentation(row._id, { speakerNotes })
+    const said = notesForSteps(steps, speakerNotes)
+    return {
+      presentationId: row._id,
+      version: row.version ?? 1,
+      steps: steps.map((step, index) => ({ step: index, caption: step.narrative || '', speakerNotes: said[index] })),
+    }
+  },
+})
+
+// export_presentation: the deck as a PDF or a PowerPoint file, a 16:9 page (a slide) per step framing
+// what the step's camera frames (a style's title cards and captions are notes on the slate, so they
+// are on their pages), the same pages a person downloads from Export. In a PowerPoint file each
+// slide's notes page holds the step's speaker notes (your own deck's only), and a deck that wears no
+// style has its captions as real text. Kept for 15 minutes under a download address, like export_slate.
 export const presentationsExport = defineAction({
   id: 'exports.presentation',
   title: 'Export deck',
   description:
-    'Export your latest presentation of a slate as a PDF, one 16:9 page per step. With none of your own, the slate\'s published one is exported. Each page frames what its step shows, title cards included. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file\'s name, size and pages. Nothing is added to the pages.',
+    'Export your latest presentation of a slate as a PDF or a PowerPoint file (pptx), one 16:9 page or slide per step. With none of your own, the slate\'s published one is exported. Each page frames what its step shows, title cards included. pptx: each slide\'s notes page holds your speaker notes for the step (presentations.notes.set; another person\'s deck goes without them), and a deck that wears no style has each step\'s caption on its slide as text. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file\'s name, size and pages. Nothing is added to the pages.',
   toolset: EXPORT_TOOLSET,
   kind: 'read',
   scope: 'slates:read',
@@ -341,7 +451,7 @@ export const presentationsExport = defineAction({
   mounts: { http: { method: 'GET', path: '/slates/{shareId}/presentation/export', operationId: 'exportPresentation' } },
   input: {
     type: 'object',
-    properties: { shareId: shareIdInput, format: { type: 'string', enum: ['pdf'], default: 'pdf' } },
+    properties: { shareId: shareIdInput, format: { type: 'string', enum: DECK_FORMATS, default: 'pdf', description: 'pdf, or pptx (PowerPoint, with speaker notes).' } },
     required: ['shareId'],
     additionalProperties: false,
   },
@@ -349,15 +459,18 @@ export const presentationsExport = defineAction({
   load: loadSlate(false),
   tool: {
     name: 'export_presentation',
-    title: 'Export a presentation as PDF',
-    description: 'Export a slate\'s presentation (its slides) as a PDF with one page per step, to send to people without Slatebox. Returns a download link good for 15 minutes.',
+    title: 'Export a presentation as PDF or PowerPoint',
+    description: 'Export a slate\'s presentation (its slides) as a PDF or a PowerPoint file with speaker notes, one page or slide per step, to send to people without Slatebox. Returns a download link good for 15 minutes.',
   },
   async handler(principal, input, { deps, resource: slate }) {
-    // The deck the browser's Download presentation PDF takes: the newest one with steps.
+    const format = input.format ?? 'pdf'
+    // The deck the browser's Download presentation takes: the newest one with steps.
     const row = await playedDeckOf(deps, input.shareId, principal, slate, { withSteps: true })
-    const { steps } = deckSummary(row, slate)
+    const { steps } = deckSummary(row, slate, { withNotes: format === 'pptx' && ownDeck(row, principal) })
     const made = await runExport(principal, deps, (deadline) =>
       exportDeckFile(slateViewModel(drawnSlate(slate)), steps, {
+        format,
+        captionAsText: !row.style?.id,
         name: row.name || slate.options?.name,
         shareId: slate.shareId,
         date: Number.isFinite(slate.lastSaved) ? new Date(slate.lastSaved) : null,
@@ -366,11 +479,11 @@ export const presentationsExport = defineAction({
       })
     )
     try {
-      return await deliverExport(principal, deps, slate, made, 'pdf')
+      return await deliverExport(principal, deps, slate, made, format)
     } catch (error) {
       throw exportProblem(error)
     }
   },
 })
 
-export default [presentationsCreate, presentationsGet, presentationsSetStyle, presentationsExport]
+export default [presentationsCreate, presentationsGet, presentationsSetStyle, presentationsSetNotes, presentationsExport]

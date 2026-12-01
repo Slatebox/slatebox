@@ -6,6 +6,7 @@
 // footer and no mark of ours on any of them.
 import { renderSvgToPng, SvgRenderError } from './render-svg.mjs'
 import { picturesToPdf } from '../../imports/api/common/export-pdf.mjs'
+import { picturesToPptx, PPTX_MIME } from '../../imports/api/common/export-pptx.mjs'
 import { deckFrame, deckPage, exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
 import { pictureBounds, slateSvg } from './slate-export-svg.mjs'
 
@@ -22,7 +23,11 @@ export const PAGE_JPEG_QUALITY = 85
 export const EXPORT_BUDGET_MS = 60 * 1000
 const PAGE_TIMEOUT_MS = 20 * 1000
 export const FORMATS = Object.freeze(['pdf', 'png', 'svg'])
-export const MIME = Object.freeze({ pdf: 'application/pdf', png: 'image/png', svg: 'image/svg+xml' })
+export const MIME = Object.freeze({ pdf: 'application/pdf', png: 'image/png', svg: 'image/svg+xml', pptx: PPTX_MIME })
+// A presentation leaves as a PDF or a PowerPoint file (its speaker notes on each slide's notes page).
+export const DECK_FORMATS = Object.freeze(['pdf', 'pptx'])
+// Every file an export makes.
+export const FILE_FORMATS = Object.freeze([...FORMATS, 'pptx'])
 
 export class ExportError extends Error {
   constructor(status, code, message, details = undefined) {
@@ -153,20 +158,26 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
 }
 
 /**
- * A presentation's PDF: one 16:9 page per step. steps: [{ box, fill, hide }] (deckSummary's).
+ * A presentation's PDF or PowerPoint file: one 16:9 page (a slide) per step. steps: [{ box, fill,
+ * hide, kicker?, caption?, speakerNotes? }] (deckSummary's). pptx: each slide's notes page holds the
+ * step's speakerNotes, and captionAsText puts its kicker and caption on the slide as real text (a
+ * deck that wears no style: its pictures do not show them).
  * → { bytes, mimeType, fileName, pages, width, height, warnings }
  */
-export async function exportDeckFile(picture, steps, { name = '', shareId = '', date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
+export async function exportDeckFile(picture, steps, { format = 'pdf', captionAsText = false, name = '', shareId = '', date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
+  if (!DECK_FORMATS.includes(format)) throw new ExportError(400, 'invalid_request', 'format is pdf or pptx.')
   const bounds = pictureBounds(picture)
   if (!bounds) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
   try {
     const pages = []
     const hides = []
+    const words = []
     for (const step of steps) {
       const frame = deckFrame(step.box, step.fill, bounds)
       if (!frame) continue
       pages.push(deckPage(frame))
       hides.push(new Set(step.hide || []))
+      words.push({ kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '' })
     }
     if (!pages.length) throw new ExportError(422, 'empty', 'This presentation has no steps to export.')
     const budgeted = withinPixelBudget(pages)
@@ -176,12 +187,13 @@ export async function exportDeckFile(picture, steps, { name = '', shareId = '', 
       const { png } = await drawPicture(picture, page.frame, page.pixelScale, { render, deadline, now, hide: hides[i], jpeg: PAGE_JPEG_QUALITY })
       bytes += png.length
       if (bytes > MAX_FILE_BYTES)
-        throw new ExportError(413, 'too_large', 'That presentation is larger than 12 MB as a PDF.', { bytes, maxBytes: MAX_FILE_BYTES, pages: pages.length, drawn: i + 1 })
-      pictures.push({ size: page.size, place: page.place, png })
+        throw new ExportError(413, 'too_large', `That presentation is larger than 12 MB as a ${format === 'pptx' ? 'PowerPoint file' : 'PDF'}.`, { bytes, maxBytes: MAX_FILE_BYTES, pages: pages.length, drawn: i + 1 })
+      pictures.push({ size: page.size, place: page.place, png, ...words[i], captionAsText })
     }
-    const pdf = sized(await picturesToPdf(pictures, { title: name || 'Presentation', date }))
+    const title = name || 'Presentation'
+    const file = sized(format === 'pptx' ? picturesToPptx(pictures, { title, date }) : await picturesToPdf(pictures, { title, date }))
     const [width, height] = pictures[0].size
-    return { bytes: pdf, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf', 'presentation'), pages: pictures.length, width, height, warnings: warningsOf(picture) }
+    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: warningsOf(picture) }
   } catch (error) {
     throw renderProblem(error)
   }
