@@ -28,6 +28,7 @@ const LAYOUT = {
   Growth: ['pages/admin/Growth.jsx'],
   Installs: ['pages/admin/Installs.jsx'],
   Registration: ['pages/admin/Registration.jsx'],
+  AdminPhones: ['pages/admin/Phones.jsx'],
   CloudConnect: ['pages/admin/CloudConnect.jsx'],
   TeamAudit: ['pages/TeamAudit.jsx', 'components/audit/ActivityLog.jsx'],
   AdminAudit: ['pages/admin/AdminAudit.jsx', 'components/audit/ActivityLog.jsx'],

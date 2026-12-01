@@ -40,6 +40,8 @@ const AIControl = lazy(() => import('./pages/admin/ai/AIControl'))
 const Updates = lazy(() => import('./pages/admin/updates/Updates'))
 // Admin › Registration, on a self-hosted server only: the opt-in registration the installer sent
 const Registration = lazy(() => import('./pages/admin/Registration'))
+// Admin › Phones: the Slatebox phone app on a self-hosted server
+const AdminPhones = lazy(() => import('./pages/admin/Phones'))
 // Send feedback's queue: Slatebox Cloud's for the Slatebox team, a self-hosted server's for its admin
 const AdminFeedback = lazy(() => import('./pages/admin/Feedback'))
 // Admin › Slatebox Cloud Connect, on a self-hosted server with settings.public.selfhost.cloudConnect on
@@ -252,6 +254,7 @@ export default function SBRoutes() {
       <Route path="/admin/feedback" element={<PrivateRoute><AdminRoute><AdminFeedback /></AdminRoute></PrivateRoute>} />
       {selfHostedServer(Meteor.settings) && <Route path="/admin/updates" element={<PrivateRoute><AdminRoute><Updates /></AdminRoute></PrivateRoute>} />}
       {selfHostedServer(Meteor.settings) && <Route path="/admin/registration" element={<PrivateRoute><AdminRoute><Registration /></AdminRoute></PrivateRoute>} />}
+      {selfHostedServer(Meteor.settings) && <Route path="/admin/phones" element={<PrivateRoute><AdminRoute><AdminPhones /></AdminRoute></PrivateRoute>} />}
       {installConnectOn(Meteor.settings) && <Route path="/admin/cloud-connect" element={<PrivateRoute><AdminRoute><CloudConnect /></AdminRoute></PrivateRoute>} />}
       {growthOn(Meteor.settings) && <Route path="/admin/growth" element={<PrivateRoute><AdminRoute><Growth /></AdminRoute></PrivateRoute>} />}
       {installStatsOn(Meteor.settings) && <Route path="/admin/installs" element={<PrivateRoute><AdminRoute><Installs /></AdminRoute></PrivateRoute>} />}

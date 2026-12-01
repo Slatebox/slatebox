@@ -282,6 +282,19 @@ const CONSTANTS = {
         set: 'feedback.settings.set',
       },
     },
+    // Admin › Phones (server admin) and Account › Devices (each person's own): the Slatebox phone app
+    // (server/mobile/phones-methods.mjs)
+    phones: {
+      status: 'phones.status',
+      set: 'phones.set',
+      revoke: 'phones.revoke',
+      signOutAll: 'phones.signOutAll',
+    },
+    devices: {
+      list: 'devices.list',
+      revoke: 'devices.revoke',
+      signOutAll: 'devices.signOutAll',
+    },
     // Admin › Registration on a self-hosted server: what the installer recorded when it was registered
     registration: {
       status: 'registration.status',

@@ -285,7 +285,7 @@ test('the glue: Cloud-gated routes, admin-only methods, self-host page, the serv
   assert.doesNotMatch(glue, /fetch\(|safeFetch|http\.request|https\.request/, 'the server itself never sends a registration')
   assert.match(read('server/main.js'), /import '\.\/installs\/registrations-meteor'/)
   assert.ok(read('server/main.js').indexOf("import './installs/registrations-meteor'") < read('server/main.js').indexOf("import './apiHooks'"), 'routes before the API 404')
-  assert.deepEqual(SELF_HOST_SECTIONS.map((s) => s.id), ['updates', 'registration'])
+  assert.deepEqual(SELF_HOST_SECTIONS.map((s) => s.id), ['updates', 'registration', 'phones'])
   assert.ok(adminLinksFor(true, { selfHosted: true }).some((s) => s.to === '/admin/registration'))
   assert.ok(!adminLinksFor(true).some((s) => s.to === '/admin/registration'), 'not on Cloud')
   assert.match(read('imports/ui/SBRoutes.jsx'), /selfHostedServer\(Meteor\.settings\) && <Route path="\/admin\/registration"/)

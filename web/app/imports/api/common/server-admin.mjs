@@ -70,6 +70,7 @@ export const ADMIN_SECTIONS = Object.freeze([
 export const SELF_HOST_SECTIONS = Object.freeze([
   Object.freeze({ id: 'updates', to: '/admin/updates', title: 'Updates', detail: 'New versions from GitHub, when they are applied, and what happened' }),
   Object.freeze({ id: 'registration', to: '/admin/registration', title: 'Registration', detail: 'Whether this install is registered with Slatebox, what was sent, and how to remove it' }),
+  Object.freeze({ id: 'phones', to: '/admin/phones', title: 'Phones', detail: 'The Slatebox phone app on this server: on or off, pairing, and signed-in phones' }),
 ])
 
 /** Pages only Slatebox Cloud has (the growth funnel: imports/api/common/growth.mjs growthOn). */

@@ -23,6 +23,7 @@ import AuthManager from '../../api/common/AuthManager'
 import Alert from '@mui/material/Alert'
 import AlertTitle from '@mui/material/AlertTitle'
 import DeveloperAccess from '../components/profile/DeveloperAccess'
+import PhoneDevices from '../components/profile/PhoneDevices'
 import AISettings from '../components/profile/AISettings'
 import AboutYou from '../components/profile/AboutYou'
 import SignInSettings from '../components/profile/SignInSettings'
@@ -38,8 +39,9 @@ const BASE_DAILY_URL = Meteor.settings.public.dailyBaseUrl
 // /profile?tab=credits opens Credits (Slatebox Pro, balance, own keys) on a server with a meter;
 // tab=free is where links from before Pro point, so it opens Credits too. /profile?tab=about opens About you;
 // /profile?tab=sign-in opens Sign-in (passkeys and the password; the passkey notice email links there).
+// /profile?tab=devices opens Devices (phones signed in with the Slatebox phone app, and the QR code that pairs one).
 const metered = Meteor.settings.public.metered === true
-const TABS = { profile: 1, about: 'about', 'sign-in': 'sign-in', developer: 4, ai: 'ai', ...(metered ? { credits: 'credits', free: 'credits' } : {}) }
+const TABS = { profile: 1, about: 'about', 'sign-in': 'sign-in', devices: 'devices', developer: 4, ai: 'ai', ...(metered ? { credits: 'credits', free: 'credits' } : {}) }
 
 export default function Profile() {
   const theme = useTheme()
@@ -267,6 +269,7 @@ export default function Profile() {
             <Tab label="Sign-in" value="sign-in" id="scrollable-auto-tab-sign-in" aria-controls="scrollable-auto-tabpanel-sign-in" />
             {metered && <Tab label="Credits" value="credits" id="scrollable-auto-tab-credits" aria-controls="scrollable-auto-tabpanel-credits" />}
             <Tab label="AI" value="ai" id="scrollable-auto-tab-ai" aria-controls="scrollable-auto-tabpanel-ai" />
+            <Tab label="Devices" value="devices" id="scrollable-auto-tab-devices" aria-controls="scrollable-auto-tabpanel-devices" />
             <Tab label="Developer" value={4} id="scrollable-auto-tab-4" aria-controls="scrollable-auto-tabpanel-4" />
           </AccountTabs>
           <TabPanel value={tabValue} index={1}>
@@ -497,6 +500,9 @@ export default function Profile() {
           </TabPanel>
           <TabPanel value={tabValue} index="about">
             <AboutYou />
+          </TabPanel>
+          <TabPanel value={tabValue} index="devices">
+            <PhoneDevices />
           </TabPanel>
           <TabPanel value={tabValue} index={4}>
             <DeveloperAccess />
