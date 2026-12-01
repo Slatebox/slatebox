@@ -4,12 +4,15 @@
 // A phone views a project: it opens slates and changes nothing (projectAbilities with phone).
 //
 // Folders (2026-11-30): the folder tree on the left (hidden by choice, never on a phone), breadcrumbs
-// always, the folders here as tiles or rows, Grid / List / Large views and the sort (kept per person
+// always, both pinned while the page scrolls as one column (and it scrolls by itself near its top
+// and bottom edges while dragging, the tree too, so every folder is reachable from any slate), the
+// folders here as tiles or rows, Grid / List / Large views and the sort (kept per person
 // per project: projects.view.set; ?view= and ?sort= in the address win), selecting slates (click,
 // shift-click, Ctrl or Cmd+A), dragging them (or a folder) onto a folder, a tree row or a crumb, and
 // Move to… (a card's menu, the selection's button or M) as the keyboard's way to do the same. Every
 // move says what it did in a snackbar with Undo and to screen readers. Auto-organize with the agent
-// proposes a folder tree that a person keeps or not (OrganizeDialog).
+// proposes a folder tree that a person keeps or not (OrganizeDialog). There is no "Move slates here":
+// slates come in by drag and drop, or a slate's Move to project… or Move to folder… (owner, 2026-11-30).
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Meteor } from 'meteor/meteor'
@@ -27,13 +30,12 @@ import usePhoneView from '../common/usePhoneView'
 import projectsApi from '../../api/client/projects'
 import { enterpriseSlots } from '../../api/client/enterprise-slots.mjs'
 import ProjectHeader from '../components/projects/ProjectHeader'
-import ProjectFolders from '../components/projects/ProjectFolders'
+import ProjectFolders, { ProjectCrumbs } from '../components/projects/ProjectFolders'
 import ProjectTree from '../components/projects/ProjectTree'
 import ProjectViewBar from '../components/projects/ProjectViewBar'
 import MoveToFolderDialog from '../components/projects/MoveToFolderDialog'
 import OrganizeDialog from '../components/projects/OrganizeDialog'
 import ProjectShareDialog from '../components/projects/ProjectShareDialog'
-import MoveSlatesHereDialog from '../components/projects/MoveSlatesHereDialog'
 import { useProjectsChanged } from '../components/projects/useProjects'
 import { startDrag } from '../components/projects/projectDrag'
 import {
@@ -59,7 +61,6 @@ export default function Project() {
   const recipesHere = useSyncExternalStore(enterpriseSlots.subscribe, () => Boolean(enterpriseSlots.get('project.recipes')))
   const tab = chosenTab === 'recipes' && recipesHere ? 'recipes' : 'slates'
   const [sharing, setSharing] = useState(false)
-  const [movingHere, setMovingHere] = useState(false)
   const [listKey, setListKey] = useState(0)
   const [view, setView] = useState(null)
   const [selected, setSelected] = useState([])
@@ -196,7 +197,7 @@ export default function Project() {
   const header = (
     <>
       <ProjectHeader drive={drive} here={here} role={role} abilities={abilities} tab={tab} onTab={setTab} linkKey={linkKey}
-        onShare={() => setSharing(true)} onMoveHere={() => setMovingHere(true)} onChanged={refresh} />
+        onShare={() => setSharing(true)} onChanged={refresh} />
       {githubNote && (
         <Alert severity={githubNote.severity} sx={{ my: 1 }} data-github-returned="" onClose={() => { params.delete('github'); setParams(params, { replace: true }) }}>{githubNote.text}</Alert>
       )}
@@ -204,9 +205,9 @@ export default function Project() {
   )
   const emptyNode = (
     <EmptyState variant="empty" title={empty.title} body={empty.body}>
-      {empty.actions.map((a) => (a.id === 'add'
-        ? <Button key={a.id} variant="contained" disableElevation size="large" sx={{ borderRadius: 6, px: 3 }} onClick={() => history(newSlatePath(listId))}>{a.label}</Button>
-        : <Button key={a.id} variant="outlined" size="large" sx={{ borderRadius: 6, px: 3 }} onClick={() => setMovingHere(true)}>{a.label}</Button>))}
+      {empty.actions.map((a) => (
+        <Button key={a.id} variant="contained" disableElevation size="large" sx={{ borderRadius: 6, px: 3 }} onClick={() => history(newSlatePath(listId))}>{a.label}</Button>
+      ))}
       {/* Add a recipe: only where enterprise code runs and recipes are on (renders nothing elsewhere). */}
       {empty.recipes && <EnterpriseSlot name="project.addRecipe" projectId={drive._id} role={role} onAdded={() => setTab('recipes')} />}
     </EmptyState>
@@ -239,6 +240,8 @@ export default function Project() {
             header={(
               <>
                 {header}
+                {/* pinned: a direct child of the page's scrolling column (DisplaySlates), so it sticks all the way down */}
+                <ProjectCrumbs drive={drive} folders={folders} folderId={folderId} judge={judge} onDropItem={onDropItem} />
                 <ProjectFolders drive={drive} folders={folders} folderId={folderId} abilities={abilities} slateCount={here.slateCount}
                   view={view.view} judge={judge} onDropItem={onDropItem}
                   onMoveFolder={(folder) => setMoveWhat({ kind: 'folder', folder })}
@@ -262,10 +265,6 @@ export default function Project() {
         </AppPage>
       )}
       {abilities.share && <ProjectShareDialog open={sharing} drive={drive} role={role} onClose={() => setSharing(false)} />}
-      {abilities.moveOwnSlates && (
-        <MoveSlatesHereDialog open={movingHere} projectId={listId} projectName={here.name} onClose={() => setMovingHere(false)}
-          onMoved={() => { setMovingHere(false); refresh() }} />
-      )}
       {canTidy && (
         <MoveToFolderDialog open={Boolean(moveWhat)} drive={drive} folders={folders} what={moveWhat} userId={userId} role={role}
           onClose={() => setMoveWhat(null)}

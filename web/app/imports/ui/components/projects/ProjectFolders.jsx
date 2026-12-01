@@ -1,5 +1,6 @@
-// The project page's folders: where you are (project › folder › folder, always shown, each crumb a
-// place to drop slates and folders), then the folders inside this one, as tiles in the grid views and
+// The project page's folders: where you are (ProjectCrumbs: project › folder › folder, always shown
+// and pinned to the top while the page scrolls, each crumb a place to drop slates and folders), then
+// the folders inside this one, as tiles in the grid views and
 // rows in the list view, each with its slate count. New folder for editors. A folder's menu renames it
 // (editors), moves it (Move to…, managers) or deletes it (managers), moving what is in it up a level
 // first. Folders nest at most 6 below the project. Tiles take dropped slates and folders where the
@@ -24,7 +25,7 @@ import confirmService from '../../common/confirm'
 import projectsApi from '../../../api/client/projects'
 import { useProjectsChanged } from './useProjects'
 import { NAME_MAX, breadcrumb, canNestUnder, childFolders, deleteFolderCopy, projectErrorWords, projectPath, validateProjectName } from './projectsModel.mjs'
-import { endDrag, startDrag, useDropTarget } from './projectDrag'
+import { dropSx, endDrag, startDrag, useDropTarget } from './projectDrag'
 
 function NameField({ initial = '', label, onSave, onCancel }) {
   const [name, setName] = useState(initial)
@@ -51,10 +52,7 @@ NameField.propTypes = { initial: PropTypes.string, label: PropTypes.string.isReq
 
 function Crumb({ crumb, last, driveId, judge, onDropItem }) {
   const [dropProps, drop] = useDropTarget({ judge: (what) => judge(crumb.id, what), onDrop: (what) => onDropItem(crumb.id, what) })
-  const sx = {
-    px: 0.5, borderRadius: 1, outline: drop.over && drop.ok ? '2px solid' : 'none', outlineColor: 'primary.main',
-    bgcolor: drop.over && drop.ok ? 'action.selected' : 'transparent', cursor: drop.over && !drop.ok ? 'not-allowed' : undefined,
-  }
+  const sx = dropSx(drop, { px: 0.5, borderRadius: 1, bgcolor: 'transparent' })
   return last
     // eslint-disable-next-line react/jsx-props-no-spreading
     ? <Typography color="text.primary" aria-current="page" data-crumb={crumb.id} data-drop-ok={drop.over ? String(drop.ok) : undefined} {...dropProps} sx={{ ...sx, fontWeight: 650 }}>{crumb.name}</Typography>
@@ -80,13 +78,11 @@ function FolderTile({ folder, list, driveId, abilities, judge, onDropItem, onMen
       onDragEnd={endDrag}
       // eslint-disable-next-line react/jsx-props-no-spreading
       {...dropProps}
-      sx={{
+      sx={dropSx(drop, {
         display: 'flex', alignItems: 'center', gap: 1, minWidth: 0,
         ...(list ? { py: 0.75, px: 1, borderBottom: 1, borderColor: 'divider' } : { px: 1.5, py: 1, border: 1, borderColor: 'divider', borderRadius: 1 }),
-        outline: drop.over && drop.ok ? '2px solid' : 'none', outlineColor: 'primary.main',
-        bgcolor: drop.over && drop.ok ? 'action.selected' : 'background.paper',
-        cursor: drop.over && !drop.ok ? 'not-allowed' : undefined,
-      }}
+        bgcolor: 'background.paper',
+      })}
     >
       <Icon color="action" />
       <Box component={Link} to={projectPath(driveId, folder._id)} sx={{ flex: 1, minWidth: 0, color: 'text.primary', textDecoration: 'none', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '&:hover': { textDecoration: 'underline' } }}
@@ -104,6 +100,30 @@ function FolderTile({ folder, list, driveId, abilities, judge, onDropItem, onMen
 }
 FolderTile.propTypes = { folder: PropTypes.object.isRequired, list: PropTypes.bool, driveId: PropTypes.string.isRequired, abilities: PropTypes.object.isRequired, judge: PropTypes.func.isRequired, onDropItem: PropTypes.func.isRequired, onMenu: PropTypes.func.isRequired }
 
+/**
+ * Where you are in the project, pinned to the top of the scrolling page (position sticky: it must be a
+ * direct child of the page's scrolling column, so it sticks the whole way down), every crumb a drop
+ * target. data-project-pinned tells the edge scroll where the list's visible top starts.
+ */
+export function ProjectCrumbs({ drive, folders, folderId, judge, onDropItem }) {
+  const crumbs = breadcrumb(drive, folders, folderId)
+  return (
+    <Box data-project-pinned="" data-project-crumbs=""
+      sx={{ position: 'sticky', top: 0, zIndex: 3, bgcolor: (theme) => theme.palette.shell?.background || theme.palette.background.default, py: 1, mb: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+      <Breadcrumbs aria-label="Where you are in the project">
+        {crumbs.map((c, i) => <Crumb key={c.id} crumb={c} last={i === crumbs.length - 1} driveId={drive._id} judge={judge} onDropItem={onDropItem} />)}
+      </Breadcrumbs>
+    </Box>
+  )
+}
+ProjectCrumbs.propTypes = {
+  drive: PropTypes.shape({ _id: PropTypes.string.isRequired, name: PropTypes.string }).isRequired,
+  folders: PropTypes.arrayOf(PropTypes.object).isRequired,
+  folderId: PropTypes.string,
+  judge: PropTypes.func.isRequired,
+  onDropItem: PropTypes.func.isRequired,
+}
+
 export default function ProjectFolders({ drive, folders, folderId, abilities, slateCount, view = 'grid', judge, onDropItem, onMoveFolder, onChanged, onLeaveFolder }) {
   const theme = useTheme()
   const changed = useProjectsChanged()
@@ -113,7 +133,6 @@ export default function ProjectFolders({ drive, folders, folderId, abilities, sl
   const [error, setError] = useState('')
   const hereId = folderId || drive._id
   const here = folderId ? folders.find((f) => f._id === folderId) : drive
-  const crumbs = breadcrumb(drive, folders, folderId)
   const inside = childFolders(folders, hereId)
   const done = () => { changed(); onChanged() }
 
@@ -146,9 +165,6 @@ export default function ProjectFolders({ drive, folders, folderId, abilities, sl
 
   return (
     <Box data-project-folders="" sx={{ display: 'grid', gap: 1.5, mb: 2 }}>
-      <Breadcrumbs aria-label="Where you are in the project">
-        {crumbs.map((c, i) => <Crumb key={c.id} crumb={c} last={i === crumbs.length - 1} driveId={drive._id} judge={judge} onDropItem={onDropItem} />)}
-      </Breadcrumbs>
       {inside.length > 0 && (
         <Box role="list" aria-label="Folders here" data-folder-view={view}
           sx={view === 'list' ? { display: 'grid' } : { display: 'grid', gap: 1, gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>

@@ -37,7 +37,7 @@ export function ProjectTab({ id, selected, onSelect, children }) {
   )
 }
 
-export default function ProjectHeader({ drive, here, role, abilities, tab, onTab, onShare, onMoveHere, onChanged, linkKey }) {
+export default function ProjectHeader({ drive, here, role, abilities, tab, onTab, onShare, onChanged, linkKey }) {
   const theme = useTheme()
   const history = useNavigate()
   const changed = useProjectsChanged()
@@ -108,7 +108,6 @@ export default function ProjectHeader({ drive, here, role, abilities, tab, onTab
         {!editing && (
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
             {abilities.addSlates && <Button variant="contained" disableElevation startIcon={<AddIcon />} onClick={() => history(newSlatePath(here?._id || drive._id))}>Add a slate</Button>}
-            {abilities.moveOwnSlates && <Button variant="outlined" onClick={onMoveHere}>Move slates here</Button>}
             {abilities.share && <Button variant="outlined" startIcon={<PersonAddAlt1OutlinedIcon />} onClick={onShare}>Share</Button>}
             {(abilities.rename || abilities.deleteDrive) && (
               <IconButton aria-label="Project options" onClick={(e) => setMenu(e.currentTarget)}><MoreVertIcon /></IconButton>
@@ -138,7 +137,6 @@ ProjectHeader.propTypes = {
   tab: PropTypes.string.isRequired,
   onTab: PropTypes.func.isRequired,
   onShare: PropTypes.func.isRequired,
-  onMoveHere: PropTypes.func.isRequired,
   onChanged: PropTypes.func.isRequired,
   linkKey: PropTypes.string,
 }

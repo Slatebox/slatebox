@@ -44,7 +44,7 @@ const linkButton = (item, variant) => (
     sx={{ borderRadius: 6, px: 3 }}>{item.label}</Button>
 )
 
-// `children`: the page's own buttons beside the links (a project's Move slates here opens a dialog).
+// `children`: the page's own buttons beside the links (a project's Add a slate).
 export default function EmptyState({ variant = 'empty', title, body, action, secondary, onClear, headingLevel = 'h2', fill = false, children = null }) {
   return (
     <Box role={fill ? undefined : 'status'} sx={{

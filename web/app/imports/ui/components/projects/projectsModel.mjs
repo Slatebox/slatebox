@@ -255,8 +255,9 @@ export function linkGrant(grants) {
 export const looksLikeEmail = (text) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(text || '').trim())
 
 /**
- * What an empty project offers, and only what works for this person: "Add a slate" and "Move
- * slates here" for editors, "Add a recipe" where recipes are on (enterprise code fills that one).
+ * What an empty project offers, and only what works for this person: "Add a slate" for editors,
+ * "Add a recipe" where recipes are on (enterprise code fills that one). Slates already made come in
+ * by dragging them onto a folder or with a slate's Move to project… or Move to folder…, so there is no "Move slates here".
  */
 export function projectEmptyState({ abilities, folder = false, filter = '' }) {
   const words = String(filter || '').trim()
@@ -267,11 +268,8 @@ export function projectEmptyState({ abilities, folder = false, filter = '' }) {
   }
   return {
     title: `Nothing in ${where} yet`,
-    body: 'Add a slate, or move slates you already have. Everyone the project is shared with sees them.',
-    actions: [
-      { id: 'add', label: 'Add a slate' },
-      { id: 'move', label: 'Move slates here' },
-    ],
+    body: 'Add a slate, or bring one in with Move to project… or Move to folder… on the slate. Everyone the project is shared with sees them.',
+    actions: [{ id: 'add', label: 'Add a slate' }],
     recipes: Boolean(abilities.addRecipes),
   }
 }
@@ -625,4 +623,21 @@ export function undoneWords(undone) {
   const back = `Undone: ${slatesWord(undone.restored ?? 0)} put back.`
   const left = undone.foldersLeft > 0 ? ` ${undone.foldersLeft} empty ${undone.foldersLeft === 1 ? 'folder stays' : 'folders stay'}: only a manager can delete folders, and a renamed one is kept.` : ''
   return `${back}${left}`
+}
+
+/**
+ * How far to scroll a list in one frame while something is dragged (owner, 2026-11-30: every folder
+ * reachable however far down the slate is). Within `zone` px of the list's top or bottom edge the
+ * list scrolls toward that edge, faster the closer the pointer is, at most `max` px a frame; anywhere
+ * else, or outside the list, 0. `top` is where the list's visible part starts under anything pinned
+ * over it (the breadcrumbs), so resting on a crumb to drop there does not scroll.
+ */
+export function edgeScrollSpeed({ y, top, bottom, zone = 72, max = 22 }) {
+  if (![y, top, bottom].every(Number.isFinite) || bottom <= top || y < top || y > bottom) return 0
+  const edge = Math.min(zone, (bottom - top) / 3)
+  if (edge <= 0) return 0
+  const step = (depth) => Math.max(1, Math.round(max * Math.min(1, depth / edge)))
+  if (y < top + edge) return -step(top + edge - y)
+  if (y > bottom - edge) return step(y - (bottom - edge))
+  return 0
 }

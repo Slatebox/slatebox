@@ -47,7 +47,7 @@ import { Slates } from '../../api/common/models'
 import { Box } from '@mui/material'
 import { slatePathInProject } from './projects/projectsModel.mjs'
 import ProjectSlateTable from './projects/ProjectSlateTable'
-import { endDrag } from './projects/projectDrag'
+import { endDrag, useEdgeAutoScroll } from './projects/projectDrag'
 import { slateAuthorLabel } from './slateAuthorLabel.mjs'
 import { useProjectSlateChanges } from '../../api/client/projectSlateChanges'
 import AppPage, { PAGE_SPACE } from '../common/AppPage'
@@ -195,6 +195,12 @@ export default function DisplaySlates({
   // it again (projects.slateChanges sends only a counter; the first answer is the list already shown).
   const projectChanges = useProjectSlateChanges(type === 'project' ? projectId : null, linkKey)
   const seenChanges = React.useRef(null)
+  // A project page scrolls as one column (its title, the pinned breadcrumbs, its folders, the slates),
+  // and while slates or a folder are dragged the column scrolls near its top and bottom edges, so a
+  // slate at the bottom of a long list reaches a folder at the top (owner, 2026-11-30).
+  const projectLayout = type === 'project'
+  const scrollRef = React.useRef(null)
+  useEdgeAutoScroll(scrollRef, { pinned: '[data-project-pinned]', enabled: projectLayout && Boolean(onDragSlates) })
   useEffect(() => {
     if (projectChanges == null) { seenChanges.current = null; return }
     if (seenChanges.current != null && seenChanges.current !== projectChanges) setRerender(Random.id())
@@ -347,12 +353,43 @@ export default function DisplaySlates({
     return [{ show: true, icon: VISIBILITY_ICONS[seen], label: SLATE_VISIBILITY_WORDS[seen] }]
   }
 
-  // The shared page layout (AppPage): the title row with search and paging stays put; the grid scrolls under it.
+  // The shared page layout (AppPage): the title row with search and paging stays put; the grid scrolls
+  // under it. A project page instead scrolls as one column, its tree pinned beside it the whole height
+  // and its breadcrumbs pinned at the column's top (the header holds them, as a direct child).
+  const titleBar = (
+    <Title
+      key={titleKey}
+      showAdd={!phoneView && type !== 'project'}
+      showSearch
+      searchOptions={tags.map((t) => t.tag)}
+      // New, among slates already made: a blank slate (the first run is for Create slate before any).
+      onAdd={() => history('/new?empty=1')}
+      onSearchInputChange={filterSlates}
+      // A project page has its own selection (checkboxes, Ctrl/Cmd+A, Move to…) and lists every
+      // slate of the project: no second Select all, no bulk delete, no Private filter it ignores.
+      onPrivateChanged={type === 'project' ? undefined : onPrivateChanged}
+      onDelete={type === 'project' ? undefined : onDelete}
+      onToggleSelect={type === 'project' ? undefined : onToggleSelect}
+      isSelectAllToggled={isSelectAllToggled}
+      slateMinimumPerPage={slateFilter.slateMinimumPerPage}
+      recordsPerPage={slateFilter.slateRecordsPerPage}
+      showPaging={slateFilter.totalSlates > slateFilter.slateMinimumPerPage}
+      totalPages={Math.ceil(
+        slateFilter.totalSlates / slateFilter.slateRecordsPerPage
+      )}
+      onChangePage={onChangePage}
+      onChangePageSize={onChangePageSize}
+      page={slateFilter.slatePage}
+      pinSlatePerPageCount={pinSlatePerPageCount}
+      headerMessage={headerMessage}
+      subHeaderMessage={subHeaderMessage}
+    />
+  )
   return (
     <AppPage
       fill
       data-slates-page={type}
-      header={(
+      header={projectLayout ? null : (
         <Box
           data-slates-header=""
           sx={{
@@ -365,40 +402,15 @@ export default function DisplaySlates({
           }}
         >
           {header}
-          <Title
-            key={titleKey}
-            showAdd={!phoneView && type !== 'project'}
-            showSearch
-            searchOptions={tags.map((t) => t.tag)}
-            // New, among slates already made: a blank slate (the first run is for Create slate before any).
-            onAdd={() => history('/new?empty=1')}
-            onSearchInputChange={filterSlates}
-            // A project page has its own selection (checkboxes, Ctrl/Cmd+A, Move to…) and lists every
-            // slate of the project: no second Select all, no bulk delete, no Private filter it ignores.
-            onPrivateChanged={type === 'project' ? undefined : onPrivateChanged}
-            onDelete={type === 'project' ? undefined : onDelete}
-            onToggleSelect={type === 'project' ? undefined : onToggleSelect}
-            isSelectAllToggled={isSelectAllToggled}
-            slateMinimumPerPage={slateFilter.slateMinimumPerPage}
-            recordsPerPage={slateFilter.slateRecordsPerPage}
-            showPaging={slateFilter.totalSlates > slateFilter.slateMinimumPerPage}
-            totalPages={Math.ceil(
-              slateFilter.totalSlates / slateFilter.slateRecordsPerPage
-            )}
-            onChangePage={onChangePage}
-            onChangePageSize={onChangePageSize}
-            page={slateFilter.slatePage}
-            pinSlatePerPageCount={pinSlatePerPageCount}
-            headerMessage={headerMessage}
-            subHeaderMessage={subHeaderMessage}
-          />
+          {titleBar}
         </Box>
       )}
     >
-      <Box sx={aside ? { flexGrow: 1, minHeight: 0, display: 'flex', pt: PAGE_SPACE.header } : { display: 'contents' }}>
+      <Box data-slates-body="" sx={projectLayout ? { flexGrow: 1, minHeight: 0, display: 'flex' } : aside ? { flexGrow: 1, minHeight: 0, display: 'flex', pt: PAGE_SPACE.header } : { display: 'contents' }}>
       {aside}
       <Box
         data-slates-scroll=""
+        ref={scrollRef}
         // Ctrl or Cmd+A selects the page's slates (a project page that keeps a selection)
         onKeyDown={onSelectAll ? (event) => {
           const field = event.target?.closest?.('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]')
@@ -411,7 +423,13 @@ export default function DisplaySlates({
         tabIndex={onSelectAll ? 0 : undefined}
         role={onSelectAll ? 'region' : undefined}
         aria-label={onSelectAll ? 'Slates. Ctrl or Cmd+A selects the ones you can move.' : undefined}
-        sx={{ flexGrow: 1, minWidth: 0, overflowY: 'auto', pt: aside ? 0 : PAGE_SPACE.header, pb: 2, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
+        sx={{ flexGrow: 1, minWidth: 0, overflowY: 'auto', pt: aside || projectLayout ? 0 : PAGE_SPACE.header, pb: 2, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
+        {projectLayout && (
+          <>
+            {header}
+            <Box data-slates-header="" sx={{ pb: 2, mb: PAGE_SPACE.header, borderBottom: 1, borderColor: 'divider' }}>{titleBar}</Box>
+          </>
+        )}
         {/* For you: ideas made for this person's work (server/personal); "See ideas made for you" after a talk asks afresh */}
         {type === 'mine' && <ForYou variant="page" fresh={location.state?.forYou === 'fresh'} />}
         {type === 'mine' && <RecentlyJoined />}

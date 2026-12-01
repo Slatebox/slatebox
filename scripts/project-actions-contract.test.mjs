@@ -210,3 +210,38 @@ test('through the registry: a token moves slates between folders, all or none; a
   const listed = await registry.run(token('ana'), 'projects.slates', { projectId: drive.projectId, sort: 'name', dir: 'desc' })
   assert.deepEqual(listed.slates.map((s) => s.shareId), ['s-a2', 's-a1'])
 })
+
+// Owner, 2026-11-30: agents get more power. Moving up to 100 slates between the folders of one project is
+// never held for a person's yes, from a token, exec or MCP alike: who can open a slate does not change.
+// (Putting a slate in a project or taking it out, projects.moveSlate, still is.)
+test('agent bulk moves: a token moves 100 slates between folders in one call, never held for a yes; 101 is refused', async () => {
+  const { w, registry, token } = registryWorld()
+  const drive = await registry.run(token('ana'), 'projects.create', { name: 'Platform' })
+  const folder = await registry.run(token('ana'), 'projects.create', { name: 'Archive', parentId: drive.projectId })
+  for (let i = 0; i < 101; i += 1) await w.slate(`b${i}`, 'ana', drive.projectId)
+  const moves = Array.from({ length: 100 }, (_, i) => ({ shareId: `s-b${i}`, projectId: folder.projectId }))
+  const moved = await registry.run(token('ana'), 'projects.organize.moveSlates', { projectId: drive.projectId, moves })
+  assert.equal(moved.moved, 100)
+  assert.equal((await w.slates.find({ projectId: folder.projectId }).toArray()).length, 100)
+  await assert.rejects(registry.run(token('ana'), 'projects.organize.moveSlates', { projectId: drive.projectId, moves: [...moves, { shareId: 's-b100', projectId: folder.projectId }] }), { status: 400 })
+  // every surface says so: not held in the registry, the agents' client, the OpenAPI document and the MCP tool
+  const reg = createAppRegistry()
+  assert.equal(reg.get('projects.organize.moveSlates').confirm, false)
+  assert.deepEqual(reg.get('projects.organize.moveSlates').principals, ['person', 'agent'])
+  assert.equal(reg.get('projects.organize.moveSlates').input.properties.moves.maxItems, 100)
+  assert.equal(reg.get('projects.moveSlate').confirm, true, 'in or out of a project changes who can open a slate: still held')
+  const find = (o) => {
+    if (!o || typeof o !== 'object') return null
+    if (o.id === 'projects.organize.moveSlates') return o
+    for (const v of Object.values(o)) { const f = find(v); if (f) return f }
+    return null
+  }
+  const entry = find(generated('client.json'))
+  assert.equal(entry.confirm, false)
+  assert.equal(entry.tool.name, 'move_slates')
+  assert.equal(entry.tool.annotations.destructiveHint, false)
+  const openapi = generated('openapi.json')
+  const op = openapi.paths['/projects/{projectId}/slates/move'].post
+  assert.equal(op['x-slatebox'].confirm, false)
+  assert.ok(op['x-slatebox'].principals.includes('agent'))
+})

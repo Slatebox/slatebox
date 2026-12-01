@@ -4,7 +4,7 @@
 // (projectsModel.mjs, pendingProject.mjs); the wiring is checked in the source.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import {
   LINK_ROLES, MAX_FOLDER_DEPTH, NAME_MAX, ROLE_RANK, accessRows, breadcrumb, canMoveSlate, canNestUnder, childFolders, deleteDriveCopy,
   githubReturnNote,
@@ -207,7 +207,9 @@ test('the share dialog lists the owner first, then by role; link and none grants
 
 test('an empty project offers only what works for this person', () => {
   const editor = projectEmptyState({ abilities: projectAbilities('editor') })
-  assert.deepEqual(editor.actions.map((a) => a.label), ['Add a slate', 'Move slates here'])
+  // Restated (owner, 2026-11-30): "Move slates here" is gone; slates come in by drag and drop or a slate's Move to…
+  assert.deepEqual(editor.actions.map((a) => a.label), ['Add a slate'])
+  assert.match(editor.body, /Move to project… or Move to folder…/)
   assert.equal(editor.recipes, true)
   const viewer = projectEmptyState({ abilities: projectAbilities('viewer') })
   assert.deepEqual(viewer.actions, [])
@@ -326,7 +328,7 @@ test('the projects client calls the projects.* actions by id', () => {
 test('project copy is sentence case, says agent not AI, and uses US spelling', () => {
   const files = ['pages/Project.jsx', 'pages/Projects.jsx', 'pages/ProjectLink.jsx', 'components/projects/ProjectHeader.jsx',
     'components/projects/ProjectFolders.jsx', 'components/projects/ProjectShareDialog.jsx', 'components/projects/MoveToProjectDialog.jsx',
-    'components/projects/MoveSlatesHereDialog.jsx', 'components/projects/NewProjectDialog.jsx', 'components/projects/ProjectsNav.jsx',
+    'components/projects/NewProjectDialog.jsx', 'components/projects/ProjectsNav.jsx',
     'components/projects/projectsModel.mjs', 'components/projects/ProjectTree.jsx', 'components/projects/ProjectViewBar.jsx',
     'components/projects/MoveToFolderDialog.jsx', 'components/projects/OrganizeDialog.jsx', 'components/projects/ProjectSlateTable.jsx']
   for (const f of files) {
@@ -551,4 +553,104 @@ test('review of train 25: undo words, select-all of what this person may move, a
   for (const prop of ['onPrivateChanged', 'onDelete', 'onToggleSelect']) assert.match(list, new RegExp(`${prop}=\\{type === 'project' \\? undefined : ${prop}\\}`), prop)
   // Ctrl/Cmd+A works from the list itself
   assert.match(list, /tabIndex=\{onSelectAll \? 0 : undefined\}/)
+})
+
+// Owner, 2026-11-30: "there is a 'move slates here' button that seems like it should go away if we have
+// drag and drop? but also drag and drop in some views won't work because some slates won't be droppable
+// because they're too far down the page". The button goes; Move to… stays the keyboard and screen
+// reader way; every folder is reachable while dragging, however far down the slate is.
+test('drag reach: no "Move slates here" anywhere; Move to… stays on a slate and on a selection', () => {
+  assert.equal(existsSync(new URL('../web/app/imports/ui/components/projects/MoveSlatesHereDialog.jsx', import.meta.url)), false, 'the dialog is gone')
+  const header = ui('components/projects/ProjectHeader.jsx')
+  assert.doesNotMatch(header, /Move slates here|onMoveHere/)
+  const page = ui('pages/Project.jsx')
+  assert.doesNotMatch(page, /MoveSlatesHereDialog|movingHere|onMoveHere/)
+  for (const role of ['owner', 'manager', 'editor']) {
+    assert.doesNotMatch(JSON.stringify(projectEmptyState({ abilities: projectAbilities(role) }).actions), /move/i, role)
+  }
+  // the keyboard and accessibility path: a slate's menu, the selection's button and M
+  const menu = ui('components/SlateMenu.jsx')
+  assert.match(menu, /Move to folder…/)
+  assert.match(menu, /Move to project…/)
+  assert.match(page, /onMoveToFolder=\{canTidy \? \(slate\) => openMove\(\[slate\]\) : null\}/)
+  assert.match(page, /onMoveSelected=\{\(\) => openMove\(selected\.map/)
+  assert.match(page, /event\.key !== 'm' && event\.key !== 'M'/)
+  assert.match(page, /<MoveToFolderDialog /)
+})
+
+test('drag reach: the edge scroll speeds up toward an edge, stops in the middle and outside the list', async () => {
+  const { edgeScrollSpeed } = await import('../web/app/imports/ui/components/projects/projectsModel.mjs')
+  const box = { top: 100, bottom: 900 }
+  assert.equal(edgeScrollSpeed({ ...box, y: 500 }), 0, 'the middle does not scroll')
+  assert.ok(edgeScrollSpeed({ ...box, y: 895 }) > 0, 'near the bottom scrolls down')
+  assert.ok(edgeScrollSpeed({ ...box, y: 105 }) < 0, 'near the top scrolls up')
+  assert.ok(edgeScrollSpeed({ ...box, y: 899 }) > edgeScrollSpeed({ ...box, y: 840 }), 'faster nearer the edge')
+  assert.equal(edgeScrollSpeed({ ...box, y: 899 }), 22, 'at most max a frame')
+  assert.equal(edgeScrollSpeed({ ...box, y: 829 }), 1, 'just inside the zone is a crawl, never 0')
+  assert.equal(edgeScrollSpeed({ ...box, y: 827 }), 0, 'just outside the zone is still')
+  assert.equal(edgeScrollSpeed({ ...box, y: 50 }), 0, 'above the list (the app bar) does not scroll it')
+  assert.equal(edgeScrollSpeed({ ...box, y: 950 }), 0)
+  // a short list: the zones never meet (each a third at most)
+  assert.equal(edgeScrollSpeed({ top: 0, bottom: 90, y: 45 }), 0)
+  assert.ok(edgeScrollSpeed({ top: 0, bottom: 90, y: 85 }) > 0)
+  for (const bad of [{ y: NaN, top: 0, bottom: 10 }, { y: 5, top: 10, bottom: 10 }, {}]) assert.equal(edgeScrollSpeed(bad), 0)
+  // the top under the pinned crumbs: resting on a crumb (above `top`) to drop does not scroll
+  assert.equal(edgeScrollSpeed({ top: 160, bottom: 900, y: 140 }), 0)
+})
+
+test('drag reach: the page scrolls as one column with the crumbs pinned in it and the tree pinned beside it', () => {
+  const list = ui('components/DisplaySlates.jsx')
+  // a project page: no fixed header over a short scrolling strip; header, crumbs, folders, title bar and slates in one column
+  assert.match(list, /const projectLayout = type === 'project'/)
+  assert.match(list, /header=\{projectLayout \? null : \(/)
+  assert.match(list, /data-slates-scroll=""\s*ref=\{scrollRef\}/)
+  assert.match(list, /\{projectLayout && \(\s*<>\s*\{header\}/)
+  assert.match(list, /data-slates-body="" sx=\{projectLayout \? \{ flexGrow: 1, minHeight: 0, display: 'flex' \}/)
+  // My slates and the other pages keep their sticky title row
+  assert.match(list, /data-slates-header=""\s*sx=\{\{\s*position: 'sticky',/)
+  const folders = ui('components/projects/ProjectFolders.jsx')
+  assert.match(folders, /export function ProjectCrumbs\(/)
+  assert.match(folders, /data-project-pinned="" data-project-crumbs=""\s*sx=\{\{ position: 'sticky', top: 0, zIndex: 3,/)
+  assert.match(folders, /<Breadcrumbs aria-label="Where you are in the project">/)
+  // sticky only works as a direct child of the scrolling column: the page puts it there, outside any wrapper
+  const page = ui('pages/Project.jsx')
+  assert.match(page, /\{header\}\s*\{\/\*[^*]*\*\/\}\s*<ProjectCrumbs drive=\{drive\} folders=\{folders\} folderId=\{folderId\} judge=\{judge\} onDropItem=\{onDropItem\} \/>\s*<ProjectFolders/)
+  const tree = ui('components/projects/ProjectTree.jsx')
+  assert.match(tree, /data-project-tree="" sx=\{\{ width: 248, flex: 'none', alignSelf: 'stretch', minHeight: 0,[^}]*overflowY: 'auto'/)
+})
+
+test('drag reach: the list and the tree scroll by themselves near their edges while dragging', () => {
+  const drag = ui('components/projects/projectDrag.js')
+  assert.match(drag, /export function useEdgeAutoScroll\(ref, \{ pinned = null, enabled = true \} = \{\}\)/)
+  // only while one of our drags is on, from the browser's drag events (mouse and touchpad alike)
+  assert.match(drag, /document\.addEventListener\('dragover', onOver, true\)/)
+  assert.match(drag, /if \(!current\) return/)
+  for (const end of ['drop', 'dragend']) assert.match(drag, new RegExp(`document\\.addEventListener\\('${end}', stop, true\\)`), end)
+  assert.match(drag, /edgeScrollSpeed\(\{ y, top, bottom: box\.bottom \}\)/)
+  // the pinned crumbs: the top edge starts under them while they are stuck
+  assert.match(drag, /if \(p\.top <= box\.top \+ 1 && p\.bottom > top\) top = p\.bottom/)
+  const list = ui('components/DisplaySlates.jsx')
+  assert.match(list, /useEdgeAutoScroll\(scrollRef, \{ pinned: '\[data-project-pinned\]', enabled: projectLayout && Boolean\(onDragSlates\) \}\)/)
+  const tree = ui('components/projects/ProjectTree.jsx')
+  assert.match(tree, /useEdgeAutoScroll\(navRef\)/)
+  assert.match(tree, /ref=\{navRef\}/)
+  // a phone never drags: the page gives it no drag (canTidy is false on a phone) and no tree
+  const page = ui('pages/Project.jsx')
+  assert.match(page, /const canTidy = Boolean\(drive\) && !phone && !linkKey && abilities\.moveOwnSlates/)
+  assert.match(page, /onDragSlates=\{canTidy \? onDragSlates : null\}/)
+  assert.match(page, /const showTree = view\.tree && !phone/)
+})
+
+test('drag reach: resting 600 ms on a closed folder in the tree opens it; one clear drop highlight everywhere', () => {
+  const tree = ui('components/projects/ProjectTree.jsx')
+  assert.match(tree, /export const TREE_HOLD_MS = 600/)
+  assert.match(tree, /onHold: row\.hasChildren && !row\.expanded \? \(\) => onToggle\(row, true\) : null, holdMs: TREE_HOLD_MS/)
+  const drag = ui('components/projects/projectDrag.js')
+  assert.match(drag, /timer\.current = setTimeout\(\(\) => onHold\(\), holdMs\)/)
+  // the highlight: a tint, an outline and a halo where it takes the drop; not-allowed where it does not
+  assert.match(drag, /export function dropSx\(drop, rest = \{\}\)/)
+  assert.match(drag, /if \(!drop\.ok\) return \{ outline: 'none', \.\.\.rest, cursor: 'not-allowed' \}/)
+  assert.match(drag, /outline: '2px solid',\s*outlineColor: 'primary\.main'/)
+  assert.match(drag, /bgcolor: \(theme\) => alpha\(theme\.palette\.primary\.main, 0\.16\)/)
+  for (const f of ['ProjectTree.jsx', 'ProjectFolders.jsx']) assert.match(ui(`components/projects/${f}`), /sx=\{dropSx\(/, f)
 })
