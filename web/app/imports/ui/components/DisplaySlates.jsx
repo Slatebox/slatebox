@@ -266,7 +266,7 @@ export default function DisplaySlates({
       const result = await confirmService.show({
         theme,
         title: `Delete ${getSlateChecks.length} slate(s)?`,
-        message: `Are you sure you\'d like to delete the below slates? <br/><br/> ${getSlateChecks
+        message: `These slates go to the trash. You can restore them there for 30 days. <br/><br/> ${getSlateChecks
           .map((s) => s.name)
           .join('<br/>')}`,
       })

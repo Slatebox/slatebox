@@ -50,8 +50,8 @@ export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = 
   async function deleteSlate() {
     const result = await confirmService.show({
       theme,
-      title: `Delete ${slate.options.name}`,
-      message: 'Are you sure?',
+      title: `Delete ${slate.options.name}?`,
+      message: 'It goes to the trash. You can restore it there for 30 days.',
     })
     if (result) {
       try {
@@ -78,7 +78,8 @@ export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = 
     await Meteor.callAsync(CONSTANTS.methods.slateAccess.configureLink, {
       slateId: slate._id,
       type: slate.options.isPublic ? 'private' : 'public',
-      permission: link?.slateAccessPermissionId ?? 'READ',
+      // a protected link keeps its role under guard.role (server/link-protection)
+      permission: link?.guard?.role || link?.slateAccessPermissionId || 'READ',
     })
     setRerender(Random.id())
   }

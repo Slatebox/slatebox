@@ -1081,6 +1081,14 @@ export default function Canvas() {
       // A workshop slate is read-only for a visitor until they have joined.
       if (slateBase?.creative?.model?.kind === 'workshop' && !Meteor.userId()) accessLevel.current.isReadOnly = true
       if (!slateBase) {
+        // A protected invitation link (a password, or an end date that passed): its gate, with
+        // nothing of the slate (server/link-protection).
+        const gate = id && await Meteor.callAsync(CONSTANTS.methods.slateAccess.linkGate, id).catch(() => null)
+        if (!active) return
+        if (gate?.gate) {
+          history(`/link/${encodeURIComponent(id)}`, { replace: true })
+          return
+        }
         await leaveWithoutAccess()
         return
       }

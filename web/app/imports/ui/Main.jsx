@@ -33,6 +33,7 @@ import DashboardIcon from '@mui/icons-material/Dashboard'
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks'
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import PaletteIcon from '@mui/icons-material/Palette'
 
 import SettingsIcon from '@mui/icons-material/Settings'
@@ -290,6 +291,13 @@ export default function Main() {
       icon: <FolderSpecialOutlinedIcon />,
       show: signedIn && !loadedUser?.isAnonymous,
       nested: (onNavigate) => <ProjectsNav key="projects-nav" onNavigate={onNavigate} />,
+    },
+    {
+      // Deleted slates, kept 30 days to restore (server/trash): anyone with an account, a guest's too.
+      title: 'Trash',
+      path: '/trash',
+      icon: <DeleteOutlineIcon />,
+      show: Boolean(loadedUser),
     },
     {
       // The shared library: smart components, slates and presentations anyone can use, signed in or not.

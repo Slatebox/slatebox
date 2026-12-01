@@ -157,7 +157,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   async function deleteSlate() {
     const sure = await confirmService.show({
       theme, title: `Delete ${name}?`,
-      message: 'The slate and its notes are removed for everyone it is shared with. This cannot be undone.',
+      message: 'The slate goes to the trash and closes for everyone it is shared with. You can restore it there for 30 days.',
       actionItems: [{ key: 'delete', label: 'Delete slate', return: true }, { key: 'keep', label: 'Keep it', return: false }],
     })
     if (!sure) return

@@ -61,6 +61,9 @@ const Integrations = lazy(() => import('./pages/Integrations'))
 const Projects = lazy(() => import('./pages/Projects'))
 const Project = lazy(() => import('./pages/Project'))
 const ProjectLink = lazy(() => import('./pages/ProjectLink'))
+// sharing safety (server/link-protection, server/trash): a protected link's gate, and the trash
+const LinkGate = lazy(() => import('./pages/LinkGate'))
+const Trash = lazy(() => import('./pages/Trash'))
 const LibraryItem = lazy(() => import('./pages/LibraryItem'))
 const MyLibrary = lazy(() => import('./pages/MyLibrary'))
 const LibraryReview = lazy(() => import('./pages/LibraryReview'))
@@ -211,6 +214,8 @@ export default function SBRoutes() {
       <Route path="/projects" element={<PrivateRoute><Projects /></PrivateRoute>} />
       <Route path="/projects/:projectId/:folderId?" element={<PrivateRoute><ProjectFor /></PrivateRoute>} />
       <Route path="/p/:accessKey" element={<ProjectLink />} />
+      <Route path="/link/:key" element={<LinkGate />} />
+      <Route path="/trash" element={<PrivateRoute><Trash /></PrivateRoute>} />
       <Route path="/pro" element={<GetPro />} />
       <Route path="/business" element={<GetBusiness />} />
       <Route
