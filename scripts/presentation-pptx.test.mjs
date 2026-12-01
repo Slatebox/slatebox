@@ -463,5 +463,5 @@ test('people: Export downloads the presentation as PowerPoint; Present has Speak
   const view = app('imports/ui/components/presentations/SpeakerNotes.jsx')
   assert.match(view, /Meteor\.callAsync\('presentations\.notes\.set', \{ shareId, presentationId, notes: \[\{ step, text: draft \}\] \}\)/)
   assert.match(view, /onBlur=\{save\}/)
-  assert.match(app('server/actions/audit.mjs'), /enum: \['png', 'svg', 'pdf', 'pptx'\]/)
+  assert.match(app('server/actions/audit.mjs'), /enum: \['png', 'svg', 'pdf', 'pptx', 'drawio', 'excalidraw', 'mermaid'\]/)
 })
