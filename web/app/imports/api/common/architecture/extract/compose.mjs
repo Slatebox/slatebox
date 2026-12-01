@@ -53,7 +53,12 @@ export function extract(path, text) {
     for (const [key, value] of envValues(s.environment)) for (const host of namedHosts(value, names)) add(host, protocolOf(value), `env ${key}`)
     const build = typeof s.build === 'string' ? s.build : typeof s.build?.context === 'string' ? s.build.context : null
     const oneOff = awaited.has(name) || s.restart === false || `${s.restart ?? ''}`.trim().toLowerCase() === 'no'
-    out.push({ name, kind: kindOf(image, name), image: image || null, build: build ? build.replace(/^\.\//, '') : null, refs: [...refs.values()], ...(oneOff && { oneOff: true }) })
+    // details, names only: the environment keys it is given (never their values), the ports it
+    // listens on inside its container, and the profiles that turn it on
+    const envKeys = [...new Set(envValues(s.environment).map(([k]) => `${k}`.trim()).filter((k) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k)))].sort()
+    const ports = [...new Set((Array.isArray(s.ports) ? s.ports : []).map((p) => Number.parseInt(`${typeof p === 'object' ? p?.target ?? '' : p}`.split(':').pop(), 10)).filter(Number.isFinite))].sort((x, y) => x - y)
+    const profiles = Array.isArray(s.profiles) ? s.profiles.map(String).sort() : []
+    out.push({ name, kind: kindOf(image, name), image: image || null, build: build ? build.replace(/^\.\//, '') : null, refs: [...refs.values()], ...(oneOff && { oneOff: true }), ...(envKeys.length && { envKeys }), ...(ports.length && { ports }), ...(profiles.length && { profiles }) })
   }
   // A connection with no protocol named takes its target's likely one.
   const byName = new Map(out.map((s) => [s.name, s]))

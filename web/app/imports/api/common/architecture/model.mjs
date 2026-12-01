@@ -32,9 +32,17 @@ import * as openapi from './extract/openapi.mjs'
 import * as graphql from './extract/graphql.mjs'
 import * as proto from './extract/proto.mjs'
 import * as routes from './extract/routes.mjs'
+import * as dockerfile from './extract/dockerfile.mjs'
+import * as entrypoints from './extract/entrypoints.mjs'
+import * as meteor from './extract/meteor.mjs'
+import * as envkeys from './extract/envkeys.mjs'
+import * as readme from './extract/readme.mjs'
+import { collectEvidence } from './evidence.mjs'
 
 export const LANGUAGES = { js, python, go, java, rust, ruby }
-const FILE_EXTRACTORS = [js, python, go, java, rust, ruby, compose, k8s, helm, terraform, serverless, openapi, graphql, proto, routes]
+const FILE_EXTRACTORS = [js, python, go, java, rust, ruby, compose, k8s, helm, terraform, serverless, openapi, graphql, proto, routes, dockerfile, entrypoints, meteor, envkeys, readme]
+// READMEs are read only when the config says so (readDocs: what a folder says it is for, never code)
+const extractorsFor = (path, config = {}) => FILE_EXTRACTORS.filter((x) => x.match(path) && (x !== readme || config.readDocs))
 
 export const DEFAULT_EXCLUDES = Object.freeze([
   '**/node_modules/**', '**/vendor/**', '**/dist/**', '**/build/**', '**/out/**', '**/.next/**', '**/coverage/**', '**/target/**',
@@ -50,14 +58,16 @@ export function wantedPath(path, config = {}) {
   if (contextPath(path)) return !/(?:^|\/)node_modules\//.test(path)
   if (matchAny([...DEFAULT_EXCLUDES, ...(config.exclude || [])], path)) return false
   if (config.include?.length && !matchAny(config.include, path)) return false
-  return FILE_EXTRACTORS.some((x) => x.match(path))
+  return extractorsFor(path, config).length > 0
 }
 
+/** Whether some extractor reads this path (a context file may have facts too: a package.json's entry points). */
+export const extractsFromPath = (path, config = {}) => extractorsFor(path, config).length > 0
+
 /** What one file says. → facts (JSON, paths and names only). */
-export function extractFacts(path, text) {
+export function extractFacts(path, text, config = {}) {
   const facts = {}
-  for (const x of FILE_EXTRACTORS) {
-    if (!x.match(path)) continue
+  for (const x of extractorsFor(path, { readDocs: true, ...config })) {
     let got
     try {
       got = x.extract(path, text) || {}
@@ -83,8 +93,8 @@ export function scanFiles(files, config = {}) {
   for (const [path, text] of files) {
     if (!wantedPath(path, config)) continue
     if (contextPath(path)) contextFiles.set(path, text)
-    if (!contextPath(path) || FILE_EXTRACTORS.some((x) => x.match(path))) {
-      const f = extractFacts(path, text)
+    if (!contextPath(path) || extractorsFor(path, config).length) {
+      const f = extractFacts(path, text, config)
       if (Object.keys(f).length || Object.values(LANGUAGES).some((l) => l.match(path))) facts[path] = f
     }
   }
@@ -351,6 +361,11 @@ export function buildModel({ repo, sha = null, facts, context, config = {} }) {
     repo,
     sha,
     groupingDepth: depth,
+    // every in-repo import, file to file (the spec's components are built from these), and what the
+    // files say beyond imports (evidence.mjs): deploy units, entry points, Meteor names, env key
+    // names, outside vendors
+    fileEdges: [...new Map(fileEdges.map((e) => [`${e.from}\n${e.to}`, e])).values()].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : 0)),
+    evidence: collectEvidence(facts, context),
     modules: moduleList,
     moduleEdges: moduleEdges.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : 1)),
     externals: topExternals,

@@ -10,10 +10,12 @@
 //   - otherwise: 1 tarball call, only the paths the scan reads, files over 1 MB skipped
 // Facts are paths and names (never file bodies), kept in the recipe's ledger between runs.
 import { contextPath, patchContext } from './context.mjs'
-import { extractFacts, scanFiles, wantedPath } from './model.mjs'
+import { extractFacts, extractsFromPath, scanFiles, wantedPath } from './model.mjs'
 
 export const SCAN_LIMITS = Object.freeze({ incrementalFiles: 100 })
-export const scanConfigKey = (config = {}) => JSON.stringify({ include: config.include || [], exclude: config.exclude || [], v: 1 })
+// v2 (2026-12-01): the evidence extractors (Dockerfiles, entry points, Meteor names, env key names,
+// hosts, READMEs when readDocs is on) read files v1 facts lack: one full scan after the upgrade.
+export const scanConfigKey = (config = {}) => JSON.stringify({ include: config.include || [], exclude: config.exclude || [], ...(config.readDocs && { readDocs: true }), v: 2 })
 
 /**
  * github: ctx.vendor.github; stored: { sha, configKey, facts, context } or null.
@@ -48,10 +50,10 @@ export async function factsAt(github, repo, sha, { config = {}, stored = null } 
           delete facts[f.path]
           continue
         }
-        if (!wantedPath(f.path, config) || (contextPath(f.path) && !extractsFrom(f.path))) continue
+        if (!wantedPath(f.path, config) || (contextPath(f.path) && !extractsFromPath(f.path, config))) continue
         const text = await github.contents(repo, f.path, sha)
         if (text === null) delete facts[f.path]
-        else facts[f.path] = extractFacts(f.path, text)
+        else facts[f.path] = extractFacts(f.path, text, config)
       }
       return { sha, configKey, facts, context, mode: 'incremental', changed: relevant.map((f) => f.path), commits: cmp.commits, skipped: [] }
     }
@@ -89,15 +91,14 @@ export async function headFacts(github, repo, base, files, headSha, { config = {
     if (read.length >= maxFiles) {
       // past the cap: the file counts by its path only (its module is touched; its imports unknown)
       unread.push(f.path)
-      if (!facts[f.path]) facts[f.path] = extractFacts(f.path, '')
+      if (!facts[f.path]) facts[f.path] = extractFacts(f.path, '', config)
       continue
     }
     const text = await github.contents(repo, f.path, headSha)
     read.push(f.path)
     if (text === null) delete facts[f.path]
-    else facts[f.path] = extractFacts(f.path, text)
+    else facts[f.path] = extractFacts(f.path, text, config)
   }
   return { facts, context, read, unread }
 }
 
-const extractsFrom = (path) => Object.keys(extractFacts(path, '')).length > 0

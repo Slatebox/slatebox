@@ -116,7 +116,8 @@ export default async function run(ctx) {
     model.renamed = before ? delta.renamed : []
     await ctx.ledger.upsert([
       { key: `facts:${repo}`, kind: 'facts', data: { sha: scan.sha, configKey: scan.configKey, facts: scan.facts, context: scan.context }, sourceRef: commitUrl(repo, head.sha) },
-      { key: `model:${repo}`, kind: 'model', data: model, sourceRef: commitUrl(repo, head.sha) },
+      // (file-to-file imports are rebuilt from the facts whenever they are needed: not kept twice)
+      { key: `model:${repo}`, kind: 'model', data: { ...model, fileEdges: undefined }, sourceRef: commitUrl(repo, head.sha) },
     ])
     if (scan.skipped?.length) ctx.log('warn', 'files_skipped', `${scan.skipped.length} files over 1 MB in ${repo} were not read`)
     ctx.log('info', `scan_${scan.mode}`, `${repo} @ ${shortSha(head.sha)}: ${model.modules.length} modules, ${model.services.length} services, ${model.endpoints.length} endpoints`)
