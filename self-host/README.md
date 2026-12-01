@@ -7,9 +7,12 @@ database. Install Docker, run one command, open one address.
 docker run -d --name slatebox -p 7070:7070 -v slatebox-data:/data ghcr.io/slatebox/slatebox
 ```
 
-`latest` is version 0.2.2 (`ghcr.io/slatebox/slatebox:0.2.2`, index
-`sha256:8a64b09e8e6d53a0fb2b76b60048474eba52a010ddd7f7b834ea898a003e4ec5`), for
-linux/amd64 and linux/arm64. It needs no registry login.
+`latest` is the newest release, for linux/amd64 and linux/arm64. It needs no
+registry login. Each release is also tagged with its version (`X.Y.Z`, plus
+`X.Y` and `X`), listed on the
+[package page](https://github.com/Slatebox/slatebox/pkgs/container/slatebox);
+to pin one, use its tag or its digest, which
+`docker buildx imagetools inspect ghcr.io/slatebox/slatebox:latest` prints.
 
 A start usually takes well under a minute; `docker ps` shows the container as
 `healthy` once a slate can be opened. Then make the one-time setup link:
@@ -306,7 +309,7 @@ docker exec slatebox slatebox updates status
 
 `SLATEBOX_UPDATES=notify` never applies updates by itself; `SLATEBOX_UPDATES=off`
 makes no update request at all (for a server without internet access, keep
-using `slatebox upgrade --image-archive`). On Kubernetes there is no host
+using `npx slatebox upgrade --image-archive`). On Kubernetes there is no host
 updater: Admin › Updates shows the exact upgrade command for each release
 (`npx slatebox upgrade --name <install> --to <image>@sha256:...`). Each image is signed with cosign:
 

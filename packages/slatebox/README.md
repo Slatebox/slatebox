@@ -13,7 +13,7 @@ everything it will write, run and create, and installs once you say yes. Then
 it prints the address and a one-time setup link: nobody can sign up until the
 first admin exists, and the person who opens the link creates that account (the
 server administrator and the owner of the first team). The link works once and
-expires in 24 hours; `slatebox setup-link` prints a new one at a terminal and
+expires in 24 hours; `npx slatebox setup-link` prints a new one at a terminal and
 ends the last. At a terminal the installer then offers to create that admin
 account right there (name, email, team, password), through the same one-time
 link, or keeps the link, with a QR code, and waits until it is used. Over SSH,
@@ -54,7 +54,7 @@ npx slatebox install --team-address acme --yes
 ```
 
 With `--yes` nothing is asked: what you did not give takes its default (this
-computer, AI off until you add a model with `slatebox ai add`, no single
+computer, AI off until you add a model with `npx slatebox ai add`, no single
 sign-on, daily backups, size small). The pinned image is downloaded first
 (about 1 GB, once), so nothing is claimed for an image this computer cannot get.
 `acme.slatebox.team` is claimed for your Slatebox account when you approve a
@@ -69,12 +69,12 @@ The install keeps one credential for the address, on this computer only:
 tunnel token again and give the address back, and nothing else.
 
 ```sh
-slatebox status                 # includes the address and the tunnel's connections
-slatebox setup-link             # a new one-time link for the first admin (ends the last one)
-slatebox rename acme-boards     # move to https://acme-boards.slatebox.team (sign-in)
-slatebox address rotate         # a new tunnel token; any copy of the old one stops working
-slatebox address release        # give the address back; Slatebox keeps running on this computer
-slatebox uninstall              # also gives the address back, unless --keep-address
+npx slatebox status                 # includes the address and the tunnel's connections
+npx slatebox setup-link             # a new one-time link for the first admin (ends the last one)
+npx slatebox rename acme-boards     # move to https://acme-boards.slatebox.team (sign-in)
+npx slatebox address rotate         # a new tunnel token; any copy of the old one stops working
+npx slatebox address release        # give the address back; Slatebox keeps running on this computer
+npx slatebox uninstall              # also gives the address back, unless --keep-address
 ```
 
 A released name is held for your account for 30 days. Slatebox Cloud releases
@@ -106,9 +106,9 @@ npx slatebox install --ai none
 npx slatebox install --ai-provider "kind=openai,model=gpt-5-mini,key=env:OPENAI_API_KEY"
 npx slatebox install --ai-provider "id=local,kind=ollama,model=qwen3:8b" \
                      --ai-provider "kind=anthropic,model=claude-sonnet-4-5,key=env:ANTHROPIC_API_KEY" --ai-default local
-slatebox ai add "kind=groq,model=llama-3.3-70b-versatile,key=env:GROQ_API_KEY"
-slatebox ai test            # from inside the container: models, tool calls, tool_choice, latency
-slatebox ai use local | remove groq | off | list
+npx slatebox ai add "kind=groq,model=llama-3.3-70b-versatile,key=env:GROQ_API_KEY"
+npx slatebox ai test            # from inside the container: models, tool calls, tool_choice, latency
+npx slatebox ai use local | remove groq | off | list
 ```
 
 Keys are never written in flags or answers files: give `env:NAME`,
@@ -119,8 +119,8 @@ provider at a time are told so plainly when you give several.
 ## For agents
 
 `npx slatebox agent-prompt` prints the brief an agent follows. In short: an
-answers file, `slatebox plan --answers slatebox.yaml --json`, show the plan to
-the person, then `slatebox install --answers slatebox.yaml --yes --json`.
+answers file, `npx slatebox plan --answers slatebox.yaml --json`, show the plan to
+the person, then `npx slatebox install --answers slatebox.yaml --yes --json`.
 With no terminal (or `--agent yes`, or an agent detected from the
 environment), nothing is ever asked: a missing answer is exit code 3 with each
 question, its choices and the flag that answers it.
@@ -153,20 +153,23 @@ With `--json`, stdout is one JSON event per line (`plan`, `step`, `done`,
 
 ## After the install
 
+Run these the way you ran the installer: `npx slatebox …`, or plain `slatebox …`
+if you installed it with `npm i -g slatebox`. The installer prints them the same way.
+
 ```sh
-slatebox status                       # address, health, version, AI, SSO, last backup
-slatebox logs [-f] [--service tunnel] # the container's log, every line redacted
-slatebox upgrade                      # back up, upgrade, check health, roll back (with the backup) on failure
-slatebox updates                      # automatic updates: the version, what is available, what happens next
-slatebox updates apply | auto off     # update now; or stop applying updates by themselves
-slatebox backup [--to ./backups]      # a complete backup now
-slatebox restore slatebox-backup.gz
-slatebox secrets path                 # where SLATEBOX_KEY_ENCRYPTION_KEY and your keys are kept
-slatebox secrets reveal SLATEBOX_KEY_ENCRYPTION_KEY   # to a terminal only, never with --json
-slatebox uninstall                    # keeps data; --delete-data --confirm <name> removes it (alias: remove)
-slatebox installs                     # every install this computer made (--name picks one)
-slatebox register you@example.com     # optional: register this install with Slatebox (--register-company Acme)
-slatebox register --off               # remove the registration; nothing is sent again
+npx slatebox status                       # address, health, version, AI, SSO, last backup
+npx slatebox logs [-f] [--service tunnel] # the container's log, every line redacted
+npx slatebox upgrade                      # back up, upgrade, check health, roll back (with the backup) on failure
+npx slatebox updates                      # automatic updates: the version, what is available, what happens next
+npx slatebox updates apply | auto off     # update now; or stop applying updates by themselves
+npx slatebox backup [--to ./backups]      # a complete backup now
+npx slatebox restore slatebox-backup.gz
+npx slatebox secrets path                 # where SLATEBOX_KEY_ENCRYPTION_KEY and your keys are kept
+npx slatebox secrets reveal SLATEBOX_KEY_ENCRYPTION_KEY   # to a terminal only, never with --json
+npx slatebox uninstall                    # keeps data; --delete-data --confirm <name> removes it (alias: remove)
+npx slatebox installs                     # every install this computer made (--name picks one)
+npx slatebox register you@example.com     # optional: register this install with Slatebox (--register-company Acme)
+npx slatebox register --off               # remove the registration; nothing is sent again
 ```
 
 ## Registration (optional)
@@ -180,18 +183,18 @@ asking. The environment and answers files never register.
 What is sent to Slatebox Cloud, once: the email, the company if you give one, the installer
 version, how it was installed (this computer, a server over SSH, or Kubernetes), this computer's
 operating system and processor type, the install size, and a random install id. It is sent again
-only when you run `slatebox upgrade` (the new version). The server itself never sends anything.
+only when you run `npx slatebox upgrade` (the new version). The server itself never sends anything.
 
 The installer keeps a removal token in `~/.slatebox/installs/<name>/registration.json` (mode
 0600) and records what was sent in the server, where **Admin › Registration** shows it. Remove it
-with `slatebox register --off`, the Remove button in Admin › Registration, or the link in any email
+with `npx slatebox register --off`, the Remove button in Admin › Registration, or the link in any email
 from Slatebox. Slatebox deletes a registration with no contact for two years.
 
 Automatic updates: on an image that has them (2.1.0 on), the install also sets up a host updater
 (a launchd agent on a Mac, a systemd timer or cron on Linux) that runs every five minutes. It does
 nothing until Slatebox's **Admin › Updates** says so, and then installs only a release signed by
 Slatebox, pulled by its digest, with the same backup, health check and rollback as `slatebox
-upgrade`. Leave it out with `--no-auto-updates`; remove it with `slatebox updates disable`.
+upgrade`. Leave it out with `--no-auto-updates`; remove it with `npx slatebox updates disable`.
 
 The installer generates `SLATEBOX_KEY_ENCRYPTION_KEY` once and stores it
 outside the data: `~/.slatebox/installs/<name>/secrets.env` (mode 0600) on this
@@ -270,10 +273,10 @@ you confirm. The team stays where it was until you remove it there.
 ## Which image
 
 Each release of this package installs one public image,
-`ghcr.io/slatebox/slatebox`, by its digest (this release: `0.2.2`, which adds
-SSO accounts joining the setup team as members and the Help and support menu,
-over the team-address tunnel, the setup link and team moves in 0.2.1). It needs
-no registry login. To install a local build instead, give `--image <name>`
+`ghcr.io/slatebox/slatebox`, pinned by its digest, so the same installer version
+always installs the same image. `npx slatebox plan` shows the image it would
+install, and `npx slatebox status` the one that is running. It needs no registry
+login. To install a local build instead, give `--image <name>`
 (or `--image-archive slatebox.tar` for a server).
 
 ## With an agent

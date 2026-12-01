@@ -95,11 +95,11 @@ npx slatebox install
 - **One container, plain Docker.** The app, the live collaboration relay and MongoDB in one image, run with plain `docker run`; Docker Compose isn't needed. Keycloak for single sign-on is included and stays off until you turn it on.
 - **Your address, your choice.** A free `https://<name>.slatebox.team` address (no DNS, ports or certificates), your own domain with automatic HTTPS, or this computer only. It can also install on a Linux server over SSH or on Kubernetes.
 - **A plan before anything changes.** The installer shows everything it will write, run and create, and waits for your yes. `npx slatebox --dry-run` prints the plan and changes nothing. When it's done, it prints a one-time link to create the first admin.
-- **Easy to look after.** Daily backups are on by default. Use `slatebox status`, `slatebox backup`, `slatebox upgrade` (backs up first, rolls back on failure) and `slatebox uninstall` (keeps your data unless you say otherwise). Bring any agent model you like, or none.
+- **Easy to look after.** Daily backups are on by default. Use `npx slatebox status`, `npx slatebox backup`, `npx slatebox upgrade` (backs up first, rolls back on failure) and `npx slatebox uninstall` (keeps your data unless you say otherwise). Bring any agent model you like, or none.
 
 <p align="center">
-  <img src=".github/assets/readme/installer-plan.png" width="640" alt="A terminal showing the start of npx -y slatebox@0.2.3 install --help, then the full output of slatebox plan --local --ai none --yes: the computer check, the address, the pinned image digest, the files and commands it would run, and 'Nothing was changed.'">
-  <br><sub>Real output of <code>slatebox@0.2.3</code>: the start of <code>install --help</code>, then <code>plan --local --ai none --yes</code>.</sub>
+  <img src=".github/assets/readme/installer-plan.png" width="640" alt="A terminal showing the full output of npx slatebox plan --local --name acme --port 7171 --ai none --yes: the computer check, the address, the pinned image digest, the files and commands it would run, and 'Nothing was changed. To apply: npx slatebox install'">
+  <br><sub>Real output of <code>npx slatebox plan</code>: it shows everything it would do and changes nothing.</sub>
 </p>
 
 You need Docker (Docker Desktop, OrbStack, Colima, Docker Engine, or Podman with Docker compatibility), plus Node.js 22.13 or newer for `npx`. Would you rather use Docker directly, or want the hardware notes? See the [self-hosting guide](self-host/README.md), the [installer's README](packages/slatebox/README.md) and the [operator docs](https://docs.slatebox.com/installation/install-with-docker/).
