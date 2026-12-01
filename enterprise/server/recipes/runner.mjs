@@ -686,7 +686,12 @@ export function createRunner(deps) {
       }
       return null
     }
-    const withLinks = async (items) => Promise.all((items || []).map(async (item) => (item?.link !== undefined ? { ...item, link: await linkOf(item.link) } : item)))
+    // (a link to a slate not made yet still sizes its note for the link badge it will get: linkSoon)
+    const withLinks = async (items) => Promise.all((items || []).map(async (item) => {
+      if (item?.link === undefined) return item
+      const link = await linkOf(item.link)
+      return { ...item, link, ...(!link && item.link?.slate && { linkSoon: true }) }
+    }))
     desired = {
       ...desired,
       slates: await Promise.all(desired.slates.map(async (d) => ({

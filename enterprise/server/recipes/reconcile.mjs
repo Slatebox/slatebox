@@ -31,44 +31,18 @@
 // Pure: no Meteor, no engine. Plans keep to the public limit of 50 operations each.
 import { createHash } from 'node:crypto'
 import { flipTouched } from './ownership.mjs'
-import { iconBox, ROLE_LOOKS } from '/imports/api/common/architecture/roles.mjs'
+import { iconBox } from '/imports/api/common/architecture/roles.mjs'
+import { DEFAULT_FONT, iconSpot, noteRoom } from '/imports/api/common/architecture/geometry.mjs'
 
-// The words' height at the bottom of a note, roughly: its lines (wrapped at the note's width) of 1.2 x
-// the font size, and the note's padding. A note an operation adds has 20 point words (the engine's
-// add_nodes default).
-const DEFAULT_FONT = 20
-const MIN_ICON = 20
-function wordsHeight(text, width, fontSize = DEFAULT_FONT) {
-  const perLine = Math.max(4, Math.floor((width - 16) / (fontSize * 0.55)))
-  const lines = String(text || '').split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0)
-  return lines * fontSize * 1.2 + 6
-}
-// A new note's least size with its icon: its role's size, and tall enough for a full-size icon above
-// its words (wrapped at that width).
-function roomFor(n) {
-  const width = Math.max(n.minSize?.width || 0, noteWidth(n.text))
-  const height = Math.max(n.minSize?.height || 0, Math.ceil(wordsHeight(n.text, width) + 2 + 6 + 40 + 4))
-  return { width, height }
-}
-
-/**
- * Where a role's icon goes on a note (x, y, width, height), clear of its words at the bottom: the
- * role's own place and size, else smaller in the room above the words; null when there is no room
- * for an icon of at least 20 (a short note with two lines: an earlier run's notes keep their size).
- */
-export function iconSpot(role, note, text, aspect = 1, fontSize = DEFAULT_FONT) {
-  if (!note || !(note.width > 0) || !(note.height > 0)) return null
-  const top = note.y + note.height - wordsHeight(text, note.width, fontSize) - 2
-  const spot = iconBox(role, note, aspect)
-  if (spot.y >= note.y && spot.y + spot.height <= top) return spot
-  const room = Math.min(top - (note.y + 6), spot.width >= spot.height ? spot.width : spot.height)
-  if (room < MIN_ICON) return null
-  const width = Math.round(aspect >= 1 ? room : room * aspect)
-  const height = Math.round(aspect >= 1 ? room / aspect : room)
-  if (width < MIN_ICON / 2 || height < MIN_ICON / 2) return null
-  const at = (ROLE_LOOKS[role] || ROLE_LOOKS.service).iconAt || { x: 0.5 }
-  return { x: Math.round(note.x + note.width * at.x - width / 2), y: Math.round(note.y + 6 + (top - note.y - 6 - height) / 2), width, height }
-}
+// Where a note's words, icon and link badge go (geometry.mjs, MIT): a new note is tall enough for its
+// words, a full-size icon above them and, when it links somewhere, the engine's link badge clear of
+// both; an icon goes above the words and left of the badge.
+export { iconSpot }
+// A new note's least size: its role's size, wide enough for its words, tall enough for its icon above
+// them and clear of the link badge when it has a link.
+// linkSoon: a link to a slate the run has not made yet (runner.mjs): the note gets it next run.
+const linkedNote = (n) => Boolean(n.link || n.linkSoon)
+const roomFor = (n) => noteRoom({ text: n.text, minSize: n.minSize, width: noteWidth(n.text), icon: Boolean(n.icon), linked: linkedNote(n) })
 
 export const OPS_PER_PLAN = 50
 export const NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
@@ -467,7 +441,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   const idFor = (key) => noteId(prefix, key)
   // Places for new notes (below), and so the size a new note will have: a note drawn with an icon is
   // tall enough for the icon above its words.
-  const layout = layoutGraph({ ...graph, nodes: graph.nodes.map((n) => (n.icon ? { ...n, minSize: roomFor(n) } : n)) })
+  const layout = layoutGraph({ ...graph, nodes: graph.nodes.map((n) => (n.icon || linkedNote(n) ? { ...n, minSize: roomFor(n) } : n)) })
   // A note gets its icon where the icon fits above its words: a new note has its role's size; one
   // already there keeps its size (an earlier run's smaller note with two lines gets no icon, and its
   // words go back to the middle; an icon a run put over its words goes).
@@ -477,14 +451,16 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     const there = onSlate.get(idFor(`node:${n.key}`))
     const box = there || layout.get(n.key)
     const at = box && { x: 0, y: 0, width: box.width, height: box.height }
-    if (iconSpot(n.role, at, cleanText(n.text), Number(n.icon.aspect) || 1, Number(there?.style?.fontSize) || DEFAULT_FONT)) withIcon.add(n.key)
+    if (iconSpot(n.role, at, cleanText(n.text), Number(n.icon.aspect) || 1, Number(there?.style?.fontSize) || DEFAULT_FONT, { linked: linkedNote(n) })) withIcon.add(n.key)
   }
   for (const n of graph.nodes) {
     const style = styleOf(n)
     // a note with an icon is grouped with it: the group is named by the note's id; one without keeps
     // its words where they were
     if (withIcon.has(n.key)) style.groupId = idFor(`node:${n.key}`)
-    else if (n.icon) Object.assign(style, { textYAlign: 'middle', groupId: null })
+    else if (n.icon) Object.assign(style, { textYAlign: linkedNote(n) ? 'bottom' : 'middle', groupId: null })
+    // a linked note's words go to its bottom, below the engine's link badge
+    else if (linkedNote(n) && n.colors?.textYAlign === undefined) style.textYAlign = 'bottom'
     items.set(`node:${n.key}`, { kind: 'note', key: `node:${n.key}`, graphKey: n.key, text: cleanText(n.text), shape: shapeOf(n.shape), style, link: n.link || null })
   }
   // Icons after every note, so each is drawn in front of its own.
@@ -495,19 +471,19 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     // A vendor icon is the vendor's picture on a note of its own, with no fill or border of ours.
     if (photo) {
       items.set(`icon:${n.key}`, {
-        kind: 'note', icon: true, key: `icon:${n.key}`, of: `node:${n.key}`, role: n.role || null, aspect: Number(n.icon.aspect) || 1, words: cleanText(n.text),
+        kind: 'note', icon: true, key: `icon:${n.key}`, of: `node:${n.key}`, role: n.role || null, aspect: Number(n.icon.aspect) || 1, words: cleanText(n.text), linked: linkedNote(n),
         text: '', shape: 'rectangle', photo, style: { borderWidth: 0, groupId: idFor(`node:${n.key}`) }, link: null,
       })
       continue
     }
     items.set(`icon:${n.key}`, {
-      kind: 'note', icon: true, key: `icon:${n.key}`, of: `node:${n.key}`, role: n.role || null, aspect: Number(n.icon.aspect) || 1, words: cleanText(n.text),
+      kind: 'note', icon: true, key: `icon:${n.key}`, of: `node:${n.key}`, role: n.role || null, aspect: Number(n.icon.aspect) || 1, words: cleanText(n.text), linked: linkedNote(n),
       text: '', shape: shapeOf(n.icon), style: { backgroundColor: color, borderColor: color, borderWidth: 0, groupId: idFor(`node:${n.key}`) }, link: null,
     })
   }
   for (const f of graph.frames || []) items.set(`frame:${f.key}`, { kind: 'note', frame: true, key: `frame:${f.key}`, text: cleanText(f.text), shape: 'rectangle', style: { ...FRAME_STYLE }, members: f.members, link: null })
   // the icons' credit (look.mjs iconCredits) only on a slate that shows an icon
-  for (const n of desired.notes || []) if (!(n.key === 'icons' && !withIcon.size)) items.set(`note:${n.key}`, { kind: 'note', legend: true, key: `note:${n.key}`, text: cleanText(n.text), shape: 'rectangle', style: { ...LEGEND_STYLE }, link: n.link || null, anchor: n.anchor || 'legend' })
+  for (const n of desired.notes || []) if (!(n.key === 'icons' && !withIcon.size)) items.set(`note:${n.key}`, { kind: 'note', legend: true, key: `note:${n.key}`, text: cleanText(n.text), shape: 'rectangle', style: { ...LEGEND_STYLE, ...(linkedNote(n) && { textYAlign: 'bottom' }) }, link: n.link || null, linkSoon: Boolean(n.linkSoon), anchor: n.anchor || 'legend' })
 
   // Places for new notes: the layout, moved to sit with the recipe's notes already on the slate
   // (the median shift of the ones placed), else to the right of everything on the slate.
@@ -581,7 +557,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       // on its own note, wherever that note is now
       const of = placed.get(item.of) || moved.get(item.of) || onSlate.get(idFor(item.of))
       if (!of) return null
-      const spot = iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT)
+      const spot = iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT, { linked: item.linked })
       if (!spot) return null
       placed.set(item.key, spot)
       return spot
@@ -593,7 +569,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       const p = layout.get(item.graphKey)
       want = { x: Math.round(p.x + shift.dx), y: Math.round(p.y + shift.dy), width: p.width, height: p.height }
     } else {
-      want = { x: Math.round(shift.dx), y: Math.round(shift.dy - LAYOUT.frameTitle - 60), width: noteWidth(item.text), height: noteHeight(item.text) }
+      want = { x: Math.round(shift.dx), y: Math.round(shift.dy - LAYOUT.frameTitle - 60), ...(item.link || item.linkSoon ? roomFor({ text: item.text, minSize: { height: noteHeight(item.text) }, link: true }) : { width: noteWidth(item.text), height: noteHeight(item.text) }) }
     }
     // a new layout's own places are its; elsewhere, clear of everything on the slate and placed so far
     // (inside its frame, below the title; the frame grows downward when it is full)
@@ -686,7 +662,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
         if (around) to = frameBox(around)
       } else if (item.icon) {
         // an icon goes with its note
-        if (moved.has(item.of)) to = iconSpot(item.role, moved.get(item.of), item.words, item.aspect, Number(onSlate.get(ofId)?.style?.fontSize) || DEFAULT_FONT) || iconBox(item.role, moved.get(item.of), item.aspect)
+        if (moved.has(item.of)) to = iconSpot(item.role, moved.get(item.of), item.words, item.aspect, Number(onSlate.get(ofId)?.style?.fontSize) || DEFAULT_FONT, { linked: item.linked }) || iconBox(item.role, moved.get(item.of), item.aspect)
       } else if (item.graphKey && layout.has(item.graphKey)) {
         const p = layout.get(item.graphKey)
         to = { x: p.x + shift.dx, y: p.y + shift.dy, width: fixed ? p.width : note.width, height: fixed ? p.height : note.height }
@@ -717,7 +693,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       if (item.icon) {
         // a new icon is placed afresh on its note, in its own proportions
         const of = moved.get(item.of) || onSlate.get(ofId)
-        const spot = of && (iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT) || iconBox(item.role, of, item.aspect))
+        const spot = of && (iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT, { linked: item.linked }) || iconBox(item.role, of, item.aspect))
         if (spot) Object.assign(looks, spot)
       } else if (typeof item.shape === 'object') Object.assign(looks, { width: geometry.width ?? Math.round(note.width), height: geometry.height ?? Math.round(note.height) })
       // (an outline keeps the note's own size: the engine would otherwise keep the outline's proportions)

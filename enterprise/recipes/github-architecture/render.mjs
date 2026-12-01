@@ -102,11 +102,16 @@ export function drillDown(m, mod, { folder = null } = {}) {
     name: `Modules — ${m.repo} › ${mod.name}`,
     folder: folder || [{ key: `repo:${m.repo}`, name: String(m.repo).split('/').pop() }],
     graph: {
-      nodes: drill.groups.map((g) => ({ key: g.key, text: `${g.name}\n${g.files} file${g.files === 1 ? '' : 's'}`, ...roleLook('folder', { colors: MODULE_COLOR }), ...(refOf(m) && { link: { url: `https://github.com/${m.repo}/tree/${refOf(m)}/${mod.path ? `${mod.path}/` : ''}${g.name}` } }) })),
+      // a group stands for a folder (path); the module's top-level files and "+N more folders" link to the module's own folder
+      nodes: drill.groups.map((g) => ({ key: g.key, text: `${g.name}\n${g.files} file${g.files === 1 ? '' : 's'}`, ...roleLook('folder', { colors: MODULE_COLOR }), ...(refOf(m) && { link: { url: `https://github.com/${m.repo}/tree/${refOf(m)}/${[mod.path, g.path === undefined ? g.name : g.path].filter(Boolean).join('/')}` } }) })),
       edges: drill.edges.map((e) => ({ from: e.from, to: e.to, style: { lineWidth: weightWidth(e.weight) } })),
       layout: 'layered',
     },
-    notes: withCredits([{ key: 'back', text: `Part of ${mod.name} in ${m.repo}`, link: { slate: { role: 'modules', key: m.repo } }, anchor: 'top-left' }], drill.groups.map(() => ({ role: 'folder', icon: true }))),
+    notes: withCredits([
+      { key: 'back', text: `Part of ${mod.name} in ${m.repo}`, link: { slate: { role: 'modules', key: m.repo } }, anchor: 'top-left' },
+      // nothing is left out without a word: the smallest folders are one note, and the legend says so
+      ...(drill.more ? [{ key: 'more', text: `${drill.more.groups} smaller folders (${drill.more.files} files) are shown together as one note.`, anchor: 'legend' }] : []),
+    ], drill.groups.map(() => ({ role: 'folder', icon: true }))),
   }
 }
 

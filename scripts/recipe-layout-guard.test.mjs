@@ -281,7 +281,7 @@ test('a module slate drawn in one long row is laid out again once: it reads at f
       continue
     }
     const box = boxOfNote(note)
-    const spot = iconSpot(n.role, box, n.text, n.icon.aspect, Number(note.fontSize) || undefined) || iconBox(n.role, box, n.icon.aspect)
+    const spot = iconSpot(n.role, box, n.text, n.icon.aspect, Number(note.fontSize) || undefined, { linked: Boolean(n.link) }) || iconBox(n.role, box, n.icon.aspect)
     assert.deepEqual(boxOfNote(icon), spot, `icon of ${n.key}`)
     assert.ok(inside(boxOfNote(icon), box), `icon of ${n.key} on its note`)
   }

@@ -114,6 +114,80 @@ function moduleOf(path, context, depth) {
 
 const sortBy = (key) => (a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0)
 
+const bump = (map, key, n = 1) => map.set(key, (map.get(key) || 0) + n)
+// The key with the most, ties to the first by name.
+const most = (map) => [...map].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? null
+
+/**
+ * One module's drill-down: its files in groups, one or two folders below the module, and the imports
+ * between the groups. A file that sits in the module's own folder joins the group it imports most (else
+ * the one that imports it most; else the module's top-level files together), so no group is one file
+ * named by itself. Past MODEL_LIMITS.drillNotes groups, groups are one folder deep; past that again,
+ * the smallest are shown together as one "+N more folders" group, so every file and import is still
+ * counted (more: { groups, files } says what it holds).
+ */
+export function drillGroups(m, fileEdges) {
+  const rel = (file) => file.slice(m.path ? m.path.length + 1 : 0)
+  const folderOf = (file, levels) => {
+    const parts = rel(file).split('/')
+    return parts.length > 1 ? parts.slice(0, Math.min(levels, parts.length - 1)).join('/') : null
+  }
+  const inModule = new Set(m.files)
+  const edges = fileEdges.filter((e) => inModule.has(e.from) && inModule.has(e.to) && e.from !== e.to)
+  const group = (levels) => {
+    const of = new Map()
+    for (const f of m.files) {
+      const g = folderOf(f, levels)
+      if (g !== null) of.set(f, g)
+    }
+    // top-level files: by what they import, then by what imports them (twice, so a file that imports
+    // only another top-level file follows it)
+    for (let pass = 0; pass < 2; pass++) {
+      for (const f of m.files) {
+        if (of.has(f)) continue
+        const out = new Map()
+        const inn = new Map()
+        for (const e of edges) {
+          if (e.from === f && of.has(e.to)) bump(out, of.get(e.to))
+          if (e.to === f && of.has(e.from)) bump(inn, of.get(e.from))
+        }
+        const g = most(out) ?? most(inn)
+        if (g !== null) of.set(f, g)
+      }
+    }
+    const top = `(top-level files)`
+    for (const f of m.files) if (!of.has(f)) of.set(f, top)
+    return of
+  }
+  let of = group(2)
+  if (new Set(of.values()).size > MODEL_LIMITS.drillNotes) of = group(1)
+  const sizes = new Map()
+  for (const g of of.values()) bump(sizes, g)
+  let more = null
+  if (sizes.size > MODEL_LIMITS.drillNotes) {
+    const ranked = [...sizes].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    const rest = ranked.slice(MODEL_LIMITS.drillNotes - 1)
+    const restSet = new Set(rest.map(([g]) => g))
+    more = { groups: rest.length, files: rest.reduce((n, [, c]) => n + c, 0) }
+    for (const [f, g] of of) if (restSet.has(g)) of.set(f, '(more)')
+  }
+  const files = new Map()
+  for (const g of of.values()) bump(files, g)
+  const keyOf = (g) => `${m.key}/${g}`
+  const nameOf = (g) => (g === '(more)' ? `+${more.groups} more folders` : g === '(top-level files)' ? `${m.name} (top-level files)` : g)
+  const w = new Map()
+  for (const e of edges) {
+    const a = of.get(e.from)
+    const b = of.get(e.to)
+    if (a !== b) bump(w, `${keyOf(a)}->${keyOf(b)}`)
+  }
+  return {
+    groups: [...files].map(([g, n]) => ({ key: keyOf(g), name: nameOf(g), path: g.startsWith('(') ? null : g, files: n })).sort(sortBy('key')),
+    edges: [...w].map(([id, weight]) => ({ from: id.split('->')[0], to: id.split('->')[1], weight })).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : 1)),
+    ...(more && { more }),
+  }
+}
+
 /**
  * The architecture model. input: { repo, sha, facts, context, config: { groupingDepth, showExternal, colorByOwner } }
  */
@@ -232,37 +306,10 @@ export function buildModel({ repo, sha = null, facts, context, config = {} }) {
     drill: m.files.length > MODEL_LIMITS.drillFiles,
   })).sort(sortBy('key'))
 
-  // Drill-down graphs: inside a module, its files grouped one folder below the module.
+  // Drill-down graphs: inside a module, its files grouped by folder below the module (drillGroups):
+  // every file in exactly one group, no group named after one file, nothing dropped without a word.
   const drills = {}
-  for (const m of moduleList.filter((x) => x.drill)) {
-    const groupOf = (file) => {
-      const rest = file.slice(m.path ? m.path.length + 1 : 0)
-      const parts = rest.split('/')
-      return parts.length > 1 ? parts.slice(0, Math.min(2, parts.length - 1)).join('/') : rest
-    }
-    let groups = new Map()
-    for (const f of m.files) (groups.get(groupOf(f)) || groups.set(groupOf(f), []).get(groupOf(f))).push(f)
-    if (groups.size > MODEL_LIMITS.drillNotes) {
-      groups = new Map()
-      for (const f of m.files) {
-        const g = groupOf(f).split('/')[0]
-        ;(groups.get(g) || groups.set(g, []).get(g)).push(f)
-      }
-    }
-    const groupKey = new Map()
-    for (const [g, files] of groups) for (const f of files) groupKey.set(f, `${m.key}/${g}`)
-    const w = new Map()
-    for (const e of fileEdges) {
-      const a = groupKey.get(e.from)
-      const b = groupKey.get(e.to)
-      if (a && b && a !== b) w.set(`${a}->${b}`, (w.get(`${a}->${b}`) || 0) + 1)
-    }
-    drills[m.key] = {
-      groups: [...groups].map(([g, files]) => ({ key: `${m.key}/${g}`, name: g, files: files.length })).sort(sortBy('key')).slice(0, MODEL_LIMITS.drillNotes),
-      edges: [...w].map(([id, weight]) => ({ from: id.split('->')[0], to: id.split('->')[1], weight })).sort(sortBy('from')),
-    }
-  }
-
+  for (const m of moduleList.filter((x) => x.drill)) drills[m.key] = drillGroups(m, fileEdges)
   // Services from every infrastructure source.
   const raw = []
   for (const p of paths) for (const s of facts[p].services || []) raw.push({ ...s, file: p })

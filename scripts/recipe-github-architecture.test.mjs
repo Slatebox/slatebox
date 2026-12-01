@@ -9,6 +9,8 @@ import recipe from '../enterprise/recipes/github-architecture/index.mjs'
 import { FILES, PUSH_NEW_EDGE, REPO } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
 import { createFakeGithub } from './fakes/github-api.mjs'
 import { createTestContext, memoryLedger, testBudget } from './fakes/github-recipe-context.mjs'
+import { buildModel, MODEL_LIMITS } from '../web/app/imports/api/common/architecture/model.mjs'
+import { drillDown } from '../enterprise/recipes/github-architecture/render.mjs'
 
 const NOW = Date.parse('2026-11-27T12:00:00Z')
 const CONFIG = { repos: [REPO], labels: false }
@@ -221,4 +223,69 @@ test('history rewritten (the last commit is gone): the next run reads the reposi
   const out = await recipe.run(ctx)
   assert.ok(w.github.calls.some((c) => c.path.includes('/tarball/')))
   assert.equal(slate(out, 'modules').graph.nodes.length, 3)
+})
+
+// Owner 2026-12-01: the web/app/server drill-down showed "enterprise-license.mjs 1 file" boxes, and
+// its 103 top-level entries were cut to the first 80 by name with no word (112 import lines went
+// with them). A module like it: 95 folders and 8 files in its own folder.
+function wideServer() {
+  const facts = {}
+  const dir = 'web/app/server'
+  const folders = Array.from({ length: 95 }, (_, k) => `f${String(k).padStart(2, '0')}`)
+  folders.forEach((f, k) => {
+    const next = folders[(k + 1) % folders.length]
+    // each folder has 1 to 3 files; its first imports the next folder's first (a ring through every folder)
+    for (let n = 0; n <= k % 3; n++) facts[`${dir}/${f}/file${n}.js`] = { lang: 'js', imports: n === 0 ? [`../${next}/file0.js`] : ['./file0.js'] }
+  })
+  // top-level files: two import a folder, one is only imported, one imports only another top-level
+  // file, and one stands alone (it imports nothing here and nothing imports it)
+  facts[`${dir}/main.js`] = { lang: 'js', imports: ['./f90/file0.js', './f90/file1.js', './f03/file0.js'] }
+  facts[`${dir}/enterprise-license.mjs`] = { lang: 'js', imports: ['./f94/file0.js'] }
+  facts[`${dir}/cloud-lock.mjs`] = { lang: 'js', imports: [] }
+  facts[`${dir}/f01/file1.js`].imports.push('../cloud-lock.mjs')
+  facts[`${dir}/startup.js`] = { lang: 'js', imports: ['./main.js'] }
+  facts[`${dir}/voice.js`] = { lang: 'js', imports: [] }
+  facts[`${dir}/wallet.js`] = { lang: 'js', imports: ['./f50/file0.js'] }
+  facts[`${dir}/voting.js`] = { lang: 'js', imports: ['./f51/file0.js'] }
+  facts[`${dir}/trash.js`] = { lang: 'js', imports: ['./f52/file0.js'] }
+  return facts
+}
+
+test('a drill-down keeps every file and import: no silent cut at 80, no box named after one file', () => {
+  const facts = wideServer()
+  const files = Object.keys(facts)
+  const topLevel = files.filter((f) => f.split('/').length === 4).map((f) => f.split('/').pop())
+  assert.equal(new Set(files.map((f) => f.split('/')[3])).size, 103, '103 entries in the module folder, as on main')
+  const model = buildModel({ repo: 'acme/app', sha: 'a'.repeat(40), facts, context: {}, config: { groupingDepth: 3 } })
+  const mod = model.modules.find((m) => m.path === 'web/app/server')
+  const drill = model.drills[mod.key]
+  // at most 80 notes, and every file counted in exactly one of them
+  assert.ok(drill.groups.length <= MODEL_LIMITS.drillNotes, `${drill.groups.length} notes`)
+  assert.equal(drill.groups.reduce((n, g) => n + g.files, 0), files.length, 'every file is in a note')
+  // what does not fit is one "+N more folders" note, and the slate says so
+  const more = drill.groups.find((g) => /^\+\d+ more folders$/.test(g.name))
+  assert.ok(more, 'a "+N more folders" note')
+  assert.equal(drill.more.groups, Number(/\d+/.exec(more.name)[0]))
+  assert.equal(drill.more.files, more.files)
+  // no note is named after a file: top-level files join the folder they import most (or that imports
+  // them), and the one that stands alone is with the module's other top-level files
+  for (const g of drill.groups) {
+    assert.ok(!topLevel.includes(g.name), `no note named after the file ${g.name}`)
+    assert.doesNotMatch(g.name, /\.(m?js|jsx?|tsx?)$/, g.name)
+  }
+  assert.ok(drill.groups.some((g) => g.name === 'server (top-level files)' && g.files === 1), 'voice.js stands alone, under the module\'s name')
+  // every import between two notes is a line between notes that exist (the ring through all 95 folders,
+  // the cut ones included, still closes)
+  const keys = new Set(drill.groups.map((g) => g.key))
+  for (const e of drill.edges) assert.ok(keys.has(e.from) && keys.has(e.to), `${e.from} -> ${e.to}`)
+  assert.ok(drill.edges.some((e) => e.to === more.key) && drill.edges.some((e) => e.from === more.key), 'lines reach the folders shown together')
+  // the same files in any order give the same drill-down
+  const shuffled = Object.fromEntries(Object.entries(facts).reverse())
+  assert.deepEqual(buildModel({ repo: 'acme/app', sha: 'a'.repeat(40), facts: shuffled, context: {}, config: { groupingDepth: 3 } }).drills[mod.key], drill)
+  // the slate: one note per group, the legend names what is shown together, links go to folders
+  const out = drillDown({ ...model, branch: 'main' }, mod)
+  assert.equal(out.graph.nodes.length, drill.groups.length)
+  assert.match(out.notes.find((n) => n.key === 'more').text, new RegExp(`^${drill.more.groups} smaller folders \\(${drill.more.files} files\\) are shown together as one note\\.$`))
+  assert.equal(out.graph.nodes.find((n) => n.key === more.key).link.url, 'https://github.com/acme/app/tree/main/web/app/server')
+  assert.equal(out.graph.nodes.find((n) => n.key.endsWith('/f00')).link.url, 'https://github.com/acme/app/tree/main/web/app/server/f00')
 })
