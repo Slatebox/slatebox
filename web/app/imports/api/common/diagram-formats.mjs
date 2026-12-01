@@ -16,6 +16,11 @@ export const agentReads = (name) => {
   return !lower.endsWith('.drawio.png') && AGENT_READ_EXTENSIONS.some((ext) => lower.endsWith(ext))
 }
 
+// Text the agent reads as a document when the person chose "From a picture or document" (elsewhere a
+// Markdown file is an outline the outline reader draws).
+export const AGENT_TEXT_EXTENSIONS = Object.freeze(['.md', '.markdown', '.txt'])
+export const agentReadsAsText = (name) => AGENT_TEXT_EXTENSIONS.some((ext) => String(name || '').toLowerCase().endsWith(ext))
+
 // The tools named in the dialog, in the order people look for them.
 export const IMPORT_TOOLS = Object.freeze(['draw.io', 'Visio', 'Lucidchart', 'Excalidraw', 'tldraw', 'Graphviz', 'PlantUML', 'Mermaid', 'XMind', 'FreeMind', 'OPML', 'Markdown outlines'])
 

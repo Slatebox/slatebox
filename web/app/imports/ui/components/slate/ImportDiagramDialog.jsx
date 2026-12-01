@@ -21,7 +21,7 @@ import Close from '@mui/icons-material/Close'
 import UploadFile from '@mui/icons-material/UploadFile'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import { expectOwnRuns } from '../../../api/client/ownRuns.mjs'
-import { AGENT_READ_EXTENSIONS, IMPORT_ACCEPT, IMPORT_MAX_BYTES, IMPORT_TOOLS, agentReads, isExcalidrawLink, pastedFileName } from '../../../api/common/diagram-formats.mjs'
+import { AGENT_READ_EXTENSIONS, AGENT_TEXT_EXTENSIONS, IMPORT_ACCEPT, IMPORT_MAX_BYTES, IMPORT_TOOLS, agentReads, agentReadsAsText, isExcalidrawLink, pastedFileName } from '../../../api/common/diagram-formats.mjs'
 import { vendorMark } from '../../../api/common/vendor-logos.mjs'
 import VendorLogo from '../VendorLogo.jsx'
 
@@ -80,7 +80,9 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
   const [plan, setPlan] = useState(null)
   const [answers, setAnswers] = useState({})
   const here = where === 'here' && canAddHere && Boolean(shareId)
-  const byAgent = Boolean(file && agentReads(file.name))
+  // From a picture or document, a Markdown or text file is a document the agent reads.
+  const asText = Boolean(picture && file && agentReadsAsText(file.name))
+  const byAgent = Boolean(file && (agentReads(file.name) || asText))
 
   const close = (result) => {
     setFile(null)
@@ -162,7 +164,7 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
   async function submit() {
     // The plan kept: drawn from its draft (no request), or changed first by the agent with the person's answers.
     if (plan) return run('slates.importDiagram', { draft: plan.draft, ...(said() && { instructions: said() }) })
-    if (file && byAgent) return run('slates.importDiagram', { fileName: file.name, data: base64(await file.arrayBuffer()), ...(planFirst && { planOnly: true }), ...(wish.trim() && { instructions: wish.trim().slice(0, 1000) }) })
+    if (file && byAgent) return run('slates.importDiagram', { fileName: file.name, data: base64(await file.arrayBuffer()), ...(asText && { format: 'document' }), ...(planFirst && { planOnly: true }), ...(wish.trim() && { instructions: wish.trim().slice(0, 1000) }) })
     if (file) return run('slates.importDiagram', { fileName: file.name, data: base64(await file.arrayBuffer()) })
     const text = pasted.trim()
     if (!text) return undefined
@@ -264,11 +266,11 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
               >
                 <UploadFile color="action" />
                 <Typography variant="body2" sx={{ mt: 0.5 }}>{file ? file.name : picture ? 'Drop a picture or document here, or choose one' : 'Drop a file here, or choose one'}</Typography>
-                <input ref={picker} hidden type="file" accept={(picture ? [...AGENT_READ_EXTENSIONS, '.md', '.txt'] : IMPORT_ACCEPT).join(',')} data-import-file="" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
+                <input ref={picker} hidden type="file" accept={(picture ? [...AGENT_READ_EXTENSIONS, ...AGENT_TEXT_EXTENSIONS] : IMPORT_ACCEPT).join(',')} data-import-file="" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
               </Box>
               {byAgent && (
                 <Stack spacing={1} data-import-agent="">
-                  <Alert severity="info">The agent reads this {/\.(pdf|docx)$/i.test(file.name) ? 'document' : 'picture'} and draws what it shows. {agentCost()}</Alert>
+                  <Alert severity="info">The agent reads this {asText || /\.(pdf|docx)$/i.test(file.name) ? 'document' : 'picture'} and draws what it shows. {agentCost()}</Alert>
                   <FormControlLabel control={<Switch checked={planFirst} onChange={(e) => setPlanFirst(e.target.checked)} inputProps={{ 'data-import-plan-first': '' }} />} label="Plan first: see what it will draw, and answer its questions" />
                   <TextField label="What to draw (optional)" size="small" value={wish} onChange={(e) => setWish(e.target.value)} inputProps={{ maxLength: 500 }} helperText="For example: only the payment steps, or one frame per team." />
                 </Stack>

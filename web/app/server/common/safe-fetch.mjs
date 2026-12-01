@@ -2,7 +2,8 @@
 // only to a public address: the host is resolved, every address it resolves to must be public,
 // and the connection is made to that checked address (so a second DNS answer cannot swap it).
 // Redirects are followed by hand, a few at most, each checked the same way. The body is capped
-// in bytes and the whole request in time.
+// in bytes (the declared length and the bytes as they arrive) and the whole request in time: one
+// deadline for every hop, enforced by a timer, so a server that trickles bytes cannot hold it open.
 import https from 'node:https'
 import dns from 'node:dns'
 import net from 'node:net'
@@ -108,12 +109,17 @@ export function publicLookup(resolve = dns.lookup) {
   }
 }
 
-function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent }) {
-  return new Promise((resolve, reject) => {
+function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, ca }) {
+  return new Promise((settleOk, settleError) => {
     const remaining = deadline - Date.now()
-    if (remaining <= 0) return reject(new FetchRefused('The address took too long to answer.'))
+    if (remaining <= 0) return settleError(new FetchRefused('The address took too long to answer.'))
+    let timer = null
+    const resolve = (value) => { clearTimeout(timer); settleOk(value) }
+    const reject = (error) => { clearTimeout(timer); settleError(error) }
+    // The connection goes to the address lookup checked (never a second answer), with the host's own
+    // name for TLS (SNI and the certificate check) and the Host header.
     const req = https.request(url, {
-      method: 'GET', lookup, timeout: remaining,
+      method: 'GET', lookup, timeout: remaining, ...(ca && { ca }),
       headers: { 'user-agent': userAgent || 'Slatebox image fetch', accept: accept || '*/*' },
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
@@ -143,17 +149,23 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent }) {
       res.on('end', () => resolve({ bytes: Buffer.concat(chunks), contentType: String(res.headers['content-type'] || '').split(';')[0].trim().toLowerCase() }))
       res.on('error', reject)
     })
+    // The whole request in time, however the bytes arrive (the socket timeout only sees silence).
+    timer = setTimeout(() => {
+      reject(new FetchRefused('The address took too long to answer.'))
+      req.destroy()
+    }, remaining)
     req.on('timeout', () => req.destroy(new FetchRefused('The address took too long to answer.')))
     req.on('error', reject)
     req.end()
   })
 }
 
-export async function safeFetch(raw, { maxBytes = DEFAULT_MAX_BYTES, timeoutMs = DEFAULT_TIMEOUT_MS, contentTypes, lookup = publicLookup(), accept, allowHosts, userAgent } = {}) {
+// ca: extra certificate authorities to trust (tests only; certificates are always checked).
+export async function safeFetch(raw, { maxBytes = DEFAULT_MAX_BYTES, timeoutMs = DEFAULT_TIMEOUT_MS, contentTypes, lookup = publicLookup(), accept, allowHosts, userAgent, ca } = {}) {
   const deadline = Date.now() + timeoutMs
   let url = checkUrl(raw, allowHosts)
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const result = await requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent })
+    const result = await requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, ca })
     if (result.redirect) {
       url = checkUrl(result.redirect, allowHosts)
       continue

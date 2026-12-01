@@ -18,7 +18,7 @@ import { FIXTURES } from '../web/app/server/ai-control/fixtures/index.mjs'
 import { EVALS } from '../web/app/server/ai-control/evals/index.mjs'
 import { RECALL_BAR, VISION_SET, expectedOf, scoreSet, svgOf } from '../web/app/server/ai-control/evals/vision-set.mjs'
 import { SIGNUP_PNG } from '../web/app/server/ai-control/fixtures/vision-picture.mjs'
-import { AGENT_READ_EXTENSIONS, IMPORT_ACCEPT, agentReads } from '../web/app/imports/api/common/diagram-formats.mjs'
+import { AGENT_READ_EXTENSIONS, AGENT_TEXT_EXTENSIONS, IMPORT_ACCEPT, agentReads, agentReadsAsText } from '../web/app/imports/api/common/diagram-formats.mjs'
 import { createSuggestionStore } from '../web/app/server/agents/suggestions.mjs'
 
 const { applyPlanToJSON } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/operations')
@@ -209,6 +209,8 @@ function world({ answers = [answer(FLOW)], abort = null } = {}) {
         fetched.push(url)
         if (url.endsWith('/flow.png')) return { bytes: PNG, contentType: 'image/png' }
         if (url.endsWith('/flow.dot')) return { bytes: Buffer.from('digraph { a -> b }'), contentType: 'text/plain' }
+        if (url.endsWith('/plan.md')) return { bytes: Buffer.from('# Checkout\nWe ask, then check, then pay.'), contentType: 'text/plain' }
+        if (url.endsWith('/plan')) return { bytes: Buffer.from('# Refunds\nAsk, approve, pay back.'), contentType: 'text/markdown' }
         throw new Error('The address did not answer.')
       },
     },
@@ -417,6 +419,21 @@ test('the eval set: 20 diagrams, each a screenshot and a sketch, scored for note
   assert.equal(scoreSet([]).passed, false)
 })
 
+test('Markdown is a document the agent reads: a link to a .md file or one served as text/markdown, and a .md file sent as a document', async () => {
+  const w = world()
+  const byPath = await w.registry.run(ana, 'slates.importDiagram', { url: 'https://example.com/docs/plan.md', planOnly: true })
+  assert.equal(byPath.body.format, 'document')
+  assert.match(w.asked.at(-1).request.prompts[0].content[0].text, /We ask, then check, then pay\./)
+  const byType = await w.registry.run(ana, 'slates.importDiagram', { url: 'https://example.com/docs/plan', planOnly: true })
+  assert.equal(byType.body.format, 'document')
+  assert.match(w.asked.at(-1).request.prompts[0].content[0].text, /# Refunds/)
+  const sent = await w.registry.run(ana, 'slates.importDiagram', { fileName: 'plan.md', data: Buffer.from('# Plan\nStep one, then two.').toString('base64'), format: 'document', planOnly: true })
+  assert.equal(sent.body.format, 'document')
+  assert.equal(w.asked.length, 3)
+  // Other text at a link is still not read (a Graphviz file goes as data or text, to its own reader).
+  await assert.rejects(w.registry.run(ana, 'slates.importDiagram', { url: 'https://example.com/flow.dot' }), { status: 415 })
+})
+
 // ------------------------------------------------------------------ the dialog
 
 test('Import a diagram offers pictures and documents, with the agent\'s plan first and the cost said before anything runs', () => {
@@ -424,7 +441,13 @@ test('Import a diagram offers pictures and documents, with the agent\'s plan fir
   assert.equal(agentReads('whiteboard.JPG'), true)
   assert.equal(agentReads('flow.drawio.png'), false)
   assert.equal(agentReads('flow.dot'), false)
+  // From a picture or document, Markdown and text files are documents the agent reads (sent as format document).
+  for (const name of ['plan.md', 'PLAN.MARKDOWN', 'notes.txt']) assert.equal(agentReadsAsText(name), true, name)
+  assert.equal(agentReadsAsText('flow.mmd'), false)
+  for (const ext of AGENT_TEXT_EXTENSIONS) assert.ok(IMPORT_ACCEPT.includes(ext), ext)
   const dialog = read('web/app/imports/ui/components/slate/ImportDiagramDialog.jsx')
+  assert.match(dialog, /const asText = Boolean\(picture && file && agentReadsAsText\(file\.name\)\)/)
+  assert.match(dialog, /\.\.\.\(asText && \{ format: 'document' \}\)/)
   assert.match(dialog, /data-import-plan-first/)
   assert.match(dialog, /planOnly: true/)
   assert.match(dialog, /data-import-plan=""/)

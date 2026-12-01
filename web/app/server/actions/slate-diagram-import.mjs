@@ -344,9 +344,13 @@ export default defineAction({
       if (!checked.user || checked.user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
     }
     let bytes = null
+    // A link to Markdown (served as text/markdown, or a .md/.markdown path) is a document the agent reads.
+    let linkedMarkdown = false
     if (input.url !== undefined) {
       try {
-        bytes = (await readerOf(ctx.deps).fetch(input.url)).bytes
+        const fetched = await readerOf(ctx.deps).fetch(input.url)
+        bytes = fetched.bytes
+        linkedMarkdown = fetched.contentType === 'text/markdown' || /\.(md|markdown)$/i.test(new URL(input.url).pathname)
       } catch (error) {
         if (error?.status) throw error
         throw problem(422, 'url_unreadable', `That address could not be read: ${String(error?.message || 'no answer').slice(0, 200)}`)
@@ -358,7 +362,7 @@ export default defineAction({
     let model
     try {
       // A picture or a document the agent reads (a draft is one already read); any other file a reader takes as it is.
-      const agentFormat = bytes ? agentFormatOf(bytes, input.format) : Object.hasOwn(AGENT_FORMATS, input.format) ? input.format : 'picture'
+      const agentFormat = bytes ? agentFormatOf(bytes, input.format ?? (linkedMarkdown ? 'document' : undefined)) : Object.hasOwn(AGENT_FORMATS, input.format) ? input.format : 'picture'
       if (agentFormat) return await readByAgent(principal, input, { format: agentFormat, bytes, fileName: input.fileName }, ctx, checked)
       if (input.url !== undefined) throw problem(415, 'diagram_unsupported', 'A url is for a picture or a document. Send a diagram file as data or text.')
       if (input.planOnly || input.instructions !== undefined) throw problem(400, 'invalid_request', PICTURE_INPUT_RULE)
