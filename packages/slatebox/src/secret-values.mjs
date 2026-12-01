@@ -6,6 +6,7 @@
 import { EXIT, InstallError } from './errors.mjs'
 import { generateKek, looksLikeKey, resolveRef } from './secrets.mjs'
 import { runAs } from './invocation.mjs'
+import { notATunnelToken, tunnelTokenInfo } from './targets/cloudflare.mjs'
 
 // A reference is printed in messages, unless it looks like a key typed in its place.
 const shown = ref => (ref.startsWith('env:') && looksLikeKey(ref.slice(4)) ? 'a variable name that looks like a key' : ref)
@@ -20,7 +21,7 @@ export async function secretValues(ctx, wanted, stored = {}) {
   const generated = []
   const missing = []
   for (const [name, ref] of Object.entries(wanted)) {
-    if (ref === 'tunnel') {
+    if (ref === 'tunnel' || (ref === 'stored' && name === 'SLATEBOX_TUNNEL_TOKEN' && ctx.tunnelToken)) {
       // The team address's tunnel token: fetched from Slatebox Cloud for this run, or the one stored.
       const value = ctx.tunnelToken ?? stored[name]
       if (value) values[name] = value
@@ -32,8 +33,17 @@ export async function secretValues(ctx, wanted, stored = {}) {
         generated.push(name)
       }
     } else {
-      const ask = ctx.interactive && ctx.prompt ? () => ctx.prompt.secret(`Value for ${name} (not shown)`) : undefined
+      const question = name === 'SLATEBOX_TUNNEL_TOKEN' ? 'Paste the tunnel\'s connector token (not shown)' : `Value for ${name} (not shown)`
+      const ask = ctx.interactive && ctx.prompt ? () => ctx.prompt.secret(question) : undefined
       const value = (ref === 'prompt' && stored[name]) ? stored[name] : (await resolveRef(ref, { env: ctx.env, ask })) ?? stored[name]
+      // Your own tunnel's connector token is checked here, before anything is written; only the
+      // tunnel's id (not a secret) is ever shown.
+      if (value && name === 'SLATEBOX_TUNNEL_TOKEN') {
+        const info = tunnelTokenInfo(value)
+        if (!info) throw new InstallError(EXIT.USAGE, notATunnelToken(value))
+        if (ctx.tunnelShown !== info.tunnelId) ctx.out?.step?.('tunnel', 'ok', `Cloudflare Tunnel ${info.tunnelId}`)
+        ctx.tunnelShown = info.tunnelId
+      }
       if (value) values[name] = value
       else missing.push({ field: name, question: `${name} comes from ${shown(ref)}, which is empty or unreadable`, flag: ref.startsWith('env:') && shown(ref) === ref ? `export ${ref.slice(4)}=…` : shown(ref), default: null })
     }

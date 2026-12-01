@@ -10,6 +10,7 @@
 import { EXIT, InstallError } from '../errors.mjs'
 import { aiEnv } from '../ai/settings-adapter.mjs'
 import { phonesAndSignup } from '../answers.mjs'
+import { tunnelName } from '../targets/cloudflare.mjs'
 
 // The disclosure for an address reached through Cloudflare (owner-approved wording).
 export const CLOUDFLARE_DISCLOSURE = 'HTTPS ends at Cloudflare; your slates, files and database stay on your server.'
@@ -54,6 +55,15 @@ export function settingsFor(answers, caps, { deferred = false } = {}) {
     require('SLATEBOX_TUNNEL_TOKEN', 'a team address (https://<name>.slatebox.team)')
     env.SLATEBOX_HTTPS = 'off'
     notes.push(`${answers.address.url} reaches Slatebox through an outbound Cloudflare Tunnel from the container: no DNS, no open ports, no certificates. Only 127.0.0.1 is published here.`)
+  }
+  // Your own Cloudflare Tunnel: the same, in your own Cloudflare account and zone.
+  const own = answers.address.tunnel
+  if (own) {
+    require('SLATEBOX_TUNNEL_TOKEN', 'your own Cloudflare Tunnel')
+    env.SLATEBOX_HTTPS = 'off'
+    notes.push(own.api
+      ? `After you confirm, the installer uses your Cloudflare API token once (it is not saved) to make or find the tunnel ${tunnelName(own.host)} in your account, route ${own.host} to it (service http://localhost:7070, a proxied CNAME; an existing record is never replaced) and fetch its connector token.`
+      : `${answers.address.url} reaches Slatebox through your own Cloudflare Tunnel: the container's cloudflared connects out with its connector token. In Cloudflare its public hostname ${own.host} goes to http://localhost:7070, with HTTP Host Header ${own.host}.`)
   }
   if (answers.acmeCa) { require('SLATEBOX_ACME_CA', 'a custom certificate authority'); env.SLATEBOX_ACME_CA = answers.acmeCa }
 
@@ -115,6 +125,9 @@ export function settingsFor(answers, caps, { deferred = false } = {}) {
   else warnings.push('This image does not accept SLATEBOX_KEY_ENCRYPTION_KEY, so people cannot save their own AI and call keys on it. A newer image can.')
   Object.assign(secrets, ai.secrets)
   if (answers.address.team) secrets.SLATEBOX_TUNNEL_TOKEN = 'tunnel'
+  // Your own tunnel's connector token: where it is (env:, file:, prompt), the one stored, or (the
+  // API way) the one the installer fetched for this run.
+  if (own) secrets.SLATEBOX_TUNNEL_TOKEN = own.api && !own.token ? 'tunnel' : own.token
   if (answers.mail?.urlFrom) secrets.SLATEBOX_MAIL_URL = answers.mail.urlFrom
 
   return { env, secrets, warnings, notes, hostGateway: ai.hostGateway, unchecked }

@@ -7,6 +7,7 @@ import { looksLikeKey } from './secrets.mjs'
 import { teamAddressProblem, teamHost } from './cloud.mjs'
 import { availability } from './targets/address.mjs'
 import { runAs } from './invocation.mjs'
+import { pasteSteps, tunnelHostProblem } from './targets/cloudflare.mjs'
 
 /** Ask for a team address until one is free. Taken, reserved and blocked names get the same answer. */
 export async function askTeamAddress(ctx, p) {
@@ -48,6 +49,28 @@ async function askTeamAddressRich(ctx, p) {
     }
     name = await ask()
   }
+}
+
+/** Your own Cloudflare Tunnel: its host name, then how its connector token is given (or the API way). */
+export async function askOwnTunnel(ctx, p) {
+  const rich = Boolean(p.rich)
+  const host = (await p.text('Host name in your Cloudflare zone (for example boards.example.com)', { label: 'Host name', normalize: v => v.trim().toLowerCase(), validate: v => tunnelHostProblem(v.trim().toLowerCase()) })).trim().toLowerCase()
+  const how = await p.choose('How will you give the tunnel?', [
+    { value: 'prompt', label: 'Paste its connector token now, hidden (it goes only into the secrets file)', title: 'Paste the connector token', hint: 'from Cloudflare: Networks › Tunnels › Install connector' },
+    { value: 'file', label: 'Its connector token is in a file (I will give the path)', title: 'The token is in a file' },
+    { value: 'env', label: 'Its connector token is in an environment variable (I will give its name)', title: 'The token is in a variable' },
+    { value: 'api', label: 'Let the installer set it up with a scoped Cloudflare API token (used once, not saved)', title: 'Set it up with a Cloudflare API token', hint: 'Cloudflare Tunnel: Edit, and DNS: Edit on this zone · used once, not saved' },
+  ], { default: 'prompt', label: 'Tunnel' })
+  if (how !== 'api') {
+    const steps = pasteSteps(host)
+    if (p.note) p.note('info', steps.join(' '))
+    else ctx.stderr.write(steps.map(line => `  ${line}\n`).join(''))
+  }
+  if (how === 'prompt') return { host, token: 'prompt', api: null }
+  if (how === 'file') return { host, token: `file:${await p.text('Path of the file that holds the connector token', { label: 'Token file' })}`, api: null }
+  if (how === 'env') return { host, token: `env:${await p.text('Name of the environment variable that holds the connector token', { validate: variableName(false), label: 'Token variable' })}`, api: null }
+  if (!rich) ctx.stderr.write('  The API token needs Account › Cloudflare Tunnel › Edit and Zone › DNS › Edit on this zone only. It is used once and never saved.\n')
+  return { host, token: null, api: `env:${await p.text('Name of the environment variable that holds the Cloudflare API token', { validate: variableName(false), label: 'API token variable' })}` }
 }
 
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
@@ -170,13 +193,16 @@ export async function interview(ctx, partial) {
   // Address
   p.section?.('Address', 2, 6)
   a.address ||= {}
-  if (!has(a.address, 'url') && !has(a.address, 'domain') && a.address.team === undefined && !has(a.address, 'port') && (a.target === 'local' || a.target === 'ssh')) {
+  if (!has(a.address, 'url') && !has(a.address, 'domain') && a.address.team === undefined && !has(a.address, 'tunnel') && !has(a.address, 'port') && (a.target === 'local' || a.target === 'ssh')) {
     const where = await p.choose('Where should your team open Slatebox?', [
       { value: 'team', label: 'A free team address, https://<name>.slatebox.team  (recommended: no DNS, ports or certificates)', title: 'A free team address', hint: '<name>.slatebox.team · no DNS, ports or certificates', recommended: true },
-      { value: 'domain', label: 'My own domain (I point DNS at this server, or I run a proxy)', title: 'My own domain', hint: a.target === 'local' ? 'you point DNS at this computer, or run a proxy' : 'you point DNS at this server, or run a proxy' },
-      { value: 'local', label: a.target === 'local' ? `Only this computer, http://localhost:${ctx.freePort}` : `Plain http://${a.ssh?.host || '<server>'}:7070, no HTTPS`, title: a.target === 'local' ? 'Only this computer' : 'Plain HTTP', hint: a.target === 'local' ? `http://localhost:${ctx.freePort}` : `http://${a.ssh?.host || '<server>'}:7070, no HTTPS` },
+      { value: 'tunnel', label: 'My own Cloudflare Tunnel (your account and domain; no open ports)', title: 'My own Cloudflare Tunnel', hint: 'your Cloudflare account and domain · no open ports' },
+      { value: 'domain', label: 'My own domain (my DNS and HTTPS, or my proxy; works on our network or the internet)', title: 'My own domain', hint: a.target === 'local' ? 'you point DNS at this computer, or run a proxy' : 'you point DNS at this server, or run a proxy' },
+      // Phones need an address: choosing it now avoids signing people in again later (an address change).
+      { value: 'local', label: a.target === 'local' ? `Only this computer, http://localhost:${ctx.freePort} (no phones; choosing an address now avoids re-signing people in later)` : `Plain http://${a.ssh?.host || '<server>'}:7070, no HTTPS (no phones)`, title: a.target === 'local' ? 'Only this computer' : 'Plain HTTP', hint: a.target === 'local' ? `http://localhost:${ctx.freePort} · no phones` : `http://${a.ssh?.host || '<server>'}:7070, no HTTPS · no phones` },
     ], { default: 'team', label: 'Address' })
     if (where === 'team') a.address.team = await askTeamAddress(ctx, p)
+    else if (where === 'tunnel') a.address.tunnel = await askOwnTunnel(ctx, p)
     else if (where === 'domain') a.address.domain = await p.text('Domain name, pointed at this server (for example boards.example.com)', rich ? { label: 'Domain' } : undefined)
     else {
       a.address.team = null
@@ -184,7 +210,7 @@ export async function interview(ctx, partial) {
       else a.address.port = 7070
     }
   }
-  if (!has(a.address, 'url') && !has(a.address, 'domain') && !a.address.team && !(a.address.team === null && has(a.address, 'port'))) {
+  if (!has(a.address, 'url') && !has(a.address, 'domain') && !a.address.team && !has(a.address, 'tunnel') && !(a.address.team === null && has(a.address, 'port'))) {
     if (a.target === 'local' && !has(a.address, 'port')) {
       const port = await p.text('Port on this computer', { label: 'Port', default: String(ctx.freePort), validate: v => (/^\d+$/.test(v) && Number(v) < 65536 ? null : 'A port number') })
       a.address.port = Number(port)
@@ -240,7 +266,7 @@ export async function interview(ctx, partial) {
     }
   }
 
-  const shaped = { address: { ...a.address, url: a.address.url || (a.address.domain ? `https://${a.address.domain}` : undefined) } }
+  const shaped = { address: { ...a.address, url: a.address.url || (a.address.domain ? `https://${a.address.domain}` : a.address.tunnel?.host ? `https://${a.address.tunnel.host}` : undefined) } }
   const internet = reachedFromInternet(shaped)
   const possible = phonesPossible(shaped)
   a.sso ||= {}

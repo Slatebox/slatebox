@@ -30,6 +30,7 @@ import { exportTeamFile, importTeamFile, inviteMovedPeople, moveTeam } from './m
 import { parse as parseYaml } from './yaml.mjs'
 import { UPDATES_USAGE, ensureUpdater, updatesCommand, withRecordLock } from './updater/commands.mjs'
 import { PHONES_USAGE, phoneLines, phonesCommand } from './phones.mjs'
+import { TUNNEL_USAGE, addressChange, tunnelCommand } from './tunnel.mjs'
 import { REGISTER_USAGE, readRegistration, refreshAfterUpgrade, registerCommand, registrationChoice, registrationStep } from './register.mjs'
 import { runAs, setRunAs } from './invocation.mjs'
 
@@ -46,6 +47,7 @@ export const COMMANDS = Object.freeze([
   { name: 'updates', usage: UPDATES_USAGE, summary: 'automatic updates from GitHub releases (when: Admin › Updates)' },
   { name: 'rename', usage: 'rename <new-name>', summary: 'move the team address to https://<new-name>.slatebox.team' },
   { name: 'address', usage: 'address [release | rotate]', summary: 'the team address: show it, give it back, or get a new tunnel token' },
+  { name: 'tunnel', usage: TUNNEL_USAGE, summary: 'your own Cloudflare Tunnel: its state, a new connector token, or off (this computer only)' },
   { name: 'phones', usage: PHONES_USAGE, summary: 'the Slatebox phone app on this install: turn it on or off, show its QR code' },
   { name: 'uninstall', usage: 'uninstall [--keep-address] [--delete-data --confirm <name>]', summary: 'stop and remove (alias: remove); data is kept unless you say otherwise' },
   { name: 'backup', usage: 'backup [--to <dir>]', summary: 'a complete backup now' },
@@ -96,6 +98,14 @@ then --answers, then the environment. Consent never comes from the environment:
 --yes, --install-docker and --new-encryption-key are typed each time):
   --team-address <name>   claim https://<name>.slatebox.team (3-32 characters: a-z, 0-9, hyphens)
   --local                 this computer only (http://localhost), no team address
+  --cloudflare-tunnel <host>   your own Cloudflare Tunnel at https://<host> (your account and domain;
+                          no open ports; HTTPS ends at Cloudflare, your data stays on your server), with
+                          its connector token from --cloudflare-tunnel-token-file <path> or
+                          --cloudflare-tunnel-token-env <NAME> (or typed hidden at a terminal), or made
+                          for you with a scoped API token: --cloudflare-api-token-env <NAME> |
+                          --cloudflare-api-token-file <path> (Cloudflare Tunnel: Edit, DNS: Edit on the
+                          zone; used once, never saved)
+  --confirm-address-change     move an existing install to another address (with --yes; see the plan)
   --name <id>             several installs can live side by side (default slatebox)
   --answers <file>        YAML or JSON answers (see agent-prompt); never holds secrets
   --target local|ssh|k8s|export     --host user@host  --ssh-port N  --identity <key>
@@ -181,6 +191,8 @@ export function parseFlags(argv) {
     from: { type: 'string' }, out: { type: 'string' }, invite: { type: 'boolean' }, 'keep-archive': { type: 'boolean' },
     passphrase: { type: 'string' }, plain: { type: 'boolean' }, qr: { type: 'boolean' }, 'replace-waiting': { type: 'boolean' }, 'delete-archive': { type: 'boolean' }, email: { type: 'string' },
     'auto-updates': { type: 'boolean' }, 'feed-url': { type: 'string' },
+    // Consent to move an existing install to another address (typed each time, never from the environment).
+    'confirm-address-change': { type: 'boolean' },
     // Registration: typed on the command line only (never SLATEBOX_INSTALL_*, never --answers).
     register: { type: 'string' }, 'register-company': { type: 'string' }, off: { type: 'boolean' },
   }
@@ -339,6 +351,8 @@ export async function main(argv, io = {}) {
   if (interactive && !ctx.prompt) ctx.prompt = createPrompt({ input: io.stdin, output: io.stderr })
 
   ctx.emitPlan = plan => {
+    // Moving an existing install to another address: what stops working, said in every plan.
+    if (ctx.addressChange && plan.action !== 'claim' && !plan.warnings.includes(ctx.addressChange.warning)) plan.warnings.push(ctx.addressChange.warning)
     out.event({ event: 'plan', ...plan })
     if (ctx.rich) {
       // The wizard shows the plan as its review (ctx.confirm); a plan only run shows it all here.
@@ -651,6 +665,12 @@ async function dispatch(ctx, positionals, flags) {
         const prepared = await prepareAnswers(ctx, flags, positionals, revise)
         answers = prepared.answers
         ctx.answers = answers
+        // An existing install moving to another address: listed in the plan, and with --yes it also
+        // takes --confirm-address-change (a person at the terminal approves the plan itself).
+        ctx.addressChange = addressChange(prepared.record, answers)
+        if (ctx.addressChange && !planOnly && (!ctx.interactive || ctx.yes) && !flags['confirm-address-change']) {
+          throw new InstallError(EXIT.NEEDS_INPUT, `"${answers.name}" moves from ${ctx.addressChange.from} to ${ctx.addressChange.to}. ${ctx.addressChange.warning} Show this to the person; once they agree, run the same command with --confirm-address-change.`, { needsConfirmation: true })
+        }
         try {
           done = await applyTarget(ctx, answers, { record: prepared.record, planOnly, explicitContext: prepared.explicitContext })
           break
@@ -838,6 +858,10 @@ async function dispatch(ctx, positionals, flags) {
     }
     case 'ai':
       return aiCommand(ctx, flags, sub, rest)
+    case 'tunnel': {
+      if (rest.length) throw new InstallError(EXIT.USAGE, `Usage: slatebox ${TUNNEL_USAGE}`)
+      return tunnelCommand(ctx, await syncServerRecord(ctx, requireRecord(ctx, flags)), sub, flags, { reapply, status: record => (record.target === 'k8s' ? statusK8s(ctx, record) : statusDocker(ctx, record)), localAddress })
+    }
     case 'phones': {
       if (rest.length) throw new InstallError(EXIT.USAGE, `Usage: slatebox ${PHONES_USAGE}`)
       return phonesCommand(ctx, await syncServerRecord(ctx, requireRecord(ctx, flags)), sub, { reapply })

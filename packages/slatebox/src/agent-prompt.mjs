@@ -45,6 +45,9 @@ you what it still needs. Follow these steps exactly.
    # ssh:  { host: 203.0.113.5, user: root }        with target: ssh
    # address: { team: acme }                         a team address, https://acme.slatebox.team
    # address: { domain: boards.example.com }         for HTTPS on a server or a cluster route
+   # address: { tunnel: { host: boards.example.com, token: "file:/path/to/connector-token" } }
+   #                                                  your own Cloudflare Tunnel (or token: "env:NAME";
+   #                                                  or api: "env:CF_API_TOKEN" to have it made, used once)
    # mobile: on                                     the Slatebox phone app (https addresses only; on by default for a team address)
    # signup: invite                                 invite | open (invite by default for a team address)
    # k8s:  { context: my-cluster, namespace: slatebox, route: ingress, ingressClass: nginx, tlsIssuer: { kind: ClusterIssuer, name: letsencrypt } }

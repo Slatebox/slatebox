@@ -26,6 +26,7 @@ import { secretValues } from '../secret-values.mjs'
 import { envFileText, parseEnvFile } from '../secrets.mjs'
 import { firstFreePort, localHost, MARKER, parseKeyValues, portFree, remotePreflightScript, sshHost, which } from './hosts.mjs'
 import { checkTeamAddress, ensureTeamAddress, TUNNEL_TOKEN } from './address.mjs'
+import { ensureOwnTunnel } from './own-tunnel.mjs'
 import { credentialsPath } from '../cloud.mjs'
 import { removeUpdater } from '../updater/schedule.mjs'
 import { runAs } from '../invocation.mjs'
@@ -399,7 +400,7 @@ async function setAside(host, answers) {
 async function health(ctx, host, answers) {
   const deep = await host.docker(['exec', answers.name, SLATEBOX, 'health', '--deep', '--wait', '60'], { timeout: 120_000 })
   if (deep.code !== 0) return { ok: false, why: lastLine(deep.stderr) || 'slatebox health failed' }
-  if (answers.address.team) return teamHealth(ctx, host, answers)
+  if (answers.address.team || answers.address.tunnel) return teamHealth(ctx, host, answers)
   // From outside, the way a browser asks (the host updater, in a container, asks through the host: ctx.outsideUrl).
   const url = `${ctx.outsideUrl || answers.address.url}/readyz`
   let outside = false
@@ -434,7 +435,9 @@ async function teamHealth(ctx, host, answers) {
   if (tunnel?.ready) ctx.out.step('tunnel', 'ok', `Secure tunnel connected (${tunnel.connections} connection${tunnel.connections === 1 ? '' : 's'})`)
   // A refused tunnel stays down until it gets a new token: no point probing the address.
   if (tunnel?.state === 'failed') {
-    return { ok: true, warning: `Slatebox is healthy on this computer, but Cloudflare refused its secure tunnel (a revoked token or a suspended address), so ${answers.address.url} does not reach it. See ${runAs()} status and ${runAs()} logs --service tunnel; ${runAs()} address rotate gets a new token.` }
+    return { ok: true, warning: answers.address.tunnel
+      ? `Slatebox is healthy on this computer, but Cloudflare refused its tunnel's connector token (the tunnel was deleted, or the token replaced), so ${answers.address.url} does not reach it. See slatebox logs --service tunnel; slatebox tunnel token gives it a new token.`
+      : `Slatebox is healthy on this computer, but Cloudflare refused its secure tunnel (a revoked token or a suspended address), so ${answers.address.url} does not reach it. See slatebox status and slatebox logs --service tunnel; slatebox address rotate gets a new token.` }
   }
 
   const url = `${answers.address.url}/readyz`
@@ -716,7 +719,7 @@ async function applyOn(ctx, host, answers, { record, planOnly = false, imageRef,
     // The key encryption key is made once and then kept; referenced keys are read now. Before
     // the plan is approved, a team address that is still to be claimed has no token: the plan
     // shows a stand-in, and nothing is written until the claim has brought the real one.
-    const pending = team && !ctx.tunnelToken && !stored[TUNNEL_TOKEN]
+    const pending = (team || answers.address.tunnel?.api) && !ctx.tunnelToken && !stored[TUNNEL_TOKEN]
     const secrets = await secretValues(pending ? { ...ctx, tunnelToken: PENDING_TOKEN } : ctx, settings.secrets, stored)
     generated = secrets.generated
     kept = Object.fromEntries(Object.entries(stored).filter(([name]) => !(name in secrets.values) && name === KEK))
@@ -835,6 +838,12 @@ async function applyOn(ctx, host, answers, { record, planOnly = false, imageRef,
     await ensureTeamAddress(ctx, answers, team, stored)
     await render()
   }
+  // Your own tunnel the API way: made (or found) now, after the yes; the API token is not kept.
+  if (answers.address.tunnel?.api && !ctx.tunnelToken && !stored[TUNNEL_TOKEN]) {
+    await ensureOwnTunnel(ctx, answers)
+    await render()
+  }
+  if (answers.address.tunnel?.api) answers.address.tunnel = { ...answers.address.tunnel, token: 'stored', api: null }
 
   // Before an upgrade, a backup the rollback can restore.
   let preUpgrade = null
@@ -873,7 +882,7 @@ async function applyOn(ctx, host, answers, { record, planOnly = false, imageRef,
   if (!result.ok) await rollback(ctx, host, answers, { aside: asideNow, previous, preUpgrade, previousImage, previousRestores, why: result.why })
   if (asideNow) await host.docker(['rm', '--force', previousName(answers.name)])
   if (result.warning) out.step('health', 'warn', result.warning)
-  out.step('start', 'ok', answers.address.team ? `Slatebox is healthy on ${host.where}` : `Slatebox is healthy at ${answers.address.url}`)
+  out.step('start', 'ok', answers.address.team || answers.address.tunnel ? `Slatebox is healthy on ${host.where}` : `Slatebox is healthy at ${answers.address.url}`)
 
   // The first admin comes from the image's one-time setup link; an image without one keeps the old advice.
   const inImage = (args, options) => host.docker(['exec', answers.name, SLATEBOX, ...args], options)
@@ -1005,6 +1014,7 @@ function done(ctx, host, answers, image, { nothing = false, generated = [], fres
     imageDigest: image.pinned, installRecord: ctx.recordFile, secretsFile, nothingToChange: nothing,
     keyGenerated: generated.includes('SLATEBOX_KEY_ENCRYPTION_KEY'), fresh,
     ...(answers.address.team ? { teamAddress: answers.address.url, localAddress: `http://localhost:${answers.address.port}` } : {}),
+    ...(answers.address.tunnel ? { ownTunnel: answers.address.url, localAddress: `http://localhost:${answers.address.port}` } : {}),
   }
 }
 
@@ -1041,7 +1051,7 @@ export async function statusDocker(ctx, record) {
       // File names carry the UTC time they were taken, so the newest sorts last.
       lastBackup = existsSync(dir) ? readdirSync(dir).filter(file => /^slatebox-\d{8}-\d{6}\.gz$/.test(file)).sort().pop() || null : null
     }
-    const tunnel = record.address?.team && state?.Running ? await tunnelState(host, record.name) : null
+    const tunnel = (record.address?.team || record.address?.tunnel) && state?.Running ? await tunnelState(host, record.name) : null
     const setup = state?.Running ? await setupState(args => host.docker(['exec', record.name, SLATEBOX, ...args])) : null
     const ssoSessions = state?.Running && record.sso.enabled ? await ssoSessionState(args => host.docker(['exec', record.name, SLATEBOX, ...args])) : null
     if (ssoSessions?.warning) ctx.out.warn(ssoSessions.warning)
@@ -1055,7 +1065,7 @@ export async function statusDocker(ctx, record) {
       ai: record.ai.mode === 'none' ? 'off' : record.ai.providers.map(provider => provider.id).join(', '),
       sso: record.sso.enabled ? (record.sso.only ? 'on (only)' : 'on') : 'off',
       lastBackup, backupLate: age ? age.late : null,
-      ...(record.address?.team ? { tunnel } : {}),
+      ...(record.address?.team || record.address?.tunnel ? { tunnel } : {}),
       setup: setup ? (setup.setUp ? 'done' : 'waiting for the first admin') : null,
       ...(ssoSessions ? { ssoSessions } : {}),
     }

@@ -415,7 +415,7 @@ test('the interview asks where the team opens Slatebox, and asks again for a nam
     io: { sleep: async () => {}, deviceLabel: 'test-box', openBrowser: () => {}, teamHealthDelay: 1, teamHealthAttempts: 3 },
   })
   assert.equal(result.code, 0, result.stderr)
-  assert.match(result.stderr, /Where should your team open Slatebox\?\n {2}1\) A free team address, https:\/\/<name>\.slatebox\.team {2}\(recommended: no DNS, ports or certificates\) {2}\[default\]\n {2}2\) My own domain/)
+  assert.match(result.stderr, /Where should your team open Slatebox\?\n {2}1\) A free team address, https:\/\/<name>\.slatebox\.team {2}\(recommended: no DNS, ports or certificates\) {2}\[default\]\n {2}2\) My own Cloudflare Tunnel \(your account and domain; no open ports\)\n {2}3\) My own domain/)
   assert.match(result.stderr, /\[!!\] support\.slatebox\.team isn't available\.\n {5}Free right now: support-team, team-support/)
   assert.match(result.stderr, /\[ok\] acme\.slatebox\.team is available/)
   assert.match(result.stderr, /Let people use the Slatebox phone app with this server\? \[Y\/n\]/)

@@ -7,6 +7,7 @@ import { isRef, looksLikeKey } from './secrets.mjs'
 import { normalizeProvider, PROVIDER_KINDS } from './ai/settings-adapter.mjs'
 import { teamAddressProblem, teamUrl } from './cloud.mjs'
 import { runAs } from './invocation.mjs'
+import { tunnelHostProblem } from './targets/cloudflare.mjs'
 
 export const TARGETS = ['local', 'ssh', 'k8s', 'export']
 export const SIZES = Object.freeze({
@@ -30,6 +31,10 @@ export const ANSWER_FLAGS = {
   // Phones and sign-up (phones.mjs): --mobile on|off, --signup invite|open, and the one way to open
   // Keycloak's admin console on an internet address (--sso-admin open --sso-admin-public).
   mobile: 'string', signup: 'string', 'sso-admin-public': 'boolean',
+  // Your own Cloudflare Tunnel (targets/cloudflare.mjs): the host name, and its connector token from
+  // a file or a variable (or typed hidden), or made with a Cloudflare API token used once.
+  'cloudflare-tunnel': 'string', 'cloudflare-tunnel-token-file': 'string', 'cloudflare-tunnel-token-env': 'string',
+  'cloudflare-api-token-env': 'string', 'cloudflare-api-token-file': 'string',
 }
 // Global flags that also have an environment form.
 const GLOBAL_ENV_FLAGS = { answers: 'string', json: 'boolean', agent: 'string', 'image-archive': 'string', home: 'string', debug: 'boolean', 'health-timeout': 'string', 'cloud-url': 'string' }
@@ -117,10 +122,16 @@ export function answersFromFlags(flags) {
   set('address.domain', flags.domain)
   set('address.team', flags['team-address'])
   // One address at a time: a flag for one kind replaces what an earlier install had of the others.
-  if (flags['team-address']) { set('address.url', flags.url ?? null); set('address.domain', flags.domain ?? null) }
-  if (flags.domain || flags.url) set('address.team', flags['team-address'] ?? null)
+  if (flags['team-address']) { set('address.url', flags.url ?? null); set('address.domain', flags.domain ?? null); set('address.tunnel', null) }
+  if (flags.domain || flags.url) { set('address.team', flags['team-address'] ?? null); set('address.tunnel', null) }
   // --local: this computer only, and no team address even if an earlier install had one.
-  if (flags.local) { set('address.team', null); set('address.url', null); set('address.domain', null) }
+  if (flags.local) { set('address.team', null); set('address.url', null); set('address.domain', null); set('address.tunnel', null) }
+  if (flags['cloudflare-tunnel'] !== undefined) {
+    const api = flags['cloudflare-api-token-env'] ? `env:${flags['cloudflare-api-token-env']}` : flags['cloudflare-api-token-file'] ? `file:${flags['cloudflare-api-token-file']}` : null
+    const token = flags['cloudflare-tunnel-token-env'] ? `env:${flags['cloudflare-tunnel-token-env']}` : flags['cloudflare-tunnel-token-file'] ? `file:${flags['cloudflare-tunnel-token-file']}` : api ? null : 'prompt'
+    set('address.tunnel', { host: flags['cloudflare-tunnel'], token, api })
+    set('address.team', null); set('address.url', null); set('address.domain', null)
+  }
   set('address.listen', flags.listen)
   if (flags.port !== undefined) set('address.port', Number(flags.port))
   set('adminEmail', flags['admin-email'])
@@ -354,12 +365,30 @@ export function resolveAnswers(partial, ctx = {}) {
     if (k8s && a.k8s.route !== 'none') err('address.team', 'a team address needs no route: leave --route out (traffic arrives through the tunnel)')
     if (!problem) url = teamUrl(team)
   }
-  if (team !== null && !k8s) {
+  // Your own Cloudflare Tunnel: https://<host> through the container's cloudflared, like a team
+  // address, in your own Cloudflare account.
+  const tunnel = given.tunnel ?? null
+  if (tunnel !== null) {
+    const problem = tunnelHostProblem(tunnel?.host)
+    if (problem) err('address.tunnel.host', problem)
+    if (team !== null || given.domain || (given.url && given.url !== `https://${tunnel?.host}`)) err('address.tunnel', 'give your own tunnel, a team address, a domain or a URL, not more than one')
+    const token = tunnel?.token ?? null
+    const api = tunnel?.api ?? null
+    if (token !== null && !(['prompt', 'stored'].includes(token) || /^(env:[A-Za-z_][A-Za-z0-9_]*|file:.+)$/.test(token))) err('address.tunnel.token', 'where the connector token is: env:NAME, file:/path or prompt (never the token itself)')
+    if (api !== null && !/^(env:[A-Za-z_][A-Za-z0-9_]*|file:.+)$/.test(api)) err('address.tunnel.api', 'where the Cloudflare API token is: env:NAME or file:/path (never the token itself)')
+    if (token === null && api === null) err('address.tunnel.token', 'the connector token (--cloudflare-tunnel-token-file or --cloudflare-tunnel-token-env), or a Cloudflare API token (--cloudflare-api-token-env)')
+    if (api !== null && a.target === 'export') err('address.tunnel.api', 'files only: give the connector token instead (the API way makes the tunnel during an install)')
+    if (k8s && a.k8s.route !== 'none') err('address.tunnel', 'your own tunnel needs no route: leave --route out (traffic arrives through the tunnel)')
+    if (!problem) url = `https://${tunnel.host}`
+  }
+  const viaTunnel = team !== null || tunnel !== null
+  const tunnelAnswer = tunnel !== null ? { host: tunnel?.host ?? null, token: tunnel?.token ?? null, api: tunnel?.api ?? null } : undefined
+  if (viaTunnel && !k8s) {
     const port = given.port ?? (a.target === 'local' ? (ctx.freePort ?? DEFAULT_PORT) : DEFAULT_PORT)
     if (!Number.isInteger(port) || port < 1 || port > 65535) err('address.port', 'a port number')
     const listen = given.listen ?? '127.0.0.1'
-    if (!['127.0.0.1', '::1'].includes(listen)) err('address.listen', 'with a team address Slatebox is published on 127.0.0.1 only (traffic arrives through the tunnel)')
-    a.address = { url: url ?? null, port, listen, team }
+    if (!['127.0.0.1', '::1'].includes(listen)) err('address.listen', `with ${team !== null ? 'a team address' : 'your own tunnel'} Slatebox is published on 127.0.0.1 only (traffic arrives through the tunnel)`)
+    a.address = { url: url ?? null, port, listen, team, ...(tunnelAnswer ? { tunnel: tunnelAnswer } : {}) }
   } else if (k8s) {
     if (a.k8s.route === 'none') {
       url ??= `http://localhost:${DEFAULT_PORT}`
@@ -367,7 +396,7 @@ export function resolveAnswers(partial, ctx = {}) {
       err('address.url', `a route (${a.k8s.route}) needs the host name people will use, given as --domain`)
       url = null
     }
-    a.address = team !== null ? { url, team } : { url }
+    a.address = team !== null ? { url, team } : tunnelAnswer ? { url, team: null, tunnel: tunnelAnswer } : { url }
   } else {
     let port = given.port
     if (url && httpUrl(url)?.protocol === 'https:') {

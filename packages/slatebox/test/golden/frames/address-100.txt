@@ -1,5 +1,6 @@
  ◆  Where should your team open Slatebox?   2 of 6
- │  › A free team address  <name>.slatebox.team · no DNS, ports or certificates · recommended
- │    My own domain        you point DNS at this computer, or run a proxy
- │    Only this computer   http://localhost:<port>
+ │  › A free team address       <name>.slatebox.team · no DNS, ports or certificates · recommended
+ │    My own Cloudflare Tunnel  your Cloudflare account and domain · no open ports
+ │    My own domain             you point DNS at this computer, or run a proxy
+ │    Only this computer        http://localhost:<port> · no phones
  └

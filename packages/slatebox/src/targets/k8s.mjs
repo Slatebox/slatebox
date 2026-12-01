@@ -15,6 +15,7 @@ import { secretValues } from '../secret-values.mjs'
 import { ssoSessionState } from '../sso-status.mjs'
 import { firstAdmin, makeSetupLink, setupState, stillWaiting } from '../setup-link.mjs'
 import { checkTeamAddress, ensureTeamAddress, TUNNEL_TOKEN } from './address.mjs'
+import { ensureOwnTunnel } from './own-tunnel.mjs'
 import { stringifyAll } from '../yaml.mjs'
 import { runAs } from '../invocation.mjs'
 
@@ -168,7 +169,7 @@ async function rollout(ctx, k, answers) {
   if (status.code !== 0) return { ok: false, why: lastLine(status.stderr) || 'rollout did not finish' }
   const deep = await k(['exec', '-n', answers.k8s.namespace, n.pod, '-c', 'slatebox', '--', SLATEBOX, 'health', '--deep', '--wait', '60'], { timeout: 120_000 })
   if (deep.code !== 0) return { ok: false, why: lastLine(deep.stderr) || 'slatebox health failed' }
-  if (answers.address.team) {
+  if (answers.address.team || answers.address.tunnel) {
     for (let attempt = 0; attempt < (ctx.teamHealthAttempts ?? 30); attempt++) {
       try {
         const response = await ctx.fetch(`${answers.address.url}/readyz`, { signal: AbortSignal.timeout(8000) })
@@ -232,6 +233,18 @@ export async function applyK8s(ctx, answers, { record, planOnly = false, imageRe
       await ensureTeamAddress(ctx, answers, team, stored)
     }
   }
+  // Your own tunnel the API way: made (or found) before the plan, after its own yes, like a team
+  // address's claim (the Secret is part of the server-side diff); the API token is not kept.
+  if (answers.address.tunnel?.api && !stored[TUNNEL_TOKEN]) {
+    if (planOnly) secretCtx = { ...ctx, tunnelToken: 'pending-own-tunnel' }
+    else {
+      const tunnelPlan = emptyPlan({ action: 'claim', target: 'k8s', name: answers.name, where: 'your Cloudflare account', address: answers.address.url, notes: settings.notes.filter(note => note.startsWith('After you confirm, the installer uses your Cloudflare API token')) })
+      ctx.emitPlan(tunnelPlan)
+      await ctx.confirm(tunnelPlan)
+      await ensureOwnTunnel(ctx, answers)
+    }
+  }
+  if (answers.address.tunnel?.api && !planOnly) answers.address.tunnel = { ...answers.address.tunnel, token: 'stored', api: null }
   const { values, generated } = await secretValues(secretCtx, settings.secrets, stored)
   const secretsHash = createHash('sha256').update(JSON.stringify(values)).digest('hex')
   const imageChanged = Boolean(previous && previous !== image.pinned)

@@ -155,7 +155,8 @@ test('a whole install with the keys: arrows, defaults, a validation error, the r
     run: docker.run, fetch, home, env: { SLATEBOX_CLOUD_URL: cloud.base }, io: { ...io, registrationExec },
     script: [
       ['Where should Slatebox run', [KEY.down, KEY.up, KEY.enter]],
-      ['Where should your team open', [KEY.down, KEY.down, KEY.enter]],
+      // Only this computer: the fourth choice (after a team address, your own tunnel and your own domain).
+      ['Where should your team open', [KEY.down, KEY.down, KEY.down, KEY.enter]],
       ['Admin email', ['tim@', KEY.left]], ['An email address, like you@example.com', [KEY.ctrlU, 'ops@example.com', KEY.enter]],
       ['Agents for drafts', KEY.enter], ['Single sign-on with', KEY.enter], ['usual settings', KEY.enter],
       [/Install +Change a section… +Cancel/, KEY.enter],
@@ -312,7 +313,7 @@ test('review: on a server over SSH the highlighted action is Cancel, so Enter ch
   }
   const home = sandbox()
   const result = await richCli(['install', 'ssh', 'root@203.0.113.5', '--install-docker', '--admin-email', 'ops@example.com', '--ai', 'none', '--no-sso', '--backups', 'off', '--size', 'small', '--mail-url-from', 'env:SMTP_URL'], {
-    run, home, io, env: { SMTP_URL: 'smtp://u:p@h:587' }, script: [['Where should your team open', [KEY.down, KEY.down, KEY.enter]], [/› Cancel/, KEY.enter]],
+    run, home, io, env: { SMTP_URL: 'smtp://u:p@h:587' }, script: [['Where should your team open', [KEY.down, KEY.down, KEY.down, KEY.enter]], [/› Cancel/, KEY.enter]],
   })
   assert.equal(result.code, 7, result.text)
   assert.ok(calls.filter(call => call.cmd === 'ssh').every(call => call.args.at(-1) === 'sh -s' || call.args[0] === '-O'), `only the read-only check ran on the server: ${JSON.stringify(calls.map(call => call.args.slice(-3)))}`)

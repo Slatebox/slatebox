@@ -45,6 +45,8 @@ const K8S_PRESETS = {
   },
   // A team address in a cluster: no route; the pod's cloudflared connects out with the token from the Secret.
   'k8s-tunnel': { target: 'k8s', 'admin-email': 'ops@example.com', ai: 'none', 'team-address': 'acme' },
+  // Your own Cloudflare Tunnel in a cluster: the same shape, its connector token in the Secret.
+  'k8s-own-tunnel': { target: 'k8s', 'admin-email': 'ops@example.com', ai: 'none', 'cloudflare-tunnel': 'boards.example.com', 'cloudflare-tunnel-token-env': 'CF_TUNNEL_TOKEN' },
   'k8s-gateway': {
     target: 'k8s', 'admin-email': 'ops@example.com', route: 'gateway', domain: 'boards.example.com', 'gateway-ref': 'infra/public',
     'storage-class': 'fast', backups: 'off', ai: 'none', 'mail-url-from': 'env:SMTP_URL', 'mail-from': 'Slatebox <b@example.com>',
@@ -54,6 +56,8 @@ const COMPOSE_PRESETS = {
   'compose-local': { ai: 'none', port: '7070' },
   // A team address: published on 127.0.0.1 only, Slatebox's own HTTPS off, the token in secrets.env.
   'compose-tunnel': { ai: 'none', port: '7070', 'team-address': 'acme' },
+  // Your own Cloudflare Tunnel, files only: 127.0.0.1 only; the connector token goes in secrets.env.
+  'compose-own-tunnel': { target: 'export', format: 'compose', ai: 'none', port: '7070', 'cloudflare-tunnel': 'boards.example.com', 'cloudflare-tunnel-token-file': '/etc/slatebox/tunnel.token' },
   'compose-domain': { target: 'ssh', host: 'root@203.0.113.5', domain: 'boards.example.com', 'admin-email': 'ops@example.com', 'ai-provider': ['kind=deepinfra,key=env:DI'] },
 }
 
@@ -106,6 +110,7 @@ for (const [name, flags] of Object.entries(COMPOSE_PRESETS)) {
 // settings only, never a secret. A team address turns on phones and sign-up by invitation.
 const ENV_PRESETS = {
   'env-tunnel': { ai: 'none', port: '7070', 'team-address': 'acme', sso: true },
+  'env-own-tunnel': { ai: 'none', port: '7070', 'cloudflare-tunnel': 'boards.example.com', 'cloudflare-tunnel-token-env': 'CF_TUNNEL_TOKEN' },
   'env-domain-phones': { target: 'ssh', host: 'root@203.0.113.5', domain: 'boards.example.com', 'admin-email': 'ops@example.com', ai: 'none', mobile: 'on', signup: 'invite' },
 }
 for (const [name, flags] of Object.entries(ENV_PRESETS)) {
