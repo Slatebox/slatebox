@@ -619,7 +619,7 @@ const DOES = Object.freeze({
   'google-sheet-board': () => 'Updates this board from Google Sheets',
   'google-design-doc': () => 'Updates these notes from a Google Doc',
   'project-index': () => 'Lists this project’s slates',
-  'webhook-render': () => 'Redraws these notes from its webhook',
+  'webhook-render': () => 'Redraws these notes',
 })
 // What starts it, as the end of that phrase.
 const WHEN_EVENT = Object.freeze({

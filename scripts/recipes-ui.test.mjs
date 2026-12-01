@@ -315,7 +315,7 @@ test('what a recipe does, in one phrase, for every trigger kind', () => {
   assert.equal(recipeDoesLine({ recipeId: 'linear-roadmap', integration: 'linear', trigger: { kind: 'vendor', event: 'linear.project' } }), 'Updates this roadmap from Linear as projects change')
   assert.equal(recipeDoesLine({ recipeId: 'custom', integration: 'slack', trigger: { kind: 'schedule', cron: '0 9 * * *' } }), 'Updates these notes from Slack every day at 09:00')
   assert.equal(recipeDoesLine({ recipeId: 'custom', integration: null, trigger: null }), 'Updates these notes')
-  assert.equal(recipeDoesLine({ recipeId: 'webhook-render', trigger: { kind: 'inbound' } }), 'Redraws these notes from its webhook when its webhook is called')
+  assert.equal(recipeDoesLine({ recipeId: 'webhook-render', trigger: { kind: 'inbound' } }), 'Redraws these notes when its webhook is called')
 })
 
 test('the note bar notice: only for selected notes a recipe keeps, with the words that explain it', () => {

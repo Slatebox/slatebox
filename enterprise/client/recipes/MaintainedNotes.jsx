@@ -29,14 +29,15 @@ export default function MaintainedNotes({ slate }) {
   // Escape closes the panel and gives focus back to the pill; opening moves focus into it.
   useEffect(() => {
     if (!open) return undefined
-    panelRef.current?.querySelector('button, a')?.focus()
+    // after the click that opened it has settled (the pill keeps focus otherwise)
+    const focusIn = setTimeout(() => panelRef.current?.querySelector('button, a')?.focus(), 0)
     const key = (e) => {
       if (e.key !== 'Escape') return
       setOpen(false)
       pillRef.current?.focus()
     }
     document.addEventListener('keydown', key)
-    return () => document.removeEventListener('keydown', key)
+    return () => { clearTimeout(focusIn); document.removeEventListener('keydown', key) }
   }, [open])
   const rows = maintainedRows(recipes)
   if (!rows.length) return null
