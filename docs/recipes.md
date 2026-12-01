@@ -269,6 +269,13 @@ it after the slate), and the branch (default `slatebox/architecture`). Then:
   had, and the pull request lists the element, until the canvas version is merged.
 - **Without the permission** to open pull requests, each change waits as an approval card in the
   recipe's Changes outside Slatebox, with its `.mmd` files to download.
+- **draw.io and Excalidraw files:** with **File format** `drawio` or `excalidraw` (or a mapped
+  file named `.drawio` or `.excalidraw`), the slate is kept as that file instead, one way: the
+  same pull request on the same branch carries it whenever the file would change (moving notes is
+  a change there, since the file keeps the layout), and the same file is updated next time. An
+  edit to the file in the repository is never read onto the slate: the next update carries the
+  slate over it, in a pull request a person merges. A person's commit on the branch is still never
+  written over. The slate says "Saved to acme/api docs/architecture/checkout.drawio @ 1a2b3c4".
 - Its webhooks still send `mermaid.sync.pr_opened`, `mermaid.sync.pr_updated`,
   `mermaid.sync.imported` and `mermaid.sync.conflict`, for developers.
 

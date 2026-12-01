@@ -1,8 +1,8 @@
-# Export: PDF, PNG and SVG
+# Export: PDF, PNG, SVG, draw.io, Excalidraw and Mermaid
 
 [< Back to Documentation Home](./README.md)
 
-A slate leaves Slatebox as a file people can open anywhere: a PDF to send or print, a PNG at 1x, 2x or 4x, or an SVG. A presentation leaves as a PDF with one page per step. Every export is free on every plan, for anyone who can open the slate, and adds nothing to the picture: no footer, no logo, no watermark.
+A slate leaves Slatebox as a file people can open anywhere: a PDF to send or print, a PNG at 1x, 2x or 4x, or an SVG; or as a diagram file another tool opens and edits, in the formats Slatebox imports: draw.io, Excalidraw and Mermaid. A diagram is never locked in. A presentation leaves as a PDF with one page per step. Every export is free on every plan, for anyone who can open the slate, and adds nothing to the picture: no footer, no logo, no watermark.
 
 ## For people: Export in the slate menu
 
@@ -13,17 +13,18 @@ The Export dialog (`web/app/imports/ui/components/slate/SlateExport.jsx`) offers
 | **PNG size** 1x, 2x or 4x, then **Download PNG** | The whole slate as a PNG at that many pixels per canvas pixel. A slate too large for the browser to draw at that size (more than 16,384 pixels a side, or 64 million pixels in all) is saved at the largest size that fits; the file is named for the size drawn, and the dialog says so. A picture the browser could not draw is said, never saved. |
 | **Download SVG** | The whole slate as an SVG. |
 | **PDF**: **One page** or **Tiled, true size**; **Letter** or **A4**; then **Download PDF** | One page: the whole slate as large as the half-inch margins allow, centered, the page turned to the slate's shape. Tiled: the slate at true size (96 canvas pixels to the inch) over as many pages as it needs, left to right, then down. The page turns whichever way takes fewer pages. A slate that would need more than 48 pages is drawn smaller until it fits, and the dialog says "Too large for 48 pages at true size: saved smaller." |
+| **Open in another tool**: **draw.io file**, **Excalidraw file** | The slate as a `.drawio` or `.excalidraw` file, written in the browser from the slate as it is (see [Diagram files](#diagram-files-drawio-excalidraw-mermaid)). Mermaid is in **Mermaid: export or import**. |
 | **Download presentation PDF** | Your latest presentation of the slate (or, if you have none, the slate's published one): one 16:9 page (13.33 × 7.5 in) per step, framing what the step's camera frames. A style's title cards and captions are notes on the slate, so they are on their pages. |
 
 Paper defaults to Letter in the US, Canada and Mexico, and to A4 everywhere else. While a download is being made, every download button waits, and the dialog says how far it is ("Making page 3 of 8…").
 
-Everything is drawn in the browser by the engine's own export (`Slate.png` with a frame for each page, the same way a grid sheet's pages print), in the slate's own colors even on the dark canvas (`withNativeInk`). Each download is noted in the team's activity log (`audit.recordDownload`, format `png`, `svg` or `pdf`).
+Everything is drawn in the browser by the engine's own export (`Slate.png` with a frame for each page, the same way a grid sheet's pages print), in the slate's own colors even on the dark canvas (`withNativeInk`). Each download is noted in the team's activity log (`audit.recordDownload`, format `png`, `svg`, `pdf`, `drawio`, `excalidraw` or `mermaid`).
 
 ## For agents: the same exports through the API, MCP and exec
 
 | Action | Route | MCP tool | exec |
 | --- | --- | --- | --- |
-| `exports.slate` | `GET /api/v1/slates/{shareId}/export?format=pdf\|png\|svg&layout=fit\|tiled&paper=letter\|a4&scale=1\|2\|4` | `export_slate` | `slatebox.exports.slate({ shareId, format, layout, paper, scale })` |
+| `exports.slate` | `GET /api/v1/slates/{shareId}/export?format=pdf\|png\|svg\|drawio\|excalidraw\|mermaid&layout=fit\|tiled&paper=letter\|a4&scale=1\|2\|4` | `export_slate` | `slatebox.exports.slate({ shareId, format, layout, paper, scale })` |
 | `exports.presentation` | `GET /api/v1/slates/{shareId}/presentation/export` | `export_presentation` | `slatebox.exports.presentation({ shareId })` |
 
 - Both are reads: the `slates:read` scope on any slate the token's account may open. A token whose account cannot open the slate gets `403`/`404` "Slate not found or unavailable", a token without `slates:read` gets `403 insufficient_scope`, and a call with no token gets `401`.
@@ -33,6 +34,18 @@ Everything is drawn in the browser by the engine's own export (`Slate.png` with 
 - The renderer is the time-boxed child process every server-side picture uses (`web/app/server/common/render-svg.mjs`): no environment, a small heap, two at a time. A PDF's pages come back as JPEGs, which the PDF takes as they are, so the app never decodes a picture on its own thread. All a PDF's pages together are at most 60 million pixels: past that, each page is drawn a little less sharp.
 - Limits, so one caller cannot hold the server up (`web/app/server/common/slate-export.mjs`, `createExportLane`): one export at a time per person (`429 export_running`); one export drawing at a time on each server, so `show_slate` and share cards always have a turn of the renderer (a waiting export waits inside its budget, then `503 busy`); one minute per export from its turn to its file, every page included (`503 too_slow`); 60 exports an hour per person, counted in `apiRateWindows` (`429 rate_limited`). A busy or slow render answers `503 busy`.
 - An export is noted in the activity log as a download (`export.download`).
+
+### Diagram files: draw.io, Excalidraw, Mermaid
+
+`format=drawio`, `excalidraw` or `mermaid` writes the slate as a file those tools open, and that Slatebox imports again (`web/app/imports/api/common/diagram-export/`, one pure writer per format, shared by the browser and the server):
+
+- **draw.io** (`.drawio`): each note a shape where it is on the slate, with its size, shape, fill, border and font colors and its link; a note that holds others is a container, and the notes it holds sit inside it (they move with it in draw.io); each line an edge with its words, arrow ends, and dashed or dotted style.
+- **Excalidraw** (`.excalidraw`): rectangles, ellipses and diamonds with their fill and border, words bound inside them; a note in any other shape is a rectangle (`warnings` says how many); a text-only note is free text; each line an arrow bound to both ends, with its words, arrowheads and dashed or dotted stroke. Drawn clean, in the plain font.
+- **Mermaid** (`.mmd`): the same text as `export_mermaid` with format `auto`.
+
+The same slate writes the same bytes every time, so a file kept in a repository changes only when the diagram does. Slatebox's own importers read each file back as the same diagram (`scripts/diagram-export.test.mjs`, golden files in `scripts/fixtures/diagram-export/`). A note's photo is written as a box with its words (`warnings` says so). A diagram file is text written with no renderer: it never waits for the renderer's lane, but it counts toward the 60 exports an hour and the 10 files waiting. Under 100,000 characters, the answer also carries the file's `text`, with the `notes` and `lines` written, so an agent can commit it to a repository as it is. An empty slate is refused with `422 diagram_empty`.
+
+To keep a slate's file in a GitHub repository through pull requests, use the **Diagrams as code** recipe with format `drawio` or `excalidraw` ([Recipes](./recipes.md)).
 
 ### The download address
 
@@ -59,8 +72,10 @@ The server draws the saved slate, not the engine's picture, so an agent's file i
 - the limits: 10 files waiting and 48 MB per person, 60 an hour, one export at a time per person, one drawing per server, one minute per export (a slow or busy renderer midway through tiles), 12 MB per file (stopping early);
 - only what crosses a tile is drawn, the pixel budget, JPEG pages;
 - names for the scale drawn; names with no ASCII letters;
-- both actions over HTTP with a download;
+- both actions over HTTP with a download, and the diagram files (draw.io, Excalidraw, Mermaid) with their text, off the renderer's lane;
 - refusals for each action;
 - free for every reader, with no gate;
 - the contract and the boot binding;
 - the browser's PDF with a stand-in engine, its progress and true-size note, the PNG area cap and the empty-picture message, and the dialog's labels and busy state.
+
+`scripts/diagram-export.test.mjs` (also in `npm run test:export`) covers the diagram writers: each fixture slate written as its golden `.drawio` and `.excalidraw` file and read back by the importers as the same notes, places, sizes, shapes, colors, links and lines; containers in draw.io; bound words and arrows in Excalidraw; dashed apart from dotted; any words (quotes, markup, entities, control characters, Unicode); and a draw.io or Excalidraw file imported, then written out again, keeping its structure.
