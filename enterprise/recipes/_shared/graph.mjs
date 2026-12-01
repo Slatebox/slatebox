@@ -23,6 +23,26 @@ export const OUTLINES = Object.freeze({
 const flowShape = (shape) => (shape === 'cylinder' ? { ...OUTLINES.cylinder } : SHAPE_TO_SLATE[shape] || 'rectangle')
 const mindShape = (shape) => (shape === 'cloud' ? { ...OUTLINES.cloud } : MIND_TO_SLATE[shape] || 'rectangle')
 
+// A note's look as reconcile keeps it (enterprise/server/recipes/reconcile.mjs STYLE_KEYS).
+const LOOK_KEYS = ['backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'textXAlign', 'textYAlign']
+/**
+ * A note of a kind read into the flowchart's model (kinds.mjs), as the import draws it: its rows on
+ * their own lines, a mark (a state's start or end, a junction) with no words, and its look and size.
+ */
+function drawnNote(n, k) {
+  const colors = Object.fromEntries(LOOK_KEYS.filter((key) => n.slateStyle?.[key] !== undefined).map((key) => [key, n.slateStyle[key]]))
+  const link = https(n.link)
+  return {
+    key: k(n.id),
+    text: plain(n.text ?? '', GRAPH_LIMITS.textChars, { lines: true }),
+    shape: n.slateShape ?? flowShape(n.shape),
+    ...(Object.keys(colors).length && { colors }),
+    ...(n.size && { size: { width: n.size.width, height: n.size.height } }),
+    ...(n.minSize && { minSize: { width: n.minSize.width, height: n.minSize.height } }),
+    ...(link && { link }),
+  }
+}
+
 /**
  * A Mermaid model (parseMermaid) as a desired graph. scope prefixes every key, so two diagrams on
  * one slate (two blocks of one doc) never share a note.
@@ -33,7 +53,7 @@ export function graphFromMermaidModel(model, { scope = '' } = {}) {
   if (model.type === 'kanban' || model.type === 'quadrant') model = boardAsFrames(model)
   // A flowchart, and the kinds read into its model (class, state, ER, C4, architecture; a board as frames).
   if (model.type === 'flowchart' || (Array.isArray(model.nodes) && Array.isArray(model.edges) && Array.isArray(model.subgraphs))) {
-    const nodes = model.nodes.map((n) => ({ key: k(n.id), text: plain(n.text || n.id, GRAPH_LIMITS.textChars), shape: n.slateShape ?? flowShape(n.shape) }))
+    const nodes = model.nodes.map((n) => (model.type === 'flowchart' ? { key: k(n.id), text: plain(n.text || n.id, GRAPH_LIMITS.textChars), shape: flowShape(n.shape) } : drawnNote(n, k)))
     const edges = model.edges.map((e) => ({ from: k(e.from), to: k(e.to), ...(e.text && { label: plain(e.text, 80) }), ...(e.stroke && e.stroke !== 'normal' && { style: e.stroke }) }))
     const frames = (model.subgraphs || []).map((g) => ({ key: k('frame:' + g.id), text: plain(g.title || g.id, 120), members: g.nodes.map(k) }))
     return { nodes, edges, frames, layout: model.direction === 'LR' || model.direction === 'RL' ? 'layered' : 'tree' }
