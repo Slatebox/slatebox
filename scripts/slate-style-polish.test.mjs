@@ -107,6 +107,10 @@ test('the add dock opens on hover only when the pointer comes to it, never becau
   assert.match(dock, /const still = !native\?\.movementX && !native\?\.movementY/)
   assert.match(dock, /if \(still \|\| performance\.now\(\) - lastPressAt\.current < 800\) return/)
   assert.match(dock, /handleActionMenuOpen\(event, 'mouseEnter'\)/)
+  // a pointer that lands on the + and clicks at once: the click's toggle keeps the dock its hover just
+  // opened (React 19 commits the hover-open before the click is handled; rotate-sticky tablet 744)
+  assert.match(dock, /hoverOpenedAt\.current = performance\.now\(\)/)
+  assert.match(dock, /if \(reason === 'toggle' && performance\.now\(\) - hoverOpenedAt\.current < 400\) return/)
 })
 
 test('the slate\'s background is one control under its style (its color: swatches from the styles and a hex field), written as the style\'s own background', () => {

@@ -50,6 +50,7 @@ export default function QuickNodeActions({
   // A press somewhere else (Got it on the cookie notice, a canvas click) a moment ago: the dock does
   // not open because that notice went away from over it with the pointer still resting there.
   const lastPressAt = React.useRef(0)
+  const hoverOpenedAt = React.useRef(0)
   React.useEffect(() => {
     const pressed = (event) => { if (!event.target?.closest?.('.sb-add-dock')) lastPressAt.current = performance.now() }
     window.addEventListener('pointerdown', pressed, true)
@@ -64,11 +65,16 @@ export default function QuickNodeActions({
       const native = event?.nativeEvent ?? event
       const still = !native?.movementX && !native?.movementY
       if (still || performance.now() - lastPressAt.current < 800) return
+      hoverOpenedAt.current = performance.now()
     }
     setActionMenuOpen(true)
   }
 
-  const handleActionMenuClose = () => {
+  // A pointer that arrives on the + and presses it at once opens the dock by hover and then clicks it.
+  // React 19 commits the hover's open before the click is handled, so the click's toggle would shut the
+  // dock it just opened: a toggle that soon after a hover-open keeps it open.
+  const handleActionMenuClose = (event, reason) => {
+    if (reason === 'toggle' && performance.now() - hoverOpenedAt.current < 400) return
     if (!actionMenuPinned) {
       setActionMenuOpen(false)
     }
