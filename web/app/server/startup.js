@@ -9,6 +9,7 @@ import { presentationMeta } from './common/presentationMeta.mjs'
 import { slateShareImage, slateShareText } from './common/share-image.mjs'
 import { libraryItemHead, librarySlugOf } from './library/item-meta.mjs'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
+import { oembed } from './oembed/meteor'
 import { LibraryItems } from '../imports/api/common/models'
 import setup from './email/setup'
 import { storedFileBase } from './common/fileStore'
@@ -306,6 +307,10 @@ onPageLoad(async (sink) => {
       'og:updated_time': presentation?.updated ? new Date(presentation.updated).toISOString() : '',
     }))
     sink.appendToHead(presentationMeta({ author: presentation?.author || 'Slatebox', ...(boardImage && !presentation?.imageUrl && { 'twitter:card': 'summary_large_image' }) }, 'name'))
+    // oEmbed discovery (server/oembed): Notion, Confluence and other readers find the live embed of a slate or
+    // presentation anyone with this link opens. Nothing on a private slate's page.
+    const discovery = await oembed.discoveryHead(urlPath, (typeof url === 'object' && url?.query) || sink.request.query || {}).catch(() => '')
+    if (discovery) sink.appendToHead(discovery)
     if (!presentation) {
       appendDefaults(sink)
     }

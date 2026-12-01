@@ -45,7 +45,8 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // (presentations.live.*) is a session the agent leads step by step, apart from any canvas script.
 // So is moving a team (agent parity 2, 2026-11-30: team.export, teamImports.*): a one-off step an administrator's
 // agent takes on its own, never part of a canvas script; its room in the budget went to slates.updateSettings.
-export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team'])
+// So is asking for a link's embed code (embeds.get, get_embed: oEmbed, 2026-11-30).
+export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds'])
 const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 export const DESCRIBE_BUDGET = 40000
 const REF = '#/components/schemas/'

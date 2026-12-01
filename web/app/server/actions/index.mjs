@@ -3,6 +3,7 @@ import { createRegistry } from './registry.mjs'
 import { slateComponents } from './slate-schemas.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
 import slatesGet from './slate-get.mjs'
+import embedsGet from './embeds-get.mjs'
 import slatesLive from './slate-live.mjs'
 import slatesView from './slate-view.mjs'
 import slatesCreate from './slate-create.mjs'
@@ -80,6 +81,8 @@ import feedbackActions from './feedback.mjs'
 
 export const actions = [
   slatesGet,
+  // oEmbed: the live slate in a frame, for a public or unlisted link or a published presentation (server/oembed)
+  embedsGet,
   slatesLive,
   slatesView,
   slatesCreate,

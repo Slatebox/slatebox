@@ -156,6 +156,22 @@ Meteor.startup(async () => {
   }
 })
 
+// The published presentation of a slate, which /present/<shareId> plays to anyone: the newest
+// published deck made by someone who may edit that slate. Also what an oEmbed of the /present
+// link embeds (server/oembed). slateDetails: the slate row (userId, orgId, shareId, options).
+export async function publishedDeckOf(slateDetails) {
+  if (!slateDetails?.userId || typeof slateDetails.shareId !== 'string') return null
+  const published = await SlatePresentations.find({
+    slateShareId: slateDetails.shareId,
+    isPublished: true,
+    ...deck,
+  }, { sort: { updated: -1, timestamp: -1 } }).fetchAsync()
+  for (const row of published) {
+    if (row.userId === slateDetails.userId || await canEditSlate(row.userId, slateDetails)) return row
+  }
+  return null
+}
+
 /** A presentation's bar colors: the team's one slate style (the default preset), whatever made the slate. */
 function barColors(orgSettings) {
   const style = defaultPreset(orgSettings)?.value || {}
@@ -206,21 +222,7 @@ method[CONSTANTS.methods.presentations.get] = async ({
       logoUrl = currentLogo(orgSettings, 'squareLogo')?.value?.url || null
     }
 
-    // The published presentation of a slate is one made by someone who may edit that slate.
-    let presentation = null
-    if (slateDetails?.userId) {
-      const published = await SlatePresentations.find({
-        slateShareId,
-        isPublished: true,
-        ...deck,
-      }, { sort: { updated: -1, timestamp: -1 } }).fetchAsync()
-      for (const row of published) {
-        if (row.userId === slateDetails.userId || await canEditSlate(row.userId, slateDetails)) {
-          presentation = row
-          break
-        }
-      }
-    }
+    let presentation = await publishedDeckOf(slateDetails)
 
     if (!presentation && forPlayback && Meteor.userId()) {
       presentation = await SlatePresentations.findOneAsync({ slateShareId, userId: Meteor.userId(), ...deck }, { sort: { version: -1 } })

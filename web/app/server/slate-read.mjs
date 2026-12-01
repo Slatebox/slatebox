@@ -82,11 +82,14 @@ function addressFor(slate, access, origin) {
   return new URL('/canvas/' + key, origin).href
 }
 
+const NO_EMBED = Object.freeze({ embedUrl: null, oembedUrl: null })
+
 /**
  * stores: listComments(slateOptionsId) -> [{nodeId, resolved}], findPresentation(selector) -> row,
- * appOrigin() and embedOrigin() -> origins, now() -> ms.
+ * appOrigin() and embedOrigin() -> origins, now() -> ms, embedOf(slate) -> { embedUrl, oembedUrl }: the live
+ * embed of the slate's own address when anyone with it may open it signed out, else nulls (server/oembed).
  */
-export function createSlateReader({ listComments, findPresentation, appOrigin, embedOrigin, now = Date.now }) {
+export function createSlateReader({ listComments, findPresentation, appOrigin, embedOrigin, embedOf = async () => NO_EMBED, now = Date.now }) {
   async function commentCounts(slate) {
     const rows = slate.options?.id ? await listComments(slate.options.id) : []
     const byNote = new Map()
@@ -108,6 +111,12 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
     const row = await findPresentation({ slateShareId: slate.shareId, isPublished: true })
     if (!row) return null
     return boardEmbed(embedOrigin(), slate.shareId)
+  }
+
+  // The live slate in a frame (oEmbed): what a page or a wiki shows of its address.
+  async function liveEmbed(slate) {
+    const found = await embedOf(slate)
+    return { embedUrl: found?.embedUrl ?? null, oembedUrl: found?.oembedUrl ?? null }
   }
 
   /**
@@ -136,6 +145,7 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
       description: canvas.description,
       url: addressFor(slate, access, appOrigin()),
       embed: await canvasEmbed(slate),
+      ...(await liveEmbed(slate)),
       access: {
         visibility: slateVisibility(slate),
         yourRole: role,

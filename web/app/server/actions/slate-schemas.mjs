@@ -258,6 +258,16 @@ export const slateComponents = {
         description: 'The published picture of this board and its embed code, or null when none is published.',
         properties: { url: text, code: text },
       },
+      embedUrl: {
+        type: ['string', 'null'],
+        format: 'uri',
+        description: 'The live, read-only slate in a frame (an <iframe> src), or null when the slate is private: what anyone with its address sees.',
+      },
+      oembedUrl: {
+        type: ['string', 'null'],
+        format: 'uri',
+        description: 'The oEmbed address for the slate (embeds.get), or null when it does not embed. Wikis and docs that read oEmbed find it on the slate\'s page themselves.',
+      },
       access: record(
         {
           visibility: { type: 'string', enum: ['private', 'unlisted', 'public'] },
@@ -319,7 +329,7 @@ export const slateComponents = {
       boards: { type: 'array', items: object, description: 'Every board on the slate, first (main) first: {id, title, kind, origin, revision} and the same read as workshop. Name one by its id (boardId) in a workshop operation; a slate of several boards requires it.' },
       document: { type: 'object', description: 'include=full: the slate as the engine loads it {options, nodes, shareId}.' },
     },
-    ['shareId', 'revision', 'name', 'description', 'url', 'embed', 'access', 'brief', 'background', 'bounds', 'nodeCount', 'nodes', 'connections', 'nextCursor', 'comments', 'conversation']
+    ['shareId', 'revision', 'name', 'description', 'url', 'embed', 'embedUrl', 'oembedUrl', 'access', 'brief', 'background', 'bounds', 'nodeCount', 'nodes', 'connections', 'nextCursor', 'comments', 'conversation']
   ),
   DiagramSummary: record({
     name: text,

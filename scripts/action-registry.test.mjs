@@ -151,8 +151,10 @@ test("the library's actions: every one has an HTTP route and a tool (commands co
     [["library.export", 120], ["library.get", 60], ["library.list", 60], ["library.stats", 300]], "what is taken out leaves shared caches within a minute");
   assert.deepEqual(library.filter((action) => action.confirm).map((action) => action.id).sort(), ["library.review.approve", "library.setAudience", "library.submit"]);
   assert.deepEqual(library.filter((action) => action.destructive).map((action) => action.id).sort(), ["library.discard", "library.review.unpublish"]);
-  // Nothing else in the registry is cached: every other answer stays no-store.
-  assert.deepEqual(registry.list().filter((action) => action.publicCache && !action.id.startsWith("library.")).map((action) => action.id), []);
+  // Nothing else in the registry is cached but oEmbed's answer (embeds.get, for wikis and embed readers), which
+  // leaves shared caches within a minute too: every other answer stays no-store.
+  assert.deepEqual(registry.list().filter((action) => action.publicCache && !action.id.startsWith("library.")).map((action) => [action.id, action.publicCache.maxAge]),
+    [["embeds.get", 60]]);
 });
 
 test("the OpenAPI document is generated from the registry and lists every route with its flags", async (t) => {

@@ -18,6 +18,7 @@ import { getExternalUserName } from '../../imports/api/common/getUserName'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { createWorkshopOperations } from '../workshop-operation-api.mjs'
 import { createSlateReader } from '../slate-read.mjs'
+import { oembed } from '../oembed/meteor'
 import { createPrivateSlateOperation } from '../create-slate-api.mjs'
 import { createSlateInviteOperation } from '../slate-invite-api.mjs'
 import { deleteOwnedSlate, embedViewerOrigin, generateSlateShareId, slateOpenStores } from '../methods/slates'
@@ -107,7 +108,11 @@ export const deps = {
       findPresentation: (selector) => SlatePresentations.rawCollection().findOne(selector),
       appOrigin,
       embedOrigin: embedViewerOrigin,
+      // embedUrl and oembedUrl: when anyone with the slate's address may open it (server/oembed)
+      embedOf: (slate) => oembed.forSlate(slate),
     }),
+    // embeds.get: oEmbed for a pasted link (server/oembed)
+    oembed,
     applySlateOperationPlanToJSON: applyPlanToJSON,
     applyWorkshopOperations: createWorkshopOperations(store),
     manageInvite: createSlateInviteOperation({
