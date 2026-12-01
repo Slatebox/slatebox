@@ -272,3 +272,7 @@ export function decodeAudioFrame(data) {
   if (frame.kind !== 'mic') throw new LiveProtocolError('The browser sends call audio only.')
   return { pcm: frame.pcm }
 }
+
+// Sending a call's action items to an issue tracker (live.actions.push): at most this many at a time (the
+// outside agents' cards a single ask proposes), and the words saying where they go.
+export const PUSH_LIMITS = Object.freeze({ perPush: 3, where: 120, request: 1000 })

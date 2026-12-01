@@ -162,6 +162,36 @@ A slate holds at most 8 boards; a board the slate has no room for is not added. 
 with `add_component` and filled with `workshop_edits`, so a card a person moved, renamed or removed
 is theirs from then on.
 
+## After the call: action items, issue trackers and meeting history
+
+Every call on a slate fills the same Action items board, so a slate used for a recurring meeting
+is one series: next week's call picks up where this one ended. Beside **Listen to a call**, an editor
+sees **Action items (n)** once the agent heard any (`enterprise/client/live/ActionItems.jsx`):
+
+- **The table.** Each action from every call on the slate: its words, its owner (matched to the
+  team member it names, only when exactly one fits), its due date, its status, and the call and time
+  into it when it was said. The status is the lane its card stands in on the Action items board:
+  changing it moves the card, saved as you (not as the Slatebox agent), so the call's later updates
+  leave it as you set it. Owner and due date change the action and its card's words.
+- **Send to a tracker.** Invite Linear, Jira, GitHub or GitLab onto the slate (+ Invite agent), then
+  send the picked actions, or the next ones not done and not sent, a few at a time. The tracker's
+  agent proposes one issue each, and each waits on the slate as an action card until a person
+  approves it: nothing is made outside Slatebox before. Each action remembers the card it was sent
+  as, so the next send takes the next ones. Only the person who invited the tracker sends to it.
+  Sending is one ask of that agent, like any other ask.
+- **Meeting history.** The slate's calls, newest first: who started each, its recap, and its
+  decisions, actions and open questions with the time into the call. Ask "when did we decide the
+  venue?" and it lists the points that answer it, each cited by its call and time ("Decided in the
+  call on Nov 23 (started by Ana), 4:12 into it."). It reads the call's ledger (paraphrases of at
+  most 8 words), never a transcript, and a call whose retention passed is gone from it.
+
+For agents (`live:read`, and `live:write` with `slates:write` for changes): `live.actions.list`
+(`GET /api/v1/live/actions`, tool `list_call_actions`), `live.actions.update`
+(`POST /api/v1/live/actions/update`, `update_call_action`), `live.actions.push`
+(`POST /api/v1/live/actions/push`, `push_call_actions`) and `live.history`
+(`GET /api/v1/live/history`, `get_meeting_history`). Apps connected to Slatebox are refused, as for
+transcripts.
+
 ## Steering, undo and opt-out
 
 - **Steering.** Type an instruction in the Listening bar (or Zoom's panel), such as "make pricing a

@@ -7,7 +7,8 @@
 // Listening bar for the person who started it, and a read-only Listening badge for everyone else
 // with the slate open (live.listening: no transcript). It also owns the listening session a huddle
 // asks for (HuddleListen), so a page holds one session at a time, and offers Carry on listening
-// after a reload that handed the session over. Inside Zoom's side panel it is the Zoom bar (ZoomBar.jsx).
+// after a reload that handed the session over. Beside it, once the agent heard actions on this slate's
+// calls, Action items (ActionItems.jsx). Inside Zoom's side panel it is the Zoom bar (ZoomBar.jsx).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
@@ -33,6 +34,7 @@ import ListeningBar, { ListeningBadge, useTick } from './ListeningBar'
 import ZoomBar from './ZoomBar'
 import { readPanel } from './zoom-panel-model.mjs'
 import { GatePopupBody } from './GateAction'
+import ActionItems, { useCallActions } from './ActionItems'
 
 const PLACE = { position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 136px)', zIndex: 1210 }
 
@@ -76,6 +78,8 @@ function BrowserListen({ slate, canEdit }) {
     return LiveListening.find({}).fetch()
   }, [shareId])
   const [status, reload] = useLiveStatus(shareId, Boolean(canEdit && user && !user.isAnonymous))
+  // after a call: Action items (n), once the agent heard any on this slate's calls
+  const [callActions, reloadActions] = useCallActions(shareId, Boolean(canEdit && user && !user.isAnonymous))
   const [serverAdmin, setServerAdmin] = useState(false)
   const session = useCallListening({ shareId })
   const [dialog, setDialog] = useState(null) // null | { huddle: callObject | null, source?: 'zoom' }
@@ -101,8 +105,11 @@ function BrowserListen({ slate, canEdit }) {
     if (state.phase !== 'ended' && state.phase !== 'failed' && state.phase !== 'idle') return
     huddleFollow.current?.()
     huddleFollow.current = null
-    if (state.phase !== 'idle') reload()
-  }, [state.phase, reload])
+    if (state.phase !== 'idle') {
+      reload()
+      reloadActions()
+    }
+  }, [state.phase, reload, reloadActions])
 
   function start(options) {
     const huddle = dialog?.huddle || null
@@ -146,6 +153,7 @@ function BrowserListen({ slate, canEdit }) {
         onClick={() => (view.kind === 'gate' ? setGateOpen(!gateOpen) : setDialog({ huddle: null }))}>
         {words.listen}
       </Button>
+      <ActionItems shareId={shareId} list={callActions} reload={reloadActions} />
       {failed && <Paper elevation={2} sx={{ p: 1, maxWidth: 360 }}><Typography variant="body2" role="alert">{failed}</Typography></Paper>}
       {view.kind === 'gate' && (
         <Popper open={gateOpen} anchorEl={anchor.current} placement="top-start" sx={{ zIndex: 1300 }}>

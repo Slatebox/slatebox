@@ -79,6 +79,8 @@ import { createLivePersonSwitch, createLiveSwitches, createLiveTeamSettings, ret
 import { createTranscriptService, createTranscriptWriter } from './transcripts.mjs'
 import { STRANDED_EVERY_MS, SWEEP_EVERY_MS, accountRemoved, finalizeStranded, forgetCall, purgeCalls, slatesRemoved, sweepRetention } from './retention.mjs'
 import { createLiveAdmin } from './admin.mjs'
+import { createLiveTracked, trackerIds } from './tracked.mjs'
+import { GALLERY } from '../../common/gallery.mjs'
 import { budgetState } from './allowance.mjs'
 import { onTerminate } from '/server/shutdown.mjs'
 import { createCallSession } from './session.mjs'
@@ -349,6 +351,29 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     nameOf: async (userId) => firstNameOfUser((await person(userId).catch(() => null))?.user),
     audit: (entry) => (api ? api.audit(entry) : undefined),
   })
+  // After the call: the slate's action table, sending actions to an issue tracker, and its meetings as a memory
+  const trackers = trackerIds(GALLERY)
+  const tracked = createLiveTracked({
+    findSlate: (query) => findSlate(query),
+    canEdit: (userId, slate) => canEditSlate(userId, slate),
+    sessions: {
+      onSlate: (slateId, limit) => liveStore.sessions.find({ slateId }, { sort: { startedAt: -1 }, limit, projection: { _id: 1, userId: 1, orgId: 1, startedAt: 1, endedAt: 1 } }).toArray(),
+      lease: (id, holder, ms) => liveStore.sessionRecord.lease(id, holder, ms),
+      release: (id, holder) => liveStore.sessionRecord.release(id, holder),
+    },
+    ledger: liveStore.pipeline.ledger,
+    recap: (sessionId) => liveStore.pipeline.receipts.recap(sessionId),
+    notes: {
+      findBoard: (slateId, key) => liveStore.pipeline.notes.findBoard(slateId, key),
+      boardRows: (slateId, boardKey) => liveStore.notes.find({ slateId, boardKey, kind: { $in: ['card', 'lane'] } }, { projection: { instanceId: 1, noteId: 1, key: 1, kind: 1 } }).toArray(),
+    },
+    slates: liveSlates,
+    members: async (orgId) => (await Meteor.users.rawCollection().find({ orgId, isAnonymous: { $ne: true } }, { projection: { _id: 1, profile: 1, emails: 1 }, limit: 500 }).toArray())
+      .map((u) => ({ userId: u._id, name: nameOf(u) || '', email: u.emails?.[0]?.address || null })),
+    nameOf: async (userId) => firstNameOfUser((await person(userId).catch(() => null))?.user),
+    connectors: () => connectors()?.service ?? null,
+    trackerCards: () => trackers,
+  })
   const settingsDoc = SystemSettings.rawCollection()
   const admin = createLiveAdmin({
     settings,
@@ -570,6 +595,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
       team,
       admin,
       transcripts,
+      tracked,
       zoom: { prepare: zoomPanel.prepare, state: zoomPanel.state, stop: zoomPanel.stop, signInCode: zoomSignIn.signInCode, forget: zoomSignIn.forgetZoom, pairings: zoomSignIn.pairings, unpair: zoomSignIn.unpair, importMeeting: zoomImport.importMeeting, meetings: zoomImport.meetings, importReady: zoomImport.importReady,
         async slates(principal) {
           const user = await Meteor.users.findOneAsync({ _id: principal.userId }, { fields: { orgId: 1 } })

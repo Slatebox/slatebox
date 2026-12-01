@@ -23,7 +23,7 @@
 import { defineAction } from '/server/actions/registry.mjs'
 import { problem } from '/server/actions/errors.mjs'
 import { MESSAGE_CODES } from '../../common/live/words.mjs'
-import { BROWSER_SOURCES, LIMITS, LIVE_PATH, STEER_INTENT_NAMES } from '../../common/live/protocol.mjs'
+import { BROWSER_SOURCES, LIMITS, LIVE_PATH, PUSH_LIMITS, STEER_INTENT_NAMES } from '../../common/live/protocol.mjs'
 import { LIVE_PLANS } from './entitlement.mjs'
 import { LiveError } from './open.mjs'
 import { liveEntries } from './audit.mjs'
@@ -63,6 +63,10 @@ const people = { toolset: 'live', principals: ['person'], mounts: { ddp: true } 
 const ownOnly = (fn) => (s, p, ...rest) => {
   if (p?.oauth) throw new LiveError('connected_app_refused', 'Calls, transcripts and Zoom meetings are read only by you, your agents and your own tokens, not by apps connected to Slatebox.', 403)
   return fn(s, p, ...rest)
+}
+// a token's action that saves to the slate needs slates:write besides its live scope (alsoScopes says so; checked here)
+const slatesWrite = (p, why) => {
+  if (p.kind === 'agent' && !(p.scopes || []).includes('slates:write')) throw new LiveError('insufficient_scope', `This token also needs slates:write: ${why}.`, 403)
 }
 const ORG_ID = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
 const teamSettings = open({
@@ -535,6 +539,89 @@ export function liveActions(service) {
       input: obj({ orgId: ORG_ID, limit: { type: 'integer', minimum: 1, maximum: 50 } }),
       output: open({ sessions: { type: 'array', items: { type: 'object' } } }),
       handler: call(guarded(ownOnly((s, p, i) => s.transcripts.list(p, i)))),
+    }),
+    // After the call (enterprise/server/live/tracked.mjs): its actions as a tracked table, sent to an issue
+    // tracker as cards that wait for Approve, and the slate's calls as a memory with times to cite.
+    defineAction({
+      ...people,
+      id: 'live.actions.list',
+      title: 'Listening to calls: the slate\'s action items',
+      description: 'Every action the Slatebox agent heard on this slate\'s calls (shareId), oldest call first: actionId, its words, the owner as said and the team member it names (ownerUserId, ownerName: only when exactly one fits), due (YYYY-MM-DD), status (todo, doing or done: the lane its card stands in on the Action items board; null when it has no card there), when in the call it was said, the call\'s start (meetingAt), and pushed (the tracker it was sent to and its card). trackers: the issue trackers invited on the slate that live.actions.push can send to. Never what was said word for word.',
+      kind: 'read',
+      principals: ['person', 'agent'],
+      scope: 'live:read',
+      mounts: { ddp: true, http: { method: 'GET', path: '/live/actions', operationId: 'listCallActions' } },
+      tool: { name: 'list_call_actions', title: 'List a slate\'s action items from calls', description: 'List the action items the Slatebox agent heard on a slate\'s calls, with owner, due date, status and when each was said.' },
+      input: obj({ shareId: ID }, ['shareId']),
+      output: open({ shareId: { type: 'string' }, meetings: { type: 'integer' }, board: { type: 'boolean' }, actions: { type: 'array', items: { type: 'object' } }, trackers: { type: 'array', items: open({ connectionId: { type: 'string' }, name: { type: 'string' }, mine: { type: 'boolean' } }) } }),
+      handler: call(guarded(ownOnly((s, p, i) => s.tracked.list(p, i)))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.actions.update',
+      title: 'Listening to calls: update an action item',
+      description: 'Changes one action from a call (actionId, as live.actions.list gives it) on the slate (shareId): status moves its card on the Action items board to To do, Doing or Done; owner (a name; empty clears it) and due (YYYY-MM-DD; empty clears it) change the action and its card\'s words. Saved as you, not as the Slatebox agent: the call\'s later updates leave the card as you set it. not_on_board when it has no card for a status change.',
+      kind: 'write',
+      idempotency: 'optional',
+      principals: ['person', 'agent'],
+      scope: 'live:write',
+      alsoScopes: ['slates:write'],
+      mounts: { ddp: true, http: { method: 'POST', path: '/live/actions/update', operationId: 'updateCallAction' } },
+      tool: { name: 'update_call_action', title: 'Update an action item from a call', description: 'Set an action item\'s status (todo, doing, done), owner or due date; its card on the slate\'s Action items board follows.' },
+      input: obj({
+        shareId: ID,
+        actionId: { type: 'string', minLength: 3, maxLength: 130 },
+        status: { type: 'string', enum: ['todo', 'doing', 'done'] },
+        owner: { type: 'string', maxLength: 60 },
+        due: { type: 'string', pattern: '^(\\d{4}-\\d{2}-\\d{2})?$' },
+      }, ['shareId', 'actionId']),
+      output: open({ ok: { type: 'boolean' }, actionId: { type: 'string' }, text: { type: 'string' }, owner: { type: ['string', 'null'] }, ownerUserId: { type: ['string', 'null'] }, ownerName: { type: ['string', 'null'] }, due: { type: ['string', 'null'] }, status: { type: ['string', 'null'] }, moved: { type: 'boolean' }, renamed: { type: 'boolean' } }),
+      audit: { inside: 'slates.applyOperations records the card change on the slate (the save core); an owner or due date with no card changes only the call\'s own record' },
+      handler: call(guarded(ownOnly((s, p, i) => {
+        slatesWrite(p, 'it changes a card on the slate')
+        if (i.due && Number.isNaN(Date.parse(i.due + 'T00:00:00Z'))) throw new LiveError('invalid', 'A due date is a day, as YYYY-MM-DD.', 400)
+        return s.tracked.update(p, i)
+      }))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.actions.push',
+      title: 'Listening to calls: send action items to an issue tracker',
+      description: 'Sends a slate\'s action items from calls to an issue tracker invited on the slate (connectionId, as connectors.list gives it: Linear, Jira, GitHub or GitLab), a few at a time: the ones named (actionIds, at most 3), else the oldest not done and not sent yet. The tracker\'s agent proposes one issue each, and each waits on the slate as an action card until a person approves it (nothing is made outside Slatebox before). where: where they go, in your words ("team ENG", "acme/web"). Answers the cards, which action each is for, and how many are left to send. Uses the agent allowance like any ask.',
+      kind: 'write',
+      openWorld: true,
+      idempotency: 'optional',
+      principals: ['person', 'agent'],
+      scope: 'live:write',
+      alsoScopes: ['slates:write'],
+      mounts: { ddp: true, http: { method: 'POST', path: '/live/actions/push', operationId: 'pushCallActions' } },
+      tool: { name: 'push_call_actions', title: 'Send action items to an issue tracker', description: 'Send a slate\'s action items from calls to an invited issue tracker (Linear, Jira, GitHub, GitLab) as issue drafts that wait for approval.' },
+      input: obj({
+        shareId: ID,
+        connectionId: { type: 'string', minLength: 1, maxLength: 64 },
+        actionIds: { type: 'array', maxItems: PUSH_LIMITS.perPush, items: { type: 'string', minLength: 3, maxLength: 130 } },
+        where: { type: 'string', maxLength: PUSH_LIMITS.where },
+      }, ['shareId', 'connectionId']),
+      output: open({ ok: { type: 'boolean' }, system: { type: 'string' }, sent: { type: 'array', items: { type: 'object' } }, cards: { type: 'array', items: { type: 'object' } }, left: { type: 'integer' }, message: { type: 'string' } }),
+      audit: { inside: 'the outside agents record each proposed card (outside_proposed, enterprise/server/service.mjs) and the save core records the cards placed on the slate' },
+      handler: call(guarded(ownOnly((s, p, i) => {
+        slatesWrite(p, 'its issues wait on the slate as cards')
+        return s.tracked.push(p, i)
+      }))),
+    }),
+    defineAction({
+      ...people,
+      id: 'live.history',
+      title: 'Listening to calls: meeting history',
+      description: 'The calls the Slatebox agent listened to on this slate (shareId), as one series, newest first (limit, at most 20): when each started, who started it, its recap, and its decisions, actions and open questions with the time into the call each came up. query: a question such as "when did we decide the venue?": matches lists the points that answer it, best first, each with cite ("Decided in the call on Nov 23 (started by Ana), 4:12 into it."). Paraphrases only, never what was said word for word; a call whose retention passed is gone.',
+      kind: 'read',
+      principals: ['person', 'agent'],
+      scope: 'live:read',
+      mounts: { ddp: true, http: { method: 'GET', path: '/live/history', operationId: 'getMeetingHistory' } },
+      tool: { name: 'get_meeting_history', title: 'Read a slate\'s meeting history', description: 'Read the decisions, actions and open questions of every call on a slate, and find when something was decided, with the call and time to cite.' },
+      input: obj({ shareId: ID, query: { type: 'string', maxLength: 200 }, limit: { type: 'integer', minimum: 1, maximum: 20 } }, ['shareId']),
+      output: open({ shareId: { type: 'string' }, series: { type: 'string' }, meetings: { type: 'array', items: { type: 'object' } }, total: { type: 'integer' }, matches: { type: 'array', items: { type: 'object' } } }),
+      handler: call(guarded(ownOnly((s, p, i) => s.tracked.history(p, i)))),
     }),
   ]
 }
