@@ -119,8 +119,9 @@ test('a session of edits, chat, a workshop and account mail leaves no content or
       // The slate's conversation, typed where a person types it. First a flow,
       // which the app draws by itself; then a workshop, which the AI drafts.
       const ask = async text => {
-        // The text box, not the form around it (both carry the name "Message Slatebox").
-        const message = ada.page.getByRole('textbox', { name: 'Message Slatebox' })
+        // The message box, not the form around it (both carry the name "Message Slatebox"). With the
+        // @ picker (d6309623) the box is a combobox whose list is the agents to mention.
+        const message = ada.page.getByRole('combobox', { name: 'Message Slatebox' })
         // The conversation stays open once a person has opened it.
         if (!await message.isVisible()) await ada.page.getByRole('button', { name: 'Ask Slatebox' }).click()
         await message.fill(text)

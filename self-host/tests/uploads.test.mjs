@@ -2,8 +2,25 @@
 // the installation itself, in its own database, and comes back from a backup.
 import assert from 'node:assert/strict'
 import { after, afterEach, test } from 'node:test'
-import { cleanup, docker, freePort, healthy, ready, logs, name, remove, removeVolume, start, volume } from './lib.mjs'
+import { cleanup, docker, freePort, healthy, ok, ready, logs, name, remove, removeVolume, start, volume } from './lib.mjs'
 import { closeChrome, createSlate, person } from './slate.mjs'
+
+// A released upload waits in the removal queue (uploadRemovals) for the grace period, then goes if
+// nothing names it (server/common/upload-removal.mjs GRACE_MS, since 1c296278): the queued rows whose
+// key is this file's stored name.
+const GRACE_MS = 7 * 24 * 60 * 60 * 1000
+async function removalsOf(id, url) {
+  const out = await ok(['exec', id, 'node', '--input-type=module', '-e', `
+    import { mongodb, mongoUrl, readSecrets } from '/opt/slatebox/lib/common.mjs'
+    const client = new (mongodb().MongoClient)(mongoUrl('root', readSecrets().mongoRootPassword, { database: '', authSource: 'admin' }))
+    await client.connect()
+    try {
+      const path = new URL(${JSON.stringify(url)}).pathname
+      const rows = await client.db('slatebox').collection('uploadRemovals').find({ kind: 'file' }).toArray()
+      console.log(JSON.stringify(rows.filter(row => row.key && path.endsWith(row.key)).map(({ key, dueAt }) => ({ key, dueAt }))))
+    } finally { await client.close() }`])
+  return JSON.parse(out)
+}
 
 afterEach(cleanup)
 after(closeChrome)
@@ -51,9 +68,14 @@ test('an upload is stored by the installation, served back, read by the server, 
     assert.match(text.headers.get('content-type'), /^text\/plain/)
     assert.equal(await text.text(), 'Attachment for the chat')
 
-    // Its owner removes it, and then it is gone.
+    // Its owner removes it: it is released, queued to go once the grace period is over (an undo or a
+    // copy that still shows it keeps it meanwhile), and nobody else may release it.
+    const removedAt = Date.now()
     assert.equal(await call(author.page, 'images.removeImage', { url: note.url }), true)
-    assert.equal((await fetch(note.url)).status, 404)
+    const queued = await removalsOf(first.id, note.url)
+    assert.equal(queued.length, 1, `one removal queued for ${note.url}`)
+    assert.ok(queued[0].dueAt >= removedAt + GRACE_MS - 60_000 && queued[0].dueAt <= Date.now() + GRACE_MS, 'due after the grace period')
+    assert.deepEqual(await removalsOf(first.id, picture.url), [], 'the picture still shown is not queued')
     // A name that is not a stored file is not found, and nothing outside the store is reachable.
     assert.equal((await fetch(`${first.url}/files/2026/01/01/u_none_AAAAAAAAAAAAAAAAA.png`)).status, 404)
     assert.equal((await fetch(`${first.url}/files/..%2F..%2Fetc%2Fpasswd`)).status, 404)
@@ -69,7 +91,8 @@ test('an upload is stored by the installation, served back, read by the server, 
     const back = await fetch(picture.url)
     assert.equal(back.status, 200, 'the picture is not back after the restore')
     assert.equal(Buffer.from(await back.arrayBuffer()).toString('hex'), PNG)
-    assert.equal((await fetch(note.url)).status, 404, 'a removed file came back')
+    // The removal is in the backup too: restored, the released file still goes when its time comes.
+    assert.deepEqual(await removalsOf(second.id, note.url), queued, 'a removed file came back')
     assert.doesNotMatch(await logs(second.id), /Upload failed|imageBucket/)
   } finally {
     await author.close()

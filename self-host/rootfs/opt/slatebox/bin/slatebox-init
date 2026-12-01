@@ -30,6 +30,22 @@ status=0
 
 say() { printf '[slatebox] %s\n' "$*"; }
 
+# Open files: MongoDB keeps one open for every collection and index (well over a thousand here,
+# more while a restore rebuilds them), but Docker gives a container a soft limit of 1024 by
+# default (containerd 2, Docker Engine 25 and later); past it WiredTiger panics and mongod aborts.
+# Every service started below inherits a soft limit raised to 64000 (MongoDB's recommendation),
+# or to the hard limit when that is lower.
+raise_open_files() {
+  local hard soft want=64000
+  hard=$(ulimit -Hn)
+  soft=$(ulimit -Sn)
+  if [[ $hard != unlimited ]] && ((hard < want)); then want=$hard; fi
+  if [[ $soft != unlimited ]] && ((soft < want)); then
+    ulimit -Sn "$want" 2>/dev/null || say "Could not raise the open-files limit from $soft (MongoDB may stop with many collections): run with --ulimit nofile=64000:64000"
+  fi
+}
+raise_open_files
+
 on_signal() { [[ $signal == stop ]] || signal=$1; }
 trap 'on_signal stop' TERM INT
 trap 'on_signal pause' USR1

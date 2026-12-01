@@ -121,10 +121,10 @@ test('the instance offers no plans, quotas or cloud links it cannot provide', as
     assert.deepEqual(usage, { error: 404, reason: "Method 'users.getAIUsage' not found" })
 
 
-    // Board settings: images download, but no cloud link without its key.
-    await member.page.locator('#sbManageSlate').click()
-    // The drawer is taller than the window; open the Export panel the way a scroll and a click would.
-    await member.page.locator('#sbSlateExportAccordionBtn').dispatchEvent('click')
+    // Export (the slate menu's Export dialog, its only place since slate settings dropped it):
+    // images download, but no cloud link without its key.
+    await member.page.getByRole('button', { name: 'Slate settings and actions', exact: true }).first().click()
+    await member.page.getByRole('menu', { name: 'Slate' }).getByRole('menuitem', { name: 'Export', exact: true }).click()
     await member.page.getByRole('button', { name: 'Download PNG' }).waitFor({ timeout: 30_000 })
     assert.equal(await member.page.locator('[aria-label="copy png slatebox cloud link"], [aria-label="copy svg slatebox cloud link"]').count(), 0)
 

@@ -48,6 +48,14 @@ test('first start: one command, one port, healthy when a slate can be opened', a
   assert.match(log, new RegExp(`\\[slatebox\\] Ready\\. Open ${box.url}`))
   assert.match(log, /Secrets: +created for this new installation/)
 
+  // MongoDB runs with room for a file per collection and index: its soft open-files limit is raised
+  // from Docker's default 1024 to 64000, or to the hard limit when that is lower (slatebox-init).
+  const limits = await ok(['exec', box.id, 'sh', '-c',
+    'for p in /proc/[0-9]*; do if tr "\\0" " " < $p/cmdline 2>/dev/null | grep -q "^mongod "; then grep "Max open files" $p/limits; ulimit -Hn; fi; done'])
+  const [, soft, hard] = /Max open files\s+(\S+)\s+(\S+)/.exec(limits) || []
+  assert.ok(soft, `mongod's limits: ${limits}`)
+  assert.equal(soft, hard === 'unlimited' || Number(hard) >= 64000 ? '64000' : hard, `mongod's soft open-files limit (${limits.trim()})`)
+
   // Nobody can sign up before the first admin: the address says it isn't set up yet, with no app
   // and no sign-up form, until the one-time setup link is used.
   const waiting = await get(box.url + '/')

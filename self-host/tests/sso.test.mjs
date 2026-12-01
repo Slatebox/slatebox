@@ -625,7 +625,8 @@ test('SSO only: no guest, no password, every page leads to "Sign in with SSO"', 
     } finally {
       await visitor.close()
     }
-    for (const path of [`/embed/${shareId}`, '/api/public-presentations']) {
+    // The embed page is the public way in that is left (d5b649f9: the app has no /api/public-presentations).
+    for (const path of [`/embed/${shareId}`, `/embed/${shareId}?x=1`]) {
       const response = await fetch(`${strict.url}${path}`)
       assert.equal(response.status, 404, `${path} is closed under SSO only`)
       assert.match(await response.text(), /single sign-on/i, `${path} is closed by the SSO-only rule`)
