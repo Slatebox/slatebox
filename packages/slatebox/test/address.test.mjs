@@ -392,7 +392,7 @@ test('at a terminal the sign-in offers to open the browser on the Cloud\'s own p
   const opened = []
   // Every other question is answered by a flag; the one left (mail) is skipped with Enter, the plan
   // is approved with Enter. (Without --yes: with it nothing is asked; see the test after this one.)
-  const flags = ['--target', 'local', '--admin-email', 'ops@example.com', '--no-sso', '--size', 'small']
+  const flags = ['--target', 'local', '--admin-email', 'ops@example.com', '--no-sso', '--size', 'small', '--mobile', 'on', '--signup', 'invite']
   const result = await cli(['install', '--team-address', 'acme', ...BASE, ...flags], {
     run: docker.run, home, fetch: cloud.fetch, tty: true, input: '\n\ny\n',
     // A desktop at a terminal (a Linux CI runner has no display, so it would count as "no browser here").
@@ -408,15 +408,18 @@ test('at a terminal the sign-in offers to open the browser on the Cloud\'s own p
 test('the interview asks where the team opens Slatebox, and asks again for a name that is not free', async () => {
   const { cloud, home, docker } = setup({ cloud: { taken: ['support'] } })
   const flags = ['--target', 'local', '--admin-email', 'ops@example.com', '--no-sso', '--size', 'small', '--image', IMAGE, '--ai', 'none', '--backups', 'off']
-  // Without --yes (with it nothing is asked): the last Enter approves the plan, n leaves the browser closed.
+  // Without --yes (with it nothing is asked): Enter takes the phone app (on) and sign-up (invite only)
+  // defaults, the last Enter approves the plan, n leaves the browser closed.
   const result = await cli(['install', ...flags], {
-    run: docker.run, home, fetch: cloud.fetch, tty: true, input: '1\nsupport\nacme\n\n\nn\n', env: { SLATEBOX_CLOUD_URL: cloud.base },
+    run: docker.run, home, fetch: cloud.fetch, tty: true, input: '1\nsupport\nacme\n\n\n\n\nn\n', env: { SLATEBOX_CLOUD_URL: cloud.base },
     io: { sleep: async () => {}, deviceLabel: 'test-box', openBrowser: () => {}, teamHealthDelay: 1, teamHealthAttempts: 3 },
   })
   assert.equal(result.code, 0, result.stderr)
   assert.match(result.stderr, /Where should your team open Slatebox\?\n {2}1\) A free team address, https:\/\/<name>\.slatebox\.team {2}\(recommended: no DNS, ports or certificates\) {2}\[default\]\n {2}2\) My own domain/)
   assert.match(result.stderr, /\[!!\] support\.slatebox\.team isn't available\.\n {5}Free right now: support-team, team-support/)
   assert.match(result.stderr, /\[ok\] acme\.slatebox\.team is available/)
+  assert.match(result.stderr, /Let people use the Slatebox phone app with this server\? \[Y\/n\]/)
+  assert.match(result.stderr, /Who can create an account\?\n {2}1\) Invited people only \(recommended\) {2}\[default\]/)
   assert.equal([...cloud.claims.values()][0].name, 'acme')
   assert.match(result.stdout, /Slatebox is running at {2}https:\/\/acme\.slatebox\.team/)
 })

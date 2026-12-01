@@ -45,6 +45,8 @@ you what it still needs. Follow these steps exactly.
    # ssh:  { host: 203.0.113.5, user: root }        with target: ssh
    # address: { team: acme }                         a team address, https://acme.slatebox.team
    # address: { domain: boards.example.com }         for HTTPS on a server or a cluster route
+   # mobile: on                                     the Slatebox phone app (https addresses only; on by default for a team address)
+   # signup: invite                                 invite | open (invite by default for a team address)
    # k8s:  { context: my-cluster, namespace: slatebox, route: ingress, ingressClass: nginx, tlsIssuer: { kind: ClusterIssuer, name: letsencrypt } }
    \`\`\`
 3. **Plan**: \`npx -y slatebox@latest plan --answers slatebox.yaml --json\`.
@@ -67,6 +69,10 @@ you what it still needs. Follow these steps exactly.
    For a team address a \`sign-in\` event carries \`verificationUri\` and \`userCode\`:
    show both to the person and ask them to approve it in their browser; the
    command waits. Never approve it yourself.
+   A team address is reachable from the internet: tell the person that HTTPS
+   ends at Cloudflare, and that their slates, files and database stay on
+   their server. Phones (\`mobile\`) and sign-up (\`signup\`) follow the
+   person's answer; ask them rather than choose \`signup: open\` yourself.
    Report \`done.address\` from the last line. Do not print or copy any secret;
    the output never contains one. Tell the person where the key encryption key
    is stored (\`done.secretsFile\`) and that they must back it up themselves.
@@ -80,7 +86,7 @@ you what it still needs. Follow these steps exactly.
    \`error.commands\` and stop.
 7. **Later**: \`npx slatebox status --json\`, \`npx slatebox upgrade --yes --json\`,
    \`npx slatebox ai add "kind=...,model=...,key=env:VAR" --yes --json\`,
-   \`npx slatebox backup\`. Never run \`uninstall --delete-data\` unless the person
+   \`npx slatebox backup\`, \`npx slatebox phones status|on|off --json\`. Never run \`uninstall --delete-data\` unless the person
    asked for their data to be deleted.
 
 Nothing the installer runs sends data anywhere except pulling the image (and,

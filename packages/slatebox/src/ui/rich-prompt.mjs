@@ -13,7 +13,7 @@
 //   - prompt.rl, prompt._cursor and prompt._setUserInput(''): Ctrl-U clears the whole answer (text()).
 import { ConfirmPrompt, PasswordPrompt, SelectPrompt, TextPrompt, isCancel } from '@clack/core'
 import { Writable } from 'node:stream'
-import { SIZES as SIZE_NAMES } from '../answers.mjs'
+import { SIZES as SIZE_NAMES, phonesAndSignup } from '../answers.mjs'
 import { EXIT, InstallError } from '../errors.mjs'
 import { terminalGuard } from './keys.mjs'
 import { qrLines, qrSize } from './qr.mjs'
@@ -575,7 +575,13 @@ export function createRichPrompt({ input, output, term, redactor, version = '', 
     const ai = answers.ai?.mode === 'providers' ? (answers.ai.providers || []).map(item => item.id).join(', ') || 'none' : 'none for now'
     pair('Admin', answers.adminEmail || 'from the setup link', 'Agents', ai)
     const sso = answers.sso?.enabled
-    pair('Sign-in', sso && answers.sso?.only ? 'single sign-on only' : 'passwords and guests', 'SSO', sso ? 'on (bundled Keycloak)' : 'off until you turn it on')
+    const phones = answers.address ? phonesAndSignup(answers) : null
+    const signIn = sso && answers.sso?.only ? 'single sign-on only' : phones?.signup === 'invite' ? 'passwords, by invitation' : 'passwords and guests'
+    pair('Sign-in', signIn, 'SSO', sso ? 'on (bundled Keycloak)' : 'off until you turn it on')
+    if (phones?.possible) {
+      if (phones.internet) kv('Reach', `the internet, through Cloudflare. HTTPS ends at Cloudflare; your slates, files and database stay on your server.`)
+      pair('Phone app', { on: 'on', off: 'off', admin: 'off until an admin turns it on' }[phones.mobile], 'Sign-up', phones.signup === 'invite' ? 'invite only' : 'anyone who can reach it')
+    }
     const backups = answers.backups?.to === 'off' ? 'off' : answers.backups?.to === 'default' || !answers.backups?.to ? 'daily 03:00, keep 14' : `daily to ${answers.backups.to}`
     const size = typeof answers.size === 'string' ? answers.size : answers.size ? (Object.entries(SIZE_NAMES).find(([, s]) => s.cpu === answers.size.cpu && s.storage === answers.size.storage)?.[0] || `${answers.size.memory}, ${answers.size.cpu} CPU`) : 'small'
     pair('Backups', backups, 'Size', size)

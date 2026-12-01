@@ -9,6 +9,21 @@
 // image is pulled and probed, before anything is claimed or written.
 import { EXIT, InstallError } from '../errors.mjs'
 import { aiEnv } from '../ai/settings-adapter.mjs'
+import { phonesAndSignup } from '../answers.mjs'
+
+// The disclosure for an address reached through Cloudflare (owner-approved wording).
+export const CLOUDFLARE_DISCLOSURE = 'HTTPS ends at Cloudflare; your slates, files and database stay on your server.'
+
+/** The review lines for who can reach the install, the phone app and sign-up. */
+export function reachLines(answers) {
+  const { mobile, signup, internet } = phonesAndSignup(answers)
+  const url = answers.address?.url
+  const reach = internet
+    ? `the internet at ${url} through Cloudflare. ${CLOUDFLARE_DISCLOSURE.replace(/\.$/, '')}`
+    : url?.startsWith('https:') ? `${url} (your DNS and HTTPS, or your proxy)` : `${url || 'this computer'} only`
+  const phone = { on: 'on', off: 'off', admin: 'off until an admin turns it on (Admin › Phones)', never: 'off (phones need an https address with a public name)' }[mobile]
+  return [`Reachable from: ${reach}.`, `Phone app: ${phone}.`, `Sign-up: ${signup === 'invite' ? 'invite only' : 'anyone who can reach this address'}.`]
+}
 
 /**
  * @param {object} answers resolved answers
@@ -47,12 +62,43 @@ export function settingsFor(answers, caps, { deferred = false } = {}) {
     if (answers.mail.from) env.SLATEBOX_MAIL_FROM = answers.mail.from
   }
 
+  // The phone app and sign-up settings on an image that predates them: left out with a warning that
+  // says what that means, never refused (the wizard asks both on every https address, and an install
+  // of an older image must still go through).
+  const optional = (name, what, consequence) => {
+    if (known.has(name) || deferred) { require(name, what); return true }
+    warnings.push(`This Slatebox image predates ${what}, so it is left out: ${consequence}. slatebox upgrade gets an image that has it.`)
+    return false
+  }
+  const phones = phonesAndSignup(answers)
+
   if (answers.sso?.enabled) {
     require('SLATEBOX_SSO', 'single sign-on')
     env.SLATEBOX_SSO = 'keycloak'
     if (answers.sso.only) { require('SLATEBOX_SSO_ONLY', 'single sign-on only'); env.SLATEBOX_SSO_ONLY = 'true' }
     if (answers.sso.adminConsole === 'closed') { require('SLATEBOX_SSO_ADMIN', 'closing the Keycloak admin console'); env.SLATEBOX_SSO_ADMIN = 'closed' }
+    if (answers.sso.adminConsole === 'open' && phones.internet) {
+      if (answers.sso.adminPublic) {
+        require('SLATEBOX_SSO_ADMIN_PUBLIC', 'opening the Keycloak admin console on an internet address')
+        env.SLATEBOX_SSO_ADMIN = 'open'
+        env.SLATEBOX_SSO_ADMIN_PUBLIC = 'yes'
+        warnings.push(`Keycloak's admin console is open on the internet at ${answers.address.url}/auth/admin. Close it once single sign-on is set up: slatebox install --sso-admin closed`)
+      } else {
+        notes.push(`Keycloak's admin console stays closed on ${answers.address.url}, which the internet can reach. To open it there on purpose: --sso-admin open --sso-admin-public`)
+      }
+    }
   }
+
+  // The phone app and who can create an account. Unanswered, an internet address gets phones on and
+  // sign-up by invitation; any other https address lets an admin turn phones on in Admin › Phones.
+  if (phones.mobile === 'on' || phones.mobile === 'off') {
+    if (optional('SLATEBOX_MOBILE', 'the phone app setting', 'the phone app cannot sign in to it yet')) env.SLATEBOX_MOBILE = phones.mobile
+  }
+  if (answers.signup || phones.signup === 'invite') {
+    if (optional('SLATEBOX_SIGNUP', 'invite-only sign-up', phones.signup === 'invite' ? 'anyone who can reach it can create an account until then' : 'sign-up stays open')) env.SLATEBOX_SIGNUP = phones.signup
+  }
+  // Said in the review for any address phones could use (https with a public name).
+  if (phones.possible) notes.push(reachLines(answers).join(' '))
 
   const ai = aiEnv(answers.ai, caps, { target: k8s ? 'k8s' : answers.target })
   // A multi-provider image names one key variable per provider; those are not in its list.

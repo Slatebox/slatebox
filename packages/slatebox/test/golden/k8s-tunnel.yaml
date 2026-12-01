@@ -36,6 +36,8 @@ metadata:
 data:
   SLATEBOX_URL: https://acme.slatebox.team
   SLATEBOX_HTTPS: "off"
+  SLATEBOX_MOBILE: "on"
+  SLATEBOX_SIGNUP: invite
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -92,7 +94,7 @@ spec:
         app.kubernetes.io/managed-by: slatebox-installer
         slatebox.com/install: slatebox
       annotations:
-        slatebox.com/config-hash: dbe00fed0be61391
+        slatebox.com/config-hash: 649719fc69e73e98
     spec:
       enableServiceLinks: false
       terminationGracePeriodSeconds: 60

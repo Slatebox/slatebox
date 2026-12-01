@@ -708,6 +708,8 @@ async function applyOn(ctx, host, answers, { record, planOnly = false, imageRef,
   let settings, run, settingsText, scriptText, secretsText, generated, kept
   const render = async () => {
     settings = settingsFor(answers, caps, { deferred: !imageReady })
+    // What the image accepts, for the closing lines (the phone app needs an image that has it).
+    ctx.imageCaps = caps
     guardKey(ctx, host, answers, stored, settings.secrets, existing)
     settingsText = envFileText(settings.env, `Settings for the Slatebox "${answers.name}", written by the slatebox installer. No secrets.`, { format: 'docker' })
     scriptText = unattended ? (existing.files[BACKUP_SCRIPT] ?? null) : answers.backups.to === 'off' ? null : backupScript(ctx, host, answers, facts)

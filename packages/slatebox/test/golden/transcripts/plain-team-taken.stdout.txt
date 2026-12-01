@@ -25,6 +25,11 @@ Plan: install Slatebox "slatebox" on this computer
   Notes:
     - After you confirm, you sign in to Slatebox in your browser to claim acme.slatebox.team for your account. Slatebox Cloud then sets up its secure tunnel and sends this install the tunnel token.
     - https://acme.slatebox.team reaches Slatebox through an outbound Cloudflare Tunnel from the container: no DNS, no open ports, no certificates. Only 127.0.0.1 is published here.
+    - Reachable from: the internet at https://acme.slatebox.team through Cloudflare. HTTPS ends at Cloudflare; your slates, files and database stay on your server. Phone app: on. Sign-up: invite only.
+
+  Warnings:
+    - This Slatebox image predates the phone app setting, so it is left out: the phone app cannot sign in to it yet. slatebox upgrade gets an image that has it.
+    - This Slatebox image predates invite-only sign-up, so it is left out: anyone who can reach it can create an account until then. slatebox upgrade gets an image that has it.
 … Claiming acme.slatebox.team
 ✓ Claimed acme.slatebox.team (1 of 3 team addresses on this account)
 … Writing <HOME>/installs/slatebox
@@ -40,6 +45,7 @@ Create the first account (the server administrator) with this one-time setup lin
 It works once and expires in 24 hours; nobody can sign up before it is used:
 Lost it? slatebox setup-link prints a new one and ends this one.
 ! This image has no automatic updates yet (they come with 2.1.0), so no host updater was set up. To get them: npx slatebox@latest upgrade
+! https://acme.slatebox.team does not answer from here (ENOTFOUND). Check the address's DNS, and that the tunnel or proxy is up.
 
 On this computer it also answers at http://localhost:7070.
 
@@ -49,6 +55,8 @@ Your key encryption key is stored in <HOME>/installs/slatebox/secrets.env. Back 
 Backups do not contain it, and without it people's saved AI keys cannot be read after a restore.
 Install record: <HOME>/installs/slatebox/install.yaml
 Next:  slatebox status   slatebox logs   slatebox upgrade   slatebox uninstall
+
+Phone app: this image predates it. slatebox upgrade gets one that has it.
 
 Register this install with Slatebox? This is optional, and Enter skips.
 We send your email, a company if you give one, the installer version, how it was installed, this computer's operating system and processor type, the install size and a random install id.

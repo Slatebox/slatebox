@@ -21,8 +21,9 @@ import { parse, stringify, stringifyAll } from '../src/yaml.mjs'
 
 const GOLDEN = fileURLToPath(new URL('./golden/', import.meta.url))
 const IMAGE = 'ghcr.io/slatebox/slatebox@sha256:' + '0123456789abcdef'.repeat(4)
-// The 0.2.0 image also accepts the team address's tunnel token.
-const caps = { settings: [...LEGACY_SETTINGS, 'SLATEBOX_TUNNEL_TOKEN'], commands: [] }
+// The 0.2.0 image also accepts the team address's tunnel token; the image with phones for your own
+// server also the phone app, sign-up and the console-on-the-internet settings.
+const caps = { settings: [...LEGACY_SETTINGS, 'SLATEBOX_TUNNEL_TOKEN', 'SLATEBOX_MOBILE', 'SLATEBOX_SIGNUP', 'SLATEBOX_SSO_ADMIN_PUBLIC'], commands: [] }
 const tool = name => (spawnSync(name, ['--help'], { stdio: 'ignore' }).error ? null : name)
 const KUBECONFORM = process.env.KUBECONFORM || tool('kubeconform')
 const HELM = tool('helm')
@@ -98,6 +99,20 @@ for (const [name, flags] of Object.entries(COMPOSE_PRESETS)) {
     writeFileSync(join(dir, 'slatebox.env'), '')
     writeFileSync(join(dir, 'secrets.env'), '')
     execFileSync('docker', ['compose', '--project-directory', dir, '-f', join(dir, 'compose.yaml'), 'config', '--quiet'], { stdio: 'pipe' })
+  })
+}
+
+// What a Docker install writes to slatebox.env (the docker run and compose targets read it): the
+// settings only, never a secret. A team address turns on phones and sign-up by invitation.
+const ENV_PRESETS = {
+  'env-tunnel': { ai: 'none', port: '7070', 'team-address': 'acme', sso: true },
+  'env-domain-phones': { target: 'ssh', host: 'root@203.0.113.5', domain: 'boards.example.com', 'admin-email': 'ops@example.com', ai: 'none', mobile: 'on', signup: 'invite' },
+}
+for (const [name, flags] of Object.entries(ENV_PRESETS)) {
+  test(`docker env golden: ${name}`, () => {
+    const { env, secrets } = settingsFor(answers(flags), caps)
+    const text = `${Object.entries(env).map(([key, value]) => `${key}=${value}`).join('\n')}\n# secrets.env: ${Object.keys(secrets).join(', ')}\n`
+    golden(`${name}.env`, text)
   })
 }
 

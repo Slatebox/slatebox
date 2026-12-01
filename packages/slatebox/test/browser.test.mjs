@@ -199,7 +199,7 @@ function teamInstall() {
   const cloud = new FakeCloud({ base: 'https://cloud.example' })
   return { docker, cloud, home: sandbox() }
 }
-const TEAM = ['install', '--image', 'slatebox-test:browser', '--target', 'local', '--team-address', 'acme', '--port', '17495', '--ai', 'none', '--no-sso', '--backups', 'off', '--size', 'small', '--admin-email', 'ops@example.com', '--mail-url-from', 'env:SMTP_URL']
+const TEAM = ['install', '--image', 'slatebox-test:browser', '--target', 'local', '--team-address', 'acme', '--port', '17495', '--ai', 'none', '--no-sso', '--backups', 'off', '--size', 'small', '--admin-email', 'ops@example.com', '--mail-url-from', 'env:SMTP_URL', '--mobile', 'on', '--signup', 'invite']
 
 test('sign-in, plain over SSH: no browser question; the page to open on any device', async () => {
   const { docker, cloud, home } = teamInstall()

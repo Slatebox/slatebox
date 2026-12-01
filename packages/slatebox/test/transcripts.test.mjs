@@ -49,7 +49,8 @@ export const SCENARIOS = {
     const result = await cli(['install', '--image', IMAGE, '--port', '17561'], { run: docker.run, home, tty: true, input, platform: 'linux', io: { statfs: () => lots, localPort: async () => 7070, portFree: async () => true } })
     return { result, home }
   },
-  // The free team address: "support" is taken, its suggestions are shown, then "acme".
+  // The free team address: "support" is taken, its suggestions are shown, then "acme"; Enter takes
+  // the phone app (on) and sign-up (invite only) defaults.
   'plain-team-taken': async () => {
     const docker = new FakeDocker({ provider: 'orbstack', serverArch: 'arm64', settings: [...LEGACY_SETTINGS, 'SLATEBOX_TUNNEL_TOKEN'], commands: ['tunnel', 'setup-link'] })
     docker.addImage(IMAGE)
@@ -59,7 +60,7 @@ export const SCENARIOS = {
     const result = await cli(['install', ...flags], {
       // A Linux desktop (DISPLAY set), so the browser question is asked; no answer is left for
       // the first-admin question (0.3.1), which leaves the printed link as it is.
-      run: docker.run, home, fetch: cloud.fetch, tty: true, input: '1\nsupport\nacme\n\n\nn\n', platform: 'linux', env: { SLATEBOX_CLOUD_URL: cloud.base, DISPLAY: ':0' },
+      run: docker.run, home, fetch: cloud.fetch, tty: true, input: '1\nsupport\nacme\n\n\n\n\nn\n', platform: 'linux', env: { SLATEBOX_CLOUD_URL: cloud.base, DISPLAY: ':0' },
       io: { sleep: async () => {}, deviceLabel: 'test-box', openBrowser: () => {}, teamHealthDelay: 1, teamHealthAttempts: 3, statfs: () => lots, localPort: async () => 7070, portFree: async () => true },
     })
     return { result, home }

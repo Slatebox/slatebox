@@ -57,7 +57,8 @@ test('parity: the wizard and the plain questions give the same answers for the s
   const base = () => ({ fetch: cloud.fetch, env: { SLATEBOX_CLOUD_URL: cloud.base }, redactor: new Redactor(), freePort: 7070, currentContext: null, stderr: { write() {} } })
   const plain = await interview({ ...base(), prompt: scripted([
     'local', 'team', 'support', 'acme', 'ops@example.com', 'cloud', 'openai', 'gpt-5-mini', 'env', 'OPENAI_API_KEY', false,
-    true, false, true, 'off', 'team', 'SMTP_URL', 'Slatebox <b@example.com>',
+    // On a team address the Keycloak console is closed without asking; the phone app and sign-up are asked.
+    true, false, true, 'invite', 'off', 'team', 'SMTP_URL', 'Slatebox <b@example.com>',
   ]) }, {})
 
   const t = rawTerminal({ columns: 100 })
@@ -69,7 +70,7 @@ test('parity: the wizard and the plain questions give the same answers for the s
     ['Admin email', ['ops@example.com', KEY.enter]], ['Agents for drafts', [KEY.down, KEY.enter]], ['Which provider', KEY.enter],
     ['openai model to use', ['gpt-5-mini', KEY.enter]], ['How will you give the openai key', KEY.enter],
     ['holds the openai key', ['OPENAI_API_KEY', KEY.enter]], ['Add another cloud provider', 'n'],
-    ['Single sign-on with', 'y'], ['Single sign-on only', KEY.enter], ['admin console', 'y'],
+    ['Single sign-on with', 'y'], ['Single sign-on only', KEY.enter], ['phone app', 'y'], ['Who can create an account', KEY.enter],
     ['usual settings', 'n'], ['Backups', ['4', KEY.enter]], ['Size', [KEY.down, KEY.enter]],
     ['SMTP URL', ['SMTP_URL', KEY.enter]], ['Send mail from', ['Slatebox <b@example.com>', KEY.enter]],
   ]
@@ -216,6 +217,9 @@ const SECTIONS = [
   ['Admin email', [KEY.enter]],
   ['Agents for drafts', [KEY.enter]],
   ['Single sign-on with', [KEY.enter]],
+  // A team address: the phone app and who can create an account.
+  ['Let people use the Slatebox phone app', [KEY.enter]],
+  ['Who can create an account', [KEY.enter]],
   ['usual settings', [KEY.enter]],
   [/Install +Change a section… +Cancel/, [KEY.enter]],
 ]
@@ -226,7 +230,7 @@ test('Ctrl-C at every section: exit 7, "Canceled. Nothing was changed.", nothing
     docker.registry.set(IMAGE, 'never-pulled')
     // Up to the section, the answers that lead there (a team address, "acme", for the address section).
     const script = []
-    const answers = [[KEY.enter], [KEY.enter], ['acme', KEY.enter], [KEY.enter], [KEY.enter], [KEY.enter], [KEY.enter], [KEY.enter]]
+    const answers = [[KEY.enter], [KEY.enter], ['acme', KEY.enter], [KEY.enter], [KEY.enter], [KEY.enter], [KEY.enter], [KEY.enter], [KEY.enter], [KEY.enter]]
     for (let i = 0; i <= stop; i++) script.push([SECTIONS[i][0], i === stop ? [KEY.ctrlC] : answers[i]])
     const result = await richCli(['install', '--image', IMAGE], { run: docker.run, fetch: cloud.fetch, home, env: { SLATEBOX_CLOUD_URL: cloud.base }, io, script })
     assert.equal(result.code, 7, `section ${stop}: ${result.text.slice(-800)}`)
@@ -481,7 +485,8 @@ test('the wizard: section headers are not repeated, the machine and address chec
     run: docker.run, fetch: cloud.fetch, home, env: { SLATEBOX_CLOUD_URL: cloud.base }, io,
     script: [
       ['Where should Slatebox run', KEY.enter], ['Where should your team open', KEY.enter], ['Team address', ['acme', KEY.enter]],
-      ['Admin email', KEY.enter], ['Agents for drafts', KEY.enter], ['Single sign-on with', KEY.enter], ['usual settings', KEY.enter],
+      ['Admin email', KEY.enter], ['Agents for drafts', KEY.enter], ['Single sign-on with', KEY.enter],
+      ['Let people use the Slatebox phone app', KEY.enter], ['Who can create an account', KEY.enter], ['usual settings', KEY.enter],
       [/Install +Change a section… +Cancel/, KEY.ctrlC],
     ],
   })

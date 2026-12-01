@@ -207,6 +207,7 @@ export async function applyK8s(ctx, answers, { record, planOnly = false, imageRe
   await checkNodeArch(k, image, context)
   if (!image.pinned.includes('@sha256:')) warnings.push(`${image.pinned} is not pinned to a digest, so the cluster may pull different bytes later. Give --image <repo>@sha256:<digest> to pin it.`)
   const caps = await capabilities(ctx, image, warnings)
+  ctx.imageCaps = caps
   const settings = settingsFor(answers, caps)
   const stored = await existingSecret(k, answers)
   const previous = await currentImage(k, answers)

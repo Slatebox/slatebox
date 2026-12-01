@@ -29,6 +29,7 @@ import { resolveUi } from './ui/mode.mjs'
 import { exportTeamFile, importTeamFile, inviteMovedPeople, moveTeam } from './move.mjs'
 import { parse as parseYaml } from './yaml.mjs'
 import { UPDATES_USAGE, ensureUpdater, updatesCommand, withRecordLock } from './updater/commands.mjs'
+import { PHONES_USAGE, phoneLines, phonesCommand } from './phones.mjs'
 import { REGISTER_USAGE, readRegistration, refreshAfterUpgrade, registerCommand, registrationChoice, registrationStep } from './register.mjs'
 import { runAs, setRunAs } from './invocation.mjs'
 
@@ -45,6 +46,7 @@ export const COMMANDS = Object.freeze([
   { name: 'updates', usage: UPDATES_USAGE, summary: 'automatic updates from GitHub releases (when: Admin › Updates)' },
   { name: 'rename', usage: 'rename <new-name>', summary: 'move the team address to https://<new-name>.slatebox.team' },
   { name: 'address', usage: 'address [release | rotate]', summary: 'the team address: show it, give it back, or get a new tunnel token' },
+  { name: 'phones', usage: PHONES_USAGE, summary: 'the Slatebox phone app on this install: turn it on or off, show its QR code' },
   { name: 'uninstall', usage: 'uninstall [--keep-address] [--delete-data --confirm <name>]', summary: 'stop and remove (alias: remove); data is kept unless you say otherwise' },
   { name: 'backup', usage: 'backup [--to <dir>]', summary: 'a complete backup now' },
   { name: 'restore', usage: 'restore <file.gz>', summary: 'replace everything with a backup' },
@@ -106,6 +108,11 @@ then --answers, then the environment. Consent never comes from the environment:
                           without --yes it is asked, or exit 3 with nobody to ask; with --yes and
                           no AI answer, AI is off: add a model later with slatebox ai add)
   --sso  --sso-only  --sso-admin open|closed
+                          (on a team address Keycloak's admin console is closed; --sso-admin open
+                          --sso-admin-public opens it on the internet on purpose)
+  --mobile on|off         the Slatebox phone app (needs an https address with a public name; on by
+                          default for a team address; elsewhere an admin turns it on in Admin › Phones)
+  --signup invite|open    who can create an account (invite by default on a team address)
   --backups default|<dir>|s3://bucket/prefix|off  --backup-schedule "0 3 * * *"  --backup-keep 14
   --size small|team|large   --mail-url-from env:<VAR>  --mail-from "Slatebox <b@example.com>"
   --k8s-context <ctx> --namespace <ns> --route none|ingress|gateway --ingress-class <c>
@@ -431,7 +438,7 @@ const SECTIONS = {
   address: a => { a.address = {}; if (a.k8s) { delete a.k8s.route; delete a.k8s.ingressClass; delete a.k8s.gatewayRef; delete a.k8s.tlsIssuer } },
   admin: a => { delete a.adminEmail },
   agents: a => { a.ai = {} },
-  signin: a => { a.sso = {}; a.backups = {}; delete a.size; a.mail = {} },
+  signin: a => { a.sso = {}; a.backups = {}; delete a.size; a.mail = {}; delete a.mobile; delete a.signup },
 }
 
 async function prepareAnswers(ctx, flags, positionals, revise = null) {
@@ -659,9 +666,11 @@ async function dispatch(ctx, positionals, flags) {
         return 0
       }
       if (!done.nothingToChange) await ensureUpdater(ctx, ctx.record, flags)
-      if (ctx.rich) await richClosing(ctx, done, flags.from === 'cloud' ? fromCloudLines(done) : [])
+      // The phone app: the outside check, and the pairing page with its QR code.
+      const phones = done.target === 'export' ? [] : await phoneLines(ctx, answers)
+      if (ctx.rich) await richClosing(ctx, done, [...phones, ...(flags.from === 'cloud' ? fromCloudLines(done) : [])])
       else {
-        finish(ctx, done, [...closing(ctx, done), ...(flags.from === 'cloud' ? fromCloudLines(done) : [])])
+        finish(ctx, done, [...closing(ctx, done), ...phones, ...(flags.from === 'cloud' ? fromCloudLines(done) : [])])
         // A person at the terminal may create the first admin right here (one optional question).
         if (offersFirstAdmin(ctx)) await plainFirstAdmin(ctx, done)
         // Then, once, the optional registration (Enter skips; never asked of an agent or a script).
@@ -829,6 +838,10 @@ async function dispatch(ctx, positionals, flags) {
     }
     case 'ai':
       return aiCommand(ctx, flags, sub, rest)
+    case 'phones': {
+      if (rest.length) throw new InstallError(EXIT.USAGE, `Usage: slatebox ${PHONES_USAGE}`)
+      return phonesCommand(ctx, await syncServerRecord(ctx, requireRecord(ctx, flags)), sub, { reapply })
+    }
     case 'secrets': {
       const record = requireRecord(ctx, flags)
       if (sub === 'reveal') {

@@ -8,7 +8,11 @@ Slatebox installer. Enter accepts the default in brackets; Ctrl-C stops without 
   Choose 1-3 (Enter for the default): ? Team address: [!!] support.slatebox.team isn't available.
      Free right now: support-team, team-support
 ? Team address: [ok] acme.slatebox.team is available
-? Mail: name of the environment variable that holds your SMTP URL (smtp://user:pass@host:587) (Enter skips):   Without mail, someone who forgets a password gets a one-time link from you: docker exec slatebox slatebox password-link <email>
+  They sign in with their own account here or your company sign-in. Slates stay on this server; the app keeps a small offline copy.
+? Let people use the Slatebox phone app with this server? [Y/n]: ? Who can create an account?
+  1) Invited people only (recommended)  [default]
+  2) Anyone who can reach this address
+  Choose 1-2 (Enter for the default): ? Mail: name of the environment variable that holds your SMTP URL (smtp://user:pass@host:587) (Enter skips):   Without mail, someone who forgets a password gets a one-time link from you: docker exec slatebox slatebox password-link <email>
 ? Apply this plan? [Y/n]: 
 Sign in to Slatebox to claim a team address.
   Open:  http://127.0.0.1:3999/device

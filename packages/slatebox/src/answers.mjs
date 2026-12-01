@@ -27,6 +27,9 @@ export const ANSWER_FLAGS = {
   size: 'string', 'k8s-context': 'string', namespace: 'string', route: 'string', 'ingress-class': 'string',
   'gateway-ref': 'string', 'tls-issuer': 'string', 'storage-class': 'string', format: 'string', out: 'string',
   image: 'string', name: 'string', 'acme-ca': 'string', settings: 'string', 'team-address': 'string', local: 'boolean',
+  // Phones and sign-up (phones.mjs): --mobile on|off, --signup invite|open, and the one way to open
+  // Keycloak's admin console on an internet address (--sso-admin open --sso-admin-public).
+  mobile: 'string', signup: 'string', 'sso-admin-public': 'boolean',
 }
 // Global flags that also have an environment form.
 const GLOBAL_ENV_FLAGS = { answers: 'string', json: 'boolean', agent: 'string', 'image-archive': 'string', home: 'string', debug: 'boolean', 'health-timeout': 'string', 'cloud-url': 'string' }
@@ -133,6 +136,9 @@ export function answersFromFlags(flags) {
     if (flags['sso-only']) set('sso.enabled', true)
   }
   set('sso.adminConsole', flags['sso-admin'])
+  set('sso.adminPublic', flags['sso-admin-public'])
+  set('mobile', flags.mobile)
+  set('signup', flags.signup)
   set('mail.urlFrom', flags['mail-url-from'])
   set('mail.from', flags['mail-from'])
   set('backups.to', flags.backups)
@@ -447,9 +453,22 @@ export function resolveAnswers(partial, ctx = {}) {
 
   // --- single sign-on, mail
   const sso = p.sso || {}
-  a.sso = { enabled: Boolean(sso.enabled), only: Boolean(sso.only), adminConsole: sso.adminConsole ?? 'open' }
+  // On an internet address (a team address, or your own tunnel) Keycloak's admin console is closed
+  // unless it is opened on purpose (--sso-admin open --sso-admin-public).
+  const internet = reachedFromInternet(a)
+  a.sso = { enabled: Boolean(sso.enabled), only: Boolean(sso.only), adminConsole: sso.adminConsole ?? (internet ? 'closed' : 'open') }
+  if (sso.adminPublic) a.sso.adminPublic = true
   if (!['open', 'closed'].includes(a.sso.adminConsole)) err('sso.adminConsole', 'open or closed')
   if (a.sso.only && !a.sso.enabled) err('sso.only', 'needs single sign-on on')
+  if (a.sso.adminPublic && (!internet || a.sso.adminConsole !== 'open')) err('sso.adminPublic', 'only with --sso-admin open on a team address or your own tunnel')
+
+  // --- phones and sign-up: unanswered, the image decides (phones on and sign-up by invitation on an
+  // internet address; elsewhere phones wait for Admin › Phones and sign-up stays open)
+  a.mobile = p.mobile ?? null
+  if (a.mobile !== null && !['on', 'off'].includes(a.mobile)) err('mobile', 'on or off')
+  else if (a.mobile === 'on' && !phonesPossible(a)) err('mobile', PHONES_NEED)
+  a.signup = p.signup ?? null
+  if (a.signup !== null && !['invite', 'open'].includes(a.signup)) err('signup', 'invite or open')
   const mail = p.mail || {}
   a.mail = { urlFrom: mail.urlFrom ?? null, from: mail.from ?? null }
   if (refLooksLikeKey(a.mail.urlFrom)) {
@@ -509,6 +528,34 @@ export function resolveAnswers(partial, ctx = {}) {
   if (!isObject(a.settings)) err('settings', 'a JSON object (no secrets: those go in references)')
   if (a.acmeCa && !/^https:\/\/\S+$/.test(a.acmeCa)) err('acmeCa', 'an https:// ACME directory URL')
   return { answers: a, missing, errors }
+}
+
+// ------------------------------------------------------------ phones
+
+export const PHONES_NEED = 'the phone app needs an https address with a public name: a team address, your own Cloudflare Tunnel or your own domain (not localhost, an IP address or plain http)'
+
+/** A team address or your own Cloudflare Tunnel: the install is reachable from the internet. */
+export function reachedFromInternet(answers) {
+  return Boolean(answers?.address?.team || answers?.address?.tunnel)
+}
+
+/** Can phones reach this address at all? https, and a public dotted name. */
+export function phonesPossible(answers) {
+  if (reachedFromInternet(answers)) return true
+  let url
+  try { url = new URL(answers?.address?.url || '') } catch { return false }
+  if (url.protocol !== 'https:') return false
+  const host = url.hostname
+  return host.includes('.') && !/(^|\.)localhost$/.test(host) && !/^[0-9.]+$/.test(host) && !host.startsWith('[')
+}
+
+/** Phones and sign-up as they will be: { mobile: 'on'|'off'|'admin'|'never', signup: 'invite'|'open', explicit } */
+export function phonesAndSignup(answers) {
+  const internet = reachedFromInternet(answers)
+  const possible = phonesPossible(answers)
+  const mobile = !possible ? 'never' : answers.mobile ?? (internet ? 'on' : 'admin')
+  const signup = answers.signup ?? (internet ? 'invite' : 'open')
+  return { mobile, signup, internet, possible }
 }
 
 /** The answers as they are stored in an install record and in exported answers files. */

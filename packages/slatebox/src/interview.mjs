@@ -1,7 +1,7 @@
 // The questions a person is asked, in order, for whatever the flags, the
 // answers file and an earlier install did not already say. Each answer lands
 // in the same fields an answers file uses.
-import { AI_CHOICES, QUESTIONS, SIZES } from './answers.mjs'
+import { AI_CHOICES, QUESTIONS, SIZES, phonesPossible, reachedFromInternet } from './answers.mjs'
 import { PRESETS } from './ai/settings-adapter.mjs'
 import { looksLikeKey } from './secrets.mjs'
 import { teamAddressProblem, teamHost } from './cloud.mjs'
@@ -240,6 +240,9 @@ export async function interview(ctx, partial) {
     }
   }
 
+  const shaped = { address: { ...a.address, url: a.address.url || (a.address.domain ? `https://${a.address.domain}` : undefined) } }
+  const internet = reachedFromInternet(shaped)
+  const possible = phonesPossible(shaped)
   a.sso ||= {}
   if (!has(a.sso, 'enabled')) {
     p.section?.('Sign-in', 5, 6)
@@ -248,8 +251,26 @@ export async function interview(ctx, partial) {
       : { default: false })
     if (a.sso.enabled) {
       a.sso.only = await p.confirm('Single sign-on only (no passwords, no guests)?', { default: false, label: 'SSO only' })
-      a.sso.adminConsole = (await p.confirm('Close Keycloak\'s admin console on the public address?', { default: false, label: 'Keycloak console closed' })) ? 'closed' : 'open'
+      // On an internet address the console is closed without asking (--sso-admin-public opens it).
+      if (internet) a.sso.adminConsole = 'closed'
+      else a.sso.adminConsole = (await p.confirm('Close Keycloak\'s admin console on the public address?', { default: false, label: 'Keycloak console closed' })) ? 'closed' : 'open'
     }
+  }
+
+  // The phone app and sign-up: asked only for an address phones can use (https with a public name).
+  if (possible && (!has(a, 'mobile') || !has(a, 'signup'))) p.section?.('Sign-in', 5, 6)
+  if (possible && !has(a, 'mobile')) {
+    const help = 'They sign in with their own account here or your company sign-in. Slates stay on this server; the app keeps a small offline copy.'
+    if (!rich) ctx.stderr.write(`  ${help}\n`)
+    a.mobile = (await p.confirm('Let people use the Slatebox phone app with this server?', rich
+      ? { default: internet, label: 'Phone app', title: 'Let people use the Slatebox phone app with this server?', help, yes: 'On', no: 'Off' }
+      : { default: internet })) ? 'on' : 'off'
+  }
+  if (possible && !has(a, 'signup')) {
+    a.signup = await p.choose('Who can create an account?', [
+      { value: 'invite', label: 'Invited people only (recommended)', title: 'Invited people only', hint: 'admins invite from the Team page', recommended: true },
+      { value: 'open', label: 'Anyone who can reach this address', title: 'Anyone who can reach this address', hint: internet ? 'the internet can reach it' : 'your network, or whoever reaches your domain' },
+    ], { default: 'invite', label: 'Sign-up' })
   }
 
   a.backups ||= {}
