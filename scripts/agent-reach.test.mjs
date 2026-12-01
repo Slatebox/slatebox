@@ -468,10 +468,10 @@ test('the copy: server words carry the positioning, tool text stays free of prom
   for (const word of ['diagram', 'flowchart', 'mind map', 'whiteboard', 'brainstorm', 'retro', 'Gantt', 'presentation', 'Mermaid', 'team']) {
     assert.ok(tools.instructions.toLowerCase().includes(word.toLowerCase()), `instructions: ${word}`)
   }
-  assert.match(tools.instructions, /open-source visual intelligence platform/)
+  assert.match(tools.instructions, /open-source \(MIT\) team canvas for people and agents/)
   assert.deepEqual(promotionalWords(tools.server.description), [])
   assert.doesNotMatch(JSON.stringify(tools), /invite any AI/)
   const pkg = JSON.parse(readFileSync(new URL('../packages/slatebox-mcp/package.json', import.meta.url), 'utf8'))
-  assert.match(pkg.description, /free, open-source visual intelligence platform for your team and agents/)
+  assert.match(pkg.description, /free, open-source \(MIT\) team canvas for people and agents/)
   assert.equal(pkg.description.match(/\bfree\b/gi).length, 1, 'free, once')
 })

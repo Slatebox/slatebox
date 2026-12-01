@@ -57,7 +57,7 @@ export function serverCard(origin) {
   return {
     name: 'com.slatebox/slatebox',
     title: 'Slatebox',
-    description: 'A free, open-source team canvas for diagrams, plans and presentations. exec runs scripts against the typed Slatebox client; describe lists its methods.',
+    description: 'A free, open-source (MIT) team canvas for people and agents: diagrams, plans and presentations. exec runs scripts against the typed Slatebox client; describe lists its methods.',
     websiteUrl: 'https://slatebox.com',
     repository: { url: 'https://github.com/Slatebox/slatebox', source: 'github', subfolder: 'packages/slatebox-mcp' },
     remotes: [{ type: 'streamable-http', url: a.mcp }],

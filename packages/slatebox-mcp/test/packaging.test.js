@@ -20,11 +20,11 @@ const packScript = await read("../../../scripts/pack-agent-tools.py");
 const registrySchema = await read("./registry-server.schema.json");
 
 const DESCRIPTION =
-  "Slatebox is the free, open-source visual intelligence platform for your team and agents: diagrams, flowcharts, mind maps, whiteboards, Gantt plans and presentations you build together on one live canvas, with any agent connected over MCP.";
+  "Slatebox is a free, open-source (MIT) team canvas for people and agents: diagrams, flowcharts, mind maps, whiteboards, Gantt plans and presentations you build together live, with any agent connected over MCP.";
 const KEYWORDS = [
   "mcp", "mcp-server", "modelcontextprotocol", "mind-map", "mindmap", "diagram", "flowchart", "whiteboard",
   "brainstorming", "retrospective", "project-planning", "gantt", "timeline", "presentation", "mermaid", "collaboration",
-  "visual-intelligence", "open-source", "miro-alternative", "agents", "ai-agents", "claude", "chatgpt", "cursor", "self-hosted",
+  "team-canvas", "open-source", "miro-alternative", "agents", "ai-agents", "claude", "chatgpt", "cursor", "self-hosted",
 ];
 const REPOSITORY = "https://github.com/Slatebox/slatebox";
 const HOMEPAGE = "https://docs.slatebox.com/developers/slateboxapi/mcp/";
@@ -76,7 +76,7 @@ test("server.json is valid for the MCP Registry and matches the package", () => 
   assert.equal(server.$schema, "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json");
   assert.equal(server.name, manifest.mcpName, "the registry checks mcpName in the npm package against this name");
   assert.equal(server.title, "Slatebox");
-  assert.equal(server.description, "Free, open-source whiteboard for your team and agents: diagrams, mind maps, smart boards, slides.");
+  assert.equal(server.description, "Free, open-source (MIT) team canvas for people and agents: diagrams, mind maps, boards, slides.");
   assert.ok(server.description.length <= 100);
   assert.equal(server.version, manifest.version);
   assert.equal(server.websiteUrl, "https://slatebox.com");
@@ -100,7 +100,7 @@ test("server.json is valid for the MCP Registry and matches the package", () => 
 
 test("Miro is named only in the README's opening, beside the not-affiliated line", async () => {
   const opening = readme.split(/^## /m)[0];
-  assert.match(opening, /\*\*Slatebox is the free, open-source visual intelligence platform for your team and agents\.\*\*/);
+  assert.match(opening, /\*\*Slatebox is a free, open-source \(MIT\) team canvas for people and agents\.\*\*/);
   assert.match(opening, /An open-source alternative to whiteboard tools such as Miro\./);
   assert.match(opening, /Not affiliated with or endorsed by Miro\. Miro is a trademark of its owner\./);
   assert.ok(readme.indexOf("Miro") < readme.indexOf("no sandbox"), "the product opening sits above the no-sandbox warning");

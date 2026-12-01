@@ -42,7 +42,7 @@ export function typedToolsEnabled(value) {
 // retro, Gantt plan, slides, Mermaid, working with the team), so a host picks these tools for
 // them; both instruction sets share it.
 export const MCP_INTRO =
-  'Slatebox is an open-source visual intelligence platform: a live canvas (a slate) where a team and any MCP agent work together. These tools draw and edit diagrams, mind maps, flowcharts, whiteboards, brainstorms, retro boards, Gantt plans and presentations, and make Mermaid editable.'
+  'Slatebox is an open-source (MIT) team canvas for people and agents: a live slate where a team and any MCP agent work together. These tools draw and edit diagrams, mind maps, flowcharts, whiteboards, brainstorms, retro boards, Gantt plans and presentations, and make Mermaid editable.'
 export const MCP_INSTRUCTIONS = [
   MCP_INTRO,
   'Typed tools do one task each: create_slate (flowcharts), import_mermaid (mind maps, Gantt), edit_slate, list_components (boards), create_presentation (slides), create_slate_invite.',
@@ -63,7 +63,7 @@ export const MCP_INSTRUCTIONS_EXEC_ONLY = [
 export const MCP_SERVER_INFO = Object.freeze({
   title: 'Slatebox',
   description:
-    'Open-source visual intelligence platform: diagrams, mind maps, flowcharts, whiteboards, retro boards, Gantt plans and presentations that a team and its agents build together on one live canvas.',
+    'Open-source (MIT) team canvas for people and agents: diagrams, mind maps, flowcharts, whiteboards, retro boards, Gantt plans and presentations that a team and its agents build together, live.',
   websiteUrl: 'https://slatebox.com',
 })
 

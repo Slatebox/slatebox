@@ -17,7 +17,7 @@ test('the catalog: about 25 other servers, Slatebox with every listed tool, and 
   assert.ok(!COMPETITORS.some((s) => s.server === SLATEBOX))
   assert.equal(new Set(COMPETITORS.map((s) => s.server)).size, COMPETITORS.length)
   assert.equal(slatebox.tools.length, 2 + execTool.typed.length)
-  assert.match(slatebox.description, /visual intelligence/)
+  assert.match(slatebox.description, /team canvas for people and agents/)
   assert.ok(PROMPTS.length >= 38 && PROMPTS.length <= 45, String(PROMPTS.length))
   for (const intent of INTENTS) assert.ok(PROMPTS.filter((p) => p.intent === intent).length >= 3, intent)
   assert.ok(PROMPTS.every((p) => INTENTS.includes(p.intent)))
