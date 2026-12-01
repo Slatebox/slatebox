@@ -130,7 +130,7 @@ test('Delete everywhere goes to the trash; deleting an account empties its trash
   assert.match(del, /await trash\.put\(slate,/)
   assert.doesNotMatch(del, /removeAsync/)
   // a new slate never takes the id of one in the trash
-  assert.match(slates, /exists = await SlateTrash\.findOneAsync\(\{ shareId \}/)
+  assert.match(slates, /exists = await SlateTrash\.findOneAsync\(asId \? \{ _id: shareId \} : \{ shareId \}/)
   for (const file of ['methods/users.js', 'methods/organizations.js', 'methods/team-member-slates.js']) {
     const text = await read(file)
     assert.ok(text.indexOf('await purgeTrashOf(') > text.indexOf('await projectsCore.personGone('), `${file}: after the projects rule, which may delete more`)

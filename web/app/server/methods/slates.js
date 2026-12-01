@@ -46,9 +46,9 @@ async function attempt(asId) {
   if (!exists) {
     exists = await SlateAccess.findOneAsync({ accessKey: shareId })
   }
-  // a slate in the trash keeps its id: it may come back
-  if (!exists && !asId) {
-    exists = await SlateTrash.findOneAsync({ shareId }, { fields: { _id: 1 } })
+  // a slate in the trash keeps its ids: it may come back
+  if (!exists) {
+    exists = await SlateTrash.findOneAsync(asId ? { _id: shareId } : { shareId }, { fields: { _id: 1 } })
   }
   if (exists) {
     return attempt()
