@@ -4,6 +4,7 @@ import { Random } from 'meteor/random'
 import { Meteor } from 'meteor/meteor'
 import { useTheme } from '@mui/material/styles'
 import Typography from '@mui/material/Typography'
+import Box from '@mui/material/Box'
 import IconButton from '@mui/material/IconButton'
 import FileCopyIcon from '@mui/icons-material/FileCopy'
 import DeleteIcon from '@mui/icons-material/Delete'
@@ -144,7 +145,11 @@ export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = 
                 <ListItemIcon>
                   <DriveFileMoveOutlinedIcon />
                 </ListItemIcon>
-                <Typography>Move to folder…</Typography>
+                {/* the keyboard's way; the second line says the same can be done by dragging */}
+                <Box>
+                  <Typography>Move to folder…</Typography>
+                  <Typography variant="caption" color="text.secondary" component="div" data-move-drag-note="">or drag it onto a folder</Typography>
+                </Box>
               </MenuItem>
             )}
             {canMove && (

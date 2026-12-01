@@ -12,6 +12,7 @@ import TableRow from '@mui/material/TableRow'
 import Checkbox from '@mui/material/Checkbox'
 import Link from '@mui/material/Link'
 import Box from '@mui/material/Box'
+import DragIndicatorIcon from '@mui/icons-material/DragIndicator'
 import getUserName from '../../../api/common/getUserName'
 import { slateAuthorLabel } from '../slateAuthorLabel.mjs'
 import SlateMenu from '../SlateMenu'
@@ -44,7 +45,9 @@ export default function ProjectSlateTable({ slates, projectRole, projectSharedBy
             <TableRow key={slate.shareId} hover selected={picked} data-slate-row={slate.shareId}
               draggable={canSelect && Boolean(onDragSlates)}
               onDragStart={canSelect && onDragSlates ? (event) => onDragSlates(event, slate) : undefined}
-              onDragEnd={canSelect ? endDrag : undefined}>
+              onDragEnd={canSelect ? endDrag : undefined}
+              // a row that drags says so: a grab cursor and, on hover or focus, a handle before its name
+              sx={canSelect && onDragSlates ? { cursor: 'grab', '&:active': { cursor: 'grabbing' }, '&:hover [data-drag-handle], &:focus-within [data-drag-handle]': { opacity: 1 } } : undefined}>
               {canSelect && (
                 <TableCell padding="checkbox">
                   <Checkbox size="small" checked={picked} inputProps={{ 'aria-label': `Select ${name}` }}
@@ -52,7 +55,14 @@ export default function ProjectSlateTable({ slates, projectRole, projectSharedBy
                 </TableCell>
               )}
               <TableCell sx={{ maxWidth: 360 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                {canSelect && onDragSlates && (
+                  <Box data-drag-handle="" aria-hidden="true" title="Drag onto a folder to move it" sx={{ display: 'flex', color: 'text.secondary', opacity: 0, transition: 'opacity .15s', ml: -0.5 }}>
+                    <DragIndicatorIcon fontSize="small" />
+                  </Box>
+                )}
                 <Link component="button" type="button" underline="hover" onClick={() => onOpen(slate)} sx={{ fontWeight: 600, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%', display: 'block' }}>{name}</Link>
+                </Box>
               </TableCell>
               {folderLabel && <TableCell sx={{ color: 'text.secondary' }}>{folderLabel(slate.projectId)}</TableCell>}
               <TableCell sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>{shortDate(slate.lastSaved)}</TableCell>

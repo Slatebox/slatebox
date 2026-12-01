@@ -17,10 +17,12 @@ import LockIcon from '@mui/icons-material/Lock'
 import VpnLockIcon from '@mui/icons-material/VpnLock'
 import LinkIcon from '@mui/icons-material/Link'
 import ClearIcon from '@mui/icons-material/Clear'
+import DragIndicatorIcon from '@mui/icons-material/DragIndicator'
 import SearchIcon from '@mui/icons-material/Search'
 import cloneDeep from 'lodash.clonedeep'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
+import Pagination from '@mui/material/Pagination'
 import TextField from '@mui/material/TextField'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import promisify from '../../api/client/promisify'
@@ -87,6 +89,8 @@ export default function DisplaySlates({
   onSlatesLoaded = null,
   folderLabel = null,
   aside = null,
+  // a project page's one toolbar row: its view controls (the paging and filter join them on the right)
+  toolbar = null,
 }) {
   const history = useNavigate()
   const location = useLocation()
@@ -200,7 +204,7 @@ export default function DisplaySlates({
   // slate at the bottom of a long list reaches a folder at the top (owner, 2026-11-30).
   const projectLayout = type === 'project'
   const scrollRef = React.useRef(null)
-  useEdgeAutoScroll(scrollRef, { pinned: '[data-project-pinned]', enabled: projectLayout && Boolean(onDragSlates) })
+  useEdgeAutoScroll(scrollRef, { pinned: '[data-project-pinned], [data-drop-strip]', enabled: projectLayout && Boolean(onDragSlates) })
   useEffect(() => {
     if (projectChanges == null) { seenChanges.current = null; return }
     if (seenChanges.current != null && seenChanges.current !== projectChanges) setRerender(Random.id())
@@ -359,6 +363,7 @@ export default function DisplaySlates({
   const titleBar = (
     <Title
       key={titleKey}
+      compact={projectLayout}
       showAdd={!phoneView && type !== 'project'}
       showSearch
       searchOptions={tags.map((t) => t.tag)}
@@ -427,7 +432,11 @@ export default function DisplaySlates({
         {projectLayout && (
           <>
             {header}
-            <Box data-slates-header="" sx={{ pb: 2, mb: PAGE_SPACE.header, borderBottom: 1, borderColor: 'divider' }}>{titleBar}</Box>
+            {/* one row: view controls on the left, paging and the filter on the right */}
+            <Box data-slates-header="" data-project-toolbar="" sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', pb: 1.5, mb: 2 }}>
+              {toolbar}
+              {titleBar}
+            </Box>
           </>
         )}
         {/* For you: ideas made for this person's work (server/personal); "See ideas made for you" after a talk asks afresh */}
@@ -504,7 +513,14 @@ export default function DisplaySlates({
                   draggable={selectable && Boolean(onDragSlates)}
                   onDragStart={selectable && onDragSlates ? (event) => onDragSlates(event, slate) : undefined}
                   onDragEnd={selectable ? endDrag : undefined}
-                  sx={{ minWidth: 0, listStyle: 'none', pb: 1 }}>
+                  // a card that drags says so before you try: a grab cursor and, on hover or focus, a handle
+                  sx={{ position: 'relative', minWidth: 0, listStyle: 'none', pb: 1, ...(selectable && onDragSlates && { cursor: 'grab', '&:active': { cursor: 'grabbing' }, '&:hover [data-drag-handle], &:focus-within [data-drag-handle]': { opacity: 1 } }) }}>
+                  {selectable && onDragSlates && (
+                    <Box data-drag-handle="" aria-hidden="true" title="Drag onto a folder to move it"
+                      sx={{ position: 'absolute', zIndex: 2, m: 0.75, px: 0.25, py: 0.25, display: 'flex', borderRadius: 1, bgcolor: 'background.paper', boxShadow: 1, color: 'text.secondary', opacity: 0, transition: 'opacity .15s', pointerEvents: 'none' }}>
+                      <DragIndicatorIcon fontSize="small" />
+                    </Box>
+                  )}
                   <Box sx={{ position: 'relative', height: large ? 320 : cellHeight || 210, overflow: 'hidden', border: picked ? 2 : 1, borderColor: picked ? 'primary.main' : 'divider', borderRadius: 1 }}>
                     {/* The thumbnail is one picture, named after the slate; its parts say nothing and take no focus or clicks. */}
                     <Box role="img" aria-label={name} sx={{ width: '100%', height: '100%' }}>
@@ -547,6 +563,12 @@ export default function DisplaySlates({
               )
             })}
           </ImageList>
+        )}
+        {/* a project page pages under its slates, so its toolbar above them stays one row */}
+        {projectLayout && view !== 'loading' && slateFilter.totalSlates > slateFilter.slateRecordsPerPage && (
+          <Box data-project-pager="" sx={{ display: 'flex', justifyContent: 'center', pt: 2 }}>
+            <Pagination color="secondary" size="small" count={Math.ceil(slateFilter.totalSlates / slateFilter.slateRecordsPerPage)} page={slateFilter.slatePage} onChange={onChangePage} />
+          </Box>
         )}
       </Box>
       </Box>

@@ -13,8 +13,15 @@
 // move says what it did in a snackbar with Undo and to screen readers. Auto-organize with the agent
 // proposes a folder tree that a person keeps or not (OrganizeDialog). There is no "Move slates here":
 // slates come in by drag and drop, or a slate's Move to project… or Move to folder… (owner, 2026-11-30).
+// Owner, 2026-11-30 ("no where do i know that i can drag and drop these until i start, and once i start i
+// don't know where to drop it"): cards and rows show a grab cursor and a handle; a hint says so until the
+// person has moved a slate once (kept on them, profile.projectsDragLearned); while dragging every place
+// that takes it lights up, the rest dim, and a Move to… strip of big drop zones (the root, top-level and
+// recent folders) is pinned at the top; the start and the drop are said to screen readers. The tree is
+// the one way to see folders (with New folder in its header); the controls are one toolbar row.
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useTracker } from 'meteor/react-meteor-data'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Alert from '@mui/material/Alert'
@@ -37,9 +44,9 @@ import MoveToFolderDialog from '../components/projects/MoveToFolderDialog'
 import OrganizeDialog from '../components/projects/OrganizeDialog'
 import ProjectShareDialog from '../components/projects/ProjectShareDialog'
 import { useProjectsChanged } from '../components/projects/useProjects'
-import { startDrag } from '../components/projects/projectDrag'
+import { currentDrag, startDrag, subscribeDrag } from '../components/projects/projectDrag'
 import {
-  canDropFolder, canDropSlates, folderPath, mayMoveSlate, githubReturnNote, mergeView, movedWords, newSlatePath, projectAbilities, projectEmptyState,
+  DRAG_LEARNED_FIELD, canDropFolder, canDropSlates, canNestUnder, dragStartWords, folderPath, pushRecent, mayMoveSlate, githubReturnNote, mergeView, movedWords, newSlatePath, projectAbilities, projectEmptyState,
   projectErrorWords, projectPath, reorganizedWords, selectSlates, undoneWords,
 } from '../components/projects/projectsModel.mjs'
 import { projectsVersion } from '../jotai/atoms'
@@ -72,6 +79,9 @@ export default function Project() {
   const [spoken, setSpoken] = useState('')
   const saveTimer = useRef(null)
   const userId = Meteor.userId()
+  // the hint shows until this person has moved a slate once, anywhere (kept on their profile)
+  const learned = useTracker(() => Boolean(Meteor.user()?.profile?.projectsDragLearned), [])
+  const [recent, setRecent] = useState([])
 
   const load = () => projectsApi.get({ projectId: folderId || projectId, ...(linkKey && { linkKey }) })
   useEffect(() => {
@@ -88,6 +98,18 @@ export default function Project() {
   useEffect(() => { setSelected([]); anchor.current = null }, [projectId, folderId])
 
   const drive = answer?.drive
+  const recentKey = drive && userId ? `sb-project-recent:${userId}:${drive._id}` : null
+  useEffect(() => {
+    if (!recentKey) return
+    try { setRecent(JSON.parse(window.localStorage.getItem(recentKey) || '[]')) } catch { setRecent([]) }
+  }, [recentKey])
+  const rememberPlace = (targetId) => setRecent((had) => {
+    const next = pushRecent(had, targetId)
+    try { if (recentKey) window.localStorage.setItem(recentKey, JSON.stringify(next)) } catch { /* private mode */ }
+    return next
+  })
+  // a drag starting is said to screen readers (the drop is said by the move)
+  useEffect(() => subscribeDrag(() => { const what = currentDrag(); if (what) say(dragStartWords(what)) }), [])
   const folders = answer?.folders || []
   const role = drive ? (drive.role || answer?.project?.role || null) : null
   const abilities = projectAbilities(role, { phone })
@@ -114,7 +136,11 @@ export default function Project() {
   async function moveSlatesTo(targetId, slates) {
     const answer2 = await projectsApi.moveSlates({ projectId: drive._id, moves: slates.map((s) => ({ shareId: s.shareId, projectId: targetId })) })
     const moved = (answer2.slates || []).filter((s) => s.moved)
-    const words = movedWords(moved.length, nameOfPlace(targetId))
+    const words = movedWords(moved.length, nameOfPlace(targetId), moved.length === 1 ? slates.find((s) => s.shareId === moved[0].shareId)?.name : '')
+    if (moved.length) {
+      rememberPlace(targetId)
+      if (!learned) Meteor.users.updateAsync({ _id: userId }, { $set: { [DRAG_LEARNED_FIELD]: true } }).catch(() => {})
+    }
     setNotice({ text: words, undo: moved.length ? { kind: 'slates', moves: moved.map((s) => ({ shareId: s.shareId, projectId: s.from, from: s.projectId })) } : null })
     say(words)
     setSelected([])
@@ -123,6 +149,7 @@ export default function Project() {
   async function moveFolderTo(targetId, folder) {
     const from = folder.parentId
     await projectsApi.update({ projectId: folder._id, parentId: targetId })
+    rememberPlace(targetId)
     const words = `Moved the folder ${folder.name} to ${nameOfPlace(targetId)}.`
     setNotice({ text: words, undo: { kind: 'folder', folderId: folder._id, parentId: from } })
     say(words)
@@ -234,6 +261,7 @@ export default function Project() {
             aside={showTree ? (
               <ProjectTree drive={drive} folders={folders} folderId={folderId} judge={judge} onDropItem={onDropItem}
                 canMoveFolders={abilities.moveFolder}
+                onNewFolder={abilities.createFolder && canNestUnder(here) ? async (name) => { await projectsApi.create({ name, parentId: listId }); changed() } : null}
                 onOpen={(id) => history(projectPath(drive._id, id))}
                 onHide={() => chooseView({ ...view, tree: false })} />
             ) : null}
@@ -241,12 +269,26 @@ export default function Project() {
               <>
                 {header}
                 {/* pinned: a direct child of the page's scrolling column (DisplaySlates), so it sticks all the way down */}
-                <ProjectCrumbs drive={drive} folders={folders} folderId={folderId} judge={judge} onDropItem={onDropItem} />
-                <ProjectFolders drive={drive} folders={folders} folderId={folderId} abilities={abilities} slateCount={here.slateCount}
-                  view={view.view} judge={judge} onDropItem={onDropItem}
-                  onMoveFolder={(folder) => setMoveWhat({ kind: 'folder', folder })}
-                  onChanged={refresh} onLeaveFolder={(parentId) => history(projectPath(drive._id, parentId))} />
-                <ProjectViewBar view={view} onView={chooseView} phone={phone}
+                <ProjectCrumbs drive={drive} folders={folders} folderId={folderId} judge={judge} onDropItem={onDropItem}
+                  hint={canTidy && !learned} recent={recent} />
+                {/* folder tiles only where the tree is not shown (hidden, or a phone): one way to see folders */}
+                {!showTree && (
+                  <ProjectFolders drive={drive} folders={folders} folderId={folderId} abilities={abilities} slateCount={here.slateCount}
+                    view={view.view} judge={judge} onDropItem={onDropItem}
+                    onMoveFolder={(folder) => setMoveWhat({ kind: 'folder', folder })}
+                    onChanged={refresh} onLeaveFolder={(parentId) => history(projectPath(drive._id, parentId))} />
+                )}
+              </>
+            )}
+            toolbar={(
+              <>
+                {showTree && (
+                  <ProjectFolders drive={drive} folders={folders} folderId={folderId} abilities={abilities} slateCount={here.slateCount}
+                    view={view.view} tiles={false} judge={judge} onDropItem={onDropItem}
+                    onMoveFolder={(folder) => setMoveWhat({ kind: 'folder', folder })}
+                    onChanged={refresh} onLeaveFolder={(parentId) => history(projectPath(drive._id, parentId))} />
+                )}
+                <ProjectViewBar view={view} onView={chooseView} phone={phone} inline
                   showTreeToggle={!view.tree} onShowTree={() => chooseView({ ...view, tree: true })}
                   canOrganize={!linkKey && abilities.createFolder} onOrganize={() => setOrganizing(true)}
                   selected={selected.length}

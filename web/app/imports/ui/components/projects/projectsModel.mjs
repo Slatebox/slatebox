@@ -524,7 +524,8 @@ export function selectSlates({ order, selected, shareId, shift = false, anchor =
 
 const slatesWord = (n) => `${n} ${n === 1 ? 'slate' : 'slates'}`
 /** What a move says (the snackbar and the screen-reader line). */
-export function movedWords(count, folderName) {
+export function movedWords(count, folderName, slateName = '') {
+  if (count === 1 && slateName) return `Moved “${slateName}” to ${folderName}.`
   return `Moved ${slatesWord(count)} to ${folderName}.`
 }
 /** The drag picture's words. */
@@ -640,4 +641,48 @@ export function edgeScrollSpeed({ y, top, bottom, zone = 72, max = 22 }) {
   if (y < top + edge) return -step(top + edge - y)
   if (y > bottom - edge) return step(y - (bottom - edge))
   return 0
+}
+
+/** The hint shown until a person has moved a slate once (kept on them: profile.projectsDragLearned). */
+export const DRAG_HINT = 'Drag slates onto a folder to move them'
+export const DRAG_LEARNED_FIELD = 'profile.projectsDragLearned'
+
+/** The picture under the pointer while dragging: the slate's name, or how many and the first name. */
+export function ghostWords(what) {
+  if (what?.kind === 'folder') return what.folder?.name || 'Folder'
+  const list = Array.isArray(what?.slates) ? what.slates : []
+  if (list.length === 1) return list[0].name || 'Untitled slate'
+  if (!list.length) return ''
+  return `${slatesWord(list.length)}: ${list[0].name || 'Untitled slate'} and ${list.length - 1} more`
+}
+
+/** What screen readers hear when a drag starts. */
+export function dragStartWords(what) {
+  const subject = what?.kind === 'folder' ? `the folder ${what.folder?.name || ''}`.trim() : ghostWords(what)
+  return `Dragging ${what?.kind === 'folder' ? subject : `“${subject}”`}. Drop it on a folder in the tree, the breadcrumbs or the Move to bar at the top. Escape cancels. Move to… does the same from the keyboard.`
+}
+
+/** Folders a person dropped into lately, newest first, at most `max` (kept per person per project). */
+export function pushRecent(list, id, max = 5) {
+  const had = Array.isArray(list) ? list.filter((x) => typeof x === 'string' && x !== id) : []
+  return id ? [id, ...had].slice(0, max) : had.slice(0, max)
+}
+
+/**
+ * The drop strip's places while dragging (pinned at the top of the page, so a slate far down has a
+ * target right there): the project root, its top-level folders by name, then recently used deeper
+ * folders that still exist, at most `max` in all. → [{ id, name, path, root?, recent? }]
+ */
+export function stripTargets({ drive, folders, recent = [], max = 8 }) {
+  if (!drive) return []
+  const byId = new Map((folders || []).map((f) => [f._id, f]))
+  const out = [{ id: drive._id, name: drive.name, path: drive.name, root: true }]
+  const top = (folders || []).filter((f) => f.parentId === drive._id).sort((a, b) => String(a.name).localeCompare(String(b.name)))
+  for (const f of top) out.push({ id: f._id, name: f.name, path: f.name })
+  for (const id of recent || []) {
+    if (out.some((t) => t.id === id) || !byId.has(id)) continue
+    const path = ancestorsOf(folders, id).slice(1).reverse().map((a) => byId.get(a)?.name).filter(Boolean).concat(byId.get(id).name).join('/')
+    out.push({ id, name: byId.get(id).name, path, recent: true })
+  }
+  return out.slice(0, max)
 }

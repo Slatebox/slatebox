@@ -600,7 +600,7 @@ test('drag reach: the edge scroll speeds up toward an edge, stops in the middle 
 
 test('drag reach: the page scrolls as one column with the crumbs pinned in it and the tree pinned beside it', () => {
   const list = ui('components/DisplaySlates.jsx')
-  // a project page: no fixed header over a short scrolling strip; header, crumbs, folders, title bar and slates in one column
+  // a project page: no fixed header over a short scrolling strip; header, crumbs, toolbar and slates in one column
   assert.match(list, /const projectLayout = type === 'project'/)
   assert.match(list, /header=\{projectLayout \? null : \(/)
   assert.match(list, /data-slates-scroll=""\s*ref=\{scrollRef\}/)
@@ -614,7 +614,7 @@ test('drag reach: the page scrolls as one column with the crumbs pinned in it an
   assert.match(folders, /<Breadcrumbs aria-label="Where you are in the project">/)
   // sticky only works as a direct child of the scrolling column: the page puts it there, outside any wrapper
   const page = ui('pages/Project.jsx')
-  assert.match(page, /\{header\}\s*\{\/\*[^*]*\*\/\}\s*<ProjectCrumbs drive=\{drive\} folders=\{folders\} folderId=\{folderId\} judge=\{judge\} onDropItem=\{onDropItem\} \/>\s*<ProjectFolders/)
+  assert.match(page, /\{header\}\s*\{\/\*[^*]*\*\/\}\s*<ProjectCrumbs drive=\{drive\} folders=\{folders\} folderId=\{folderId\} judge=\{judge\} onDropItem=\{onDropItem\}/)
   const tree = ui('components/projects/ProjectTree.jsx')
   assert.match(tree, /data-project-tree="" sx=\{\{ width: 248, flex: 'none', alignSelf: 'stretch', minHeight: 0,[^}]*overflowY: 'auto'/)
 })
@@ -627,10 +627,11 @@ test('drag reach: the list and the tree scroll by themselves near their edges wh
   assert.match(drag, /if \(!current\) return/)
   for (const end of ['drop', 'dragend']) assert.match(drag, new RegExp(`document\\.addEventListener\\('${end}', stop, true\\)`), end)
   assert.match(drag, /edgeScrollSpeed\(\{ y, top, bottom: box\.bottom \}\)/)
-  // the pinned crumbs: the top edge starts under them while they are stuck
-  assert.match(drag, /if \(p\.top <= box\.top \+ 1 && p\.bottom > top\) top = p\.bottom/)
+  // what is pinned (the crumbs, then the drop strip under them) pushes the top edge down, in turn
+  assert.match(drag, /for \(const stuck of pinned \? document\.querySelectorAll\(pinned\) : \[\]\)/)
+  assert.match(drag, /if \(p\.height && p\.top <= top \+ 1 && p\.bottom > top\) top = p\.bottom/)
   const list = ui('components/DisplaySlates.jsx')
-  assert.match(list, /useEdgeAutoScroll\(scrollRef, \{ pinned: '\[data-project-pinned\]', enabled: projectLayout && Boolean\(onDragSlates\) \}\)/)
+  assert.match(list, /useEdgeAutoScroll\(scrollRef, \{ pinned: '\[data-project-pinned\], \[data-drop-strip\]', enabled: projectLayout && Boolean\(onDragSlates\) \}\)/)
   const tree = ui('components/projects/ProjectTree.jsx')
   assert.match(tree, /useEdgeAutoScroll\(navRef\)/)
   assert.match(tree, /ref=\{navRef\}/)
@@ -641,16 +642,114 @@ test('drag reach: the list and the tree scroll by themselves near their edges wh
   assert.match(page, /const showTree = view\.tree && !phone/)
 })
 
-test('drag reach: resting 600 ms on a closed folder in the tree opens it; one clear drop highlight everywhere', () => {
+test('drag reach: resting 600 ms on a closed folder in the tree opens it', () => {
   const tree = ui('components/projects/ProjectTree.jsx')
   assert.match(tree, /export const TREE_HOLD_MS = 600/)
   assert.match(tree, /onHold: row\.hasChildren && !row\.expanded \? \(\) => onToggle\(row, true\) : null, holdMs: TREE_HOLD_MS/)
+  assert.match(ui('components/projects/projectDrag.js'), /timer\.current = setTimeout\(\(\) => onHold\(\), holdMs\)/)
+})
+
+// Owner, 2026-11-30: "no where do i know that i can drag and drop these until i start, and once i start i
+// don't know where to drop it?"
+test('drag clarity: cards and rows show a grab cursor and a handle; Move to folder… says you can drag', () => {
+  const list = ui('components/DisplaySlates.jsx')
+  assert.match(list, /cursor: 'grab', '&:active': \{ cursor: 'grabbing' \}, '&:hover \[data-drag-handle\], &:focus-within \[data-drag-handle\]': \{ opacity: 1 \}/)
+  assert.match(list, /<Box data-drag-handle="" aria-hidden="true"[^>]*opacity: 0/)
+  assert.match(list, /<DragIndicatorIcon fontSize="small" \/>/)
+  const table = ui('components/projects/ProjectSlateTable.jsx')
+  assert.match(table, /cursor: 'grab'/)
+  assert.match(table, /data-drag-handle=""/)
+  const menu = ui('components/SlateMenu.jsx')
+  assert.match(menu, /<Typography>Move to folder…<\/Typography>\s*<Typography[^>]*data-move-drag-note="">or drag it onto a folder<\/Typography>/)
+})
+
+test('drag clarity: the hint shows until the person has moved a slate once, kept on them', async () => {
+  const { DRAG_HINT, DRAG_LEARNED_FIELD } = await import('../web/app/imports/ui/components/projects/projectsModel.mjs')
+  assert.equal(DRAG_HINT, 'Drag slates onto a folder to move them')
+  assert.equal(DRAG_LEARNED_FIELD, 'profile.projectsDragLearned')
+  const page = ui('pages/Project.jsx')
+  assert.match(page, /const learned = useTracker\(\(\) => Boolean\(Meteor\.user\(\)\?\.profile\?\.projectsDragLearned\), \[\]\)/)
+  assert.match(page, /hint=\{canTidy && !learned\}/)
+  // set on the first move that moved something (the browser may write its own profile: server/permissions.js)
+  assert.match(page, /if \(!learned\) Meteor\.users\.updateAsync\(\{ _id: userId \}, \{ \$set: \{ \[DRAG_LEARNED_FIELD\]: true \} \}\)/)
+  assert.match(app('server/permissions.js'), /fields\.every\(field => field === 'profile'\)/)
+  const folders = ui('components/projects/ProjectFolders.jsx')
+  assert.match(folders, /\{hint && \(\s*<Typography[^>]*data-drag-hint=""/)
+})
+
+test('drag clarity: while dragging every target says if it takes the drop; a Move to… strip is pinned at the top', async () => {
+  const { stripTargets, pushRecent, ghostWords, dragStartWords, movedWords } = await import('../web/app/imports/ui/components/projects/projectsModel.mjs')
+  const drive = { _id: 'd', name: 'Slatebox architecture' }
+  const folders = [
+    { _id: 'sb', name: 'slatebox', parentId: 'd' }, { _id: 'js', name: 'slateboxjs', parentId: 'd' }, { _id: 't', name: 'test', parentId: 'd' },
+    { _id: 'ent', name: 'enterprise', parentId: 'sb' }, { _id: 'web', name: 'web', parentId: 'sb' }, { _id: 'app', name: 'app', parentId: 'web' },
+  ]
+  const strip = stripTargets({ drive, folders, recent: ['app', 'sb', 'gone', 'ent'] })
+  assert.deepEqual(strip.map((t) => t.id), ['d', 'sb', 'js', 't', 'app', 'ent'], 'root, top-level by name, then recent deeper ones that still exist')
+  assert.equal(strip[0].root, true)
+  assert.equal(strip.find((t) => t.id === 'app').path, 'slatebox/web/app')
+  assert.equal(stripTargets({ drive, folders, recent: ['app', 'ent'], max: 3 }).length, 3)
+  assert.deepEqual(stripTargets({ drive: null, folders }), [])
+  assert.deepEqual(pushRecent(['a', 'b', 'c'], 'b'), ['b', 'a', 'c'])
+  assert.deepEqual(pushRecent(['a', 'b', 'c', 'd', 'e'], 'f'), ['f', 'a', 'b', 'c', 'd'])
+  // the drag picture: the slate's name, or how many
+  assert.equal(ghostWords({ kind: 'slates', slates: [{ name: 'Service map' }] }), 'Service map')
+  assert.equal(ghostWords({ kind: 'slates', slates: [{ name: 'A' }, { name: 'B' }, { name: 'C' }] }), '3 slates: A and 2 more')
+  assert.equal(ghostWords({ kind: 'folder', folder: { name: 'web' } }), 'web')
+  assert.match(dragStartWords({ kind: 'slates', slates: [{ name: 'Service map' }] }), /^Dragging “Service map”\. Drop it on a folder/)
+  assert.match(dragStartWords({ kind: 'slates', slates: [{ name: 'A' }] }), /Move to… does the same from the keyboard\./)
+  // after a drop: Moved 'X' to Folder (the snackbar has Undo)
+  assert.equal(movedWords(1, 'enterprise', 'Diagrams as code'), 'Moved “Diagrams as code” to enterprise.')
+  assert.equal(movedWords(3, 'enterprise', ''), 'Moved 3 slates to enterprise.')
   const drag = ui('components/projects/projectDrag.js')
-  assert.match(drag, /timer\.current = setTimeout\(\(\) => onHold\(\), holdMs\)/)
-  // the highlight: a tint, an outline and a halo where it takes the drop; not-allowed where it does not
-  assert.match(drag, /export function dropSx\(drop, rest = \{\}\)/)
-  assert.match(drag, /if \(!drop\.ok\) return \{ outline: 'none', \.\.\.rest, cursor: 'not-allowed' \}/)
+  assert.match(drag, /export const useCurrentDrag = \(\) => useSyncExternalStore\(subscribeDrag, \(\) => current, \(\) => null\)/)
+  assert.match(drag, /const armed = dragging \? \(judge\(dragging\)\.ok \? 'ok' : 'no'\) : null/)
+  assert.match(drag, /if \(drop\.armed === 'ok'\) return \{ \.\.\.rest, outline: '1\.5px dashed', outlineColor: 'primary\.main'/)
+  assert.match(drag, /if \(drop\.armed === 'no'\) return \{ outline: 'none', \.\.\.rest, opacity: 0\.4 \}/)
+  assert.match(drag, /if \(drop\.over\) return \{ outline: 'none', \.\.\.rest, cursor: 'not-allowed', opacity: 0\.45 \}/)
   assert.match(drag, /outline: '2px solid',\s*outlineColor: 'primary\.main'/)
-  assert.match(drag, /bgcolor: \(theme\) => alpha\(theme\.palette\.primary\.main, 0\.16\)/)
-  for (const f of ['ProjectTree.jsx', 'ProjectFolders.jsx']) assert.match(ui(`components/projects/${f}`), /sx=\{dropSx\(/, f)
+  assert.match(drag, /ghost\.textContent = ghostWords\(what\)/)
+  // the current folder is refused (it is here already), so it dims
+  assert.equal(canDropSlates({ slates: [{ shareId: 's', userId: 'ana', projectId: 'd' }], userId: 'ana', role: 'editor', targetId: 'd' }).ok, false)
+  assert.match(ui('components/projects/DropHere.jsx'), /Drop here/)
+  for (const f of ['ProjectTree.jsx', 'ProjectFolders.jsx']) {
+    const src = ui(`components/projects/${f}`)
+    assert.match(src, /sx=\{dropSx\(/, f)
+    assert.match(src, /data-drop-armed=\{[a-zA-Z]+\.armed \|\| undefined\}/, f)
+    assert.match(src, /<DropHere drop=\{/, f)
+  }
+  const folders2 = ui('components/projects/ProjectFolders.jsx')
+  assert.match(folders2, /export function DropStrip\(/)
+  assert.match(folders2, /if \(!dragging\) return null/)
+  assert.match(folders2, /<Box data-drop-strip="" role="region" aria-label="Move to"/)
+  assert.match(folders2, /'Project root'/)
+  assert.match(folders2, /<DropStrip drive=\{drive\} folders=\{folders\} recent=\{recent\}/)
+  // the strip sits under the pinned crumbs, so it is at the top however far down the page is
+  assert.match(folders2, /sx=\{\{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 4,/)
+  const page = ui('pages/Project.jsx')
+  // drag start and drop said to screen readers; recent folders kept per person per project
+  assert.match(page, /useEffect\(\(\) => subscribeDrag\(\(\) => \{ const what = currentDrag\(\); if \(what\) say\(dragStartWords\(what\)\) \}\), \[\]\)/)
+  assert.match(page, /`sb-project-recent:\$\{userId\}:\$\{drive\._id\}`/)
+  assert.match(page, /rememberPlace\(targetId\)/)
+  assert.match(page, /aria-live="polite"/)
+})
+
+test('one way to see folders and one toolbar row: the tree (with New folder), no tiles beside it', () => {
+  const page = ui('pages/Project.jsx')
+  assert.match(page, /\{!showTree && \(\s*<ProjectFolders/, 'tiles only where the tree is not shown (hidden, or a phone)')
+  assert.match(page, /onNewFolder=\{abilities\.createFolder && canNestUnder\(here\)/)
+  assert.match(page, /<ProjectViewBar view=\{view\} onView=\{chooseView\} phone=\{phone\} inline/)
+  assert.match(page, /tiles=\{false\}/)
+  const tree = ui('components/projects/ProjectTree.jsx')
+  assert.match(tree, /aria-label="New folder" data-tree-new-folder=""/)
+  const folders = ui('components/projects/ProjectFolders.jsx')
+  assert.match(folders, /\{tiles && inside\.length > 0 && \(/)
+  const list = ui('components/DisplaySlates.jsx')
+  assert.match(list, /data-slates-header="" data-project-toolbar="" sx=\{\{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap'/)
+  assert.match(list, /compact=\{projectLayout\}/)
+  assert.match(list, /<Box data-project-pager=""/, 'page numbers under the slates')
+  const title = ui('components/Title.jsx')
+  assert.match(title, /if \(compact\) \{/)
+  assert.match(title, /inputProps=\{\{ 'aria-label': 'Slates per page' \}\}/)
+  assert.match(ui('components/projects/ProjectViewBar.jsx'), /inputProps=\{\{ 'aria-label': 'Include subfolders' \}\}/)
 })

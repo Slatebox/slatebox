@@ -51,6 +51,7 @@ export default function Title({
   onChangePageSize,
   onToggleSelect,
   isSelectAllToggled,
+  compact = false,
 }) {
   const history = useNavigate()
   const [inputValue, setInputValue] = React.useState('')
@@ -70,6 +71,43 @@ export default function Title({
       return
     }
     setSlateSubMenuOpen(false)
+  }
+
+  // compact (a project page): per page and the filter, small, in one row of the page's toolbar (the
+  // page numbers go under its slates)
+  if (compact) {
+    return (
+      <Box data-title-compact="" sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', ml: 'auto' }}>
+        {showPaging && !pinSlatePerPageCount && (
+          <Select size="small" id="rpp-select" value={recordsPerPage} onChange={onChangePageSize} inputProps={{ 'aria-label': 'Slates per page' }}
+            renderValue={(v) => `${v} / page`} sx={{ minWidth: 96, fontSize: 14 }}>
+            <MenuItem value={slateMinimumPerPage}>{slateMinimumPerPage}</MenuItem>
+            <MenuItem value={8}>8</MenuItem>
+            <MenuItem value={12}>12</MenuItem>
+            <MenuItem value={24}>24</MenuItem>
+            <MenuItem value={50}>50</MenuItem>
+          </Select>
+        )}
+        {showSearch && (
+          <TextField size="small" id="search-text" placeholder="Filter" value={inputValue} sx={{ width: 150 }}
+            slotProps={{
+              htmlInput: { 'aria-label': 'Filter slates' },
+              input: {
+                endAdornment: (
+                  <InputAdornment position="end" sx={{ mr: -1 }}>
+                    {inputValue && (
+                      <IconButton size="small" aria-label="Clear the filter" onClick={() => { setInputValue(''); if (onSearchInputChange) onSearchInputChange('') }}><ClearIcon fontSize="small" /></IconButton>
+                    )}
+                    <IconButton size="small" aria-label="Search" onClick={() => { if (onSearchInputChange) onSearchInputChange(inputValue) }}><SearchIcon fontSize="small" /></IconButton>
+                  </InputAdornment>
+                ),
+              },
+            }}
+            onKeyDown={(ev) => { if (ev.key === 'Enter') { if (onSearchInputChange) onSearchInputChange(inputValue); ev.preventDefault() } }}
+            onChange={(e) => setInputValue(e.target.value)} />
+        )}
+      </Box>
+    )
   }
 
   return (
@@ -277,4 +315,5 @@ Title.propTypes = {
   recordsPerPage: PropTypes.number,
   totalPages: PropTypes.number,
   page: PropTypes.number,
+  compact: PropTypes.bool,
 }

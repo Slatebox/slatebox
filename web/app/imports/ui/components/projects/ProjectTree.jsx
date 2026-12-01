@@ -5,7 +5,9 @@
 // dropped slates and folders where the person may put them; resting on a closed folder for 600 ms while
 // dragging opens it. The tree stays put while the slates scroll (it is pinned beside them, the whole
 // height of the page) and scrolls itself when a drag nears its top or bottom edge, so every folder is
-// reachable from any slate. Which folders are open is kept per project in this browser.
+// reachable from any slate. While a drag is on, every row that takes it shows a dashed outline and the
+// rest dim (dropSx). New folder is in its header: the tree is the one way to see and open folders
+// (no second row of folder tiles beside it). Which folders are open is kept per project in this browser.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
@@ -18,8 +20,11 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
 import KeyboardDoubleArrowLeftIcon from '@mui/icons-material/KeyboardDoubleArrowLeft'
+import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined'
 import { ancestorsOf, folderTreeRows, treeRowFolder } from './projectsModel.mjs'
 import { startDrag, endDrag, useDropTarget, dropSx, useEdgeAutoScroll } from './projectDrag'
+import DropHere from './DropHere'
+import { NameField } from './ProjectFolders'
 
 export const TREE_HOLD_MS = 600
 
@@ -45,6 +50,7 @@ function TreeRow({ row, selected, focused, onOpen, onToggle, onFocusRow, judge, 
       tabIndex={focused ? 0 : -1}
       data-tree-folder={row.id}
       data-drop-ok={drop.over ? String(drop.ok) : undefined}
+      data-drop-armed={drop.armed || undefined}
       draggable={draggableFolder}
       onDragStart={draggableFolder ? (event) => onDragFolder(event, row) : undefined}
       onDragEnd={endDrag}
@@ -67,7 +73,7 @@ function TreeRow({ row, selected, focused, onOpen, onToggle, onFocusRow, judge, 
       ) : <Box sx={{ width: 24, flex: 'none' }} />}
       {row.managed ? <FolderSpecialOutlinedIcon fontSize="small" color="action" /> : <FolderOutlinedIcon fontSize="small" color="action" />}
       <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, fontWeight: selected ? 650 : 400 }} title={row.name}>{row.name}</Typography>
-      <Typography variant="caption" color="text.secondary" aria-hidden="true">{row.total}</Typography>
+      {drop.over && drop.ok ? <DropHere drop={drop} /> : <Typography variant="caption" color="text.secondary" aria-hidden="true">{row.total}</Typography>}
     </Box>
   )
 }
@@ -76,7 +82,8 @@ TreeRow.propTypes = {
   onFocusRow: PropTypes.func.isRequired, judge: PropTypes.func.isRequired, onDropItem: PropTypes.func.isRequired, draggableFolder: PropTypes.bool, onDragFolder: PropTypes.func, rowRef: PropTypes.func,
 }
 
-export default function ProjectTree({ drive, folders, folderId, onOpen, judge, onDropItem, canMoveFolders, onHide }) {
+export default function ProjectTree({ drive, folders, folderId, onOpen, judge, onDropItem, canMoveFolders, onHide, onNewFolder = null }) {
+  const [adding, setAdding] = useState(false)
   const [open, setOpen] = useState(() => loadOpen(drive._id))
   const [focus, setFocus] = useState(folderId || drive._id)
   const refs = useRef(new Map())
@@ -134,10 +141,22 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
     <Box component="nav" ref={navRef} aria-label="Folders" data-project-tree="" sx={{ width: 248, flex: 'none', alignSelf: 'stretch', minHeight: 0, borderRight: 1, borderColor: 'divider', pr: 1, mr: 2, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
         <Typography variant="overline" color="text.secondary">Folders</Typography>
-        <Tooltip title="Hide folders">
-          <IconButton size="small" aria-label="Hide the folder tree" onClick={onHide}><KeyboardDoubleArrowLeftIcon fontSize="small" /></IconButton>
-        </Tooltip>
+        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+          {onNewFolder && (
+            <Tooltip title="New folder">
+              <IconButton size="small" aria-label="New folder" data-tree-new-folder="" onClick={() => setAdding(true)}><CreateNewFolderOutlinedIcon fontSize="small" /></IconButton>
+            </Tooltip>
+          )}
+          <Tooltip title="Hide folders">
+            <IconButton size="small" aria-label="Hide the folder tree" onClick={onHide}><KeyboardDoubleArrowLeftIcon fontSize="small" /></IconButton>
+          </Tooltip>
+        </Box>
       </Box>
+      {adding && onNewFolder && (
+        <Box sx={{ mb: 1 }}>
+          <NameField label="New folder" stacked onSave={async (name) => { await onNewFolder(name); setAdding(false) }} onCancel={() => setAdding(false)} />
+        </Box>
+      )}
       <Box role="tree" aria-label={`Folders in ${drive.name}`} onKeyDown={onKeyDown}>
         <Box
           ref={(el) => refs.current.set(drive._id, el)}
@@ -147,6 +166,7 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
           tabIndex={tabStop === drive._id ? 0 : -1}
           data-tree-folder={drive._id}
           data-drop-ok={rootState.over ? String(rootState.ok) : undefined}
+          data-drop-armed={rootState.armed || undefined}
           onFocus={() => setFocus(drive._id)}
           onClick={() => onOpen(null)}
           // eslint-disable-next-line react/jsx-props-no-spreading
@@ -159,6 +179,7 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
         >
           <DashboardOutlinedIcon fontSize="small" color="action" />
           <Typography variant="body2" noWrap sx={{ flex: 1, fontWeight: 650 }} title={drive.name}>{drive.name}</Typography>
+          <DropHere drop={rootState} />
         </Box>
         <Box role="group">
           {rows.map((row) => (
@@ -183,4 +204,5 @@ ProjectTree.propTypes = {
   onDropItem: PropTypes.func.isRequired,
   canMoveFolders: PropTypes.bool,
   onHide: PropTypes.func.isRequired,
+  onNewFolder: PropTypes.func,
 }
