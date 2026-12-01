@@ -499,7 +499,7 @@ test('a kanban becomes a team board on the slate, beside its notes; a quadrant c
   assert.equal(quad.status, 201, JSON.stringify(quad.body))
   assert.equal(quad.body.board.component, 'impact-effort')
   assert.notEqual(quad.body.board.boardId, 'main')
-  assert.equal(world.demo.boards[quad.body.board.boardId].workshop.cards.length, 6)
+  assert.equal(world.demo.boards[quad.body.board.boardId].model.workshop.cards.length, 6)
   const again = await call('/api/v1/slates/mermaid', { token, key: 'quad-1', method: 'POST', body: { shareId: 'demo', mermaid: KIND_CASES.quadrant } })
   assert.equal(again.body.board.boardId, quad.body.board.boardId)
   assert.equal(Object.keys(world.demo.boards).length, 1)

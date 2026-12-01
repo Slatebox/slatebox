@@ -111,7 +111,8 @@ test('a workshop is its own notes plus a subgraph of cards per lane; a launch pl
   // Without a launch plan there is no Gantt chart, and the reason says so.
   const basic = await slateFile('basic.json')
   assert.throws(() => slateToMermaid(basic, { format: 'gantt' }), (e) => e instanceof MermaidError && e.code === 'mermaid_unavailable' && /launch plan/.test(e.message))
-  assert.deepEqual(slateToMermaid(plan).formats, ['flowchart', 'mindmap', 'gantt'])
+  // Any slate with notes may also be written as a class, state or ER diagram (mermaid-kinds.test.mjs).
+  assert.deepEqual(slateToMermaid(plan).formats, ['flowchart', 'mindmap', 'class', 'state', 'er', 'gantt'])
 })
 
 test('an empty slate is a valid, empty flowchart', async () => {
