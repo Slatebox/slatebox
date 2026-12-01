@@ -189,7 +189,7 @@ test('the canvas panel: connected agents first with Add, every slate I own, More
   assert.match(panel, /integrations\.setRule', \{ integrationId: integration\.integrationId, rule: 'my_slates' \}/)
   assert.match(panel, /More agents/)
   // a Popper, not a Dialog: nothing to confirm before the agent arrives
-  const body = panel.slice(panel.indexOf('export function InvitePanel'), panel.indexOf('InvitePanel.propTypes'))
+  const body = panel.slice(panel.indexOf('export function InvitePanel'), panel.indexOf('export function AgentChanges'))
   assert.doesNotMatch(body, /<Dialog|role="dialog"|alertdialog/)
   assert.match(body, /integrations\.invite', \{ shareId, integrationId: integration\.integrationId, \.\.\.\(view && \{ view \}\) \}/)
   // the gallery walkthrough is still one click away, and opens directly for someone with no integrations

@@ -360,7 +360,9 @@ test('the start page: the talk\'s card under their own words, then Yours, Made f
   for (const source of [tiles, page, app('imports/ui/components/personal/ForYou.jsx')]) assert.match(source, /\.\.\.(?:SECTION_HEADING|sectionHeading)/)
   // For you's own card on the start page, as "Made for you": no logic of its own
   const card = app('imports/ui/components/personal/ForYou.jsx')
-  assert.match(card, /variant: PropTypes\.oneOf\(\['page', 'library', 'panel', 'start'\]\)/)
+  for (const variant of ['page', 'library', 'panel', 'start']) assert.match(card, new RegExp(`variant '${variant}' `))
+  assert.match(card, /export default function ForYou\(\{ variant = 'page'/)
+  assert.match(card, /const start = variant === 'start'/)
   assert.match(card, /\{start \? 'Made for you' : 'For you'\}/)
   // copy: lowercase prose (no all-caps tokens), American spelling, "agent" rather than AI in what the page says
   for (const source of [page, talk, tiles, app('imports/api/common/start-interview.mjs'), app('imports/api/common/personal-tiles.mjs'), app('server/ai-control/prompts/start.mjs')]) {

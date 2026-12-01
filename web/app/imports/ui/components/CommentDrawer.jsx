@@ -2,7 +2,6 @@
 /* eslint-disable no-await-in-loop */
 /* eslint-disable no-underscore-dangle */
 import React, { useState, useEffect } from 'react'
-import PropTypes from 'prop-types'
 import cloneDeep from 'lodash.clonedeep'
 import { Meteor } from 'meteor/meteor'
 import { createTheme, styled } from '@mui/material/styles'
@@ -19,6 +18,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import IconButton from '@mui/material/IconButton'
 import Switch from '@mui/material/Switch'
 import { Mention, MentionsInput } from 'react-mentions'
+import { MENTION_DEFAULTS } from './mention-defaults.mjs'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
@@ -302,16 +302,6 @@ export default function CommentDrawer({
     setEditableComment(null)
   }
 
-  CommentDrawer.propTypes = {
-    orgId: PropTypes.string,
-    slateId: PropTypes.string,
-    shareId: PropTypes.string,
-    canComment: PropTypes.bool,
-    nodeId: PropTypes.string,
-    closeDrawer: PropTypes.func,
-    open: PropTypes.bool.isRequired,
-  }
-
   return (
     <StyledSwipeableDrawer
       anchor="right"
@@ -398,6 +388,7 @@ export default function CommentDrawer({
                 placeholder="Mention team members using '@'"
               >
                 <Mention
+                  {...MENTION_DEFAULTS}
                   trigger="@"
                   data={members}
                   renderSuggestion={renderUserSuggestion}
@@ -435,13 +426,13 @@ export default function CommentDrawer({
                   </Grid>
                   <Grid style={{ minHeight: '80px' }} size={9}>
                     {editableComment && c._id === editableComment._id ? (
-                      <MentionsInput
+                      <StyledMentionsInput
                         value={editableComment.text}
                         onChange={updateComment}
-                        className={classes.mentionsInput}
                         placeholder="Mention team members using '@'"
                       >
                         <Mention
+                          {...MENTION_DEFAULTS}
                           trigger="@"
                           data={members}
                           style={{
@@ -449,7 +440,7 @@ export default function CommentDrawer({
                           }}
                           renderSuggestion={renderUserSuggestion}
                         />
-                      </MentionsInput>
+                      </StyledMentionsInput>
                     ) : (
                       <>
                         <Typography color="secondary" variant="body2">

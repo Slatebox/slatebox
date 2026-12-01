@@ -732,9 +732,8 @@ test('people: the dialog labels Paper, says how far a PDF is, and holds every do
     assert.match(cards, new RegExp(`disabled=\\{busy\\}[^>]*${marker}|${marker}[^>]*disabled=\\{busy\\}`), marker)
   assert.equal((cards.match(/disabled=\{busy\}/g) || []).length, 13, 'the three choices, PNG, SVG, the hosted links, the PDF and its menu button, the presentation PDF, the PowerPoint file and the draw.io, Excalidraw and Mermaid files')
   assert.match(panel, /if \(made\.trueSize === false\) msg\(SMALLER_TILES_NOTE, saved\)/)
-  // propTypes once, at module level.
-  assert.match(panel, /\n\}\n\nSlateExport\.propTypes = \{/)
-  assert.equal((panel.match(/SlateExport\.propTypes/g) || []).length, 1)
+  // no propTypes or defaultProps (React 19 ignores both on a function component): defaults are parameters
+  assert.doesNotMatch(panel, /SlateExport\.(propTypes|defaultProps)/)
 })
 
 test('people: a tiled browser PDF reports its pages as it goes and whether it is true size (a stand-in engine)', async () => {
