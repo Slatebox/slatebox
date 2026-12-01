@@ -305,7 +305,7 @@ async function instance(t) {
     oembed: createOembed({
       origin: () => "http://127.0.0.1",
       openSlate: async (key) => { const slate = await slates.findOne({ shareId: key }); return slate?.options?.isPublic ? { slate, accessLevel: "READ" } : null; },
-      findSlateShareId: async (key) => (await slates.findOne({ shareId: key }))?.shareId ?? null,
+      explainSlate: async (key) => { const slate = await slates.findOne({ shareId: key }); return slate ? { shareId: slate.shareId, visibility: slate.options?.isPublic ? "public" : slate.options?.isUnlisted ? "unlisted" : "private", linkKey: null } : null; },
       publishedPresentation: async (shareId) => (shareId === "canvas" ? { name: "Probe deck" } : null),
     }),
     saveCore,
@@ -875,7 +875,7 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   const embedded = await ok(`return slatebox.embeds.get({ url: "http://127.0.0.1/present/canvas", maxwidth: 480 })`);
   assert.deepEqual([embedded.type, embedded.kind, embedded.embed_url, embedded.width, embedded.height], ["rich", "presentation", "http://127.0.0.1/present/canvas", 480, 270]);
   const privateEmbed = await exec(`return slatebox.embeds.get({ url: "http://127.0.0.1/canvas/canvas" })`);
-  assert.deepEqual([privateEmbed.error?.status, privateEmbed.error?.code, privateEmbed.error?.details], [403, "not_embeddable", { shareId: "canvas", kind: "slate" }]);
+  assert.deepEqual([privateEmbed.error?.status, privateEmbed.error?.code, privateEmbed.error?.details], [403, "not_embeddable", { shareId: "canvas", kind: "slate", reason: "private" }]);
 
   assert.deepEqual([...called].sort(), [...defaultGenerated().methods.keys()].sort(), "every client method was called");
 });
