@@ -25,7 +25,7 @@ typescript@5.11.2 # Enable TypeScript syntax in .ts and .tsx modules
 shell-server@0.7.2 # Server-side component of the `meteor shell` command
 
 static-html@1.5.0 # Define static page content in .html files
-react-meteor-data@3.0.1 # React higher-order component for reactively tracking Meteor data react-meteor-data@4.0.0-beta.0
+react-meteor-data@4.0.1 # React hooks (useTracker, useFind, useSubscribe) for reactively tracking Meteor data; 4.x supports React 19
 
 accounts-base@3.4.1
 accounts-password@3.3.3
