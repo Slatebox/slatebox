@@ -116,6 +116,7 @@ import AdHocAINodes from '../components/AdHocAINodes'
 import PresentSlateDialogue from '../components/PresentSlateDialogue'
 import SlateOperationListener from '../components/SlateOperationListener'
 import LineToolStatus from '../components/stylebar/LineToolStatus'
+import InkTools from '../components/ink/InkTools'
 import AgentPresenceListener from '../components/AgentPresenceListener'
 import CornerPresence from '../components/presence/CornerPresence'
 import EnterpriseSlot from '../common/EnterpriseSlot'
@@ -346,6 +347,9 @@ export default function Canvas() {
   const [selectionFrame, setSelectionFrame] = React.useState(null)
   // The line tool is drawing (see LineToolStatus).
   const [drawingLine, setDrawingLine] = React.useState(false)
+  // The Pen (InkTools): what the engine says is on ({tool, color, size}), null when off; and a phone's "+ Add" → Draw.
+  const [inkTool, setInkTool] = React.useState(null)
+  const [drawAsked, setDrawAsked] = React.useState(false)
   // What happened to a pasted video address, said once (a host that shared no picture, too many lookups).
   const [mediaNotice, setMediaNotice] = React.useState(null)
   // Bumped by every change from someone else, so an open style bar reads its note again.
@@ -829,6 +833,10 @@ export default function Canvas() {
         })
       },
       onLineToolChanged: (on) => setDrawingLine(Boolean(on)),
+      onInkToolChanged: (tool) => {
+        setInkTool(tool ? { ...tool } : null)
+        if (tool) setDrawAsked(false)
+      },
       onBase64ImageRequested: (imgUrl, docType, cb) => {
         async function get() {
           try {
@@ -1633,6 +1641,9 @@ export default function Canvas() {
             )}
             {drawingLine && !overlayKind && !asEmbed &&
               <LineToolStatus phone={phone} onCancel={() => slate.current?.v2?.cancelLineTool?.()} />}
+            {/* The Pen: draw freehand, highlight, erase and tidy ink into shapes (free for everyone who may edit). */}
+            {boardLoaded && showTools && !commentOnly && slate.current?.v2 &&
+              <InkTools engine={slate.current.v2} current={inkTool} phone={phone} open={drawAsked} onClosed={() => setDrawAsked(false)} />}
             {workshopSlate && workshop.active && !phone &&
               <WorkshopStatus board={boards.find(board => board.error || board.saving || board.failure) ?? current} conversationOpen={conversationVisible} onReview={() => setNativeChatOpen(true)} viewing={phoneView} />}
             {/* A grid sheet's Print / Export PDF: this page or all pages, as its notes are drawn (gridPrint.js). */}
@@ -1711,7 +1722,7 @@ export default function Canvas() {
           <CanvasBottomBar conversation={canShowConversation} huddle={showHuddle} mode={phoneModeControl}
             comment={viewComment ? addViewComment : null}
             add={phone && showTools ? <AddTools slate={slate.current} onAdded={handleNodeCreated} selectedNotes={selectedOwnNotes} onShapeNotes={shapeNotes} commentOnly={commentOnly}
-              canComment={Boolean(Meteor.user()?.orgId)} /> : null} />}
+              canComment={Boolean(Meteor.user()?.orgId)} onDraw={() => setDrawAsked(true)} /> : null} />}
       </Grid>
       {overlayKind && <div style={{ position: 'fixed', inset: asEmbed ? '0' : '64px 0 0', zIndex: 2, display: 'flex', flexDirection: 'column', background: theme.palette.background.default }}>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>

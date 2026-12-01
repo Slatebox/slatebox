@@ -41,7 +41,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'edit_slate',
-    description: 'Edit a slate: add, change, connect, lay out or remove notes and lines, or add a board (a retro, kanban lanes, a budget). Read the slate with get_slate first and send its revision as expectedRevision. One call saves all of its operations together; mode "preview" shows the result without saving. A plan that removes notes or changes other people\'s notes is held for the person to agree first. Unless a person lets the agent edit directly, the changes appear on the slate as suggestions for people to keep or discard.',
+    description: 'Edit a slate: add, change, connect, lay out or remove notes and lines, draw freehand ink, or add a board (a retro, kanban lanes, a budget). Read the slate with get_slate first and send its revision as expectedRevision. One call saves all of its operations together; mode "preview" shows the result without saving. A plan that removes notes or changes other people\'s notes is held for the person to agree first. Unless a person lets the agent edit directly, the changes appear on the slate as suggestions for people to keep or discard.',
   },
   {
     name: 'show_slate',
@@ -126,7 +126,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
 // (CanvasPlan in the client types) and adding a board (AddComponentPlan).
 export const EDIT_PLAN_DESCRIPTION = [
   'What to change: {"message": a short sentence saying what changes, "operations": [1 to 50 operations, applied in order]}.',
-  'Each operation has a kind: add_nodes (count 1 to 20, ids, text, shape, x, y, width, height, placement, style), update_nodes (target, changes), delete_nodes (target), duplicate_nodes (target, offset, ids), connect_nodes (from, to, ids, style), disconnect_nodes (from, to, connectionIds), update_connections (from, to, connectionIds, changes), arrange_nodes (target, layout, gap) or update_slate (changes).',
+  'Each operation has a kind: add_nodes (count 1 to 20, ids, text, shape, x, y, width, height, placement, style; or count 1 and ink {points [[x, y], ...], tool, color, size} for one freehand stroke), update_nodes (target, changes), delete_nodes (target), duplicate_nodes (target, offset, ids), connect_nodes (from, to, ids, style), disconnect_nodes (from, to, connectionIds), update_connections (from, to, connectionIds, changes), arrange_nodes (target, layout, gap), update_slate (changes) or tidy_ink (target: pen strokes that look like a box, oval, triangle, diamond or line become that shape).',
   'A target, from or to names notes as {"ids": [...]} (ids from get_slate, or ids this plan adds).',
   'Examples: {"kind":"add_nodes","count":1,"ids":["title"],"shape":"rectangle","text":"Title","x":0,"y":0,"width":240,"height":80}; {"kind":"add_nodes","count":2,"ids":["a","b"],"text":"Step","placement":{"relativeTo":"title","direction":"below","arrangement":"row"}}; {"kind":"connect_nodes","from":{"ids":["title"]},"to":{"ids":["a"]},"ids":["title-a"]}; {"kind":"update_nodes","target":{"ids":["a"]},"changes":{"text":"First step"}}.',
   'To add a board instead, send one operation {"kind":"add_component","component": an id from list_components, "topic": what it is about, "expectedRevision": the slate revision}.',

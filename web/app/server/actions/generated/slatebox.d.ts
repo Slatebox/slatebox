@@ -5078,10 +5078,10 @@ interface AddComponentPlan {
 interface CanvasPlan {
   /** A concise, natural response describing exactly what will change. Do not claim an operation that is absent from operations. */
   message: string;
-  /** The operations, applied in order. Each operation's kind decides which fields it may carry; any other field is refused. Fields by kind: add_nodes: count, shape, preset, text, ids, x, y, width, height, placement, style, media, photo; update_nodes: target, changes; delete_nodes: target; duplicate_nodes: target, offset, ids; connect_nodes: from, to, ids, style; disconnect_nodes: from, to, connectionIds; update_connections: from, to, connectionIds, changes; arrange_nodes: target, layout, gap; update_slate: changes. add_nodes requires count (1 to 20): one add_nodes may add several notes (count 3, ids ["a","b","c"]) or one (count 1, ids ["a"]). connect_nodes names its new connectors with ids (one per pair); connectionIds is only for disconnect_nodes and update_connections. Examples: {"kind":"add_nodes","count":1,"ids":["title"],"shape":"rectangle","text":"Title","x":0,"y":0,"width":240,"height":80}; {"kind":"add_nodes","count":2,"ids":["a","b"],"shape":"rectangle","text":"Step","placement":{"relativeTo":"title","direction":"below","arrangement":"row"}}; {"kind":"connect_nodes","from":{"ids":["title"]},"to":{"ids":["a"]},"ids":["title-a"]}; {"kind":"update_nodes","target":{"ids":["a"]},"changes":{"text":"First step"}}. (1–50 items) */
+  /** The operations, applied in order. Each operation's kind decides which fields it may carry; any other field is refused. Fields by kind: add_nodes: count, shape, preset, text, ids, x, y, width, height, placement, style, media, photo, ink; update_nodes: target, changes; delete_nodes: target; duplicate_nodes: target, offset, ids; connect_nodes: from, to, ids, style; disconnect_nodes: from, to, connectionIds; update_connections: from, to, connectionIds, changes; arrange_nodes: target, layout, gap; update_slate: changes; tidy_ink: target, ids. add_nodes requires count (1 to 20): one add_nodes may add several notes (count 3, ids ["a","b","c"]) or one (count 1, ids ["a"]). connect_nodes names its new connectors with ids (one per pair); connectionIds is only for disconnect_nodes and update_connections. Examples: {"kind":"add_nodes","count":1,"ids":["title"],"shape":"rectangle","text":"Title","x":0,"y":0,"width":240,"height":80}; {"kind":"add_nodes","count":2,"ids":["a","b"],"shape":"rectangle","text":"Step","placement":{"relativeTo":"title","direction":"below","arrangement":"row"}}; {"kind":"connect_nodes","from":{"ids":["title"]},"to":{"ids":["a"]},"ids":["title-a"]}; {"kind":"update_nodes","target":{"ids":["a"]},"changes":{"text":"First step"}}. (1–50 items) */
   operations: Array<{
     /** Which operation this is; it decides the fields the operation may carry. */
-    kind: "add_nodes" | "update_nodes" | "delete_nodes" | "duplicate_nodes" | "connect_nodes" | "disconnect_nodes" | "update_connections" | "arrange_nodes" | "update_slate";
+    kind: "add_nodes" | "update_nodes" | "delete_nodes" | "duplicate_nodes" | "connect_nodes" | "disconnect_nodes" | "update_connections" | "arrange_nodes" | "update_slate" | "tidy_ink";
     /** add_nodes only, and required there: how many notes it adds, 1 to 20. With ids, count is normally ids.length (never fewer). Other kinds take no count. (1 to 20) */
     count?: number;
     shape?: ("rectangle" | "roundedrectangle" | "ellipse" | "circle" | "star" | "triangle" | "pentagon" | "hexagon" | "octagon" | "trapezium" | "parallelogram" | "rarrow" | "larrow" | "diamond" | "stickynote") | {
@@ -5110,7 +5110,7 @@ interface CanvasPlan {
     height?: number;
     /** add_nodes: text (no fill or border) or sticky (a sticky note), as the note toolbar makes them. Gives the shape when none is given. */
     preset?: "text" | "sticky";
-    /** add_nodes and duplicate_nodes: new note ids (1 to 64 letters, digits, _ or -), which later operations in the plan may name. connect_nodes: ids for the new connectors, one per pair. An id already in use is refused. */
+    /** add_nodes and duplicate_nodes: new note ids (1 to 64 letters, digits, _ or -), which later operations in the plan may name. connect_nodes: ids for the new connectors, one per pair. tidy_ink: ids for the notes its strokes become. An id already in use is refused. */
     ids?: string[];
     /** disconnect_nodes and update_connections only: ids of connectors already on the slate. connect_nodes names its new connectors with ids, never connectionIds. */
     connectionIds?: string[];
@@ -5157,6 +5157,16 @@ interface CanvasPlan {
       height: number;
       /** What the photo shows, for a screen reader. (at most 300 characters) */
       alt?: string;
+    };
+    /** add_nodes, count 1, no shape, preset, text, x, y, width, height, placement or style: one freehand stroke, drawn as a note whose outline is the stroke (wider where a pen pressed harder). Its points give its place and size. tidy_ink turns pen strokes that look like a box, oval, triangle, diamond or straight line into that shape. */
+    ink?: {
+      /** [x, y] or [x, y, pressure 0 to 1] in canvas units, in drawing order. (1–2000 items) */
+      points: Array<number[]>;
+      /** pen (the default) or highlighter (wide, see-through). */
+      tool?: "pen" | "highlighter";
+      color?: string;
+      /** Width in canvas units: 4 for a pen, 18 for a highlighter when left out. (1 to 64) */
+      size?: number;
     };
     /** add_nodes: note keys for the new notes. connect_nodes: connector keys for the new connectors. */
     style?: {

@@ -139,9 +139,12 @@ test("open-slate: every key a write accepts reads back equal through the route",
   // it plays; any other note reads null). The style writes it with the note, never a change.
   // Restated (photo notes, 2026-11-27): photo is a read-only extra too (a photo note reads as its
   // picture and size; any other note reads null). A photo is added by add_nodes photo or slates.addPhoto.
-  const { id, comments, image, media, photo, styleRole, ...keys } = body.nodes[0];
+  // Restated (freehand ink, gap W3.3): ink is a read-only extra too (a pen or highlighter stroke reads as its
+  // tool, color, size and points; any other note reads null). A stroke is added by add_nodes ink.
+  const { id, comments, image, media, photo, ink, styleRole, ...keys } = body.nodes[0];
   assert.equal(media, null);
   assert.equal(photo, null);
+  assert.equal(ink, null);
   assert.equal(styleRole, null);
   assert.deepEqual(keys, { ...changes, locked: true });
 });

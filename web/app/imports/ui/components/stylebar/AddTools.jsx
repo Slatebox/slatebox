@@ -5,6 +5,7 @@ import TitleIcon from '@mui/icons-material/Title'
 import HorizontalRuleIcon from '@mui/icons-material/HorizontalRule'
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline'
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
+import DrawIcon from '@mui/icons-material/Draw'
 import ShapeMaker from '../shapes/ShapeMaker'
 import { noteBase } from '../node/addNote'
 import defaultShapes from '../node/defaultShapes'
@@ -19,7 +20,7 @@ const BoardsRow = React.lazy(() => loadBoardsRows().then((m) => ({ default: m.Bo
  * "+ Add" on a phone: the tool dock folded into the bottom bar. A tap opens a sheet of what
  * can be added; the new note is selected, so its own bar is there to style it.
  */
-export default function AddTools({ slate, onAdded, commentOnly = false, canComment = false, selectedNotes, onShapeNotes }) {
+export default function AddTools({ slate, onAdded, commentOnly = false, canComment = false, selectedNotes, onShapeNotes, onDraw }) {
   const [open, setOpen] = React.useState(false)
   const [maker, setMaker] = React.useState(false)
   const [targets, setTargets] = React.useState([])
@@ -36,6 +37,8 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
       { key: 'note', name: 'Note', icon: <CropSquareIcon />, shape: shape('roundedRect') },
       { key: 'text', name: 'Text', icon: <TitleIcon />, shape: { key: 'addText' } },
       { key: 'line', name: 'Line', icon: <HorizontalRuleIcon />, shape: shape('line') },
+      // The Pen: draw freehand with a finger or a stylus (its bar opens at the foot of the canvas).
+      ...(onDraw ? [{ key: 'draw', name: 'Draw', icon: <DrawIcon />, draw: true }] : []),
       ...(canComment ? [{ key: 'comment', name: 'Comment', icon: <ChatBubbleOutlineIcon />, shape: { key: 'comment' } }] : []),
       { key: 'custom', name: 'Custom shape', icon: <AutoAwesomeIcon />, maker: true },
     ]
@@ -52,7 +55,7 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
           {!commentOnly && <React.Suspense fallback={null}><BoardsRow onDone={() => setOpen(false)} /></React.Suspense>}
           <div className="sb-add-grid" role="group" aria-label="Add">
             {tools.map((t) => (
-              <button key={t.key} type="button" className="sb-btn" onClick={() => (t.maker ? (setTargets(selectedNotes?.() ?? []), setOpen(false), setMaker(true)) : add(t.shape))}>{t.icon}<span>{t.name}</span></button>
+              <button key={t.key} type="button" className="sb-btn" onClick={() => (t.draw ? (setOpen(false), onDraw()) : t.maker ? (setTargets(selectedNotes?.() ?? []), setOpen(false), setMaker(true)) : add(t.shape))}>{t.icon}<span>{t.name}</span></button>
             ))}
           </div>
           {!commentOnly && (
