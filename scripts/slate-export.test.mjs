@@ -714,9 +714,9 @@ test('people: the dialog labels Paper, says how far a PDF is, and holds every do
   assert.match(panel, /aria-busy=\{busy\}/)
   assert.match(panel, /setProgress\(`Making page \$\{n\} of \$\{total\}…`\)/)
   assert.match(panel, /role="status" aria-live="polite"/)
-  for (const marker of ['data-export-png', 'data-export-svg', 'data-export-pdf', 'data-export-deck-pdf'])
+  for (const marker of ['data-export-png', 'data-export-svg', 'data-export-pdf', 'data-export-deck-pdf', 'data-export-drawio', 'data-export-excalidraw'])
     assert.match(panel, new RegExp(`disabled=\\{busy\\}[^>]*${marker}|${marker}[^>]*disabled=\\{busy\\}`), marker)
-  assert.equal((panel.match(/disabled=\{busy\}/g) || []).length, 6, 'PNG, SVG, both cloud links and both PDFs')
+  assert.equal((panel.match(/disabled=\{busy\}/g) || []).length, 8, 'PNG, SVG, both cloud links, both PDFs and the draw.io and Excalidraw files')
   assert.match(panel, /if \(made\.trueSize === false\) msg\(SMALLER_TILES_NOTE, saved\)/)
   // propTypes once, at module level.
   assert.match(panel, /\n\}\n\nSlateExport\.propTypes = \{/)
@@ -762,8 +762,13 @@ test('export_slate writes a draw.io, Excalidraw or Mermaid file: an attachment t
     assert.match(res.body.text, head)
     const file = await call(localPath(res.body.url))
     assert.equal(file.status, 200)
-    assert.equal(file.body.toString('utf8'), res.body.text, 'the file is the text')
-    assert.equal(file.body.length, res.body.size)
+    // (the test's fetch reads a JSON type as JSON: the Excalidraw file comes back parsed)
+    if (format === 'excalidraw') assert.deepEqual(file.body, JSON.parse(res.body.text), 'the file is the text')
+    else {
+      assert.equal(file.body.toString('utf8'), res.body.text, 'the file is the text')
+      assert.equal(file.body.length, res.body.size)
+    }
+    assert.equal(Buffer.byteLength(res.body.text), res.body.size)
     assert.equal(file.headers.get('content-type'), type)
     assert.equal(file.headers.get('content-disposition'), `attachment; filename="${fileName}"`)
     assert.equal(file.headers.get('x-content-type-options'), 'nosniff')
@@ -790,7 +795,7 @@ test('a diagram file never waits for the renderer\'s lane, still counts as an ex
   world.slates[0].nodes = []
   const empty = await call('/api/v1/slates/Plan1/export?format=drawio', token)
   assert.equal(empty.status, 422)
-  assert.equal(empty.body.code, 'diagram_empty')
+  assert.equal(empty.body.error.code, 'diagram_empty')
 })
 
 test('a reader the slate is shared with may download its diagram files; the format list is one enum everywhere', async (t) => {
