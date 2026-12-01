@@ -163,6 +163,10 @@
 .sb-shapes { display: grid; grid-template-columns: repeat(5, 44px); gap: 6px; }
 .sb-shapes .sb-btn { width: 44px; height: 44px; padding: 0; border: 1px solid var(--sb-edge, #819786); }
 .sb-shapes .sb-btn svg { width: 26px; height: 26px; }
+.sb-packs { display: flex; flex-wrap: wrap; gap: 4px; }
+.sb-pack { appearance: none; border: 1px solid var(--sb-border); border-radius: 999px; padding: 3px 9px; background: var(--sb-offset); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.sb-pack[aria-pressed="true"] { border-color: currentColor; font-weight: 600; }
+.sb-pack-shapes { margin-top: 6px; max-height: 200px; overflow: auto; }
 .sb-results { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-height: 260px; overflow: auto; margin-top: 8px; }
 .sb-results button { appearance: none; border: 1px solid var(--sb-border); border-radius: 8px; padding: 0; background: var(--sb-offset); cursor: pointer; aspect-ratio: 1; overflow: hidden; }
 .sb-results img { width: 100%; height: 100%; object-fit: cover; display: block; }

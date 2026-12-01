@@ -1,9 +1,12 @@
-// The one shape service: generate (AI, metered), the library, and turning what a person, the
-// chat or an agent names ("lib:<id>", a candidate id, a library name, a built-in name) into the
-// value the operation contract stores. Meteor-free: server/shapes/meteor.js supplies the stores,
-// the model request and the meter. The presentation styles use the same service.
+// The one shape service: generate (AI, metered), the library, the technical shape packs
+// (imports/api/common/shape-packs.mjs: free, no key, no account needed to read), and turning what a
+// person, the chat or an agent names ("lib:<id>", "pack:<pack>/<key>", a candidate id, a library or
+// pack shape name, a built-in name) into the value the operation contract stores. Meteor-free:
+// server/shapes/meteor.js supplies the stores, the model request and the meter. The presentation styles use the same service.
 import { CANDIDATE_TTL_MS, DRAWINGS_PER_HOUR, GENERATION_TTL_MS, ShapeProblem, generateShapes } from './shape-core.mjs'
 import { createShapeLibrary } from './shape-library.mjs'
+import { prepareShape } from 'slateboxjs/shapes'
+import { PACK_IDS, packShape, packShapesNamed, searchPackShapes } from '../../imports/api/common/shape-packs.mjs'
 
 const BUILTIN_DEFAULT = Object.freeze([
   'rectangle', 'roundedrectangle', 'ellipse', 'circle', 'star', 'triangle', 'pentagon', 'hexagon',
@@ -51,10 +54,15 @@ export function createShapeService(deps) {
    */
   async function resolve(principal, shape, { save = true } = {}) {
     if (typeof shape !== 'string' || !shape.trim() || shape.length > 120)
-      throw new ShapeProblem('invalid_request', 'Name a shape: a built-in name, lib:<id>, a library name or a candidateId.')
+      throw new ShapeProblem('invalid_request', 'Name a shape: a built-in name, lib:<id>, pack:<pack>/<key>, a library or pack shape name, or a candidateId.')
     const value = shape.trim()
     const builtin = builtins.find((name) => name.toLowerCase() === value.toLowerCase())
     if (builtin) return { builtin }
+    if (value.startsWith('pack:')) {
+      const entry = packShape(value)
+      if (!entry) throw new ShapeProblem('not_found', `There is no pack shape ${value.slice(0, 60)}. shapes.list with a pack names them.`, 404)
+      return resolvedPack(entry)
+    }
     let doc = null
     if (value.startsWith('lib:')) doc = await library.get(principal, value.slice(4))
     else {
@@ -69,9 +77,12 @@ export function createShapeService(deps) {
           libraryId: saved.id,
         }
       }
-      // A library name: exact first, then the newest whose name contains it.
+      // A library name: exact first, then a pack shape of that name, then the newest library
+      // shape whose name contains it.
       const { shapes } = await library.list(principal, { q: value, limit: 24 })
       const exact = shapes.find((s) => s.name.toLowerCase() === value.toLowerCase())
+      const named = exact ? null : packShapesNamed(value)[0]
+      if (named) return resolvedPack(named)
       const pick = exact || shapes[0]
       if (pick) doc = await library.get(principal, pick.id)
     }
@@ -80,15 +91,45 @@ export function createShapeService(deps) {
     return { custom: { name: doc.name, d: doc.d, fillRule: doc.fillRule, aspect: doc.aspect, ref: { id: doc._id, name: doc.name } }, libraryId: doc._id }
   }
 
-  const icons = deps.icons || {
+  const noun = deps.icons || {
     configured: false,
     search: async () => { throw new ShapeProblem('icons_not_set_up', 'Icon search is not set up on this server. Create a shape with AI instead.', 503) },
+  }
+  // Icon search covers the packs: their matches come first, need no key and cost no API call.
+  // Without a Noun Project key the packs still answer; with none matching either, the search says
+  // it is not set up, as before.
+  const icons = {
+    configured: noun.configured,
+    async search(principal, input = {}) {
+      if (!principal?.userId) throw new ShapeProblem('sign_in', 'Sign in to search icons.', 401)
+      const words = typeof input.q === 'string' ? input.q.trim() : ''
+      const page = Number.isInteger(input.page) ? input.page : 1
+      const want = Math.max(1, Math.min(24, Number.isInteger(input.limit) ? input.limit : 12))
+      const fromPacks = page === 1 && words && words.length <= 100 ? searchPackShapes(words, { limit: want }).map(packOut) : []
+      if (!noun.configured) {
+        if (fromPacks.length) return { icons: fromPacks, hasMore: false, cached: false }
+        return noun.search(principal, input)
+      }
+      const found = await noun.search(principal, input)
+      if (!fromPacks.length) return found
+      return { ...found, icons: [...fromPacks, ...(found.icons ?? [])].slice(0, Math.max(want, fromPacks.length)) }
+    },
   }
 
   return {
     library,
     resolve,
     icons,
+    /**
+     * The technical shape packs. pack: one pack's id (PACK_IDS); q: words. → { shapes } each with
+     * its outline, proportions and text box, and pack and kind.
+     */
+    packs(input = {}) {
+      if (input.pack !== undefined && !PACK_IDS.includes(input.pack))
+        throw new ShapeProblem('invalid_request', `pack is one of ${PACK_IDS.join(', ')}.`)
+      const limit = Math.max(1, Math.min(100, Number.isInteger(input.limit) ? input.limit : 100))
+      return { shapes: searchPackShapes(input.q, { pack: input.pack, limit }).map(packOut) }
+    },
     generate: (principal, input) => generateShapes({ principal, ...input }, drawDeps),
     /**
      * Find a shape by words, or draw one (count 1) when the library has none. Used by the chat
@@ -108,6 +149,40 @@ export function createShapeService(deps) {
   }
 }
 
+// A pack shape, checked by slateboxjs/shapes as any outline a note stores (once per shape).
+const preparedPacks = new Map()
+function preparedPack(entry) {
+  if (!preparedPacks.has(entry.id)) {
+    const prepared = prepareShape({ name: entry.name, d: entry.d, fillRule: entry.fillRule })
+    if (!prepared.ok) throw new ShapeProblem('invalid_shape', `The pack shape ${entry.id} is not a usable outline.`, 500)
+    preparedPacks.set(entry.id, prepared.shape)
+  }
+  return preparedPacks.get(entry.id)
+}
+
+/** A pack shape as shapes.list and the icon search answer it. */
+export function packOut(entry) {
+  const shape = preparedPack(entry)
+  return {
+    id: entry.id,
+    name: shape.name,
+    d: shape.d,
+    fillRule: shape.fillRule,
+    aspect: shape.aspect,
+    textBox: shape.textBox,
+    pack: entry.pack,
+    kind: entry.kind,
+    ...(entry.rows ? { rows: true } : {}),
+    ...(entry.credit ? { credit: { ...entry.credit } } : {}),
+  }
+}
+
+/** What resolve answers for a pack shape: a custom outline, kept on the note by its name. */
+function resolvedPack(entry) {
+  const shape = preparedPack(entry)
+  return { custom: { name: shape.name, d: shape.d, fillRule: shape.fillRule, aspect: shape.aspect }, libraryId: null, pack: entry.id, rows: Boolean(entry.rows) }
+}
+
 /**
  * An update_nodes plan that puts `resolved` on the notes. keepProportions sets each note's height
  * from its width and the shape's proportions.
@@ -118,15 +193,18 @@ export function shapePlan(resolved, ids, { nodes = [], keepProportions = true } 
   }
   const aspect = resolved.custom.aspect
   const operations = []
+  // A pack shape with rows (a class, an entity, a table): its words read from the top left, one
+  // row a line, as the Mermaid class and ER imports draw them.
+  const rows = resolved.rows ? { textXAlign: 'left', textYAlign: 'top' } : {}
   if (keepProportions && aspect > 0) {
     for (const id of ids) {
       const node = nodes.find((n) => n?.options?.id === id)
       const width = Number(node?.options?.width) || 180
       const height = Math.max(20, Math.min(5000, Math.round(width / Math.min(10, Math.max(0.1, aspect)))))
-      operations.push({ kind: 'update_nodes', target: { ids: [id] }, changes: { shape: strip(resolved.custom), height } })
+      operations.push({ kind: 'update_nodes', target: { ids: [id] }, changes: { shape: strip(resolved.custom), height, ...rows } })
     }
   } else {
-    operations.push({ kind: 'update_nodes', target: { ids }, changes: { shape: strip(resolved.custom) } })
+    operations.push({ kind: 'update_nodes', target: { ids }, changes: { shape: strip(resolved.custom), ...rows } })
   }
   return { message: `Made ${ids.length === 1 ? 'the note' : `${ids.length} notes`} ${resolved.custom.name}.`, operations }
 }

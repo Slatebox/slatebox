@@ -7,6 +7,7 @@ import { MermaidError } from './parse.mjs'
 import { encodeLabel, idNamer, quoted } from './text.mjs'
 import { canonicalGraph, writeCanonical } from './canonical.mjs'
 import { writeClass, writeEr, writeState } from './export-kinds.mjs'
+import { packMermaidShape } from '../shape-packs.mjs'
 
 export const MERMAID_FORMATS = ['auto', 'flowchart', 'mindmap', 'gantt', 'class', 'state', 'er']
 // The kinds any slate with notes can be written as, besides a flowchart and a mind map (export-kinds.mjs).
@@ -40,10 +41,13 @@ const SHAPE_ALIASES = { rect: 'rectangle', roundrect: 'roundedrectangle', rounde
 // Diagrams as code (architecture/roles.mjs OUTLINES) goes back to Mermaid as [(db)], the shape it
 // came from, and a mind map's cloud as a cloud. (A synced file's canonical text writes both as
 // rectangles, as it writes every shape it has no bracket for.)
+// A note drawn from a technical shape pack (shape-packs.mjs) goes back as the shape it stands for:
+// a data store as a cylinder, a decision or a gateway as a diamond, a start event as a circle.
 const OUTLINE_SHAPES = { cylinder: 'cylinder', disk: 'cylinder', cloud: 'cloud' }
 
 function shapeOf(options) {
-  const outline = OUTLINE_SHAPES[`${options.shapeRef?.name ?? ''}`.toLowerCase()]
+  const named = `${options.shapeRef?.name ?? ''}`.toLowerCase()
+  const outline = OUTLINE_SHAPES[named] ?? packMermaidShape(named)
   if (outline && (options.shape === 'custom' || /^\s*[Mm]/.test(`${options.shape ?? options.vectorPath ?? ''}`))) return outline
   for (const value of [options.shape, options.shapeHint, options.vectorPath]) {
     if (typeof value !== 'string') continue

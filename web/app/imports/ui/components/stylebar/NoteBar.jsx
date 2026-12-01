@@ -40,6 +40,8 @@ import { ColourPanel, CustomColour } from './ColourPanel'
 import { MoreRows, Back, FontPanel, PicturePanel, EffectsPanel, LinkPanel, OrderPanel } from './MoreMenu'
 import SecurityPanel from './SecurityPanel'
 import ShapeMaker, { ShapePreview } from '../shapes/ShapeMaker'
+import { prepareShape } from 'slateboxjs/shapes'
+import { SHAPE_PACKS, searchPackShapes } from '../../../api/common/shape-packs.mjs'
 
 const ALIGN_X = [
   { key: 'left', name: 'Left', icon: <FormatAlignLeftIcon /> },
@@ -88,8 +90,51 @@ function RecentShapes({ onCustom }) {
   )
 }
 
-/** Shapes: every built-in shape, named, your custom shapes, a shape from words, and the icon search. */
-function ShapePanel({ onShape, onRegister, onCustom, onDescribe }) {
+// A pack shape as a note stores it: checked and normalised by slateboxjs/shapes, once each.
+const preparedPacks = new Map()
+function packPrepared(entry) {
+  if (!preparedPacks.has(entry.id)) {
+    const r = prepareShape({ name: entry.name, d: entry.d, fillRule: entry.fillRule })
+    preparedPacks.set(entry.id, r.ok ? { ...r.shape, rows: Boolean(entry.rows) } : null)
+  }
+  return preparedPacks.get(entry.id)
+}
+
+/**
+ * The technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence): pick a pack, or find a
+ * shape in all of them by name or by a cloud service's name ("lambda", "s3"). Free, no account.
+ */
+function PackShapes({ onPack }) {
+  const [pack, setPack] = React.useState(SHAPE_PACKS[0].id)
+  const [find, setFind] = React.useState('')
+  const words = find.trim()
+  const shown = (words ? searchPackShapes(words, { limit: 30 }) : searchPackShapes('', { pack })).map((e) => ({ e, s: packPrepared(e) })).filter(({ s }) => s)
+  return (
+    <>
+      <div className="sb-label" style={{ marginTop: 10 }}>Technical shapes</div>
+      <div className="sb-packs" role="group" aria-label="Shape packs">
+        {SHAPE_PACKS.map((p) => (
+          <button key={p.id} type="button" className="sb-pack" aria-pressed={!words && pack === p.id} title={p.describe}
+            onClick={() => { setFind(''); setPack(p.id) }}>{p.name}</button>
+        ))}
+      </div>
+      <div className="sb-field" style={{ marginTop: 6 }}>
+        <input type="search" aria-label="Find a technical shape" placeholder="Find a shape, such as lambda or lifeline" value={find} onChange={(e) => setFind(e.target.value)} />
+      </div>
+      {words && !shown.length && <p role="status" style={{ fontSize: 12, margin: "6px 0" }}>No technical shape is called that. Try other words.</p>}
+      <div className="sb-shapes sb-pack-shapes" role="group" aria-label={words ? 'Technical shapes found' : `${SHAPE_PACKS.find((p) => p.id === pack)?.name ?? ''} shapes`}>
+        {shown.map(({ e, s }) => (
+          <BarButton key={e.id} label={e.credit ? `${s.name} (${e.credit.text})` : s.name} data-pack-shape={e.id} onClick={() => onPack(s)}>
+            <ShapePreview shape={s} fill={e.kind === 'icon' ? 'currentColor' : 'transparent'} stroke="currentColor" size={26} />
+          </BarButton>
+        ))}
+      </div>
+    </>
+  )
+}
+
+/** Shapes: every built-in shape, named, your custom shapes, the technical shape packs, a shape from words, and the icon search. */
+function ShapePanel({ onShape, onRegister, onCustom, onDescribe, onPack }) {
   const [query, setQuery] = React.useState('')
   const [found, setFound] = React.useState([])
   const [busy, setBusy] = React.useState(false)
@@ -117,6 +162,7 @@ function ShapePanel({ onShape, onRegister, onCustom, onDescribe }) {
         ))}
       </div>
       {onCustom && <RecentShapes onCustom={onCustom} />}
+      {onPack && <PackShapes onPack={onPack} />}
       {onDescribe && (
         <button type="button" className="sb-primary" style={{ marginTop: 10, width: '100%' }} onClick={onDescribe}>Describe a shape…</button>
       )}
@@ -220,6 +266,12 @@ export default function NoteBar({
   // A custom shape on every selected note, each sized from its own width: one change, one undo.
   const [makerOpen, setMakerOpen] = React.useState(false)
   const customShape = (s) => { forEach((o) => customShapePackage(s, o)); Meteor.callAsync('shapes.used', { id: s.id, count: nodes.length }).catch(() => {}) }
+  // A pack shape: the same outline on every selected note; a class, an entity or a table also
+  // puts its words at the top left, one row a line. Kept by its name, never in the library.
+  const packShape = (s) => {
+    const { name, d, fillRule, aspect, textBox } = s
+    forEach((o) => [...customShapePackage({ name, d, fillRule, aspect, textBox }, o), ...(s.rows ? [alignPackage({ x: 'left', y: 'top' })] : [])])
+  }
   const describeShape = () => {
     if (Meteor.user()?.isAnonymous || !Meteor.userId()) { register('Want to draw shapes with AI? It takes a second to register.'); return }
     close(false)
@@ -440,7 +492,7 @@ export default function NoteBar({
                 {show.shape && (
                   <>
                     <div className="sb-label" style={{ marginTop: 12 }}>Shape</div>
-                    {open === 'shape' ? <ShapePanel onShape={shape} onRegister={register} onCustom={customShape} onDescribe={describeShape} /> : (
+                    {open === 'shape' ? <ShapePanel onShape={shape} onRegister={register} onCustom={customShape} onDescribe={describeShape} onPack={packShape} /> : (
                       <div className="sb-choices" role="group" aria-label="Shape">
                         {['roundedRect', 'circle', 'rhombus', 'triangle'].map((k) => {
                           const s = defaultShapes.find((d) => d.key === k)
@@ -544,7 +596,7 @@ export default function NoteBar({
         <AlignPanel style={style} onAlign={(a) => send([alignPackage(a)])} />
       </Pop>
       <Pop id="sb-pop-shape" open={open === 'shape'} onClose={close} anchor={anchors.current.shape} layer={layer} note={noteRect} label="Shape">
-        <ShapePanel onShape={shape} onRegister={register} onCustom={customShape} onDescribe={describeShape} />
+        <ShapePanel onShape={shape} onRegister={register} onCustom={customShape} onDescribe={describeShape} onPack={packShape} />
       </Pop>
       <Pop id="sb-pop-arrange" open={open === 'arrange'} onClose={close} anchor={anchors.current.arrange} layer={layer} note={noteRect} label="Arrange">
         <ArrangePanel count={nodes.length} onAlign={(m) => slate.alignNodes(m, nodes)} onDistribute={(axis) => slate.distributeNodes(axis, nodes)} />

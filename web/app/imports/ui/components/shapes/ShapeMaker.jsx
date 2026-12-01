@@ -247,6 +247,13 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
     setApplying(true)
     setProblem('')
     try {
+      // A technical pack shape (the search answers those first) is the same for everyone: it is put
+      // on the notes by its name and never kept in the library.
+      if (shape.pack) {
+        await onApply({ name: shape.name, d: shape.d, fillRule: shape.fillRule, aspect: shape.aspect, textBox: shape.textBox })
+        onClose()
+        return
+      }
       let saved = shape
       if (!shape.id && signedIn) {
         saved = await call('shapes.save', icon
@@ -391,7 +398,7 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
               <>
                 <Box sx={gridSx} role="group" aria-label={`Icons for ${search.q}`} onKeyDown={moveInGrid}>
                   {search.icons.map((icon) => (
-                    <Tile key={icon.iconId} tileId={`icon-${icon.iconId}`} shape={icon} onPick={(s) => pick(s, { icon: true })} fill={fill} stroke={stroke} busy={applying} title={icon.credit?.text} caption={phone ? creditLine(icon) : undefined} named={!phone} />
+                    <Tile key={icon.iconId ?? icon.id} tileId={`icon-${String(icon.iconId ?? icon.id).replace(/[^\w-]/g, '-')}`} shape={icon} onPick={(s) => pick(s, { icon: true })} fill={fill} stroke={stroke} busy={applying} title={icon.credit?.text} caption={phone ? creditLine(icon) : undefined} named={!phone} />
                   ))}
                 </Box>
                 <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>

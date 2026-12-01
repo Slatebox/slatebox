@@ -109,15 +109,15 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'search_icons',
-    description: 'Search The Noun Project for icons to use as note shapes, each with the credit to show beside it. edit_slate takes an icon as a note\'s shape.',
+    description: 'Search icons to use as note shapes: the technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence) first, then The Noun Project, each with the credit to show beside it. edit_slate takes an icon as a note\'s shape; apply_shape takes a pack shape\'s id.',
   },
   {
     name: 'list_shapes',
-    description: 'List the custom note shapes the person and their team saved.',
+    description: 'List the custom note shapes the person and their team saved, or with pack a technical shape pack: cloud (found by AWS, Azure or Google Cloud service name), kubernetes, uml, erd, bpmn or sequence.',
   },
   {
     name: 'apply_shape',
-    description: 'Give notes on a slate a built-in shape (such as ellipse or star) or a saved custom shape from list_shapes. Each note keeps its width.',
+    description: 'Give notes on a slate a built-in shape (such as ellipse or star), a saved custom shape, or a technical pack shape such as pack:uml/class or pack:cloud/database from list_shapes. Each note keeps its width.',
   },
 ])
 

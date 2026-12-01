@@ -18567,6 +18567,30 @@
                     }
                   },
                   "description": "For an icon from The Noun Project: the credit to show with it."
+                },
+                "pack": {
+                  "type": "string",
+                  "enum": [
+                    "cloud",
+                    "kubernetes",
+                    "uml",
+                    "erd",
+                    "bpmn",
+                    "sequence"
+                  ],
+                  "description": "For a pack shape: its pack. Its id is \"pack:<pack>/<key>\"."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "shape",
+                    "icon"
+                  ],
+                  "description": "For a pack shape: an outline to write in, or an icon."
+                },
+                "rows": {
+                  "type": "boolean",
+                  "description": "For a pack shape drawn with rows (a class, an entity, a table): its words go one row a line from the top left."
                 }
               }
             }
@@ -18593,8 +18617,8 @@
     },
     {
       "id": "shapes.list",
-      "title": "List shapes",
-      "description": "The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape \"lib:<id>\".",
+      "title": "Shapes",
+      "description": "The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape \"lib:<id>\". With pack, the technical shape packs instead, the same for everyone: cloud (vendor-neutral parts, found by AWS, Azure or Google Cloud service name such as lambda or s3), kubernetes, uml, erd, bpmn and sequence, or all; q finds them by name or service name, and shapes.apply takes one as its id \"pack:<pack>/<key>\".",
       "action": "shapes.list",
       "toolset": "slates",
       "readOnly": true,
@@ -18613,7 +18637,8 @@
         "queryParams": [
           "q",
           "scope",
-          "limit"
+          "limit",
+          "pack"
         ],
         "bodyParams": [],
         "idempotencyKey": "none"
@@ -18640,6 +18665,19 @@
             "minimum": 1,
             "maximum": 100,
             "default": 24
+          },
+          "pack": {
+            "type": "string",
+            "enum": [
+              "cloud",
+              "kubernetes",
+              "uml",
+              "erd",
+              "bpmn",
+              "sequence",
+              "all"
+            ],
+            "description": "List a technical shape pack (or all of them) instead of the library."
           }
         },
         "additionalProperties": false
@@ -18707,6 +18745,30 @@
                     }
                   },
                   "description": "For an icon from The Noun Project: the credit to show with it."
+                },
+                "pack": {
+                  "type": "string",
+                  "enum": [
+                    "cloud",
+                    "kubernetes",
+                    "uml",
+                    "erd",
+                    "bpmn",
+                    "sequence"
+                  ],
+                  "description": "For a pack shape: its pack. Its id is \"pack:<pack>/<key>\"."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "shape",
+                    "icon"
+                  ],
+                  "description": "For a pack shape: an outline to write in, or an icon."
+                },
+                "rows": {
+                  "type": "boolean",
+                  "description": "For a pack shape drawn with rows (a class, an entity, a table): its words go one row a line from the top left."
                 }
               }
             }
@@ -18718,8 +18780,8 @@
       },
       "tool": {
         "name": "list_shapes",
-        "title": "List custom shapes",
-        "description": "List the custom note shapes saved by the person and their team.",
+        "title": "List shapes",
+        "description": "List the custom note shapes saved by the person and their team, or a technical shape pack: cloud, kubernetes, uml, erd, bpmn or sequence.",
         "annotations": {
           "readOnlyHint": true,
           "destructiveHint": false,
@@ -18731,7 +18793,7 @@
     {
       "id": "shapes.searchIcons",
       "title": "Icons",
-      "description": "Search The Noun Project's icons by words. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key.",
+      "description": "Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, each with its pack and id \"pack:<pack>/<key>\"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.",
       "action": "shapes.searchIcons",
       "toolset": "slates",
       "readOnly": true,
@@ -18827,6 +18889,31 @@
                     "string",
                     "null"
                   ]
+                },
+                "id": {
+                  "type": "string",
+                  "description": "For a pack shape: \"pack:<pack>/<key>\", which shapes.apply takes."
+                },
+                "pack": {
+                  "type": "string",
+                  "enum": [
+                    "cloud",
+                    "kubernetes",
+                    "uml",
+                    "erd",
+                    "bpmn",
+                    "sequence"
+                  ]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "shape",
+                    "icon"
+                  ]
+                },
+                "rows": {
+                  "type": "boolean"
                 }
               }
             }
@@ -18853,7 +18940,7 @@
       "tool": {
         "name": "search_icons",
         "title": "Search icons",
-        "description": "Search The Noun Project for icons to use as note shapes, each with the credit to show.",
+        "description": "Search icons to use as note shapes: the technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence) and The Noun Project, each with the credit to show.",
         "annotations": {
           "readOnlyHint": true,
           "destructiveHint": false,
@@ -18865,7 +18952,7 @@
     {
       "id": "shapes.apply",
       "title": "Shape notes",
-      "description": "Give notes a shape: a built-in name (ellipse, star), \"lib:<id>\" or a name from shapes.list, or a candidateId from shapes.generate (saved to your library). Each note keeps its width and takes the shape's proportions. One save; mode \"preview\" saves nothing.",
+      "description": "Give notes a shape: a built-in name (ellipse, star), \"lib:<id>\" or a name from shapes.list, a technical pack shape \"pack:<pack>/<key>\" (shapes.list with pack; a pack shape's name such as Lifeline works too), or a candidateId from shapes.generate (saved to your library). Each note keeps its width and takes the shape's proportions; a pack shape with rows (class, entity, table) also puts its words at the top left, one row a line. One save; mode \"preview\" saves nothing.",
       "action": "shapes.apply",
       "toolset": "slates",
       "readOnly": false,
@@ -18973,6 +19060,10 @@
                   "string",
                   "null"
                 ]
+              },
+              "pack": {
+                "type": "string",
+                "description": "For a pack shape: its id \"pack:<pack>/<key>\"."
               }
             }
           },
@@ -18989,7 +19080,7 @@
       "tool": {
         "name": "apply_shape",
         "title": "Give notes a shape",
-        "description": "Give notes on a slate a built-in or custom shape, such as one from the shape library or one just drawn.",
+        "description": "Give notes on a slate a built-in or custom shape, such as one from the shape library, a technical shape pack (cloud, Kubernetes, UML, ERD, BPMN, sequence) or one just drawn.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": true,

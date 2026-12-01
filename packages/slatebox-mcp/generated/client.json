@@ -10110,7 +10110,7 @@
       "name": "shapes.apply",
       "id": "shapes.apply",
       "title": "Shape notes",
-      "summary": "Give notes a shape: a built-in name (ellipse, star), \"lib:<id>\" or a name from shapes.list, or a candidateId from shapes.generate (saved to your library). Each note keeps its width and takes the shape's proportions. One save; mode \"preview\" saves nothing.",
+      "summary": "Give notes a shape: a built-in name (ellipse, star), \"lib:<id>\" or a name from shapes.list, a technical pack shape \"pack:<pack>/<key>\" (shapes.list with pack; a pack shape's name such as Lifeline works too), or a candidateId from shapes.generate (saved to your library). Each note keeps its width and takes the shape's proportions; a pack shape with rows (class, entity, table) also puts its words at the top left, one row a line. One save; mode \"preview\" saves nothing.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -10137,11 +10137,11 @@
       },
       "index": "shapes.apply({shareId,ids,shape,expectedRevision?}): Shape notes",
       "types": [],
-      "dts": "declare namespace slatebox.shapes {\n  /** Shape notes. Give notes a shape: a built-in name (ellipse, star), \"lib:<id>\" or a name from shapes.list, or a candidateId from shapes.generate (saved to your library). Each note keeps its width and takes the shape's proportions. One save; mode \"preview\" saves nothing. @scope slates:write @modes save|preview */\n  function apply(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The notes. (1–200 items) */\n    ids: string[];\n    /** (1–120 characters) */\n    shape: string;\n    /** The revision you read; the current one when left out. (at least 0) */\n    expectedRevision?: number;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    ok: boolean;\n    mode?: string;\n    shareId: string;\n    revision?: number;\n    message: string;\n    shape?: {\n      name?: string;\n      id?: string | null;\n      [key: string]: unknown;\n    };\n    report?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "dts": "declare namespace slatebox.shapes {\n  /** Shape notes. Give notes a shape: a built-in name (ellipse, star), \"lib:<id>\" or a name from shapes.list, a technical pack shape \"pack:<pack>/<key>\" (shapes.list with pack; a pack shape's name such as Lifeline works too), or a candidateId from shapes.generate (saved to your library). Each note keeps its width and takes the shape's proportions; a pack shape with rows (class, entity, table) also puts its words at the top left, one row a line. One save; mode \"preview\" saves nothing. @scope slates:write @modes save|preview */\n  function apply(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The notes. (1–200 items) */\n    ids: string[];\n    /** (1–120 characters) */\n    shape: string;\n    /** The revision you read; the current one when left out. (at least 0) */\n    expectedRevision?: number;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    ok: boolean;\n    mode?: string;\n    shareId: string;\n    revision?: number;\n    message: string;\n    shape?: {\n      name?: string;\n      id?: string | null;\n      /** For a pack shape: its id \"pack:<pack>/<key>\". */\n      pack?: string;\n      [key: string]: unknown;\n    };\n    report?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
       "tool": {
         "name": "apply_shape",
         "title": "Give notes a shape",
-        "description": "Give notes on a slate a built-in or custom shape, such as one from the shape library or one just drawn.\n\nShape notes. Give notes a shape: a built-in name (ellipse, star), \"lib:<id>\" or a name from shapes.list, or a candidateId from shapes.generate (saved to your library). Each note keeps its width and takes the shape's proportions. One save; mode \"preview\" saves nothing.",
+        "description": "Give notes on a slate a built-in or custom shape, such as one from the shape library, a technical shape pack (cloud, Kubernetes, UML, ERD, BPMN, sequence) or one just drawn.\n\nShape notes. Give notes a shape: a built-in name (ellipse, star), \"lib:<id>\" or a name from shapes.list, a technical pack shape \"pack:<pack>/<key>\" (shapes.list with pack; a pack shape's name such as Lifeline works too), or a candidateId from shapes.generate (saved to your library). Each note keeps its width and takes the shape's proportions; a pack shape with rows (class, entity, table) also puts its words at the top left, one row a line. One save; mode \"preview\" saves nothing.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -10238,7 +10238,7 @@
       },
       "index": "shapes.generate({describe,count?,fresh?}): Draw shapes",
       "types": [],
-      "dts": "declare namespace slatebox.shapes {\n  /** Draw shapes. Draw 1 to 4 outlines for notes from a description (\"a rocket\", \"a speech bubble with the tail on the left\"), using the AI feature shape (counted like other AI use). Each candidate is one checked SVG path: shapes.apply takes its candidateId (good for 30 days), and an applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape. The same description again returns the same candidates at no cost unless fresh is true. At most 20 drawings per person per hour. @scope slates:write @modes save|preview @openWorld */\n  function generate(input: {\n    /** The shape, in plain words. (1–200 characters) */\n    describe: string;\n    /** (1 to 4, default 3) */\n    count?: number;\n    /** Draw new ones instead of returning the last ones for this description. (default false) */\n    fresh?: boolean;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    requestId?: string;\n    candidates: Array<{\n      id?: string;\n      candidateId?: string;\n      name?: string;\n      /** The outline: one SVG path in a 0..100 box. */\n      d?: string;\n      fillRule?: \"nonzero\" | \"evenodd\";\n      /** Width / height. */\n      aspect?: number;\n      /** Where a label sits, in 0..1 of the box. */\n      textBox?: Record<string, unknown> | null;\n      visibility?: \"private\" | \"team\";\n      mine?: boolean;\n      /** For an icon from The Noun Project: the credit to show with it. */\n      credit?: {\n        text?: string;\n        url?: string | null;\n        [key: string]: unknown;\n      };\n      [key: string]: unknown;\n    }>;\n    cached?: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "dts": "declare namespace slatebox.shapes {\n  /** Draw shapes. Draw 1 to 4 outlines for notes from a description (\"a rocket\", \"a speech bubble with the tail on the left\"), using the AI feature shape (counted like other AI use). Each candidate is one checked SVG path: shapes.apply takes its candidateId (good for 30 days), and an applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape. The same description again returns the same candidates at no cost unless fresh is true. At most 20 drawings per person per hour. @scope slates:write @modes save|preview @openWorld */\n  function generate(input: {\n    /** The shape, in plain words. (1–200 characters) */\n    describe: string;\n    /** (1 to 4, default 3) */\n    count?: number;\n    /** Draw new ones instead of returning the last ones for this description. (default false) */\n    fresh?: boolean;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    requestId?: string;\n    candidates: Array<{\n      id?: string;\n      candidateId?: string;\n      name?: string;\n      /** The outline: one SVG path in a 0..100 box. */\n      d?: string;\n      fillRule?: \"nonzero\" | \"evenodd\";\n      /** Width / height. */\n      aspect?: number;\n      /** Where a label sits, in 0..1 of the box. */\n      textBox?: Record<string, unknown> | null;\n      visibility?: \"private\" | \"team\";\n      mine?: boolean;\n      /** For an icon from The Noun Project: the credit to show with it. */\n      credit?: {\n        text?: string;\n        url?: string | null;\n        [key: string]: unknown;\n      };\n      /** For a pack shape: its pack. Its id is \"pack:<pack>/<key>\". */\n      pack?: \"cloud\" | \"kubernetes\" | \"uml\" | \"erd\" | \"bpmn\" | \"sequence\";\n      /** For a pack shape: an outline to write in, or an icon. */\n      kind?: \"shape\" | \"icon\";\n      /** For a pack shape drawn with rows (a class, an entity, a table): its words go one row a line from the top left. */\n      rows?: boolean;\n      [key: string]: unknown;\n    }>;\n    cached?: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
       "tool": {
         "name": "generate_shape",
         "title": "Draw a custom shape",
@@ -10300,8 +10300,8 @@
     {
       "name": "shapes.list",
       "id": "shapes.list",
-      "title": "List shapes",
-      "summary": "The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape \"lib:<id>\".",
+      "title": "Shapes",
+      "summary": "The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape \"lib:<id>\". With pack, the technical shape packs instead, the same for everyone: cloud (vendor-neutral parts, found by AWS, Azure or Google Cloud service name such as lambda or s3), kubernetes, uml, erd, bpmn and sequence, or all; q finds them by name or service name, and shapes.apply takes one as its id \"pack:<pack>/<key>\".",
       "kind": "read",
       "readOnly": true,
       "destructive": false,
@@ -10317,17 +10317,18 @@
         "queryParams": [
           "q",
           "scope",
-          "limit"
+          "limit",
+          "pack"
         ],
         "bodyParams": []
       },
-      "index": "shapes.list({q?,scope?,limit?}): List shapes",
+      "index": "shapes.list({q?,scope?,limit?,pack?}): Shapes",
       "types": [],
-      "dts": "declare namespace slatebox.shapes {\n  /** List shapes. The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape \"lib:<id>\". @scope slates:read */\n  function list(input: {\n    /** Words in the shape name. (at most 60 characters) */\n    q?: string;\n    /** (default \"all\") */\n    scope?: \"mine\" | \"team\" | \"all\";\n    /** (1 to 100, default 24) */\n    limit?: number;\n  }): Promise<{\n    shapes: Array<{\n      id?: string;\n      candidateId?: string;\n      name?: string;\n      /** The outline: one SVG path in a 0..100 box. */\n      d?: string;\n      fillRule?: \"nonzero\" | \"evenodd\";\n      /** Width / height. */\n      aspect?: number;\n      /** Where a label sits, in 0..1 of the box. */\n      textBox?: Record<string, unknown> | null;\n      visibility?: \"private\" | \"team\";\n      mine?: boolean;\n      /** For an icon from The Noun Project: the credit to show with it. */\n      credit?: {\n        text?: string;\n        url?: string | null;\n        [key: string]: unknown;\n      };\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.shapes {\n  /** Shapes. The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape \"lib:<id>\". With pack, the technical shape packs instead, the same for everyone: cloud (vendor-neutral parts, found by AWS, Azure or Google Cloud service name such as lambda or s3), kubernetes, uml, erd, bpmn and sequence, or all; q finds them by name or service name, and shapes.apply takes one as its id \"pack:<pack>/<key>\". @scope slates:read */\n  function list(input: {\n    /** Words in the shape name. (at most 60 characters) */\n    q?: string;\n    /** (default \"all\") */\n    scope?: \"mine\" | \"team\" | \"all\";\n    /** (1 to 100, default 24) */\n    limit?: number;\n    /** List a technical shape pack (or all of them) instead of the library. */\n    pack?: \"cloud\" | \"kubernetes\" | \"uml\" | \"erd\" | \"bpmn\" | \"sequence\" | \"all\";\n  }): Promise<{\n    shapes: Array<{\n      id?: string;\n      candidateId?: string;\n      name?: string;\n      /** The outline: one SVG path in a 0..100 box. */\n      d?: string;\n      fillRule?: \"nonzero\" | \"evenodd\";\n      /** Width / height. */\n      aspect?: number;\n      /** Where a label sits, in 0..1 of the box. */\n      textBox?: Record<string, unknown> | null;\n      visibility?: \"private\" | \"team\";\n      mine?: boolean;\n      /** For an icon from The Noun Project: the credit to show with it. */\n      credit?: {\n        text?: string;\n        url?: string | null;\n        [key: string]: unknown;\n      };\n      /** For a pack shape: its pack. Its id is \"pack:<pack>/<key>\". */\n      pack?: \"cloud\" | \"kubernetes\" | \"uml\" | \"erd\" | \"bpmn\" | \"sequence\";\n      /** For a pack shape: an outline to write in, or an icon. */\n      kind?: \"shape\" | \"icon\";\n      /** For a pack shape drawn with rows (a class, an entity, a table): its words go one row a line from the top left. */\n      rows?: boolean;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "list_shapes",
-        "title": "List custom shapes",
-        "description": "List the custom note shapes saved by the person and their team.\n\nList shapes. The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape \"lib:<id>\".",
+        "title": "List shapes",
+        "description": "List the custom note shapes saved by the person and their team, or a technical shape pack: cloud, kubernetes, uml, erd, bpmn or sequence.\n\nShapes. The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape \"lib:<id>\". With pack, the technical shape packs instead, the same for everyone: cloud (vendor-neutral parts, found by AWS, Azure or Google Cloud service name such as lambda or s3), kubernetes, uml, erd, bpmn and sequence, or all; q finds them by name or service name, and shapes.apply takes one as its id \"pack:<pack>/<key>\".",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -10350,12 +10351,25 @@
               "minimum": 1,
               "maximum": 100,
               "default": 24
+            },
+            "pack": {
+              "type": "string",
+              "enum": [
+                "cloud",
+                "kubernetes",
+                "uml",
+                "erd",
+                "bpmn",
+                "sequence",
+                "all"
+              ],
+              "description": "List a technical shape pack (or all of them) instead of the library."
             }
           },
           "additionalProperties": false
         },
         "annotations": {
-          "title": "List custom shapes",
+          "title": "List shapes",
           "readOnlyHint": true,
           "destructiveHint": false,
           "idempotentHint": true,
@@ -10367,7 +10381,7 @@
       "name": "shapes.searchIcons",
       "id": "shapes.searchIcons",
       "title": "Icons",
-      "summary": "Search The Noun Project's icons by words. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key.",
+      "summary": "Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, each with its pack and id \"pack:<pack>/<key>\"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.",
       "kind": "read",
       "readOnly": true,
       "destructive": false,
@@ -10388,11 +10402,11 @@
       },
       "index": "shapes.searchIcons({q,limit?}): Icons",
       "types": [],
-      "dts": "declare namespace slatebox.shapes {\n  /** Icons. Search The Noun Project's icons by words. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key. @scope slates:read @openWorld */\n  function searchIcons(input: {\n    /** Words for the icon, such as songbird. (1–100 characters) */\n    q: string;\n    /** (1 to 24, default 12) */\n    limit?: number;\n  }): Promise<{\n    icons: Array<{\n      iconId?: string;\n      name?: string;\n      /** The outline: one SVG path in a 0..100 box. */\n      d?: string;\n      fillRule?: \"nonzero\" | \"evenodd\";\n      /** Width / height. */\n      aspect?: number;\n      /** Where a label sits, in 0..1 of the box. */\n      textBox?: Record<string, unknown> | null;\n      credit?: {\n        text?: string;\n        url?: string;\n        [key: string]: unknown;\n      };\n      license?: string | null;\n      [key: string]: unknown;\n    }>;\n    hasMore?: boolean;\n    credit?: {\n      text?: string;\n      url?: string;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.shapes {\n  /** Icons. Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, each with its pack and id \"pack:<pack>/<key>\"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches. @scope slates:read @openWorld */\n  function searchIcons(input: {\n    /** Words for the icon, such as songbird. (1–100 characters) */\n    q: string;\n    /** (1 to 24, default 12) */\n    limit?: number;\n  }): Promise<{\n    icons: Array<{\n      iconId?: string;\n      name?: string;\n      /** The outline: one SVG path in a 0..100 box. */\n      d?: string;\n      fillRule?: \"nonzero\" | \"evenodd\";\n      /** Width / height. */\n      aspect?: number;\n      /** Where a label sits, in 0..1 of the box. */\n      textBox?: Record<string, unknown> | null;\n      credit?: {\n        text?: string;\n        url?: string;\n        [key: string]: unknown;\n      };\n      license?: string | null;\n      /** For a pack shape: \"pack:<pack>/<key>\", which shapes.apply takes. */\n      id?: string;\n      pack?: \"cloud\" | \"kubernetes\" | \"uml\" | \"erd\" | \"bpmn\" | \"sequence\";\n      kind?: \"shape\" | \"icon\";\n      rows?: boolean;\n      [key: string]: unknown;\n    }>;\n    hasMore?: boolean;\n    credit?: {\n      text?: string;\n      url?: string;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "search_icons",
         "title": "Search icons",
-        "description": "Search The Noun Project for icons to use as note shapes, each with the credit to show.\n\nIcons. Search The Noun Project's icons by words. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key.",
+        "description": "Search icons to use as note shapes: the technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence) and The Noun Project, each with the credit to show.\n\nIcons. Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, each with its pack and id \"pack:<pack>/<key>\"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.",
         "inputSchema": {
           "type": "object",
           "properties": {

@@ -1,6 +1,7 @@
 // Custom shapes for agents and exec: draw shapes from a description (the AI feature `shape`,
-// counted like any AI use), list the shape library, find The Noun Project's icons as shapes, and
-// put a shape on notes. Applying goes through slates.applyOperations' canvas path (applyToCanvas),
+// counted like any AI use), list the shape library and the technical shape packs (cloud,
+// Kubernetes, UML, ERD, BPMN, sequence: free, imports/api/common/shape-packs.mjs), find icons as
+// shapes (the packs' and The Noun Project's), and put a shape on notes. Applying goes through slates.applyOperations' canvas path (applyToCanvas),
 // so revisions, permissions, presence and the save core are the same as any other edit.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
@@ -8,6 +9,7 @@ import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
 import { shapePlan } from '../shapes/shape-service.mjs'
+import { PACK_IDS } from '../../imports/api/common/shape-packs.mjs'
 
 const shapeOut = {
   type: 'object',
@@ -22,6 +24,9 @@ const shapeOut = {
     visibility: { type: 'string', enum: ['private', 'team'] },
     mine: { type: 'boolean' },
     credit: { type: 'object', properties: { text: { type: 'string' }, url: { type: ['string', 'null'] } }, description: 'For an icon from The Noun Project: the credit to show with it.' },
+    pack: { type: 'string', enum: PACK_IDS, description: 'For a pack shape: its pack. Its id is "pack:<pack>/<key>".' },
+    kind: { type: 'string', enum: ['shape', 'icon'], description: 'For a pack shape: an outline to write in, or an icon.' },
+    rows: { type: 'boolean', description: 'For a pack shape drawn with rows (a class, an entity, a table): its words go one row a line from the top left.' },
   },
 }
 
@@ -84,9 +89,10 @@ export const shapesGenerate = defineAction({
 
 export const shapesList = defineAction({
   id: 'shapes.list',
-  title: 'List shapes',
+  // Short: the exec description lists every method within its budget.
+  title: 'Shapes',
   description:
-    'The shapes in your library and your team\'s (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape "lib:<id>".',
+    'The shapes in your library and your team\'s (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape "lib:<id>". With pack, the technical shape packs instead, the same for everyone: cloud (vendor-neutral parts, found by AWS, Azure or Google Cloud service name such as lambda or s3), kubernetes, uml, erd, bpmn and sequence, or all; q finds them by name or service name, and shapes.apply takes one as its id "pack:<pack>/<key>".',
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',
@@ -98,12 +104,15 @@ export const shapesList = defineAction({
       q: { type: 'string', maxLength: 60, description: 'Words in the shape name.' },
       scope: { type: 'string', enum: ['mine', 'team', 'all'], default: 'all' },
       limit: { type: 'integer', minimum: 1, maximum: 100, default: 24 },
+      pack: { type: 'string', enum: [...PACK_IDS, 'all'], description: 'List a technical shape pack (or all of them) instead of the library.' },
     },
     additionalProperties: false,
   },
   output: { type: 'object', properties: { shapes: { type: 'array', items: shapeOut } }, required: ['shapes'] },
-  tool: { name: 'list_shapes', title: 'List custom shapes', description: 'List the custom note shapes saved by the person and their team.' },
+  tool: { name: 'list_shapes', title: 'List shapes', description: 'List the custom note shapes saved by the person and their team, or a technical shape pack: cloud, kubernetes, uml, erd, bpmn or sequence.' },
   async handler(principal, input, { deps }) {
+    // The packs are the same for everyone: no library to read.
+    if (input.pack) return service(deps).packs({ pack: input.pack === 'all' ? undefined : input.pack, q: input.q, limit: input.limit ?? 100 })
     const who = await shapePrincipal(principal, deps)
     return service(deps).library.list(who, { q: input.q, scope: input.scope ?? 'all', limit: input.limit ?? 24 })
   },
@@ -113,7 +122,7 @@ export const shapesSearchIcons = defineAction({
   id: 'shapes.searchIcons',
   title: 'Icons',
   description:
-    'Search The Noun Project\'s icons by words. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key.',
+    'Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, each with its pack and id "pack:<pack>/<key>"; these need no key), then The Noun Project\'s icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape\'s id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.',
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',
@@ -146,6 +155,10 @@ export const shapesSearchIcons = defineAction({
             textBox: { type: ['object', 'null'], description: 'Where a label sits, in 0..1 of the box.' },
             credit: { type: 'object', properties: { text: { type: 'string' }, url: { type: 'string' } } },
             license: { type: ['string', 'null'] },
+            id: { type: 'string', description: 'For a pack shape: "pack:<pack>/<key>", which shapes.apply takes.' },
+            pack: { type: 'string', enum: PACK_IDS },
+            kind: { type: 'string', enum: ['shape', 'icon'] },
+            rows: { type: 'boolean' },
           },
         },
       },
@@ -154,7 +167,7 @@ export const shapesSearchIcons = defineAction({
     },
     required: ['icons'],
   },
-  tool: { name: 'search_icons', title: 'Search icons', description: 'Search The Noun Project for icons to use as note shapes, each with the credit to show.' },
+  tool: { name: 'search_icons', title: 'Search icons', description: 'Search icons to use as note shapes: the technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence) and The Noun Project, each with the credit to show.' },
   async handler(principal, input, { deps }) {
     const who = await shapePrincipal(principal, deps)
     const { icons, hasMore, credit } = await service(deps).icons.search(who, { q: input.q, limit: input.limit ?? 12 })
@@ -166,7 +179,7 @@ export const shapesApply = defineAction({
   id: 'shapes.apply',
   title: 'Shape notes',
   description:
-    'Give notes a shape: a built-in name (ellipse, star), "lib:<id>" or a name from shapes.list, or a candidateId from shapes.generate (saved to your library). Each note keeps its width and takes the shape\'s proportions. One save; mode "preview" saves nothing.',
+    'Give notes a shape: a built-in name (ellipse, star), "lib:<id>" or a name from shapes.list, a technical pack shape "pack:<pack>/<key>" (shapes.list with pack; a pack shape\'s name such as Lifeline works too), or a candidateId from shapes.generate (saved to your library). Each note keeps its width and takes the shape\'s proportions; a pack shape with rows (class, entity, table) also puts its words at the top left, one row a line. One save; mode "preview" saves nothing.',
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',
@@ -193,13 +206,13 @@ export const shapesApply = defineAction({
       shareId: { type: 'string' },
       revision: { type: 'integer' },
       message: { type: 'string' },
-      shape: { type: 'object', properties: { name: { type: 'string' }, id: { type: ['string', 'null'] } } },
+      shape: { type: 'object', properties: { name: { type: 'string' }, id: { type: ['string', 'null'] }, pack: { type: 'string', description: 'For a pack shape: its id "pack:<pack>/<key>".' } } },
       report: { type: 'object' },
     },
     required: ['ok', 'shareId', 'message'],
   },
   load: loadSlate(true),
-  tool: { name: 'apply_shape', title: 'Give notes a shape', description: 'Give notes on a slate a built-in or custom shape, such as one from the shape library or one just drawn.', annotations: { destructiveHint: true } },
+  tool: { name: 'apply_shape', title: 'Give notes a shape', description: 'Give notes on a slate a built-in or custom shape, such as one from the shape library, a technical shape pack (cloud, Kubernetes, UML, ERD, BPMN, sequence) or one just drawn.', annotations: { destructiveHint: true } },
   async handler(principal, input, ctx) {
     const { deps, resource: slate } = ctx
     const who = await shapePrincipal(principal, deps)
@@ -218,7 +231,7 @@ export const shapesApply = defineAction({
     const name = resolved.builtin || resolved.custom.name
     return {
       status: result.status,
-      body: { ok: true, mode: ctx.mode, shareId: result.body.shareId, revision: result.body.revision, message: result.body.message, shape: { name, id: resolved.libraryId ?? null }, report: result.body.report },
+      body: { ok: true, mode: ctx.mode, shareId: result.body.shareId, revision: result.body.revision, message: result.body.message, shape: { name, id: resolved.libraryId ?? null, ...(resolved.pack ? { pack: resolved.pack } : {}) }, report: result.body.report },
     }
   },
 })
