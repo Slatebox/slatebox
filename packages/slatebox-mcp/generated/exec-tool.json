@@ -1192,7 +1192,7 @@
     {
       "name": "get_embed",
       "title": "Embed a slate",
-      "description": "The embed code (an iframe of the live, read-only slate) for a public or unlisted slate link or a published presentation link, as oEmbed: for pasting a slate into a web page, wiki or doc.\n\nEmbed code for a link. oEmbed for a Slatebox link (a slate at /canvas/... or a published presentation at /present/...): an <iframe> (html) of the live, read-only slate, with its title and size. It embeds what anyone with the link opens signed out: a public slate, an unlisted slate's link or a published presentation. A private slate does not embed: turn on its unlisted link first (slates.issueInvite) and embed that link, or publish a presentation. Paste html into a page, or paste the link into Notion, Confluence or Jira and they ask this themselves. Answers without a token.",
+      "description": "The embed code (an iframe of the live, read-only slate) for a public slate, an unlisted slate's view-only link or a published presentation link, as oEmbed: for pasting a slate into a web page, wiki or doc.\n\nEmbed code for a link. oEmbed for a Slatebox link (a slate at /canvas/... or a published presentation at /present/...): an <iframe> (html) of the live, read-only slate, with its title and size. It embeds what anyone with the link opens signed out, view only: a public slate, an unlisted slate's view-only link or a published presentation. A private slate, or a link that lets people comment or edit, does not embed: turn on a view-only unlisted link first (slates.issueInvite with role read) and embed that link, or publish a presentation. Paste html into a page, or paste the link into Notion, Confluence or Jira and they ask this themselves. Answers without a token.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1204,15 +1204,11 @@
           },
           "maxwidth": {
             "type": "integer",
-            "minimum": 1,
-            "maximum": 10000,
-            "description": "The widest the frame may be, in pixels."
+            "description": "The widest the frame may be, in pixels (0 or less: no limit)."
           },
           "maxheight": {
             "type": "integer",
-            "minimum": 1,
-            "maximum": 10000,
-            "description": "The tallest the frame may be, in pixels."
+            "description": "The tallest the frame may be, in pixels (0 or less: no limit)."
           },
           "format": {
             "type": "string",

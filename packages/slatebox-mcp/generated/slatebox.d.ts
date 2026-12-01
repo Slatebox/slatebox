@@ -953,13 +953,13 @@ declare namespace slatebox.components {
 }
 
 declare namespace slatebox.embeds {
-  /** Embed code for a link. oEmbed for a Slatebox link (a slate at /canvas/... or a published presentation at /present/...): an <iframe> (html) of the live, read-only slate, with its title and size. It embeds what anyone with the link opens signed out: a public slate, an unlisted slate's link or a published presentation. A private slate does not embed: turn on its unlisted link first (slates.issueInvite) and embed that link, or publish a presentation. Paste html into a page, or paste the link into Notion, Confluence or Jira and they ask this themselves. Answers without a token. @scope slates:read */
+  /** Embed code for a link. oEmbed for a Slatebox link (a slate at /canvas/... or a published presentation at /present/...): an <iframe> (html) of the live, read-only slate, with its title and size. It embeds what anyone with the link opens signed out, view only: a public slate, an unlisted slate's view-only link or a published presentation. A private slate, or a link that lets people comment or edit, does not embed: turn on a view-only unlisted link first (slates.issueInvite with role read) and embed that link, or publish a presentation. Paste html into a page, or paste the link into Notion, Confluence or Jira and they ask this themselves. Answers without a token. @scope slates:read */
   function get(input: {
     /** The slate or presentation link, as copied from Share or Present. (1–2000 characters) */
     url: string;
-    /** The widest the frame may be, in pixels. (1 to 10000) */
+    /** The widest the frame may be, in pixels (0 or less: no limit). */
     maxwidth?: number;
-    /** The tallest the frame may be, in pixels. (1 to 10000) */
+    /** The tallest the frame may be, in pixels (0 or less: no limit). */
     maxheight?: number;
     /** json (the default). xml is not offered: 501. */
     format?: "json" | "xml";
@@ -4598,13 +4598,13 @@ interface SlateRead {
   description: string;
   /** The address you open the slate at. */
   url: string;
-  /** The published picture of this board and its embed code, or null when none is published. */
+  /** The published picture of this board and the code that embeds that picture, or null when none is published. For the live slate in a frame, use embedUrl. */
   embed: {
     url?: string;
     code?: string;
     [key: string]: unknown;
   } | null;
-  /** The live, read-only slate in a frame (an <iframe> src), or null when the slate is private: what anyone with its address sees. */
+  /** The live, read-only slate in a frame (an <iframe> src): its address, or an unlisted slate's view-only link, when either opens view-only for anyone. Null when the slate is private or its only links let people comment or edit. */
   embedUrl: string | null;
   /** The oEmbed address for the slate (embeds.get), or null when it does not embed. Wikis and docs that read oEmbed find it on the slate's page themselves. */
   oembedUrl: string | null;
