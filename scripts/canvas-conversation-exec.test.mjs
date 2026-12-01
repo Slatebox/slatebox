@@ -344,3 +344,88 @@ test("a plan still refused after its repairs is one plain sentence, grouped, wit
   // Any other failure keeps the runner's words.
   assert.match(chatUnavailableWords({ reason: "failed", message: "The note Budget is not on this slate." }), /^Slatebox couldn't make that change: The note Budget is not on this slate\. Try saying it another way\.$/);
 });
+
+// ---- An architecture the conversation draws (architecture-look.mjs): role shapes and vendor icons, never plain rectangles ----
+
+// The slate's icon credit record, kept in memory (the server keeps it in IconCreditLegends).
+function iconCreditStore(world) {
+  const rows = new Map();
+  world.deps.iconCredits = { get: async (id) => rows.get(String(id)) ?? null, set: async (id, record) => { rows.set(String(id), record); } };
+  return rows;
+}
+const noteById = (nodes, id) => nodes.find((n) => n.options.id === id);
+const isPlainBox = (options) => [undefined, "rectangle", "roundedrectangle"].includes(options.shapeHint ?? options.vectorPath);
+
+test("typed steps naming AWS services are drawn as an architecture: role shapes, the AWS icons on top, the credit legend, as previewed", async (t) => {
+  const { world, conversation, principal } = setup(t);
+  const credits = iconCreditStore(world);
+  const board = structuredClone(world.slate("demo"));
+  const message = "API Gateway → Lambda → DynamoDB → S3";
+  const preview = await conversation.preview({ principal, shareId: "demo", board, message, id: REQ, useAI: false });
+  assert.equal(preview.provider, "direct");
+  const draft = nativeCanvasDraft(board, message, REQ);
+  const ids = draft.nodes.map((n) => n.options.id);
+  // The preview draws what Keep saves: the notes in their shapes, each with its icon.
+  const shown = preview.canvas.nodes.map((n) => n.options.id);
+  for (const id of ids) assert.ok(shown.includes(id) && shown.includes(`${id}-icon`), `${id} and its icon are previewed`);
+  assert.equal(credits.size, 0, "a preview keeps no legend record");
+  await conversation.keep({ principal, writes: preview.writes, execId: preview.execId });
+  const kept = world.slate("demo").nodes;
+  const want = [["API Gateway", "aws-icons/api-gateway"], ["Lambda", "aws-icons/lambda"], ["DynamoDB", "aws-icons/dynamo-db"], ["S3", "aws-icons/simple-storage-service"]];
+  for (const [k, id] of ids.entries()) {
+    const n = noteById(kept, id).options;
+    assert.equal(n.text, want[k][0]);
+    assert.ok(!isPlainBox(n), `${n.text} is not a plain rectangle (${n.shapeHint ?? n.vectorPath})`);
+    assert.equal(n.groupId, id);
+    const icon = noteById(kept, `${id}-icon`).options;
+    assert.match(String(icon.image), new RegExp(`/sbimages/icons/${want[k][1]}\\.(png|svg)$`), `${n.text} carries its AWS icon`);
+    assert.equal(icon.groupId, id, "the icon moves with its note");
+    assert.ok(icon.xPos >= n.xPos && icon.xPos + icon.width <= n.xPos + n.width && icon.yPos >= n.yPos && icon.yPos + icon.height <= n.yPos + n.height, "the icon sits on its note");
+  }
+  const legend = noteById(kept, "vendor-icon-credits");
+  assert.match(legend.options.text, /AWS/);
+  assert.deepEqual(credits.get(String(world.slate("demo")._id))?.sets, ["aws-icons"]);
+  // The arrows the person typed are still there.
+  assert.deepEqual(noteById(kept, ids[0]).relationships.associations.map((a) => a.childId), [ids[1]]);
+});
+
+test("the agent's own plan of plain rectangles for an AWS architecture is saved with role shapes and AWS icons", async (t) => {
+  const { world, conversation, principal } = setup(t);
+  iconCreditStore(world);
+  const board = structuredClone(world.slate("demo"));
+  const program = [
+    'await slatebox.slates.applyOperations({ shareId: "demo", expectedRevision: 0, plan: { message: "Drew the architecture.", operations: [',
+    '  { kind: "add_nodes", count: 1, shape: "rectangle", ids: ["fn"], text: "Lambda", x: 600, y: 400 },',
+    '  { kind: "add_nodes", count: 1, shape: "rectangle", ids: ["db"], text: "DynamoDB", placement: { relativeTo: "fn", direction: "right" } },',
+    '  { kind: "connect_nodes", from: { ids: ["fn"] }, to: { ids: ["db"] } },',
+    "] } });",
+  ].join("\n");
+  const preview = await conversation.preview({ principal, shareId: "demo", board, message: "Draw an AWS architecture with Lambda and DynamoDB", id: REQ, useAI: true, model: fakeModel(program) });
+  assert.equal(preview.provider, "ai");
+  assert.deepEqual(preview.labels.slice(0, 2), ["Lambda", "DynamoDB"]);
+  assert.ok(preview.canvas.nodes.some((n) => n.options.id === "db-icon"), "the icon is previewed where the engine placed its note");
+  await conversation.keep({ principal, writes: preview.writes, execId: preview.execId });
+  const kept = world.slate("demo").nodes;
+  for (const [id, icon] of [["fn", "lambda"], ["db", "dynamo-db"]]) {
+    const n = noteById(kept, id).options;
+    assert.ok(!isPlainBox(n), `${n.text} is not a plain rectangle`);
+    const pic = noteById(kept, `${id}-icon`).options;
+    assert.match(String(pic.image), new RegExp(`/sbimages/icons/aws-icons/${icon}\\.(png|svg)$`));
+    assert.ok(pic.xPos >= n.xPos && pic.xPos + pic.width <= n.xPos + n.width, "on its note, wherever the engine placed it");
+  }
+  assert.deepEqual(noteById(kept, "fn").relationships.associations.map((a) => a.childId), ["db"]);
+});
+
+test("a plain drawing, and a token's plan naming AWS services, are saved exactly as written", async (t) => {
+  const { world, conversation, principal } = setup(t);
+  iconCreditStore(world);
+  const board = structuredClone(world.slate("demo"));
+  const preview = await conversation.preview({ principal, shareId: "demo", board, message: "Second → Review → Ship it", id: REQ, useAI: false });
+  await conversation.keep({ principal, writes: preview.writes, execId: preview.execId });
+  assert.deepEqual(world.slate("demo").nodes.map((n) => n.options.text), ["Welcome!", "Second", "Review", "Ship it"], "no icons, no legend");
+  const agent = await world.principalFor(["slates:read", "slates:write"]);
+  const result = await world.registry.run(agent, "slates.applyOperations", { shareId: "demo", expectedRevision: world.slate("demo").revision ?? 0, mode: "preview", userMessage: "Draw an AWS architecture",
+    plan: { message: "Add", operations: [{ kind: "add_nodes", count: 1, ids: ["l"], shape: "rectangle", text: "Lambda", x: 0, y: 900 }, { kind: "add_nodes", count: 1, ids: ["s"], shape: "rectangle", text: "S3", x: 300, y: 900 }] } });
+  assert.equal(result.body.operations.length, 2, "tokens, MCP and the API send plans as they are");
+  assert.equal(result.body.operations[0].shape, "rectangle");
+});

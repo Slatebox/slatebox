@@ -18,7 +18,8 @@ import { applyAddComponent, isAddComponentPlan } from './component-add-op.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { choreography, publicAction, withOwnGhosts } from '../agents/suggestions.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
-import { normalizePlan } from 'slateboxjs/operations'
+import { applyPlanToJSON, normalizePlan } from 'slateboxjs/operations'
+import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
 
 // Where update_slate's keys are stored: the fields the engine applier writes on
 // the slate's options (slateboxjs/operations SLATE_KEYS). The line colour also
@@ -361,9 +362,26 @@ export default defineAction({
     // A canvas plan the in-app conversation's model wrote (modelPlans: sessionPrincipal): slips with
     // one meaning only (a count written "3", a missing count beside the new notes' ids) are repaired
     // before the plan is checked (normalizePlan); anything else is refused as written. Tokens, MCP
-    // and the API send plans as they are.
-    const canvas = (inputs) =>
-      canvasEdit(principal, principal.modelPlans ? { ...inputs, plan: normalizePlan(inputs.plan).plan } : inputs, ctx)
+    // and the API send plans as they are. An architecture the model (or the person's typed steps)
+    // drew is then dressed: each note naming a cloud service gets its role's shape and the vendor's
+    // icon, the other parts their role's shape and icon, never plain rectangles
+    // (architecture-look.mjs), with the slate's icon credit legend. Keep replays the same input
+    // on the same slate, so it saves what the preview showed.
+    const canvas = async (inputs) => {
+      if (!principal.modelPlans) return canvasEdit(principal, inputs, ctx)
+      const normalized = normalizePlan(inputs.plan).plan
+      const credits = ctx.deps.iconCredits
+      const dressed = architecturePlan(normalized, {
+        request: inputs.userMessage || normalized?.message || '',
+        nodes: slate.nodes || [],
+        apply: (plan) => applyPlanToJSON(structuredClone({ ...slate, nodes: slate.nodes || [] }), { message: plan.message || 'Preview', operations: plan.operations }, { requireMatches: false }).slate.nodes,
+        record: credits && Array.isArray(normalized?.operations) ? await credits.get(slate._id) : null,
+        credits: Boolean(credits),
+      })
+      const result = await canvasEdit(principal, { ...inputs, plan: dressed.plan }, ctx)
+      if (ctx.mode !== 'preview' && dressed.record && credits) await credits.set(slate._id, dressed.record)
+      return result
+    }
     let result
     // A library component: the board the chat's Add adds, placed beside the slate's notes.
     if (isAddComponentPlan(input.plan)) result = await applyAddComponent(principal, input, ctx)

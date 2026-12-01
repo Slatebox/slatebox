@@ -198,7 +198,9 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       writes = [{ n: 1, method: 'slates.applyOperations', input, body: result.body }]
       execId = newExecId()
       calls = [{ n: 1, method: 'slates.applyOperations', mode: 'preview', ok: true, status: result.status }]
-      canvas = draft ? previewCanvasOf(draft) : canvasOfWrites(board, writes, shareId)
+      // Drawn from what the save will hold (an architecture's notes take their role shapes and icons
+      // there: architecture-look.mjs), else from the draft.
+      canvas = canvasOfWrites(board, writes, shareId) ?? (draft ? previewCanvasOf(draft) : null)
     }
     const { labels, links, changes, removed } = describeWrites(board, writes)
     return {
