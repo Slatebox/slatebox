@@ -127,6 +127,8 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
       if (input.planOnly && made?.plan) {
         setPlan(made)
         setAnswers({})
+        // What to draw went with this request: the plan already follows it, so building it as planned costs nothing.
+        setWish('')
         return
       }
       // Suggested on this slate: the ghosts are on the canvas to keep or discard.
