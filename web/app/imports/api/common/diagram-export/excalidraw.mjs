@@ -71,12 +71,15 @@ function wrap(text, width) {
   return out
 }
 
-/** A text element of the given words, centered on a point (or inside a container). */
-function textElement(id, words, center, maxWidth, { containerId = null, color = INK, align = 'center' } = {}) {
+/**
+ * A text element of the given words, centered on a point (or inside a container); with box, exactly
+ * that box (a text-only note keeps its place and size, its words wrapped to its width).
+ */
+function textElement(id, words, center, maxWidth, { containerId = null, color = INK, align = 'center', box = null } = {}) {
   const lines = wrap(words, maxWidth)
   const width = Math.max(10, Math.round(Math.min(maxWidth, Math.max(...lines.map((l) => l.length)) * FONT_SIZE * 0.55)))
   const height = Math.round(lines.length * FONT_SIZE * LINE_HEIGHT)
-  return element('text', id, { x: Math.round(center.x - width / 2), y: Math.round(center.y - height / 2), width, height }, {
+  return element('text', id, box || { x: Math.round(center.x - width / 2), y: Math.round(center.y - height / 2), width, height }, {
     strokeColor: color,
     text: lines.join('\n'),
     originalText: words,
@@ -85,7 +88,7 @@ function textElement(id, words, center, maxWidth, { containerId = null, color = 
     textAlign: align,
     verticalAlign: 'middle',
     containerId,
-    autoResize: true,
+    autoResize: !box,
     lineHeight: LINE_HEIGHT,
   })
 }
@@ -115,7 +118,7 @@ export function slateToExcalidraw(slate) {
     const id = `n-${note.id}`
     if (note.textOnly && !note.frame) {
       if (!note.text) continue
-      elements.push({ ...textElement(id, note.text, centerOf(note.box), Math.max(note.box.width, 40), { color: note.look.color || INK }), boundElements: [] })
+      elements.push({ ...textElement(id, note.text, centerOf(note.box), note.box.width, { color: note.look.color || INK, box: note.box }), boundElements: [] })
       shapes.set(note.id, { element: elements.at(-1), ellipse: false })
       continue
     }

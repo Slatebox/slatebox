@@ -153,6 +153,25 @@ test('dashed and dotted lines stay apart in both files (Mermaid has one broken s
   }
 })
 
+test('a text-only note is text in both files, where it was and its size, and a line to it is kept', () => {
+  const slate = {
+    options: { name: 'Words' },
+    nodes: [
+      { options: { id: 'title', text: 'Release plan, Q1', opacity: 0, foregroundColor: '#334455', xPos: 0, yPos: 0, width: 300, height: 50 }, relationships: { associations: [{ id: 't-a', parentId: 'title', childId: 'a' }] } },
+      { options: { id: 'a', text: 'Ship', xPos: 0, yPos: 200, width: 140, height: 70 }, relationships: { associations: [] } },
+    ],
+  }
+  for (const format of ['drawio', 'excalidraw']) {
+    const out = writers[format](slate)
+    const read = readDiagram(format, Buffer.from(out.content))
+    assert.deepEqual(readBack(read), expected(slate, format), format)
+    const title = read.notes.find((n) => n.text === 'Release plan, Q1')
+    assert.equal(title.textOnly, true, `${format}: text only`)
+    assert.equal(title.color, '#334455', `${format}: its color`)
+    assert.equal(read.lines.length, 1, `${format}: the line to it`)
+  }
+})
+
 test('any words survive: quotes, markup, entities, control characters, Unicode and line breaks', () => {
   const words = ['say "hi" & <wave/>', "it's &amp; ok", 'line one\nline two\n\nline four', 'tab\there\u0001\u0007', '東京 — Émile 🎉 ‮', '<script>alert(1)</script>', ']]>', '%3C &#xa; &lt;']
   const slate = {

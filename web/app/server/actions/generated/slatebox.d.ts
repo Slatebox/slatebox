@@ -1022,7 +1022,7 @@ declare namespace slatebox.exports {
     expiresAt: number;
     /** What the file leaves out or changes (a note's picture, notes past the first 1,500, tiles drawn smaller than true size). */
     warnings: string[];
-    /** drawio, excalidraw and mermaid: the file's text, when it is under 100,000 characters, to save into a repository as it is. */
+    /** drawio, excalidraw and mermaid: the file's text, when it is under 60,000 characters, to save into a repository as it is. */
     text?: string;
     /** drawio, excalidraw and mermaid: the notes written. (at least 0) */
     notes?: number;
@@ -1033,7 +1033,7 @@ declare namespace slatebox.exports {
 }
 
 declare namespace slatebox.exports {
-  /** Export slate. Export a slate you can open as a PDF, PNG, SVG, draw.io, Excalidraw or Mermaid file. pdf (layout fit: the whole slate on one page; tiled: true size over as many pages as it needs, up to 48; paper letter or a4, turned to the slate's shape), png (scale 1, 2 or 4; a slate too large for it is drawn at the largest that fits) or svg; or drawio, excalidraw or mermaid, a file those tools open (and Slatebox imports): notes where they are with their shapes, colors, words and links, lines with their words, arrow ends and dashes; its text also comes back (text) when under 100,000 characters, to commit to a repository. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the picture. The file draws each note's box, shape, colors and words and each line; a note's picture is left out (warnings says so). One export at a time; at most 10 files waiting at once (429). @scope slates:read */
+  /** Export slate. Export a slate you can open as a PDF, PNG, SVG, draw.io, Excalidraw or Mermaid file. pdf (layout fit: the whole slate on one page; tiled: true size over as many pages as it needs, up to 48; paper letter or a4, turned to the slate's shape), png (scale 1, 2 or 4; a slate too large for it is drawn at the largest that fits) or svg; or drawio, excalidraw or mermaid, a file those tools open (and Slatebox imports): notes where they are with their shapes, colors, words and links, lines with their words, arrow ends and dashes; its text also comes back (text) when under 60,000 characters, to commit to a repository. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the picture. The file draws each note's box, shape, colors and words and each line; a note's picture is left out (warnings says so). A PDF, PNG or SVG is made one at a time; at most 10 files wait at once (429). @scope slates:read */
   function slate(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -1066,7 +1066,7 @@ declare namespace slatebox.exports {
     expiresAt: number;
     /** What the file leaves out or changes (a note's picture, notes past the first 1,500, tiles drawn smaller than true size). */
     warnings: string[];
-    /** drawio, excalidraw and mermaid: the file's text, when it is under 100,000 characters, to save into a repository as it is. */
+    /** drawio, excalidraw and mermaid: the file's text, when it is under 60,000 characters, to save into a repository as it is. */
     text?: string;
     /** drawio, excalidraw and mermaid: the notes written. (at least 0) */
     notes?: number;
