@@ -13,7 +13,8 @@ import WebSocket from 'ws'
 import { MAX_CHECK_RESPONSE_BYTES, assertEndpointHost, connectionFetch, guardedLookup } from './endpoint-policy.mjs'
 import { createConnectionStore } from './connection-store.mjs'
 import { checkConnection } from './connection-check.mjs'
-import { operatorConfig } from './connections.mjs'
+import { operatorConfig, surfaceFor } from './connections.mjs'
+import { agentPolicyRefusal, policyFeatureOf } from '../../agent-policy/hooks.mjs'
 import { protocolOf } from './connection-request.mjs'
 import { isRealtimeProtocol } from '../../ai-control/providers.mjs'
 import { checkRealtime } from '../../voice/check.mjs'
@@ -87,7 +88,13 @@ export function resolveRequestConnection({ feature, request = {}, userId = calle
  */
 export async function surfaceOffFor({ feature, userId = callerId() }) {
   try {
-    return await aiSettings.surfaceOff({ userId, feature })
+    const off = await aiSettings.surfaceOff({ userId, feature })
+    if (off) return off
+    // The person's team may have turned this agent feature off (its agent policy, enterprise code).
+    const surface = surfaceFor(feature)
+    const policyFeature = policyFeatureOf(surface)
+    const blocked = policyFeature ? await agentPolicyRefusal(userId, { feature: policyFeature, surface }) : null
+    return blocked ? { surface, message: blocked.reason } : null
   } catch (error) {
     console.warn(`ai-settings: whether ${feature} is turned off could not be read: ${error.message}`)
     return null

@@ -67,6 +67,15 @@ A free `https://<name>.slatebox.team` for a self-hosted Slatebox (`npx slatebox 
 - Gating: registered wherever enterprise code runs, but every route and method answers 404 unless this server is Slatebox Cloud by its signed key (`cloudLicensed`, checked on every call) and `settings.cloudflare.teamClaims` is set; nothing starts on a self-hosted install.
 - Tests: `scripts/team-addresses.test.mjs` (in `npm run test:enterprise`, against the fake Cloudflare in `scripts/fake-cloudflare.mjs`) and `scripts/oauth-device.test.mjs`.
 
+### What is built (the team agent policy, 2026-11-30)
+
+What a team's owners and admins let agents do for its members (Team settings › Agents & AI › Agent policy). Business on Slatebox Cloud, free on a self-hosted server (the MIT switch `imports/api/common/team-security.mjs`, whose words it uses, so nothing here names a plan). Full guide: [docs/agent-policy.md](../docs/agent-policy.md).
+
+- `common/agent-policy.mjs`: the policy (agent, presentations, voice and outside agents on or off; allowed outside agents; access tokens write or read; model providers; blocked phrases), `normalizePolicy`, `decide` and every word.
+- `server/agent-policy/`: `service.mjs` (read by any member, changed by an admin; a token it keeps to reading cannot loosen it; each refusal in the activity log as `agent.blocked`, each change as `team.agentPolicyChanged`), `actions.mjs` (`teamAgentPolicy.get`/`.set`: `GET`/`PUT /api/v1/teams/{orgId}/agent-policy`, `get_team_agent_policy`, `set_team_agent_policy`), `meteor.js` (kept on `organizations.agentPolicy`; fills the app's hook `web/app/server/agent-policy/hooks.mjs`), registered whatever the invited agents' kill switch says.
+- The app asks the hook in the registry (a token's write: `403 policy_blocked`), `surfaceOffFor` (voice and each part's pre-check) and `req.js` (part, provider, the person's words); `server/service.mjs` asks it for outside agents (`policy` dep: discover, connect, sign in, keys, invite, ask).
+- `client/AgentPolicy.jsx` (slot `team.agentPolicy`). Tests: `scripts/agent-policy.test.mjs`.
+
 ### What is built (Slatebox Live, 2026-11-29)
 
 The agent that builds a slate from a call, as people talk. Part of Slatebox Pro and Business on Slatebox Cloud; on for every signed-in account on a self-hosted server. Full guide: [docs/live.md](../docs/live.md).

@@ -72,6 +72,9 @@ export const AUDIT_ACTIONS = Object.freeze({
   'integration.removed': { group: 'agents', text: 'took an outside agent off a slate' },
   'integration.approved': { group: 'agents', text: 'kept what an outside agent suggested' },
   'integration.changed': { group: 'agents', text: 'changed an integration ({actionId})' },
+  // A team's agent policy (enterprise/server/agent-policy): who changed it, and each thing it stopped
+  'team.agentPolicyChanged': { group: 'agents', text: 'changed the team\'s agent policy' },
+  'agent.blocked': { group: 'agents', text: 'was stopped by the team\'s agent policy ({reason})' },
   // Recipes (enterprise/server/recipes): agents that keep a project's slates up to date
   'recipe.created': { group: 'recipes', text: 'added the recipe {target}' },
   'recipe.updated': { group: 'recipes', text: 'changed the recipe {target}' },

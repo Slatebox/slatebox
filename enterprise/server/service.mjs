@@ -308,6 +308,7 @@ export function createConnectorService({
   forget = async () => {}, // async (integration): what a native integration kept per slate, forgotten when it is disconnected
   outside = memoryStore(), // { insert, findOne, find, update, claim?(id, fromStates, set) -> bool }: action cards (kind 'card') and act-without-asking changes (kind 'setting')
   onAccount = () => {}, // ({ ref, userId, address, account: { uid, aid } }): whose vendor account a sign-in is, as discovery learns it (vendor-accounts.mjs)
+  policy = async () => null, // async (userId, { feature, server }) -> null | { rule, reason }: the person's team's agent policy (web/app/server/agent-policy/hooks.mjs)
 }) {
   // How many outside reaches each person has running now: a few at once, never a flood.
   const running = new Map()
@@ -367,6 +368,12 @@ export function createConnectorService({
   async function toolsFrom(address, raw) {
     const recipe = checkAgentPlan(cardFor(address, await gallery())?.recipe)
     return normalizeTools(raw, recipe?.tools || null)
+  }
+
+  // The person's team may turn outside agents off, or allow only some servers (its agent policy).
+  async function checkPolicy(principal, address) {
+    const refusal = await policy(principal?.userId, { feature: 'outsideAgents', server: address })
+    if (refusal) refuse(403, 'policy_blocked', refusal.reason, { rule: refusal.rule })
   }
 
   function checkAddress(raw) {
@@ -477,6 +484,7 @@ export function createConnectorService({
   async function discoverNow(principal, { shareId, address: raw }) {
     const slate = await requirePerson(principal, shareId)
     const { address, host } = checkAddress(raw)
+    await checkPolicy(principal, address)
     try {
       return await discoverAt(principal, slate, address, host)
     } catch (error) {
@@ -598,6 +606,7 @@ export function createConnectorService({
     const slate = await requireEditor(principal, shareId)
     await checkOutsideAgents(principal, slate)
     const { address, host } = checkAddress(raw)
+    await checkPolicy(principal, address)
     if (!CONTEXT_LEVELS.includes(contextLevel)) refuse(400, 'invalid_request', 'Choose what the agent may see.')
     const name = slateName(rawName, sanitizeName)
     if (!name) refuse(400, 'bad_name', 'Choose another name. Names can\'t say Slatebox, admin, support or a person\'s name.')
@@ -937,6 +946,8 @@ export function createConnectorService({
   async function callNow(principal, { connectionId, request, selection = [], view = null, history = [] }) {
     const doc = await ownConnection(principal, connectionId)
     const slate = await requireEditor(principal, doc.shareId)
+    // The person's team policy holds for agents already here too.
+    await checkPolicy(principal, doc.address)
     // A native integration an administrator turned off (Google's card in /admin/ai): its stored sign-in is not used.
     if (!(await nativeOn(doc.address))) refuse(403, 'disabled', `${doc.name} is turned off on this server.`)
     // The slate owner's choice holds for agents already here too, not only for new invitations.
@@ -1667,6 +1678,7 @@ export function createConnectorService({
   async function startSignInNow(principal, { shareId, address: raw, clientId = null }) {
     await requirePerson(principal, shareId)
     const { address, host } = checkAddress(raw)
+    await checkPolicy(principal, address)
     if (!vault?.available?.() || !signIn || !probe) refuse(422, 'vault_off', 'Agents that need sign-in are not available on this server.')
     let challenge = null
     try {
@@ -1698,6 +1710,7 @@ export function createConnectorService({
   async function useKeyNow(principal, { shareId, address: raw, key }) {
     await requirePerson(principal, shareId)
     const { address, host } = checkAddress(raw)
+    await checkPolicy(principal, address)
     if (!vault?.available?.()) refuse(422, 'vault_off', 'Agents that need sign-in are not available on this server.')
     const value = typeof key === 'string' ? key.trim().replace(/^Bearer\s+/i, '') : ''
     if (!KEY_PATTERN.test(value)) refuse(400, 'bad_key', 'That doesn\'t look like a key or token. Paste it again.')
@@ -1778,6 +1791,7 @@ export function createConnectorService({
   async function integrationConnectNow(principal, { address: raw, name: rawName, tools: chosen = [], rule = null, replaces = null }) {
     await requirePerson(principal)
     const { address, host } = checkAddress(raw)
+    await checkPolicy(principal, address)
     const name = slateName(rawName, sanitizeName)
     if (!name) refuse(400, 'bad_name', 'Choose another name. Names can\'t say Slatebox, admin, support or a person\'s name.')
     if (rule !== null && !RULES.includes(rule)) refuse(400, 'invalid_request', 'Choose when it joins: when you invite it, or on every slate you own.')
@@ -2075,6 +2089,7 @@ export function createConnectorService({
     const slate = await requireEditor(principal, shareId)
     await checkOutsideAgents(principal, slate)
     const integration = await ownIntegration(principal, integrationId)
+    await checkPolicy(principal, integration.address)
     const doc = await placeOnSlate(principal, slate, integration, { by: 'invite', contextLevel, name, view })
     return publicConnection(doc, principal.userId, await gallery())
   }

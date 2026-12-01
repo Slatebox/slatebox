@@ -12,3 +12,10 @@ export function teamSecurityOn({ settings, org, now = Date.now(), plan = TEAM_SE
   if (!isCloudEdition(settings)) return true
   return plan === 'free' || businessActive(org, now)
 }
+
+// What a Cloud team without Business reads where a Business feature waits (never shown on a self-hosted
+// server, which names no plan). The agent policy is enterprise code (enterprise/server/agent-policy); its
+// plan words live here, beside the switch, so enterprise/ names no plan (scripts/integrations-free.test.mjs).
+export const BUSINESS_WORDS = Object.freeze({
+  agentPolicy: 'The agent policy is part of Slatebox Business. A team owner or admin can add Business in Team settings › Plan & billing.',
+})

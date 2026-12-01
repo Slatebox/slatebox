@@ -482,6 +482,8 @@ export default function TeamSettings() {
       <>
         <SectionHeader id="ai" title="Agents & AI" intro={`The AI the ${noun} uses, and the outside agents ${people} bring onto slates.`} />
         <TeamAI noun={noun} />
+        {/* What agents may do for the team's members: its agent policy (enterprise code; nothing elsewhere). */}
+        <EnterpriseSlot name="team.agentPolicy" />
         {integrationsHere && (
           <Card title="Outside agents and integrations" icon={GroupOutlined} data-testid="team-agents">
             <Typography variant="body2">

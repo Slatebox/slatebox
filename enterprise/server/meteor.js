@@ -61,6 +61,7 @@ import { hostOnlyFetch } from './evidence/http.mjs'
 import { fetchPublicImage } from '/server/common/safe-fetch.mjs'
 import { createVantaService, vantaOnlyFetch } from './vanta/vanta.mjs'
 import { audit as activityLog } from '/server/audit/recorder.mjs'
+import { agentPolicyRefusal } from '/server/agent-policy/hooks.mjs'
 import { INVITE_CARDS, NATIVE_CARDS } from '../common/gallery.mjs'
 import { miroCallbackRefusal } from '../common/miro-words.mjs'
 import { randomBytes } from 'node:crypto'
@@ -623,6 +624,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     callTool: (address, f, call, options) => (nativeSession(address) ? nativeSession(address).callTool(address, f, call, options) : callTool(address, f, call, options)),
   }
   const service = createConnectorService({
+    // the person's team's agent policy (enterprise/server/agent-policy, through the app's hook)
+    policy: (userId, ask) => agentPolicyRefusal(userId, ask),
     oauthApps: () => integrationApps.apps(),
     connections: connectionsStore,
     suggestions: suggestionsStore,

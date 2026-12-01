@@ -24,6 +24,7 @@ import MakeRecipeMenuItem from './recipes/MakeRecipeMenuItem'
 import { registerLive, ZoomImportEntry, ZoomInviteEntry } from './live/index.js'
 import SlackInstalled from './SlackInstalled'
 import MiroImport from './MiroImport'
+import AgentPolicy from './AgentPolicy'
 
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite'] })
 
@@ -41,6 +42,9 @@ function ImportMenu(props) {
 export function register(api, context) {
   // Admin tools › Team addresses: Slatebox Cloud only (the server refuses everywhere else too).
   if (context?.via === 'cloud') api.fill('admin.teamAddresses', TeamAddressesAdmin)
+  // Team settings › Agents & AI › Agent policy: what agents may do for the team's members. Not behind the
+  // invited agents' switch (it governs the app's own agent and members' tokens too).
+  api.fill('team.agentPolicy', AgentPolicy)
   // Recipes: agents that keep a project's slates up to date. Each piece shows only where the server
   // says recipes are on (a server admin sees the one switch where they are off).
   api.fill('project.recipesTab', RecipesTab)

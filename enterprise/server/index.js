@@ -30,6 +30,7 @@ import { registerTeamAddresses } from '../team-addresses/index.mjs'
 import { registerRecipes } from './recipes/index.mjs'
 import { registerLive } from './live/index.mjs'
 import { registerConnectHub, registerConnectInstall } from './connect-hub/index.mjs'
+import { registerAgentPolicy } from './agent-policy/index.mjs'
 
 // library.cloud: a self-hosted install receives Slatebox Cloud's approved Community integrations (cloud-library.mjs).
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite', 'library.cloud'] })
@@ -38,6 +39,9 @@ export function register(api, context) {
   // Team addresses (<name>.slatebox.team) answer on Slatebox Cloud only, whatever the invited
   // agents' kill switch says; elsewhere their routes answer 404 (../team-addresses/index.mjs).
   registerTeamAddresses(api, context)
+  // A team's agent policy (./agent-policy): what its admins let agents do for its members. It governs the
+  // app's own agent and members' tokens too, so it does not wait on the invited agents' kill switch.
+  registerAgentPolicy(api)
   // Recipes: agents that keep a project's slates up to date (./recipes). Their own switches.
   registerRecipes(api, context)
   // the connector service once it runs (null while invited agents are off: their kill switch)

@@ -11,6 +11,7 @@ import { principalFromVisitor } from './principal.mjs'
 import { audit as auditRecorder, withAuditContext } from '../audit/recorder.mjs'
 import { slateTarget, specProblem } from '../audit/action-specs.mjs'
 import { APPS } from '../mcp/slate-view.mjs'
+import { agentPolicyRefusal, isOutsideClient, policyProblem } from '../agent-policy/hooks.mjs'
 
 export const CONTRACT_VERSION = '1.0'
 export const PRINCIPAL_KINDS = ['person', 'guest', 'agent', 'visitor']
@@ -425,6 +426,13 @@ export function createRegistry({
       if (proto !== Object.prototype && proto !== null)
         throw problem(400, 'invalid_request', 'Send the request fields as one JSON object.')
       const mode = readMode(action, rawInput)
+      // A team's agent policy (server/agent-policy/hooks.mjs): an outside client (a member's token, through
+      // the API, the CLI or MCP) may be kept to reading. A preview changes nothing; a script's calls are each
+      // checked as their own action, so exec itself is not.
+      if (isOutsideClient(principal) && action.kind === 'write' && !action.readOnly && mode !== 'preview' && action.toolset !== 'exec') {
+        const refusal = await agentPolicyRefusal(principal.userId, { feature: 'outsideClients', actionId: action.id })
+        if (refusal) throw policyProblem(refusal)
+      }
       const { mode: _ignored, ...given } = rawInput
       // Declared defaults are filled in first, so a field left out and the same field sent
       // with its default are one request (for the idempotency comparison too).

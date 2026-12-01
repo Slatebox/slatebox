@@ -22,6 +22,7 @@ import {
   resolveAIRequestTimeout,
 } from './provider.mjs'
 import { CODE_LIMITS } from '../../ai-control/resolve.mjs'
+import { agentPolicyRefusal, policyFeatureOf, POLICY_BLOCKED, promptWords, providerOfRoute } from '../../agent-policy/hooks.mjs'
 
 // Every request has one route: the part's model in Admin → AI control, with its key from the
 // backend, or a person's or team's own connection (Slatebox Cloud or self-hosted) with their key.
@@ -605,6 +606,17 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
   return named
 }
 
+async function policyBlocks(userId, requested, route) {
+  if (!userId) return null
+  const surface = route?.surface ?? surfaceFor(requested.feature) ?? null
+  const feature = policyFeatureOf(surface)
+  const refusal = await agentPolicyRefusal(userId, {
+    ...(feature && { feature }), surface, provider: providerOfRoute(route), text: promptWords(requested.prompts),
+  })
+  if (!refusal) return null
+  return { abort: true, abortMessage: refusal.reason, fallbackBlocked: true, disabled: true, failure: 'stop', surface, code: POLICY_BLOCKED, policy: refusal.rule }
+}
+
 export default async function req(requested, localWorkshop) {
   if (localWorkshop) return requestFromProvider(requested, localWorkshop)
   // Which model serves this request, once: an administrator may have turned the part off.
@@ -614,6 +626,9 @@ export default async function req(requested, localWorkshop) {
   if (route?.disabled) {
     return { abort: true, abortMessage: route.message || 'This feature is turned off by your administrator.', fallbackBlocked: true, disabled: true, failure: 'stop', surface: route.surface ?? null }
   }
+  // The person's team's agent policy (enterprise code): the agent feature, the provider and the person's words.
+  const blocked = await policyBlocks(forUser, requested, route)
+  if (blocked) return blocked
   const original = JSON.parse(JSON.stringify(requested.prompts || []))
   const first = await requestFromProvider({ ...requested, route })
   // The one built-in fallback: when the part's own server model fails as a service (5xx, 429,
@@ -626,6 +641,8 @@ export default async function req(requested, localWorkshop) {
     fallback = null
   }
   if (!fallback?.connection || fallback.modelId === route.modelId || fallback.error || fallback.gap) return first
+  // the default model's provider may be one the person's team does not allow
+  if (await policyBlocks(forUser, requested, fallback)) return first
   const second = await requestFromProvider({
     ...requested, prompts: original, route: fallback, chainIndex: 1,
     fallbackFromProvider: route.provider, fallbackReason: first.abortMessage,
