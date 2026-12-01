@@ -50,6 +50,13 @@ export const notes = page => page.evaluate(() => {
  */
 export async function createSlate(page, address) {
   await page.goto(address)
+  // Since the first-run start page (9ca5c8b2), a newcomer is asked "What should your first slate do?"
+  // on /new; these tests take its "Start with an empty slate", so the slate they write on opens empty.
+  const empty = page.getByRole('button', { name: 'Start with an empty slate' }).first()
+  await Promise.race([
+    page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 120_000 }).catch(() => {}),
+    empty.waitFor({ timeout: 120_000 }).then(() => empty.click(), () => {}),
+  ])
   await page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 120_000 })
   await canvasReady(page)
   await dismissWelcome(page)

@@ -23,9 +23,12 @@ test('the image identifies what it was built from', async () => {
   for (const label of ['org.opencontainers.image.revision', 'com.slatebox.engine.revision', 'com.slatebox.relay.revision']) {
     assert.match(labels[label] || '', /^[0-9a-f]{12}(-dirty)?$/, `${label} names a source revision`)
   }
-  // The version label is Slatebox's own, not the base image's.
-  assert.equal(labels['org.opencontainers.image.version'], labels['org.opencontainers.image.revision'])
   const identity = JSON.parse((await inside('cat /opt/slatebox/identity.json')).stdout)
+  // The version label is Slatebox's own, not the base image's: the release it was built as, or
+  // 0.0.0-dev for a local build, whose identity names the revision too (934281d9, signed releases).
+  const version = labels['org.opencontainers.image.version']
+  assert.match(version, /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/)
+  assert.equal(identity.version, version === '0.0.0-dev' ? `0.0.0-dev+${labels['org.opencontainers.image.revision']}` : version)
   assert.equal(identity.app, labels['org.opencontainers.image.revision'])
   assert.equal(identity.engine, labels['com.slatebox.engine.revision'])
   assert.equal(identity.relay, labels['com.slatebox.relay.revision'])
@@ -197,7 +200,10 @@ test('only the programs Slatebox needs were taken from the MongoDB image', async
   const listing = (await inside('ls /usr/local/bin')).stdout.trim().split('\n').sort()
   assert.deepEqual(listing, ['caddy', 'mongod', 'mongodump', 'mongorestore', 'node', 'slatebox'])
   const versions = (await inside('node --version; mongod --version | head -1; caddy version; tini --version')).stdout
-  assert.match(versions, /^v24\.15\.0\n.*v8\.0\.\d+\nv2\.\d+\.\d+ .*\ntini version/)
+  // Node is the Dockerfile's pinned NODE_VERSION (26 since the Meteor 3.6.1 upgrade, 09310a69)
+  const node = /^ARG NODE_VERSION=(\S+)$/m.exec(readFileSync(join(here, '../Dockerfile'), 'utf8'))[1]
+  assert.ok(versions.startsWith(`v${node}\n`), versions)
+  assert.match(versions, /^v\S+\n.*v8\.0\.\d+\nv2\.\d+\.\d+ .*\ntini version/)
 })
 
 test('cloudflared is the pinned release, executable, and named in the identity', async () => {
