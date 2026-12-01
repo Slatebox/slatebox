@@ -11,6 +11,15 @@ const USER_MESSAGE = 'Import Mermaid'
 
 const applyAll = (deps, target, plans) => applyPlans(deps, target, plans, USER_MESSAGE)
 
+// Drawn as planned; a diagram the planner can't place is the caller's 4xx, never a retry.
+function planned(model, options) {
+  try {
+    return diagramPlans(model, options)
+  } catch (error) {
+    throw mermaidProblem(error)
+  }
+}
+
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 // A kanban or quadrant chart is a board: the library's component it became, and its lanes and cards.
 const COMPONENT_NAME = { 'team-board': 'team board', 'impact-effort': 'impact × effort board' }
@@ -62,14 +71,14 @@ function syncDrawn(slate, model, input) {
     return diagramPlans(model, { sync: { current: slate, base } })
   } catch (error) {
     if (error?.code === 'mermaid_unsupported') throw problem(422, 'mermaid_unsupported', error.message)
-    throw error
+    throw mermaidProblem(error)
   }
 }
 
 async function importInto(principal, input, model, { deps, mode, now, idempotencyKey }) {
   const slate = await editableSlate(principal, input.shareId, deps)
   refuseOwnDrawing(slate, 'Mermaid')
-  const drawn = input.sync ? syncDrawn(slate, model, input) : diagramPlans(model, placementOn(slate))
+  const drawn = input.sync ? syncDrawn(slate, model, input) : planned(model, placementOn(slate))
   const url = new URL('/canvas/' + slate.shareId, deps.appOrigin()).href
   if (drawn.board) {
     const workshop = checkedBoard(drawn.board)
@@ -90,7 +99,7 @@ async function importInto(principal, input, model, { deps, mode, now, idempotenc
 async function importNew(principal, input, model, { deps, mode, now }) {
   const user = await deps.loadUser(principal.userId)
   if (!user || user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
-  const drawn = diagramPlans(model, { origin: importOrigin([]) })
+  const drawn = planned(model, { origin: importOrigin([]) })
   const name = (input.name ?? drawn.title ?? 'Imported diagram').toString().trim().slice(0, 200) || 'Imported diagram'
   if (drawn.board) {
     const workshop = checkedBoard(drawn.board)

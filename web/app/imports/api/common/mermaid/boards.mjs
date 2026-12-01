@@ -7,7 +7,6 @@
 import { MERMAID_LIMITS, tooManyNotes } from './errors.mjs'
 
 export const BOARD_LIMITS = Object.freeze({ lanes: 5, cards: 24, matrixCards: 40, label: 80, title: 120 })
-const PRESET = Object.freeze({ by: 'Slatebox', at: '2026-11-21T00:00:00.000Z', via: 'preset' })
 
 /** Plain words a board takes: one line, no markup, at most `limit` characters. */
 function plain(text, limit, cut) {
@@ -82,17 +81,16 @@ function quadrantWorkshop(chart, title) {
   const x = axisName(chart.xAxis, 'Effort')
   const y = axisName(chart.yAxis, 'Impact')
   const cards = chart.points.map((p) => ({ id: cardId(p.name), label: plain(p.name, BOARD_LIMITS.label, cut) || 'Idea', laneId: 'matrix', fields: { effort: score(p.x), impact: score(p.y) } }))
-  const doNow = chart.points.filter((p) => p.x < 0.5 && p.y >= 0.5).length
   const warnings = cutWarning(cut)
   const named = Object.entries(chart.quadrants || {}).filter(([k, name]) => name && name !== SQUARES[k])
   if (named.length) warnings.push(`The board names its squares Do now, Plan it, Later and Skip; ${named.map(([k, name]) => `“${name}” is ${SQUARES[k]}`).join(', ')}.`)
-  if (doNow > 3) warnings.push(`Do now holds ${doNow} here; its limit of 3 warns instead of refusing until you move some out.`)
   const workshop = {
     version: 1, kind: 'nest', title,
     nest: { layout: 'matrix', fields: [{ id: 'effort', label: x }, { id: 'impact', label: y }], axes: ['effort', 'impact'] },
     lanes: [{ id: 'matrix', label: plain(`${y} × ${x}`, BOARD_LIMITS.label, { count: 0 }) }, { id: 'unscored', label: 'Not scored yet' }],
     cards,
-    behaviour: { version: 1, rev: 0, rules: [{ id: 'rule-1', on: true, severity: doNow > 3 ? 'warn' : 'refuse', set: PRESET, kind: 'quadrant', quadrant: 'do-now', max: 3 }] },
+    // An imported chart starts with no rules, as a kanban does: its points are where the team put them.
+    behaviour: { version: 1, rev: 0, rules: [] },
   }
   return { workshop, warnings }
 }

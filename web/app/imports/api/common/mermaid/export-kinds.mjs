@@ -44,6 +44,16 @@ const textLines = (text) => `${text ?? ''}`.split('\n').map((l) => l.trim()).fil
 const dirLine = (direction) => `  direction ${direction === 'TD' ? 'TB' : direction}`
 // A quoted value Mermaid reads in a note or a label: no raw quotes or line breaks.
 const inQuotes = (text) => `"${encodeLabel(text)}"`
+// Words written bare after a colon (a member, a state's description, a line's label): every
+// character Mermaid could read as syntax there is an entity code (the readers decode them), so
+// any note's words are Mermaid that Mermaid reads. A # is a code only where it would start one
+// (#35;), so a member's # (protected) stays as written.
+const BARE_CODES = { '"': '#quot;', '%': '#37;', '\\': '#92;', ':': '#58;', ';': '#59;', '{': '#123;', '}': '#125;', '<': '#lt;', '>': '#gt;', '`': '#96;', '|': '#124;' }
+export function bare(text) {
+  const out = `${text ?? ''}`.replace(/\s+/g, ' ').trim().replace(/#(?=[A-Za-z0-9]+;)|["%\\:;{}<>`|]/g, (c) => (c === '#' ? '#35;' : BARE_CODES[c]))
+  // As encodeLabel: Mermaid cuts the last ; of a line holding style or classDef and an entity code.
+  return out.replace(/style/g, '#115;tyle').replace(/classDef/g, '#99;lassDef')
+}
 
 /** Lines from a part: its direction (from, to) by its arrows; both = true when it has both or none. */
 function ends(line) {
@@ -75,7 +85,7 @@ export function writeClass(graph, { direction, header }) {
     const { id, own } = name(generic ? generic[1] : shown)
     ids.set(note.id, id)
     const head = own ? `class ${id}${generic ? `~${generic[2]}~` : ''}` : `class ${id}[${inQuotes(shown)}]`
-    const members = lines.map((m) => `${id} : ${m.replace(/<([^<>]*)>/g, '~$1~')}`)
+    const members = lines.map((m) => `${id} : ${bare(m.replace(/<([^<>]*)>/g, '~$1~'))}`)
     decls.push({ note, lines: [head, ...(annotation ? [`<<${annotation}>> ${id}`] : []), ...members] })
   }
   // Frames as namespaces (one level: a frame inside a frame is written into the outer one).
@@ -126,7 +136,7 @@ export function writeClass(graph, { direction, header }) {
     const { text: worded, tail, head } = readEnds(line.label)
     const { kind, text } = readClassWord(worded)
     const link = line.dash || kind === 'realization' ? '..' : '--'
-    const label = text ? ` : ${text.replace(/\n/g, ' ')}` : ''
+    const label = text ? ` : ${bare(text)}` : ''
     const card = (c) => (c ? `"${c.replace(/"/g, "'")}" ` : '')
     const { from, to, headed, both } = ends(line)
     const [tailId, headId] = [ids.get(from), ids.get(to)]
@@ -204,7 +214,7 @@ export function writeState(graph, { direction, header }) {
       noteLines.add(joined[0])
       const side = graph.notes.find((n) => n.id === other)?.box.x > note.box.x ? 'left' : 'right'
       const body = textLines(note.text)
-      push(notesIn, graph.frames.parent.get(other) ?? null, body.length === 1 ? [`note ${side} of ${ids.get(other)} : ${body[0]}`] : [`note ${side} of ${ids.get(other)}`, ...body.map((l) => `  ${l}`), 'end note'])
+      push(notesIn, graph.frames.parent.get(other) ?? null, body.length === 1 ? [`note ${side} of ${ids.get(other)} : ${bare(body[0])}`] : [`note ${side} of ${ids.get(other)}`, ...body.map((l) => `  ${bare(l)}`), 'end note'])
     } else {
       // A note about nothing (or many things) is written as a state of its own.
       kinds.set(note.id, 'state')
@@ -221,7 +231,7 @@ export function writeState(graph, { direction, header }) {
     }
     const { from, to, both } = ends(line)
     if (both) unheaded += 1
-    const label = `${line.label ?? ''}`.trim().replace(/\n/g, ' ')
+    const label = bare(line.label)
     push(linesIn, homeOf(from, to), `${ids.get(from)} --> ${ids.get(to)}${label ? ` : ${label}` : ''}`)
   }
   const write = (notes, depth) => {
@@ -243,7 +253,7 @@ export function writeState(graph, { direction, header }) {
         for (const l of linesIn.get(note.id) || []) out.push(`${pad}  ${l}`)
         out.push(`${pad}}`)
       } else out.push(`${pad}${own ? id : `state ${inQuotes(first)} as ${id}`}`)
-      for (const l of rest) out.push(`${pad}${id} : ${l}`)
+      for (const l of rest) out.push(`${pad}${id} : ${bare(l)}`)
     }
   }
   write(parts.top, 1)
@@ -258,7 +268,16 @@ export function writeState(graph, { direction, header }) {
 
 // ─── ER diagram ─────────────────────────────────────────────────────────
 
-const ER_RESERVED = new Set(['direction', 'erdiagram', 'style', 'classdef', 'class'])
+// Words Mermaid's ER reader takes as keywords where an entity's name goes (its cardinality words too).
+const ER_RESERVED = new Set(['direction', 'erdiagram', 'style', 'classdef', 'class', 'end', 'title', 'subgraph', 'acctitle', 'accdescr', 'one', 'many', 'only', 'zero', 'or', 'more', 'to', 'optionally', 'u', 'pk', 'fk', 'uk'])
+// A field's type and name as Mermaid's ER reader takes them (its ATTRIBUTE_WORD).
+// PK, FK and UK are its keys, never a type or a name.
+const ER_WORD = /^(?!(?:PK|FK|UK)$)[*A-Za-z_][A-Za-z0-9\-_[\]()]*$/i
+/** A row's words as one field name Mermaid reads: ASCII letters, digits, _ and -, starting with a letter or _. */
+const erName = (row) => {
+  const name = row.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^[_-]+|[_-]+$/g, '').slice(0, 60)
+  return !name ? 'field' : /^[A-Za-z_]/.test(name) && !/^(PK|FK|UK)$/i.test(name) ? name : `_${name}`
+}
 const LEFT_OF = Object.fromEntries(Object.entries(ER_LEFT).map(([sym, word]) => [word, sym]))
 const RIGHT_OF = Object.fromEntries(Object.entries(ER_RIGHT).map(([sym, word]) => [word, sym]))
 
@@ -278,9 +297,10 @@ export function writeEr(graph, { direction, header }) {
     const head = own ? entity : `${entity}[${inQuotes(shown)}]`
     const fields = rows.map((row) => {
       const m = row.match(ER_ATTRIBUTE)
-      if (m) return erRow({ type: m[1], name: m[2], keys: m[3] ? m[3].split(/\s*,\s*/) : [], comment: m[4] ?? '' })
+      if (m && ER_WORD.test(m[1]) && ER_WORD.test(m[2])) return erRow({ type: m[1], name: m[2], keys: m[3] ? m[3].split(/\s*,\s*/) : [], comment: m[4] ?? '' })
+      // Any other row is a string field named from its words, the row itself kept as its comment.
       coerced += 1
-      return erRow({ type: 'string', name: row.replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '') || 'field' })
+      return erRow({ type: 'string', name: erName(row), comment: row })
     })
     if (fields.length) out.push(`  ${head} {`, ...fields.map((f) => `    ${f}`), '  }')
     else out.push(`  ${head} {`, '  }')
@@ -299,12 +319,12 @@ export function writeEr(graph, { direction, header }) {
     if (!LEFT_OF[tail] || !RIGHT_OF[head]) unknown += 1
     const left = LEFT_OF[tail] ?? '}o'
     const right = RIGHT_OF[head] ?? 'o{'
-    out.push(`  ${a} ${left}${line.dash ? '..' : '--'}${right} ${b} : "${text.replace(/["\n]/g, ' ').trim()}"`)
+    out.push(`  ${a} ${left}${line.dash ? '..' : '--'}${right} ${b} : ${inQuotes(text)}`)
     relations += 1
   }
   const frames = graph.notes.filter((n) => parts.isFrame(n.id)).length
   if (frames) warnings.push(`${plural(frames, 'frame')} ${frames === 1 ? 'is' : 'are'} left out: an ER diagram has no groups.`)
-  if (coerced) warnings.push(`${plural(coerced, 'row')} that ${coerced === 1 ? 'is' : 'are'} not a field (type name, then PK, FK or UK and a "comment") ${coerced === 1 ? 'is' : 'are'} written as a string field.`)
+  if (coerced) warnings.push(`${plural(coerced, 'row')} that ${coerced === 1 ? 'is' : 'are'} not a field (type name, then PK, FK or UK and a "comment") ${coerced === 1 ? 'is' : 'are'} written as a string field, its words kept as the comment.`)
   if (unknown) warnings.push(`${plural(unknown, 'line')} without cardinality in words ([exactly one → zero or more]) ${unknown === 1 ? 'is' : 'are'} written as zero or more at both ends.`)
   if (skipped) warnings.push(`${plural(skipped, 'line')} joining a frame or an open end ${skipped === 1 ? 'is' : 'are'} left out.`)
   return { text: out.join('\n'), counts: { notes: entities.length, lines: relations, subgraphs: 0, warnings } }

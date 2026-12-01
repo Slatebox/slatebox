@@ -333,6 +333,30 @@ test('another kind of diagram is refused with a plain reason and nothing changes
   assert.equal(world.slates.length, 4)
 })
 
+test('a name given twice in a new kind is a mistake naming its line (400), never a server error', async (t) => {
+  const call = await serve(t, world.build(), world.authenticate)
+  const { token } = await world.mint()
+  const before = world.demo.nodes.length
+  for (const [mermaid, line] of [
+    ['C4Context\n  Boundary(b, "B") {\n    System(s, "S")\n  }\n  Boundary(b, "Again") {\n    System(t, "T")\n  }', 5],
+    ['C4Context\n  Boundary(x, "X") {\n    System(x, "S")\n  }', 3],
+    ['architecture-beta\n  group g(cloud)[G]\n  service g(server)[S]', 3],
+  ]) {
+    for (const body of [{ shareId: 'demo', mermaid }, { mermaid }]) {
+      const res = await call('/api/v1/slates/mermaid', { token, method: 'POST', body })
+      assert.equal(res.status, 400, JSON.stringify(res.body))
+      assert.equal(res.body.error.code, 'mermaid_invalid')
+      assert.equal(res.body.error.details.line, line)
+      assert.match(res.body.error.message, /already names/)
+    }
+  }
+  // A namespace written twice is one namespace, drawn.
+  const twice = await call('/api/v1/slates/mermaid', { token, key: 'namespace-twice', method: 'POST', body: { shareId: 'demo', mermaid: 'classDiagram\n  namespace N {\n    class A\n  }\n  namespace N {\n    class B\n  }' } })
+  assert.equal(twice.status, 201, JSON.stringify(twice.body))
+  assert.equal(twice.body.frames, 1)
+  assert.equal(world.demo.nodes.length, before + twice.body.created.length)
+})
+
 test('an import too large for a slate is refused early with a plain reason (422), never a server error', async (t) => {
   const call = await serve(t, world.build(), world.authenticate)
   const { token } = await world.mint()

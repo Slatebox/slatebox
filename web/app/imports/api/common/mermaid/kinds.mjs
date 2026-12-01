@@ -48,9 +48,12 @@ export function withEnds(text, tail, head) {
 }
 /** A label read back: { text, tail, head } (tail and head null when it has no ends written). */
 export function readEnds(label) {
-  const m = `${label ?? ''}`.match(/^([\s\S]*?)\s*\[([^[\]→]*)→([^[\]→]*)\]\s*$/)
-  if (!m) return { text: `${label ?? ''}`.trim(), tail: null, head: null }
-  return { text: m[1].trim(), tail: m[2].trim(), head: m[3].trim() }
+  const all = `${label ?? ''}`
+  // The ends are the last [ ... ] (found from the end, so a long label reads in one pass).
+  const open = all.lastIndexOf('[')
+  const m = open < 0 ? null : all.slice(open).match(/^\[([^[\]→]*)→([^[\]→]*)\]\s*$/)
+  if (!m) return { text: all.trim(), tail: null, head: null }
+  return { text: all.slice(0, open).trim(), tail: m[1].trim(), head: m[2].trim() }
 }
 /** A class line's label read back: { kind, text } (kind: a CLASS_WORDS key, or null). */
 export function readClassWord(text) {
@@ -101,8 +104,17 @@ function drawing() {
       subgraphs.push({ direction: null, ...frame })
       return subgraphs.at(-1)
     },
+    framed: (id) => subgraphs.find((s) => s.id === id) ?? null,
+    /** Refuses a name already given to a part or a frame here (else one of them would be lost). */
+    unused(id, what, at) {
+      const other = nodes.has(id) ? 'a part' : subgraphs.some((s) => s.id === id) ? 'a frame' : null
+      if (other) throw invalid(`${id} already names ${other} here; give this ${what} its own name.`, at)
+    },
   }
 }
+
+// A link Mermaid puts on a part (click, link, $link): https and http only, as a flowchart's click.
+const webLink = (url) => (/^https?:\/\/\S+$/i.test(`${url ?? ''}`.trim()) ? `${url}`.trim() : null)
 
 function model(type, d, { direction = 'TB', title = null, warnings = [] } = {}) {
   const frameIds = new Set(d.subgraphs.map((s) => s.id))
@@ -150,7 +162,8 @@ function parseClass(lines, head) {
   }
   const member = (cls, text) => {
     const m = text.trim()
-    if (m) cls.members.push(m.replace(/~([^~]*)~/g, '<$1>'))
+    // Entity codes (#58; for a colon) are their characters, as Mermaid shows them.
+    if (m) cls.members.push(decodeEntities(m.replace(/~([^~]*)~/g, '<$1>')))
   }
   for (let index = head + 1; index < lines.length; index += 1) {
     const line = lines[index].trim()
@@ -174,7 +187,8 @@ function parseClass(lines, head) {
     } else if ((m = line.match(/^direction\s+(\w+)$/))) direction = DIRECTIONS[m[1].toUpperCase()] || direction
     else if ((m = line.match(/^namespace\s+(\S+)\s*\{$/u))) {
       if (namespace) throw tooDeep()
-      namespace = d.frame({ id: `namespace:${m[1]}`, title: m[1], nodes: [], line: at })
+      // A namespace written twice is one namespace, as Mermaid reads it.
+      namespace = d.framed(`namespace:${m[1]}`) ?? d.frame({ id: `namespace:${m[1]}`, title: m[1], nodes: [], line: at })
     } else if ((m = line.match(new RegExp(`^class\\s+${CLASS_NAME}(?:\\s*\\["([^"]*)"\\])?(?:\\s*:::\\s*[\\w-]+)?\\s*(\\{)?\\s*(.*)$`, 'u')))) {
       const cls = ensure(m[1], at)
       // A class written inside a namespace is in it, wherever a line named it first.
@@ -189,6 +203,11 @@ function parseClass(lines, head) {
         }
       } else if (m[4].trim()) throw invalid(`Couldn't read "${line}" as a class.`, at)
     } else if ((m = line.match(new RegExp(`^<<(.+)>>\\s*${CLASS_NAME}$`, 'u')))) ensure(m[2], at).annotation = m[1].trim()
+    else if ((m = line.match(new RegExp(`^(?:click\\s+${CLASS_NAME}\\s+href|link\\s+${CLASS_NAME})\\s+"([^"]*)"`, 'u')))) {
+      const url = webLink(m[3])
+      if (url) ensure(m[1] ?? m[2], at).node.link = url
+      else warnings.push(`The link on ${classKey(m[1] ?? m[2])} is not a web address and is left out.`)
+    }
     else if ((m = line.match(/^note\s+for\s+(\S+)\s+"([\s\S]*)"$/u)) || (m = line.match(/^note\s+"([\s\S]*)"$/u))) {
       notes += 1
       const id = `note ${notes}`
@@ -352,7 +371,8 @@ const ER_NAME = '("[^"]+"|[\\p{L}\\p{N}_][\\p{L}\\p{N}_\\-]*)'
 const ER_REL = new RegExp(`^${ER_NAME}\\s*(\\|o|\\|\\||\\}o|\\}\\|)(--|\\.\\.)(o\\||\\|\\||o\\{|\\|\\{)\\s*${ER_NAME}\\s*:\\s*(.*)$`, 'u')
 export const ER_ATTRIBUTE = /^(\S+)\s+(\S+)(?:\s+((?:PK|FK|UK)(?:\s*,\s*(?:PK|FK|UK))*))?(?:\s+"([^"]*)")?\s*$/
 /** An attribute as one row of its entity's note: `type name PK, FK "comment"`. */
-export const erRow = ({ type, name, keys = [], comment = '' }) => [type, name, keys.length ? keys.join(', ') : '', comment ? JSON.stringify(comment) : ''].filter(Boolean).join(' ')
+// A comment is quoted as Mermaid reads one: its own quotes as ' (Mermaid's comment holds no ").
+export const erRow = ({ type, name, keys = [], comment = '' }) => [type, name, keys.length ? keys.join(', ') : '', comment ? `"${`${comment}`.replace(/"/g, "'").replace(/\s+/g, ' ')}"` : ''].filter(Boolean).join(' ')
 
 function parseEr(lines, head) {
   const d = drawing()
@@ -431,7 +451,7 @@ const C4_ELEMENTS = {
 const C4_BOUNDARIES = new Set(['Boundary', 'Enterprise_Boundary', 'System_Boundary', 'Container_Boundary', 'Node', 'Node_L', 'Node_R', 'Deployment_Node'])
 const C4_RELATIONS = /^(Bi)?Rel(Index)?(_Back)?(?:_(?:Neighbor|U|Up|D|Down|L|Left|R|Right))?$/
 
-/** A macro's arguments: comma separated, "quoted" or bare; named ones ($tags="x") left out. */
+/** A macro's arguments: comma separated, "quoted" or bare; named ones ($tags="x") left out (c4Named reads them). */
 function c4Args(text, at) {
   const out = []
   let i = 0
@@ -453,6 +473,11 @@ function c4Args(text, at) {
     out.push(value)
   }
   return out.filter((v) => !/^\$\w+\s*=/.test(v))
+}
+/** A macro's named argument ($link="https://..."), or null. */
+function c4Named(text, name) {
+  const m = text.match(new RegExp(`\\$${name}\\s*=\\s*"([^"]*)"`))
+  return m ? m[1] : null
 }
 
 function parseC4(lines, head) {
@@ -481,6 +506,7 @@ function parseC4(lines, head) {
         if (stack.length >= MERMAID_LIMITS.depth) throw tooDeep()
         const [id, label, type] = args
         if (!id) throw invalid(`${macro} needs a name.`, at)
+        d.unused(id, 'boundary', at)
         const frame = d.frame({ id, title: [words(label || id), type && `[${words(type)}]`].filter(Boolean).join('\n'), nodes: [], line: at })
         place(id)
         stack.push(frame)
@@ -488,10 +514,13 @@ function parseC4(lines, head) {
         const [role, withTech] = C4_ELEMENTS[base]
         const [id, label, third, fourth] = args
         if (!id) throw invalid(`${macro} needs a name.`, at)
+        d.unused(id, 'element', at)
         const tech = withTech ? third : null
         const description = withTech ? fourth : third
         const text = [words(label || id), tech && `[${words(tech)}]`, description && words(description)].filter(Boolean).join('\n')
-        d.node(id, { text, line: at, ...roleLook(outside && role === 'service' ? 'external' : role, { outside }) })
+        const link = c4Named(inside, 'link')
+        d.node(id, { text, line: at, ...roleLook(outside && role === 'service' ? 'external' : role, { outside }), ...(webLink(link) && { link: webLink(link) }) })
+        if (link && !webLink(link)) warnings.push(`The link on ${id} is not a web address and is left out.`)
         place(id)
       } else if ((m = macro.match(C4_RELATIONS))) {
         const [, both, indexed, back] = m
@@ -555,10 +584,12 @@ function parseArchitecture(lines, head) {
     if ((m = line.match(/^title\s+(.*)$/))) title = words(m[1])
     else if ((m = line.match(ARCH_ITEM))) {
       const [, what, id, icon, label, parent] = m
+      d.unused(id, what, at)
       if (what === 'group') d.frame({ id, title: words(label || id), nodes: [], line: at })
       else d.node(id, { text: words(label || id), line: at, ...roleLook(iconRole(icon)) })
       if (parent) parents.push([id, parent, at])
     } else if ((m = line.match(ARCH_JUNCTION))) {
+      d.unused(m[1], 'junction', at)
       d.node(m[1], { text: '', slateShape: 'circle', slateStyle: MARK_STYLE.start, size: { width: 20, height: 20 }, role: 'junction', line: at })
       if (m[2]) parents.push([m[1], m[2], at])
     } else if ((m = line.match(ARCH_EDGE))) {

@@ -126,7 +126,8 @@ export default function MermaidDialog({ open, onClose, slate, row, canEdit, init
         mermaid: source,
         ...(here ? { shareId: row.shareId } : {}),
       })
-      // Drawn into the open slate, the import is one step its person can undo.
+      // Drawn into the open slate, notes and lines are one step its person can undo. A board (a
+      // kanban or quadrant chart) is added as the library adds one, with no step to undo: remove it from the slate.
       const result = await (here && slate ? expectOwnRuns(slate, asked, (answer) => answer?.revision) : asked)
       if (!here) {
         onClose()

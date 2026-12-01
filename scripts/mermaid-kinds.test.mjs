@@ -8,11 +8,11 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { diagramPlans, parseMermaid, slateToMermaid, MermaidError } from '../web/app/imports/api/common/mermaid/index.mjs'
-import { MARK_STYLE, STICKY_STYLE } from '../web/app/imports/api/common/mermaid/kinds.mjs'
+import { MARK_STYLE, STICKY_STYLE, readEnds } from '../web/app/imports/api/common/mermaid/kinds.mjs'
 import { boardOfChart } from '../web/app/imports/api/common/mermaid/boards.mjs'
 import { ROLE_LOOKS } from '../web/app/imports/api/common/architecture/roles.mjs'
 import { readMermaid } from '../web/app/server/diagram-import/readers/mermaid.mjs'
-import { mermaidAccepts, mermaidKindStructure } from './mermaid-oracle.mjs'
+import { mermaidAccepts, mermaidKindStructure, mermaidModule } from './mermaid-oracle.mjs'
 import { KIND_CASES, ROUND_TRIP_KINDS } from './mermaid-kind-cases.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -237,12 +237,11 @@ test('a quadrant chart is an impact × effort board: each point a card scored on
   assert.deepEqual(scores['Campaign C'], [6, 7])
   assert.deepEqual(scores['Campaign A'], [3, 6])
   assert.match(drawn.warnings.join('\n'), /“Need to promote” is Do now/)
-  assert.equal(workshop.behaviour.rules[0].kind, 'quadrant')
-  assert.equal(workshop.behaviour.rules[0].severity, 'refuse', 'two in Do now: the limit of 3 holds')
-  // Four in Do now: the limit warns instead of refusing, and says so.
+  // An imported chart starts with no rules, as a kanban does: no square refuses a card.
+  assert.deepEqual(workshop.behaviour.rules, [])
   const crowded = diagramPlans(parseMermaid('quadrantChart\n  a: [0.1, 0.9]\n  b: [0.2, 0.8]\n  c: [0.3, 0.7]\n  d: [0.4, 0.6]'))
-  assert.equal(validateWorkshop(crowded.board.workshop).behaviour.rules[0].severity, 'warn')
-  assert.match(crowded.warnings.join('\n'), /Do now holds 4/)
+  assert.deepEqual(validateWorkshop(crowded.board.workshop).behaviour.rules, [], 'four in Do now: no limit set by the import')
+  assert.doesNotMatch(crowded.warnings.join('\n'), /Do now holds/)
   assert.deepEqual(crowded.board.workshop.nest.fields.map((f) => f.label), ['Effort', 'Impact'], 'no axes: the board\'s own names')
 })
 
@@ -327,6 +326,109 @@ test('any slate with notes is written as a class, state or ER diagram; what a ki
   assert.match(er.warnings.join('\n'), /1 row that is not a field/)
   assert.match(er.warnings.join('\n'), /zero or more at both ends/)
   assert.throws(() => slateToMermaid({ options: {}, nodes: [] }, { format: 'class' }), (error) => error instanceof MermaidError && error.code === 'mermaid_unavailable')
+})
+
+test('ordinary notes of any words export as class, state and ER that Mermaid reads', async () => {
+  const texts = [
+    'Groceries\nDue: Friday\n2 eggs\nBuy milk!',
+    'Café crème\nÜber {braces} and "quotes"\nsemi; colon: done',
+    '42\n#hash %% not a comment\nback\\slash',
+    '<<odd>>\nA <b>bold</b> idea\n[square] (round) ~tilde~',
+    'end\nstate\nclass note',
+    'one\nmany to\nPK',
+    'title\ndirection LR',
+    '日本語のメモ\n価格: 100円',
+  ]
+  const nodes = texts.map((text, k) => ({
+    options: { id: `n${k}`, text, xPos: k * 220, yPos: (k % 2) * 160, width: 200, height: 120 },
+    relationships: { associations: k ? [{ id: `n${k - 1}->n${k}`, parentId: `n${k - 1}`, childId: `n${k}`, label: k % 2 ? 'leads to: "next"; then' : 'x [1 → many]', showChildArrow: true }] : [] },
+  }))
+  const slate = { options: { name: 'Odd words' }, nodes }
+  for (const format of ['class', 'state', 'er']) {
+    const out = slateToMermaid(slate, { format })
+    assert.ok(await mermaidAccepts(out.mermaid), `${format}\n${out.mermaid}`)
+    assert.equal(out.notes, texts.length, format)
+    // And reads back with the words as they were.
+    if (format !== 'er') {
+      const back = parseMermaid(out.mermaid).nodes.map((n) => n.text).join('\n')
+      for (const words of ['Due: Friday', 'semi; colon: done', 'Über {braces} and "quotes"', '#hash %% not a comment', 'back\\slash', '価格: 100円']) assert.ok(back.includes(words), `${format}: ${words}\n${back}`)
+    }
+  }
+  // An ER row that is not Mermaid's type and name is a string field, its words kept as the comment.
+  const er = slateToMermaid(slate, { format: 'er' })
+  assert.match(er.mermaid, /string Due_Friday "Due: Friday"/)
+  assert.match(er.mermaid, /string _2_eggs "2 eggs"/)
+  assert.match(er.warnings.join('\n'), /written as a string field, its words kept as the comment/)
+})
+
+test('a nested composite state goes round: Mermaid reads it, and it reads back the same', async () => {
+  const text = 'stateDiagram-v2\n  [*] --> Active\n  state Active {\n    [*] --> Idle\n    state Busy {\n      [*] --> Working\n      Working --> Waiting : blocked\n      Waiting --> [*]\n    }\n    Idle --> Busy : job\n    Busy --> Idle\n  }\n  Active --> [*]'
+  assert.ok(await mermaidAccepts(text))
+  const model = parseMermaid(text)
+  const out = slateToMermaid(drawnSlate(diagramPlans(model)), { format: 'state' })
+  assert.ok(await mermaidAccepts(out.mermaid), out.mermaid)
+  assert.deepEqual(structure(parseMermaid(out.mermaid)), structure(model), out.mermaid)
+  // Mermaid's own document tree: each composite state, with the composite it sits in.
+  const composites = async (source) => {
+    const { db } = await (await mermaidModule()).mermaidAPI.getDiagramFromText(source)
+    const found = []
+    const walk = (doc, parent) => {
+      for (const stmt of doc || []) {
+        if (stmt.stmt === 'state' && stmt.doc?.length) {
+          found.push(`${stmt.id} in ${parent}`)
+          walk(stmt.doc, stmt.id)
+        }
+      }
+    }
+    walk(db.getRootDocV2().doc, 'root')
+    return found.sort()
+  }
+  assert.deepEqual(await composites(text), ['Active in root', 'Busy in Active'])
+  assert.deepEqual(await composites(out.mermaid), await composites(text), out.mermaid)
+})
+
+test('a name given twice: a namespace is one namespace; a boundary, group or part named twice is refused at its line', () => {
+  const ns = parseMermaid('classDiagram\n  namespace N {\n    class A\n  }\n  namespace N {\n    class B\n  }')
+  assert.deepEqual(ns.subgraphs.map((s) => [s.id, s.nodes]), [['namespace:N', ['A', 'B']]])
+  assert.equal(diagramPlans(ns).plans.length > 0, true)
+  for (const [text, line] of [
+    ['C4Context\n  Boundary(b, "B") {\n    System(s, "S")\n  }\n  Boundary(b, "Again") {\n    System(t, "T")\n  }', 5],
+    ['C4Context\n  Boundary(x, "X") {\n    System(x, "S")\n  }', 3],
+    ['C4Context\n  System(a, "First")\n  System(a, "Second")', 3],
+    ['architecture-beta\n  group g(cloud)[G]\n  service g(server)[S]', 3],
+    ['architecture-beta\n  group g(cloud)[G]\n  group g(cloud)[Again]', 3],
+    ['architecture-beta\n  service s(server)[S]\n  junction s', 3],
+  ]) {
+    assert.throws(() => parseMermaid(text), (error) => {
+      assert.equal(error.code, 'mermaid_invalid', text)
+      assert.equal(error.details?.line, line, text)
+      assert.match(error.message, /already names/)
+      return true
+    })
+  }
+})
+
+test('links on a class or a C4 part are kept on its note, as a flowchart\'s click is', () => {
+  const cls = parseMermaid('classDiagram\n  class A\n  class B\n  click A href "https://example.com/a" "tip"\n  link B "https://example.com/b"\n  link A "javascript:alert(1)"')
+  assert.equal(cls.nodes.find((n) => n.id === 'A').link, 'https://example.com/a')
+  assert.equal(cls.nodes.find((n) => n.id === 'B').link, 'https://example.com/b')
+  assert.match(cls.warnings.join('\n'), /link on A is not a web address/)
+  const c4 = parseMermaid('C4Context\n  System(a, "A", "does it", $link="https://example.com/c4")\n  System(b, "B", $link="ftp://nope")')
+  assert.equal(c4.nodes.find((n) => n.id === 'a').link, 'https://example.com/c4')
+  assert.equal(c4.nodes.find((n) => n.id === 'b').link, undefined)
+  assert.match(c4.warnings.join('\n'), /link on b is not a web address/)
+  const slate = drawnSlate(diagramPlans(c4))
+  assert.ok(slate.nodes.some((n) => JSON.stringify(n.options).includes('https://example.com/c4')))
+})
+
+test('a long line label reads its ends in one pass', () => {
+  const label = `${'x '.repeat(50_000)}`
+  const started = performance.now()
+  assert.deepEqual(readEnds(`${label}[1 → many]`), { text: label.trim(), tail: '1', head: 'many' })
+  assert.deepEqual(readEnds(`a${' '.repeat(100_000)}b`), { text: `a${' '.repeat(100_000)}b`, tail: null, head: null })
+  assert.ok(performance.now() - started < 200, 'linear, not quadratic')
+  assert.deepEqual(readEnds('part of: has [many → 1]'), { text: 'part of: has', tail: 'many', head: '1' })
+  assert.deepEqual(readEnds('no ends [here]'), { text: 'no ends [here]', tail: null, head: null })
 })
 
 // ─── Refusals ──────────────────────────────────────────────────────────
