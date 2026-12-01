@@ -29,6 +29,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   made before 1 December 2026 keep their boards' look, their pictures in My slates too; a board added
   to such a slate matches the boards already on it. A card's edge stands at least 3:1 off its paper.
   On a large board the shadows rest while you pan or zoom, so moving stays smooth.
+- **sharing safety:** a password and an end date on a slate's unlisted invitation link (Share › Unlisted ›
+  Link safety), and a trash: Delete keeps a slate 30 days, restorable with its sharing and comments, then
+  deletes it for good. Free for everyone. Agents use the same actions (`protect_slate_invite`, `list_trash`,
+  `restore_slate`, `delete_slate_for_good`). See [docs/sharing-safety.md](docs/sharing-safety.md).
 - **signed-off versions:** Mark as reviewed (slate menu) signs off the slate as it is saved now: the
   version is frozen and kept for at least 24 months, with the reviewer, the date, a required review
   note, source links and commits, and the SHA-256 of its canonical JSON. Records are chained, written

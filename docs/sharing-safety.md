@@ -1,0 +1,94 @@
+# Sharing safety: link passwords, end dates and the trash
+
+Free for everyone, on Slatebox Cloud and self-hosted.
+
+- A **password** on a slate's invitation link: people who open the link enter it before the slate opens.
+- An **end date** on the link: after that day the link opens for nobody.
+- A **trash**: a deleted slate is kept for 30 days. Its owner, or the owner of its project, can restore it
+  with its sharing, comments and messages, or delete it for good.
+
+People and their agents use the same actions (one action contract: the app, `/api/v1`, MCP and the CLI
+through `slatebox exec`). An agent can do what its person can, and nothing more.
+
+## Link password and end date
+
+Open **Share**, choose **Unlisted**, and make the link. Under **Link safety**:
+
+- **Set password** (6 to 128 characters). **Remove password** takes it off. A new password signs out
+  everyone who entered the old one.
+- **Link works until** a day, then **Set end date**. The link stops at the end of that day.
+  **Remove end date** takes it off. A link that has ended can be given a new date.
+
+Only an unlisted link has these. Making the slate public removes them; making it private removes the link.
+Changing what the link lets people do (view, comment, edit) keeps them.
+
+Who can set them: the slate's owner, or the owner or a manager of the project the slate is in (the same
+people who can change its sharing).
+
+What visitors see: someone who opens a protected link meets a page that asks for the password, or says the
+link has ended. Nothing of the slate is on that page: not its name, its owner or its notes. To enter the
+password a visitor needs an account, so a visitor without one becomes a guest first. Tries are limited (five
+a minute per browser, ten an hour per account).
+
+Who still opens the slate without the password: its owner, people the sharing names, a team admin, and the
+people of its project. They open it as they would by its own address.
+
+### For agents
+
+`protect_slate_invite` (exec: `slatebox.invites.protect`, REST: `PUT /api/v1/slates/{shareId}/invite/protection`,
+scope `slates:share`):
+
+```json
+{ "shareId": "a1b2c3d4e5", "password": "a long phrase", "expiresAt": "2026-12-31T23:59:59Z" }
+```
+
+`password` or `expiresAt` set to `null` removes it; left out, it stays as it is. The answer says
+`passwordProtected` and `expiresAt`, never the password. Turn the link on first with `create_slate_invite`.
+In an exec script the call is held for the person to agree (it can open a link wider).
+
+## The trash
+
+**Delete** (the slate menu, My slates, the canvas header, `delete_slate`, deleting a project) moves a slate to
+the trash. It closes for everyone, and no list, link or search finds it. Its sharing, comments and messages
+wait with it. Open **Trash** in the side menu:
+
+- **Restore** puts it back, in its project if that is still there, otherwise among its owner's slates. A
+  vanity address another slate took meanwhile stays with that slate.
+- **Delete for good** deletes it now, with its sharing, comments and messages. This cannot be undone.
+
+After 30 days a slate in the trash is deleted for good (an hourly job). Deleting an account or a team empties
+its trash at once. Removing a member from a team deletes their slates at once, as before.
+
+The trash lists your own deleted slates and those deleted from projects you own. Restoring a teammate's slate
+from your project gives it back to them.
+
+### For agents
+
+| Tool | exec | REST | Scope |
+| --- | --- | --- | --- |
+| `list_trash` | `slatebox.trash.list({})` | `GET /api/v1/trash` | `slates:read` |
+| `restore_slate` | `slatebox.trash.restore({ shareId })` | `POST /api/v1/trash/{shareId}/restore` | `slates:delete` |
+| `delete_slate_for_good` | `slatebox.trash.purge({ shareId })` | `DELETE /api/v1/trash/{shareId}` | `slates:delete` |
+
+`delete_slate_for_good` is held in an exec script for the person to agree.
+
+## How it works (for developers)
+
+- `server/link-protection/guard.mjs`: the rule. A protected link's grant keeps `slateAccessPermissionId: 'NONE'`
+  and its role under `guard: { role, password, expiresAt, stamp }`, so a door of the slate rule that does not
+  know about protection lets nobody in through the link (fail closed). `openGuardedRows` gives the role back
+  per person: before the end date, and for a password once they entered it.
+- `server/link-protection/core.mjs`: `protect`, `gate` and `unlock`. The password is kept only as a salted
+  scrypt hash in `slateLinkSecrets` (never on the grant, which the owner's browser is sent). Who entered it is
+  kept in `slateLinkUnlocks` under the password's stamp, so a new password makes every earlier entry stale.
+- The doors: `common/slate-open-role.mjs` (the canvas, the relay, presentations), `common/slate-access.js`
+  (`canReadSlate`, `canCommentSlate`, `canEditSlate`), `methods/native-slate-save.mjs` (saves), guest admission
+  (`methods/organizations.js`) and the team names a guest sees (`publications.js`).
+- `server/trash/core.mjs` and `meteor.js`: the trash. A deleted slate moves from `slates` to `slateTrash`
+  whole; what used to go at once (pictures, suggestions, sharing, comments, messages, what enterprise code kept)
+  goes when it is deleted for good. The picture sweep reads `slateTrash`, so a picture on a slate in the trash
+  is kept. A new slate never takes the id of one in the trash.
+- Activity log: `sharing.linkProtected`, `slate.deleted` (to the trash), `slate.restored`, `slate.purged`.
+- Tests: `scripts/link-protection.test.mjs` and `scripts/slate-trash.test.mjs` (in `npm run test:slate-operations`).
+
+Version history and its retention are not part of this.
