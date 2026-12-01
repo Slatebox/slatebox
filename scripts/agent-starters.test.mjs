@@ -11,7 +11,7 @@ import 'slateboxjs/workshops/rules'
 import { catalogAddRequest, catalogPreset } from 'slateboxjs/catalog'
 import { catalogSamples as samples } from 'slateboxjs/workshops/samples'
 import {
-  BOARD_CASES, ORIGINS, STARTER_COPY, STARTER_SHOWN, STARTER_USED, agentStarters, slateTexts, slateTheme, starterOrigin, starterPlace,
+  BOARD_CASES, KEEPS_TASKS, ORIGINS, STARTER_COPY, STARTER_SHOWN, STARTER_USED, agentStarters, slateTexts, slateTheme, starterOrigin, starterPlace,
   starterSeenKey, startersDue,
 } from '../web/app/imports/api/common/agent-starters.mjs'
 import { libraryTurn } from '../web/app/imports/api/common/library.mjs'
@@ -63,8 +63,8 @@ test('slates that already lead to the agent keep what they have; full-page board
 
 test('starters fit the slate: a board\'s own case, a plan\'s risks, a deck or a drawing by what it is about', () => {
   const ids = (list) => list.map((item) => item.id)
-  const launch = agentStarters({ origin: 'library-board', itemId: 'builtin-launch-plan', title: 'Launch plan' })
-  assert.deepEqual(launch.map((item) => item.text), ['Fill this in for launching a mobile app', 'Add three risks to this plan', 'What should I add to this board?'])
+  const hiring = agentStarters({ origin: 'library-board', itemId: 'builtin-hiring-plan', title: 'Hiring plan' })
+  assert.deepEqual(hiring.map((item) => item.text), ['Fill this in for hiring two engineers', 'Add three risks to this plan', 'What should I add to this board?'])
   // a retro is not a plan: no risks
   assert.deepEqual(ids(agentStarters({ origin: 'library-board', itemId: 'builtin-retro', title: 'Retro' })), ['fill', 'what-to-add'])
   // a community board we have no case for: an example card in each lane
@@ -145,6 +145,36 @@ test('on each library board, its starters are not one of the board\'s own senten
     }
   }
   assert.deepEqual(agentStarters({ origin: 'library-board', itemId: 'community-x', map: true, title: 'Q1 plan' }).map((item) => item.id), ['example', 'what-to-add'])
+})
+
+// Growth tick 13: a launch plan keeps the tasks it came with, so "Fill this in", "Add three risks" and "What should I
+// add" came back as a refusal naming the board's ids (prod and test). Its starters rename to a case and ask in words.
+test('a board that keeps its cards (a launch plan) gets only starters it can do: a rename to a case, a question', () => {
+  const texts = (list) => list.map((item) => item.text)
+  assert.deepEqual(KEEPS_TASKS, ['launch-plan'])
+  assert.deepEqual(texts(agentStarters({ origin: 'library-board', itemId: 'builtin-launch-plan', kind: 'launch-plan', title: 'Launch plan' })),
+    ['Make this plan about launching a mobile app: rename each task to fit', 'What could go wrong with this plan?'])
+  assert.deepEqual(texts(agentStarters({ origin: 'library-board', itemId: 'builtin-customer-go-live', kind: 'launch-plan', title: 'Customer go-live' })),
+    ['Make this plan about a customer with 50 seats going live: rename each task to fit', 'What could go wrong with this plan?'])
+  // the library's own items even before the board's kind is known
+  assert.equal(agentStarters({ origin: 'library-board', itemId: 'builtin-launch-plan' })[1].id, 'risks-ask')
+  // a community launch plan: no case to rename to, so a question and a summary
+  assert.deepEqual(agentStarters({ origin: 'library-board', itemId: 'community-x', kind: 'launch-plan', title: 'Q1 plan' }).map((item) => item.id), ['risks-ask', 'summary'])
+  // never "add" on such a board, whatever its title
+  for (const itemId of ['builtin-launch-plan', 'builtin-customer-go-live', 'community-x']) for (const title of ['', 'Plan', 'Q1 plan']) {
+    for (const item of agentStarters({ origin: 'library-board', itemId, kind: 'launch-plan', title })) assert.doesNotMatch(item.text, /^(?:Add|Fill)\b/, item.text)
+  }
+  // the launch plans really do keep their cards: adding one is refused by the board itself
+  for (const id of ['launch-plan', 'customer-go-live']) {
+    const model = validateWorkshop(catalogPreset(id, undefined, samples))
+    assert.ok(KEEPS_TASKS.includes(model.kind), id)
+    assert.throws(() => proposeLaneReply(model, 'Add a card called Zebra to ' + model.lanes[0].label, null, { by: 'Ada' }), /lane workshop/, id)
+    for (const item of agentStarters({ origin: 'library-board', itemId: 'builtin-' + id, kind: model.kind, title: model.title })) {
+      assert.ok(['not-understood', 'drawing'].includes(boardReads(model, item.text)), `${id}: "${item.text}"`)
+    }
+  }
+  // the page passes the board's kind
+  assert.match(read('web/app/imports/ui/components/AgentStarters.jsx'), /kind: slate\.creative\?\.model\?\.workshop\?\.kind \?\? null/)
 })
 
 test('when they show: a guest\'s own slate, once, never on a phone, while Live listens or after a conversation', () => {

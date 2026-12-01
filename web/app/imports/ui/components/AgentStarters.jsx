@@ -58,7 +58,8 @@ export default function AgentStarters({ shareId = null, slate = null, available 
   const texts = useMemo(() => (loaded ? slateTexts(slate) : []), [loaded, shareId])
   const origin = loaded ? starterOrigin(slate, { openNotes: texts.length }) : null
   const starters = useMemo(() => (origin ? agentStarters({ origin, itemId: slate.libraryOrigin?.itemId ?? null,
-    map: Boolean(slate.creative?.model?.workshop?.lanes?.[0]?.station), title: slate.options?.name ?? '', texts }) : []),
+    map: Boolean(slate.creative?.model?.workshop?.lanes?.[0]?.station), kind: slate.creative?.model?.workshop?.kind ?? null,
+    title: slate.options?.name ?? '', texts }) : []),
     [origin, shareId])
 
   // The screen changing size, and Slatebox Live coming and going, while they may show.

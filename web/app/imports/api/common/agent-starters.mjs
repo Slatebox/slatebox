@@ -61,8 +61,9 @@ const starter = (id, text) => Object.freeze({ id, text })
 // The library's own boards (slateboxjs/catalog builtin-*): one request that fills the board in for a
 // believable case, so the guest sees the agent work on the board they picked.
 export const BOARD_CASES = Object.freeze({
-  'builtin-launch-plan': starter('fill', 'Fill this in for launching a mobile app'),
-  'builtin-customer-go-live': starter('fill', 'Fill this in for a customer with 50 seats going live'),
+  // A launch plan keeps the tasks it came with (see KEEPS_TASKS): its case renames them, never adds.
+  'builtin-launch-plan': starter('fill', 'Make this plan about launching a mobile app: rename each task to fit'),
+  'builtin-customer-go-live': starter('fill', 'Make this plan about a customer with 50 seats going live: rename each task to fit'),
   'builtin-hiring-plan': starter('fill', 'Fill this in for hiring two engineers'),
   'builtin-goals-owners': starter('fill', 'Add three goals with an owner for each'),
   'builtin-now-next-later': starter('fill', 'Fill this in for a small product team'),
@@ -82,7 +83,7 @@ export const BOARD_CASES = Object.freeze({
   'builtin-sort-evidence': starter('fill', 'Fill this in with evidence on why free trials stall'),
 })
 // Boards that hold a plan: the agent can point out what could go wrong.
-const PLAN_BOARDS = new Set(['builtin-launch-plan', 'builtin-customer-go-live', 'builtin-hiring-plan', 'builtin-goals-owners',
+const PLAN_BOARDS = new Set(['builtin-hiring-plan', 'builtin-goals-owners',
   'builtin-now-next-later', 'builtin-must-should-could', 'builtin-budget', 'builtin-reorg-sandbox', 'builtin-team-board'])
 
 // What a drawing is about, read from its name and its notes' words.
@@ -98,6 +99,15 @@ const NATIVE = Object.freeze({
   other: [starter('build-on', 'Add three ideas that build on this'), starter('missing', 'What is missing from this slate?')],
 })
 const SUMMARY = starter('summary', 'Summarize this slate in three sentences')
+
+// Boards that keep the cards they came with: a launch plan's tasks can be renamed, moved and timed, never added
+// (lane-conversation.mjs: "Choose a lane workshop to add lanes or cards"). Growth tick 13 (2026-12-01): on prod and
+// test, "Fill this in …", "Add three risks to this plan" and "What should I add to this board?" on the library's
+// launch plan came back as a refusal naming the board's ids, or as questions; a rename to a case and a question
+// about risks came back as a preview on the canvas and a real answer. So these boards get only what they can do.
+export const KEEPS_TASKS = Object.freeze(['launch-plan'])
+const KEEPS_TASKS_ITEMS = new Set(['builtin-launch-plan', 'builtin-customer-go-live'])
+const RISKS_ASK = starter('risks-ask', 'What could go wrong with this plan?')
 
 /** The theme of a slate's words: 'plan', 'decision', 'review' or 'other' (the first that fits, name first). */
 export function slateTheme(title = '', texts = []) {
@@ -116,12 +126,15 @@ export const slateTexts = (slate) => (Array.isArray(slate?.nodes) ? slate.nodes 
 /**
  * The two or three starters for a slate of this origin, worked out from what is on it.
  * { origin, itemId (the library item, for a board), map (the board is a map of steps: its own sentences read "Add …"
- *   as a step), title (the slate's name), texts (its notes' words) } → [{ id, text }]
+ *   as a step), kind (the board's own kind, such as launch-plan), title (the slate's name), texts (its notes' words) }
+ *   → [{ id, text }]
  */
-export function agentStarters({ origin, itemId = null, map = false, title = '', texts = [] } = {}) {
+export function agentStarters({ origin, itemId = null, map = false, kind = null, title = '', texts = [] } = {}) {
   if (!ORIGINS.includes(origin)) return []
   if (origin === 'library-board') {
     const known = BOARD_CASES[itemId]
+    // a board that keeps its cards: its case (a rename) and a question, never "add"
+    if (KEEPS_TASKS.includes(kind) || KEEPS_TASKS_ITEMS.has(itemId)) return known ? [known, RISKS_ASK] : [RISKS_ASK, SUMMARY]
     const out = [known ?? (map ? starter('example', 'Fill this in with a real example') : starter('example-cards', 'Fill each lane with an example card'))]
     if (PLAN_BOARDS.has(itemId) || (!known && !map && slateTheme(title) === 'plan')) out.push(starter('risks', 'Add three risks to this plan'))
     out.push(starter('what-to-add', 'What should I add to this board?'))
