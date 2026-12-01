@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link as RouterLink, useNavigate } from 'react-router-dom'
@@ -62,26 +61,7 @@ function IdeaCard({ idea, busy, building, stale, onBuild, onDismiss, compact, ca
   )
 }
 
-const ideaShape = PropTypes.shape({
-  id: PropTypes.string.isRequired,
-  title: PropTypes.string.isRequired,
-  kind: PropTypes.string.isRequired,
-  why: PropTypes.string.isRequired,
-  tools: PropTypes.arrayOf(PropTypes.string),
-  built: PropTypes.shape({ shareId: PropTypes.string }),
-})
-IdeaCard.propTypes = {
-  idea: ideaShape.isRequired,
-  busy: PropTypes.bool.isRequired,
-  building: PropTypes.bool.isRequired,
-  stale: PropTypes.bool.isRequired,
-  onBuild: PropTypes.func.isRequired,
-  onDismiss: PropTypes.func.isRequired,
-  compact: PropTypes.bool.isRequired,
-  canBuild: PropTypes.bool.isRequired,
-}
-
-export default function ForYou({ variant, fresh }) {
+export default function ForYou({ variant = 'page', fresh = false }) {
   const signedIn = useTracker(() => Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), [])
   const navigate = useNavigate()
   const phoneView = usePhoneView()
@@ -212,9 +192,3 @@ export default function ForYou({ variant, fresh }) {
     </Box>
   )
 }
-
-ForYou.propTypes = {
-  variant: PropTypes.oneOf(['page', 'library', 'panel', 'start']),
-  fresh: PropTypes.bool,
-}
-ForYou.defaultProps = { variant: 'page', fresh: false }

@@ -8,7 +8,6 @@
 // On a phone viewing the slate there are no controls: the pill is one button that lists everyone here,
 // agents and who added them included, and it steps aside while Ask Slatebox's sheet is open.
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
@@ -184,15 +183,4 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
       <Snackbar open={Boolean(told)} autoHideDuration={5000} onClose={() => setTold('')} message={told} />
     </>
   )
-}
-
-CornerPresence.propTypes = {
-  // eslint-disable-next-line react/forbid-prop-types
-  slate: PropTypes.object,
-  // eslint-disable-next-line react/forbid-prop-types
-  localCollaborator: PropTypes.object,
-  canEdit: PropTypes.bool,
-  phoneView: PropTypes.bool,
-  chatOpen: PropTypes.bool,
-  embed: PropTypes.bool,
 }

@@ -4,7 +4,6 @@
 // release line, with a dot on it and on the row until it has been opened on this line. Send feedback (signed in,
 // guests too) opens the feedback dialog (components/feedback/FeedbackDialog.jsx), first after the support chat.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import Box from '@mui/material/Box'
@@ -35,8 +34,6 @@ const storage = () => (typeof window === 'undefined' ? undefined : window.localS
 function UnreadDot({ sx }) {
   return <Box component="span" aria-hidden="true" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'primary.main', flex: 'none', ...sx }} />
 }
-UnreadDot.propTypes = { sx: PropTypes.shape({}) }
-UnreadDot.defaultProps = { sx: undefined }
 
 export default function HelpMenu({ collapsed = false, onDone }) {
   const [anchor, setAnchor] = useState(null)
@@ -90,6 +87,3 @@ export default function HelpMenu({ collapsed = false, onDone }) {
     </Menu>
   </Box>
 }
-
-HelpMenu.propTypes = { collapsed: PropTypes.bool, onDone: PropTypes.func }
-HelpMenu.defaultProps = { collapsed: false, onDone: undefined }

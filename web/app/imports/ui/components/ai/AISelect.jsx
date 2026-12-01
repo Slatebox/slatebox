@@ -1,8 +1,6 @@
-/* eslint-disable react/forbid-prop-types */
 import React, { useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import PropTypes from 'prop-types'
 import Select from '@mui/material/Select'
 import FormControl from '@mui/material/FormControl'
 import InputLabel from '@mui/material/InputLabel'
@@ -62,12 +60,4 @@ export default function AISelect({
       </Select>
     </FormControl>
   )
-}
-
-AISelect.propTypes = {
-  aiProp: PropTypes.string.isRequired,
-  aiPropDescription: PropTypes.string.isRequired,
-  currentValue: PropTypes.string.isRequired,
-  onChange: PropTypes.func.isRequired,
-  styleVariant: PropTypes.string.isRequired,
 }

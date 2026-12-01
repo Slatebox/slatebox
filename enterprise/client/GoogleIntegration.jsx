@@ -7,7 +7,6 @@
 // menu's "Import from Google Drive" (addmenu.import), and the Drive agent's "Drive files" on its chip.
 // Free for everyone; where enterprise code is not running none of this exists (empty slots).
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useAtomValue, useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
@@ -107,7 +106,6 @@ export default function GoogleIntegration({ integrations = [], onChanged }) {
     </Box>
   )
 }
-GoogleIntegration.propTypes = { integrations: PropTypes.arrayOf(PropTypes.shape({ kind: PropTypes.string })), onChanged: PropTypes.func }
 
 // Runs fn once Google is connected: Connect Google first when not connected.
 function useGoogleAction() {
@@ -195,7 +193,6 @@ export function GoogleExport({ onExport }) {
     </ExportCard>
   )
 }
-GoogleExport.propTypes = { onExport: PropTypes.func.isRequired }
 
 /** addmenu.import: "Import from Google Drive" in the + menu: the Picker, then one suggestion on the slate. */
 export function GoogleImport({ onDone, variant = 'row' }) {
@@ -216,7 +213,6 @@ export function GoogleImport({ onDone, variant = 'row' }) {
   }
   return <button type="button" className="sb-btn" data-import-google-open="" onClick={go} style={{ marginTop: 6, marginLeft: 6, height: 'auto' }}>Import from Google Drive</button>
 }
-GoogleImport.propTypes = { onDone: PropTypes.func, variant: PropTypes.oneOf(['row', 'dock']) }
 
 /** On the Google Drive agent's chip (its owner only): the Drive files it may read on this slate. */
 export function DriveFiles({ shareId }) {
@@ -246,4 +242,3 @@ export function DriveFiles({ shareId }) {
     </Box>
   )
 }
-DriveFiles.propTypes = { shareId: PropTypes.string }

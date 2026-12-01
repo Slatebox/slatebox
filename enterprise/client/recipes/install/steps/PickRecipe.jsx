@@ -3,7 +3,6 @@
 //
 // Pick a recipe (a project's "Add a recipe": key pick, ?project=): a card per built-in, and Describe your own.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Link } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -39,4 +38,3 @@ export default function PickRecipe({ view, busy, set }) {
     </Box>
   )
 }
-PickRecipe.propTypes = { view: PropTypes.object.isRequired, busy: PropTypes.string, set: PropTypes.func.isRequired }

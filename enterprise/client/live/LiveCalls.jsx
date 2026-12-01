@@ -6,7 +6,6 @@
 // kept, its transcript (live.transcript.get) with Delete transcript (live.transcript.delete, in the
 // activity log). Never anything said beyond the kept transcript itself.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Link } from 'react-router-dom'
 import { useTheme } from '@mui/material/styles'
@@ -48,7 +47,6 @@ function Transcript({ sessionId, onDeleted }) {
     </Box>
   )
 }
-Transcript.propTypes = { sessionId: PropTypes.string.isRequired, onDeleted: PropTypes.func.isRequired }
 
 export default function LiveCalls({ orgId = null }) {
   const [rows, setRows] = useState(null)
@@ -75,4 +73,3 @@ export default function LiveCalls({ orgId = null }) {
     </Box>
   )
 }
-LiveCalls.propTypes = { orgId: PropTypes.string }

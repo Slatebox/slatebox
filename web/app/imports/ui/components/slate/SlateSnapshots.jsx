@@ -1,7 +1,6 @@
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable new-cap */
 import Container from '@mui/material/Container'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import React, { useEffect } from 'react'
@@ -23,7 +22,6 @@ import SignedOffVersions from './SignedOffVersions'
 import { signOffCount, signOffDialog } from '../../jotai/atoms'
 import { Slatebox } from 'slateboxjs'
 import CONSTANTS from '../../../api/common/constants'
-import slateProps from '../../propTypes/slateProps'
 
 export default function SlateSnapshots({
   open,
@@ -126,11 +124,6 @@ export default function SlateSnapshots({
     )
   }
 
-  SlateSnap.propTypes = {
-    slateSnapshot: PropTypes.node.isRequired,
-    onSlateClicked: PropTypes.func.isRequired,
-  }
-
   const closeSlateSnapshots = () => {
     setLoading(true)
     setSnapshots([])
@@ -164,15 +157,6 @@ export default function SlateSnapshots({
         </Grid>
       </Grid>
     )
-  }
-
-  SlateSnapshots.propTypes = {
-    open: PropTypes.bool.isRequired,
-    slate: slateProps,
-    onDialogClosed: PropTypes.func.isRequired,
-    applySnapshot: PropTypes.func.isRequired,
-    manage: PropTypes.bool,
-    canReview: PropTypes.bool,
   }
 
   return (

@@ -2,7 +2,6 @@
 // "Pull colors from my logo". Each color is the same organizationSettings item as before ({ name,
 // value }), with its role kept beside them; roles are what "Use my colors" reads.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
@@ -52,10 +51,6 @@ function ColorRow({ color, onChange, onRemove, disabled }) {
     </Box>
   )
 }
-ColorRow.propTypes = {
-  color: PropTypes.shape({ _id: PropTypes.string, name: PropTypes.string, value: PropTypes.string, role: PropTypes.string }).isRequired,
-  onChange: PropTypes.func.isRequired, onRemove: PropTypes.func.isRequired, disabled: PropTypes.bool.isRequired,
-}
 
 export function Suggestions({ colors, onAdd, onDismiss }) {
   const [picked, setPicked] = useState(() => colors.map(() => true))
@@ -86,9 +81,8 @@ export function Suggestions({ colors, onAdd, onDismiss }) {
     </Box>
   )
 }
-Suggestions.propTypes = { colors: PropTypes.arrayOf(PropTypes.shape({ value: PropTypes.string, name: PropTypes.string, role: PropTypes.string })).isRequired, onAdd: PropTypes.func.isRequired, onDismiss: PropTypes.func.isRequired }
 
-export default function ColorsSection({ palette, onAdd, onChange, onRemove, disabled, pull, applyOffer }) {
+export default function ColorsSection({ palette, onAdd, onChange, onRemove, disabled, pull, applyOffer = null }) {
   const add = () => {
     const taken = new Set(palette.map((c) => c.value))
     const value = ['#40709a', '#e07a2f', '#2f8f6b', '#6b5bd2', '#d14b6a', '#1f2a26'].find((v) => !taken.has(v)) || '#808080'
@@ -141,16 +135,3 @@ export default function ColorsSection({ palette, onAdd, onChange, onRemove, disa
     </Box>
   )
 }
-ColorsSection.propTypes = {
-  palette: PropTypes.arrayOf(PropTypes.shape({ _id: PropTypes.string, name: PropTypes.string, value: PropTypes.string, role: PropTypes.string })).isRequired,
-  onAdd: PropTypes.func.isRequired,
-  onChange: PropTypes.func.isRequired,
-  onRemove: PropTypes.func.isRequired,
-  disabled: PropTypes.bool.isRequired,
-  pull: PropTypes.shape({
-    available: PropTypes.bool, busy: PropTypes.bool, error: PropTypes.string,
-    suggestions: PropTypes.array, onPull: PropTypes.func, onAdd: PropTypes.func, onDismiss: PropTypes.func,
-  }).isRequired,
-  applyOffer: PropTypes.shape({ title: PropTypes.string, onApply: PropTypes.func, onDismiss: PropTypes.func }),
-}
-ColorsSection.defaultProps = { applyOffer: null }

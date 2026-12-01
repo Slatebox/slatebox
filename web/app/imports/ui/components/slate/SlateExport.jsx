@@ -13,7 +13,6 @@
 //   slate.export.google slot, empty where enterprise code does not run.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import PropTypes from 'prop-types'
 import { useAtomValue, useAtom, useSetAtom } from 'jotai'
 import CONSTANTS from '../../../api/common/constants'
 import { currentSlate, globalMessage, mermaidDialog, slateOutputOpen } from '../../jotai/atoms'
@@ -252,9 +251,4 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
       saveTo={<EnterpriseSlot name="slate.export.google" onExport={onExport} />}
     />
   )
-}
-
-SlateExport.propTypes = {
-  onExport: PropTypes.func.isRequired,
-  slate: PropTypes.object,
 }

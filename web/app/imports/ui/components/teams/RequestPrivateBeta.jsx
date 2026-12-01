@@ -1,7 +1,6 @@
 /* eslint-disable react/jsx-props-no-spreading */
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
-import PropTypes from 'prop-types'
 import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
@@ -26,12 +25,3 @@ export default function RequestPrivateBeta({ title }) {
     </Box>
   )
 }
-
-// RequestPrivateBeta.propTypes = {
-//   title: PropTypes.string,
-// }
-
-// RequestPrivateBeta.PropTypes.defaultProps = {
-//   title: `Sorry, you cannot create a team right now. Slatebox Teams is in
-//   private beta.`,
-// }

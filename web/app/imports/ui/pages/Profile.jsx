@@ -54,7 +54,7 @@ export default function Profile() {
   const [email, setEmail] = React.useState(
     Meteor.user()?.emails?.[0]?.address ?? ''
   )
-  const videoElement = useRef()
+  const videoElement = useRef(undefined)
 
   const [searchParams, setSearchParams] = useSearchParams()
   const [tabValue, setTabValue] = React.useState(TABS[searchParams.get('tab')] ?? TABS.profile)

@@ -15,7 +15,6 @@ import { AccountTabs, FinePrint, SPACE } from '../common/AccountLayout'
 import AppPage from '../common/AppPage'
 import LibraryPreview from '../components/library/LibraryPreview'
 import libraryApi from '../../api/client/library'
-import PropTypes from 'prop-types'
 import { INTEGRATION_AUTH_LABELS, categoryLabel } from '../../api/common/library-model.mjs'
 import { KindTitle, QUEUE_TABS, kindFiltersFor, waitedFor } from '../components/library/libraryCopy.mjs'
 
@@ -34,7 +33,6 @@ function IntegrationTile({ item }) {
     </Box>
   )
 }
-IntegrationTile.propTypes = { item: PropTypes.object.isRequired }
 
 export default function LibraryReview() {
   const navigate = useNavigate()

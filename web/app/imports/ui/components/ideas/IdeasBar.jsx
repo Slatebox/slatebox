@@ -3,7 +3,6 @@
 // your own ideas and how many are in, never anyone else's words) and calls the same actions every
 // agent calls (ideas.*). "Private ideas" in the slate menu opens its setup.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -55,5 +54,3 @@ export default function IdeasBar({ shareId }) {
       onSetup={() => setSetup(true)} onCloseSetup={() => setSetup(false)} />
   )
 }
-
-IdeasBar.propTypes = { shareId: PropTypes.string }

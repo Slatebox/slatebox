@@ -2,7 +2,6 @@
 // drawn as the moment (a tile gone missing, or tiles waiting to be filled), a title, a line, and
 // the way on. Theme tokens only, so it reads the same in light and dark.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Link } from 'react-router-dom'
 import { Box, Button, Typography } from '@mui/material'
 
@@ -37,8 +36,6 @@ export function TileArt({ variant = 'empty', size = 132 }) {
   )
 }
 
-TileArt.propTypes = { variant: PropTypes.oneOf(['lost', 'empty']), size: PropTypes.number }
-
 const linkButton = (item, variant) => (
   <Button key={item.label} component={Link} to={item.to} variant={variant} color="primary" disableElevation size="large"
     sx={{ borderRadius: 6, px: 3 }}>{item.label}</Button>
@@ -67,17 +64,4 @@ export default function EmptyState({ variant = 'empty', title, body, action, sec
       )}
     </Box>
   )
-}
-
-const destination = PropTypes.shape({ label: PropTypes.string.isRequired, to: PropTypes.string.isRequired })
-EmptyState.propTypes = {
-  variant: PropTypes.oneOf(['lost', 'empty']),
-  title: PropTypes.string.isRequired,
-  body: PropTypes.string,
-  action: destination,
-  secondary: destination,
-  onClear: PropTypes.func,
-  headingLevel: PropTypes.string,
-  fill: PropTypes.bool,
-  children: PropTypes.node,
 }

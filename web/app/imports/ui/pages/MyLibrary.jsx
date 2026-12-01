@@ -1,5 +1,4 @@
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Link as RouterLink } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -172,9 +171,4 @@ function MineRow({ item, onChanged }) {
       </Box>
     </Box>
   )
-}
-
-MineRow.propTypes = {
-  item: PropTypes.object.isRequired,
-  onChanged: PropTypes.func.isRequired,
 }

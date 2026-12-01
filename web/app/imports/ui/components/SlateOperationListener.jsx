@@ -1,7 +1,5 @@
 /* eslint-disable no-underscore-dangle */
-/* eslint-disable react/forbid-prop-types */
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../../api/common/constants'
@@ -31,7 +29,7 @@ function canvasProgress(slate) {
   return `${notes.length}:${drawn}:${lines}`
 }
 
-export default function SlateOperationListener({ slate, revision }) {
+export default function SlateOperationListener({ slate, revision = 0 }) {
   // The runs saved after the revision this canvas loaded, by the server's numbering: one saved
   // between loading the slate and starting to listen is drawn, one already in what was loaded is
   // not, whatever the browser's clock says.
@@ -100,13 +98,4 @@ export default function SlateOperationListener({ slate, revision }) {
   }, [slate, since])
 
   return null
-}
-
-SlateOperationListener.propTypes = {
-  slate: PropTypes.object.isRequired,
-  revision: PropTypes.number,
-}
-
-SlateOperationListener.defaultProps = {
-  revision: 0,
 }

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -39,7 +38,6 @@ const TYPES = [
   { value: 'xai', label: 'xAI (Grok)' },
 ]
 const BLANK = { name: '', type: 'openai-compatible', baseUrl: '', model: '', apiKey: '', clearKey: false, tools: null, vision: null, images: false }
-const LEVEL_SCOPE = { me: 'me', team: 'team' }
 
 const reason = (err, fallback) => err?.reason || err?.message || fallback
 
@@ -142,15 +140,6 @@ function ConnectionDialog({ open, level, initial, onClose, onSaved, hosted }) {
   )
 }
 
-ConnectionDialog.propTypes = {
-  open: PropTypes.bool.isRequired,
-  level: PropTypes.oneOf(['me', 'team']).isRequired,
-  initial: PropTypes.object,
-  onClose: PropTypes.func.isRequired,
-  onSaved: PropTypes.func.isRequired,
-  hosted: PropTypes.bool,
-}
-
 function choicesFor(settings, level) {
   const out = [{ value: '', label: 'Not set (use the next level)' }, { value: 'builtin', label: 'This server\'s model' }]
   const add = (scope, list, prefix) => (list || []).forEach((c) => out.push({ value: `${scope}:${c.name}`, label: `${prefix}${c.name}${c.model ? ` (${c.model})` : ''}` }))
@@ -166,7 +155,7 @@ const partsOf = (settings) => (settings.surfaces || []).filter((s) => s.inBuild 
 
 // Exported for Team settings › Agents & AI, which shows the team level on its own inside a card
 // that has its own heading, so there the title is left out.
-export function Level({ settings, level, title, holder, editable, onChange, children }) {
+export function Level({ settings, level, title = null, holder, editable, onChange, children = null }) {
   const parts = partsOf(settings)
   const [showParts, setShowParts] = useState(() => parts.some((s) => holder?.use?.[s.id]))
   const [dialog, setDialog] = useState(null) // { initial } | null
@@ -250,18 +239,6 @@ export function Level({ settings, level, title, holder, editable, onChange, chil
     </AccountSection>
   )
 }
-
-Level.propTypes = {
-  settings: PropTypes.object.isRequired,
-  level: PropTypes.oneOf(Object.keys(LEVEL_SCOPE)).isRequired,
-  title: PropTypes.string,
-  holder: PropTypes.object,
-  editable: PropTypes.bool,
-  onChange: PropTypes.func.isRequired,
-  children: PropTypes.node,
-}
-
-Level.defaultProps = { title: null, children: null }
 
 export default function AISettings() {
   const [settings, setSettings] = useState(null)

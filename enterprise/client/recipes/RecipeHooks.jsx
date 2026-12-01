@@ -8,7 +8,6 @@
 // A new secret is shown once. Rotating keeps the old one signing for 24 h. Send test posts a signed ping;
 // the delivery log keeps 14 days.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
@@ -181,9 +180,4 @@ export default function RecipeHooks({ instance, manifest }) {
       {made && <SecretOnce secret={made.secret} url={made.inbound ? made.url : null} sample={made.inbound && made.url ? inboundCurlSample(made.url, manifest?.inputExample || {}) : null} />}
     </Box>
   )
-}
-
-RecipeHooks.propTypes = {
-  instance: PropTypes.shape({ _id: PropTypes.string.isRequired }).isRequired,
-  manifest: PropTypes.object,
 }

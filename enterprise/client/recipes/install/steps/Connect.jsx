@@ -9,7 +9,6 @@
 // integration is not set up on this server: an admin gets a link that comes back here, anyone else a
 // link to send their admin. An organization that approves apps first: "Check again".
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from 'react-router-dom'
 import Box from '@mui/material/Box'
@@ -86,7 +85,6 @@ function Row({ row, installId, path, refresh, waiting }) {
     </Box>
   )
 }
-Row.propTypes = { row: PropTypes.object.isRequired, installId: PropTypes.string, path: PropTypes.string, refresh: PropTypes.func.isRequired, waiting: PropTypes.bool }
 
 export default function Connect({ view, busy, refresh, installId, note = null }) {
   const rows = view.connect || []
@@ -99,4 +97,3 @@ export default function Connect({ view, busy, refresh, installId, note = null })
     </Box>
   )
 }
-Connect.propTypes = { view: PropTypes.object.isRequired, busy: PropTypes.string, refresh: PropTypes.func.isRequired, installId: PropTypes.string, note: PropTypes.object }

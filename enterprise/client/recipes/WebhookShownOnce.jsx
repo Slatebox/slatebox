@@ -5,7 +5,6 @@
 // (recipes.hooks.add answers the secret only then), with copy-ready ways to post to it. Used by the
 // install sheet (a library recipe) and the recipe card (a recipe built from words).
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import TextField from '@mui/material/TextField'
@@ -37,4 +36,3 @@ export default function WebhookShownOnce({ hook }) {
     </Box>
   )
 }
-WebhookShownOnce.propTypes = { hook: PropTypes.object }

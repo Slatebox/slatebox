@@ -9,7 +9,6 @@
 // report (or the full bundle as a ZIP where the tool takes it) and lists where it already went.
 // With no tool connected it links to Integrations; with none offered here it renders nothing.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Autocomplete from '@mui/material/Autocomplete'
 import Box from '@mui/material/Box'
@@ -131,4 +130,3 @@ export default function SendToCompliance({ attestationId }) {
     </Box>
   )
 }
-SendToCompliance.propTypes = { attestationId: PropTypes.string }

@@ -1,5 +1,4 @@
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -10,7 +9,7 @@ import { claimCopy } from './pay-copy.mjs'
 // The Welcome's gentle next step after a guest pays (server/pro-claim.mjs): a password to keep the
 // slates on every device, or, when the email already had an account, where the move link went. Never
 // a blocker: the Welcome's own button closes the sheet whatever is done here.
-export default function ClaimStep({ claim }) {
+export default function ClaimStep({ claim = null }) {
   const copy = claimCopy(claim)
   const [password, setPassword] = useState('')
   const [stage, setStage] = useState('ask') // ask | saving | saved | skipped
@@ -66,6 +65,3 @@ export default function ClaimStep({ claim }) {
     </Box>
   )
 }
-
-ClaimStep.propTypes = { claim: PropTypes.shape({ kind: PropTypes.string, email: PropTypes.string }) }
-ClaimStep.defaultProps = { claim: null }

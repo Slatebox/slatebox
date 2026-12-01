@@ -2,7 +2,6 @@
 // listed too), when it changed, its owner and who can open it, a box to select it and its menu. Rows
 // are dragged like cards (the selection when the row is selected).
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
@@ -75,17 +74,4 @@ export default function ProjectSlateTable({ slates, projectRole, projectSharedBy
       </TableBody>
     </Table>
   )
-}
-
-ProjectSlateTable.propTypes = {
-  slates: PropTypes.arrayOf(PropTypes.object).isRequired,
-  projectRole: PropTypes.string,
-  projectSharedByLink: PropTypes.bool,
-  selectedIds: PropTypes.arrayOf(PropTypes.string).isRequired,
-  onSelect: PropTypes.func,
-  canSelect: PropTypes.bool,
-  onDragSlates: PropTypes.func,
-  onMoveToFolder: PropTypes.func,
-  folderLabel: PropTypes.func,
-  onOpen: PropTypes.func.isRequired,
 }

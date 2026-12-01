@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -122,12 +121,4 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
       )}
     </Box>
   )
-}
-
-SpeakerNotes.propTypes = {
-  shareId: PropTypes.string,
-  presentationId: PropTypes.string,
-  viewpoints: PropTypes.array,
-  currentView: PropTypes.number,
-  onClose: PropTypes.func.isRequired,
 }

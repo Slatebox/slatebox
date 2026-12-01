@@ -5,7 +5,6 @@
 // agent tokens it used, what it changed (with links to the slates) and what it did outside Slatebox.
 // A run opens to its log. "Undo this run" undoes each slate change it saved, as one step per slate.
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link } from 'react-router-dom'
@@ -103,9 +102,4 @@ export default function RecipeRunsTable({ instance, canEdit }) {
       {runs.length >= limit && <Button size="small" sx={{ mt: 1 }} onClick={() => setLimit(limit + 20)}>Show older runs</Button>}
     </Box>
   )
-}
-
-RecipeRunsTable.propTypes = {
-  instance: PropTypes.shape({ _id: PropTypes.string.isRequired, slateLinks: PropTypes.object }).isRequired,
-  canEdit: PropTypes.bool,
 }

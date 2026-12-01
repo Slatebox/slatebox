@@ -1,5 +1,4 @@
 import React, { useCallback } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useAtomValue } from 'jotai'
 import Box from '@mui/material/Box'
@@ -77,7 +76,7 @@ function InlinePay({ refusal, from, retry, ownKey, keepReason: keepOwn }) {
 // The button itself, under a refusal's text. plain: the style bar's and the presenter's own
 // small button instead of MUI's. inline: inside a chat's message, its text with both ways on (InlinePay); with ownKey,
 // "Use your own key" beside them where own keys are on; with keepReason, the server's own words instead of the short line.
-export default function PayNotice({ refusal, from, retry, plain, inline, ownKey, keepReason }) {
+export default function PayNotice({ refusal = null, from = 'draft', retry = null, plain = false, inline = false, ownKey = false, keepReason = false }) {
   if (inline && refusal) return <InlinePay refusal={refusal} from={from} retry={retry} ownKey={ownKey} keepReason={keepReason} />
   return <PayButton refusal={refusal} from={from} retry={retry} plain={plain} />
 }
@@ -95,15 +94,3 @@ function PayButton({ refusal, from, retry, plain }) {
     </Box>
   )
 }
-
-PayNotice.propTypes = {
-  refusal: PropTypes.shape({ error: PropTypes.string, code: PropTypes.string, reason: PropTypes.string, details: PropTypes.shape({}) }),
-  from: PropTypes.oneOf(['draft', 'call', 'pictures', 'image', 'plan', 'voice']),
-  retry: PropTypes.func,
-  plain: PropTypes.bool,
-  inline: PropTypes.bool,
-  ownKey: PropTypes.bool,
-  keepReason: PropTypes.bool,
-}
-
-PayNotice.defaultProps = { refusal: null, from: 'draft', retry: null, plain: false, inline: false, ownKey: false, keepReason: false }

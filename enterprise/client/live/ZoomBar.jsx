@@ -10,7 +10,6 @@
 // Stop ask the server and Zoom's stopRTMS; Resume is Start again (the call carries on). Undo, Undo
 // everything, Opt out, Tell the agent and Catch up are the same actions as in the browser.
 import React, { useCallback, useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -144,5 +143,3 @@ export default function ZoomBar({ slate, canEdit, meetingUuid }) {
     </Paper>
   )
 }
-
-ZoomBar.propTypes = { slate: PropTypes.object, canEdit: PropTypes.bool, meetingUuid: PropTypes.string.isRequired }

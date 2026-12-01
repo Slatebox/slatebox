@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useAtom } from 'jotai'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -266,9 +265,4 @@ export default function PaySheet({ state, dispatch }) {
       {content}
     </Dialog>
   )
-}
-
-PaySheet.propTypes = {
-  state: PropTypes.shape({ stage: PropTypes.string }).isRequired,
-  dispatch: PropTypes.func.isRequired,
 }

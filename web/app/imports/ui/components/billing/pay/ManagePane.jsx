@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -39,13 +38,12 @@ function Seal({ warn }) {
     </Box>
   )
 }
-Seal.propTypes = { warn: PropTypes.bool.isRequired }
 
 function Spinner() {
   return <CircularProgress size={14} color="inherit" sx={{ mr: 1 }} aria-hidden />
 }
 
-export default function ManagePane({ state, summary, pay, dispatch, onOpen, refresh }) {
+export default function ManagePane({ state, summary = null, pay, dispatch, onOpen, refresh }) {
   const pro = summary?.proState || null
   const busy = state.stage === 'confirming'
   const inApp = Boolean(pay.publishableKey) && summary?.inApp !== false
@@ -260,13 +258,3 @@ export default function ManagePane({ state, summary, pay, dispatch, onOpen, refr
     </>
   )
 }
-
-ManagePane.propTypes = {
-  state: PropTypes.shape({ stage: PropTypes.string, job: PropTypes.string, bank: PropTypes.string, notice: PropTypes.string, error: PropTypes.shape({ message: PropTypes.string }) }).isRequired,
-  summary: PropTypes.shape({ proState: PropTypes.shape({}), proPending: PropTypes.shape({}), inApp: PropTypes.bool }),
-  pay: PropTypes.shape({ publishableKey: PropTypes.string, announce: PropTypes.func }).isRequired,
-  dispatch: PropTypes.func.isRequired,
-  onOpen: PropTypes.func.isRequired,
-  refresh: PropTypes.func.isRequired,
-}
-ManagePane.defaultProps = { summary: null }

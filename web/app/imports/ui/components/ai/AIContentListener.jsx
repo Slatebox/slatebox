@@ -1,6 +1,5 @@
 /* eslint-disable default-case */
 /* eslint-disable no-underscore-dangle */
-/* eslint-disable react/forbid-prop-types */
 /* eslint-disable no-await-in-loop */
 /* eslint-disable no-restricted-syntax */
 import React from 'react'
@@ -8,7 +7,6 @@ import { Meteor } from 'meteor/meteor'
 import { useAtom, useSetAtom, useAtomValue } from 'jotai'
 import uniq from 'lodash.uniq'
 import { useTracker } from 'meteor/react-meteor-data'
-import PropTypes from 'prop-types'
 import { dailyCall } from '../huddle/daily-call.mjs'
 import { Slatebox } from 'slateboxjs'
 import {
@@ -397,14 +395,4 @@ export default function AIContentListener({
   }, [slate, currentAIContext.asOfDate])
 
   return null
-}
-
-AIContentListener.propTypes = {
-  slate: PropTypes.object.isRequired,
-  aiContext: PropTypes.object,
-  onAIContextChange: PropTypes.func,
-  collaboratorInstanceId: PropTypes.oneOfType([
-    PropTypes.string,
-    PropTypes.number,
-  ]),
 }

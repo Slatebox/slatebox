@@ -1,5 +1,4 @@
 import React, { Suspense, lazy } from 'react'
-import PropTypes from 'prop-types'
 
 // The library's place on a canvas. A builder slate (slate.library.mode 'build', made by
 // library.branch) shows the build bar; a reviewer's private review copy ('review', made by
@@ -7,7 +6,7 @@ import PropTypes from 'prop-types'
 const BuildBar = lazy(() => import('./build/BuildBar'))
 const ReviewPanel = lazy(() => import('./review/ReviewPanel'))
 
-export default function LibrarySlot({ slate }) {
+export default function LibrarySlot({ slate = null }) {
   const mode = slate?.library?.mode
   if (mode !== 'build' && mode !== 'review') return null
   return (
@@ -16,12 +15,3 @@ export default function LibrarySlot({ slate }) {
     </Suspense>
   )
 }
-
-LibrarySlot.propTypes = {
-  slate: PropTypes.shape({
-    shareId: PropTypes.string,
-    library: PropTypes.shape({ mode: PropTypes.oneOf(['build', 'review']), itemId: PropTypes.string, version: PropTypes.number, boardId: PropTypes.string }),
-  }),
-}
-
-LibrarySlot.defaultProps = { slate: null }

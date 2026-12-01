@@ -3,7 +3,6 @@
 // saying what it makes, its own choices and one main download. Every button waits while a file is
 // being made (busy), and a status line says how far it is. Props only, no Meteor: a test renders it.
 import React, { useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ButtonGroup from '@mui/material/ButtonGroup'
@@ -34,13 +33,6 @@ function Choice({ label, value, onChange, options, disabled = false }) {
       </ToggleButtonGroup>
     </Box>
   )
-}
-Choice.propTypes = {
-  label: PropTypes.string.isRequired,
-  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
-  onChange: PropTypes.func.isRequired,
-  options: PropTypes.array.isRequired,
-  disabled: PropTypes.bool,
 }
 
 const slideCount = (n) => (n === 1 ? '1 slide' : `${n} slides`)
@@ -125,28 +117,4 @@ export default function ExportCards({
       <Typography variant="body2" role="status" aria-live="polite" data-export-progress="" sx={{ mt: progress ? 2 : 0 }}>{progress}</Typography>
     </Box>
   )
-}
-
-ExportCards.propTypes = {
-  busy: PropTypes.bool,
-  cloudLinks: PropTypes.bool,
-  // The slate's presentation: null while it is looked up, else how many slides it has (0: none).
-  slides: PropTypes.number,
-  progress: PropTypes.string,
-  pngScale: PropTypes.number.isRequired,
-  onPngScale: PropTypes.func.isRequired,
-  layout: PropTypes.string.isRequired,
-  onLayout: PropTypes.func.isRequired,
-  paper: PropTypes.string.isRequired,
-  onPaper: PropTypes.func.isRequired,
-  onPng: PropTypes.func.isRequired,
-  onPngLink: PropTypes.func,
-  onSvg: PropTypes.func.isRequired,
-  onSvgLink: PropTypes.func,
-  onPdf: PropTypes.func.isRequired,
-  onDeckPdf: PropTypes.func.isRequired,
-  onPptx: PropTypes.func.isRequired,
-  onDiagram: PropTypes.func.isRequired,
-  onMermaid: PropTypes.func.isRequired,
-  saveTo: PropTypes.node,
 }

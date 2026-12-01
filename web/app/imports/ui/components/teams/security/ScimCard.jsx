@@ -4,7 +4,6 @@
 // chooses which group gives which role, and who receives the slates of someone turned off.
 // What the card shows comes from scim-card-model.mjs.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -43,15 +42,12 @@ function Copyable({ label, value, testId }) {
     </Box>
   )
 }
-Copyable.propTypes = { label: PropTypes.string.isRequired, value: PropTypes.string.isRequired, testId: PropTypes.string }
-Copyable.defaultProps = { testId: undefined }
 
 function Row({ children }) {
   return <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1, borderTop: '1px solid', borderColor: 'divider', flexWrap: 'wrap' }}>{children}</Box>
 }
-Row.propTypes = { children: PropTypes.node.isRequired }
 
-export default function ScimCard({ noun }) {
+export default function ScimCard({ noun = 'team' }) {
   const [settings, setSettings] = React.useState(null)
   const [loadError, setLoadError] = React.useState(null)
   const [error, setError] = React.useState(null)
@@ -188,5 +184,3 @@ export default function ScimCard({ noun }) {
     </Box>
   )
 }
-ScimCard.propTypes = { noun: PropTypes.string }
-ScimCard.defaultProps = { noun: 'team' }

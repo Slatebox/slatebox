@@ -5,7 +5,6 @@
 // won't change these 3 notes again.") with Undo, which hands the notes back to their recipes
 // (recipes.keepUpdating; a note someone changed since stays theirs, and it says so).
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import Button from '@mui/material/Button'
 import Snackbar from '@mui/material/Snackbar'
 import { resumedWords, stoppedWords } from './recipesModel.mjs'
@@ -36,5 +35,3 @@ export default function StoppedUndo({ slate }) {
       action={stopped?.noteIds?.length ? <Button size="small" color="inherit" disabled={busy} onClick={undo} data-recipe-undo="">Undo</Button> : null} />
   )
 }
-
-StoppedUndo.propTypes = { slate: PropTypes.object }

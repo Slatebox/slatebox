@@ -7,7 +7,6 @@
 // it right here: "Add repos on GitHub" (GitHub's screen, back to this step), or for Slack the
 // /invite @Slatebox line to copy and "Check again".
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -51,4 +50,3 @@ export default function Choose({ view, busy, set, refresh }) {
     </Box>
   )
 }
-Choose.propTypes = { view: PropTypes.object.isRequired, busy: PropTypes.string, set: PropTypes.func.isRequired, refresh: PropTypes.func.isRequired }

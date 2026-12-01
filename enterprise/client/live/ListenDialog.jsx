@@ -10,7 +10,6 @@
 // past Zoom meeting into the slate (PastMeetingImport.jsx). From a huddle (huddle
 // true) the sound is the huddle's, so there is no source to pick.
 import React, { useMemo, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import Box from '@mui/material/Box'
@@ -115,17 +114,4 @@ export default function ListenDialog({ open, onClose, onStart, shareId, status, 
       {view.hint && (source !== 'zoom' || huddle) && <Typography id="live-start-hint" variant="caption" sx={{ px: 3, pb: 2 }} color="text.secondary">{view.hint}</Typography>}
     </Dialog>
   )
-}
-
-ListenDialog.propTypes = {
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  onStart: PropTypes.func.isRequired,
-  shareId: PropTypes.string,
-  status: PropTypes.object,
-  cloud: PropTypes.bool,
-  huddle: PropTypes.bool,
-  minutes: PropTypes.string,
-  starting: PropTypes.bool,
-  initialSource: PropTypes.oneOf(['tab', 'mic', 'zoom', null]),
 }

@@ -9,7 +9,6 @@
 // rest dim (dropSx). New folder is in its header: the tree is the one way to see and open folders
 // (no second row of folder tiles beside it). Which folders are open is kept per project in this browser.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import IconButton from '@mui/material/IconButton'
@@ -76,10 +75,6 @@ function TreeRow({ row, selected, focused, onOpen, onToggle, onFocusRow, judge, 
       {drop.over && drop.ok ? <DropHere drop={drop} /> : <Typography variant="caption" color="text.secondary" aria-hidden="true">{row.total}</Typography>}
     </Box>
   )
-}
-TreeRow.propTypes = {
-  row: PropTypes.object.isRequired, selected: PropTypes.bool, focused: PropTypes.bool, onOpen: PropTypes.func.isRequired, onToggle: PropTypes.func.isRequired,
-  onFocusRow: PropTypes.func.isRequired, judge: PropTypes.func.isRequired, onDropItem: PropTypes.func.isRequired, draggableFolder: PropTypes.bool, onDragFolder: PropTypes.func, rowRef: PropTypes.func,
 }
 
 export default function ProjectTree({ drive, folders, folderId, onOpen, judge, onDropItem, canMoveFolders, onHide, onNewFolder = null }) {
@@ -193,16 +188,4 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
       </Box>
     </Box>
   )
-}
-
-ProjectTree.propTypes = {
-  drive: PropTypes.shape({ _id: PropTypes.string.isRequired, name: PropTypes.string, slateCount: PropTypes.number, totalCount: PropTypes.number }).isRequired,
-  folders: PropTypes.arrayOf(PropTypes.object).isRequired,
-  folderId: PropTypes.string,
-  onOpen: PropTypes.func.isRequired,
-  judge: PropTypes.func.isRequired,
-  onDropItem: PropTypes.func.isRequired,
-  canMoveFolders: PropTypes.bool,
-  onHide: PropTypes.func.isRequired,
-  onNewFolder: PropTypes.func,
 }

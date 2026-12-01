@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -99,9 +98,4 @@ export default function OwnKeys({ owner = 'me', onChange }) {
       </Dialog>
     </Box>
   )
-}
-
-OwnKeys.propTypes = {
-  owner: PropTypes.oneOf(['me', 'team']),
-  onChange: PropTypes.func,
 }

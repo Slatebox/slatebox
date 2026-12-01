@@ -1,7 +1,6 @@
 // "Move to project…" on a slate (SlateMenu): the drives and folders the person may put it in, and
 // "Not in a project" when it is in one. The server checks the move again (projects.moveSlate).
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
@@ -68,11 +67,4 @@ export default function MoveToProjectDialog({ open, slate, onClose, onMoved }) {
       </DialogActions>
     </Dialog>
   )
-}
-
-MoveToProjectDialog.propTypes = {
-  open: PropTypes.bool.isRequired,
-  slate: PropTypes.shape({ shareId: PropTypes.string, userId: PropTypes.string, projectId: PropTypes.string, name: PropTypes.string, options: PropTypes.object }),
-  onClose: PropTypes.func.isRequired,
-  onMoved: PropTypes.func.isRequired,
 }

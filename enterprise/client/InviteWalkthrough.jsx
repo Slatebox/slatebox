@@ -32,7 +32,6 @@
 // there connects it (slack.js), and on a slate it is invited at once. No consent step: its tools are
 // fixed, and every change it proposes waits on a card you approve.
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Link } from 'react-router-dom'
 import MenuItem from '@mui/material/MenuItem'
@@ -129,7 +128,6 @@ function Found({ children, lock = false, ...rest }) {
     </Box>
   )
 }
-Found.propTypes = { children: PropTypes.node, lock: PropTypes.bool }
 
 function Callout({ kind = 'info', children, sx, ...rest }) {
   const Icon = { info: InfoOutlined, warning: WarningAmberRounded, error: ErrorOutlineRounded }[kind]
@@ -140,7 +138,6 @@ function Callout({ kind = 'info', children, sx, ...rest }) {
     </Box>
   )
 }
-Callout.propTypes = { kind: PropTypes.oneOf(['info', 'warning', 'error']), children: PropTypes.node, sx: PropTypes.oneOfType([PropTypes.shape({}), PropTypes.arrayOf(PropTypes.shape({}))]) }
 
 function Lookalike() {
   return <Callout kind="warning">This address looks like it stands for another site. Check it before you go on.</Callout>
@@ -158,7 +155,6 @@ function Problem({ text, link = null }) {
     </Callout>
   )
 }
-Problem.propTypes = { text: PropTypes.string.isRequired, link: PropTypes.string }
 
 
 const RULE_CHOICES = [
@@ -991,19 +987,4 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
       </DialogActions>
     </Dialog>
   )
-}
-
-InviteWalkthrough.propTypes = {
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  shareId: PropTypes.string,
-  slateName: PropTypes.string,
-  onInvited: PropTypes.func,
-  reconnect: PropTypes.shape({ connectionId: PropTypes.string, address: PropTypes.string, name: PropTypes.string }),
-  invited: PropTypes.arrayOf(PropTypes.shape({ agentId: PropTypes.string, name: PropTypes.string, galleryId: PropTypes.string, mine: PropTypes.bool, status: PropTypes.string })),
-  onManage: PropTypes.func,
-  integrations: PropTypes.arrayOf(PropTypes.shape({ integrationId: PropTypes.string, name: PropTypes.string, host: PropTypes.string, status: PropTypes.string, galleryId: PropTypes.string, kind: PropTypes.string })),
-  onConnected: PropTypes.func,
-  onManageIntegration: PropTypes.func,
-  upgrade: PropTypes.shape({ address: PropTypes.string, replaces: PropTypes.string, name: PropTypes.string }),
 }

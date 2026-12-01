@@ -9,7 +9,6 @@
 // recipe often added beside it (a template's also) is one click away. A recipe that runs from a webhook
 // shows its address once, and Send a test.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link as RouterLink } from 'react-router-dom'
@@ -54,7 +53,6 @@ function Progress({ view, refresh }) {
     </Box>
   )
 }
-Progress.propTypes = { view: PropTypes.object.isRequired, refresh: PropTypes.func.isRequired }
 
 export default function TurnOn({ view, busy, set, act, refresh, installId, preview, hook, onSeeAgain }) {
   const [tested, setTested] = useState('')
@@ -96,8 +94,4 @@ export default function TurnOn({ view, busy, set, act, refresh, installId, previ
       </StepActions>
     </Box>
   )
-}
-TurnOn.propTypes = {
-  view: PropTypes.object.isRequired, busy: PropTypes.string, set: PropTypes.func.isRequired, act: PropTypes.func.isRequired, refresh: PropTypes.func.isRequired,
-  installId: PropTypes.string, preview: PropTypes.object, hook: PropTypes.object, onSeeAgain: PropTypes.func.isRequired,
 }

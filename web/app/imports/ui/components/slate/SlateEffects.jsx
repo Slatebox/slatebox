@@ -1,5 +1,4 @@
 import React from 'react'
-import PropTypes from 'prop-types'
 import Grid from '@mui/material/Grid2'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import ToggleButton from '@mui/material/ToggleButton'
@@ -26,10 +25,6 @@ export default function SlateEffects({ onChange }) {
       data: { effect: filterId },
     })
     updateEffect(filterId)
-  }
-
-  SlateEffects.propTypes = {
-    onChange: PropTypes.func.isRequired,
   }
 
   return (

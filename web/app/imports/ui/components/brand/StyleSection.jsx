@@ -1,7 +1,6 @@
 // The slate style (the default preset): the fonts, note colors, background and presentation bar every slate gets.
 // It edits the same preset value as before; every field shows what slates get when it is left unset.
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -25,7 +24,7 @@ import {
 import { ContrastBadge, Dot, Label } from './ui'
 
 /** A button showing a color; opens the kit's swatches, black and white, and any color. */
-export function ColorChoice({ value, palette, onChange, label, allowAuto, disabled, testId }) {
+export function ColorChoice({ value = null, palette, onChange, label, allowAuto = false, disabled = false, testId }) {
   const [anchor, setAnchor] = useState(null)
   const plain = { '#ffffff': 'White', '#111111': 'Black', '#000000': 'Black' }
   const name = value ? (palette.find((c) => c.value === value)?.name || plain[value] || colorName(value)) : 'Automatic'
@@ -58,13 +57,8 @@ export function ColorChoice({ value, palette, onChange, label, allowAuto, disabl
     </>
   )
 }
-ColorChoice.propTypes = {
-  value: PropTypes.string, palette: PropTypes.arrayOf(PropTypes.shape({ value: PropTypes.string, name: PropTypes.string })).isRequired,
-  onChange: PropTypes.func.isRequired, label: PropTypes.string.isRequired, allowAuto: PropTypes.bool, disabled: PropTypes.bool, testId: PropTypes.string,
-}
-ColorChoice.defaultProps = { value: null, allowAuto: false, disabled: false, testId: undefined }
 
-function FontField({ label, family, size, isSet, onFamily, onSize, sample, disabled, id, unsetHint, setHint }) {
+function FontField({ label, family, size, isSet, onFamily, onSize, sample, disabled, id, unsetHint, setHint = null }) {
   const info = fontInfo(family)
   const options = info.source === 'missing' ? [...BRAND_FONTS, info] : BRAND_FONTS
   const chip = SIZE_CHOICES.find((s) => s.size === size)
@@ -102,13 +96,6 @@ function FontField({ label, family, size, isSet, onFamily, onSize, sample, disab
     </Box>
   )
 }
-FontField.propTypes = {
-  label: PropTypes.string.isRequired, family: PropTypes.string.isRequired, size: PropTypes.number.isRequired, isSet: PropTypes.bool.isRequired,
-  onFamily: PropTypes.func.isRequired, onSize: PropTypes.func.isRequired, sample: PropTypes.string.isRequired, disabled: PropTypes.bool.isRequired, id: PropTypes.string.isRequired,
-  unsetHint: PropTypes.string.isRequired,
-  setHint: PropTypes.string,
-}
-FontField.defaultProps = { setHint: null }
 
 /** A small group heading inside the style card. */
 function Group({ title, children, id }) {
@@ -119,7 +106,6 @@ function Group({ title, children, id }) {
     </Box>
   )
 }
-Group.propTypes = { title: PropTypes.string.isRequired, children: PropTypes.node.isRequired, id: PropTypes.string.isRequired }
 
 function PairList({ title, hint, pairs, isSet, font, size, palette, onChange, disabled, id }) {
   const set = (i, patch) => onChange(pairs.map((p, j) => (j === i ? { ...p, ...patch } : p)))
@@ -155,10 +141,6 @@ function PairList({ title, hint, pairs, isSet, font, size, palette, onChange, di
       )}
     </Box>
   )
-}
-PairList.propTypes = {
-  title: PropTypes.string.isRequired, hint: PropTypes.string.isRequired, pairs: PropTypes.arrayOf(PropTypes.shape({ backgroundColor: PropTypes.string, foregroundColor: PropTypes.string })).isRequired,
-  isSet: PropTypes.bool.isRequired, font: PropTypes.string.isRequired, size: PropTypes.number.isRequired, palette: PropTypes.array.isRequired, onChange: PropTypes.func.isRequired, disabled: PropTypes.bool.isRequired, id: PropTypes.string.isRequired,
 }
 
 export default function StyleSection({ preset, style, palette, onChange, disabled }) {
@@ -238,11 +220,4 @@ export default function StyleSection({ preset, style, palette, onChange, disable
       </Group>
     </Box>
   )
-}
-StyleSection.propTypes = {
-  preset: PropTypes.object.isRequired,
-  style: PropTypes.object.isRequired,
-  palette: PropTypes.array.isRequired,
-  onChange: PropTypes.func.isRequired,
-  disabled: PropTypes.bool.isRequired,
 }

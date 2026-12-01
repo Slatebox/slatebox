@@ -1,5 +1,4 @@
 import React from 'react'
-import PropTypes from 'prop-types'
 import { useTheme } from '@mui/material/styles'
 import SwipeableDrawer from '@mui/material/SwipeableDrawer'
 import Paper from '@mui/material/Paper'
@@ -9,11 +8,6 @@ export default function ExtensionsDrawer({ onDrawerClose, open }) {
 
   const handleClose = () => {
     if (onDrawerClose) onDrawerClose()
-  }
-
-  ExtensionsDrawer.propTypes = {
-    onDrawerClose: PropTypes.func.isRequired,
-    open: PropTypes.bool.isRequired,
   }
 
   return (

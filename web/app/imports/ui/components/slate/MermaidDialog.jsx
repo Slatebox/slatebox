@@ -3,7 +3,6 @@
 // slate or a new one. Loaded only when opened (React.lazy in Canvas.jsx): the Mermaid code is
 // never in the main bundle, and no Mermaid renderer is ever loaded.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -244,15 +243,4 @@ export default function MermaidDialog({ open, onClose, slate, row, canEdit, init
       </DialogContent>
     </Dialog>
   )
-}
-
-MermaidDialog.propTypes = {
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  // eslint-disable-next-line react/forbid-prop-types
-  slate: PropTypes.object,
-  // eslint-disable-next-line react/forbid-prop-types
-  row: PropTypes.object,
-  canEdit: PropTypes.bool,
-  initialTab: PropTypes.oneOf(['export', 'import']),
 }

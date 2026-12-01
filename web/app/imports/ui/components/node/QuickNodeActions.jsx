@@ -2,7 +2,6 @@
 /* eslint-disable new-cap */
 /* eslint-disable no-underscore-dangle */
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import Grid from '@mui/material/Grid2'
@@ -16,7 +15,6 @@ import Button from '@mui/material/Button'
 import ButtonGroup from '@mui/material/ButtonGroup'
 import Typography from '@mui/material/Typography'
 import defaultShapes from './defaultShapes'
-import slateProps from '../../propTypes/slateProps'
 import addNote, { noteBase } from './addNote'
 import { loadBoardsRows } from '../library/libraryBus'
 import ShapeMaker from '../shapes/ShapeMaker'
@@ -193,14 +191,6 @@ export default function QuickNodeActions({
         ))}
       </Grid>
     )
-  }
-
-  QuickNodeActions.propTypes = {
-    slate: slateProps,
-    commentAccessOnly: PropTypes.bool,
-    onNodeCreated: PropTypes.func.isRequired,
-    selectedNotes: PropTypes.func,
-    onShapeNotes: PropTypes.func,
   }
 
   // A shape picked in the shape maker: a new note in that shape, selected for its text.

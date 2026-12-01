@@ -7,7 +7,6 @@
 // editors (the export runs at once instead of 10 minutes after the last edit). Read with
 // recipes.syncedOn; nothing shows on a slate no recipe syncs.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Paper from '@mui/material/Paper'
@@ -53,9 +52,4 @@ export default function SyncedWithRepo({ slate, canEdit }) {
       {note && <Typography role="status" variant="caption">{note}</Typography>}
     </Paper>
   )
-}
-
-SyncedWithRepo.propTypes = {
-  slate: PropTypes.object,
-  canEdit: PropTypes.bool,
 }

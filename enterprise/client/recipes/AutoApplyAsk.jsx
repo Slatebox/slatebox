@@ -11,7 +11,6 @@
 // first build was saved directly, being too large for suggestions: then it asks when the slate opens).
 // Closing it (Escape, a click outside) answers nothing: it asks again next time.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
@@ -70,9 +69,4 @@ export default function AutoApplyAsk({ slate, canEdit }) {
       </DialogActions>
     </Dialog>
   )
-}
-
-AutoApplyAsk.propTypes = {
-  slate: PropTypes.object,
-  canEdit: PropTypes.bool,
 }

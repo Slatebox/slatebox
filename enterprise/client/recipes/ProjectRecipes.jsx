@@ -13,7 +13,6 @@
 // Managers pause every recipe in the project at once; a manager takes over a recipe whose owner
 // lost access. Where recipes are off, a server admin sees the one switch and everyone else nothing.
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -469,10 +468,4 @@ export default function ProjectRecipes({ projectId, project, role }) {
         canEdit={!phone && (open.instance.ownerId === Meteor.userId() || atLeast(role, 'manager'))} onClose={() => setOpen(null)} />}
     </Box>
   )
-}
-
-ProjectRecipes.propTypes = {
-  projectId: PropTypes.string.isRequired,
-  project: PropTypes.shape({ recipesPaused: PropTypes.bool }),
-  role: PropTypes.string,
 }

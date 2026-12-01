@@ -8,7 +8,6 @@
 // integration), asks for changes or turns it down; the person hears back in the bell and by email.
 // Nothing is published without that review. Only the address and these words travel, never a sign-in.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Link } from 'react-router-dom'
 import Box from '@mui/material/Box'
@@ -133,11 +132,4 @@ export default function SuggestIntegration({ open, integration, onClose, onSent 
       </DialogActions>
     </Dialog>
   )
-}
-
-SuggestIntegration.propTypes = {
-  open: PropTypes.bool.isRequired,
-  integration: PropTypes.shape({ integrationId: PropTypes.string, name: PropTypes.string, host: PropTypes.string, auth: PropTypes.shape({ kind: PropTypes.string }) }),
-  onClose: PropTypes.func.isRequired,
-  onSent: PropTypes.func,
 }

@@ -1,6 +1,5 @@
 // New project: a drive of slates, personal or the team's, that is shared like a drive.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import Dialog from '@mui/material/Dialog'
@@ -70,10 +69,4 @@ export default function NewProjectDialog({ open, onClose, onCreated }) {
       </Box>
     </Dialog>
   )
-}
-
-NewProjectDialog.propTypes = {
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  onCreated: PropTypes.func.isRequired,
 }

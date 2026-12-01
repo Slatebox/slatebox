@@ -1,7 +1,6 @@
 // The small marks the corner's presence pill stacks: a person's round avatar, an agent's hexagon, and
 // the "+N" for the rest. People and agents differ by shape, not only by colour.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import { initialsOf } from '../../../api/common/corner-model.mjs'
 
@@ -42,12 +41,6 @@ export function PersonMark({ person, colors, z = 0, size = MARK }) {
     </Box>
   )
 }
-PersonMark.propTypes = {
-  person: PropTypes.shape({ name: PropTypes.string, color: PropTypes.string, you: PropTypes.bool, speaking: PropTypes.bool }).isRequired,
-  colors: PropTypes.objectOf(PropTypes.string).isRequired,
-  z: PropTypes.number,
-  size: PropTypes.number,
-}
 
 /** An agent: a hexagon in its colour with its first letter; grey while agents are paused. */
 export function AgentMark({ name, color, colors, z = 0, paused = false, size = MARK }) {
@@ -65,14 +58,6 @@ export function AgentMark({ name, color, colors, z = 0, paused = false, size = M
     </Box>
   )
 }
-AgentMark.propTypes = {
-  name: PropTypes.string,
-  color: PropTypes.string.isRequired,
-  colors: PropTypes.objectOf(PropTypes.string).isRequired,
-  z: PropTypes.number,
-  paused: PropTypes.bool,
-  size: PropTypes.number,
-}
 
 /** "+3": how many more than the stack shows. */
 export function MoreMark({ count, colors }) {
@@ -85,13 +70,11 @@ export function MoreMark({ count, colors }) {
     </Box>
   )
 }
-MoreMark.propTypes = { count: PropTypes.number.isRequired, colors: PropTypes.objectOf(PropTypes.string).isRequired }
 
 /** Overlapping marks: each one slightly under the one before it. */
 export function Stack({ children }) {
   return <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', '& > * + *': { ml: '-6px' } }}>{children}</Box>
 }
-Stack.propTypes = { children: PropTypes.node }
 
 /** The pill's own button look: a soft round hover, a visible focus ring. */
 export const triggerSx = (colors) => ({

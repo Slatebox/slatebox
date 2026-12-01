@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -33,7 +32,7 @@ const chipId = () => {
  * The section's body. setSource(key, on, words) saves a switch through About you's own queue
  * (profile.settings) and resolves once the switches are read again; onKept reads the facts again.
  */
-export default function ExportUpload({ settings, setSource, onKept, announce, disabled }) {
+export default function ExportUpload({ settings = null, setSource, onKept, announce, disabled = false }) {
   const [uploads, setUploads] = useState([])
   const [reading, setReading] = useState(false)
   const [error, setError] = useState('')
@@ -178,12 +177,3 @@ export default function ExportUpload({ settings, setSource, onKept, announce, di
     </Box>
   )
 }
-
-ExportUpload.propTypes = {
-  settings: PropTypes.shape({ on: PropTypes.bool, sources: PropTypes.object }),
-  setSource: PropTypes.func.isRequired,
-  onKept: PropTypes.func.isRequired,
-  announce: PropTypes.func.isRequired,
-  disabled: PropTypes.bool,
-}
-ExportUpload.defaultProps = { settings: null, disabled: false }

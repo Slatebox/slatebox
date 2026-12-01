@@ -1,5 +1,4 @@
 import React, { useEffect, useRef } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Box, Button, Typography } from '@mui/material'
@@ -37,5 +36,3 @@ export default function GuestSaveTurn({ reason, agentLimit }) {
       }}>Save your work</Button></Box>
   </Box>
 }
-
-GuestSaveTurn.propTypes = { reason: PropTypes.string.isRequired, agentLimit: PropTypes.bool.isRequired }

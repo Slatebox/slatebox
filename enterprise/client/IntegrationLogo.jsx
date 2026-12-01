@@ -6,7 +6,6 @@
 // the neutral mark the caller gives (a Community card, a pasted address). The mark is a vector file, so it is crisp at any pixel density; its tile is white (dark for
 // a light brand color) in both themes, so every brand color reads the way the brand drew it.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { LogoTile, MonogramTile } from '/imports/ui/components/VendorLogo.jsx'
 import { markFor } from '../common/integration-logos.mjs'
 
@@ -18,12 +17,4 @@ export default function IntegrationLogo({ card, size = 34, mark = 20, radius = '
   if (!found) return fallback
   if (found.kind === 'monogram') return <MonogramTile id={found.id} title={found.title} initials={found.initials} size={size} radius={radius} decorative={decorative} />
   return <LogoTile logo={found} size={size} mark={mark} radius={radius} decorative={decorative} dataAttr="data-integration-logo" />
-}
-IntegrationLogo.propTypes = {
-  card: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
-  size: PropTypes.number,
-  mark: PropTypes.number,
-  radius: PropTypes.string,
-  fallback: PropTypes.node,
-  decorative: PropTypes.bool,
 }

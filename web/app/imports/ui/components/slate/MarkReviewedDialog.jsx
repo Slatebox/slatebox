@@ -3,7 +3,6 @@
 // them, the date, the note, the sources and the hash, and has a public page that checks a file.
 // Free for everyone, on Slatebox Cloud and self-hosted.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, Stack, TextField, Typography } from '@mui/material'
 import Close from '@mui/icons-material/Close'
@@ -119,11 +118,4 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
       </DialogActions>
     </Dialog>
   )
-}
-
-MarkReviewedDialog.propTypes = {
-  open: PropTypes.bool.isRequired,
-  shareId: PropTypes.string,
-  onClose: PropTypes.func.isRequired,
-  onDone: PropTypes.func,
 }

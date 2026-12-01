@@ -3,7 +3,6 @@
 // (/team/audit) and the server admin's page (/admin/audit) both show it; the server decides who
 // may read which log (server/audit/service.mjs) and answers anyone else with a refusal.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import Alert from '@mui/material/Alert'
@@ -45,7 +44,7 @@ const failureText = (error) => error?.reason || error?.message || 'The activity 
 // audit.list's refusal when the team's plan does not include the log (server/audit/service.mjs)
 const planRequired = (error) => error?.error === 'plan_required'
 
-function Badge({ result }) {
+function Badge({ result = null }) {
   const badge = chainBadge(result)
   const Icon = badge.tone === 'warn' ? ReportProblemOutlined : VerifiedOutlined
   const tones = { warn: 'warning.main', ok: 'success.main' }
@@ -59,10 +58,6 @@ function Badge({ result }) {
     </Box>
   )
 }
-Badge.propTypes = {
-  result: PropTypes.shape({ ok: PropTypes.bool, checked: PropTypes.number, since: PropTypes.string, pending: PropTypes.number, problem: PropTypes.shape({ seq: PropTypes.number, kind: PropTypes.string }) }),
-}
-Badge.defaultProps = { result: null }
 
 export default function ActivityLog({ team }) {
   // A reload resumes the sign-in after the page draws: read the log once it has.
@@ -233,5 +228,3 @@ export default function ActivityLog({ team }) {
     </Box>
   )
 }
-ActivityLog.propTypes = { team: PropTypes.string }
-ActivityLog.defaultProps = { team: undefined }

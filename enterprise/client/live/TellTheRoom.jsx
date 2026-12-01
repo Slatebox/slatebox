@@ -6,7 +6,6 @@
 // (live-ui-model.mjs dialogState); the time goes to live.open as toldAt. Where the clipboard is not
 // allowed, the notice shows selected for the person to copy themselves.
 import React, { useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
@@ -47,12 +46,4 @@ export default function TellTheRoom({ text, told, onTold, label = liveWords().te
       )}
     </Box>
   )
-}
-
-TellTheRoom.propTypes = {
-  text: PropTypes.string.isRequired,
-  told: PropTypes.bool,
-  onTold: PropTypes.func.isRequired,
-  label: PropTypes.string,
-  hint: PropTypes.string,
 }

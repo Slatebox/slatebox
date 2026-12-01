@@ -2,7 +2,6 @@
 // its console, fill in what it gives back), turn it on or off, test it in a popup, change or remove
 // it. Each connection shows its domains (DomainsCard) and its policy (RequireSsoCard).
 import React from 'react'
-import PropTypes from 'prop-types'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -28,7 +27,7 @@ const card = (theme) => ({
   ...theme.applyStyles('dark', { bgcolor: '#23362d', borderColor: '#3a5244' }),
 })
 
-function ConnectionDialog({ open, onClose, editing, origin, act }) {
+function ConnectionDialog({ open, onClose, editing = null, origin, act }) {
   const [preset, setPreset] = React.useState(editing?.preset || 'okta')
   const [values, setValues] = React.useState({})
   const [busy, setBusy] = React.useState(false)
@@ -112,11 +111,6 @@ function ConnectionDialog({ open, onClose, editing, origin, act }) {
     </Dialog>
   )
 }
-ConnectionDialog.propTypes = {
-  open: PropTypes.bool.isRequired, onClose: PropTypes.func.isRequired, editing: PropTypes.shape({}), origin: PropTypes.string.isRequired,
-  act: PropTypes.func.isRequired,
-}
-ConnectionDialog.defaultProps = { editing: null }
 
 function Connection({ connection, view, act, onEdit, noun }) {
   const [busy, setBusy] = React.useState(false)
@@ -182,10 +176,6 @@ function Connection({ connection, view, act, onEdit, noun }) {
     </Box>
   )
 }
-Connection.propTypes = {
-  connection: PropTypes.shape({ id: PropTypes.string, label: PropTypes.string, managed: PropTypes.string }).isRequired,
-  view: PropTypes.shape({}).isRequired, act: PropTypes.func.isRequired, onEdit: PropTypes.func.isRequired, noun: PropTypes.string.isRequired,
-}
 
 export default function SsoConnectionsCard({ view, act, origin, noun }) {
   const [dialog, setDialog] = React.useState({ open: false, editing: null })
@@ -210,8 +200,4 @@ export default function SsoConnectionsCard({ view, act, origin, noun }) {
         origin={origin} act={act} />
     </Box>
   )
-}
-SsoConnectionsCard.propTypes = {
-  view: PropTypes.shape({ connections: PropTypes.arrayOf(PropTypes.shape({})), canChange: PropTypes.bool, available: PropTypes.bool }).isRequired,
-  act: PropTypes.func.isRequired, origin: PropTypes.string.isRequired, noun: PropTypes.string.isRequired,
 }

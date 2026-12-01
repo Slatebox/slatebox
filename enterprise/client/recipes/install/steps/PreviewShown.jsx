@@ -4,7 +4,6 @@
 // What a preview showed: the slates it will make (still pictures on a computer, names and counts on a
 // phone), what it would post and any pull request it would open. Announced as it arrives.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import SnapSlate from '/imports/ui/components/SnapSlate'
@@ -44,4 +43,3 @@ export default function PreviewShown({ preview }) {
     </Box>
   )
 }
-PreviewShown.propTypes = { preview: PropTypes.object }

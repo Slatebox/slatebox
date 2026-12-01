@@ -4,7 +4,6 @@
 // password, an email link or single sign-on, each coming back to this address (the login
 // return keeps /recipes/install/... for thirty minutes, login-return.mjs).
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useSetAtom } from 'jotai'
 import { Link as RouterLink } from 'react-router-dom'
@@ -74,4 +73,3 @@ export default function InstallAccount({ returnTo }) {
     </Box>
   )
 }
-InstallAccount.propTypes = { returnTo: PropTypes.string.isRequired }

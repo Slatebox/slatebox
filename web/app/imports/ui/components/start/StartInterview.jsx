@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from 'react-router-dom'
 import Alert from '@mui/material/Alert'
@@ -58,18 +57,6 @@ function PlanCard({ plan, tile, onBuild, building }) {
   )
 }
 
-const planShape = PropTypes.shape({
-  title: PropTypes.string.isRequired,
-  blurb: PropTypes.string.isRequired,
-  boards: PropTypes.arrayOf(PropTypes.shape({ kind: PropTypes.string.isRequired, name: PropTypes.string.isRequired, why: PropTypes.string.isRequired })).isRequired,
-})
-PlanCard.propTypes = {
-  plan: planShape.isRequired,
-  tile: PropTypes.shape({ id: PropTypes.string.isRequired, title: PropTypes.string.isRequired }).isRequired,
-  onBuild: PropTypes.func.isRequired,
-  building: PropTypes.bool.isRequired,
-}
-
 /**
  * The talk, in place on the start page. `onPlanned(tile)` runs when the plan is kept (the page reads
  * its tiles again); `onBuild(tile)` builds it (the page's own build, shared with the tiles); `onClose`
@@ -77,7 +64,7 @@ PlanCard.propTypes = {
  */
 const openingTurns = () => [{ id: newId(), role: 'assistant', content: START_OPENING, local: true }]
 
-export default function StartInterview({ onPlanned, onBuild, onClose, building }) {
+export default function StartInterview({ onPlanned, onBuild, onClose, building = null }) {
   // [{ id, role: 'assistant' | 'user', content, local?, plan? }]: the opening question is the page's own, never sent;
   // a plan's turn is sent as its words (planTurnText), so a turn that changes it knows what was proposed
   const [turns, setTurns] = useState(openingTurns)
@@ -200,11 +187,3 @@ export default function StartInterview({ onPlanned, onBuild, onClose, building }
     </Box>
   )
 }
-
-StartInterview.propTypes = {
-  onPlanned: PropTypes.func.isRequired,
-  onBuild: PropTypes.func.isRequired,
-  onClose: PropTypes.func.isRequired,
-  building: PropTypes.string,
-}
-StartInterview.defaultProps = { building: null }

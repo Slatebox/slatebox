@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -26,5 +25,3 @@ export default function Charges({ wallet }) {
     </Box>
   )
 }
-
-Charges.propTypes = { wallet: PropTypes.oneOf(['me', 'team']).isRequired }

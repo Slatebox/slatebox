@@ -5,7 +5,6 @@
 // the same on the canvas, in Zoom's side panel and in the past-meeting import. openUrl: inside Zoom
 // a link opens in the person's browser (zoomSdk.openUrl), not in the panel.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Link } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -26,7 +25,6 @@ export function GateAction({ action, openUrl = null, variant = 'contained' }) {
   if (action.kind === 'href') return <Button component="a" href={action.href} target="_blank" rel="noopener noreferrer" onClick={() => chose(action)} size="small" variant={variant}>{action.label}</Button>
   return <Typography variant="body2">{action.label}</Typography>
 }
-GateAction.propTypes = { action: PropTypes.object, openUrl: PropTypes.func, variant: PropTypes.string }
 
 /** Says the paid plan's notice (needs-plan on Cloud) was shown, once per page load (growth-funnel business-live). */
 export function useLivePromptShown(gate) {
@@ -44,7 +42,6 @@ export function GatePopupBody({ gate }) {
     </>
   )
 }
-GatePopupBody.propTypes = { gate: PropTypes.object.isRequired }
 
 /** The notice: its sentence and its actions. */
 export default function GateNotice({ gate, openUrl = null }) {
@@ -58,4 +55,3 @@ export default function GateNotice({ gate, openUrl = null }) {
     </Box>
   )
 }
-GateNotice.propTypes = { gate: PropTypes.object, openUrl: PropTypes.func }

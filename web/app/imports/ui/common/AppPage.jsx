@@ -22,9 +22,10 @@
 // `fill`: the page is exactly as tall as the main area, and the part under the title row scrolls on
 // its own (the slates pages, whose title row with search and paging stays put while the grid scrolls).
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
+
+const NO_SX = {}
 
 // theme units of 8px
 export const PAGE_GUTTER = 1 // 8px, on top of the main area's 24px: 32px in all
@@ -34,7 +35,7 @@ export const PAGE_SPACE = {
   bottom: 6, // 48px: room under the last block
 }
 
-export function AppPageHeader({ title, subtitle, eyebrow, actions, titleId, children, sx, ...props }) {
+export function AppPageHeader({ title, subtitle = null, eyebrow = null, actions = null, titleId, children = null, sx = NO_SX, ...props }) {
   return (
     <Box
       component="header"
@@ -62,19 +63,7 @@ export function AppPageHeader({ title, subtitle, eyebrow, actions, titleId, chil
   )
 }
 
-AppPageHeader.propTypes = {
-  title: PropTypes.node.isRequired,
-  subtitle: PropTypes.node,
-  eyebrow: PropTypes.node,
-  actions: PropTypes.node,
-  titleId: PropTypes.string,
-  children: PropTypes.node,
-  sx: PropTypes.shape({}),
-}
-
-AppPageHeader.defaultProps = { subtitle: null, eyebrow: null, actions: null, titleId: undefined, children: null, sx: {} }
-
-export default function AppPage({ title, subtitle, eyebrow, actions, titleId, header, maxWidth, fill, children, sx, ...props }) {
+export default function AppPage({ title = null, subtitle = null, eyebrow = null, actions = null, titleId, header, maxWidth, fill = false, children = null, sx = NO_SX, ...props }) {
   let top = header
   if (top === undefined && title) top = <AppPageHeader {...{ title, subtitle, eyebrow, actions, titleId }} />
   return (
@@ -95,23 +84,4 @@ export default function AppPage({ title, subtitle, eyebrow, actions, titleId, he
       {children}
     </Box>
   )
-}
-
-AppPage.propTypes = {
-  title: PropTypes.node,
-  subtitle: PropTypes.node,
-  eyebrow: PropTypes.node,
-  actions: PropTypes.node,
-  titleId: PropTypes.string,
-  // a title row drawn by the page itself (the slates pages' search and paging bar); null for none
-  header: PropTypes.node,
-  maxWidth: PropTypes.number,
-  fill: PropTypes.bool,
-  children: PropTypes.node,
-  sx: PropTypes.shape({}),
-}
-
-AppPage.defaultProps = {
-  title: null, subtitle: null, eyebrow: null, actions: null, titleId: undefined, header: undefined,
-  maxWidth: undefined, fill: false, children: null, sx: {},
 }

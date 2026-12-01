@@ -6,7 +6,6 @@
 // draft to the recipe install wizard (where it goes, Connect, its picks, a preview, Turn on). Without a
 // draft (a slate in no project), Set it up opens the wizard with the words.
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { useNavigate } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -44,9 +43,7 @@ export function RecipeHandOff({ draft = null, projectId = null, words = null, on
     </Box>
   )
 }
-RecipeHandOff.propTypes = { draft: PropTypes.object, projectId: PropTypes.string, words: PropTypes.string, onGo: PropTypes.func }
 
 export default function ChatRecipeCard({ draft = null, projectId = null, words = null }) {
   return <RecipeHandOff draft={draft} projectId={projectId} words={words} />
 }
-ChatRecipeCard.propTypes = { draft: PropTypes.object, projectId: PropTypes.string, words: PropTypes.string }

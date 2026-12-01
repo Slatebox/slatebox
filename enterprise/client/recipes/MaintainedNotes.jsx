@@ -9,7 +9,6 @@
 // note is not here: it is offered where the note is, in the note bar when such notes are selected
 // (SelectionRecipeNotice), with Undo.
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Link } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -80,8 +79,4 @@ export default function MaintainedNotes({ slate }) {
       )}
     </Box>
   )
-}
-
-MaintainedNotes.propTypes = {
-  slate: PropTypes.object,
 }

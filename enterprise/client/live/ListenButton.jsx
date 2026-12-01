@@ -10,7 +10,6 @@
 // after a reload that handed the session over. Beside it, once the agent heard actions on this slate's
 // calls, Action items (ActionItems.jsx). Inside Zoom's side panel it is the Zoom bar (ZoomBar.jsx).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import Box from '@mui/material/Box'
@@ -65,7 +64,6 @@ export default function ListenButton({ slate, canEdit }) {
   if (zoom) return <ZoomBar slate={slate} canEdit={canEdit} meetingUuid={zoom.meetingUuid} />
   return <BrowserListen slate={slate} canEdit={canEdit} />
 }
-ListenButton.propTypes = { slate: PropTypes.object, canEdit: PropTypes.bool }
 
 function BrowserListen({ slate, canEdit }) {
   const { cloud } = liveContext()
@@ -170,9 +168,4 @@ function BrowserListen({ slate, canEdit }) {
       )}
     </Box>
   )
-}
-
-BrowserListen.propTypes = {
-  slate: PropTypes.object,
-  canEdit: PropTypes.bool,
 }

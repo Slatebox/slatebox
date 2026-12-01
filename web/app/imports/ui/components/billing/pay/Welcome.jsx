@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -93,7 +92,7 @@ function useCountUp(cents, run) {
   return shown
 }
 
-export default function Welcome({ copy, credits, ready, titleId, leadId, onPrimary, onSeePro, handle, after }) {
+export default function Welcome({ copy, credits = null, ready, titleId, leadId, onPrimary, onSeePro = null, handle = null, after = null }) {
   const theme = useTheme()
   const h2 = useRef(null)
   const go = useRef(null)
@@ -163,17 +162,3 @@ export default function Welcome({ copy, credits, ready, titleId, leadId, onPrima
     </Box>
   )
 }
-
-Welcome.propTypes = {
-  copy: PropTypes.shape({ title: PropTypes.string, lead: PropTypes.string, button: PropTypes.string, burst: PropTypes.bool, included: PropTypes.bool, countUp: PropTypes.number }).isRequired,
-  credits: PropTypes.shape({}),
-  ready: PropTypes.bool.isRequired,
-  titleId: PropTypes.string.isRequired,
-  leadId: PropTypes.string.isRequired,
-  onPrimary: PropTypes.func.isRequired,
-  onSeePro: PropTypes.func,
-  handle: PropTypes.node,
-  // an optional next step under the celebration (ClaimStep: a guest's password), never a blocker
-  after: PropTypes.node,
-}
-Welcome.defaultProps = { credits: null, onSeePro: null, handle: null, after: null }

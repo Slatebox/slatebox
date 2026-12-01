@@ -1,5 +1,4 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Slatebox } from 'slateboxjs'
 import { mountLiveDeck } from './livePresenter.mjs'
 import { PRESENTATION_STYLES_MARKER } from './presentationStyles.mjs'
@@ -86,14 +85,5 @@ const LiveStage = forwardRef(({ deck, slateJSON, name = '', onReady, onTap, bott
     </div>
   )
 })
-
-LiveStage.propTypes = {
-  deck: PropTypes.object,
-  slateJSON: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
-  name: PropTypes.string,
-  onReady: PropTypes.func,
-  onTap: PropTypes.func,
-  bottomInset: PropTypes.number,
-}
 
 export default LiveStage

@@ -1,14 +1,11 @@
-/* eslint-disable react/forbid-prop-types */
 /* eslint-disable no-restricted-syntax */
 /* eslint-disable no-await-in-loop */
 // @ts-nocheck
 import { Meteor } from 'meteor/meteor'
 import { useAtom, useSetAtom } from 'jotai'
 import { forwardRef, useImperativeHandle, useEffect } from 'react'
-import PropTypes from 'prop-types'
 import { Slatebox } from 'slateboxjs'
 
-import slateProps from '../propTypes/slateProps'
 import CONSTANTS from '../../api/common/constants'
 import initAIConversation from '../../api/common/initAIConversation'
 import { adhocKind } from '../../api/common/adhoc-kind.mjs'
@@ -266,13 +263,5 @@ const AdHocAINodes = forwardRef(({ slate, collaborator }, ref) => {
 
   return null
 })
-
-AdHocAINodes.propTypes = {
-  slate: slateProps.isRequired,
-  // collaborator is set from an async Meteor call (a ref mutation) shortly after
-  // the slate mounts, so it is legitimately absent for the first render(s) — not
-  // required. Its consumers (callbacks) only run after it's populated.
-  collaborator: PropTypes.object,
-}
 
 export default AdHocAINodes

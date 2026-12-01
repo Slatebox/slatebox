@@ -3,7 +3,6 @@
 // step is counted once per account, in the week it happened, under the source that first brought
 // that browser. Counts only: no people, no addresses.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from 'react-router-dom'
 import Alert from '@mui/material/Alert'
@@ -38,7 +37,7 @@ const num = (n) => (Number(n) || 0).toLocaleString('en-US')
 const pct = (value) => (value === null ? '–' : `${value}%`)
 const weekLabel = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-function Section({ title, detail, children }) {
+function Section({ title, detail = null, children }) {
   return (
     <Box component="section" sx={cardSx} data-growth-card={title}>
       <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>{title}</Typography>
@@ -47,8 +46,6 @@ function Section({ title, detail, children }) {
     </Box>
   )
 }
-Section.propTypes = { title: PropTypes.string.isRequired, detail: PropTypes.node, children: PropTypes.node.isRequired }
-Section.defaultProps = { detail: null }
 
 function Funnel({ totals }) {
   const rows = funnelRows(totals.steps)
@@ -70,7 +67,6 @@ function Funnel({ totals }) {
     </Section>
   )
 }
-Funnel.propTypes = { totals: PropTypes.object.isRequired }
 
 function BySource({ rows }) {
   return (
@@ -91,7 +87,6 @@ function BySource({ rows }) {
     </Section>
   )
 }
-BySource.propTypes = { rows: PropTypes.arrayOf(PropTypes.object).isRequired }
 
 function ByWeek({ rows }) {
   return (
@@ -107,7 +102,6 @@ function ByWeek({ rows }) {
     </Section>
   )
 }
-ByWeek.propTypes = { rows: PropTypes.arrayOf(PropTypes.object).isRequired }
 
 function Paid({ totals, bySource, byWeek }) {
   const sources = bySource.filter((row) => PAID_KINDS.some((k) => row.paid[k]))
@@ -139,7 +133,6 @@ function Paid({ totals, bySource, byWeek }) {
     </Section>
   )
 }
-Paid.propTypes = { totals: PropTypes.object.isRequired, bySource: PropTypes.arrayOf(PropTypes.object).isRequired, byWeek: PropTypes.arrayOf(PropTypes.object).isRequired }
 
 function Campaigns({ rows }) {
   if (!rows.length) return null
@@ -156,7 +149,6 @@ function Campaigns({ rows }) {
     </Section>
   )
 }
-Campaigns.propTypes = { rows: PropTypes.arrayOf(PropTypes.object).isRequired }
 
 // The free agent allowance's side steps (server/metering/agent-allowance.mjs): accounts that asked the agent for
 // free, and that used up a day's free requests, beside signups and payments. Once per account.
@@ -182,7 +174,6 @@ function FreeAgent({ totals, byWeek }) {
     </Section>
   )
 }
-FreeAgent.propTypes = { totals: PropTypes.object.isRequired, byWeek: PropTypes.arrayOf(PropTypes.object).isRequired }
 
 // Agent starters (imports/api/common/agent-starters.mjs): accounts that saw them on a slate that opened filled, and
 // that ran one, by week. Once per account.
@@ -207,7 +198,6 @@ function AgentStarters({ totals, byWeek }) {
     </Section>
   )
 }
-AgentStarters.propTypes = { totals: PropTypes.object.isRequired, byWeek: PropTypes.arrayOf(PropTypes.object).isRequired }
 
 // The paid funnel (W1.0): each moment where Slatebox offers the next step, by door. In the app: shown and clicked (by
 // offer) on the page itself. Through an agent: a refusal an agent got over the API, exec or MCP (which may never reach a
@@ -263,10 +253,6 @@ function PaidPrompts({ totals, byWeek }) {
       </Box>
     </Section>
   )
-}
-PaidPrompts.propTypes = {
-  totals: PropTypes.shape({ prompts: PropTypes.objectOf(PropTypes.shape({ shown: PropTypes.number, agentShown: PropTypes.number })) }).isRequired,
-  byWeek: PropTypes.arrayOf(PropTypes.shape({ week: PropTypes.string, prompt: PropTypes.shape({ shown: PropTypes.number }) })).isRequired,
 }
 
 export default function Growth() {

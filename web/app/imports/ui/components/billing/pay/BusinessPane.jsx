@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
@@ -87,10 +86,4 @@ export default function BusinessPane({ state, onChoose, pay }) {
   const hostedLabel = choice ? `Pay ${moneyIn(choice.totalCents, price.currency)} + tax` : 'Pay'
   const hostedRows = choice ? [{ label: choice.line, value: moneyIn(choice.totalCents, price.currency) }, { label: 'Tax', value: 'Where applicable', muted: true }] : null
   return <PayArea state={state} pay={pay} before={before} lines={lines} payLabel={payLabel} hostedLabel={hostedLabel} hostedRows={hostedRows} fine={businessFine(interval)} />
-}
-
-BusinessPane.propTypes = {
-  state: PropTypes.shape({ stage: PropTypes.string, choice: PropTypes.shape({ interval: PropTypes.string }) }).isRequired,
-  onChoose: PropTypes.func.isRequired,
-  pay: PropTypes.shape({}).isRequired,
 }

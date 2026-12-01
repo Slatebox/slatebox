@@ -2,7 +2,6 @@
 // (conditional UI), which offers this site's passkeys in the email field (autocomplete="username
 // webauthn" on Login.jsx's field). Both end in the 'passkey' login handler (server/passkeys).
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import Button from '@mui/material/Button'
 import KeyIcon from '@mui/icons-material/Key'
 import { PASSKEY_WORDS, browserErrorText } from './passkey-copy.mjs'
@@ -58,9 +57,4 @@ export default function PasskeySignIn({ onSignedIn, onError }) {
       {waiting ? PASSKEY_WORDS.signingIn : PASSKEY_WORDS.signIn}
     </Button>
   )
-}
-
-PasskeySignIn.propTypes = {
-  onSignedIn: PropTypes.func.isRequired,
-  onError: PropTypes.func.isRequired,
 }

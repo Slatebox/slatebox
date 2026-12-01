@@ -13,7 +13,6 @@
 // up front, never a form that is refused. After an import, Undo everything from this call takes the
 // agent's updates back (live.undoAll on the import's session).
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useAtomValue } from 'jotai'
 import { Link } from 'react-router-dom'
@@ -88,7 +87,6 @@ function UndoImport({ sessionId }) {
     </Box>
   )
 }
-UndoImport.propTypes = { sessionId: PropTypes.string.isRequired }
 
 // "Mon, Nov 27, 10:00 AM · 20 min" in the person's own time zone
 function meetingWhen(meeting) {
@@ -185,7 +183,6 @@ export default function PastMeetingImport({ shareId, onDone = null }) {
     </Box>
   )
 }
-PastMeetingImport.propTypes = { shareId: PropTypes.string, onDone: PropTypes.func }
 
 /** In Listen to a call, under Zoom: the form, or how to connect Zoom first, or nothing where the import is off. */
 export function PastMeetingSection({ shareId }) {
@@ -212,7 +209,6 @@ export function PastMeetingSection({ shareId }) {
   }
   return <PastMeetingImport shareId={shareId} />
 }
-PastMeetingSection.propTypes = { shareId: PropTypes.string }
 
 /** addmenu.import: "Turn a past Zoom meeting into a slate" in the + menu, where it can run. */
 export function ZoomImportEntry({ onDone, variant = 'row' }) {
@@ -238,4 +234,3 @@ export function ZoomImportEntry({ onDone, variant = 'row' }) {
     </>
   )
 }
-ZoomImportEntry.propTypes = { onDone: PropTypes.func, variant: PropTypes.oneOf(['row', 'dock']) }

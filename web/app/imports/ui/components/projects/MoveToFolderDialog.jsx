@@ -3,7 +3,6 @@
 // project's tree (search by name or path). A place it cannot go is shown disabled with why. "New
 // folder here" makes a folder under the highlighted place and moves there.
 import React, { useEffect, useMemo, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
@@ -95,16 +94,4 @@ export default function MoveToFolderDialog({ open, drive, folders, what, userId,
       </DialogActions>
     </Dialog>
   )
-}
-
-MoveToFolderDialog.propTypes = {
-  open: PropTypes.bool.isRequired,
-  drive: PropTypes.object.isRequired,
-  folders: PropTypes.arrayOf(PropTypes.object).isRequired,
-  what: PropTypes.object,
-  userId: PropTypes.string,
-  role: PropTypes.string,
-  onClose: PropTypes.func.isRequired,
-  onMove: PropTypes.func.isRequired,
-  onCreateFolder: PropTypes.func,
 }

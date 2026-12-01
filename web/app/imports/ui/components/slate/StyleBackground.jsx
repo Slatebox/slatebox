@@ -5,7 +5,6 @@
 // written as the style's own background (presentationBackground.mjs), so Revert to original
 // brings back the background from before.
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -30,7 +29,7 @@ import { DIM_DEFAULT, DIM_MAX, GRADIENT_PRESETS, cssUrl, gradientCss, isPictureU
 const label = { display: 'block', mt: 1.5, mb: 0.5, fontWeight: 600 }
 const swatchGrid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(64px, 1fr))', gap: 0.75 }
 
-function Swatch({ on, name, background, ink = '#000000', ...props }) {
+function Swatch({ on = false, name, background, ink = '#000000', ...props }) {
   return (
     <ButtonBase role="radio" aria-checked={on} aria-label={name} sx={{ flexDirection: 'column', gap: 0.25, borderRadius: '8px', p: 0.25, fontSize: 11, fontWeight: on ? 700 : 500 }} {...props}>
       <Box component="span" aria-hidden="true" sx={{ display: 'grid', placeItems: 'center', width: 40, height: 28, borderRadius: '8px', background, color: ink, border: '2px solid', borderColor: on ? 'primary.main' : 'divider' }}>
@@ -40,8 +39,6 @@ function Swatch({ on, name, background, ink = '#000000', ...props }) {
     </ButtonBase>
   )
 }
-Swatch.propTypes = { on: PropTypes.bool, name: PropTypes.string.isRequired, background: PropTypes.string.isRequired, ink: PropTypes.string }
-Swatch.defaultProps = { on: false, ink: '#000000' }
 
 const HEX = /^#[0-9a-f]{6}$/i
 
@@ -109,12 +106,6 @@ export function GradientPicker({ current = null, busy = false, onApply }) {
     </Box>
   )
 }
-GradientPicker.propTypes = {
-  current: PropTypes.shape({ type: PropTypes.string, colors: PropTypes.arrayOf(PropTypes.string), angle: PropTypes.number }),
-  busy: PropTypes.bool,
-  onApply: PropTypes.func.isRequired,
-}
-GradientPicker.defaultProps = { current: null, busy: false }
 
 const FITS = [{ value: 'cover', name: 'Fill' }, { value: 'contain', name: 'Fit' }, { value: 'repeat', name: 'Tile' }]
 const UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -247,12 +238,3 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
     </Box>
   )
 }
-PicturePicker.propTypes = {
-  current: PropTypes.shape({ url: PropTypes.string, fit: PropTypes.string, dim: PropTypes.number }),
-  color: PropTypes.string.isRequired,
-  tints: PropTypes.arrayOf(PropTypes.shape({ color: PropTypes.string, name: PropTypes.string })).isRequired,
-  busy: PropTypes.bool,
-  onApply: PropTypes.func.isRequired,
-  onRemove: PropTypes.func.isRequired,
-}
-PicturePicker.defaultProps = { current: null, busy: false }

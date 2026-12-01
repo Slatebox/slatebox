@@ -3,7 +3,6 @@
 //
 // A step's buttons: the primary one last. On a phone they stay at the bottom of the screen.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 
 export default function StepActions({ children }) {
@@ -14,4 +13,3 @@ export default function StepActions({ children }) {
     </Box>
   )
 }
-StepActions.propTypes = { children: PropTypes.node }

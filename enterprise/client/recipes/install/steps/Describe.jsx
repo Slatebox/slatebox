@@ -5,7 +5,6 @@
 // agent allowance, once per Build it); its card (When, Reads, Keeps, Posts) then shows, and Change it in
 // words sends the change. A chip naming a built-in installs that recipe instead of drafting one.
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { useNavigate } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -50,4 +49,3 @@ export default function Describe({ view, busy, act, installId }) {
     </Box>
   )
 }
-Describe.propTypes = { view: PropTypes.object.isRequired, busy: PropTypes.string, act: PropTypes.func.isRequired, installId: PropTypes.string }

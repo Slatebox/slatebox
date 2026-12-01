@@ -8,7 +8,6 @@
 // were paused. Its line is announced (aria-live) and every control is a button the keyboard reaches.
 // ListeningBadge is what everyone else with the slate open sees: read-only.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
@@ -31,7 +30,6 @@ const PLACE = { position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-botto
 function Dot({ paused }) {
   return <Box component="span" aria-hidden sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: paused ? 'warning.main' : 'error.main', display: 'inline-block', mr: 1 }} />
 }
-Dot.propTypes = { paused: PropTypes.bool }
 
 export default function ListeningBar({ bar, cloud, notice, onPause, onResume, onStop, onUndo, onUndoAll, onOptOut, onInstruct, onCatchUp, onClose }) {
   const words = liveWords({ cloud })
@@ -129,21 +127,6 @@ export default function ListeningBar({ bar, cloud, notice, onPause, onResume, on
   )
 }
 
-ListeningBar.propTypes = {
-  bar: PropTypes.object.isRequired,
-  cloud: PropTypes.bool,
-  notice: PropTypes.string,
-  onPause: PropTypes.func.isRequired,
-  onResume: PropTypes.func.isRequired,
-  onStop: PropTypes.func.isRequired,
-  onUndo: PropTypes.func.isRequired,
-  onUndoAll: PropTypes.func.isRequired,
-  onOptOut: PropTypes.func.isRequired,
-  onInstruct: PropTypes.func.isRequired,
-  onCatchUp: PropTypes.func.isRequired,
-  onClose: PropTypes.func.isRequired,
-}
-
 /** What everyone else with the slate open sees while the agent listens: read-only. */
 export function ListeningBadge({ badge }) {
   return (
@@ -154,7 +137,6 @@ export function ListeningBadge({ badge }) {
     </Paper>
   )
 }
-ListeningBadge.propTypes = { badge: PropTypes.object.isRequired }
 
 /** A ticking clock for the bar's elapsed time (once a second while listening). */
 export function useTick(on) {

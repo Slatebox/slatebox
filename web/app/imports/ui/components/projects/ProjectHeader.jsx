@@ -3,7 +3,6 @@
 // (<EnterpriseSlot name="project.recipesTab"/>): it shows only where recipes are switched on, so no
 // tab leads nowhere.
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useNavigate } from 'react-router-dom'
 import { useTheme } from '@mui/material/styles'
@@ -127,16 +126,4 @@ export default function ProjectHeader({ drive, here, role, abilities, tab, onTab
       </Menu>
     </Box>
   )
-}
-
-ProjectHeader.propTypes = {
-  drive: PropTypes.shape({ _id: PropTypes.string.isRequired, name: PropTypes.string.isRequired, description: PropTypes.string, color: PropTypes.number }).isRequired,
-  here: PropTypes.shape({ _id: PropTypes.string, name: PropTypes.string }),
-  role: PropTypes.string,
-  abilities: PropTypes.object.isRequired,
-  tab: PropTypes.string.isRequired,
-  onTab: PropTypes.func.isRequired,
-  onShare: PropTypes.func.isRequired,
-  onChanged: PropTypes.func.isRequired,
-  linkKey: PropTypes.string,
 }

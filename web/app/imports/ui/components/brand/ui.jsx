@@ -1,7 +1,6 @@
 // The brand kit's small parts, in the new pages' look (Integrations, Team settings, the invite
 // walkthrough): warm paper cards with a soft border, bold small headings, plain words under them.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Tooltip from '@mui/material/Tooltip'
@@ -12,7 +11,7 @@ export const card = (theme) => ({
   ...theme.applyStyles('dark', { bgcolor: '#23362d', borderColor: '#3a5244' }),
 })
 
-export function Section({ id, title, intro, action, children, ...props }) {
+export function Section({ id, title, intro = null, action = null, children = null, ...props }) {
   return (
     // eslint-disable-next-line react/jsx-props-no-spreading
     <Box component="section" aria-labelledby={`brand-${id}`} sx={card} {...props}>
@@ -27,11 +26,9 @@ export function Section({ id, title, intro, action, children, ...props }) {
     </Box>
   )
 }
-Section.propTypes = { id: PropTypes.string.isRequired, title: PropTypes.node.isRequired, intro: PropTypes.node, action: PropTypes.node, children: PropTypes.node }
-Section.defaultProps = { intro: null, action: null, children: null }
 
 /** A small label over a field group. */
-export function Label({ children, hint }) {
+export function Label({ children, hint = null }) {
   return (
     <Box>
       <Typography variant="body2" sx={{ fontWeight: 650 }}>{children}</Typography>
@@ -39,15 +36,13 @@ export function Label({ children, hint }) {
     </Box>
   )
 }
-Label.propTypes = { children: PropTypes.node.isRequired, hint: PropTypes.node }
-Label.defaultProps = { hint: null }
 
 /**
  * A contrast reading for text on a fill at the size the text is drawn: "AA" when it passes for that
  * size (3:1 is enough for text 24px and up, as WCAG says), else "Hard to read". The same check as the
  * page's warnings (brandKit.mjs contrastWarnings), so the badge and the warning always agree.
  */
-export function ContrastBadge({ ink, fill, size, compact }) {
+export function ContrastBadge({ ink, fill, size = 0, compact = false }) {
   const c = contrastCheck(ink, fill, size)
   const good = c.passes
   const ratio = `${c.ratio.toFixed(1)}:1`
@@ -67,12 +62,8 @@ export function ContrastBadge({ ink, fill, size, compact }) {
     </Tooltip>
   )
 }
-ContrastBadge.propTypes = { ink: PropTypes.string.isRequired, fill: PropTypes.string.isRequired, size: PropTypes.number, compact: PropTypes.bool }
-ContrastBadge.defaultProps = { size: 0, compact: false }
 
 /** A round color dot. */
-export function Dot({ color, size }) {
+export function Dot({ color, size = 18 }) {
   return <Box component="span" aria-hidden sx={{ display: 'inline-block', width: size, height: size, borderRadius: '50%', bgcolor: color, border: '1px solid rgba(0,0,0,.18)', flexShrink: 0 }} />
 }
-Dot.propTypes = { color: PropTypes.string.isRequired, size: PropTypes.number }
-Dot.defaultProps = { size: 18 }

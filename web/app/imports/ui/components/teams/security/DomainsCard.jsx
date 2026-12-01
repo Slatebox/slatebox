@@ -1,7 +1,6 @@
 // A connection's sign-in domains: add one, see the DNS TXT record that proves the team owns it,
 // Check it, remove it. On a self-hosted server its administrator may verify one without DNS.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -84,10 +83,4 @@ export default function DomainsCard({ connection, canChange, serverAdmin, act })
       {note && <Alert severity={note.severity}>{note.text}</Alert>}
     </Box>
   )
-}
-DomainsCard.propTypes = {
-  connection: PropTypes.shape({ id: PropTypes.string, domains: PropTypes.arrayOf(PropTypes.shape({})) }).isRequired,
-  canChange: PropTypes.bool.isRequired,
-  serverAdmin: PropTypes.bool.isRequired,
-  act: PropTypes.func.isRequired,
 }

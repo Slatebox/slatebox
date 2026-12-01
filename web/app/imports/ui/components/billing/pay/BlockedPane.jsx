@@ -1,5 +1,4 @@
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -52,9 +51,4 @@ export default function BlockedPane({ blocked: given, onClose }) {
       </SheetFooter>
     </>
   )
-}
-
-BlockedPane.propTypes = {
-  blocked: PropTypes.shape({ kind: PropTypes.string, code: PropTypes.string, reason: PropTypes.string }).isRequired,
-  onClose: PropTypes.func.isRequired,
 }

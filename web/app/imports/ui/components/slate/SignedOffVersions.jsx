@@ -5,7 +5,6 @@
 // everyone. Restore loads a signed-off version onto the canvas, with its security properties
 // (attestations.restoreSecurity).
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Alert, Box, Button, Chip, CircularProgress, Link, Stack, Tooltip, Typography } from '@mui/material'
 import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined'
@@ -134,13 +133,4 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
       </Stack>
     </Box>
   )
-}
-
-SignedOffVersions.propTypes = {
-  shareId: PropTypes.string,
-  open: PropTypes.bool.isRequired,
-  canRestore: PropTypes.bool,
-  onRestore: PropTypes.func,
-  onMarkReviewed: PropTypes.func,
-  reloadKey: PropTypes.number,
 }

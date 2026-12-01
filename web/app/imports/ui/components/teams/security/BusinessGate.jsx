@@ -4,7 +4,6 @@
 // about the person and the team: the edition, whether Business is sold here, whether the team's
 // Business has ended, and whether this person may buy it.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link as RouterLink } from 'react-router-dom'
@@ -44,7 +43,7 @@ export function useBusinessAccess() {
   }
 }
 
-export default function BusinessGateNotice({ gate }) {
+export default function BusinessGateNotice({ gate = null }) {
   // The paid funnel (growth-funnel business-sso, business-scim, business-log): shown once, and the click on its one action.
   const prompt = gatePrompt(gate)
   usePromptShown(prompt?.moment, Boolean(prompt))
@@ -67,11 +66,3 @@ export default function BusinessGateNotice({ gate }) {
     </Alert>
   )
 }
-BusinessGateNotice.propTypes = {
-  gate: PropTypes.shape({
-    feature: PropTypes.string.isRequired,
-    text: PropTypes.string.isRequired,
-    action: PropTypes.shape({ kind: PropTypes.string.isRequired, label: PropTypes.string.isRequired, to: PropTypes.string, href: PropTypes.string }),
-  }),
-}
-BusinessGateNotice.defaultProps = { gate: null }

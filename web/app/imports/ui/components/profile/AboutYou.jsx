@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTheme } from '@mui/material'
 import Alert from '@mui/material/Alert'
@@ -38,7 +37,7 @@ const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0
 const later = (fn) => window.requestAnimationFrame(() => window.requestAnimationFrame(fn))
 const editButtonOf = (id) => document.querySelector(`[data-about-you-fact="${id}"] [data-about-you-edit]`)
 
-function KindSelect({ id, value, onChange, disabled }) {
+function KindSelect({ id, value, onChange, disabled = false }) {
   return (
     <TextField id={id} select size="small" label="Kind" value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} sx={{ minWidth: 200 }}>
       {FACT_KINDS.map((kind) => <MenuItem key={kind} value={kind}>{KIND_LABELS[kind]}</MenuItem>)}
@@ -46,25 +45,9 @@ function KindSelect({ id, value, onChange, disabled }) {
   )
 }
 
-KindSelect.propTypes = {
-  id: PropTypes.string.isRequired,
-  value: PropTypes.string.isRequired,
-  onChange: PropTypes.func.isRequired,
-  disabled: PropTypes.bool,
-}
-KindSelect.defaultProps = { disabled: false }
-
-const factShape = PropTypes.shape({
-  id: PropTypes.string.isRequired,
-  kind: PropTypes.string.isRequired,
-  text: PropTypes.string.isRequired,
-  source: PropTypes.shape({ type: PropTypes.string, ref: PropTypes.string, label: PropTypes.string }).isRequired,
-  hidden: PropTypes.bool,
-})
-
 // A row's controls stay enabled while a change runs (a disabled button drops focus); the parent
 // ignores a second click until the first change is done.
-function FactRow({ fact, error, onSave, onHide, onRemove }) {
+function FactRow({ fact, error = '', onSave, onHide, onRemove }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(fact.text)
   const [kind, setKind] = useState(fact.kind)
@@ -120,15 +103,6 @@ function FactRow({ fact, error, onSave, onHide, onRemove }) {
     </Box>
   )
 }
-
-FactRow.propTypes = {
-  fact: factShape.isRequired,
-  error: PropTypes.string,
-  onSave: PropTypes.func.isRequired,
-  onHide: PropTypes.func.isRequired,
-  onRemove: PropTypes.func.isRequired,
-}
-FactRow.defaultProps = { error: '' }
 
 export default function AboutYou() {
   const theme = useTheme()

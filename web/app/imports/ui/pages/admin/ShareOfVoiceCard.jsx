@@ -3,7 +3,6 @@
 // other tools they name, and the latest answers. Weekly on Slatebox Cloud; Run now any time there.
 // Administrators only (the methods check again on the server).
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -36,7 +35,6 @@ function Trend({ trend }) {
     </Box>
   )
 }
-Trend.propTypes = { trend: PropTypes.arrayOf(PropTypes.object).isRequired }
 
 export default function ShareOfVoiceCard() {
   const [state, setState] = React.useState({ loading: true, view: null, error: null })

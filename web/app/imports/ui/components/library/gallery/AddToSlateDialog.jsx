@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
@@ -76,12 +75,4 @@ export default function AddToSlateDialog({ open, title, busy, onPick, onClose })
       </DialogActions>
     </Dialog>
   )
-}
-
-AddToSlateDialog.propTypes = {
-  open: PropTypes.bool.isRequired,
-  title: PropTypes.string,
-  busy: PropTypes.bool,
-  onPick: PropTypes.func.isRequired,
-  onClose: PropTypes.func.isRequired,
 }

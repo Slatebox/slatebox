@@ -1,5 +1,4 @@
 import React, { useEffect } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useAtom } from 'jotai'
 import Grid from '@mui/material/Grid2'
@@ -11,7 +10,6 @@ import IconButton from '@mui/material/IconButton'
 import FileCopyIcon from '@mui/icons-material/FileCopy'
 import promisify from '../../../api/client/promisify'
 import CONSTANTS from '../../../api/common/constants'
-import slateProps from '../../propTypes/slateProps'
 
 import {
   globalMessage,
@@ -64,11 +62,6 @@ export default function SlateEmbed({ slate, getOrientation }) {
       severity: 'info',
       autoHide: 10000,
     })
-  }
-
-  SlateEmbed.propTypes = {
-    slate: slateProps,
-    getOrientation: PropTypes.func.isRequired,
   }
 
   return (

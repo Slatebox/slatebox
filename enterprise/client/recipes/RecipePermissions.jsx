@@ -7,7 +7,6 @@
 // one, the recipe puts an approval card on its status slate instead. The person grants here; their
 // agent may too, through a token or connection that holds recipes:grant (recipes.grant, service.mjs).
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Checkbox from '@mui/material/Checkbox'
 import FormControlLabel from '@mui/material/FormControlLabel'
@@ -43,13 +42,4 @@ export default function RecipePermissions({ instanceId, manifest, config, grants
       {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
     </Box>
   )
-}
-
-RecipePermissions.propTypes = {
-  instanceId: PropTypes.string.isRequired,
-  manifest: PropTypes.object,
-  config: PropTypes.object,
-  grants: PropTypes.arrayOf(PropTypes.object),
-  onChanged: PropTypes.func.isRequired,
-  disabled: PropTypes.bool,
 }

@@ -2,7 +2,6 @@
 // and name, or, for a board brought in from a connection (Miro), the way back to the original. The
 // slate is a copy kept beside the board, not a move: "Imported from Miro · Open original".
 import React from 'react'
-import PropTypes from 'prop-types'
 import Link from '@mui/material/Link'
 import Typography from '@mui/material/Typography'
 
@@ -24,9 +23,4 @@ export default function ImportedFrom({ imported, sx }) {
       ) : imported.fileName ? `Imported from the ${imported.format} file ${imported.fileName}.` : `Imported from ${imported.format}.`}
     </Typography>
   )
-}
-
-ImportedFrom.propTypes = {
-  imported: PropTypes.shape({ format: PropTypes.string, fileName: PropTypes.string, sourceUrl: PropTypes.string }),
-  sx: PropTypes.object,
 }

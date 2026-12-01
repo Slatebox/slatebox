@@ -9,7 +9,6 @@ import { useTheme } from '@mui/material/styles'
 import SvgIcon from '@mui/material/SvgIcon'
 import Typography from '@mui/material/Typography'
 import Container from '@mui/material/Container'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import CSSUnicorn from '../components/ai/Unicorn'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
@@ -87,8 +86,4 @@ export default function AIPassthrough({
       </Box>
     </Container>
   )
-}
-
-AIPassthrough.propTypes = {
-  referralCode: PropTypes.string,
 }

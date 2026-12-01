@@ -1,8 +1,9 @@
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Tabs from '@mui/material/Tabs'
 import Typography from '@mui/material/Typography'
+
+const NO_SX = {}
 
 // The parts of the account pages (Profile and its tabs, My library, Library review, the admin
 // cards): tabs, panels and sections with one left edge. The page itself is AppPage
@@ -33,7 +34,7 @@ export const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation 
 // the column: readable lines on a wide screen (the stand-alone pages and the admin cards)
 export const COLUMN_WIDTH = 760
 
-export function AccountPage({ title, children }) {
+export function AccountPage({ title = null, children = null }) {
   return (
     <Box
       sx={{
@@ -56,17 +57,10 @@ export function AccountPage({ title, children }) {
   )
 }
 
-AccountPage.propTypes = {
-  title: PropTypes.node,
-  children: PropTypes.node,
-}
-
-AccountPage.defaultProps = { title: null, children: null }
-
 // The page's tabs: each tab is as wide as its label, SPACE.block apart, so the first label and
 // its underline both start on the column's edge (no negative margin to clip at 390px). A
 // hairline closes the row, and on a phone the row scrolls instead of widening the page.
-export function AccountTabs({ children, ...props }) {
+export function AccountTabs({ children = null, ...props }) {
   return (
     <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: SPACE.section, minWidth: 0 }}>
       <Tabs
@@ -88,17 +82,11 @@ export function AccountTabs({ children, ...props }) {
   )
 }
 
-AccountTabs.propTypes = {
-  children: PropTypes.node,
-}
-
-AccountTabs.defaultProps = { children: null }
-
 // A tab's content: sections stacked with one rhythm and a hairline between them. Anything
 // before the first section (an alert, an intro line) sits SPACE.block above it with no rule;
 // everything after the first section, section or not, starts with the rule, so an alert or a
 // line of copy between sections never breaks the rhythm.
-export function AccountPanel({ children, sx }) {
+export function AccountPanel({ children = null, sx = NO_SX }) {
   return (
     <Box
       sx={{
@@ -120,19 +108,12 @@ export function AccountPanel({ children, sx }) {
   )
 }
 
-AccountPanel.propTypes = {
-  children: PropTypes.node,
-  sx: PropTypes.shape({}),
-}
-
-AccountPanel.defaultProps = { children: null, sx: {} }
-
 // A section: a heading, its body (lines SPACE.text apart), then its actions and fine print.
 // Text: body copy is plain Typography (body1, text.primary); notes, conditions and small print
 // are FinePrint (body2, text.secondary). Buttons in AccountActions are medium: the section's
 // main action contained, the others outlined. Small text buttons are only for controls on a
 // row of a list (Remove, Change, Test connection).
-export function AccountSection({ title, children, sx, ...props }) {
+export function AccountSection({ title = null, children = null, sx = NO_SX, ...props }) {
   return (
     <Box
       component="section"
@@ -151,16 +132,8 @@ export function AccountSection({ title, children, sx, ...props }) {
   )
 }
 
-AccountSection.propTypes = {
-  title: PropTypes.node,
-  children: PropTypes.node,
-  sx: PropTypes.shape({}),
-}
-
-AccountSection.defaultProps = { title: null, children: null, sx: {} }
-
 // A row of buttons: room above it, room between them, wraps on a phone.
-export function AccountActions({ children, sx }) {
+export function AccountActions({ children = null, sx = NO_SX }) {
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.text, pt: SPACE.hair, ...sx }}>
       {children}
@@ -168,16 +141,9 @@ export function AccountActions({ children, sx }) {
   )
 }
 
-AccountActions.propTypes = {
-  children: PropTypes.node,
-  sx: PropTypes.shape({}),
-}
-
-AccountActions.defaultProps = { children: null, sx: {} }
-
 // The small print that belongs to a section (what Pro includes, notes under a field). Under a
 // row of buttons it takes sx={{ mt: SPACE.text }}: the section's 12px gap plus 12px = 24px.
-export function FinePrint({ children, sx, ...props }) {
+export function FinePrint({ children = null, sx = NO_SX, ...props }) {
   return (
     // eslint-disable-next-line react/jsx-props-no-spreading
     <Typography variant="body2" color="text.secondary" sx={sx} {...props}>
@@ -186,15 +152,8 @@ export function FinePrint({ children, sx, ...props }) {
   )
 }
 
-FinePrint.propTypes = {
-  children: PropTypes.node,
-  sx: PropTypes.shape({}),
-}
-
-FinePrint.defaultProps = { children: null, sx: {} }
-
 // Detail grouped with the copy above it: a quiet tinted panel.
-export function AccountNote({ children, sx, ...props }) {
+export function AccountNote({ children = null, sx = NO_SX, ...props }) {
   return (
     <Box
       sx={{
@@ -211,13 +170,6 @@ export function AccountNote({ children, sx, ...props }) {
     </Box>
   )
 }
-
-AccountNote.propTypes = {
-  children: PropTypes.node,
-  sx: PropTypes.shape({}),
-}
-
-AccountNote.defaultProps = { children: null, sx: {} }
 
 // A danger-zone Alert: its button sits on the right on a wide screen and under the warning on a
 // phone, instead of squeezing the warning into a narrow strip.

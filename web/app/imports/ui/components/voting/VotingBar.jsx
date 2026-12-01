@@ -4,7 +4,6 @@
 // same actions every agent calls (votes.*, timer.set), so a dot from the bar and one from an MCP
 // client meet the same rules. "Vote and timer" in the slate menu opens its setup.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -78,10 +77,4 @@ export default function VotingBar({ shareId, selectedIds = [], selectedLabel = '
     <VotingBarView model={model} onCall={onCall} busy={busy} error={error} notice={notice}
       onSetup={() => setSetup(true)} onCloseSetup={() => setSetup(false)} onShowAll={() => setAllResults(true)} />
   )
-}
-
-VotingBar.propTypes = {
-  shareId: PropTypes.string,
-  selectedIds: PropTypes.arrayOf(PropTypes.string),
-  selectedLabel: PropTypes.string,
 }

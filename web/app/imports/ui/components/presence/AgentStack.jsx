@@ -2,7 +2,6 @@
 // caret. As a button it opens the agents menu and carries the tasks badge; with no agents yet it reads
 // "+ Agents" in words where this person can invite one, else "Agents" beside an empty hexagon.
 import React, { forwardRef } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import ButtonBase from '@mui/material/ButtonBase'
 import Tooltip from '@mui/material/Tooltip'
@@ -22,10 +21,6 @@ export function AgentMarks({ agents, colors }) {
     </Stack>
   )
 }
-AgentMarks.propTypes = {
-  agents: PropTypes.shape({ shown: PropTypes.arrayOf(PropTypes.object).isRequired, more: PropTypes.number.isRequired, paused: PropTypes.bool }).isRequired,
-  colors: PropTypes.objectOf(PropTypes.string).isRequired,
-}
 
 /** The tasks badge: how many need you, or a small dot while some are open. Its words are in the trigger's label. */
 function Badge({ badge, colors }) {
@@ -42,7 +37,6 @@ function Badge({ badge, colors }) {
     </Box>
   )
 }
-Badge.propTypes = { badge: PropTypes.shape({ kind: PropTypes.string, count: PropTypes.number }), colors: PropTypes.objectOf(PropTypes.string).isRequired }
 
 /** The agents menu's trigger. */
 const AgentStack = forwardRef(function AgentStack({ agents, colors, open, menuId, onOpen, canInvite = false, compact = false }, ref) {
@@ -72,13 +66,4 @@ const AgentStack = forwardRef(function AgentStack({ agents, colors, open, menuId
     </Tooltip>
   )
 })
-AgentStack.propTypes = {
-  agents: PropTypes.shape({ label: PropTypes.string, empty: PropTypes.bool, paused: PropTypes.bool, badge: PropTypes.object }).isRequired,
-  colors: PropTypes.objectOf(PropTypes.string).isRequired,
-  open: PropTypes.bool,
-  menuId: PropTypes.string,
-  onOpen: PropTypes.func.isRequired,
-  canInvite: PropTypes.bool,
-  compact: PropTypes.bool,
-}
 export default AgentStack

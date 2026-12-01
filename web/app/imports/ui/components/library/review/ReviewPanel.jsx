@@ -1,5 +1,4 @@
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Link as RouterLink, useNavigate } from 'react-router-dom'
 import Paper from '@mui/material/Paper'
 import Box from '@mui/material/Box'
@@ -35,7 +34,7 @@ const STATE_WORDS = { submitted: 'Submitted', in_review: 'In review', changes_re
 // Either way it takes its own room: the canvas shrinks around it, so it never covers a card or a card's bar.
 // A suggested integration has no canvas: the panel stands alone on its own page (/admin/library/review/:itemId,
 // `standalone`), with what Slatebox found reaching the server in place of the canvas, and "Check again".
-export default function ReviewPanel({ slate, itemId: givenItemId, standalone }) {
+export default function ReviewPanel({ slate = null, itemId: givenItemId = null, standalone = false }) {
   const wideScreen = useMediaQuery('(min-width:1000px)')
   const wide = wideScreen || standalone
   const navigate = useNavigate()
@@ -417,15 +416,6 @@ function RefineTurn({ turn, last = false, onAgain = null, onKeep, onDiscard, onC
   )
 }
 
-RefineTurn.propTypes = {
-  turn: PropTypes.shape({ role: PropTypes.string, text: PropTypes.string, state: PropTypes.string, error: PropTypes.string, answer: PropTypes.object }).isRequired,
-  onKeep: PropTypes.func.isRequired,
-  onDiscard: PropTypes.func.isRequired,
-  onChange: PropTypes.func.isRequired,
-  last: PropTypes.bool,
-  onAgain: PropTypes.func,
-}
-
 /** A suggested integration's facts and the reviewer's own check of its server. */
 function IntegrationCheck({ item, reviewing, checking, onCheck }) {
   const fields = item.pendingIntegration || item.integration || {}
@@ -449,7 +439,3 @@ function IntegrationCheck({ item, reviewing, checking, onCheck }) {
     </Box>
   )
 }
-IntegrationCheck.propTypes = { item: PropTypes.object.isRequired, reviewing: PropTypes.bool, checking: PropTypes.bool, onCheck: PropTypes.func.isRequired }
-
-ReviewPanel.propTypes = { slate: PropTypes.object, itemId: PropTypes.string, standalone: PropTypes.bool }
-ReviewPanel.defaultProps = { slate: null, itemId: null, standalone: false }

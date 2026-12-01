@@ -1,6 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import PropTypes from 'prop-types'
 import { useAtomValue } from 'jotai'
 import { Box, Button, ButtonBase, Drawer, IconButton, Paper, Popover, Snackbar, Tooltip, Typography, useMediaQuery } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
@@ -98,7 +97,7 @@ function sheetPlace(phone, narrow, right) {
  * one Builder button that opens a sheet with all of it; from 1024px it is always whole. The Save sheet opens under the
  * header (a bottom sheet on a phone), never a modal.
  */
-export default function BuildBar({ slate }) {
+export default function BuildBar({ slate = null }) {
   const builder = useBuilder(slate)
   const header = useAtomValue(builderHeaderSlot)
   const intro = useAtomValue(conversationIntroSlot)
@@ -287,11 +286,3 @@ export default function BuildBar({ slate }) {
       anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} />
   </>
 }
-
-BuildBar.propTypes = {
-  slate: PropTypes.shape({
-    shareId: PropTypes.string,
-    library: PropTypes.shape({ mode: PropTypes.string, itemId: PropTypes.string, boardId: PropTypes.string, parent: PropTypes.object }),
-  }),
-}
-BuildBar.defaultProps = { slate: null }

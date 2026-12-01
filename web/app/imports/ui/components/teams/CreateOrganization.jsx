@@ -283,11 +283,3 @@ export default function CreateOrganization({ privateBetaAccess }) {
     </>
   )
 }
-
-// CreateOrganization.propTypes = {
-//   privateBetaAccess: PropTypes.bool,
-// }
-
-// CreateOrganization.PropTypes.defaultProps = {
-//   privateBetaAccess: false,
-// }

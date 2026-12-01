@@ -3,7 +3,6 @@
 // admin.installs for administrators only). Downloads, not people: a download can be a mirror, a
 // cache or a CI run, and nothing here names anyone.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from 'react-router-dom'
 import Alert from '@mui/material/Alert'
@@ -41,7 +40,7 @@ function change(nowN, before, span) {
   return `${d >= 0 ? '+' : '−'}${num(Math.abs(d))} on the ${span} before`
 }
 
-function Section({ title, detail, children, id }) {
+function Section({ title, detail = null, children, id }) {
   return (
     <Box component="section" sx={cardSx} data-installs-card={id}>
       <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>{title}</Typography>
@@ -50,10 +49,8 @@ function Section({ title, detail, children, id }) {
     </Box>
   )
 }
-Section.propTypes = { title: PropTypes.string.isRequired, detail: PropTypes.node, children: PropTypes.node.isRequired, id: PropTypes.string.isRequired }
-Section.defaultProps = { detail: null }
 
-function Stat({ value, label, note }) {
+function Stat({ value = null, label, note = null }) {
   return (
     <Box>
       <Typography sx={{ fontSize: 26, fontWeight: 750, fontVariantNumeric: 'tabular-nums' }}>{num(value)}</Typography>
@@ -62,8 +59,6 @@ function Stat({ value, label, note }) {
     </Box>
   )
 }
-Stat.propTypes = { value: PropTypes.number, label: PropTypes.string.isRequired, note: PropTypes.string }
-Stat.defaultProps = { value: null, note: null }
 
 // One package's downloads a day: thin bars on one axis, a tooltip on each day, the numbers also in words.
 function DailyBars({ daily, name }) {
@@ -101,7 +96,6 @@ function DailyBars({ daily, name }) {
     </Box>
   )
 }
-DailyBars.propTypes = { daily: PropTypes.arrayOf(PropTypes.object).isRequired, name: PropTypes.string.isRequired }
 
 const PACKAGE_WORDS = {
   slatebox: 'The slatebox command: npx slatebox install, update and the rest',
@@ -127,9 +121,8 @@ function NpmPackage({ p }) {
     </Section>
   )
 }
-NpmPackage.propTypes = { p: PropTypes.object.isRequired }
 
-function Releases({ github, weekAgoDay }) {
+function Releases({ github, weekAgoDay = null }) {
   const since = weekAgoDay ? `since ${dayLabel(weekAgoDay)}` : null
   return (
     <Section id="github" title="Self-hosted servers (GitHub releases)"
@@ -158,8 +151,6 @@ function Releases({ github, weekAgoDay }) {
     </Section>
   )
 }
-Releases.propTypes = { github: PropTypes.object.isRequired, weekAgoDay: PropTypes.string }
-Releases.defaultProps = { weekAgoDay: null }
 
 function History({ rows }) {
   if (rows.length < 2) return null
@@ -176,9 +167,8 @@ function History({ rows }) {
     </Section>
   )
 }
-History.propTypes = { rows: PropTypes.arrayOf(PropTypes.object).isRequired }
 
-function Tally({ title, rows, labels }) {
+function Tally({ title, rows, labels = null }) {
   return (
     <Box component="table" sx={{ ...tableSx, minWidth: 0 }}>
       <thead><tr><th scope="col">{title}</th><th scope="col">Installs</th></tr></thead>
@@ -189,8 +179,6 @@ function Tally({ title, rows, labels }) {
     </Box>
   )
 }
-Tally.propTypes = { title: PropTypes.string.isRequired, rows: PropTypes.arrayOf(PropTypes.object).isRequired, labels: PropTypes.object }
-Tally.defaultProps = { labels: null }
 
 // The installs whose owners chose to register at the end of npx slatebox install (opt-in only).
 function Registrations() {

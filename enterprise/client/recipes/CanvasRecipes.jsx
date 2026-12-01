@@ -5,7 +5,6 @@
 // (MaintainedNotes) and the Undo after Stop updating in the note bar (StoppedUndo), when the slate is kept in a repository, its sync line (SyncedWithRepo), and, right
 // after the person a recipe runs for keeps its suggestions, "Apply future updates automatically?" once (AutoApplyAsk).
 import React from 'react'
-import PropTypes from 'prop-types'
 import MaintainedNotes from './MaintainedNotes'
 import SyncedWithRepo from './SyncedWithRepo'
 import AutoApplyAsk from './AutoApplyAsk'
@@ -20,10 +19,4 @@ export default function CanvasRecipes(props) {
       <AutoApplyAsk slate={props.slate} canEdit={props.canEdit} />
     </>
   )
-}
-
-CanvasRecipes.propTypes = {
-  slate: PropTypes.object,
-  canEdit: PropTypes.bool,
-  readSelection: PropTypes.func,
 }

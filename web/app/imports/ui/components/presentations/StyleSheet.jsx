@@ -1,5 +1,4 @@
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import Popover from '@mui/material/Popover'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -136,18 +135,4 @@ export default function StyleSheet({ anchorEl, onClose, current, onPick, onRever
       </Box>
     </Popover>
   )
-}
-
-StyleSheet.propTypes = {
-  anchorEl: PropTypes.any,
-  onClose: PropTypes.func.isRequired,
-  current: PropTypes.string,
-  onPick: PropTypes.func.isRequired,
-  onRevert: PropTypes.func,
-  canRevert: PropTypes.bool,
-  onRefine: PropTypes.func.isRequired,
-  onRemix: PropTypes.func.isRequired,
-  busy: PropTypes.bool,
-  pictures: PropTypes.arrayOf(PropTypes.shape({ slot: PropTypes.number, url: PropTypes.string, why: PropTypes.string, query: PropTypes.string, source: PropTypes.string, credit: PropTypes.string })),
-  onPicture: PropTypes.func,
 }

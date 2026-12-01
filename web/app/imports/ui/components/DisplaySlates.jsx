@@ -1,7 +1,6 @@
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable no-nested-ternary */
 import React, { useEffect } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { useTheme } from '@mui/material/styles'
@@ -339,16 +338,6 @@ export default function DisplaySlates({
     }
     default:
       break
-  }
-
-  DisplaySlates.propTypes = {
-    sentSlateMinimumPerPage: PropTypes.number,
-    type: PropTypes.string.isRequired,
-    userId: PropTypes.string,
-    pinSlatePerPageCount: PropTypes.string,
-    cols: PropTypes.number,
-    cellHeight: PropTypes.number,
-    showDescription: PropTypes.string,
   }
 
   const VISIBILITY_ICONS = { public: <PublicIcon color="inherit" />, unlisted: <VpnLockIcon color="inherit" />, projectLink: <LinkIcon color="inherit" />, private: <LockIcon /> }

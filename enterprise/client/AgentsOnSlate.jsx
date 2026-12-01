@@ -21,7 +21,6 @@
 // More agents for the full walkthrough. Add says plainly when it can't be instant (addDecision).
 // Adding never changes how its outside changes are approved: Ask first stays its default.
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link } from 'react-router-dom'
@@ -283,31 +282,6 @@ export function InvitePanel({ open, anchorEl, onClose, shareId, readView, integr
     </Popper>
   )
 }
-InvitePanel.propTypes = {
-  open: PropTypes.bool,
-  anchorEl: PropTypes.shape({ contains: PropTypes.func, focus: PropTypes.func }),
-  onClose: PropTypes.func.isRequired,
-  shareId: PropTypes.string,
-  readView: PropTypes.func,
-  // eslint-disable-next-line react/forbid-prop-types
-  integrations: PropTypes.arrayOf(PropTypes.object),
-  // eslint-disable-next-line react/forbid-prop-types
-  invited: PropTypes.arrayOf(PropTypes.object),
-  setting: PropTypes.shape({ outsideAgents: PropTypes.string, canChange: PropTypes.bool }),
-  isOwner: PropTypes.bool,
-  onAdded: PropTypes.func,
-  onMore: PropTypes.func,
-  onChanged: PropTypes.func,
-}
-
-AgentsOnSlate.propTypes = {
-  // eslint-disable-next-line react/forbid-prop-types
-  slate: PropTypes.object.isRequired,
-  canEdit: PropTypes.bool,
-  readSelection: PropTypes.func,
-  readView: PropTypes.func,
-  chatOpen: PropTypes.bool,
-}
 
 /**
  * agents.chip: an invited agent's own part of its roster chip's popover: what it adds and sees, how to
@@ -391,7 +365,6 @@ export function AgentChanges({ c, shareId, canEdit, waiting }) {
     </Box>
   )
 }
-AgentChanges.propTypes = { c: PropTypes.shape({ _id: PropTypes.string, name: PropTypes.string, mine: PropTypes.bool, removable: PropTypes.bool, inviterName: PropTypes.string }).isRequired, shareId: PropTypes.string, canEdit: PropTypes.bool, waiting: PropTypes.number }
 
 export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused = false, waiting = 0 }) {
   const connections = useConnections(shareId)
@@ -466,12 +439,4 @@ export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused
       )}
     </Box>
   )
-}
-
-InvitedAgentControls.propTypes = {
-  agentId: PropTypes.string,
-  shareId: PropTypes.string,
-  canEdit: PropTypes.bool,
-  paused: PropTypes.bool,
-  waiting: PropTypes.number,
 }

@@ -2,7 +2,6 @@
 /* eslint-disable react/jsx-boolean-value */
 /* eslint-disable no-underscore-dangle */
 import React, { Suspense, lazy, useEffect } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { recipeInstallPath } from '../api/common/login-return.mjs'
 import { Navigate, Route, Routes, useParams, useSearchParams } from 'react-router-dom'
@@ -101,10 +100,6 @@ function AdminRoute({ children }) {
   return children
 }
 
-AdminRoute.propTypes = {
-  children: PropTypes.node.isRequired,
-}
-
 function SlateCreateRoute() {
   const [searchparams] = useSearchParams()
   const bearer = searchparams.get('bearer')
@@ -169,10 +164,6 @@ function ProfileRoute() {
   const to = account === 'skip' ? null : oldProLink(params, account)
   if (to) return <Navigate to={to} replace />
   return <PrivateRoute><Profile /></PrivateRoute>
-}
-
-PrivateRoute.propTypes = {
-  children: PropTypes.node.isRequired,
 }
 
 // A link from one slate to another (Make a copy, a notification) opens the other slate afresh.

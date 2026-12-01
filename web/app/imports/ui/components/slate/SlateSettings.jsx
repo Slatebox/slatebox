@@ -1,6 +1,5 @@
 /* eslint-disable no-underscore-dangle */
 import React from 'react'
-import PropTypes from 'prop-types'
 import Grid from '@mui/material/Grid2'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
@@ -205,8 +204,4 @@ export default function SlateSettings({ onChange }) {
       </Grid>
     </Grid>
   )
-}
-
-SlateSettings.propTypes = {
-  onChange: PropTypes.func.isRequired,
 }

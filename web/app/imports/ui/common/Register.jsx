@@ -1,6 +1,5 @@
 /* eslint-disable no-underscore-dangle */
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import Avatar from '@mui/material/Avatar'
@@ -537,22 +536,5 @@ export default function Register({ user = null }) {
       </Container>
     </Dialog>
   )
-}
-
-Register.propTypes = {
-  user: PropTypes.shape({
-    _id: PropTypes.string,
-    isAnonymous: PropTypes.bool,
-    emails: PropTypes.arrayOf(
-      PropTypes.shape({
-        address: PropTypes.string,
-        verified: PropTypes.bool,
-      })
-    ),
-    profile: PropTypes.shape({
-      firstName: PropTypes.string,
-      lastName: PropTypes.string,
-    }),
-  }),
 }
 

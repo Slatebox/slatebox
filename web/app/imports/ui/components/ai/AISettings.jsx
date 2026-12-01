@@ -3,7 +3,6 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useAtom, useSetAtom } from 'jotai'
 import React, { useEffect } from 'react'
-import PropTypes from 'prop-types'
 import Dialog from '@mui/material/Dialog'
 import Grid from '@mui/material/Grid2'
 import DialogTitle from '@mui/material/DialogTitle'
@@ -339,18 +338,4 @@ export default function AISettings({
       </DialogActions>
     </Dialog>
   )
-}
-
-AISettings.propTypes = {
-  isOpen: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  showPrompt: PropTypes.bool.isRequired,
-  title: PropTypes.string.isRequired,
-  textLabel: PropTypes.string.isRequired,
-  isOnCanvas: PropTypes.bool.isRequired,
-  saveLabel: PropTypes.string.isRequired,
-  shareId: PropTypes.string.isRequired,
-  enteredPrompt: PropTypes.string.isRequired,
-  onChangePrompt: PropTypes.func,
-  userAISettings: PropTypes.node,
 }

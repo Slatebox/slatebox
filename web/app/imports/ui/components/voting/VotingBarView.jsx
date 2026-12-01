@@ -2,7 +2,6 @@
 // a dot on the selected note, who has voted), the results after the reveal, and, for people who may
 // edit the slate, starting, revealing, summarizing and clearing. No Meteor here: VotingBar.jsx wires it.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Paper from '@mui/material/Paper'
@@ -23,7 +22,6 @@ function Confirm({ text, yes, onYes, onNo, busy, name }) {
     </Box>
   )
 }
-Confirm.propTypes = { text: PropTypes.string.isRequired, yes: PropTypes.string.isRequired, onYes: PropTypes.func.isRequired, onNo: PropTypes.func.isRequired, busy: PropTypes.bool, name: PropTypes.string }
 
 function Setup({ onCall, onClose, busy, replacing = false }) {
   const [asking, setAsking] = React.useState(false)
@@ -58,7 +56,6 @@ function Setup({ onCall, onClose, busy, replacing = false }) {
     </Box>
   )
 }
-Setup.propTypes = { onCall: PropTypes.func.isRequired, onClose: PropTypes.func.isRequired, busy: PropTypes.bool, replacing: PropTypes.bool }
 
 export default function VotingBarView({ model, onCall, onCloseSetup, onSetup, onShowAll, busy = false, error = '', notice = '' }) {
   const [clearing, setClearing] = React.useState(false)
@@ -144,16 +141,4 @@ export default function VotingBarView({ model, onCall, onCloseSetup, onSetup, on
       {error && <Typography variant="caption" color="error" role="alert" data-vote-error="">{error}</Typography>}
     </Paper>
   )
-}
-
-VotingBarView.propTypes = {
-  // eslint-disable-next-line react/forbid-prop-types
-  model: PropTypes.object,
-  onCall: PropTypes.func.isRequired,
-  onCloseSetup: PropTypes.func.isRequired,
-  onSetup: PropTypes.func,
-  onShowAll: PropTypes.func,
-  busy: PropTypes.bool,
-  error: PropTypes.string,
-  notice: PropTypes.string,
 }

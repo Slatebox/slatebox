@@ -1,5 +1,4 @@
 import React from 'react'
-import PropTypes from 'prop-types'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
@@ -22,7 +21,7 @@ import { PUBLISH_LINE, kindLabel, publishDefaults, publishInput } from './librar
 // goes, the details people find it by, and a note for the reviewer. A category is a smart component's
 // (the reviewer may still give a slate one). It sends library.submit; the
 // item waits in the review queue until an administrator approves it. Nothing is public before that.
-export default function PublishDialog({ open, onClose, onSubmitted, kind, shareId, name, description, libraryOrigin, existing, previewSlate }) {
+export default function PublishDialog({ open = false, onClose, onSubmitted = null, kind, shareId = null, name = '', description = '', libraryOrigin = null, existing = null, previewSlate = null }) {
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down('sm'))
   const [fields, setFields] = React.useState(() => publishDefaults({ kind, name, description, libraryOrigin }))
@@ -95,21 +94,4 @@ export default function PublishDialog({ open, onClose, onSubmitted, kind, shareI
       </DialogActions>
     </Dialog>
   )
-}
-
-PublishDialog.propTypes = {
-  open: PropTypes.bool,
-  onClose: PropTypes.func.isRequired,
-  onSubmitted: PropTypes.func,
-  kind: PropTypes.oneOf(['slate', 'presentation']).isRequired,
-  shareId: PropTypes.string,
-  name: PropTypes.string,
-  description: PropTypes.string,
-  libraryOrigin: PropTypes.shape({ title: PropTypes.string }),
-  existing: PropTypes.shape({ title: PropTypes.string, summary: PropTypes.string, description: PropTypes.string, status: PropTypes.string }),
-  previewSlate: PropTypes.object,
-}
-
-PublishDialog.defaultProps = {
-  open: false, onSubmitted: null, shareId: null, name: '', description: '', libraryOrigin: null, existing: null, previewSlate: null,
 }

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -76,10 +75,4 @@ export default function Balance({ wallet, summary, onChange }) {
       <Charges wallet={wallet} key={chargesKey} />
     </AccountSection>
   )
-}
-
-Balance.propTypes = {
-  wallet: PropTypes.oneOf(['me', 'team']).isRequired,
-  summary: PropTypes.object.isRequired,
-  onChange: PropTypes.func,
 }

@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from 'react-router-dom'
 import Link from '@mui/material/Link'
@@ -30,7 +29,7 @@ const chipId = () => {
   return `source-fact-${nextId}`
 }
 
-function ToolRow({ tool, personalizationOn, onSwitch, onKept, announce, disabled }) {
+function ToolRow({ tool, personalizationOn, onSwitch, onKept, announce, disabled = false }) {
   const [looking, setLooking] = useState(false)
   const [error, setError] = useState('')
   const [say, setSay] = useState('')
@@ -143,21 +142,11 @@ function ToolRow({ tool, personalizationOn, onSwitch, onKept, announce, disabled
   )
 }
 
-ToolRow.propTypes = {
-  tool: PropTypes.shape({ ref: PropTypes.string.isRequired, name: PropTypes.string.isRequired, on: PropTypes.bool.isRequired }).isRequired,
-  personalizationOn: PropTypes.bool.isRequired,
-  onSwitch: PropTypes.func.isRequired,
-  onKept: PropTypes.func.isRequired,
-  announce: PropTypes.func.isRequired,
-  disabled: PropTypes.bool,
-}
-ToolRow.defaultProps = { disabled: false }
-
 /**
  * The section's body: the tools, each with its switch. setSource(key, on) saves a switch through
  * About you's own queue (profile.settings) and resolves once the switches are read again.
  */
-export default function ToolSources({ settings, setSource, onKept, announce, disabled }) {
+export default function ToolSources({ settings = null, setSource, onKept, announce, disabled = false }) {
   const [tools, setTools] = useState(null)
   const [error, setError] = useState('')
   const read = useCallback(async () => {
@@ -190,12 +179,3 @@ export default function ToolSources({ settings, setSource, onKept, announce, dis
     </Box>
   )
 }
-
-ToolSources.propTypes = {
-  settings: PropTypes.shape({ on: PropTypes.bool, sources: PropTypes.object }),
-  setSource: PropTypes.func.isRequired,
-  onKept: PropTypes.func.isRequired,
-  announce: PropTypes.func.isRequired,
-  disabled: PropTypes.bool,
-}
-ToolSources.defaultProps = { settings: null, disabled: false }

@@ -13,7 +13,6 @@
 // Which sections a person sees, the name rule and the delete copy live in
 // components/teams/team-settings-model.mjs. ?section=<id> opens a section.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link as RouterLink, useSearchParams } from 'react-router-dom'
@@ -84,7 +83,7 @@ const dangerCard = (theme) => ({
   ...theme.applyStyles('dark', { bgcolor: '#3a2624', borderColor: '#7a3d36' }),
 })
 
-function Card({ title, icon: Icon, children, danger, ...props }) {
+function Card({ title = null, icon: Icon = null, children = null, danger = false, ...props }) {
   return (
     // eslint-disable-next-line react/jsx-props-no-spreading
     <Box component="section" sx={danger ? dangerCard : card} {...props}>
@@ -98,10 +97,8 @@ function Card({ title, icon: Icon, children, danger, ...props }) {
     </Box>
   )
 }
-Card.propTypes = { title: PropTypes.node, icon: PropTypes.elementType, children: PropTypes.node, danger: PropTypes.bool }
-Card.defaultProps = { title: null, icon: null, children: null, danger: false }
 
-function SectionHeader({ id, title, intro }) {
+function SectionHeader({ id, title, intro = null }) {
   return (
     <Box sx={{ mb: 0.5 }}>
       {/* tabIndex -1: choosing a section moves focus here, so keyboard and screen-reader users land on it */}
@@ -110,8 +107,6 @@ function SectionHeader({ id, title, intro }) {
     </Box>
   )
 }
-SectionHeader.propTypes = { id: PropTypes.string.isRequired, title: PropTypes.string.isRequired, intro: PropTypes.node }
-SectionHeader.defaultProps = { intro: null }
 
 function Fact({ label, value }) {
   return (
@@ -121,7 +116,6 @@ function Fact({ label, value }) {
     </Box>
   )
 }
-Fact.propTypes = { label: PropTypes.string.isRequired, value: PropTypes.node.isRequired }
 
 // A row that opens another page: what it is, one line on what is there, and a chevron.
 function LinkRow({ to, title, detail, testId }) {
@@ -137,10 +131,8 @@ function LinkRow({ to, title, detail, testId }) {
     </Box>
   )
 }
-LinkRow.propTypes = { to: PropTypes.string.isRequired, title: PropTypes.string.isRequired, detail: PropTypes.node.isRequired, testId: PropTypes.string }
-LinkRow.defaultProps = { testId: undefined }
 
-function TeamName({ org, admin, noun }) {
+function TeamName({ org = null, admin, noun }) {
   const [name, setName] = React.useState(org?.name ?? '')
   const [note, setNote] = React.useState(null)
   const [busy, setBusy] = React.useState(false)
@@ -180,10 +172,8 @@ function TeamName({ org, admin, noun }) {
     </Card>
   )
 }
-TeamName.propTypes = { org: PropTypes.shape({ _id: PropTypes.string, name: PropTypes.string }), admin: PropTypes.bool.isRequired, noun: PropTypes.string.isRequired }
-TeamName.defaultProps = { org: null }
 
-function DeleteTeam({ org, owner, implications, failed, onRetry, noun, people }) {
+function DeleteTeam({ org = null, owner, implications = null, failed = false, onRetry, noun, people }) {
   const [open, setOpen] = React.useState(false)
   const [typed, setTyped] = React.useState('')
   const [busy, setBusy] = React.useState(false)
@@ -262,11 +252,6 @@ function DeleteTeam({ org, owner, implications, failed, onRetry, noun, people })
     </Card>
   )
 }
-DeleteTeam.propTypes = {
-  org: PropTypes.shape({ name: PropTypes.string }), owner: PropTypes.bool.isRequired, implications: PropTypes.shape({}),
-  failed: PropTypes.bool, onRetry: PropTypes.func.isRequired, noun: PropTypes.string.isRequired, people: PropTypes.string.isRequired,
-}
-DeleteTeam.defaultProps = { org: null, implications: null, failed: false }
 
 function TeamAI({ noun }) {
   const [settings, setSettings] = React.useState(null)
@@ -300,7 +285,6 @@ function TeamAI({ noun }) {
     </Card>
   )
 }
-TeamAI.propTypes = { noun: PropTypes.string.isRequired }
 
 export default function TeamSettings() {
   const t = useTranslator()

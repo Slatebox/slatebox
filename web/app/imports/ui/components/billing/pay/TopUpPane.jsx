@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import CONSTANTS from '../../../../api/common/constants'
@@ -15,7 +14,7 @@ const whole = cents => (cents % 100 ? money(cents) : `$${cents / 100}`)
 // Top up a balance (yours, or the team's for an admin): why, the amount, then pay (design §5.1).
 // The price is the server's quote (wallet.quote, topUp.cardFee): "Top up $10" with "includes
 // processing" when the card processing is folded into the price; never a separate fee line.
-export default function TopUpPane({ state, summary, onChoose, pay }) {
+export default function TopUpPane({ state, summary = null, onChoose, pay }) {
   const team = state.request?.wallet === 'team'
   const amounts = summary?.topUpAmounts || [1000, 2500, 5000, 10000]
   const amountCents = state.choice?.amountCents || amounts[0]
@@ -75,11 +74,3 @@ export default function TopUpPane({ state, summary, onChoose, pay }) {
     />
   )
 }
-
-TopUpPane.propTypes = {
-  state: PropTypes.shape({ stage: PropTypes.string, request: PropTypes.shape({ wallet: PropTypes.string, reason: PropTypes.string }), choice: PropTypes.shape({ amountCents: PropTypes.number }) }).isRequired,
-  summary: PropTypes.shape({ topUpAmounts: PropTypes.arrayOf(PropTypes.number), firstTopUp: PropTypes.bool, teamFirstTopUp: PropTypes.bool }),
-  onChoose: PropTypes.func.isRequired,
-  pay: PropTypes.shape({}).isRequired,
-}
-TopUpPane.defaultProps = { summary: null }

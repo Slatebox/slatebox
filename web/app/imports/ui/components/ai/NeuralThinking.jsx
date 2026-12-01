@@ -10,7 +10,6 @@ import {
   outstandingAIRequests,
   slateBackgroundColorAtom,
 } from '../../jotai/atoms'
-import PropTypes from 'prop-types'
 
 // convert hex to rgb
 function convertHexToRgb(hex) {

@@ -1,7 +1,6 @@
 // Team settings > Sign-in & security: reads the team's single sign-on (teamSso.get) and hands each
 // card the one way to change it (act: a teamSso.* method, whose answer is the new state).
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
@@ -41,4 +40,3 @@ export default function SignInSecurity({ noun }) {
     </>
   )
 }
-SignInSecurity.propTypes = { noun: PropTypes.string.isRequired }

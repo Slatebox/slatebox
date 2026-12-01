@@ -3,7 +3,6 @@
 // the Slatebox agent here, and approves or cancels what it held. The same tasks are on the API,
 // the CLI, exec and every MCP client (agentTasks.*), so outside agents see and take them too.
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { atom, useAtom } from 'jotai'
@@ -127,13 +126,4 @@ export default function AgentTasksPanel({ shareId, canEdit, tasks = [], anchorEl
       </ClickAwayListener>
     </Popper>
   )
-}
-
-AgentTasksPanel.propTypes = {
-  shareId: PropTypes.string,
-  canEdit: PropTypes.bool,
-  // eslint-disable-next-line react/forbid-prop-types
-  tasks: PropTypes.array,
-  // eslint-disable-next-line react/forbid-prop-types
-  anchorEl: PropTypes.object,
 }

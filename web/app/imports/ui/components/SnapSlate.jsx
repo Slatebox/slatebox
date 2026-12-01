@@ -1,13 +1,11 @@
 /* eslint-disable new-cap */
 import React, { useEffect } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Slatebox } from 'slateboxjs'
 import CONSTANTS from '../../api/common/constants'
 import { Collaboration } from '../../api/common/models'
-import slateProps from '../propTypes/slateProps'
 import promisify from '../../api/client/promisify'
 import { drawSlateBoards } from './workshop/boardRender'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'

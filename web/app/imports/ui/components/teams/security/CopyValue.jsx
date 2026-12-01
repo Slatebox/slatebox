@@ -1,6 +1,5 @@
 // A value an admin copies into another console (a redirect URI, a DNS record), with a Copy button.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -22,4 +21,3 @@ export default function CopyValue({ label, value }) {
     </Box>
   )
 }
-CopyValue.propTypes = { label: PropTypes.string.isRequired, value: PropTypes.string.isRequired }

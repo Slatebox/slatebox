@@ -1,6 +1,5 @@
 /* eslint-disable no-underscore-dangle */
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import Popover from '@mui/material/Popover'
@@ -64,15 +63,6 @@ function RenderMessage({ message, onFollow }) {
     <Typography variant="body2" sx={{ fontWeight: message.read ? 400 : 700 }}>{message.text}</Typography>
     <Typography variant="caption" sx={{ color: 'text.secondary' }}>{new Date(message.timestamp).toLocaleString()}</Typography>
   </Box>
-}
-
-RenderMessage.propTypes = {
-  message: PropTypes.shape({
-    _id: PropTypes.string, read: PropTypes.bool, modalTitle: PropTypes.string, timestamp: PropTypes.number,
-    text: PropTypes.string, modalBody: PropTypes.string, slateId: PropTypes.string, nodeId: PropTypes.string,
-    action: PropTypes.shape({ type: PropTypes.string, url: PropTypes.string }),
-  }).isRequired,
-  onFollow: PropTypes.func,
 }
 
 // Notifications: the bell in the header (`variant="button"`), or a row in the app menu on a narrow

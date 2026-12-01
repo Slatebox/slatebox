@@ -2,7 +2,6 @@
 // (FeedbackDialog.jsx, through feedbackOpenAtom). Someone not signed in (a sign-in page, a viewer of a
 // shared slate) gets the contact form on slatebox.com instead, which reaches the Slatebox team.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
@@ -27,5 +26,3 @@ export default function FeedbackButton({ size = 'medium' }) {
       data-feedback-button="dialog"><RateReviewOutlinedIcon fontSize="small" /></IconButton>
   </Tooltip>
 }
-
-FeedbackButton.propTypes = { size: PropTypes.oneOf(['small', 'medium']) }

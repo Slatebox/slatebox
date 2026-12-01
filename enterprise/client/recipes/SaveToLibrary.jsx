@@ -4,7 +4,6 @@
 // Save to library, on a recipe's card in its project: Just me, My team or Everyone (reviewed). It keeps
 // the recipe's spec only, never its picks, permissions or webhooks.
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Chip from '@mui/material/Chip'
@@ -38,4 +37,3 @@ export default function SaveToLibrary({ instanceId, spec = null, onSaved = () =>
     </Box>
   )
 }
-SaveToLibrary.propTypes = { instanceId: PropTypes.string, spec: PropTypes.object, onSaved: PropTypes.func }

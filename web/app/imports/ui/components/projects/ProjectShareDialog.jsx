@@ -4,7 +4,6 @@
 // a manager hands out at most manager. Each change is one projects.share call, checked and recorded
 // in the activity log on the server.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import Dialog from '@mui/material/Dialog'
@@ -164,11 +163,4 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
       <DialogActions><Button onClick={onClose} disabled={busy}>Done</Button></DialogActions>
     </Dialog>
   )
-}
-
-ProjectShareDialog.propTypes = {
-  open: PropTypes.bool.isRequired,
-  drive: PropTypes.shape({ _id: PropTypes.string, name: PropTypes.string, ownerName: PropTypes.string }),
-  role: PropTypes.string,
-  onClose: PropTypes.func.isRequired,
 }

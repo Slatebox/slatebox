@@ -1,5 +1,4 @@
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Link as RouterLink } from 'react-router-dom'
 import Card from '@mui/material/Card'
 import CardActionArea from '@mui/material/CardActionArea'
@@ -34,7 +33,6 @@ export function RecipeFace({ item, height = 168 }) {
     </Box>
   )
 }
-RecipeFace.propTypes = { item: PropTypes.object.isRequired, height: PropTypes.oneOfType([PropTypes.number, PropTypes.object]) }
 
 /** One item in the gallery: its picture, kind and category, title, summary, who made it, where it came from, and how much it is used. */
 export default function LibraryCard({ item }) {
@@ -61,5 +59,3 @@ export default function LibraryCard({ item }) {
     </Card>
   )
 }
-
-LibraryCard.propTypes = { item: PropTypes.object.isRequired }

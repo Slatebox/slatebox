@@ -6,7 +6,6 @@
 // first. Folders nest at most 6 below the project. Tiles take dropped slates and folders where the
 // person may put them; a manager drags a folder onto another.
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { Link } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Breadcrumbs from '@mui/material/Breadcrumbs'
@@ -51,7 +50,6 @@ export function NameField({ initial = '', label, onSave, onCancel, stacked = fal
     </Box>
   )
 }
-NameField.propTypes = { initial: PropTypes.string, label: PropTypes.string.isRequired, onSave: PropTypes.func.isRequired, onCancel: PropTypes.func.isRequired, stacked: PropTypes.bool }
 
 function Crumb({ crumb, last, driveId, judge, onDropItem }) {
   const [dropProps, drop] = useDropTarget({ judge: (what) => judge(crumb.id, what), onDrop: (what) => onDropItem(crumb.id, what) })
@@ -65,7 +63,6 @@ function Crumb({ crumb, last, driveId, judge, onDropItem }) {
         sx={{ ...sx, color: 'inherit' }}>{crumb.name}<DropHere drop={drop} /></Box>
     )
 }
-Crumb.propTypes = { crumb: PropTypes.object.isRequired, last: PropTypes.bool, driveId: PropTypes.string.isRequired, judge: PropTypes.func.isRequired, onDropItem: PropTypes.func.isRequired }
 
 function FolderTile({ folder, list, driveId, abilities, judge, onDropItem, onMenu }) {
   const [dropProps, drop] = useDropTarget({ judge: (what) => judge(folder._id, what), onDrop: (what) => onDropItem(folder._id, what) })
@@ -102,7 +99,6 @@ function FolderTile({ folder, list, driveId, abilities, judge, onDropItem, onMen
     </Box>
   )
 }
-FolderTile.propTypes = { folder: PropTypes.object.isRequired, list: PropTypes.bool, driveId: PropTypes.string.isRequired, abilities: PropTypes.object.isRequired, judge: PropTypes.func.isRequired, onDropItem: PropTypes.func.isRequired, onMenu: PropTypes.func.isRequired }
 
 function StripTarget({ target, judge, onDropItem }) {
   const [dropProps, drop] = useDropTarget({ judge: (what) => judge(target.id, what), onDrop: (what) => onDropItem(target.id, what) })
@@ -124,7 +120,6 @@ function StripTarget({ target, judge, onDropItem }) {
     </Box>
   )
 }
-StripTarget.propTypes = { target: PropTypes.object.isRequired, judge: PropTypes.func.isRequired, onDropItem: PropTypes.func.isRequired }
 
 /**
  * The drop strip: while slates or a folder are dragged, a row of big drop zones under the breadcrumbs
@@ -147,7 +142,6 @@ export function DropStrip({ drive, folders, recent, judge, onDropItem }) {
     </Box>
   )
 }
-DropStrip.propTypes = { drive: PropTypes.object.isRequired, folders: PropTypes.arrayOf(PropTypes.object).isRequired, recent: PropTypes.arrayOf(PropTypes.string), judge: PropTypes.func.isRequired, onDropItem: PropTypes.func.isRequired }
 
 /**
  * Where you are in the project, pinned to the top of the scrolling page (position sticky: it must be a
@@ -173,15 +167,6 @@ export function ProjectCrumbs({ drive, folders, folderId, judge, onDropItem, hin
       <DropStrip drive={drive} folders={folders} recent={recent} judge={judge} onDropItem={onDropItem} />
     </Box>
   )
-}
-ProjectCrumbs.propTypes = {
-  drive: PropTypes.shape({ _id: PropTypes.string.isRequired, name: PropTypes.string }).isRequired,
-  folders: PropTypes.arrayOf(PropTypes.object).isRequired,
-  folderId: PropTypes.string,
-  judge: PropTypes.func.isRequired,
-  onDropItem: PropTypes.func.isRequired,
-  hint: PropTypes.bool,
-  recent: PropTypes.arrayOf(PropTypes.string),
 }
 
 export default function ProjectFolders({ drive, folders, folderId, abilities, slateCount, view = 'grid', tiles = true, judge, onDropItem, onMoveFolder, onChanged, onLeaveFolder }) {
@@ -252,19 +237,4 @@ export default function ProjectFolders({ drive, folders, folderId, abilities, sl
       </Menu>
     </Box>
   )
-}
-
-ProjectFolders.propTypes = {
-  drive: PropTypes.shape({ _id: PropTypes.string.isRequired, name: PropTypes.string }).isRequired,
-  folders: PropTypes.arrayOf(PropTypes.object).isRequired,
-  folderId: PropTypes.string,
-  abilities: PropTypes.object.isRequired,
-  slateCount: PropTypes.number,
-  view: PropTypes.string,
-  tiles: PropTypes.bool,
-  judge: PropTypes.func.isRequired,
-  onDropItem: PropTypes.func.isRequired,
-  onMoveFolder: PropTypes.func.isRequired,
-  onChanged: PropTypes.func.isRequired,
-  onLeaveFolder: PropTypes.func.isRequired,
 }

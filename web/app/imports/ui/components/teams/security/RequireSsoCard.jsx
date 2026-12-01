@@ -2,7 +2,6 @@
 // named admins, keep a password sign-in for when the identity provider is down), who joins at first
 // sign-in, how long a session lasts, and signing out at the identity provider too.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Checkbox from '@mui/material/Checkbox'
@@ -81,11 +80,4 @@ export default function RequireSsoCard({ connection, admins, canChange, act, nou
       {error && <Alert severity="error">{error}</Alert>}
     </Box>
   )
-}
-RequireSsoCard.propTypes = {
-  connection: PropTypes.shape({ id: PropTypes.string, protocol: PropTypes.string, policy: PropTypes.shape({}) }).isRequired,
-  admins: PropTypes.arrayOf(PropTypes.shape({ id: PropTypes.string })).isRequired,
-  canChange: PropTypes.bool.isRequired,
-  act: PropTypes.func.isRequired,
-  noun: PropTypes.string.isRequired,
 }

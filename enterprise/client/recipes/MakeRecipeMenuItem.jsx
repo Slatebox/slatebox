@@ -6,7 +6,6 @@
 // came from fill in the spec: recipes.draft from { shareId }), then its card, and Set it up opens the
 // recipe install wizard with it.
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import MenuItem from '@mui/material/MenuItem'
 import ListItemIcon from '@mui/material/ListItemIcon'
@@ -55,5 +54,3 @@ export default function MakeRecipeMenuItem({ slate, editor = false, onPicked = (
     </>
   )
 }
-
-MakeRecipeMenuItem.propTypes = { slate: PropTypes.object.isRequired, editor: PropTypes.bool, onPicked: PropTypes.func }

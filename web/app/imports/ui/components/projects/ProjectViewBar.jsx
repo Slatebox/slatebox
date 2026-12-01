@@ -4,7 +4,6 @@
 // (the keyboard's way to do what dragging does; M opens it too). inline: its controls sit in the page's
 // one toolbar row (DisplaySlates' data-project-toolbar) beside the filter and paging.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
@@ -78,18 +77,4 @@ export default function ProjectViewBar({ view, onView, phone, showTreeToggle, on
       )}
     </Box>
   )
-}
-
-ProjectViewBar.propTypes = {
-  view: PropTypes.shape({ view: PropTypes.string, sort: PropTypes.string, dir: PropTypes.string, nested: PropTypes.bool }).isRequired,
-  onView: PropTypes.func.isRequired,
-  phone: PropTypes.bool,
-  showTreeToggle: PropTypes.bool,
-  onShowTree: PropTypes.func,
-  canOrganize: PropTypes.bool,
-  onOrganize: PropTypes.func,
-  selected: PropTypes.number,
-  onMoveSelected: PropTypes.func,
-  onClearSelection: PropTypes.func,
-  inline: PropTypes.bool,
 }

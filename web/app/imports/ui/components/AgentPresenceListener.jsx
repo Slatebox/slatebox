@@ -10,7 +10,6 @@
 // Edit directly sit in its details (AgentDetails, opened from the corner's agents menu). Each choice calls suggestions.decide or agents.control, the same
 // actions a token calls; the server checks the edit right again.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { atom, useAtomValue, useSetAtom } from 'jotai'
@@ -205,12 +204,6 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   return <Snackbar open={Boolean(told)} autoHideDuration={5000} onClose={() => setTold('')} message={told} />
 }
 
-AgentPresenceListener.propTypes = {
-  // eslint-disable-next-line react/forbid-prop-types
-  slate: PropTypes.object.isRequired,
-  canEdit: PropTypes.bool,
-}
-
 /** The agents on this slate's roster, as the corner's pill and menu list them (agentsOnRoster). */
 export function useRosterAgents(shareId) {
   const records = useAgentPresence(shareId).shown
@@ -342,12 +335,4 @@ export function AgentDetails({ agent, anchorEl = null, onClose, shareId = null }
       <Snackbar open={Boolean(told)} autoHideDuration={5000} onClose={() => setTold('')} message={told} />
     </>
   )
-}
-AgentDetails.propTypes = {
-  // eslint-disable-next-line react/forbid-prop-types
-  agent: PropTypes.object,
-  // eslint-disable-next-line react/forbid-prop-types
-  anchorEl: PropTypes.object,
-  onClose: PropTypes.func.isRequired,
-  shareId: PropTypes.string,
 }

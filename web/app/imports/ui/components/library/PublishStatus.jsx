@@ -1,5 +1,4 @@
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from 'react-router-dom'
 import Box from '@mui/material/Box'
@@ -28,7 +27,7 @@ export function useLibraryItemFor(shareId, kind, refresh = 0) {
 // The library row of the Share dialog and the presentation settings: "Publish to the library" (or
 // "Send an update"), and once sent, the item's status with a link to My library. A guest is asked to
 // sign up first: guests cannot publish.
-export default function PublishStatus({ kind, shareId, name, description, libraryOrigin, previewSlate, guest, disabled, disabledReason }) {
+export default function PublishStatus({ kind, shareId = null, name = '', description = '', libraryOrigin = null, previewSlate = null, guest = false, disabled = false, disabledReason = '' }) {
   const [open, setOpen] = React.useState(false)
   const [refresh, setRefresh] = React.useState(0)
   const [sent, setSent] = React.useState(false)
@@ -69,20 +68,4 @@ export default function PublishStatus({ kind, shareId, name, description, librar
       )}
     </Box>
   )
-}
-
-PublishStatus.propTypes = {
-  kind: PropTypes.oneOf(['slate', 'presentation']).isRequired,
-  shareId: PropTypes.string,
-  name: PropTypes.string,
-  description: PropTypes.string,
-  libraryOrigin: PropTypes.object,
-  previewSlate: PropTypes.object,
-  guest: PropTypes.bool,
-  disabled: PropTypes.bool,
-  disabledReason: PropTypes.string,
-}
-
-PublishStatus.defaultProps = {
-  shareId: null, name: '', description: '', libraryOrigin: null, previewSlate: null, guest: false, disabled: false, disabledReason: '',
 }

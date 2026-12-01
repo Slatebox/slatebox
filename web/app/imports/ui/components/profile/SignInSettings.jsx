@@ -3,7 +3,6 @@
 // removed (the server refuses it too, server/passkeys/core.mjs). Recovery stays the emailed
 // sign-in link and the password reset.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTheme } from '@mui/material'
 import Button from '@mui/material/Button'
@@ -198,13 +197,4 @@ export default function SignInSettings({ user, passwordForm, onMessage }) {
       </AccountSection>
     </>
   )
-}
-
-SignInSettings.propTypes = {
-  user: PropTypes.shape({
-    emails: PropTypes.arrayOf(PropTypes.shape({ address: PropTypes.string })),
-    profile: PropTypes.shape({ firstName: PropTypes.string, lastName: PropTypes.string }),
-  }),
-  passwordForm: PropTypes.node,
-  onMessage: PropTypes.func.isRequired,
 }

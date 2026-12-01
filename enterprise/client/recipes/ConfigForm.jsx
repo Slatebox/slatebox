@@ -7,7 +7,6 @@
 // (presets, or a custom five-part schedule) and a sync map (slates of the project, each with the
 // file it is kept as).
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -199,15 +198,4 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
       })}
     </Box>
   )
-}
-
-ConfigForm.propTypes = {
-  schema: PropTypes.object,
-  recipeId: PropTypes.string.isRequired,
-  projectId: PropTypes.string,
-  value: PropTypes.object,
-  onChange: PropTypes.func.isRequired,
-  errors: PropTypes.object,
-  githubReady: PropTypes.bool,
-  hidden: PropTypes.arrayOf(PropTypes.string),
 }

@@ -1,6 +1,5 @@
 // An agent's mark (no engine code, so any page may draw it).
 import React from 'react'
-import PropTypes from 'prop-types'
 
 // An agent's mark: the hexagon in its colour with the spark, on its chip and beside what it says in Ask Slatebox.
 export default function Hexagon({ color, size = 18, style = { marginLeft: 6 } }) {
@@ -11,4 +10,3 @@ export default function Hexagon({ color, size = 18, style = { marginLeft: 6 } })
     </svg>
   )
 }
-Hexagon.propTypes = { color: PropTypes.string.isRequired, size: PropTypes.number, style: PropTypes.object }

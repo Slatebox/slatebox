@@ -21,7 +21,6 @@ import copySlate from '../../api/client/copySlate'
 import CONSTANTS from '../../api/common/constants'
 import AuthManager from '../../api/common/AuthManager'
 
-import slateProps from '../propTypes/slateProps'
 import MoveToProjectDialog from './projects/MoveToProjectDialog'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { ROLE_RANK } from './projects/projectsModel.mjs'
@@ -209,8 +208,4 @@ export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = 
         </>
     </div>
   )
-}
-
-SlateMenu.propTypes = {
-  slate: slateProps.isRequired,
 }

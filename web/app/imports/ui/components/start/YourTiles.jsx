@@ -1,5 +1,4 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -91,26 +90,8 @@ function TileCard({ tile, Icon, busy, onBuild, onRebuild, onRename, onRemove }) 
   )
 }
 
-const tileShape = PropTypes.shape({
-  id: PropTypes.string.isRequired,
-  title: PropTypes.string.isRequired,
-  blurb: PropTypes.string.isRequired,
-  icon: PropTypes.string.isRequired,
-  boards: PropTypes.arrayOf(PropTypes.shape({ kind: PropTypes.string })).isRequired,
-  built: PropTypes.shape({ boards: PropTypes.number }),
-})
-TileCard.propTypes = {
-  tile: tileShape.isRequired,
-  Icon: PropTypes.elementType.isRequired,
-  busy: PropTypes.bool.isRequired,
-  onBuild: PropTypes.func.isRequired,
-  onRebuild: PropTypes.func.isRequired,
-  onRename: PropTypes.func.isRequired,
-  onRemove: PropTypes.func.isRequired,
-}
-
 /** The person's tiles. `icons`: the start page's icon set, by id. Nothing at all while they keep none. */
-export default function YourTiles({ tiles, icons, busy, error, onBuild, onRebuild, onRename, onRemove }) {
+export default function YourTiles({ tiles, icons, busy, error = '', onBuild, onRebuild, onRename, onRemove }) {
   const headingId = useId()
   const headingRef = useRef(null)
   if (!tiles.length) return null
@@ -134,15 +115,3 @@ export default function YourTiles({ tiles, icons, busy, error, onBuild, onRebuil
     </Box>
   )
 }
-
-YourTiles.propTypes = {
-  tiles: PropTypes.arrayOf(tileShape).isRequired,
-  icons: PropTypes.objectOf(PropTypes.elementType).isRequired,
-  busy: PropTypes.bool.isRequired,
-  error: PropTypes.string,
-  onBuild: PropTypes.func.isRequired,
-  onRebuild: PropTypes.func.isRequired,
-  onRename: PropTypes.func.isRequired,
-  onRemove: PropTypes.func.isRequired,
-}
-YourTiles.defaultProps = { error: '' }

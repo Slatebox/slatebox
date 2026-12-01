@@ -2,7 +2,6 @@
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable react/jsx-props-no-spreading */
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useAtom, useSetAtom } from 'jotai'
@@ -36,7 +35,6 @@ import { useTranslator } from '../../common/i18n'
 import confirmService from '../../common/confirm'
 import CONSTANTS from '../../../api/common/constants'
 import defaultShapes from './defaultShapes'
-import nodeProps from '../../propTypes/nodeProps'
 
 import { IconPacks } from '../../../api/common/models'
 
@@ -382,18 +380,6 @@ export default function NodeShape({
   const isSVGChecked = (id) => getSVGChecks.some((s) => s.id === id)
 
   const createIconPackFilter = createFilterOptions()
-
-  NodeShape.propTypes = {
-    node: nodeProps,
-    onChange: PropTypes.func,
-    height: PropTypes.number.isRequired,
-    iconDiscoveryMode: PropTypes.bool,
-    contrastColor: PropTypes.string,
-    sendSlateBgColor: PropTypes.string,
-    sendNodeBgColor: PropTypes.string,
-    shapeSearchLimit: PropTypes.number,
-    isMU: PropTypes.bool,
-  }
 
   return (
     <Box

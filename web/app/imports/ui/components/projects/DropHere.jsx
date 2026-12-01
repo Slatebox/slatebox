@@ -1,6 +1,5 @@
 // The words on a drop target under the pointer that takes what is dragged (dropSx draws the rest).
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 
 export default function DropHere({ drop }) {
@@ -12,5 +11,3 @@ export default function DropHere({ drop }) {
     </Box>
   )
 }
-
-DropHere.propTypes = { drop: PropTypes.shape({ over: PropTypes.bool, ok: PropTypes.bool }).isRequired }

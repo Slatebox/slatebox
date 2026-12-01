@@ -11,7 +11,6 @@
 //   Meeting history  the slate's calls, newest first (live.history), and a question box that finds when
 //                    something came up, with the call and time to cite.
 import React, { useCallback, useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -56,7 +55,6 @@ export default function ActionItems({ shareId, list, reload }) {
     </>
   )
 }
-ActionItems.propTypes = { shareId: PropTypes.string, list: PropTypes.object, reload: PropTypes.func }
 
 function ActionItemsDialog({ shareId, list, reload, onClose }) {
   const [tab, setTab] = useState('actions')
@@ -74,7 +72,6 @@ function ActionItemsDialog({ shareId, list, reload, onClose }) {
     </Dialog>
   )
 }
-ActionItemsDialog.propTypes = { shareId: PropTypes.string, list: PropTypes.object, reload: PropTypes.func, onClose: PropTypes.func }
 
 function ActionTable({ shareId, list, reload }) {
   const [picked, setPicked] = useState([])
@@ -158,7 +155,6 @@ function ActionTable({ shareId, list, reload }) {
     </Box>
   )
 }
-ActionTable.propTypes = { shareId: PropTypes.string, list: PropTypes.object, reload: PropTypes.func }
 
 function History({ shareId }) {
   const [data, setData] = useState(null)
@@ -198,4 +194,3 @@ function History({ shareId }) {
     </Box>
   )
 }
-History.propTypes = { shareId: PropTypes.string }

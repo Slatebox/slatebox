@@ -6,7 +6,6 @@
 // It draws twice when the engine grows a note taller (more lines), so the stack never overlaps, and
 // the box takes the sample's shape so the notes are drawn near their real size, not tiny.
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import { Slatebox } from 'slateboxjs'
 import { sampleSlate } from './brand/brandKit.mjs'
@@ -17,7 +16,7 @@ import { stillPicture } from './stillPicture.mjs'
 export const CHROME = ['[class*="svg_select"]', '.connection-handle', '.connector-handle', '.connector-handle-glyph', '.line-tool-preview',
   '.line-tool-tip', '.comment-badge', '.node-link-badge', '.node-cog', '.node-toolbar', '.line-cog']
 
-export default function BrandPreviewSlate({ previewId, style, columns, onDrawn }) {
+export default function BrandPreviewSlate({ previewId, style, columns = 2, onDrawn = null }) {
   const containerId = `brand-preview-${previewId}`
   const slateRef = useRef(null)
   const boxRef = useRef(null)
@@ -131,20 +130,3 @@ export default function BrandPreviewSlate({ previewId, style, columns, onDrawn }
     </Box>
   )
 }
-
-BrandPreviewSlate.propTypes = {
-  previewId: PropTypes.string.isRequired,
-  style: PropTypes.shape({
-    background: PropTypes.string,
-    backgroundColors: PropTypes.arrayOf(PropTypes.string),
-    headings: PropTypes.arrayOf(PropTypes.shape({ backgroundColor: PropTypes.string, foregroundColor: PropTypes.string })),
-    notes: PropTypes.arrayOf(PropTypes.shape({ backgroundColor: PropTypes.string, foregroundColor: PropTypes.string })),
-    headingFont: PropTypes.string,
-    headingSize: PropTypes.number,
-    noteFont: PropTypes.string,
-    noteSize: PropTypes.number,
-  }).isRequired,
-  columns: PropTypes.number,
-  onDrawn: PropTypes.func,
-}
-BrandPreviewSlate.defaultProps = { columns: 2, onDrawn: null }

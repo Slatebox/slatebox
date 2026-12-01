@@ -3,7 +3,6 @@
 // administrators only, kept a minute). Each card shows its own problem; one failure never blanks
 // the page. People are shown by masked email only.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from 'react-router-dom'
 import Alert from '@mui/material/Alert'
@@ -26,7 +25,7 @@ const cardSx = (theme) => ({
 })
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' } }
 
-function StripeLink({ url }) {
+function StripeLink({ url = null }) {
   if (!url) return null
   return (
     <Link href={url} target="_blank" rel="noopener noreferrer" underline="hover" variant="body2"
@@ -35,10 +34,8 @@ function StripeLink({ url }) {
     </Link>
   )
 }
-StripeLink.propTypes = { url: PropTypes.string }
-StripeLink.defaultProps = { url: null }
 
-function Card({ title, data, wide, children, action }) {
+function Card({ title, data = null, wide = false, children = null, action = null }) {
   return (
     <Box component="section" sx={(theme) => ({ ...cardSx(theme), ...(wide && { gridColumn: { sm: '1 / -1' } }) })} data-admin-card={title}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, mb: 1.25, flexWrap: 'wrap' }}>
@@ -51,8 +48,6 @@ function Card({ title, data, wide, children, action }) {
     </Box>
   )
 }
-Card.propTypes = { title: PropTypes.string.isRequired, data: PropTypes.object, wide: PropTypes.bool, children: PropTypes.node, action: PropTypes.node }
-Card.defaultProps = { data: null, wide: false, children: null, action: null }
 
 function Big({ value, label }) {
   return (
@@ -62,7 +57,6 @@ function Big({ value, label }) {
     </Box>
   )
 }
-Big.propTypes = { value: PropTypes.node.isRequired, label: PropTypes.node.isRequired }
 
 function Row({ label, value }) {
   return (
@@ -72,12 +66,10 @@ function Row({ label, value }) {
     </Box>
   )
 }
-Row.propTypes = { label: PropTypes.node.isRequired, value: PropTypes.node.isRequired }
 
 const Pair = ({ children }) => <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 2 }}>{children}</Box>
-Pair.propTypes = { children: PropTypes.node.isRequired }
 
-function Subscriptions({ data }) {
+function Subscriptions({ data = null }) {
   const cols = [['active', 'Active'], ['trialing', 'Trialing'], ['past_due', 'Past due'], ['canceled', 'Canceled'], ['members', 'Members']]
   return (
     <Card title="Subscriptions" data={data} wide>
@@ -96,10 +88,8 @@ function Subscriptions({ data }) {
     </Card>
   )
 }
-Subscriptions.propTypes = { data: PropTypes.object }
-Subscriptions.defaultProps = { data: null }
 
-function Payments({ payments }) {
+function Payments({ payments = null }) {
   if (!payments) return null
   if (payments.ok === false) return <Alert severity="warning">Could not read Stripe: {payments.error}</Alert>
   if (!payments.on) {
@@ -150,10 +140,8 @@ function Payments({ payments }) {
     </Box>
   )
 }
-Payments.propTypes = { payments: PropTypes.object }
-Payments.defaultProps = { payments: null }
 
-function Usage({ data }) {
+function Usage({ data = null }) {
   if (data?.ok !== false && data && !data.meterOn) {
     return <Card title="Agent usage this month" data={data}><Typography variant="body2" color="text.secondary">Agent and call use is not recorded on this server.</Typography></Card>
   }
@@ -191,11 +179,9 @@ function Usage({ data }) {
     </Card>
   )
 }
-Usage.propTypes = { data: PropTypes.object }
-Usage.defaultProps = { data: null }
 
 // Which agent clients reach this server (server/agent-reach/usage-core.mjs): counts only.
-function Agents({ data }) {
+function Agents({ data = null }) {
   if (!data) return null
   const t = data.totals || {}
   const change = (now, before) => (before ? ` (${now >= before ? '+' : ''}${Math.round(((now - before) / before) * 100)}% on the week before)` : '')
@@ -231,8 +217,6 @@ function Agents({ data }) {
     </Card>
   )
 }
-Agents.propTypes = { data: PropTypes.object }
-Agents.defaultProps = { data: null }
 
 export default function AdminOverview() {
   const [state, setState] = React.useState({ loading: true, data: null, error: null })

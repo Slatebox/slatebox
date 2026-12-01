@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useNavigate } from 'react-router-dom'
 import Alert from '@mui/material/Alert'
@@ -16,6 +15,8 @@ import ChatTurn, { ChatThinking } from '../ChatTurn'
 import PayNotice, { isCreditRefusal } from '../PayNotice'
 import { FinePrint, SPACE } from '../../common/AccountLayout'
 import { ANSWER, interviewAnswer, keptFactsAnswer, replyAnswer } from '../../../api/common/voice-answers.mjs'
+
+const noop = () => {}
 
 // Profile › About you › Talk with Slatebox: the agent asks about the person's work, one question a
 // turn, and proposes what it heard as small chips under its turn (Keep, Edit, Skip). Nothing is
@@ -37,17 +38,9 @@ const newId = () => {
   return `turn-${nextId}`
 }
 
-const factShape = PropTypes.shape({
-  id: PropTypes.string.isRequired,
-  kind: PropTypes.string.isRequired,
-  text: PropTypes.string.isRequired,
-  state: PropTypes.oneOf(['open', 'kept', 'skipped']).isRequired,
-  error: PropTypes.string,
-})
-
 // One proposed fact: what the agent heard, its kind, and Keep, Edit, Skip. Once kept or skipped it
 // says so, and focus moves to the next open chip (or the message box).
-function FactChip({ fact, onKeep, onSkip, saving }) {
+function FactChip({ fact, onKeep, onSkip, saving = false }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(fact.text)
   const [kind, setKind] = useState(fact.kind)
@@ -108,19 +101,11 @@ function FactChip({ fact, onKeep, onSkip, saving }) {
   )
 }
 
-FactChip.propTypes = {
-  fact: factShape.isRequired,
-  onKeep: PropTypes.func.isRequired,
-  onSkip: PropTypes.func.isRequired,
-  saving: PropTypes.bool,
-}
-FactChip.defaultProps = { saving: false }
-
 /**
  * The talk. `onKept` runs after each fact is kept (About you reads its list again); `onDone(kept)`
  * when the person closes the summary or the panel.
  */
-export default function Interview({ onKept, onDone }) {
+export default function Interview({ onKept = noop, onDone }) {
   const navigate = useNavigate()
   // [{ id, role: 'assistant' | 'user', content, proposed?: [{ id, kind, text, state, error? }] }]
   const [turns, setTurns] = useState([])
@@ -377,9 +362,3 @@ export default function Interview({ onKept, onDone }) {
     </Box>
   )
 }
-
-Interview.propTypes = {
-  onKept: PropTypes.func,
-  onDone: PropTypes.func.isRequired,
-}
-Interview.defaultProps = { onKept: () => {} }

@@ -4,7 +4,6 @@
 // the ones the old table made (users.update, users.get, users.changeRoles), and removal is one
 // organizations.removeMember call that checks who may be removed.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -18,7 +17,6 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../../api/common/constants'
-import memberShape from './member-shape'
 import { ADMIN, SERVER_ADMIN, claimWords, displayName, roleOf, sortClaims } from './team-roles.mjs'
 
 const useFullScreen = () => useMediaQuery(useTheme().breakpoints.down('sm'))
@@ -67,7 +65,6 @@ export function ChangeEmailDialog({ member, onClose, say }) {
     </Dialog>
   )
 }
-ChangeEmailDialog.propTypes = { member: memberShape.isRequired, onClose: PropTypes.func.isRequired, say: PropTypes.func.isRequired }
 
 export function RemoveMemberDialog({ member, teamName, onClose, say }) {
   const [slateCount, setSlateCount] = useState(null)
@@ -118,7 +115,6 @@ export function RemoveMemberDialog({ member, teamName, onClose, say }) {
     </Dialog>
   )
 }
-RemoveMemberDialog.propTypes = { member: memberShape.isRequired, teamName: PropTypes.string.isRequired, onClose: PropTypes.func.isRequired, say: PropTypes.func.isRequired }
 
 export function AdvancedPermissionsDialog({ member, claims, claimIds, canEdit, onClose, say }) {
   const [busy, setBusy] = useState(null)
@@ -174,8 +170,4 @@ export function AdvancedPermissionsDialog({ member, claims, claimIds, canEdit, o
       </DialogActions>
     </Dialog>
   )
-}
-AdvancedPermissionsDialog.propTypes = {
-  member: memberShape.isRequired, claims: PropTypes.arrayOf(PropTypes.shape({ _id: PropTypes.string.isRequired, label: PropTypes.string, description: PropTypes.string })).isRequired, claimIds: PropTypes.arrayOf(PropTypes.string).isRequired,
-  canEdit: PropTypes.bool.isRequired, onClose: PropTypes.func.isRequired, say: PropTypes.func.isRequired,
 }

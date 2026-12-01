@@ -1,7 +1,6 @@
 // The sidebar's projects, under "Projects": the person's own drives first, then those shared with
 // them, then "New project" (not on a phone, where projects are viewed). Each opens its project page.
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Box from '@mui/material/Box'
@@ -64,5 +63,3 @@ export default function ProjectsNav({ onNavigate }) {
     </Box>
   )
 }
-
-ProjectsNav.propTypes = { onNavigate: PropTypes.func }

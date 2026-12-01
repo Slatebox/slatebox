@@ -1,5 +1,4 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai'
@@ -99,7 +98,7 @@ async function askServer(paid) {
 
 const DONE_TOAST = { pro: 'Slatebox Pro is on.', topup: 'Your balance is topped up.', card: 'Your card is updated.', business: 'Slatebox Business is on for your team.' }
 
-export default function PaySheetHost({ children }) {
+export default function PaySheetHost({ children = null }) {
   const [state, setState] = useAtom(paySheetAtom)
   const dispatch = useSetAtom(dispatchAtom)
   const setAllowance = useSetAtom(allowance)
@@ -224,6 +223,3 @@ export default function PaySheetHost({ children }) {
     </>
   )
 }
-
-PaySheetHost.propTypes = { children: PropTypes.node }
-PaySheetHost.defaultProps = { children: null }

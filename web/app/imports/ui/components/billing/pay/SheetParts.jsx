@@ -1,5 +1,4 @@
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -21,7 +20,7 @@ export const sheetTone = { offset, selected }
 // read by screen readers, not drawn
 export const visuallyHidden = { border: 0, clip: 'rect(0 0 0 0)', height: '1px', margin: '-1px', overflow: 'hidden', padding: 0, position: 'absolute', whiteSpace: 'nowrap', width: '1px' }
 
-export function SheetHeader({ eyebrow, title, titleId, onClose, closable }) {
+export function SheetHeader({ eyebrow = null, title, titleId, onClose, closable }) {
   return (
     <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: SPACE.tight, px: { xs: 2, sm: 3 }, pt: { xs: 1.5, sm: 3 } }}>
       <Box sx={{ minWidth: 0 }}>
@@ -32,16 +31,12 @@ export function SheetHeader({ eyebrow, title, titleId, onClose, closable }) {
     </Box>
   )
 }
-SheetHeader.propTypes = { eyebrow: PropTypes.node, title: PropTypes.node.isRequired, titleId: PropTypes.string.isRequired, onClose: PropTypes.func.isRequired, closable: PropTypes.bool.isRequired }
-SheetHeader.defaultProps = { eyebrow: null }
 
-export function SheetBody({ children }) {
+export function SheetBody({ children = null }) {
   return <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', px: { xs: 2, sm: 3 }, pt: { xs: 1.5, sm: 2 }, pb: 1 }}>{children}</Box>
 }
-SheetBody.propTypes = { children: PropTypes.node }
-SheetBody.defaultProps = { children: null }
 
-export function SheetFooter({ children }) {
+export function SheetFooter({ children = null }) {
   return (
     <Box sx={theme => ({
       flex: 'none', px: { xs: 2, sm: 3 }, pt: 1.5, pb: { xs: 'calc(16px + env(safe-area-inset-bottom))', sm: 3 },
@@ -53,10 +48,8 @@ export function SheetFooter({ children }) {
     </Box>
   )
 }
-SheetFooter.propTypes = { children: PropTypes.node }
-SheetFooter.defaultProps = { children: null }
 
-export function PayButton({ label, busy, busyLabel, disabled, onClick, buttonRef }) {
+export function PayButton({ label, busy = false, busyLabel = 'Paying…', disabled = false, onClick, buttonRef = null }) {
   return (
     <Button
       ref={buttonRef}
@@ -72,17 +65,13 @@ export function PayButton({ label, busy, busyLabel, disabled, onClick, buttonRef
     </Button>
   )
 }
-PayButton.propTypes = { label: PropTypes.string.isRequired, busy: PropTypes.bool, busyLabel: PropTypes.string, disabled: PropTypes.bool, onClick: PropTypes.func.isRequired, buttonRef: PropTypes.oneOfType([PropTypes.func, PropTypes.object]) }
-PayButton.defaultProps = { busy: false, busyLabel: 'Paying…', disabled: false, buttonRef: null }
 
-export function Fine({ children }) {
+export function Fine({ children = null }) {
   return <Typography component="p" sx={{ fontSize: 12.5, color: 'text.secondary', mt: 1.25, mb: 0, textAlign: 'center' }}>{children}</Typography>
 }
-Fine.propTypes = { children: PropTypes.node }
-Fine.defaultProps = { children: null }
 
 /** Totals: rows of { label, value, muted }, then the bold "Today" row. */
-export function Totals({ rows, today, loading }) {
+export function Totals({ rows, today, loading = false }) {
   return (
     <Box sx={theme => ({ borderTop: `1px solid ${theme.palette.divider}`, mt: 0.75, pt: 1.5, fontSize: 14, display: 'grid', gap: 0.5 })} data-pay-totals="">
       {rows.map(r => (
@@ -100,8 +89,6 @@ export function Totals({ rows, today, loading }) {
     </Box>
   )
 }
-Totals.propTypes = { rows: PropTypes.arrayOf(PropTypes.shape({ key: PropTypes.string, label: PropTypes.node, value: PropTypes.node, muted: PropTypes.bool })).isRequired, today: PropTypes.node, loading: PropTypes.bool }
-Totals.defaultProps = { today: undefined, loading: false }
 
 /** The payment fields while a session is being made. */
 export function FieldSkeleton() {
@@ -117,7 +104,7 @@ export function FieldSkeleton() {
 }
 
 /** The error above the card field (role=alert). */
-export function PayAlert({ children, alertRef }) {
+export function PayAlert({ children = null, alertRef = null }) {
   return (
     <Box
       ref={alertRef}
@@ -137,19 +124,15 @@ export function PayAlert({ children, alertRef }) {
     </Box>
   )
 }
-PayAlert.propTypes = { children: PropTypes.node, alertRef: PropTypes.oneOfType([PropTypes.func, PropTypes.object]) }
-PayAlert.defaultProps = { children: null, alertRef: null }
 
 /** "or pay by card" */
-export function OrLine({ children }) {
+export function OrLine({ children = null }) {
   return (
     <Box sx={theme => ({ display: 'flex', alignItems: 'center', gap: 1.25, color: 'text.secondary', fontSize: 12, my: 1.5, '&:before, &:after': { content: '""', flex: 1, height: '1px', bgcolor: theme.palette.divider } })}>
       {children}
     </Box>
   )
 }
-OrLine.propTypes = { children: PropTypes.node }
-OrLine.defaultProps = { children: null }
 
 /** A row with a green check, like "What Pro brings". */
 export function CheckList({ rows }) {
@@ -166,4 +149,3 @@ export function CheckList({ rows }) {
     </Box>
   )
 }
-CheckList.propTypes = { rows: PropTypes.arrayOf(PropTypes.shape({ text: PropTypes.string })).isRequired }

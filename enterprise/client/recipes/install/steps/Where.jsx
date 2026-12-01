@@ -6,7 +6,6 @@
 // the projects where the person is an editor or above, or names the new one. A recipe about a project's
 // own slates (install.where existing: Project index) asks which project first, with no new one offered.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -60,4 +59,3 @@ export default function Where({ view, busy, set, compact = false }) {
     </Box>
   )
 }
-Where.propTypes = { view: PropTypes.object.isRequired, busy: PropTypes.string, set: PropTypes.func.isRequired, compact: PropTypes.bool }

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import { componentSlate, drawStill } from '../../workshop/boardRender'
@@ -80,14 +79,4 @@ export default function LibraryStill({ itemId, content, title, label, height = 1
       )}
     </Box>
   )
-}
-
-LibraryStill.propTypes = {
-  itemId: PropTypes.string.isRequired,
-  content: PropTypes.object,
-  title: PropTypes.string,
-  label: PropTypes.string,
-  height: PropTypes.oneOfType([PropTypes.number, PropTypes.string, PropTypes.object]),
-  eager: PropTypes.bool,
-  fitShape: PropTypes.bool,
 }

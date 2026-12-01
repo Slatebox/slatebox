@@ -2,7 +2,6 @@
 // how many are in, and, for people who may edit the slate, starting, revealing, grouping and clearing.
 // No Meteor here: IdeasBar.jsx wires it.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
@@ -24,7 +23,6 @@ function Confirm({ text, yes, onYes, onNo, busy, name }) {
     </Box>
   )
 }
-Confirm.propTypes = { text: PropTypes.string.isRequired, yes: PropTypes.string.isRequired, onYes: PropTypes.func.isRequired, onNo: PropTypes.func.isRequired, busy: PropTypes.bool, name: PropTypes.string }
 
 // replacing: an open round is on the slate (its private ideas would go, so it asks first); over: a revealed one
 // (nothing is lost: its notes stay on the slate).
@@ -51,7 +49,6 @@ function Setup({ onCall, onClose, busy, replacing = false, over = false }) {
     </Box>
   )
 }
-Setup.propTypes = { onCall: PropTypes.func.isRequired, onClose: PropTypes.func.isRequired, busy: PropTypes.bool, replacing: PropTypes.bool, over: PropTypes.bool }
 
 export default function IdeasBarView({ model, onCall, onCloseSetup, onSetup, busy = false, error = '', notice = '' }) {
   const [draft, setDraft] = React.useState('')
@@ -120,15 +117,4 @@ export default function IdeasBarView({ model, onCall, onCloseSetup, onSetup, bus
       {error && <Typography variant="caption" color="error" role="alert" data-ideas-error="">{error}</Typography>}
     </Paper>
   )
-}
-
-IdeasBarView.propTypes = {
-  // eslint-disable-next-line react/forbid-prop-types
-  model: PropTypes.object,
-  onCall: PropTypes.func.isRequired,
-  onCloseSetup: PropTypes.func.isRequired,
-  onSetup: PropTypes.func,
-  busy: PropTypes.bool,
-  error: PropTypes.string,
-  notice: PropTypes.string,
 }

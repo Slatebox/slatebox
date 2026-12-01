@@ -5,7 +5,6 @@
 // the same way: users.update (names, address), users.changeRoles (roles, advanced permissions),
 // users.invite / users.resendEnrollment, and organizations.removeMember (the slates and the account, one call).
 import React, { useMemo, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
@@ -42,7 +41,6 @@ import { globalMessage } from '../../jotai/atoms'
 import BusinessPanel from './BusinessPanel'
 import ConnectedServersCard from './connect/ConnectedServersCard'
 import InvitePeopleDialog from './InvitePeopleDialog'
-import memberShape from './member-shape'
 import { AppPageHeader, PAGE_SPACE } from '../../common/AppPage'
 import { AdvancedPermissionsDialog, ChangeEmailDialog, RemoveMemberDialog } from './MemberDialogs'
 import {
@@ -66,8 +64,6 @@ const STATUS_SX = {
 const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0, m: -1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
 
 const SEARCH_FROM = 7
-
-const roleShape = PropTypes.shape({ id: PropTypes.string.isRequired, label: PropTypes.string.isRequired, blurb: PropTypes.string })
 
 function NameEditor({ member, onDone }) {
   const [firstName, setFirstName] = useState(member.profile?.firstName || '')
@@ -103,7 +99,6 @@ function NameEditor({ member, onDone }) {
     </Box>
   )
 }
-NameEditor.propTypes = { member: memberShape.isRequired, onDone: PropTypes.func.isRequired }
 
 function MemberRow({ member, me, claimIds, viewer, nouns, onAction, onRole, sending }) {
   const [anchor, setAnchor] = useState(null)
@@ -192,11 +187,6 @@ function MemberRow({ member, me, claimIds, viewer, nouns, onAction, onRole, send
     </Box>
   )
 }
-MemberRow.propTypes = {
-  member: memberShape.isRequired, me: PropTypes.string.isRequired, claimIds: PropTypes.arrayOf(PropTypes.string).isRequired,
-  viewer: PropTypes.objectOf(PropTypes.bool).isRequired, nouns: PropTypes.objectOf(PropTypes.string).isRequired, onAction: PropTypes.func.isRequired,
-  onRole: PropTypes.func.isRequired, sending: PropTypes.bool.isRequired,
-}
 
 function RoleControl({ member, name, role, roles, mayEdit, showCustom, extras, onRole, onAction }) {
   const [pendingRole, setPendingRole] = useState(null)
@@ -241,11 +231,6 @@ function RoleControl({ member, name, role, roles, mayEdit, showCustom, extras, o
       {more}
     </Box>
   )
-}
-RoleControl.propTypes = {
-  member: memberShape.isRequired, name: PropTypes.string.isRequired, role: roleShape.isRequired,
-  roles: PropTypes.arrayOf(roleShape).isRequired, mayEdit: PropTypes.bool.isRequired, showCustom: PropTypes.bool.isRequired, extras: PropTypes.arrayOf(PropTypes.string).isRequired,
-  onRole: PropTypes.func.isRequired, onAction: PropTypes.func.isRequired,
 }
 
 export default function ManageOrganization() {

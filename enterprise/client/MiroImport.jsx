@@ -6,7 +6,6 @@
 // Miro); then pick a board, or paste its link, and it is drawn as notes, lines and frames, on a new
 // slate or beside the open one (the dialog says which). Free for everyone.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -110,4 +109,3 @@ export default function MiroImport({ onImport, busy = false }) {
     </Box>
   )
 }
-MiroImport.propTypes = { onImport: PropTypes.func.isRequired, busy: PropTypes.bool }

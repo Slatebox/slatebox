@@ -2,7 +2,6 @@
 // or choose a file. Files go to the same upload route as before (/sbupload/image, signed in with the
 // login token), and the logo is saved as the same organizationSettings item.
 import React, { useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
@@ -20,7 +19,7 @@ const tile = (dark) => ({
   backgroundSize: '14px 14px', backgroundPosition: '0 0, 7px 7px',
 })
 
-export default function LogoField({ type, logo, onUploaded, onRemove, disabled }) {
+export default function LogoField({ type, logo = null, onUploaded, onRemove, disabled = false }) {
   const input = useRef(null)
   const [over, setOver] = useState(false)
   const [progress, setProgress] = useState(null)
@@ -108,11 +107,3 @@ export default function LogoField({ type, logo, onUploaded, onRemove, disabled }
     </Box>
   )
 }
-LogoField.propTypes = {
-  type: PropTypes.shape({ key: PropTypes.string, name: PropTypes.string, use: PropTypes.string, used: PropTypes.bool }).isRequired,
-  logo: PropTypes.shape({ url: PropTypes.string, name: PropTypes.string }),
-  onUploaded: PropTypes.func.isRequired,
-  onRemove: PropTypes.func.isRequired,
-  disabled: PropTypes.bool,
-}
-LogoField.defaultProps = { logo: null, disabled: false }

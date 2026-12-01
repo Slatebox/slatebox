@@ -4,7 +4,6 @@
 // padding either way, so a row of vendors lines up. The mark is a file served by this app (never
 // fetched from the vendor). Tiles are spans, so they sit inside a heading or a paragraph as valid HTML.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import { vendorMark } from '/imports/api/common/vendor-logos.mjs'
 
@@ -22,7 +21,6 @@ export function MonogramTile({ title, initials, size = 34, radius = '10px', deco
     </Box>
   )
 }
-MonogramTile.propTypes = { title: PropTypes.string.isRequired, initials: PropTypes.string.isRequired, size: PropTypes.number, radius: PropTypes.string, decorative: PropTypes.bool, id: PropTypes.string }
 
 /** A logo on its tile: white (dark for a light brand color, or the vendor's own approved color: tileHex) in both themes. */
 export function LogoTile({ logo, size = 34, mark = 20, radius = '10px', decorative = false, dataAttr = 'data-vendor-logo' }) {
@@ -41,7 +39,6 @@ export function LogoTile({ logo, size = 34, mark = 20, radius = '10px', decorati
     </Box>
   )
 }
-LogoTile.propTypes = { logo: PropTypes.shape({ slug: PropTypes.string, src: PropTypes.string, title: PropTypes.string, tile: PropTypes.string, tileHex: PropTypes.string }).isRequired, size: PropTypes.number, mark: PropTypes.number, radius: PropTypes.string, decorative: PropTypes.bool, dataAttr: PropTypes.string }
 
 /** The vendor's mark tile. decorative: its name is written beside it, so screen readers skip the tile. */
 export default function VendorLogo({ vendor, size = 34, mark = 20, radius = '10px', decorative = false, fallback = null }) {
@@ -49,14 +46,6 @@ export default function VendorLogo({ vendor, size = 34, mark = 20, radius = '10p
   if (!found) return fallback
   if (found.kind === 'monogram') return <MonogramTile id={found.id} title={found.title} initials={found.initials} size={size} radius={radius} decorative={decorative} />
   return <LogoTile logo={found} size={size} mark={mark} radius={radius} decorative={decorative} />
-}
-VendorLogo.propTypes = {
-  vendor: PropTypes.string,
-  size: PropTypes.number,
-  mark: PropTypes.number,
-  radius: PropTypes.string,
-  decorative: PropTypes.bool,
-  fallback: PropTypes.node,
 }
 
 /** A vendor's name with its tile before it, as a heading or a row label. */
@@ -68,4 +57,3 @@ export function VendorName({ vendor, children, size = 28, mark = 16, gap = 1, sx
     </Box>
   )
 }
-VendorName.propTypes = { vendor: PropTypes.string, children: PropTypes.node, size: PropTypes.number, mark: PropTypes.number, gap: PropTypes.number, sx: PropTypes.object }

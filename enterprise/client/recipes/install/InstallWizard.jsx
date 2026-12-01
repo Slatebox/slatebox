@@ -12,7 +12,6 @@
 // only once someone clicked on this page, signed in here, or came back from a vendor this setup sent them
 // to; otherwise its step waits on Show what it makes. Words from a link are filled in, not drafted.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -53,7 +52,6 @@ function Stepper({ plan, current, onOpen = null }) {
     </Box>
   )
 }
-Stepper.propTypes = { plan: PropTypes.array.isRequired, current: PropTypes.string, onOpen: PropTypes.func }
 
 export default function InstallWizard({ recipeKey, signedIn, Account = null, armed: signedInHere = false }) {
   const location = useLocation()
@@ -169,11 +167,4 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
       </Box>
     </Box>
   )
-}
-
-InstallWizard.propTypes = {
-  recipeKey: PropTypes.string.isRequired,
-  signedIn: PropTypes.bool.isRequired,
-  Account: PropTypes.elementType,
-  armed: PropTypes.bool,
 }

@@ -8,7 +8,6 @@
 // upload route and images.removeImage), with the same checks on the server. Changes save as they
 // are made; Undo walks them back one at a time.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -60,12 +59,6 @@ function SaveState({ state, onUndo, canUndo, undoLabel }) {
       </Button>
     </Box>
   )
-}
-SaveState.propTypes = {
-  state: PropTypes.shape({ kind: PropTypes.string, text: PropTypes.string }).isRequired,
-  onUndo: PropTypes.func.isRequired,
-  canUndo: PropTypes.bool.isRequired,
-  undoLabel: PropTypes.string.isRequired,
 }
 
 export default function BrandingSettings() {

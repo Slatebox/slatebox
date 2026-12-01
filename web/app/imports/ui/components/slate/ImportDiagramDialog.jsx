@@ -11,7 +11,6 @@
 // three questions before anything is drawn; the person answers or changes it, then builds it or
 // discards it. Drawn on this slate, it arrives as the agent's suggestions to keep or discard.
 import React, { useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -312,13 +311,4 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
       )}
     </Dialog>
   )
-}
-
-ImportDiagramDialog.propTypes = {
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  shareId: PropTypes.string,
-  canAddHere: PropTypes.bool,
-  slate: PropTypes.object,
-  picture: PropTypes.bool,
 }

@@ -1,5 +1,4 @@
 import React from 'react'
-import PropTypes from 'prop-types'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
@@ -24,12 +23,4 @@ export default function CameraWarning({ open, starterName, metered, onConfirm, o
       </DialogActions>
     </Dialog>
   )
-}
-
-CameraWarning.propTypes = {
-  open: PropTypes.bool.isRequired,
-  starterName: PropTypes.string,
-  metered: PropTypes.bool,
-  onConfirm: PropTypes.func.isRequired,
-  onCancel: PropTypes.func.isRequired,
 }

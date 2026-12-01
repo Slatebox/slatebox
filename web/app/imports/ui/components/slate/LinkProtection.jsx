@@ -1,6 +1,5 @@
 // Share > Unlisted > Link safety (server/link-protection), free for everyone.
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -69,10 +68,4 @@ export default function LinkProtection({ shareId, grant, busy }) {
     </Typography>
     {note && <Typography role="status" variant="body2">{note}</Typography>}
   </Box>
-}
-
-LinkProtection.propTypes = {
-  shareId: PropTypes.string,
-  grant: PropTypes.shape({ guard: PropTypes.shape({ password: PropTypes.bool, expiresAt: PropTypes.oneOfType([PropTypes.instanceOf(Date), PropTypes.string]) }) }),
-  busy: PropTypes.bool,
 }

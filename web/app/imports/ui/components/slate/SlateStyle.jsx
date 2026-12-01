@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -252,8 +251,4 @@ export default function SlateStyle({ slate = null }) {
       {problem && <Typography role="alert" variant="caption" color="error" sx={{ display: 'block', mt: 1 }}>{problem}</Typography>}
     </Box>
   )
-}
-
-SlateStyle.propTypes = {
-  slate: PropTypes.shape({ exportJSON: PropTypes.func, shareId: PropTypes.string }),
 }

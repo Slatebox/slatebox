@@ -1,7 +1,6 @@
 // Everyone on the slate, read-only: opened from the people group on the corner's pill (and its "+N").
 // On a phone viewing the slate it lists the agents too, each with who added it and what it is doing.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Popover from '@mui/material/Popover'
 import { agentColor } from '../AgentPresenceListener'
@@ -48,18 +47,4 @@ export default function PeopleList({ anchorEl, open, onClose, people, rows = [],
       )}
     </Popover>
   )
-}
-PeopleList.propTypes = {
-  // eslint-disable-next-line react/forbid-prop-types
-  anchorEl: PropTypes.object,
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  // eslint-disable-next-line react/forbid-prop-types
-  people: PropTypes.array.isRequired,
-  // eslint-disable-next-line react/forbid-prop-types
-  rows: PropTypes.array,
-  // eslint-disable-next-line react/forbid-prop-types
-  agents: PropTypes.array,
-  paused: PropTypes.bool,
-  colors: PropTypes.objectOf(PropTypes.string).isRequired,
 }

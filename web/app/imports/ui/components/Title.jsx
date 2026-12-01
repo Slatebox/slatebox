@@ -1,5 +1,4 @@
 import React from 'react'
-import PropTypes from 'prop-types'
 import Grid from '@mui/material/Grid2'
 import Typography from '@mui/material/Typography'
 import TextField from '@mui/material/TextField'
@@ -293,27 +292,4 @@ export default function Title({
       </Grid>
     </Box>
   )
-}
-
-Title.propTypes = {
-  showAdd: PropTypes.bool.isRequired,
-  showPaging: PropTypes.bool.isRequired,
-  onChangePage: PropTypes.func,
-  onPrivateChanged: PropTypes.func,
-  onDelete: PropTypes.func,
-  open: PropTypes.bool,
-  onSearchInputChange: PropTypes.func.isRequired,
-  showSearch: PropTypes.bool.isRequired,
-  isSelectAllToggled: PropTypes.bool.isRequired,
-  headerMessage: PropTypes.string,
-  subHeaderMessage: PropTypes.string,
-  onAdd: PropTypes.func,
-  onChangePageSize: PropTypes.func,
-  onToggleSelect: PropTypes.func,
-  pinSlatePerPageCount: PropTypes.string,
-  slateMinimumPerPage: PropTypes.number,
-  recordsPerPage: PropTypes.number,
-  totalPages: PropTypes.number,
-  page: PropTypes.number,
-  compact: PropTypes.bool,
 }

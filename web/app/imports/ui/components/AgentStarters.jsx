@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useAtomValue, useSetAtom } from 'jotai'
@@ -175,13 +174,4 @@ export default function AgentStarters({ shareId = null, slate = null, available 
       ...(wide ? { top: 76 } : { bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)' }) }}>
     {body}
   </Paper>
-}
-
-AgentStarters.propTypes = {
-  shareId: PropTypes.string,
-  slate: PropTypes.object,
-  available: PropTypes.bool,
-  open: PropTypes.bool,
-  minimised: PropTypes.bool,
-  busy: PropTypes.bool,
 }

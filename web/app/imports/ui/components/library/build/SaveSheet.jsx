@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Box, Button, Chip, Link, TextField, Typography } from '@mui/material'
 import LockIcon from '@mui/icons-material/LockOutlined'
 import { CATEGORY_LABELS, CREDIT_HELP, CREDIT_QUESTION, LIBRARY_CATEGORIES, LIBRARY_LICENSE_LINE, categoryLabel, readSaveSheet } from './buildTurns.mjs'
@@ -9,7 +8,7 @@ import { CATEGORY_LABELS, CREDIT_HELP, CREDIT_QUESTION, LIBRARY_CATEGORIES, LIBR
  * a category (five chips, or a branch's locked line), words people might search for and, to submit, a note for the
  * reviewer and the licence line. Escape or Cancel closes it; nothing is saved until Save or Submit is pressed.
  */
-export default function SaveSheet({ submitting, defaults, locked, parentTitle, busy, error, guest, askName, onSave, onCancel }) {
+export default function SaveSheet({ submitting = false, defaults, locked = null, parentTitle = null, busy = null, error = null, guest = false, askName = false, onSave, onCancel }) {
   const [title, setTitle] = useState(defaults.title)
   const [summary, setSummary] = useState(defaults.summary)
   const [category, setCategory] = useState(locked ?? defaults.category)
@@ -68,17 +67,3 @@ export default function SaveSheet({ submitting, defaults, locked, parentTitle, b
     </Box>
   </Box>
 }
-
-SaveSheet.propTypes = {
-  submitting: PropTypes.bool,
-  defaults: PropTypes.shape({ title: PropTypes.string, summary: PropTypes.string, category: PropTypes.string, synonyms: PropTypes.string }).isRequired,
-  locked: PropTypes.string,
-  parentTitle: PropTypes.string,
-  busy: PropTypes.string,
-  error: PropTypes.shape({ code: PropTypes.string, reason: PropTypes.string }),
-  guest: PropTypes.bool,
-  askName: PropTypes.bool,
-  onSave: PropTypes.func.isRequired,
-  onCancel: PropTypes.func.isRequired,
-}
-SaveSheet.defaultProps = { submitting: false, locked: null, parentTitle: null, busy: null, error: null, guest: false, askName: false }

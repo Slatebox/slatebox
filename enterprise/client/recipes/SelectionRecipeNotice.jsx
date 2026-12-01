@@ -6,7 +6,6 @@
 // from Locked (More › Locked), and Stop updating (recipes.makeMine, note by note). What happened, with
 // Undo (recipes.keepUpdating), is StoppedUndo's: it stays after the selection changes.
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import Button from '@mui/material/Button'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -44,11 +43,4 @@ export default function SelectionRecipeNotice({ slate, noteIds, editable, placem
       {error && <Typography role="alert" variant="body2" color="error" sx={{ gridColumn: 2 }}>{error}</Typography>}
     </Box>
   )
-}
-
-SelectionRecipeNotice.propTypes = {
-  slate: PropTypes.object,
-  noteIds: PropTypes.arrayOf(PropTypes.string),
-  editable: PropTypes.bool,
-  placement: PropTypes.oneOf(['above', 'below']),
 }

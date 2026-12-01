@@ -6,7 +6,6 @@
 // posted. It runs on its own when this step is reached by a click on this page; from a link alone it
 // waits on Show what it makes. Change something goes back to the choices.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -30,4 +29,3 @@ export default function Preview({ view, busy, act, installId, preview, onChange,
     </Box>
   )
 }
-Preview.propTypes = { view: PropTypes.object.isRequired, busy: PropTypes.string, act: PropTypes.func.isRequired, installId: PropTypes.string, preview: PropTypes.object, onChange: PropTypes.func.isRequired, error: PropTypes.string }

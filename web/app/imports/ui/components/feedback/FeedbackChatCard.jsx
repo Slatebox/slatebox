@@ -5,7 +5,6 @@
 // picture or a way to be contacted. No agent call is made for any of it. On a self-hosted server its admin
 // has no "Send to my admin" (it would be their own queue) unless sending to Slatebox is off ("Keep it here").
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -61,12 +60,4 @@ export default function FeedbackChatCard({ draft, onSent, onEdit, onDismiss, onN
       {onNotFeedback && <Button size="small" disabled={busy} onClick={onNotFeedback} data-feedback-card-not="">{FEEDBACK_WORDS.notFeedback}</Button>}
     </Box>
   </Box>
-}
-
-FeedbackChatCard.propTypes = {
-  draft: PropTypes.shape({ text: PropTypes.string, kind: PropTypes.string }).isRequired,
-  onSent: PropTypes.func.isRequired,
-  onEdit: PropTypes.func.isRequired,
-  onDismiss: PropTypes.func.isRequired,
-  onNotFeedback: PropTypes.func,
 }

@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import TextField from '@mui/material/TextField'
 import { useTheme } from '@mui/material/styles'
@@ -74,9 +73,7 @@ function EmailField({ checkout, disabled, onState }) {
   )
 }
 
-EmailField.propTypes = { checkout: PropTypes.shape({ updateEmail: PropTypes.func }).isRequired, disabled: PropTypes.bool.isRequired, onState: PropTypes.func.isRequired }
-
-function CheckoutBody({ mode, before, lines, payLabel, fine, confirming, error, onPay, onResult, onThrew, onExpired, announce, phone, askEmail }) {
+function CheckoutBody({ mode, before = null, lines, payLabel, fine = null, confirming, error = null, onPay, onResult, onThrew, onExpired, announce, phone, askEmail = false }) {
   const state = useCheckoutElements()
   const [wallets, setWallets] = useState(false)
   const [fieldReady, setFieldReady] = useState(false)
@@ -157,30 +154,12 @@ function CheckoutBody({ mode, before, lines, payLabel, fine, confirming, error, 
   )
 }
 
-CheckoutBody.propTypes = {
-  mode: PropTypes.oneOf(['payment', 'setup']).isRequired,
-  before: PropTypes.node,
-  lines: PropTypes.func.isRequired,
-  payLabel: PropTypes.func.isRequired,
-  fine: PropTypes.node,
-  confirming: PropTypes.bool.isRequired,
-  error: PropTypes.shape({ kind: PropTypes.string, message: PropTypes.string }),
-  onPay: PropTypes.func.isRequired,
-  onResult: PropTypes.func.isRequired,
-  onThrew: PropTypes.func.isRequired,
-  onExpired: PropTypes.func.isRequired,
-  announce: PropTypes.func.isRequired,
-  phone: PropTypes.bool.isRequired,
-  askEmail: PropTypes.bool,
-}
-CheckoutBody.defaultProps = { before: null, fine: null, error: null, askEmail: false }
-
 /**
  * clientSecret: the session's (null while it is being made: skeletons, Pay disabled).
  * lines(checkout|null) → { rows: [{ label, value, muted }], today? } | null.
  * payLabel(checkout|null) → the button's words (with the amount).
  */
-export default function StripeCheckout({ publishableKey, clientSecret, ...rest }) {
+export default function StripeCheckout({ publishableKey, clientSecret = null, ...rest }) {
   const theme = useTheme()
   const appearance = useMemo(() => stripeAppearance({ mode: theme.palette.mode, palette: theme.palette }), [theme.palette.mode])
   if (!clientSecret) {
@@ -209,13 +188,3 @@ export default function StripeCheckout({ publishableKey, clientSecret, ...rest }
     </CheckoutElementsProvider>
   )
 }
-
-StripeCheckout.propTypes = {
-  publishableKey: PropTypes.string.isRequired,
-  clientSecret: PropTypes.string,
-  lines: PropTypes.func.isRequired,
-  payLabel: PropTypes.func.isRequired,
-  before: PropTypes.node,
-  fine: PropTypes.node,
-}
-StripeCheckout.defaultProps = { clientSecret: null, before: null, fine: null }

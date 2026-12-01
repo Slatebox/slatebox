@@ -1,5 +1,4 @@
 import React, { useEffect } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -12,12 +11,14 @@ import { prefetchPaySheet, usePaySheet } from './pay/PaySheetHost'
 import { proStatusText } from './billing-date.mjs'
 import { proPriceWords, proPricesInWords } from '../../../api/pro/prices.mjs'
 
+const noop = () => {}
+
 // Profile → Credits → Slatebox Pro: one optional personal subscription on Slatebox Cloud, monthly
 // or yearly, that includes AI and calls each month (summary.credits: the meter's own numbers in
 // plain words). Get it, and manage it (card, monthly or yearly, stop renewing, receipts), in the
 // in-app pay sheet (billing/pay), and see when it renews or ends. For a team, Slatebox Business:
 // talk to us (an email) for now.
-export default function ProPanel({ summary, onChange }) {
+export default function ProPanel({ summary, onChange = noop }) {
   const { open } = usePaySheet()
   const pro = summary.proState
 
@@ -73,21 +74,4 @@ export default function ProPanel({ summary, onChange }) {
       </FinePrint>
     </AccountSection>
   )
-}
-
-ProPanel.propTypes = {
-  summary: PropTypes.shape({
-    proState: PropTypes.shape({}),
-    proStale: PropTypes.bool,
-    proAvailable: PropTypes.bool,
-    credits: PropTypes.shape({ sentence: PropTypes.string }),
-    needsPro: PropTypes.bool,
-    pro: PropTypes.bool,
-    emailVerified: PropTypes.bool,
-  }).isRequired,
-  onChange: PropTypes.func,
-}
-
-ProPanel.defaultProps = {
-  onChange: () => {},
 }

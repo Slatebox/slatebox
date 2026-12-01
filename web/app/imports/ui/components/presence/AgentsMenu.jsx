@@ -3,7 +3,6 @@
 // controls), then Agent tasks, + Invite agent and Pause all agents for people who may use them. A real
 // menu: arrow keys move, Escape closes, focus goes back to the trigger.
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Divider from '@mui/material/Divider'
 import ListSubheader from '@mui/material/ListSubheader'
@@ -83,21 +82,4 @@ export default function AgentsMenu({ id, anchorEl, open, onClose, model, agents,
       {[...items, ...actions]}
     </Menu>
   )
-}
-AgentsMenu.propTypes = {
-  id: PropTypes.string.isRequired,
-  // eslint-disable-next-line react/forbid-prop-types
-  anchorEl: PropTypes.object,
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  // eslint-disable-next-line react/forbid-prop-types
-  model: PropTypes.object.isRequired,
-  // eslint-disable-next-line react/forbid-prop-types
-  agents: PropTypes.array.isRequired,
-  colors: PropTypes.objectOf(PropTypes.string).isRequired,
-  busy: PropTypes.bool,
-  onAgent: PropTypes.func.isRequired,
-  onTasks: PropTypes.func.isRequired,
-  onInvite: PropTypes.func.isRequired,
-  onPause: PropTypes.func.isRequired,
 }

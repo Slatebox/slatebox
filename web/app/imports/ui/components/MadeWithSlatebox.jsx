@@ -3,7 +3,6 @@
 // component asks the server once whether the mark is on here (madeWith.status: always on Slatebox
 // Cloud, a self-hosted server's administrator may hide it) and draws it, clear of the content.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import { useTheme } from '@mui/material/styles'
@@ -76,12 +75,3 @@ export default function MadeWithSlatebox({ surface, show = true, placement = 'bo
     </Box>
   )
 }
-
-MadeWithSlatebox.propTypes = {
-  surface: PropTypes.oneOf(['share', 'embed', 'present', 'follow', 'library']).isRequired,
-  show: PropTypes.bool,
-  placement: PropTypes.oneOf(['bottom-left', 'bottom-right', 'present', 'inline']),
-  tone: PropTypes.oneOf(['light', 'dark', null]),
-  zIndex: PropTypes.number,
-}
-MadeWithSlatebox.defaultProps = { show: true, placement: 'bottom-left', tone: null, zIndex: 5 }

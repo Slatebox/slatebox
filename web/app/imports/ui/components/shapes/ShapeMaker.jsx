@@ -5,7 +5,6 @@
 // use), shown first so it can be kept or drawn again. The library tabs reuse what you or your team
 // kept. Previews draw the outline as a `d` attribute only, never markup.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
@@ -49,13 +48,6 @@ export function ShapePreview({ shape, fill = '#c9d8f0', stroke = '#3c5a8a', size
       <path d={shape.d} fill={fill} fillRule={shape.fillRule === 'evenodd' ? 'evenodd' : 'nonzero'} stroke={stroke} strokeWidth={2} vectorEffect="non-scaling-stroke" />
     </svg>
   )
-}
-
-ShapePreview.propTypes = {
-  shape: PropTypes.shape({ d: PropTypes.string, aspect: PropTypes.number, fillRule: PropTypes.string }).isRequired,
-  fill: PropTypes.string,
-  stroke: PropTypes.string,
-  size: PropTypes.number,
 }
 
 const call = (name, input) => Meteor.callAsync(name, input)
@@ -124,25 +116,9 @@ function Tile({ shape, onPick, fill, stroke, busy, children, named = true, title
   )
 }
 
-Tile.propTypes = {
-  shape: PropTypes.object.isRequired,
-  onPick: PropTypes.func.isRequired,
-  fill: PropTypes.string,
-  stroke: PropTypes.string,
-  busy: PropTypes.bool,
-  children: PropTypes.node,
-  named: PropTypes.bool,
-  title: PropTypes.string,
-  caption: PropTypes.string,
-  tileId: PropTypes.string,
-  size: PropTypes.number,
-}
-
 function SectionLabel({ children, id }) {
   return <Typography id={id} variant="subtitle2" component="h3" sx={{ fontWeight: 600, color: 'text.primary' }}>{children}</Typography>
 }
-
-SectionLabel.propTypes = { children: PropTypes.node, id: PropTypes.string }
 
 /**
  * open, onClose; onApply(shape) puts { name, d, fillRule, aspect, textBox, id? } on the target;
@@ -497,14 +473,4 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
       </Box>
     </Drawer>
   )
-}
-
-ShapeMaker.propTypes = {
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  onApply: PropTypes.func.isRequired,
-  target: PropTypes.oneOfType([PropTypes.oneOf(['new']), PropTypes.number]),
-  fill: PropTypes.string,
-  stroke: PropTypes.string,
-  initialDescribe: PropTypes.string,
 }

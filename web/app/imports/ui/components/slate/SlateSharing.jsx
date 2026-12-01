@@ -36,7 +36,6 @@ import NavigateNext from '@mui/icons-material/NavigateNext'
 import Box from '@mui/material/Box'
 import CONSTANTS from '../../../api/common/constants'
 import { Permissions, SlateAccess, Slates } from '../../../api/common/models'
-import slateProps from '../../propTypes/slateProps'
 import PublishStatus from '../library/PublishStatus'
 import LinkProtection from './LinkProtection'
 
@@ -461,5 +460,3 @@ export default function SlateSharing({ slate }) {
     </Dialog>
   )
 }
-
-SlateSharing.propTypes = { slate: slateProps }

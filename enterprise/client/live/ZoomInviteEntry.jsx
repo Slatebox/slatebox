@@ -8,7 +8,6 @@
 // Not below the medium screen size either: Listen to a call is hidden there (ListenButton), and what
 // it opens would be anchored to a button nobody sees.
 import React from 'react'
-import PropTypes from 'prop-types'
 import ButtonBase from '@mui/material/ButtonBase'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { ZOOM_WORDS } from '../../common/live/words.mjs'
@@ -22,4 +21,3 @@ export default function ZoomInviteEntry({ onDone, variant = 'row' }) {
     ? <ButtonBase onClick={openIt} data-live-zoom-invite-open="" sx={{ whiteSpace: 'nowrap', fontSize: 13, px: 1, py: 0.5, fontWeight: 'fontWeightBold', color: 'primary.main', borderRadius: 1 }}>{ZOOM_WORDS.inviteTitle}</ButtonBase>
     : <button type="button" className="sb-btn" data-live-zoom-invite-open="" onClick={openIt} style={{ marginTop: 6, marginLeft: 6, height: 'auto' }}>{ZOOM_WORDS.inviteTitle}</button>
 }
-ZoomInviteEntry.propTypes = { onDone: PropTypes.func, variant: PropTypes.oneOf(['row', 'dock']) }

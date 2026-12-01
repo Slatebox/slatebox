@@ -8,7 +8,6 @@
 // once, before anything is made: Show what it makes saves them and runs the preview. Everything else is
 // the recipe's full settings form, folded away under More settings.
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Switch from '@mui/material/Switch'
@@ -58,4 +57,3 @@ export default function Options({ view, busy, set }) {
     </Box>
   )
 }
-Options.propTypes = { view: PropTypes.object.isRequired, busy: PropTypes.string, set: PropTypes.func.isRequired }

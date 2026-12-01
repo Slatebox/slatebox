@@ -21,7 +21,6 @@ import ReplayIcon from '@mui/icons-material/Replay'
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore'
 import NavigateNextIcon from '@mui/icons-material/NavigateNext'
 import { useAtom, useAtomValue } from 'jotai'
-import PropTypes from 'prop-types'
 
 import calculateViewpointMetrics from './calculateViewpointMetrics'
 import detectDevicePerf from './detectDevicePerf'
@@ -1028,18 +1027,5 @@ const BasePresent = forwardRef(
     )
   }
 )
-
-BasePresent.propTypes = {
-  onViewChange: PropTypes.func,
-  startAt: PropTypes.number,
-  holdAtStart: PropTypes.bool,
-  refMethods: PropTypes.object,
-  renderCustomControls: PropTypes.func,
-  containerRef: PropTypes.object.isRequired,
-  showFooter: PropTypes.bool,
-  showControls: PropTypes.bool,
-  viewIndex: PropTypes.number,
-  isEditable: PropTypes.bool,
-}
 
 export default BasePresent

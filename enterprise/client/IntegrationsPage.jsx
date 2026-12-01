@@ -14,7 +14,6 @@
 // A custom agent (connected by its MCP address, not from the gallery) that works offers "Suggest for
 // the library": the library's review queue, free (SuggestIntegration).
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Link } from 'react-router-dom'
 import Box from '@mui/material/Box'
@@ -157,7 +156,6 @@ function ReviewDialog({ integration, onClose, onDone, onUpgrade }) {
     </Dialog>
   )
 }
-ReviewDialog.propTypes = { integration: PropTypes.shape({ integrationId: PropTypes.string, name: PropTypes.string, kind: PropTypes.string, writesAt: PropTypes.string, tools: PropTypes.arrayOf(PropTypes.shape({})) }).isRequired, onClose: PropTypes.func.isRequired, onDone: PropTypes.func.isRequired, onUpgrade: PropTypes.func.isRequired }
 
 function IntegrationRow({ integration, onChanged, onDisconnected, onReview, onSignIn, onUpgrade, onSuggest, highlight }) {
   const [confirming, setConfirming] = useState(false)
@@ -256,16 +254,6 @@ function IntegrationRow({ integration, onChanged, onDisconnected, onReview, onSi
       )}
     </Box>
   )
-}
-IntegrationRow.propTypes = {
-  integration: PropTypes.shape({ integrationId: PropTypes.string, name: PropTypes.string, kind: PropTypes.string, host: PropTypes.string, status: PropTypes.string, statusNote: PropTypes.string, workspace: PropTypes.string, rule: PropTypes.string, tools: PropTypes.arrayOf(PropTypes.shape({})), slates: PropTypes.arrayOf(PropTypes.shape({})), slateCount: PropTypes.number, signedIn: PropTypes.bool, scopes: PropTypes.arrayOf(PropTypes.string), galleryId: PropTypes.string, colorIndex: PropTypes.number, lastUsedAt: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]), auth: PropTypes.shape({ kind: PropTypes.string }) }).isRequired,
-  onChanged: PropTypes.func.isRequired,
-  onDisconnected: PropTypes.func.isRequired,
-  onReview: PropTypes.func.isRequired,
-  onSignIn: PropTypes.func.isRequired,
-  onUpgrade: PropTypes.func.isRequired,
-  onSuggest: PropTypes.func.isRequired,
-  highlight: PropTypes.bool,
 }
 
 export default function IntegrationsPage() {

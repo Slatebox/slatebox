@@ -3,7 +3,6 @@
 // (enterprise/client/GoogleIntegration.jsx, "Save to") draws its card with this too, so every group
 // looks the same and a screen reader lists each one as a region by its name.
 import React, { useId } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 
@@ -34,11 +33,4 @@ export default function ExportCard({ title, description, children, wide = false,
       {children}
     </Box>
   )
-}
-
-ExportCard.propTypes = {
-  title: PropTypes.string.isRequired,
-  description: PropTypes.node.isRequired,
-  children: PropTypes.node,
-  wide: PropTypes.bool,
 }

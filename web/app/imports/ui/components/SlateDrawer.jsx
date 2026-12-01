@@ -1,5 +1,4 @@
 import React, { useEffect, useRef } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Box, IconButton, Paper, Tooltip } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
@@ -12,7 +11,6 @@ import { useAtom } from 'jotai'
 import SlateSettings from './slate/SlateSettings'
 import SlateStyle from './slate/SlateStyle'
 import ImportedFrom from './slate/ImportedFrom'
-import slateProps from '../propTypes/slateProps'
 import {
   whichSlatePanelIsExpanded,
   registrationDetails,
@@ -130,10 +128,4 @@ export default function SlateDrawer({
       </Accordion>
     </Paper> : null
   )
-}
-
-SlateDrawer.propTypes = {
-  slate: slateProps,
-  updateSlate: PropTypes.func.isRequired,
-  importedFrom: PropTypes.shape({ format: PropTypes.string, fileName: PropTypes.string, sourceUrl: PropTypes.string }),
 }

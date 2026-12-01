@@ -2,7 +2,6 @@
 // for a first and last name with each invitation, so the page guesses them from the address), and
 // send them all in one users.invite call, as the old form's "Send Invites" did.
 import React, { useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -126,8 +125,4 @@ export default function InvitePeopleDialog({ teamName, taken, own, onClose, onSe
       </Box>
     </Dialog>
   )
-}
-InvitePeopleDialog.propTypes = {
-  teamName: PropTypes.string.isRequired, taken: PropTypes.arrayOf(PropTypes.string).isRequired,
-  own: PropTypes.arrayOf(PropTypes.string).isRequired, onClose: PropTypes.func.isRequired, onSent: PropTypes.func.isRequired,
 }

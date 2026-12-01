@@ -5,7 +5,6 @@
 // moves they ticked; Discard keeps nothing. A kept proposal can be undone for 30 days (the banner after
 // keeping it, and History here). Editors and above, not on a phone.
 import React, { useEffect, useMemo, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
@@ -54,7 +53,6 @@ function MiniTree({ drive, folders, label }) {
     </Box>
   )
 }
-MiniTree.propTypes = { drive: PropTypes.object.isRequired, folders: PropTypes.array.isRequired, label: PropTypes.string.isRequired }
 
 export default function OrganizeDialog({ open, drive, folders, folderId, folderName, onClose, onApplied, onUndone }) {
   const [step, setStep] = useState('ask')
@@ -231,15 +229,4 @@ export default function OrganizeDialog({ open, drive, folders, folderId, folderN
       </DialogActions>
     </Dialog>
   )
-}
-
-OrganizeDialog.propTypes = {
-  open: PropTypes.bool.isRequired,
-  drive: PropTypes.object.isRequired,
-  folders: PropTypes.arrayOf(PropTypes.object).isRequired,
-  folderId: PropTypes.string,
-  folderName: PropTypes.string,
-  onClose: PropTypes.func.isRequired,
-  onApplied: PropTypes.func.isRequired,
-  onUndone: PropTypes.func.isRequired,
 }

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -97,8 +96,4 @@ export default function ResetPassword({ asEnroll = false }) {
       </Stack>
     </Container>
   )
-}
-
-ResetPassword.propTypes = {
-  asEnroll: PropTypes.bool,
 }

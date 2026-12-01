@@ -1,5 +1,4 @@
 import React from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
@@ -7,7 +6,7 @@ import { sheetTone } from './SheetParts'
 
 // Month/year and the top-up amounts: a real radio group (arrow keys move, one tab stop), drawn as
 // the mock's cards (design §5.1 review). A disabled choice keeps its description (aria-describedby).
-export default function ChoiceGroup({ label, value, onChange, options, columns, disabled, compact }) {
+export default function ChoiceGroup({ label, value, onChange, options, columns, disabled = false, compact = false }) {
   return (
     <RadioGroup
       aria-label={label}
@@ -45,14 +44,3 @@ export default function ChoiceGroup({ label, value, onChange, options, columns, 
     </RadioGroup>
   )
 }
-
-ChoiceGroup.propTypes = {
-  label: PropTypes.string.isRequired,
-  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
-  onChange: PropTypes.func.isRequired,
-  options: PropTypes.arrayOf(PropTypes.shape({ value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]), render: PropTypes.node, disabled: PropTypes.bool, describedBy: PropTypes.string, ariaLabel: PropTypes.string })).isRequired,
-  columns: PropTypes.number.isRequired,
-  disabled: PropTypes.bool,
-  compact: PropTypes.bool,
-}
-ChoiceGroup.defaultProps = { disabled: false, compact: false }

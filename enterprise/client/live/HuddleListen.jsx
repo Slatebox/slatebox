@@ -7,7 +7,6 @@
 // which mixes everyone's audio (the person's own included) into the same capture as a call tab,
 // with source daily. Tell the room comes first there too.
 import React from 'react'
-import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useDaily } from '@daily-co/daily-react'
@@ -34,5 +33,3 @@ export default function HuddleListen({ slate }) {
     </Tooltip>
   )
 }
-
-HuddleListen.propTypes = { slate: PropTypes.object }

@@ -3,7 +3,6 @@
 // and the share image a public slate's link shows (a picture of the slate: server/common/share-image.mjs).
 // Each updates as the kit is edited, before it is saved.
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'
 import IconButton from '@mui/material/IconButton'
 import Typography from '@mui/material/Typography'
@@ -14,7 +13,7 @@ import BrandPreviewSlate, { CHROME } from '../BrandPreviewSlate'
 import { fitSize } from './fitTitle.mjs'
 import { fontsReady, measurer } from './measure'
 
-function Caption({ title, children }) {
+function Caption({ title, children = null }) {
   return (
     <Box sx={{ mb: 0.75 }}>
       <Typography variant="body2" component="h3" sx={{ fontWeight: 700 }}>{title}</Typography>
@@ -22,8 +21,6 @@ function Caption({ title, children }) {
     </Box>
   )
 }
-Caption.propTypes = { title: PropTypes.string.isRequired, children: PropTypes.node }
-Caption.defaultProps = { children: null }
 
 /** A title in a fixed box, at the largest size that fits with every word whole (fitTitle.mjs). */
 function FittedTitle({ text, font, maxSize }) {
@@ -56,9 +53,8 @@ function FittedTitle({ text, font, maxSize }) {
     </Box>
   )
 }
-FittedTitle.propTypes = { text: PropTypes.string.isRequired, font: PropTypes.string.isRequired, maxSize: PropTypes.number.isRequired }
 
-function PresentationFrame({ style, logoUrl }) {
+function PresentationFrame({ style, logoUrl = null }) {
   const heading = style.headings[0]
   return (
     <Box data-brand-preview-presentation="" sx={{ position: 'relative', aspectRatio: '16 / 9', borderRadius: '10px', overflow: 'hidden', border: '1px solid', borderColor: 'divider',
@@ -80,10 +76,8 @@ function PresentationFrame({ style, logoUrl }) {
     </Box>
   )
 }
-PresentationFrame.propTypes = { style: PropTypes.object.isRequired, logoUrl: PropTypes.string }
-PresentationFrame.defaultProps = { logoUrl: null }
 
-function ShareCard({ style, picture }) {
+function ShareCard({ style, picture = null }) {
   return (
     <Box data-brand-preview-share="" sx={{ borderRadius: '10px', overflow: 'hidden', border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
       <Box sx={{ aspectRatio: '1.91 / 1', bgcolor: style.background, position: 'relative', '& svg': { width: '100%', height: '100%', display: 'block' } }}
@@ -98,10 +92,8 @@ function ShareCard({ style, picture }) {
     </Box>
   )
 }
-ShareCard.propTypes = { style: PropTypes.object.isRequired, picture: PropTypes.string }
-ShareCard.defaultProps = { picture: null }
 
-export default function BrandPreview({ style, logoUrl, compact }) {
+export default function BrandPreview({ style, logoUrl = null, compact = false }) {
   const [picture, setPicture] = useState(null)
   const last = useRef(null)
   const drawn = useCallback((box) => {
@@ -139,5 +131,3 @@ export default function BrandPreview({ style, logoUrl, compact }) {
     </Box>
   )
 }
-BrandPreview.propTypes = { style: PropTypes.object.isRequired, logoUrl: PropTypes.string, compact: PropTypes.bool }
-BrandPreview.defaultProps = { logoUrl: null, compact: false }
