@@ -9,7 +9,7 @@ export const AUDIT_GROUPS = Object.freeze({
   exports: 'Export and download',
   publishing: 'Publishing',
   comments: 'Comments',
-  voting: 'Voting',
+  voting: 'Votes and private rounds',
   projects: 'Projects',
   agents: 'Agents and API',
   recipes: 'Recipes',

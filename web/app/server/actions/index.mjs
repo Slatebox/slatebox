@@ -83,6 +83,7 @@ import attestationActions from './attestations.mjs'
 import feedbackActions from './feedback.mjs'
 import growthPromptActions from './growth-prompt.mjs'
 import voteActions from './votes.mjs'
+import ideaActions from './ideas.mjs'
 
 export const actions = [
   slatesGet,
@@ -186,6 +187,8 @@ export const actions = [
   ...growthPromptActions,
   // dot voting and the shared timer on a slate (server/voting), free for everyone
   ...voteActions,
+  // private ideas on a slate (server/ideas): a private round, revealed together, free for everyone
+  ...ideaActions,
 ]
 
 export const components = { ...slateComponents }

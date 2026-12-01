@@ -175,6 +175,10 @@ export const AUDIT_ACTIONS = Object.freeze({
   'vote.started': { group: 'voting', text: 'started a dot vote on {target} ({count} dots each)' },
   'vote.revealed': { group: 'voting', text: 'revealed the dot vote on {target} ({count} dots)' },
   'vote.cleared': { group: 'voting', text: 'cleared the dot vote on {target}' },
+  // Private rounds (server/ideas): never an idea or who wrote it, only that a round started, was revealed or cleared
+  'ideas.started': { group: 'voting', text: 'started a private round on {target}' },
+  'ideas.revealed': { group: 'voting', text: 'revealed the private round on {target} ({count} ideas)' },
+  'ideas.cleared': { group: 'voting', text: 'cleared the private round on {target}' },
   // The log itself
   'audit.exported': { group: 'log', text: 'exported the activity log ({format})' },
   'audit.viewedByStaff': { group: 'log', text: 'opened the activity log (Slatebox staff)' },

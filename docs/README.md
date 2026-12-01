@@ -20,6 +20,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Security architecture on a slate](security-architecture.md) (typed notes and lines, trust boundaries, STRIDE, the threat model, CRA Annex VII and FDA templates)
   - [Install registration](install-registration.md) (opt-in: what the installer sends, the Cloud endpoint, removal, retention)
   - [Dot voting and the shared timer](voting.md) (Vote and timer on the canvas, the rules agents vote by too, hidden until the reveal, `votes.*` and `set_timer`)
+  - [Private ideas](private-ideas.md) (Private ideas on the canvas: everyone writes alone, ideas revealed together as notes, without names by default; `ideas.*`, `start_private_round`, `reveal_private_round`)
   - [Send feedback](feedback.md) (the button in every Slatebox, Ask Slatebox and `send_feedback`, Admin › Feedback, what a self-hosted install sends and how to turn it off)
   - [Embeds](embeds.md) (a live slate in Notion, Confluence, Jira and any web page: oEmbed, discovery, what embeds, owner steps)
   - [Export: PDF, PNG, SVG and PowerPoint](export.md) (the slate on one page or tiled, Letter or A4, PNG at 1x/2x/4x, a presentation's PDF or PowerPoint file with speaker notes; free, no mark; `export_slate`, `export_presentation` and `set_speaker_notes` for agents)

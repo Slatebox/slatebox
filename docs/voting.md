@@ -120,6 +120,6 @@ curl -X POST https://app.slatebox.com/api/v1/slates/$SHARE/votes \
   summary task, the timer, every surface and the exec gate; the bar's model and wiring), and the MCP
   integration walk (`npm run test:mcp`).
 
-Not in this slice: reactions and stamps, "bring everyone here", private mode and polls with a QR
+Not in this slice: reactions and stamps, "bring everyone here" and polls with a QR
 join. Dots are not drawn on notes yet: the bar lists them. The timer is kept with the vote on the
 server (not in the live document), so guests and late joiners read the same countdown from one store.
