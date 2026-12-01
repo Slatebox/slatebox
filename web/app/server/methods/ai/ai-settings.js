@@ -86,14 +86,15 @@ export function resolveRequestConnection({ feature, request = {}, userId = calle
  * with the administrator's message. → null or { surface, message }. Never throws: a broken read
  * leaves the request to req(), which checks again.
  */
-export async function surfaceOffFor({ feature, userId = callerId() }) {
+export async function surfaceOffFor({ feature, userId = callerId(), probe = false }) {
   try {
     const off = await aiSettings.surfaceOff({ userId, feature })
     if (off) return off
-    // The person's team may have turned this agent feature off (its agent policy, enterprise code).
+    // The person's team may have turned this agent feature off (its agent policy, enterprise code). A probe
+    // (a page asking whether to offer the part) is answered the same, but stops nothing, so it is not logged.
     const surface = surfaceFor(feature)
     const policyFeature = policyFeatureOf(surface)
-    const blocked = policyFeature ? await agentPolicyRefusal(userId, { feature: policyFeature, surface }) : null
+    const blocked = policyFeature ? await agentPolicyRefusal(userId, { feature: policyFeature, surface, ...(probe && { probe: true }) }) : null
     return blocked ? { surface, message: blocked.reason } : null
   } catch (error) {
     console.warn(`ai-settings: whether ${feature} is turned off could not be read: ${error.message}`)

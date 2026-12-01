@@ -14,6 +14,10 @@ A team's owners and admins choose what agents may do for the team's members, in 
 | Model providers | Requests to a model go only to the providers ticked (none ticked: any). Voice keeps its own providers |
 | Blocked words and phrases | A request to a model whose person-typed words carry any of them (whole words, any case) is refused. The refusal never repeats the words |
 
+The same checks cover generated pictures (the agent switch, the provider of the connection chosen for images, and the prompt's words; the built-in image service counts as "any other") and a self-hosted server's own workshop model.
+
+If the policy can't be read (its database doesn't answer), the request is stopped with "Your team's agent policy couldn't be checked, so this agent request was stopped. Try again in a moment." (rule `unreadable`), the server logs it, and the activity log records it. The last policy read still applies while the database is away. Governance never quietly switches off. Someone in no team has no policy and is never stopped this way.
+
 Recipes and Slatebox Live keep their own team switches on the same page.
 
 ## What people and agents see
@@ -22,7 +26,7 @@ Every refusal says why and who can change it. A token's refused change, and a re
 
 ## The activity log
 
-Each change is `team.agentPolicyChanged`; each refusal is `agent.blocked` with its rule and the action or part it stopped, at most once per person, rule and action every ten minutes. Every change an agent makes was already recorded with its identity (`agent.write`, with the token's name and the door: API, MCP or a script).
+Each change is `team.agentPolicyChanged`; each refusal is `agent.blocked` with its rule and the action or part it stopped, at most once per person, rule and action every ten minutes. A page that only asks whether to offer a part (voice's availability check) is told no but writes no row: nothing was stopped. Every change an agent makes was already recorded with its identity (`agent.write`, with the token's name and the door: API, MCP or a script).
 
 ## For agents and scripts
 

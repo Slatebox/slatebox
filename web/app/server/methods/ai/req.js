@@ -22,7 +22,7 @@ import {
   resolveAIRequestTimeout,
 } from './provider.mjs'
 import { CODE_LIMITS } from '../../ai-control/resolve.mjs'
-import { agentPolicyRefusal, policyFeatureOf, POLICY_BLOCKED, promptWords, providerOfRoute } from '../../agent-policy/hooks.mjs'
+import { agentPolicyRefusal, policyFeatureOf, POLICY_BLOCKED, promptWords, providerOfRoute, workshopRoute } from '../../agent-policy/hooks.mjs'
 
 // Every request has one route: the part's model in Admin → AI control, with its key from the
 // backend, or a person's or team's own connection (Slatebox Cloud or self-hosted) with their key.
@@ -608,17 +608,22 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
 
 async function policyBlocks(userId, requested, route) {
   if (!userId) return null
-  const surface = route?.surface ?? surfaceFor(requested.feature) ?? null
+  const surface = route?.surface ?? (typeof requested?.feature === 'string' ? surfaceFor(requested.feature) : null) ?? null
   const feature = policyFeatureOf(surface)
   const refusal = await agentPolicyRefusal(userId, {
-    ...(feature && { feature }), surface, provider: providerOfRoute(route), text: promptWords(requested.prompts),
+    ...(feature && { feature }), surface, provider: providerOfRoute(route), text: promptWords(requested?.prompts),
   })
   if (!refusal) return null
   return { abort: true, abortMessage: refusal.reason, fallbackBlocked: true, disabled: true, failure: 'stop', surface, code: POLICY_BLOCKED, policy: refusal.rule }
 }
 
 export default async function req(requested, localWorkshop) {
-  if (localWorkshop) return requestFromProvider(requested, localWorkshop)
+  if (localWorkshop) {
+    // The operator's own workshop model answers the same team policy: the agent feature, its provider, the words.
+    const blocked = await policyBlocks(requestUserId({ userId: requested?.userId }), requested, workshopRoute(localWorkshop))
+    if (blocked) return blocked
+    return requestFromProvider(requested, localWorkshop)
+  }
   // Which model serves this request, once: an administrator may have turned the part off.
   const forUser = requestUserId({ userId: requested.userId })
   const request = { images: carriesImages(requested.prompts), tools: Boolean(requested.functions?.length) }

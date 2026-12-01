@@ -3,23 +3,33 @@
 // it is unlocked; the core never imports it. Enterprise fills this hook at start (setAgentPolicy); where it
 // does not run every check answers null and nothing is refused.
 //
-// The core asks in four places, so a refusal reaches people and agents alike:
+// The core asks in these places, so a refusal reaches people and agents alike:
 //   server/actions/registry.mjs   a token's write (API, CLI, MCP): ask { feature: 'outsideClients' }
 //   server/methods/ai/ai-settings.js surfaceOffFor, before a part of Slatebox starts (voice included)
 //   server/methods/ai/req.js       every request to a model: the part, the provider, the person's words
+//                                  (a self-hosted operator's workshop model too)
+//   server/methods/stabilityai.js  generated pictures (agent-policy/images.mjs): the part, the provider, the prompt
 // and enterprise's own connector service asks for outside agents.
 //
 //   refusal(userId, ask) → null | { rule, reason }
-//     ask: { feature?: one of POLICY_FEATURES, surface?, provider?, text?, actionId? }
-//     rule is a fixed code (feature id, 'provider', 'phrase', 'server', 'outsideClients'); reason is the
-//     sentence the person or the agent reads. The enterprise side records each refusal in the team's
-//     activity log (agent.blocked).
+//     ask: { feature?: one of POLICY_FEATURES, surface?, provider?, text?, actionId?, probe? }
+//     rule is a fixed code (feature id, 'provider', 'phrase', 'server', 'outsideClients', 'unreadable'); reason
+//     is the sentence the person or the agent reads. The enterprise side records each refusal in the team's
+//     activity log (agent.blocked), except for a probe: a page asking whether to offer a part (voice.status)
+//     is told no, but nothing was stopped, so nothing is logged.
+//
+// Fail closed: a policy that cannot be read (its store is down, the enterprise side throws) stops the
+// request with POLICY_UNREADABLE rather than letting it through unchecked. Governance never silently
+// disappears. Someone the policy cannot apply to (no team) is answered by the enterprise side as before.
 import { problem } from '../actions/errors.mjs'
 import { PRESET_IDS, presetForUrl } from '../ai-control/provider-presets.mjs'
 
 export const POLICY_BLOCKED = 'policy_blocked'
 // The agent features a team admin turns on or off. Recipes and Slatebox Live keep their own team switches.
 export const POLICY_FEATURES = Object.freeze(['agent', 'presentations', 'voice', 'outsideAgents'])
+// What a person or an agent reads when the team's policy could not be checked.
+export const POLICY_UNREADABLE = 'Your team\'s agent policy couldn\'t be checked, so this agent request was stopped. Try again in a moment.'
+export const unreadableRefusal = () => ({ rule: 'unreadable', reason: POLICY_UNREADABLE })
 
 let impl = null
 
@@ -31,7 +41,7 @@ export const agentPolicyOn = () => Boolean(impl)
 
 /**
  * The team policy's answer for this person, or null. Never throws: a policy that cannot be read is
- * logged and lets the request through (the administrator's own switches still hold).
+ * logged and stops the request (fail closed, rule 'unreadable').
  */
 export async function agentPolicyRefusal(userId, ask = {}) {
   if (!impl || typeof userId !== 'string' || !userId) return null
@@ -39,8 +49,8 @@ export async function agentPolicyRefusal(userId, ask = {}) {
     const answer = await impl.refusal(userId, ask)
     return answer && typeof answer.reason === 'string' ? { rule: String(answer.rule || 'policy'), reason: answer.reason } : null
   } catch (error) {
-    console.error('[agent-policy] could not be read:', error?.message || error) // eslint-disable-line no-console
-    return null
+    console.error('[agent-policy] could not be read; the request is stopped:', error?.message || error) // eslint-disable-line no-console
+    return unreadableRefusal()
   }
 }
 
@@ -87,3 +97,6 @@ export function providerOfRoute(route) {
   if (byUrl) return byUrl
   return PRESET_IDS.includes(connection.type) ? connection.type : 'other'
 }
+
+/** A self-hosted operator's workshop endpoint (req()'s second argument) as a route the policy reads: its address. */
+export const workshopRoute = (workshop) => ({ connection: { baseUrl: typeof workshop?.endpoint === 'string' ? workshop.endpoint : '', type: workshop?.provider || 'other' } })

@@ -55,7 +55,7 @@ const voice = createVoiceOpen({
     if (surface !== 'voice.interview') return null
     return settingsRefusal(await profileStore.getSettings(user._id))
   },
-  surfaceOff: ({ feature, userId }) => surfaceOffFor({ feature, userId }),
+  surfaceOff: ({ feature, userId, probe }) => surfaceOffFor({ feature, userId, probe }),
   resolve: ({ userId, feature, forRequest = false }) => aiSettings.resolveFor({ userId, feature, forRequest }),
   meterRefusal: ({ user, feature }) => aiRefusal(user, feature),
   openSessions: (userId) => openSessions(userId),

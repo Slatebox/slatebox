@@ -7,6 +7,7 @@
 // A team whose Business lapses keeps its policy enforced (nothing it blocked opens up on its own);
 // changing it waits until Business is back, as single sign-on does.
 import { BUSINESS_WORDS } from '/imports/api/common/team-security.mjs'
+import { unreadableRefusal } from '/server/agent-policy/hooks.mjs'
 import { decide, normalizePolicy, PolicyInputError, POLICY_PROVIDERS, POLICY_LIMITS, POLICY_WORDS, readPolicy } from '../../common/agent-policy.mjs'
 
 export class PolicyRefused extends Error {
@@ -44,10 +45,18 @@ export function createAgentPolicyService({ store, teamPerson, orgOf, gateOn, clo
   const teams = new Map() // userId → { at, orgId }
   const recorded = new Map() // userId|rule|what → when its agent.blocked entry was last written
 
+  // Each read falls back to the last answer it had when the store cannot be read (a stale policy is still
+  // the team's policy); with no earlier answer it throws, and refusal() stops the request (fail closed).
   async function teamOf(userId) {
     const hit = teams.get(userId)
     if (hit && now() - hit.at < cacheMs) return hit.orgId
-    const orgId = (await orgOf(userId)) || null
+    let orgId
+    try {
+      orgId = (await orgOf(userId)) || null
+    } catch (error) {
+      if (hit) return hit.orgId
+      throw error
+    }
     teams.set(userId, { at: now(), orgId })
     if (teams.size > 5000) teams.delete(teams.keys().next().value)
     return orgId
@@ -56,10 +65,37 @@ export function createAgentPolicyService({ store, teamPerson, orgOf, gateOn, clo
   async function policyFor(orgId) {
     const hit = policies.get(orgId)
     if (hit && now() - hit.at < cacheMs) return hit.policy
-    const policy = readPolicy(await store.policyOf(orgId))
+    let policy
+    try {
+      policy = readPolicy(await store.policyOf(orgId))
+    } catch (error) {
+      if (hit) return hit.policy
+      throw error
+    }
     policies.set(orgId, { at: now(), policy })
     if (policies.size > 2000) policies.delete(policies.keys().next().value)
     return policy
+  }
+
+  // agent.blocked, once per person, rule and action every ten minutes; never for a probe (a page asking
+  // whether to offer a part stops nothing). A log that cannot be written never turns a refusal into a yes.
+  async function record(userId, orgId, answer, ask) {
+    if (ask.probe) return
+    const what = ask.actionId || ask.surface || ask.feature || '-'
+    const key = `${userId}|${answer.rule}|${what}`
+    const last = recorded.get(key)
+    if (last && now() - last < blockedEveryMs) return
+    recorded.set(key, now())
+    if (recorded.size > 5000) recorded.delete(recorded.keys().next().value)
+    try {
+      await audit({
+        action: 'agent.blocked',
+        ...(orgId && { orgId }),
+        details: { reason: answer.rule, ...(ask.actionId && { actionId: ask.actionId }), ...(ask.surface && { surface: ask.surface }) },
+      }, { userId })
+    } catch (error) {
+      console.error('[agent-policy] agent.blocked could not be recorded:', error?.message || error) // eslint-disable-line no-console
+    }
   }
 
   async function member(principal, orgId) {
@@ -111,26 +147,25 @@ export function createAgentPolicyService({ store, teamPerson, orgOf, gateOn, clo
 
     /**
      * The app's check (hooks.mjs refusal): what the person's team's policy says to this ask. A refusal is
-     * recorded in the team's activity log, once per person, rule and action every ten minutes.
+     * recorded in the team's activity log, once per person, rule and action every ten minutes (a probe is
+     * answered, never recorded). A policy that cannot be read stops the request (rule 'unreadable') and
+     * is logged: governance never silently disappears. Someone known to be in no team has no policy.
      */
     async refusal(userId, ask = {}) {
-      const orgId = await teamOf(userId)
-      if (!orgId) return null
-      const answer = decide(await policyFor(orgId), ask)
-      if (!answer) return null
-      const what = ask.actionId || ask.surface || ask.feature || '-'
-      const key = `${userId}|${answer.rule}|${what}`
-      const last = recorded.get(key)
-      if (!last || now() - last >= blockedEveryMs) {
-        recorded.set(key, now())
-        if (recorded.size > 5000) recorded.delete(recorded.keys().next().value)
-        await audit({
-          action: 'agent.blocked',
-          orgId,
-          details: { reason: answer.rule, ...(ask.actionId && { actionId: ask.actionId }), ...(ask.surface && { surface: ask.surface }) },
-        }, { userId })
+      let orgId = null
+      try {
+        orgId = await teamOf(userId)
+        if (!orgId) return null
+        const answer = decide(await policyFor(orgId), ask)
+        if (!answer) return null
+        await record(userId, orgId, answer, ask)
+        return answer
+      } catch (error) {
+        console.error(`[agent-policy] the policy for ${orgId ? `team ${orgId}` : `person ${userId}`} could not be read; the request is stopped:`, error?.message || error) // eslint-disable-line no-console
+        const answer = unreadableRefusal()
+        await record(userId, orgId, answer, ask)
+        return answer
       }
-      return answer
     },
   }
 }

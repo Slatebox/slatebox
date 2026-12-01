@@ -10,6 +10,8 @@ import { aiProviders } from '../config/index.cjs'
 import { auxCredential } from './ai/ai-settings'
 import { guardedFetch, resolveRequestConnection } from './ai/ai-settings'
 import { generateImages, imageKind, IMAGE_TYPES } from './ai/image-connection.mjs'
+import { surfaceFor } from './ai/connections.mjs'
+import { imagePolicyRefusal } from '../agent-policy/images.mjs'
 
 import fetch from 'node-fetch'
 import CONSTANTS from '../../imports/api/common/constants'
@@ -37,6 +39,10 @@ async function imagesFromChoice(user, opts) {
   // turned off by an administrator (AI control): their message, nothing is sent
   if (chosen?.disabled) return [{ error: true, message: chosen.message || 'Making pictures is turned off by your administrator.' }]
   if (chosen?.gap || chosen?.error) return [{ error: true, message: chosen.gap?.message || chosen.error }]
+  // the person's team's agent policy (enterprise code): the agent, the provider (the connection's, or the
+  // built-in image service as 'other') and the words of the prompt; nothing is sent when it says no
+  const refused = await imagePolicyRefusal(user._id, { surface: surfaceFor('image-generation'), route: chosen, prompts: opts.prompts })
+  if (refused) return [{ error: true, message: refused.reason, code: refused.code }]
   if (!chosen?.connection) return null
   const viaConnection = () => imagesFromConnection(chosen, opts, user._id)
   // the person's own connection costs Slatebox nothing; the operator's is counted like any generated image

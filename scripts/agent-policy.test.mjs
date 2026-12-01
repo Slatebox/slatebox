@@ -6,7 +6,10 @@ import { decide, DEFAULT_POLICY, normalizePolicy, PolicyInputError, POLICY_WORDS
 import { createAgentPolicyService, PLAN_WORDS } from '../enterprise/server/agent-policy/service.mjs'
 import { agentPolicyActions } from '../enterprise/server/agent-policy/actions.mjs'
 import { createConnectorService } from '../enterprise/server/service.mjs'
-import { agentPolicyRefusal, isOutsideClient, policyFeatureOf, promptWords, providerOfRoute, setAgentPolicy } from '../web/app/server/agent-policy/hooks.mjs'
+import { agentPolicyRefusal, isOutsideClient, policyFeatureOf, POLICY_UNREADABLE, promptWords, providerOfRoute, setAgentPolicy, workshopRoute } from '../web/app/server/agent-policy/hooks.mjs'
+import { imagePolicyRefusal } from '../web/app/server/agent-policy/images.mjs'
+import { createVoiceOpen } from '../web/app/server/voice/open.mjs'
+import { readFileSync } from 'node:fs'
 import { createRegistry, defineAction } from '../web/app/server/actions/registry.mjs'
 import { buildEntry, describeEntry } from '../web/app/server/audit/events.mjs'
 import { teamSecurityOn } from '../web/app/imports/api/common/team-security.mjs'
@@ -189,9 +192,13 @@ test('the hook: off where enterprise code does not run; parts map to switches; o
   assert.equal(await agentPolicyRefusal('u1', { feature: 'agent' }), null)
   setAgentPolicy({ refusal: async () => { throw new Error('database down') } })
   const quiet = console.error
-  console.error = () => {}
+  const logged = []
+  console.error = (...args) => logged.push(args.join(' '))
   try {
-    assert.equal(await agentPolicyRefusal('u1', { feature: 'agent' }), null, 'an unreadable policy never breaks the request')
+    // fail closed (2026-11-30 hardening): a policy that cannot be read stops the request, plainly, and is logged
+    assert.deepEqual(await agentPolicyRefusal('u1', { feature: 'agent' }), { rule: 'unreadable', reason: POLICY_UNREADABLE })
+    assert.match(POLICY_UNREADABLE, /couldn't be checked/)
+    assert.match(logged.join('\n'), /\[agent-policy\] could not be read; the request is stopped: database down/)
   } finally {
     console.error = quiet
   }
@@ -279,4 +286,149 @@ test('teamAgentPolicy.get and .set: REST, MCP tool and exec for agents, idempote
   assert.equal(set.idempotency, 'optional')
   assert.equal(set.idempotent, true)
   assert.equal(set.confirm, true, 'a script holds a policy change for the person\'s agreement')
+})
+
+// ---------- hardening (2026-11-30): fail closed, images and the operator's workshop, probes ----------
+
+const silenced = async (fn) => {
+  const quiet = console.error
+  const logged = []
+  console.error = (...args) => logged.push(args.join(' '))
+  try {
+    return { value: await fn(), logged }
+  } finally {
+    console.error = quiet
+  }
+}
+
+test('fail closed: a team policy that cannot be read stops the request, is logged and recorded; no team, no block', async () => {
+  const { service, person, entries, stored, now } = makeService()
+  let down = false
+  // the store the service was made with reads `stored`; make it fail on demand
+  const originalGet = stored.get
+  stored.get = (orgId) => { if (down) throw new Error('mongo: connection refused'); return originalGet.call(stored, orgId) }
+
+  // never read before, store down: stopped with the plain words, a server log line, an agent.blocked row
+  down = true
+  const first = await silenced(() => service.refusal('member', { feature: 'agent', surface: 'chat' }))
+  assert.deepEqual(first.value, { rule: 'unreadable', reason: POLICY_UNREADABLE })
+  assert.match(first.logged.join('\n'), /\[agent-policy\] the policy for team teamA could not be read; the request is stopped: mongo: connection refused/)
+  const unreadable = entries.filter((e) => e.action === 'agent.blocked' && e.details.reason === 'unreadable')
+  assert.equal(unreadable.length, 1)
+  assert.equal(unreadable[0].orgId, 'teamA')
+  assert.equal(unreadable[0].by, 'member')
+
+  // someone in no team has no policy to read: never blocked by the store being down
+  assert.equal((await silenced(() => service.refusal('loner', { feature: 'agent' }))).value, null)
+
+  // the store back: the team's real policy answers (here: the agent off)
+  down = false
+  await service.set(person('owner'), { orgId: 'teamA', policy: { agent: false, phrases: ['payroll'] } })
+  assert.equal((await service.refusal('member', { feature: 'agent' })).rule, 'agent')
+  assert.equal(await service.refusal('member', { feature: 'voice' }), null)
+
+  // down again after the cache ran out: the last policy read still holds (it is the team's policy), never a free pass
+  now.t += 60_000
+  down = true
+  assert.equal((await silenced(() => service.refusal('member', { feature: 'agent' }))).value.rule, 'agent')
+  assert.equal((await silenced(() => service.refusal('member', { feature: 'voice', text: 'the payroll file' }))).value.rule, 'phrase')
+  assert.equal((await silenced(() => service.refusal('member', { feature: 'voice' }))).value, null, 'what the last policy allowed stays allowed')
+})
+
+test('fail closed: the person\'s team unknown (the users store down) stops the request; a log that cannot be written never turns it into a yes', async () => {
+  let teamsDown = true
+  let auditDown = true
+  const service = createAgentPolicyService({
+    store: { policyOf: async () => ({ agent: false }), save: async () => {} },
+    teamPerson: async () => null,
+    orgOf: async () => { if (teamsDown) throw new Error('users: timeout'); return 'teamA' },
+    gateOn: async () => true,
+    audit: async () => { if (auditDown) throw new Error('audit: write failed') },
+  })
+  const down = await silenced(() => service.refusal('member', { feature: 'agent' }))
+  assert.equal(down.value.rule, 'unreadable')
+  assert.match(down.logged.join('\n'), /person member could not be read/)
+  assert.match(down.logged.join('\n'), /agent\.blocked could not be recorded: audit: write failed/)
+  teamsDown = false
+  auditDown = false
+  assert.equal((await service.refusal('member', { feature: 'agent' })).rule, 'agent')
+  // known team, users store down again within the cache window or after: the known team still answers
+  teamsDown = true
+  assert.equal((await silenced(() => service.refusal('member', { feature: 'agent' }))).value.rule, 'agent')
+})
+
+test('probes: a page asking whether to offer a part is answered, never recorded; a real request is', async () => {
+  const { service, person, entries } = makeService()
+  await service.set(person('owner'), { orgId: 'teamA', policy: { voice: false } })
+  const probe = await service.refusal('member', { feature: 'voice', surface: 'voice.chat', probe: true })
+  assert.equal(probe.rule, 'voice')
+  assert.equal(entries.filter((e) => e.action === 'agent.blocked').length, 0, 'a probe writes no agent.blocked row')
+  // and a probe does not use up the ten-minute window: the first real refusal is still recorded
+  await service.refusal('member', { feature: 'voice', surface: 'voice.chat' })
+  assert.equal(entries.filter((e) => e.action === 'agent.blocked').length, 1)
+
+  // voice.status is the probe; voice.open is the request
+  const asked = []
+  const USERS = { ana: { _id: 'ana' } }
+  const voice = createVoiceOpen({
+    loadUser: async (id) => USERS[id] || null,
+    findSlate: async () => null,
+    canReadSlate: async () => false,
+    personRefusal: async () => null,
+    surfaceOff: async (query) => { asked.push(query); return { message: 'Your team turned off talking with the agent.' } },
+    resolve: async () => null,
+    meterRefusal: async () => null,
+    tickets: { mint: async () => ({ ticket: 't', expiresAt: new Date() }) },
+  })
+  const status = await voice.status('ana', { surface: 'voice.interview' })
+  assert.equal(status.available, false)
+  assert.equal(asked.at(-1).probe, true, 'voice.status asks as a probe')
+  await assert.rejects(voice.open('ana', { surface: 'voice.interview' }))
+  assert.equal(asked.at(-1).probe, undefined, 'voice.open is a real request')
+  // the app passes the probe through to the policy (ai-settings surfaceOffFor, voice/meteor.js)
+  const settings = readFileSync(new URL('../web/app/server/methods/ai/ai-settings.js', import.meta.url), 'utf8')
+  assert.match(settings, /export async function surfaceOffFor\(\{ feature, userId = callerId\(\), probe = false \}\)/)
+  assert.match(settings, /agentPolicyRefusal\(userId, \{ feature: policyFeature, surface, \.\.\.\(probe && \{ probe: true \}\) \}\)/)
+  const voiceMeteor = readFileSync(new URL('../web/app/server/voice/meteor.js', import.meta.url), 'utf8')
+  assert.match(voiceMeteor, /surfaceOff: \(\{ feature, userId, probe \}\) => surfaceOffFor\(\{ feature, userId, probe \}\)/)
+})
+
+test('generated images answer the team policy: the agent switch, the provider and the prompt\'s words', async () => {
+  assert.equal(await imagePolicyRefusal('ana', { prompts: ['a barn'] }), null, 'no enterprise code: nothing refused')
+  const asks = []
+  setAgentPolicy({ refusal: async (userId, ask) => { asks.push({ userId, ...ask }); return decide({ providers: ['openai'], phrases: ['payroll'] }, ask) } })
+  // a connection chosen for images, read by its address
+  assert.equal(await imagePolicyRefusal('ana', { surface: 'images', route: { connection: { baseUrl: 'https://api.openai.com/v1', type: 'openai-compatible' } }, prompts: ['a red barn'] }), null)
+  assert.deepEqual(asks.at(-1), { userId: 'ana', feature: 'agent', surface: 'images', provider: 'openai', text: 'a red barn' })
+  // the built-in image service is 'other': a team that lists providers without it does not allow it
+  const builtIn = await imagePolicyRefusal('ana', { surface: 'images', route: null, prompts: ['a red barn'] })
+  assert.equal(builtIn.rule, 'provider')
+  assert.equal(builtIn.code, 'policy_blocked')
+  const words = await imagePolicyRefusal('ana', { surface: 'images', route: { connection: { baseUrl: 'https://api.openai.com/v1' } }, prompts: ['the Payroll chart'] })
+  assert.equal(words.rule, 'phrase')
+  assert.equal(await imagePolicyRefusal(null, { prompts: ['x'] }), null, 'no person, nothing to ask')
+  // the agent switch off stops pictures too
+  setAgentPolicy({ refusal: async (userId, ask) => decide({ agent: false }, ask) })
+  assert.equal((await imagePolicyRefusal('ana', { surface: 'images', prompts: ['a barn'] })).rule, 'agent')
+  // a policy that cannot be read stops a picture as it does any request
+  setAgentPolicy({ refusal: async () => { throw new Error('down') } })
+  assert.equal((await silenced(() => imagePolicyRefusal('ana', { prompts: ['a barn'] }))).value.rule, 'unreadable')
+  // stabilityai.js asks before anything is sent: before the built-in service and before a connection is used
+  const images = readFileSync(new URL('../web/app/server/methods/stabilityai.js', import.meta.url), 'utf8')
+  const asked = images.indexOf('await imagePolicyRefusal(user._id')
+  assert.ok(asked > 0, 'image generation asks the team policy')
+  assert.ok(asked < images.indexOf('if (!chosen?.connection) return null'), 'before the built-in service is chosen')
+  assert.ok(asked < images.indexOf('const viaConnection = () => imagesFromConnection'), 'before a connection is used')
+})
+
+test('the self-hosted operator\'s workshop model answers the team policy like every other request', () => {
+  assert.equal(providerOfRoute(workshopRoute({ endpoint: 'https://api.anthropic.com/v1/messages' })), 'anthropic')
+  assert.equal(providerOfRoute(workshopRoute({ endpoint: 'http://ollama.internal:11434/v1/chat/completions' })), 'other')
+  assert.equal(providerOfRoute(workshopRoute({})), 'other')
+  const req = readFileSync(new URL('../web/app/server/methods/ai/req.js', import.meta.url), 'utf8')
+  const branch = req.slice(req.indexOf('export default async function req(requested, localWorkshop) {'))
+  const checked = branch.indexOf('await policyBlocks(requestUserId({ userId: requested?.userId }), requested, workshopRoute(localWorkshop))')
+  assert.ok(checked > 0, 'the operator workshop branch asks the policy')
+  assert.ok(checked < branch.indexOf('return requestFromProvider(requested, localWorkshop)'), 'before the workshop model is asked')
+  assert.match(branch.slice(checked, branch.indexOf('return requestFromProvider(requested, localWorkshop)')), /if \(blocked\) return blocked/)
 })

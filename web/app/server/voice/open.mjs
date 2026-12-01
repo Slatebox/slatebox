@@ -52,7 +52,7 @@ const SLATE_ID = /^[A-Za-z0-9_-]{1,128}$/
  *   loadUser(userId) → { _id, isAnonymous } | null
  *   findSlate({ slateId } | { shareId }) → slate | null, canReadSlate(userId, slate) → boolean
  *   personRefusal(user, surface) → null | { code, message } (the person's own switches for the part)
- *   surfaceOff({ feature, userId }) → null | { message }
+ *   surfaceOff({ feature, userId, probe? }) → null | { message }   (probe: only asking whether to offer voice)
  *   resolve({ userId, feature }) → ai-settings-core resolveFor (no key is opened)
  *   meterRefusal({ user, feature }) → null | { code, message, pay?, allowance?, limit?, next? } (Cloud only; never for an own key)
  *   openSessions?(userId) → how many voice sessions they have open now; perPerson?() the most they may
@@ -61,11 +61,11 @@ const SLATE_ID = /^[A-Za-z0-9_-]{1,128}$/
  */
 export function createVoiceOpen(deps) {
   // 4 to 7: the person's own switches, the off switch, a model, the meter. → the resolved choice, or throws VoiceError
-  async function checkRoute(user, surface) {
+  async function checkRoute(user, surface, { probe = false } = {}) {
     const own = await deps.personRefusal(user, surface)
     if (own) throw new VoiceError(own.code, own.message)
     const { request, meter } = featuresOf(surface)
-    const off = await deps.surfaceOff({ feature: request, userId: user._id })
+    const off = await deps.surfaceOff({ feature: request, userId: user._id, ...(probe && { probe: true }) })
     if (off) throw new VoiceError('turned-off', off.message || VOICE_COPY.off)
     const choice = await deps.resolve({ userId: user._id, feature: request })
     if (!choice || choice.disabled) throw new VoiceError('turned-off', choice?.message || VOICE_COPY.off)
@@ -127,7 +127,8 @@ export function createVoiceOpen(deps) {
     const surface = input?.surface
     if (!VOICE_SURFACES.includes(surface)) throw new VoiceError('invalid', VOICE_COPY.part)
     try {
-      await checkRoute(await account(userId), surface)
+      // a probe: whether to offer voice; a team policy's no here stopped nothing, so it is not logged
+      await checkRoute(await account(userId), surface, { probe: true })
       return { available: true }
     } catch (error) {
       if (!(error instanceof VoiceError)) throw error
