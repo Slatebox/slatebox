@@ -1,10 +1,12 @@
-# Dependabot version updates: weekly, grouped, few pull requests. Security updates are
-# switched on in the repository settings and are not grouped. Dependabot pull requests
-# land like any other: a maintainer ships them (CONTRIBUTING.md, "How changes ship").
+# Dependabot: weekly, one grouped pull request per ecosystem for minor and patch updates,
+# one grouped pull request per ecosystem for security updates, and each major update in a
+# pull request of its own (a major needs its own API check). Dependabot pull requests are
+# never merged on GitHub: each maintainer shift sweeps them into one tested dependency
+# train that ships like any other change (CONTRIBUTING.md, "How changes ship").
 version: 2
 updates:
-  # The npm workspaces at the root: packages/slatebox (installer), packages/slatebox-mcp
-  # and the root tooling.
+  # The npm workspaces at the root: packages/slatebox (installer), packages/slatebox-mcp,
+  # packages/create-slatebox, desktop and the root tooling (one lock file).
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -15,8 +17,12 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     groups:
-      packages-minor-and-patch:
+      root-minor-and-patch:
+        applies-to: version-updates
         update-types: [minor, patch]
+      root-security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   # The Meteor app's own npm dependencies (web/app has its own lock file).
   - package-ecosystem: npm
@@ -33,19 +39,44 @@ updates:
       - dependency-name: slateboxjs
     groups:
       app-minor-and-patch:
+        applies-to: version-updates
         update-types: [minor, patch]
+      app-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # Packages outside the root workspaces, each with its own lock file.
+  - package-ecosystem: npm
+    directories:
+      - /packages/n8n-nodes-slatebox
+      - /integrations/zapier
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies, "area: integrations"]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      packages-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      packages-security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
       day: monday
+    open-pull-requests-limit: 5
     labels: [github-actions]
     commit-message:
       prefix: "ci"
     groups:
-      actions:
-        patterns: ["*"]
+      actions-minor-and-patch:
+        update-types: [minor, patch]
 
   # The hosted app image. The self-host image pins its bases with build arguments in
   # self-host/Dockerfile, which Dependabot cannot update; those move by hand.
