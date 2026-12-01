@@ -4,7 +4,7 @@
 //   health.mjs            the app answers with its database, and the relay answers
 //   health.mjs --deep     also opens a signed live-editing connection
 //   health.mjs --wait N   keep trying for N seconds before giving up
-//   health.mjs --json     also print {ok, tunnel} as one JSON line
+//   health.mjs --json     also print {ok, tunnel, exposure} as one JSON line
 //   health.mjs --tunnel   only the team-address tunnel: {configured, ready, connections, state}
 //
 // With a tunnel (SLATEBOX_TUNNEL_TOKEN), the plain check (Docker's HEALTHCHECK) also fails when
@@ -70,6 +70,15 @@ async function ssoReady() {
 
 const stateFile = () => (existsSync(join(RUN, 'state.env')) ? readFileSync(join(RUN, 'state.env'), 'utf8') : '')
 
+/**
+ * Phones, sign-up and the tunnel's kind, as configure.mjs rendered them (state.env): mobile is on (from
+ * the start), admin (Admin › Phones decides) or off; signup invite or open; tunnel team, own or none.
+ */
+export function exposure(state = stateFile()) {
+  const read = name => new RegExp(`^${name}='([a-z]+)'$`, 'm').exec(state)?.[1] || null
+  return { mobile: read('SLATEBOX_MOBILE'), signup: read('SLATEBOX_SIGNUP'), tunnel: read('SLATEBOX_TUNNEL_KIND') }
+}
+
 /** The tunnel as cloudflared reports it on loopback. Never throws. */
 export async function tunnelStatus() {
   if (!/^SLATEBOX_TUNNEL='1'$/m.test(stateFile())) return { configured: false, ready: false, connections: 0, state: 'off' }
@@ -116,7 +125,7 @@ async function main() {
       await check(deep)
       // Docker's check (no --deep): a tunnel that should be up and has not connected for two minutes is unhealthy.
       const tunnel = await tunnelStatus()
-      if (json) process.stdout.write(`${JSON.stringify({ ok: true, tunnel })}\n`)
+      if (json) process.stdout.write(`${JSON.stringify({ ok: true, tunnel, exposure: exposure() })}\n`)
       if (tunnel.state === 'failed') process.stderr.write('degraded: the team address tunnel was refused; Slatebox still serves this computer.\n')
       else if (!deep && tunnel.configured && !tunnel.ready && (tunnel.since ?? 0) > TUNNEL_GRACE_SECONDS) {
         throw new Plain(`The secure tunnel has had no connection for ${tunnel.since} seconds (see the [tunnel] lines in docker logs).`)

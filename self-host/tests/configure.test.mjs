@@ -312,3 +312,54 @@ test('a token that is not a Cloudflare Tunnel token is refused without printing 
   assert.match(run.log, /SLATEBOX_TUNNEL_TOKEN is not a Cloudflare Tunnel token \(received \d+ characters, not shown\)/)
   assert.ok(!run.log.includes(bad))
 })
+
+// ---------- Phones and sign-up (lib/phones.mjs): SLATEBOX_MOBILE, SLATEBOX_SIGNUP ----------
+
+const renderedSettings = run => JSON.parse(/^METEOR_SETTINGS='(.*)'$/m.exec(run.app)[1].replace(/'\\''/g, "'"))
+
+test('a team address: the phone app on, sign-up by invitation, Keycloak console closed on the tunnel, and the HTTPS disclosure in the log', async () => {
+  const run = await configureTunnel({ SLATEBOX_URL: 'https://acme.slatebox.team', SLATEBOX_TUNNEL_TOKEN: TUNNEL_TOKEN, SLATEBOX_SSO: 'keycloak' })
+  assert.equal(run.code, 0, run.log)
+  const settings = renderedSettings(run)
+  assert.deepEqual(settings.mobile, { enabled: true, initial: true, setBy: 'default', clientId: 'slatebox-viewer', redirects: ['com.slatebox.viewer://oauth'] })
+  assert.equal(settings.selfHosted.signup, 'invite')
+  assert.equal(settings.selfHosted.reach, 'internet')
+  assert.equal(settings.selfHosted.tunnel, 'team')
+  assert.match(run.state, /^SLATEBOX_MOBILE='on'$/m)
+  assert.match(run.state, /^SLATEBOX_SIGNUP='invite'$/m)
+  assert.match(run.state, /^SLATEBOX_TUNNEL_KIND='team'$/m)
+  assert.match(run.state, /^SLATEBOX_SSO_ADMIN='local'$/m)
+  assert.match(run.caddy, /@ssoAdmin \{\n\t*path \/auth\/admin [^\n]*\n\t*host acme\.slatebox\.team\n/)
+  assert.match(run.log, /HTTPS ends at Cloudflare; your slates, files and database stay on your server\./)
+  assert.match(run.log, /Phones: +on, sign in at https:\/\/acme\.slatebox\.team\/mobile/)
+  assert.match(run.log, /Sign-up: +by invitation only/)
+})
+
+test('SLATEBOX_MOBILE=off and SLATEBOX_SIGNUP=open win on a team address; SLATEBOX_SETTINGS may name the app but not switch phones on', async () => {
+  const run = await configureTunnel({
+    SLATEBOX_URL: 'https://acme.slatebox.team', SLATEBOX_TUNNEL_TOKEN: TUNNEL_TOKEN, SLATEBOX_MOBILE: 'off', SLATEBOX_SIGNUP: 'open',
+    SLATEBOX_SETTINGS: JSON.stringify({ mobile: { enabled: true, name: 'Acme boards', redirects: ['com.acme.boards'] } }),
+  })
+  assert.equal(run.code, 0, run.log)
+  const settings = renderedSettings(run)
+  assert.equal(settings.mobile.enabled, false)
+  assert.equal(settings.mobile.name, 'Acme boards')
+  assert.equal(settings.mobile.redirects, undefined)
+  assert.equal(settings.selfHosted.signup, 'open')
+  assert.match(run.state, /^SLATEBOX_MOBILE='off'$/m)
+})
+
+test('own domain without a tunnel: phones wait for Admin › Phones; localhost refuses SLATEBOX_MOBILE=on before writing anything', async () => {
+  const own = await configureTunnel({ SLATEBOX_URL: 'https://boards.example.com', SLATEBOX_HTTPS: 'off' })
+  assert.equal(own.code, 0, own.log)
+  const settings = renderedSettings(own)
+  assert.equal(settings.mobile.enabled, true)
+  assert.equal(settings.mobile.initial, false)
+  assert.equal(settings.selfHosted.signup, 'open')
+  assert.match(own.state, /^SLATEBOX_MOBILE='admin'$/m)
+  assert.match(own.state, /^SLATEBOX_TUNNEL_KIND='none'$/m)
+  const local = await configureTunnel({ SLATEBOX_MOBILE: 'on' })
+  assert.equal(local.code, 1)
+  assert.match(local.log, /SLATEBOX_MOBILE=on needs an https address with a public name/)
+  assert.equal(local.app, '', 'nothing was written')
+})

@@ -69,9 +69,11 @@ async function main() {
   if (command === 'sessions') return sessions(argument === '--json')
   if (command) throw new Plain('Usage: slatebox sso [admin-password | events [N] | sessions [--json]]')
   const issuer = `${origin}${SSO_PATH}/realms/${SSO_REALM}`
-  const closed = /^SLATEBOX_SSO_ADMIN='closed'$/m.test(readFileSync(join(RUN, 'state.env'), 'utf8'))
-  out(closed
+  const admin = /^SLATEBOX_SSO_ADMIN='([a-z]+)'$/m.exec(readFileSync(join(RUN, 'state.env'), 'utf8'))?.[1]
+  out(admin === 'closed'
     ? 'Admin console:   closed on this address (SLATEBOX_SSO_ADMIN=closed); start the container without it to use the console'
+    : admin === 'local'
+    ? `Admin console:   closed on ${origin} (the tunnel); open from this computer at http://localhost:<published port>${SSO_PATH}/admin/ (user "${ADMIN_USER}"; slatebox sso admin-password)`
     : `Admin console:   ${origin}${SSO_PATH}/admin/  (user "${ADMIN_USER}"; slatebox sso admin-password)`)
   out(`Realm:           ${SSO_REALM}`)
   out(`Issuer:          ${issuer}`)

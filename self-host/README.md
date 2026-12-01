@@ -86,10 +86,13 @@ Every setting is optional and is given with `-e NAME=value`.
 | `MONGO_URL`, `MONGO_OPLOG_URL` | Use a MongoDB you run elsewhere. The bundled database is then not started. |
 | `SLATEBOX_SSO` | `keycloak` turns on single sign-on with the Keycloak bundled in the image (off by default). People sign in with Entra ID, Okta, Google Workspace, SAML, OpenID Connect or LDAP through it. Keycloak's admin console is at `/auth/admin/` on the same address. |
 | `SLATEBOX_SSO_ONLY` | `true`, with `SLATEBOX_SSO=keycloak`: single sign-on is the only way in, no passwords and no guests. |
-| `SLATEBOX_SSO_ADMIN` | `closed`, with `SLATEBOX_SSO=keycloak`: Keycloak's admin console and master realm are not served on the published port (default `open`). |
+| `SLATEBOX_SSO_ADMIN` | `closed`, with `SLATEBOX_SSO=keycloak`: Keycloak's admin console and master realm are not served on the published port (default `open`; with a tunnel, closed on the tunnel address and open only from this computer). |
+| `SLATEBOX_SSO_ADMIN_PUBLIC` | `yes`, with a tunnel and `SLATEBOX_SSO_ADMIN=open`: also serve Keycloak's admin console on the public address. Left out, the tunnel never reaches it. |
 | `SLATEBOX_SSO_DEFAULT_ROLE` | With `SLATEBOX_SSO=keycloak`: `member` (default), everyone single sign-on lets in joins the first team as a member; `none`, people join a team only when a team admin invites them. Invited people always join the team that invited them. |
 | `SLATEBOX_SSO_DOMAINS` | With `SLATEBOX_SSO=keycloak`: comma-separated email domains, for example `example.com,example.org`. Single sign-on refuses any address outside them. |
 | `SLATEBOX_TUNNEL_TOKEN` | A Cloudflare Tunnel connector token. The container's cloudflared connects out to Cloudflare with it, which ends HTTPS for the `https://` `SLATEBOX_URL`: no ports to open, no certificates. `npx slatebox install --team-address <name>` gets one for `https://<name>.slatebox.team`; a tunnel in your own Cloudflare account works the same way. Built-in HTTPS is off with it. The token is passed to cloudflared in a private file, never to the app, and never written to the log. |
+| `SLATEBOX_MOBILE` | `on` or `off`: the Slatebox phone app. It needs an `https://` `SLATEBOX_URL` with a public name (never `http://` or localhost). Left out, a tunnel starts with phones on, and any other public https address lets an admin turn them on in Admin › Phones. `off` is final. Phones sign in on this server's own page; slates stay on this server and the app keeps a small offline copy. |
+| `SLATEBOX_SIGNUP` | `invite` or `open`: who can make an account. `invite`: only people a team invites (plus single sign-on, as `SLATEBOX_SSO_DEFAULT_ROLE` says); no guests. Left out: `invite` with a tunnel, `open` otherwise. |
 
 A misspelled setting, or one in lower case, stops the container with the list
 of valid names, so a setting is never silently ignored.

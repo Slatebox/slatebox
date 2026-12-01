@@ -10,6 +10,7 @@ import {
 } from './common.mjs'
 import { appSettings as ssoAppSettings, issuerFor, keycloakEnv, ssoMode } from './sso.mjs'
 import { operatorAI } from './ai-config.mjs'
+import { phoneSettings, ssoAdminWithTunnel } from './phones.mjs'
 import { DATABASE_SETTINGS, PROVIDER_KEY, SETTINGS as KNOWN, auditRetention, reviewRetention, runtimeFacts } from './settings.mjs'
 
 // Payments and metering run only on Slatebox Cloud, under its signed license: a self-hosted
@@ -164,7 +165,7 @@ function extraSettings() {
   return extra
 }
 
-function caddyfile({ url, builtInHttps, acmeCa, sso, ssoAdminOpen = true, tunnel = false }) {
+function caddyfile({ url, builtInHttps, acmeCa, sso, ssoAdminOpen = true, ssoAdminLocal = false, tunnel = false }) {
   // The published port answers for the configured address and for the
   // container's own loopback checks. Any other address gets a page that says
   // which setting to change, instead of an app whose links and live editing
@@ -176,10 +177,13 @@ handle @relay {
 	uri strip_prefix ${RELAY_PATH}
 	reverse_proxy 127.0.0.1:${RELAY_PORT}
 }${sso && !ssoAdminOpen ? `
-@ssoAdmin path ${SSO_PATH}/admin ${SSO_PATH}/admin/* ${SSO_PATH}/realms/master ${SSO_PATH}/realms/master/*
+@ssoAdmin {
+	path ${SSO_PATH}/admin ${SSO_PATH}/admin/* ${SSO_PATH}/realms/master ${SSO_PATH}/realms/master/*${ssoAdminLocal ? `
+	host ${url.hostname}` : ''}
+}
 handle @ssoAdmin {
 	header Cache-Control no-store
-	respond "Keycloak's admin console is closed on this address (SLATEBOX_SSO_ADMIN=closed)." 404
+	respond "${ssoAdminLocal ? "Keycloak's admin console is closed on the tunnel address. Open it from this computer, on the container's own port." : "Keycloak's admin console is closed on this address (SLATEBOX_SSO_ADMIN=closed)."}" 404
 }` : ''}${sso ? `
 @sso path ${SSO_PATH} ${SSO_PATH}/*
 handle @sso {
@@ -279,6 +283,9 @@ function main() {
   const extra = extraSettings()
   const ignoredLicenseSettings = ignoredLicense()
   const sso = ssoMode(setting)
+  // Phones, sign-up and Keycloak's admin console, by how far the address reaches (phones.mjs).
+  const phones = phoneSettings({ setting, url, tunnel: Boolean(tunnel) })
+  const ssoAdmin = ssoAdminWithTunnel({ setting, sso, tunnel: Boolean(tunnel) })
   const ownKeysKey = keyEncryptionKey()
   const updates = updateSettings()
   // The activity log's retention (settings.audit.retentionDays).
@@ -313,12 +320,17 @@ function main() {
   if (settings.public) delete settings.public.sso
   if (sso.enabled) mergeSettings(settings, ssoAppSettings({ url, secrets, only: sso.only, defaultRole: sso.defaultRole, domains: sso.domains }))
   if (mailFrom) settings.mailFrom = mailFrom
+  // The phone app's client (server/oauth/viewer.mjs) and whether it may be on: rendered here, so
+  // SLATEBOX_SETTINGS may name the app (mobile.name, ios, android) but not switch phones on past
+  // SLATEBOX_MOBILE or the address.
+  settings.mobile = { ...(extra.mobile && typeof extra.mobile === 'object' ? extra.mobile : {}), ...phones.mobile }
+  if (!phones.mobile.enabled) delete settings.mobile.redirects
   // Live updates come from MongoDB change streams, with polling as the only fallback (Meteor 3.6.1).
   // An operator's own packages.mongo in SLATEBOX_SETTINGS still wins. MONGO_OPLOG_URL stays set
   // below until the change-stream measurement says it can go.
   settings.packages = { ...settings.packages, mongo: { reactivity: MONGO_REACTIVITY, ...settings.packages?.mongo } }
   settings.mailGun = { server: '', ...settings.mailGun }
-  settings.selfHosted = { ...settings.selfHosted }
+  settings.selfHosted = { ...settings.selfHosted, signup: phones.signup, reach: phones.reach, tunnel: phones.tunnelKind }
   // The AI settings win over the same fields in SLATEBOX_SETTINGS.
   if (ai.settings) settings.ai = { ...settings.ai, ...ai.settings, connections: { ...settings.ai?.connections, ...ai.settings.connections }, use: { ...settings.ai?.use, ...ai.settings.use } }
   // An app from before settings.ai reads this one endpoint for workshops.
@@ -363,7 +375,7 @@ function main() {
     RELAY_ALLOW_LEGACY: 'false',
   }))
   if (sso.enabled) writePrivate(join(RUN, 'keycloak.env'), envFile(keycloakEnv({ url, secrets })))
-  writePrivate(join(RUN, 'Caddyfile'), caddyfile({ url, builtInHttps, acmeCa, sso: sso.enabled, ssoAdminOpen: sso.adminOpen, tunnel: Boolean(tunnel) }))
+  writePrivate(join(RUN, 'Caddyfile'), caddyfile({ url, builtInHttps, acmeCa, sso: sso.enabled, ssoAdminOpen: ssoAdmin.adminOpen, ssoAdminLocal: ssoAdmin.localOnly, tunnel: Boolean(tunnel) }))
   // The token goes to cloudflared alone, in a file; slatebox-init removes it from every
   // process's environment. app.env and relay.env never hold it.
   if (tunnel) writePrivate(TUNNEL_TOKEN_FILE, tunnel.value)
@@ -374,8 +386,11 @@ function main() {
     SLATEBOX_PUBLIC_URL: url.origin,
     SLATEBOX_BUNDLED_MONGO: externalMongo ? 0 : 1,
     SLATEBOX_SSO: sso.enabled ? 'keycloak' : 'off',
-    SLATEBOX_SSO_ADMIN: sso.adminOpen ? 'open' : 'closed',
+    SLATEBOX_SSO_ADMIN: ssoAdmin.adminOpen ? 'open' : ssoAdmin.localOnly ? 'local' : 'closed',
     SLATEBOX_TUNNEL: tunnel ? 1 : 0,
+    SLATEBOX_TUNNEL_KIND: phones.tunnelKind || 'none',
+    SLATEBOX_MOBILE: phones.mobileState,
+    SLATEBOX_SIGNUP: phones.signup,
     SLATEBOX_UPDATES: updates.mode,
     SLATEBOX_UPDATE_FEED: updates.feed,
   }))
@@ -389,12 +404,14 @@ function main() {
   const say = line => process.stdout.write(`${line}\n`)
   say(`Slatebox ${identity.version ? `${identity.version} ` : ''}(app ${identity.app}, engine ${identity.engine}, relay ${identity.relay})`)
   say(`Address:   ${url.origin}`)
-  say(`HTTPS:     ${builtInHttps ? `built in, certificates for ${url.hostname} (publish ports 80 and 443)` : tunnel ? 'at Cloudflare, through the secure tunnel' : url.protocol === 'https:' ? 'handled by your proxy' : 'off'}`)
+  say(`HTTPS:     ${builtInHttps ? `built in, certificates for ${url.hostname} (publish ports 80 and 443)` : tunnel ? 'at Cloudflare, through the secure tunnel. HTTPS ends at Cloudflare; your slates, files and database stay on your server.' : url.protocol === 'https:' ? 'handled by your proxy' : 'off'}`)
   say(`Tunnel:    ${tunnel ? `on, Cloudflare Tunnel ${tunnel.tunnelId} for ${url.host} (outbound only; no ports to open)` : 'off'}`)
   say(`Database:  ${externalMongo ? 'external (MONGO_URL)' : `bundled MongoDB ${identity.mongodb}, stored in ${DB_DIR}`}`)
   say(`Secrets:   ${created === 'all' ? 'created for this new installation' : created ? `kept, ${created} new` : 'kept from earlier starts'} (${join(DATA, 'secrets')})`)
   say(`Mail:      ${mailUrl ? `on, from ${mailFrom}` : 'off (set SLATEBOX_MAIL_URL to send invitations and sign-in mail)'}`)
-  say(`SSO:       ${sso.enabled ? `on, Keycloak ${identity.keycloak || ''} at ${url.origin}${SSO_PATH}/, issuer ${issuerFor(url)}${sso.only ? ', single sign-on only' : ''}${sso.defaultRole === 'none' ? ', new people join a team only by invitation' : ', new people join the first team as members'}${sso.domains.length ? `, email domains ${sso.domains.join(', ')}` : ''}${sso.adminOpen ? '' : ', admin console closed on this address'}`.replace('  ', ' ') : 'off (set SLATEBOX_SSO=keycloak to turn on single sign-on)'}`)
+  say(`SSO:       ${sso.enabled ? `on, Keycloak ${identity.keycloak || ''} at ${url.origin}${SSO_PATH}/, issuer ${issuerFor(url)}${sso.only ? ', single sign-on only' : ''}${sso.defaultRole === 'none' ? ', new people join a team only by invitation' : ', new people join the first team as members'}${sso.domains.length ? `, email domains ${sso.domains.join(', ')}` : ''}${ssoAdmin.adminOpen ? '' : ssoAdmin.localOnly ? ', admin console closed on the tunnel address (open from this computer only)' : ', admin console closed on this address'}`.replace('  ', ' ') : 'off (set SLATEBOX_SSO=keycloak to turn on single sign-on)'}`)
+  say(`Phones:    ${phones.summary.phones}`)
+  say(`Sign-up:   ${phones.summary.signup}`)
   say(`Updates:   ${{ auto: 'checked on GitHub every 6 hours; applied as Admin › Updates says', notify: 'checked on GitHub every 6 hours; never applied by themselves (SLATEBOX_UPDATES=notify)', off: 'off: no update check leaves this server (SLATEBOX_UPDATES=off)' }[updates.mode]}`)
   if (ignoredLicenseSettings.length) say(`License:   ${ignoredLicenseSettings.join(' and ')} ignored: no longer needed, integrations are free on every install`)
   for (const line of ai.summary) say(line)

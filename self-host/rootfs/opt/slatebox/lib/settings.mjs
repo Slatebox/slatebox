@@ -9,6 +9,11 @@ export const SETTINGS = Object.freeze([
   'SLATEBOX_AI_KEY', 'SLATEBOX_AI_URL', 'SLATEBOX_AI_MODEL', 'SLATEBOX_AI_CONFIG',
   'SLATEBOX_AI_PROVIDERS', 'SLATEBOX_AI_DEFAULT', 'SLATEBOX_AI_OWN_PROVIDERS', 'SLATEBOX_AI_PRIVATE_ENDPOINTS',
   'SLATEBOX_SETTINGS', 'SLATEBOX_SSO', 'SLATEBOX_SSO_ONLY', 'SLATEBOX_SSO_ADMIN', 'SLATEBOX_SSO_DEFAULT_ROLE', 'SLATEBOX_SSO_DOMAINS',
+  // With a tunnel, Keycloak's admin console opens on the public address only with SLATEBOX_SSO_ADMIN=open and this set to yes.
+  'SLATEBOX_SSO_ADMIN_PUBLIC',
+  // The Slatebox phone app (on|off; off is final) and who may make an account (invite|open). Left out, an
+  // address on a tunnel has phones on and sign-up by invitation; see lib/phones.mjs.
+  'SLATEBOX_MOBILE', 'SLATEBOX_SIGNUP',
   'SLATEBOX_KEY_ENCRYPTION_KEY',
   // A Cloudflare Tunnel connector token: a team address (https://<name>.slatebox.team) or your own tunnel.
   'SLATEBOX_TUNNEL_TOKEN',
