@@ -445,7 +445,7 @@ test('one person adds and takes back dots at most 30 times a minute on a slate, 
     await w.run(w.agent('cora'), 'votes.cast', { noteId: 'a' })
     await w.run(w.person('cora'), 'votes.cast', { noteId: 'a', remove: true })
   }
-  await assert.rejects(w.run(w.person('cora'), 'votes.cast', { noteId: 'a' }), (error) => error.status === 429 && error.code === 'rate_limited' && error.details?.retryAfter > 0)
+  await assert.rejects(w.run(w.person('cora'), 'votes.cast', { noteId: 'a' }), (error) => error.status === 429 && error.code === 'rate_limited' && error.details?.retryAfter > 0 && error.retryAfter === error.details.retryAfter)
 })
 
 test('the publication\'s cost: access once a minute, a burst of dots is one read, the notes\' words only after the reveal', async () => {

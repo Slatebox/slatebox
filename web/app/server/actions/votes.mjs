@@ -35,7 +35,7 @@ const votingOf = (deps) => {
 }
 
 // A refusal from the store or the rules, as the registry's error.
-const asProblem = (error) => (error?.name === 'VoteError' ? problem(error.status, error.code, error.message, error.details) : error)
+const asProblem = (error) => (error?.name === 'VoteError' ? problem(error.status, error.code, error.message, error.details && { details: error.details, retryAfter: error.details.retryAfter }) : error)
 
 // Who may do what here. A signed-in page (or a guest let in to edit) by the session's rule; a token by its
 // account's role on the slate. need: 'read' (see the vote), 'vote' (edit or comment) or 'run' (edit).
