@@ -37,6 +37,15 @@ export const OUTLINES = Object.freeze({
   octagon: 'M29.3 0H70.7L100 29.3V70.7L70.7 100H29.3L0 70.7V29.3Z',
   pentagon: 'M50 0L97.6 34.5L79.4 90.5H20.6L2.4 34.5Z',
   hexagon: 'M25 0H75L100 43.3L75 86.6H25L0 43.3Z',
+  // The architecture views' own (owner 2026-12-01: every box says what it is): a browser window with
+  // its title bar, a server rack in three units, a library's page with its corner turned, a card with
+  // its stripe, an admin's shield, a relay's wide arrow both ways.
+  window: 'M0 0H100V80H0ZM0 0H100V16H0Z',
+  rack: 'M0 0H100V90H0ZM0 0H100V30H0ZM0 60H100V90H0Z',
+  folded: 'M0 0H78L100 22V100H0ZM78 0V22H100Z',
+  card: 'M0 0H100V64H0ZM0 12H100V24H0Z',
+  shield: 'M50 0L100 14V50A60 60 0 0 1 50 100A60 60 0 0 1 0 50V14Z',
+  relay: 'M0 50L18 14V32H82V14L100 50L82 86V68H18V86Z',
 })
 
 const look = (backgroundColor, borderColor, foregroundColor = '#0f172a') => Object.freeze({ backgroundColor, borderColor, foregroundColor })
@@ -73,7 +82,27 @@ export const ROLE_LOOKS = Object.freeze({
   module: { label: 'Module', shape: 'rectangle', colors: look('#f8fafc', '#334155'), size: { width: 170, height: 100 }, icon: 'code', iconAt: { x: 0.5, y: 0.3 } },
   folder: { label: 'Folder', shape: 'rectangle', colors: look('#f8fafc', '#334155'), size: { width: 170, height: 100 }, icon: 'folder', iconAt: { x: 0.5, y: 0.3 } },
   package: { label: 'Outside package', shape: { outline: 'hexagon' }, colors: look('#f1f5f9', '#64748b'), size: { width: 180, height: 110 }, icon: 'package', iconAt: { x: 0.5, y: 0.33 } },
+  // The architecture views (System context, Containers, Components: architecture/spec.mjs). No tier:
+  // the service map's own roles above stay as they are. Each is a shape of its own or an outline,
+  // never a plain rectangle, with its icon.
+  system: { label: 'System', shape: 'roundedrectangle', colors: look('#1e3a8a', '#1e3a8a', '#ffffff'), size: { width: 260, height: 140 }, icon: 'globe', iconAt: { x: 0.5, y: 0.3 } },
+  'web-app': { label: 'Web app', shape: { outline: 'window' }, colors: look('#e0f2fe', '#0284c7'), size: { width: 190, height: 130 }, icon: 'browser', iconAt: { x: 0.5, y: 0.4 } },
+  server: { label: 'App server', shape: { outline: 'rack' }, colors: look('#dbeafe', '#1d4ed8'), size: { width: 190, height: 130 }, icon: 'server', iconAt: { x: 0.5, y: 0.33 } },
+  relay: { label: 'Relay', shape: { outline: 'relay' }, colors: look('#ffedd5', '#ea580c'), size: { width: 200, height: 120 }, icon: 'broadcast', iconAt: { x: 0.5, y: 0.36 } },
+  store: { label: 'Data store', shape: { outline: 'cylinder' }, colors: look('#dcfce7', '#15803d'), size: { width: 180, height: 140 }, icon: 'database', iconAt: { x: 0.5, y: 0.44 } },
+  proxy: { label: 'Proxy', shape: { outline: 'gateway' }, colors: look('#f3e8ff', '#7e22ce'), size: { width: 200, height: 110 }, icon: 'gateway', iconAt: { x: 0.42, y: 0.36 } },
+  library: { label: 'Library', shape: { outline: 'folded' }, colors: look('#fefce8', '#a16207'), size: { width: 180, height: 120 }, icon: 'package', iconAt: { x: 0.45, y: 0.36 } },
+  // Capability roles: what a component of the code is for.
+  billing: { label: 'Billing', shape: { outline: 'card' }, colors: look('#fef9c3', '#b45309'), size: { width: 190, height: 130 }, icon: 'speed', iconAt: { x: 0.5, y: 0.42 } },
+  agent: { label: 'Agent', shape: { outline: 'pentagon' }, colors: look('#ede9fe', '#6d28d9'), size: { width: 180, height: 130 }, icon: 'bolt', iconAt: { x: 0.5, y: 0.4 } },
+  integration: { label: 'Integrations', shape: { outline: 'hexagon' }, colors: look('#ccfbf1', '#0f766e'), size: { width: 190, height: 120 }, icon: 'cloud', iconAt: { x: 0.5, y: 0.33 } },
+  api: { label: 'API', shape: 'parallelogram', colors: look('#e0e7ff', '#4338ca'), size: { width: 200, height: 110 }, icon: 'code', iconAt: { x: 0.5, y: 0.33 } },
+  storage: { label: 'Storage', shape: { outline: 'bucket' }, colors: look('#f5ede3', '#92400e'), size: { width: 180, height: 130 }, icon: 'bucket', iconAt: { x: 0.5, y: 0.42 } },
+  ui: { label: 'Interface', shape: { outline: 'window' }, colors: look('#f0f9ff', '#0369a1'), size: { width: 190, height: 130 }, icon: 'browser', iconAt: { x: 0.5, y: 0.4 } },
+  admin: { label: 'Admin', shape: { outline: 'shield' }, colors: look('#fce7f3', '#be185d'), size: { width: 170, height: 140 }, icon: 'gear', iconAt: { x: 0.5, y: 0.33 } },
 })
+/** The roles of the architecture views (System context, Containers, Components). */
+export const C4_ROLES = Object.freeze(['actor', 'system', 'web-app', 'server', 'relay', 'store', 'proxy', 'job', 'library', 'external', 'auth', 'billing', 'agent', 'integration', 'api', 'storage', 'ui', 'admin'])
 export const ROLES = Object.freeze(Object.keys(ROLE_LOOKS))
 /** The roles of running things (the service map's notes). */
 export const SERVICE_ROLES = Object.freeze(ROLES.filter((r) => ROLE_LOOKS[r].tier !== undefined))

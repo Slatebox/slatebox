@@ -7,7 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { badgeBox, iconSpot, intersects, noteRoom, textBox } from '../web/app/imports/api/common/architecture/geometry.mjs'
-import { ROLES, roleIcon } from '../web/app/imports/api/common/architecture/roles.mjs'
+import { C4_ROLES, ROLES, roleIcon } from '../web/app/imports/api/common/architecture/roles.mjs'
 import { noteId, noteWidth, reconcileSlate } from '../enterprise/server/recipes/reconcile.mjs'
 import { roleLook } from '../enterprise/recipes/_github-code/look.mjs'
 
@@ -59,6 +59,9 @@ test('200 labels on every role: a new note\'s words never meet its icon or its l
     }
   }
   assert.ok(icons >= 300, `${icons} icons checked`)
+  // every role, the architecture views' own included (roles.mjs C4_ROLES), had labels on it
+  const tried = new Set(texts.map((_, k) => ROLES[k % ROLES.length]))
+  for (const role of [...ROLES, ...C4_ROLES]) assert.ok(tried.has(role), `${role} checked`)
 })
 
 test('through reconcile and the engine: 200 linked and plain notes with icons, words clear of icon and badge', () => {

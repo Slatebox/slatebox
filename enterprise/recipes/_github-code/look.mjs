@@ -6,8 +6,10 @@
 // short one, a queue a parallelogram, a way in an arrow), tiers for the layered service map, owner
 // colors, and the change colors of a PR's impact.
 import { isTool, ROLE_LOOKS, roleIcon, roleOf, roleShape } from '/imports/api/common/architecture/roles.mjs'
-import { vendorIconFor } from '/imports/api/common/vendor-icons/services.mjs'
+import { serviceNamed, vendorIconFor } from '/imports/api/common/vendor-icons/services.mjs'
 import { vendorIcon, vendorPackInfo, vendorPhoto } from '/imports/api/common/vendor-icons/index.mjs'
+import { elementRole, viewRoleOfService } from '/imports/api/common/architecture/element-look.mjs'
+import { vendorById, vendorDrawing } from '/imports/api/common/architecture/vendor-catalog.mjs'
 
 export { isTool, roleOf }
 
@@ -55,9 +57,9 @@ export function ownerColors(owners) {
  * resource, a Kubernetes workload: vendor-icons/services.mjs), the icon is the vendor's own picture
  * (a photo note: the official art, unchanged) instead of the role's outline.
  */
-export function roleLook(role, { colors, service } = {}) {
+export function roleLook(role, { colors, service, vendorIconId } = {}) {
   const look = ROLE_LOOKS[role] || ROLE_LOOKS.service
-  const vendor = service ? vendorIcon(vendorIconFor(service, role)) : null
+  const vendor = vendorIconId ? vendorIcon(vendorIconId) : service ? vendorIcon(vendorIconFor(service, role)) : null
   const icon = vendor ? null : roleIcon(role)
   return {
     role: ROLE_LOOKS[role] ? role : 'service',
@@ -99,3 +101,45 @@ export const shortSha = (sha) => `${sha ?? ''}`.slice(0, 7)
 export const blobUrl = (repo, sha, file, line) => `https://github.com/${repo}/blob/${sha}/${file.split('/').map(encodeURIComponent).join('/')}${line ? `#L${line}` : ''}`
 export const commitUrl = (repo, sha) => `https://github.com/${repo}/commit/${sha}`
 export const pullUrl = (repo, number) => `https://github.com/${repo}/pull/${number}`
+
+/**
+ * The vendor icon ("<pack>/<key>", an id vendorIcon knows) a spec element is drawn with, or null:
+ *  1. a scanned service of a carried vendor (a Terraform resource, a Kubernetes workload)
+ *  2. the vendor catalog's pack for the one vendor it stands for (AWS, Azure, Google Cloud)
+ *  3. a cloud service its technology or name says ("Amazon S3", "AWS Lambda", "Azure Cosmos DB", "GKE")
+ */
+export function elementVendorIcon(element, role = elementRole(element)) {
+  if (!element) return null
+  const found = (id) => (id && vendorIcon(id) ? id : null)
+  if (element.service) {
+    const id = found(vendorIconFor(element.service, element.service.role || role))
+    if (id) return id
+  }
+  const drawing = element.drawing || (element.vendors?.length === 1 ? vendorDrawing(vendorById(element.vendors[0])) : null)
+  if (drawing?.pack && found(drawing.pack)) return drawing.pack
+  for (const words of [element.tech, element.name]) {
+    const svc = words ? serviceNamed(words) : null
+    if (svc?.icon && found(svc.icon)) return svc.icon
+  }
+  return null
+}
+
+/** The role a cloud service named by an element's technology or name says (S3 object storage, Lambda a function), or null. */
+export function elementServiceRole(element) {
+  for (const words of [element?.tech, element?.name]) {
+    const role = viewRoleOfService(element, words ? serviceNamed(words)?.role : null)
+    if (role) return role
+  }
+  return null
+}
+
+/**
+ * The graph-node fields a spec element (architecture/spec.mjs) is drawn with: its role's shape, colors
+ * and icon (element-look.mjs elementRole; a cloud service its technology names gives the role, S3
+ * object storage), and the vendor's own picture where Slatebox carries one (AWS, Azure, Google Cloud,
+ * Kubernetes). Never a plain rectangle. colors: as roleLook.
+ */
+export function elementLook(element, { colors } = {}) {
+  const role = elementServiceRole(element) || elementRole(element)
+  return roleLook(role, { colors, vendorIconId: elementVendorIcon(element, role) })
+}
