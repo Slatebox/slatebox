@@ -952,6 +952,46 @@ declare namespace slatebox.components {
   }>;
 }
 
+declare namespace slatebox.embeds {
+  /** Embed code for a link. oEmbed for a Slatebox link (a slate at /canvas/... or a published presentation at /present/...): an <iframe> (html) of the live, read-only slate, with its title and size. It embeds what anyone with the link opens signed out: a public slate, an unlisted slate's link or a published presentation. A private slate does not embed: turn on its unlisted link first (slates.issueInvite) and embed that link, or publish a presentation. Paste html into a page, or paste the link into Notion, Confluence or Jira and they ask this themselves. Answers without a token. @scope slates:read */
+  function get(input: {
+    /** The slate or presentation link, as copied from Share or Present. (1–2000 characters) */
+    url: string;
+    /** The widest the frame may be, in pixels. (1 to 10000) */
+    maxwidth?: number;
+    /** The tallest the frame may be, in pixels. (1 to 10000) */
+    maxheight?: number;
+    /** json (the default). xml is not offered: 501. */
+    format?: "json" | "xml";
+  }): Promise<{
+    version: "1.0";
+    type: "rich";
+    provider_name: string;
+    provider_url: string;
+    title: string;
+    /** An <iframe> of the live, read-only slate or presentation. */
+    html: string;
+    /** (at least 1) */
+    width: number;
+    /** (at least 1) */
+    height: number;
+    /** (at least 0) */
+    cache_age?: number;
+    /** The link asked about, as this server writes it. */
+    url: string;
+    /** The address the frame loads. */
+    embed_url: string;
+    kind: "slate" | "presentation";
+    author_name?: string;
+    thumbnail_url?: string;
+    /** (at least 1) */
+    thumbnail_width?: number;
+    /** (at least 1) */
+    thumbnail_height?: number;
+    [key: string]: unknown;
+  }>;
+}
+
 declare namespace slatebox.feedback {
   /** Send feedback. Send an idea, a problem or a question to the people who make Slatebox, in the person's own words. On Slatebox Cloud it goes to the Slatebox team. On a self-hosted server an agent sends it to that server's admin (to: "admin", the default there); only the person, in the app, can send it to the Slatebox team from there. It waits for the person to agree before it is sent. contactOk: true only if the person said the team may reply by email (their account's address unless email is given). An agent sends text only: no picture and nothing from a slate unless the person wrote it in. @openWorld @confirm */
   function send(input: {
@@ -4564,6 +4604,10 @@ interface SlateRead {
     code?: string;
     [key: string]: unknown;
   } | null;
+  /** The live, read-only slate in a frame (an <iframe> src), or null when the slate is private: what anyone with its address sees. */
+  embedUrl: string | null;
+  /** The oEmbed address for the slate (embeds.get), or null when it does not embed. Wikis and docs that read oEmbed find it on the slate's page themselves. */
+  oembedUrl: string | null;
   access: {
     visibility: "private" | "unlisted" | "public";
     yourRole: "READ" | "COMMENT" | "EDIT";

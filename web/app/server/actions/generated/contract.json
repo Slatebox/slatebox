@@ -178,6 +178,22 @@
               }
             }
           },
+          "embedUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "The live, read-only slate in a frame (an <iframe> src), or null when the slate is private: what anyone with its address sees."
+          },
+          "oembedUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "The oEmbed address for the slate (embeds.get), or null when it does not embed. Wikis and docs that read oEmbed find it on the slate's page themselves."
+          },
           "access": {
             "type": "object",
             "properties": {
@@ -1143,6 +1159,8 @@
           "description",
           "url",
           "embed",
+          "embedUrl",
+          "oembedUrl",
           "access",
           "brief",
           "background",
@@ -1159,6 +1177,167 @@
         "name": "get_slate",
         "title": "Read a slate",
         "description": "Read a slate (a diagram, mind map, plan or board): its notes, lines, boards, comments and revision. An edit names the revision it was made on (expectedRevision).",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "embeds.get",
+      "title": "Embed code for a link",
+      "description": "oEmbed for a Slatebox link (a slate at /canvas/... or a published presentation at /present/...): an <iframe> (html) of the live, read-only slate, with its title and size. It embeds what anyone with the link opens signed out: a public slate, an unlisted slate's link or a published presentation. A private slate does not embed: turn on its unlisted link first (slates.issueInvite) and embed that link, or publish a presentation. Paste html into a page, or paste the link into Notion, Confluence or Jira and they ask this themselves. Answers without a token.",
+      "action": "embeds.get",
+      "toolset": "embeds",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "agent",
+        "visitor"
+      ],
+      "scope": "slates:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/oembed",
+        "pathParams": [],
+        "queryParams": [
+          "url",
+          "maxwidth",
+          "maxheight",
+          "format"
+        ],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "The slate or presentation link, as copied from Share or Present."
+          },
+          "maxwidth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "The widest the frame may be, in pixels."
+          },
+          "maxheight": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "The tallest the frame may be, in pixels."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "json",
+              "xml"
+            ],
+            "description": "json (the default). xml is not offered: 501."
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "description": "An oEmbed 1.0 answer of type rich.",
+        "properties": {
+          "version": {
+            "type": "string",
+            "const": "1.0"
+          },
+          "type": {
+            "type": "string",
+            "const": "rich"
+          },
+          "provider_name": {
+            "type": "string"
+          },
+          "provider_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "html": {
+            "type": "string",
+            "description": "An <iframe> of the live, read-only slate or presentation."
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cache_age": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The link asked about, as this server writes it."
+          },
+          "embed_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The address the frame loads."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "slate",
+              "presentation"
+            ]
+          },
+          "author_name": {
+            "type": "string"
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "thumbnail_width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "thumbnail_height": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "version",
+          "type",
+          "provider_name",
+          "provider_url",
+          "title",
+          "html",
+          "width",
+          "height",
+          "url",
+          "embed_url",
+          "kind"
+        ]
+      },
+      "tool": {
+        "name": "get_embed",
+        "title": "Embed a slate",
+        "description": "The embed code (an iframe of the live, read-only slate) for a public or unlisted slate link or a published presentation link, as oEmbed: for pasting a slate into a web page, wiki or doc.",
         "annotations": {
           "readOnlyHint": true,
           "destructiveHint": false,

@@ -1190,6 +1190,55 @@
       "kind": "read"
     },
     {
+      "name": "get_embed",
+      "title": "Embed a slate",
+      "description": "The embed code (an iframe of the live, read-only slate) for a public or unlisted slate link or a published presentation link, as oEmbed: for pasting a slate into a web page, wiki or doc.\n\nEmbed code for a link. oEmbed for a Slatebox link (a slate at /canvas/... or a published presentation at /present/...): an <iframe> (html) of the live, read-only slate, with its title and size. It embeds what anyone with the link opens signed out: a public slate, an unlisted slate's link or a published presentation. A private slate does not embed: turn on its unlisted link first (slates.issueInvite) and embed that link, or publish a presentation. Paste html into a page, or paste the link into Notion, Confluence or Jira and they ask this themselves. Answers without a token.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "The slate or presentation link, as copied from Share or Present."
+          },
+          "maxwidth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "The widest the frame may be, in pixels."
+          },
+          "maxheight": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "The tallest the frame may be, in pixels."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "json",
+              "xml"
+            ],
+            "description": "json (the default). xml is not offered: 501."
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Embed a slate",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "embeds.get",
+      "kind": "read"
+    },
+    {
       "name": "send_feedback",
       "title": "Send feedback",
       "description": "Send the person's idea, problem or question to the Slatebox team (on a self-hosted server, to its admin). Waits for the person to agree first. Text only.\n\nSend feedback. Send an idea, a problem or a question to the people who make Slatebox, in the person's own words. On Slatebox Cloud it goes to the Slatebox team. On a self-hosted server an agent sends it to that server's admin (to: \"admin\", the default there); only the person, in the app, can send it to the Slatebox team from there. It waits for the person to agree before it is sent. contactOk: true only if the person said the team may reply by email (their account's address unless email is given). An agent sends text only: no picture and nothing from a slate unless the person wrote it in.",
