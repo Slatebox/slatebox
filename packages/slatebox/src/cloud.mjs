@@ -20,6 +20,7 @@ import { join } from 'node:path'
 import { offerToOpen } from './browser.mjs'
 import { EXIT, InstallError } from './errors.mjs'
 import { installDir } from './record.mjs'
+import { runAs } from './invocation.mjs'
 
 export const DEFAULT_CLOUD = 'https://app.slatebox.com'
 export const TEAM_ZONE = 'slatebox.team'
@@ -249,8 +250,8 @@ export function readCredentials(home, name) {
     }
   }
   let data
-  try { data = JSON.parse(readFileSync(path, 'utf8')) } catch { throw new InstallError(EXIT.PRECONDITION, `${path} is not readable JSON. Move it away and run slatebox install again to sign in and get a new one.`) }
-  if (!data?.claimId || !data?.installCredential || !data?.name) throw new InstallError(EXIT.PRECONDITION, `${path} is missing fields. Move it away and run slatebox install again.`)
+  try { data = JSON.parse(readFileSync(path, 'utf8')) } catch { throw new InstallError(EXIT.PRECONDITION, `${path} is not readable JSON. Move it away and run ${runAs()} install again to sign in and get a new one.`) }
+  if (!data?.claimId || !data?.installCredential || !data?.name) throw new InstallError(EXIT.PRECONDITION, `${path} is missing fields. Move it away and run ${runAs()} install again.`)
   return data
 }
 

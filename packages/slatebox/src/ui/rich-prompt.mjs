@@ -18,6 +18,7 @@ import { EXIT, InstallError } from '../errors.mjs'
 import { terminalGuard } from './keys.mjs'
 import { qrLines, qrSize } from './qr.mjs'
 import { columns, link, makePaint, pad, strip, truncate, width, wrap } from './term.mjs'
+import { runAs } from '../invocation.mjs'
 
 const CANCELED = 'Canceled. Nothing was changed.'
 const FRAME_MS = 80
@@ -689,14 +690,14 @@ export function createRichPrompt({ input, output, term, redactor, version = '', 
       // The link line goes straight to the terminal, past the redactor (as setupLines does).
       clearDrawn()
       rawWrite(` ${paint('dim', b.v)} ${shown}${sameLine ? `${' '.repeat(inner - url.length - only.length)}${paint('dim', only)}` : ' '.repeat(inner - url.length)} ${paint('dim', b.v)}\n`)
-      const rest = `${sameLine ? '' : 'This terminal only. '}Works once, expires in 24 hours. Lost it? slatebox setup-link`
+      const rest = `${sameLine ? '' : 'This terminal only. '}Works once, expires in 24 hours. Lost it? ${runAs()} setup-link`
       for (const piece of wrapR(rest, inner)) line(` ${paint('dim', b.v)} ${pad(piece, inner)} ${paint('dim', b.v)}`)
       line(` ${paint('dim', `${b.bl}${b.h.repeat(inner + 2)}${b.br}`)}`)
     } else {
       line(` ${paint('title', 'Create the first account (the server administrator):')}`)
       clearDrawn()
       rawWrite(`${shown}\n`)
-      for (const piece of wrapR('This terminal only. Works once, expires in 24 hours. Lost it? slatebox setup-link', lineW() - 2)) line(` ${paint('dim', piece)}`)
+      for (const piece of wrapR(`This terminal only. Works once, expires in 24 hours. Lost it? ${runAs()} setup-link`, lineW() - 2)) line(` ${paint('dim', piece)}`)
     }
   }
 

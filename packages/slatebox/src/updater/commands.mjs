@@ -20,6 +20,7 @@ import { DOCKER_SOCKET, HOST_SCRIPT_OPTIONS, LOCK_DIR, SLATEBOX_BIN, UPDATER_SCR
 import { withUpdateLock } from './lock.mjs'
 import { hostFeedUrl } from './run.mjs'
 import { removeUpdater, scheduleUpdater, schedulerFor } from './schedule.mjs'
+import { runAs } from '../invocation.mjs'
 
 export const UPDATES_USAGE = 'updates [enable | disable | check | apply [--to X.Y.Z] | auto on|off | run]'
 const last = text => String(text || '').trim().split('\n').filter(Boolean).pop() || ''
@@ -143,7 +144,7 @@ export async function ensureUpdater(ctx, record, flags = {}) {
       ctx.out.step('updates', 'warn', `This image has no automatic updates yet (they come with 2.1.0), so no host updater was set up. To get them: npx slatebox@latest upgrade${record.name === 'slatebox' ? '' : ` --name ${record.name}`}`)
       return null
     }
-    ctx.out.step('updates', 'warn', `The host updater could not be set up (${error.message}). Run slatebox updates enable to try again.`)
+    ctx.out.step('updates', 'warn', `The host updater could not be set up (${error.message}). Run ${runAs()} updates enable to try again.`)
     return null
   }
 }
@@ -161,7 +162,7 @@ export async function withRecordLock(ctx, record, fn) {
 
 async function inContainer(host, record, args) {
   const result = await host.docker(['exec', record.name, SLATEBOX_BIN, 'updates', ...args], { timeout: 120_000 })
-  if (result.code !== 0) throw new InstallError(EXIT.PRECONDITION, last(result.stderr) || `slatebox updates ${args[0]} failed in the container (is "${record.name}" running an image from 2.1.0 on? slatebox upgrade)`)
+  if (result.code !== 0) throw new InstallError(EXIT.PRECONDITION, last(result.stderr) || `slatebox updates ${args[0]} failed in the container (is "${record.name}" running an image from 2.1.0 on? ${runAs()} upgrade)`)
   return result.stdout
 }
 
@@ -178,7 +179,7 @@ export async function updatesCommand(ctx, record, sub, rest, flags) {
         say(`Newest      ${status.available || 'not checked yet'}`)
         say(`Applying    ${status.mode === 'off' ? 'off (SLATEBOX_UPDATES=off)' : status.policy?.auto && status.mode === 'auto' ? `automatic (${status.policy.channel}), ${status.policy.window.start} for ${status.policy.window.hours}h, ${status.policy.timeZone}` : 'notify only'}`)
         say(`Next        ${status.words}`)
-        say(`Updater     ${status.updater ? `checked in ${status.updater.at} (${status.updater.scheduler})` : `not set up: slatebox updates enable${record.name === 'slatebox' ? '' : ` --name ${record.name}`}`}`)
+        say(`Updater     ${status.updater ? `checked in ${status.updater.at} (${status.updater.scheduler})` : `not set up: ${runAs()} updates enable${record.name === 'slatebox' ? '' : ` --name ${record.name}`}`}`)
         if (status.lastAttempt) say(`Last        ${status.lastAttempt.outcome} ${status.lastAttempt.from || '?'} -> ${status.lastAttempt.target || 'previous'} (${status.lastAttempt.at})`)
         return 0
       })
@@ -195,7 +196,7 @@ export async function updatesCommand(ctx, record, sub, rest, flags) {
         const removed = await removeUpdater(ctx, host, record)
         writeRecord(ctx.home, { ...record, updates: { ...(record.updates || {}), enabled: false } })
         ctx.out.event({ event: 'done', name: record.name, removed })
-        say(`The host updater is off for "${record.name}". Admins still see new releases in Admin › Updates. Turn it on again: slatebox updates enable${record.name === 'slatebox' ? '' : ` --name ${record.name}`}`)
+        say(`The host updater is off for "${record.name}". Admins still see new releases in Admin › Updates. Turn it on again: ${runAs()} updates enable${record.name === 'slatebox' ? '' : ` --name ${record.name}`}`)
         return 0
       })
     case 'check':
@@ -205,7 +206,7 @@ export async function updatesCommand(ctx, record, sub, rest, flags) {
       })
     case 'auto': {
       const value = rest[0]
-      if (!['on', 'off'].includes(value)) throw new InstallError(EXIT.USAGE, 'Usage: slatebox updates auto on|off')
+      if (!['on', 'off'].includes(value)) throw new InstallError(EXIT.USAGE, `Usage: ${runAs()} updates auto on|off`)
       return withRecordHost(ctx, record, async host => {
         await inContainer(host, record, ['auto', value])
         say(value === 'on' ? 'Updates are applied automatically in the window set in Admin › Updates.' : 'Updates are no longer applied automatically. Admins are still told about each release.')
@@ -218,13 +219,13 @@ export async function updatesCommand(ctx, record, sub, rest, flags) {
         if (sub === 'apply') await inContainer(host, record, ['request', 'apply', ...(flags.to ? ['--version', flags.to] : [])])
         if (!record.updates?.enabled) {
           ctx.out.event({ event: 'done', name: record.name, requested: sub === 'apply', ran: false, hostUpdater: 'off' })
-          say(`Asked for. The host updater is not set up, so nothing runs it yet: slatebox updates enable${record.name === 'slatebox' ? '' : ` --name ${record.name}`}`)
+          say(`Asked for. The host updater is not set up, so nothing runs it yet: ${runAs()} updates enable${record.name === 'slatebox' ? '' : ` --name ${record.name}`}`)
           return 0
         }
         const busy = await host.sh(`[ -d ${shq(join(host.dir, LOCK_DIR))} ] && echo busy || true`)
         if (String(busy.stdout).includes('busy')) {
           ctx.out.event({ event: 'done', name: record.name, ran: false, running: true })
-          say('The host updater is running already (its schedule started it). See slatebox updates in a few minutes.')
+          say(`The host updater is running already (its schedule started it). See ${runAs()} updates in a few minutes.`)
           return 0
         }
         say('Running the host updater now (Slatebox is unavailable for 1-3 minutes while it restarts, if there is an update).')
@@ -235,6 +236,6 @@ export async function updatesCommand(ctx, record, sub, rest, flags) {
         return result.code === 0 ? 0 : EXIT.PRECONDITION
       })
     default:
-      throw new InstallError(EXIT.USAGE, `Unknown: slatebox updates ${sub}. Usage: slatebox ${UPDATES_USAGE}`)
+      throw new InstallError(EXIT.USAGE, `Unknown: ${runAs()} updates ${sub}. Usage: ${runAs()} ${UPDATES_USAGE}`)
   }
 }

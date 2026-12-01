@@ -7,6 +7,7 @@
 // stderr, never into --json or a pipe (`slatebox setup-link --force-stdout` is the one way to pipe
 // it), and its token is added to the redactor the moment it is known.
 import { browserFor, elsewhereSentence, isLoopback, plainQr, tunnelHint } from './browser.mjs'
+import { runAs } from './invocation.mjs'
 
 const lastJson = text => {
   try { return JSON.parse(String(text || '').trim().split('\n').pop()) } catch { return null }
@@ -60,7 +61,7 @@ export async function firstAdmin(ctx, exec) {
   if (link.url && !ctx.rich && ctx.flags?.qr && !browserFor(ctx).ok && !isLoopback(link.url)) link.qr = await plainQr(ctx, link.url)
   if (link.url) ctx.setupLink = link
   else if (!link.setUp) {
-    ctx.out.step('setup', 'warn', `The one-time setup link could not be made (${link.error}). Run slatebox setup-link to try again.`)
+    ctx.out.step('setup', 'warn', `The one-time setup link could not be made (${link.error}). Run ${runAs()} setup-link to try again.`)
     ctx.setupLink = { pending: true }
   }
   return true
@@ -76,7 +77,7 @@ export async function stillWaiting(ctx, exec) {
   if (state && !state.setUp) ctx.setupLink = { pending: true }
 }
 
-const command = name => `slatebox setup-link${name === 'slatebox' ? '' : ` --name ${name}`}`
+const command = name => `${runAs()} setup-link${name === 'slatebox' ? '' : ` --name ${name}`}`
 
 /**
  * The closing lines about the first admin. A line { terminal: text } carries the link itself and is

@@ -35,6 +35,7 @@ import { CloudError, cloudBase, cloudClient, signIn } from './cloud.mjs'
 import { EXIT, InstallError } from './errors.mjs'
 import { readRecord } from './record.mjs'
 import { resolveRef } from './secrets.mjs'
+import { runAs } from './invocation.mjs'
 
 export const MOVE_SCOPE = 'team:export team:move'
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -324,20 +325,20 @@ const targetFlag = (target) => (target.kind === 'cloud' ? 'cloud' : target.base)
 
 function invitedLines(ctx, target, importId, asked, invited = {}, others = 0) {
   if (!asked) {
-    if (others) ctx.out.say(`Nobody was invited yet. Invite the ${plural(others, 'other member')} later with: slatebox migrate invite ${importId} --to ${targetFlag(target)}`)
+    if (others) ctx.out.say(`Nobody was invited yet. Invite the ${plural(others, 'other member')} later with: ${runAs()} migrate invite ${importId} --to ${targetFlag(target)}`)
     return
   }
   const parts = [`Invitations sent: ${invited.sent ?? 0}`]
   if (invited.asked?.length) parts.push(`asked to join (they already have an account there and accept signed in): ${invited.asked.join(', ')}`)
   if (invited.needsConsent?.length) parts.push(`not invited, they already have an account there: ${invited.needsConsent.join(', ')}`)
-  if (invited.unverified?.length) parts.push(`addresses to check first (then: slatebox migrate invite ${importId} --email <address> --to ${targetFlag(target)}): ${invited.unverified.join(', ')}`)
+  if (invited.unverified?.length) parts.push(`addresses to check first (then: ${runAs()} migrate invite ${importId} --email <address> --to ${targetFlag(target)}): ${invited.unverified.join(', ')}`)
   if (invited.mailDisabled) parts.push(`${invited.mailDisabled} not sent: ${target.label} cannot send email yet`)
   ctx.out.say(`${parts.join('; ')}.`)
 }
 
 /** slatebox migrate invite <move id>: invite the moved people later (or one checked address with --email). */
 export async function inviteMovedPeople(ctx, { id, to }) {
-  if (!id) throw new InstallError(EXIT.USAGE, 'Which move? slatebox migrate invite <move id> --to cloud|<url> (the move id is printed when the move goes live).')
+  if (!id) throw new InstallError(EXIT.USAGE, `Which move? ${runAs()} migrate invite <move id> --to cloud|<url> (the move id is printed when the move goes live).`)
   const target = resolveServer(ctx, to)
   await tokenFor(ctx, target, `invite your team's people on ${target.label}`)
   const email = typeof ctx.flags.email === 'string' && ctx.flags.email ? ctx.flags.email : null
@@ -408,7 +409,7 @@ export async function moveTeam(ctx, { from, to }) {
   try {
     done = await moveFileTo(ctx, target, exported.path, exported.passphrase, { started })
   } catch (error) {
-    ctx.out.warn(`The archive is kept at ${exported.path} (encrypted; its passphrase is in ${keyFile(exported.path)}). Finish with: slatebox import ${exported.path} --to ${to === 'cloud' ? 'cloud' : target.base}`)
+    ctx.out.warn(`The archive is kept at ${exported.path} (encrypted; its passphrase is in ${keyFile(exported.path)}). Finish with: ${runAs()} import ${exported.path} --to ${to === 'cloud' ? 'cloud' : target.base}`)
     throw error
   }
   if (done.state === 'confirmed') await afterLive(ctx, exported.path)

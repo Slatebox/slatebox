@@ -30,6 +30,7 @@ import { exportTeamFile, importTeamFile, inviteMovedPeople, moveTeam } from './m
 import { parse as parseYaml } from './yaml.mjs'
 import { UPDATES_USAGE, ensureUpdater, updatesCommand, withRecordLock } from './updater/commands.mjs'
 import { REGISTER_USAGE, readRegistration, refreshAfterUpgrade, registerCommand, registrationChoice, registrationStep } from './register.mjs'
+import { runAs, setRunAs } from './invocation.mjs'
 
 const PKG = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
@@ -66,7 +67,7 @@ const SLATE_COMMANDS = new Set(['exec', 'describe', 'mcp'])
 const COMMAND_NAMES = new Set(COMMANDS.map(command => command.name))
 
 const commandList = () => COMMANDS.map(({ usage, summary }) => {
-  const left = `  slatebox ${usage}`
+  const left = `  ${runAs()} ${usage}`
   return left.length < 40 ? `${left.padEnd(41)}${summary}` : `${left}\n${' '.repeat(41)}${summary}`
 }).join('\n')
 
@@ -238,7 +239,7 @@ async function slateCommand(argv, io) {
 /** Plain `slatebox`: the commands, and at a terminal an offer to install. Never installs unasked. */
 async function bare(io) {
   const tty = Boolean(io.stdin.isTTY && io.stderr.isTTY) && !detectAgent(io.env)
-  const text = `slatebox ${PKG.version}: one container with the app, live editing and the database.\n\nCommands:\n${commandList()}\n\nMore: slatebox help\n`
+  const text = `slatebox ${PKG.version}: one container with the app, live editing and the database.\n\nCommands:\n${commandList()}\n\nMore: ${runAs()} help\n`
   if (!tty) {
     io.stdout.write(text)
     return 0
@@ -277,13 +278,16 @@ export async function main(argv, io = {}) {
   io = { env: process.env, stdin: process.stdin, stdout: process.stdout, stderr: process.stderr, ...io }
   io.platform ??= process.platform
   io.cwd ??= process.cwd()
+  // Every command printed for the person to run next is said the way they ran this one
+  // (`npx slatebox status` after `npx slatebox install`): src/invocation.mjs.
+  setRunAs(io.env, io.runAsPaths)
   if (!argv.length) return bare(io)
   if (ALIASES[argv[0]]) argv = [ALIASES[argv[0]], ...argv.slice(1)]
   const [command] = argv
   if (SLATE_COMMANDS.has(command)) return slateCommand(argv, io)
   if (command && !command.startsWith('-') && !COMMAND_NAMES.has(command)) {
     const near = suggest(command)
-    const message = `Unknown command ${command}.${near ? ` Did you mean slatebox ${near}?` : ''} See slatebox help.`
+    const message = `Unknown command ${command}.${near ? ` Did you mean ${runAs()} ${near}?` : ''} See ${runAs()} help.`
     io.stderr.write(`${message}\n`)
     if (argv.includes('--json')) io.stdout.write(JSON.stringify({ event: 'error', id: 'usage', status: 'failed', exitCode: EXIT.USAGE, message, ...(near ? { suggestion: near } : {}) }) + '\n')
     return EXIT.USAGE
@@ -292,7 +296,7 @@ export async function main(argv, io = {}) {
   try {
     parsed = parseFlags(argv)
   } catch (error) {
-    io.stderr.write(`${error.message}\nSee slatebox --help.\n`)
+    io.stderr.write(`${error.message}\nSee ${runAs()} --help.\n`)
     if (argv.includes('--json')) io.stdout.write(JSON.stringify({ event: 'error', id: 'usage', status: 'failed', exitCode: EXIT.USAGE, message: error.message }) + '\n')
     return EXIT.USAGE
   }
@@ -393,7 +397,7 @@ function requireRecord(ctx, flags) {
   const record = readRecord(ctx.home, name)
   if (!record) {
     const known = listRecords(ctx.home).map(item => item.name)
-    throw new InstallError(EXIT.PRECONDITION, `There is no install named "${name}" made from this computer.${known.length ? ` Installs here: ${known.join(', ')} (use --name).` : ' Run slatebox install first.'}`)
+    throw new InstallError(EXIT.PRECONDITION, `There is no install named "${name}" made from this computer.${known.length ? ` Installs here: ${known.join(', ')} (use --name).` : ` Run ${runAs()} install first.`}`)
   }
   return record
 }
@@ -408,7 +412,7 @@ function upgradeImage(record, flags) {
   const current = record.imageRef || record.image
   if (!current || current.startsWith(`${DEFAULT_REPOSITORY}:`) || current.startsWith(`${DEFAULT_REPOSITORY}@`)) return DEFAULT_IMAGE
   if (isTag(current)) return current
-  throw new InstallError(EXIT.USAGE, `"${record.name}" runs ${current}, which is pinned and cannot get newer by itself. Name the new image: slatebox upgrade --to <image>.`)
+  throw new InstallError(EXIT.USAGE, `"${record.name}" runs ${current}, which is pinned and cannot get newer by itself. Name the new image: ${runAs()} upgrade --to <image>.`)
 }
 
 function finish(ctx, done, lines = []) {
@@ -489,7 +493,7 @@ function useRich(ctx, io, ui) {
   prompt.onInterrupt = () => {
     // During the first admin (after the install), Ctrl-C ends that step only (richClosing).
     if (ctx.onClosingInterrupt) return ctx.onClosingInterrupt()
-    prompt.fatal(new InstallError(EXIT.CANCELLED, ctx.applying ? 'Stopped. Run slatebox install again to finish; it is safe to run again.' : 'Canceled. Nothing was changed.'))
+    prompt.fatal(new InstallError(EXIT.CANCELLED, ctx.applying ? `Stopped. Run ${runAs()} install again to finish; it is safe to run again.` : 'Canceled. Nothing was changed.'))
     prompt.close()
     process.exit(EXIT.CANCELLED)
   }
@@ -501,7 +505,7 @@ function useRich(ctx, io, ui) {
  */
 async function richClosing(ctx, done, extra = []) {
   const p = ctx.prompt
-  const next = ['slatebox status', 'slatebox logs', 'slatebox ai add', 'slatebox upgrade']
+  const next = [`${runAs()} status`, `${runAs()} logs`, `${runAs()} ai add`, `${runAs()} upgrade`]
   if (done.target === 'export') return p.outro({ headline: `Wrote ${done.files.length} files to ${done.dir}. Nothing was applied.`, lines: extra })
   const link = ctx.setupLink?.url ? ctx.setupLink : null
   const lines = []
@@ -553,7 +557,7 @@ function runningLines(ctx, done) {
 }
 
 function closing(ctx, done) {
-  if (done.nothingToChange) return [`Nothing to change: ${done.name} is running at ${done.address}.${done.teamAddress ? ' (slatebox upgrade gets a newer image.)' : ''}`, ...setupLines(ctx, done.name)]
+  if (done.nothingToChange) return [`Nothing to change: ${done.name} is running at ${done.address}.${done.teamAddress ? ` (${runAs()} upgrade gets a newer image.)` : ''}`, ...setupLines(ctx, done.name)]
   if (done.target === 'export') return [`Wrote ${done.files.length} files to ${done.dir}. Nothing was applied.`]
   const lines = ctx.announced ? [] : runningLines(ctx, done)
   if (done.teamAddress) {
@@ -564,7 +568,7 @@ function closing(ctx, done) {
     lines.push('', `Your key encryption key is stored in ${done.secretsFile}. Back it up with your password manager now.`,
       'Backups do not contain it, and without it people\'s saved AI keys cannot be read after a restore.')
   }
-  lines.push(`Install record: ${done.installRecord}`, `Next:  slatebox status   slatebox logs   slatebox upgrade   slatebox uninstall${done.name === 'slatebox' ? '' : `   (--name ${done.name})`}`)
+  lines.push(`Install record: ${done.installRecord}`, `Next:  ${runAs()} status   ${runAs()} logs   ${runAs()} upgrade   ${runAs()} uninstall${done.name === 'slatebox' ? '' : `   (--name ${done.name})`}`)
   return lines
 }
 
@@ -598,13 +602,13 @@ async function dispatch(ctx, positionals, flags) {
       return 0
     case 'migrate': {
       if (sub === 'invite') return inviteMovedPeople(ctx, { id: rest[0], to: flags.to })
-      if (sub) throw new InstallError(EXIT.USAGE, `Unknown: slatebox migrate ${sub}. Use slatebox migrate --to cloud, --from cloud, or slatebox migrate invite <move id> --to cloud|<url>.`)
-      if (!flags.to && !flags.from) throw new InstallError(EXIT.USAGE, 'Say which way: slatebox migrate --to cloud (your own server to Slatebox Cloud) or slatebox migrate --from cloud (Slatebox Cloud to your own server).')
+      if (sub) throw new InstallError(EXIT.USAGE, `Unknown: ${runAs()} migrate ${sub}. Use ${runAs()} migrate --to cloud, --from cloud, or ${runAs()} migrate invite <move id> --to cloud|<url>.`)
+      if (!flags.to && !flags.from) throw new InstallError(EXIT.USAGE, `Say which way: ${runAs()} migrate --to cloud (your own server to Slatebox Cloud) or ${runAs()} migrate --from cloud (Slatebox Cloud to your own server).`)
       return moveTeam(ctx, { from: flags.from, to: flags.to })
     }
     case 'import': {
       if (sub) return importTeamFile(ctx, { file: sub, to: flags.to })
-      if (!flags.from) throw new InstallError(EXIT.USAGE, 'Import from where? slatebox import --from cloud, or slatebox import <file.sbxteam>.')
+      if (!flags.from) throw new InstallError(EXIT.USAGE, `Import from where? ${runAs()} import --from cloud, or ${runAs()} import <file.sbxteam>.`)
       return moveTeam(ctx, { from: flags.from, to: flags.to })
     }
     case 'export':
@@ -650,8 +654,8 @@ async function dispatch(ctx, positionals, flags) {
       }
       if (done.planned) {
         ctx.out.event({ event: 'done', planned: true, name: answers.name, target: answers.target })
-        if (ctx.rich) ctx.prompt.note('info', `Nothing was changed. To install, run slatebox install${flags.answers ? ` --answers ${flags.answers}` : ''} and choose Install at the review.`)
-        else if (!ctx.json) ctx.out.say(`Nothing was changed. To apply: slatebox install ${flags.answers ? `--answers ${flags.answers} ` : ''}... (the same answers)${ctx.interactive ? '' : ' --yes'}`)
+        if (ctx.rich) ctx.prompt.note('info', `Nothing was changed. To install, run ${runAs()} install${flags.answers ? ` --answers ${flags.answers}` : ''} and choose Install at the review.`)
+        else if (!ctx.json) ctx.out.say(`Nothing was changed. To apply: ${runAs()} install ${flags.answers ? `--answers ${flags.answers} ` : ''}... (the same answers)${ctx.interactive ? '' : ' --yes'}`)
         return 0
       }
       if (!done.nothingToChange) await ensureUpdater(ctx, ctx.record, flags)
@@ -689,10 +693,10 @@ async function dispatch(ctx, positionals, flags) {
       if (record.address?.team) status.teamAddress = await teamStatus(ctx, record)
       ctx.out.event({ event: 'done', ...status })
       if (!ctx.json) {
-        for (const [label, value] of Object.entries({ Name: status.name, Where: status.where, ...(status.docker ? { Docker: status.docker } : {}), Address: status.address, ...(status.teamAddress ? { 'Team address': teamLine(status) } : {}), Health: status.health, ...(status.setup === 'waiting for the first admin' ? { Setup: `waiting for the first admin: ${record.name === 'slatebox' ? 'slatebox setup-link' : `slatebox setup-link --name ${record.name}`} prints a one-time link` } : {}), Version: status.version ? `app ${status.version.app}, engine ${status.version.engine}` : '-', Image: status.imageDigest, AI: status.ai, SSO: status.sso, ...(status.ssoSessions ? { 'SSO check': status.ssoSessions.line } : {}), 'Last backup': status.lastBackup || 'none yet' })) {
+        for (const [label, value] of Object.entries({ Name: status.name, Where: status.where, ...(status.docker ? { Docker: status.docker } : {}), Address: status.address, ...(status.teamAddress ? { 'Team address': teamLine(status) } : {}), Health: status.health, ...(status.setup === 'waiting for the first admin' ? { Setup: `waiting for the first admin: ${record.name === 'slatebox' ? `${runAs()} setup-link` : `${runAs()} setup-link --name ${record.name}`} prints a one-time link` } : {}), Version: status.version ? `app ${status.version.app}, engine ${status.version.engine}` : '-', Image: status.imageDigest, AI: status.ai, SSO: status.sso, ...(status.ssoSessions ? { 'SSO check': status.ssoSessions.line } : {}), 'Last backup': status.lastBackup || 'none yet' })) {
           ctx.out.say(`${label.padEnd(12)} ${value}`)
         }
-        if (status.tunnel?.connectors > 1) ctx.out.warn(`The tunnel has ${status.tunnel.connectors} connectors. If you did not start a second copy of this install, someone may hold its tunnel token: slatebox address rotate`)
+        if (status.tunnel?.connectors > 1) ctx.out.warn(`The tunnel has ${status.tunnel.connectors} connectors. If you did not start a second copy of this install, someone may hold its tunnel token: ${runAs()} address rotate`)
       }
       return status.health === 'healthy' ? 0 : EXIT.PRECONDITION
     }
@@ -704,7 +708,7 @@ async function dispatch(ctx, positionals, flags) {
       }
       const link = record.target === 'k8s' ? await setupLinkK8s(ctx, record) : await setupLinkDocker(ctx, record)
       if (link.setUp) throw new InstallError(EXIT.PRECONDITION, `"${record.name}" is already set up: its administrator invites people from the Team page. A lost password: docker exec ${record.name} slatebox password-link <email>`)
-      if (!link.url) throw new InstallError(EXIT.PRECONDITION, `No setup link could be made (${link.error}). Is "${record.name}" running an image from 0.2.0 on? slatebox status; slatebox upgrade`)
+      if (!link.url) throw new InstallError(EXIT.PRECONDITION, `No setup link could be made (${link.error}). Is "${record.name}" running an image from 0.2.0 on? ${runAs()} status; ${runAs()} upgrade`)
       ctx.stdout.write(`${link.url}\n`)
       ctx.stderr.write('Open it to create the first account: the server administrator and the owner of the first team.\nIt works once, expires in 24 hours, and the link before it no longer works.\n')
       return 0
@@ -712,12 +716,12 @@ async function dispatch(ctx, positionals, flags) {
     case 'backup': {
       const record = requireRecord(ctx, flags)
       const result = record.target === 'k8s' ? await backupK8s(ctx, record, { to: flags.to }) : await backupDocker(ctx, record, { to: flags.to })
-      return finish(ctx, { name: record.name, ...result }, [`Backup written to ${result.file}${result.where === 'this computer' ? '' : ` on ${result.where}`}.`, 'It does not contain SLATEBOX_KEY_ENCRYPTION_KEY: keep that with it (slatebox secrets path).'])
+      return finish(ctx, { name: record.name, ...result }, [`Backup written to ${result.file}${result.where === 'this computer' ? '' : ` on ${result.where}`}.`, `It does not contain SLATEBOX_KEY_ENCRYPTION_KEY: keep that with it (${runAs()} secrets path).`])
     }
     case 'restore': {
       const record = requireRecord(ctx, flags)
       const archive = sub
-      if (!archive || !existsSync(archive)) throw new InstallError(EXIT.USAGE, 'Name the backup file: slatebox restore <file.gz>')
+      if (!archive || !existsSync(archive)) throw new InstallError(EXIT.USAGE, `Name the backup file: ${runAs()} restore <file.gz>`)
       const where = record.target === 'k8s' ? `context ${record.k8s.context}, namespace ${record.k8s.namespace}` : record.target === 'ssh' ? record.ssh.host : 'this computer'
       const plan = { action: 'restore', target: record.target, name: record.name, where, address: record.address.url, files: [{ path: archive, note: 'the backup to restore' }], commands: [`slatebox restore < ${archive} (inside the ${record.target === 'k8s' ? 'pod' : 'container'})`], objects: [], ports: [], secretsLocation: record.secretsLocation, warnings: [`This replaces every slate, account and stored file of "${record.name}" with the contents of ${archive}. Anything made since that backup is lost. Take a backup first (slatebox backup) if you may want it back.`], notes: ['The backup does not hold SLATEBOX_KEY_ENCRYPTION_KEY: saved keys are readable only if this install still has the key it had when the backup was taken.'], changes: [] }
       ctx.emitPlan(plan)
@@ -742,7 +746,7 @@ async function dispatch(ctx, positionals, flags) {
       if (release) {
         released = await releaseTeamAddress(ctx, record, { offlineOk: true })
         if (released.released) ctx.out.step('address', 'ok', `Released ${released.host} (held for your account for 30 days, then anyone may claim it)`)
-        else ctx.out.step('address', 'warn', `${released.why} ${released.host} is still yours; release it later with: slatebox address release${record.name === 'slatebox' ? '' : ` --name ${record.name}`} (the credential is kept for that). Unused addresses are released by Slatebox Cloud after 24 hours without a connection anyway.`)
+        else ctx.out.step('address', 'warn', `${released.why} ${released.host} is still yours; release it later with: ${runAs()} address release${record.name === 'slatebox' ? '' : ` --name ${record.name}`} (the credential is kept for that). Unused addresses are released by Slatebox Cloud after 24 hours without a connection anyway.`)
       }
       const keepCredential = released && !released.released
       if (deleteData) {
@@ -758,7 +762,7 @@ async function dispatch(ctx, positionals, flags) {
         writeRecord(ctx.home, { ...record, ...(released?.released ? { address: localAddress(record) } : {}), state: 'uninstalled' })
       }
       const summary = { name: record.name, ...result, ...(released ? { addressReleased: released.released } : {}) }
-      return finish(ctx, summary, [deleteData ? `Removed "${record.name}" and its data.` : `Removed "${record.name}". Kept: ${result.volume} and ${result.secretsFile}. To delete them too: slatebox uninstall --name ${record.name} --delete-data --confirm ${record.name}`])
+      return finish(ctx, summary, [deleteData ? `Removed "${record.name}" and its data.` : `Removed "${record.name}". Kept: ${result.volume} and ${result.secretsFile}. To delete them too: ${runAs()} uninstall --name ${record.name} --delete-data --confirm ${record.name}`])
     }
     case 'logs': {
       const record = requireRecord(ctx, flags)
@@ -776,8 +780,8 @@ async function dispatch(ctx, positionals, flags) {
     }
     case 'rename': {
       const record = requireRecord(ctx, flags)
-      if (!record.address?.team) throw new InstallError(EXIT.USAGE, `"${record.name}" has no team address. Add one with: slatebox install --team-address <name>`)
-      if (!sub) throw new InstallError(EXIT.USAGE, 'Name the new address: slatebox rename <new-name>')
+      if (!record.address?.team) throw new InstallError(EXIT.USAGE, `"${record.name}" has no team address. Add one with: ${runAs()} install --team-address <name>`)
+      if (!sub) throw new InstallError(EXIT.USAGE, `Name the new address: ${runAs()} rename <new-name>`)
       const renamed = await renameTeamAddress(ctx, record, sub.toLowerCase())
       ctx.out.step('address', 'ok', `${renamed.host} is yours; moving "${record.name}" to it`)
       const done = await reapply(ctx, { ...record, address: { ...record.address, team: renamed.name, url: undefined } })
@@ -792,7 +796,7 @@ async function dispatch(ctx, positionals, flags) {
         const current = requireRecord(ctx, flags)
         if (!current.address?.team) {
           ctx.out.event({ event: 'done', name: current.name, teamAddress: null, address: current.address.url })
-          ctx.out.say(`"${current.name}" has no team address; it is at ${current.address.url}. Add one with: slatebox install --team-address <name>`)
+          ctx.out.say(`"${current.name}" has no team address; it is at ${current.address.url}. Add one with: ${runAs()} install --team-address <name>`)
           return 0
         }
         const team = await teamStatus(ctx, current)
@@ -821,14 +825,14 @@ async function dispatch(ctx, positionals, flags) {
         const done = await reapply(ctx, current)
         return finish(ctx, { ...done, rotated: true }, ['', `${done.address} now uses the new tunnel token.`])
       }
-      throw new InstallError(EXIT.USAGE, 'Usage: slatebox address [status | release | rotate]')
+      throw new InstallError(EXIT.USAGE, `Usage: ${runAs()} address [status | release | rotate]`)
     }
     case 'ai':
       return aiCommand(ctx, flags, sub, rest)
     case 'secrets': {
       const record = requireRecord(ctx, flags)
       if (sub === 'reveal') {
-        if (!rest[0]) throw new InstallError(EXIT.USAGE, 'Name the secret: slatebox secrets reveal SLATEBOX_KEY_ENCRYPTION_KEY')
+        if (!rest[0]) throw new InstallError(EXIT.USAGE, `Name the secret: ${runAs()} secrets reveal SLATEBOX_KEY_ENCRYPTION_KEY`)
         await showSecretOnce(ctx, record, rest[0])
         return 0
       }
@@ -837,7 +841,7 @@ async function dispatch(ctx, positionals, flags) {
       return 0
     }
     default:
-      throw new InstallError(EXIT.USAGE, `Unknown command ${command}. See slatebox --help.`)
+      throw new InstallError(EXIT.USAGE, `Unknown command ${command}. See ${runAs()} --help.`)
   }
 }
 
@@ -849,7 +853,7 @@ async function upgradeRegistration(ctx, record, done) {
   const saved = readRegistration(ctx.home, record.name)
   if (!saved || (done.nothingToChange && saved.sent?.version === ctx.version)) return
   const result = await refreshAfterUpgrade(ctx, record)
-  if (result.sent) ctx.out.step('registration', 'ok', `Sent the new version to your registration (${saved.sent.email}). Remove it: slatebox register --off`)
+  if (result.sent) ctx.out.step('registration', 'ok', `Sent the new version to your registration (${saved.sent.email}). Remove it: ${runAs()} register --off`)
   else if (result.removed) ctx.out.step('registration', 'ok', 'The registration was removed, so nothing was sent.')
   else if (result.failed) ctx.out.step('registration', 'warn', `The registration could not be updated (${result.failed}). The upgrade is done.`)
 }
@@ -883,7 +887,7 @@ async function aiCommand(ctx, flags, sub, rest) {
   if (!sub || sub === 'list') {
     ctx.out.event({ event: 'done', name: record.name, ai: record.ai })
     if (!ctx.json) {
-      if (!providers.length) ctx.out.say('AI is off. Add a provider: slatebox ai add "kind=openai,model=gpt-5-mini,key=env:OPENAI_API_KEY"')
+      if (!providers.length) ctx.out.say(`AI is off. Add a provider: ${runAs()} ai add "kind=openai,model=gpt-5-mini,key=env:OPENAI_API_KEY"`)
       for (const provider of providers) ctx.out.say(`${provider.id === ai.default ? '*' : ' '} ${provider.id.padEnd(14)} ${provider.kind.padEnd(18)} ${provider.model || ''} ${provider.baseUrl || ''} key: ${provider.keyFrom}`)
     }
     return 0
@@ -913,7 +917,7 @@ async function aiCommand(ctx, flags, sub, rest) {
     return report.error ? EXIT.PRECONDITION : 0
   }
   if (sub === 'add') {
-    if (!rest[0]) throw new InstallError(EXIT.USAGE, 'Usage: slatebox ai add "kind=openai,model=gpt-5-mini,key=env:OPENAI_API_KEY"')
+    if (!rest[0]) throw new InstallError(EXIT.USAGE, `Usage: ${runAs()} ai add "kind=openai,model=gpt-5-mini,key=env:OPENAI_API_KEY"`)
     const added = parseProviderSpec(rest[0])
     if (providers.some(provider => provider.id === added.id)) throw new InstallError(EXIT.USAGE, `There is already a provider "${added.id}"; give another id=.`)
     ai.mode = 'providers'
@@ -933,7 +937,7 @@ async function aiCommand(ctx, flags, sub, rest) {
     delete ai.providers
     delete ai.default
   } else {
-    throw new InstallError(EXIT.USAGE, 'Usage: slatebox ai list | add "<spec>" | remove <id> | use <id> | off | test [id]')
+    throw new InstallError(EXIT.USAGE, `Usage: ${runAs()} ai list | add "<spec>" | remove <id> | use <id> | off | test [id]`)
   }
   const { answers, errors } = resolveAnswers(collect({ record: { ...record, ai } }), {})
   if (errors.length) throw new InstallError(EXIT.USAGE, `That AI change is not valid: ${errors.map(error => `${error.field} (${error.message})`).join('; ')}`, { fields: errors })

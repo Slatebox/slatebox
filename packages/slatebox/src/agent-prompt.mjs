@@ -2,8 +2,9 @@
 // install Slatebox for a person. The same text belongs in the docs and llms.txt.
 export const AGENT_PROMPT = `# Install Slatebox with an agent
 
-You are installing Slatebox, a self-hosted team canvas, for a person. Use the
-\`slatebox\` command from npm. It never prompts when run by an agent; it tells
+You are installing Slatebox, a self-hosted team canvas, for a person. Run the
+\`slatebox\` package from npm through npx (\`npx slatebox ...\`): a plain
+\`slatebox\` is not on the PATH unless it was installed globally. It never prompts when run by an agent; it tells
 you what it still needs. Follow these steps exactly.
 
 1. **Ask the person** (do not guess):
@@ -23,7 +24,7 @@ you what it still needs. Follow these steps exactly.
      Slatebox. It sends their email, a company if they give one, the installer
      version, how it was installed, the computer's operating system and
      processor type, the install size and a random install id, once (and again
-     at each \`slatebox upgrade\`). The server never sends anything. Only if they
+     at each \`npx slatebox upgrade\`). The server never sends anything. Only if they
      say yes, add \`--register <their email>\` (and \`--register-company <name>\`)
      to the install command. Otherwise add \`--no-register\`. Never put it in the
      answers file or the environment (it is ignored there), and never register
@@ -70,21 +71,21 @@ you what it still needs. Follow these steps exactly.
    the output never contains one. Tell the person where the key encryption key
    is stored (\`done.secretsFile\`) and that they must back it up themselves.
    Nobody can sign up until the first admin exists. Tell the person to run
-   \`slatebox setup-link\` in their own terminal: it prints a one-time link
+   \`npx slatebox setup-link\` in their own terminal: it prints a one-time link
    (24 hours, single use) that creates the first account, the server
    administrator. Never run it yourself or ask for the link: it is as good as
    an admin password.
 6. **If it fails**: exit 5 means the change was rolled back and the previous
    state is running; exit 6 means a person must act: show them
    \`error.commands\` and stop.
-7. **Later**: \`slatebox status --json\`, \`slatebox upgrade --yes --json\`,
-   \`slatebox ai add "kind=...,model=...,key=env:VAR" --yes --json\`,
-   \`slatebox backup\`. Never run \`uninstall --delete-data\` unless the person
+7. **Later**: \`npx slatebox status --json\`, \`npx slatebox upgrade --yes --json\`,
+   \`npx slatebox ai add "kind=...,model=...,key=env:VAR" --yes --json\`,
+   \`npx slatebox backup\`. Never run \`uninstall --delete-data\` unless the person
    asked for their data to be deleted.
 
 Nothing the installer runs sends data anywhere except pulling the image (and,
 with consent, installing Docker from get.docker.com, the certificate authority
 when a domain is given, Slatebox Cloud when a team address is asked for, and
 the registration when the person chose --register). Remove a registration:
-\`slatebox register --off\`.
+\`npx slatebox register --off\`.
 `

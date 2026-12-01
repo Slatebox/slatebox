@@ -6,6 +6,7 @@ import { PRESETS } from './ai/settings-adapter.mjs'
 import { looksLikeKey } from './secrets.mjs'
 import { teamAddressProblem, teamHost } from './cloud.mjs'
 import { availability } from './targets/address.mjs'
+import { runAs } from './invocation.mjs'
 
 /** Ask for a team address until one is free. Taken, reserved and blocked names get the same answer. */
 export async function askTeamAddress(ctx, p) {
@@ -95,7 +96,7 @@ async function provider(ctx, p, kind, ids) {
 }
 
 const AGENT_TITLES = {
-  none: { title: 'None for now', hint: 'add one later: slatebox ai add' },
+  none: { title: 'None for now', hint: `add one later: ${runAs()} ai add` },
   cloud: { title: 'A cloud provider key', hint: 'OpenAI, Anthropic, DeepInfra, OpenRouter, Groq, Together, Mistral' },
   endpoint: { title: 'An endpoint I run', hint: 'Ollama, vLLM, LM Studio or any OpenAI-compatible URL' },
   both: { title: 'Both' },

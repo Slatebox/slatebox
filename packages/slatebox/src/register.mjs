@@ -21,6 +21,7 @@ import { join } from 'node:path'
 import { cloudBase } from './cloud.mjs'
 import { EXIT, InstallError } from './errors.mjs'
 import { installDir } from './record.mjs'
+import { runAs } from './invocation.mjs'
 
 export const REGISTRATION_FILE = 'registration.json'
 export const REGISTRATIONS_PATH = '/api/v1/install-registrations'
@@ -221,7 +222,7 @@ export async function unregister(ctx, record, name) {
       return { ok: true, removed: true }
     }
     // Nothing here; the server may still show one made from another computer.
-    if (row?.state === 'registered') return { ok: false, why: 'This install was registered from another computer. Remove it in Admin › Registration, or run slatebox register --off there.' }
+    if (row?.state === 'registered') return { ok: false, why: `This install was registered from another computer. Remove it in Admin › Registration, or run ${runAs()} register --off there.` }
     return { ok: true, removed: false }
   }
   const answer = await call(ctx, 'DELETE', `${REGISTRATIONS_PATH}/${encodeURIComponent(installId)}`, { token: saved.removeToken })
@@ -278,8 +279,8 @@ export async function askToRegister(ctx) {
   const intro = [
     'Register this install with Slatebox? This is optional, and Enter skips.',
     `We send ${WHAT_IS_SENT}.`,
-    'We send it now, and again only when you run slatebox upgrade. The server never sends anything.',
-    'Remove it any time with slatebox register --off.',
+    `We send it now, and again only when you run ${runAs()} upgrade. The server never sends anything.`,
+    `Remove it any time with ${runAs()} register --off.`,
   ]
   if (rich) for (const line of intro) p.note('info', line)
   else ctx.out.say(`\n${intro.join('\n')}`)
@@ -308,13 +309,13 @@ export async function registrationStep(ctx, done, record) {
   }
   const answers = choice.mode === 'register' ? choice : await askToRegister(ctx)
   if (!answers) {
-    say(ctx, 'info', 'Not registered. Nothing was sent. To register later: slatebox register you@example.com')
+    say(ctx, 'info', `Not registered. Nothing was sent. To register later: ${runAs()} register you@example.com`)
     return { skipped: 'declined' }
   }
   const result = await register(ctx, record, answers)
   ctx.out.event({ event: 'registration', status: result.ok ? 'ok' : 'failed', ...(result.ok ? { installId: result.installId } : { message: result.why }) })
-  if (result.ok) say(ctx, 'ok', `Registered ${answers.email}.${confirmLine(result)} Remove it any time: slatebox register --off${record.name === 'slatebox' ? '' : ` --name ${record.name}`}`)
-  else say(ctx, 'warn', `Not registered: ${result.why} Nothing else changed. Try again later with slatebox register ${answers.email}`)
+  if (result.ok) say(ctx, 'ok', `Registered ${answers.email}.${confirmLine(result)} Remove it any time: ${runAs()} register --off${record.name === 'slatebox' ? '' : ` --name ${record.name}`}`)
+  else say(ctx, 'warn', `Not registered: ${result.why} Nothing else changed. Try again later with ${runAs()} register ${answers.email}`)
   return result
 }
 
@@ -333,7 +334,7 @@ export const REGISTER_USAGE = 'register [<email> [--register-company <name>]] | 
 export async function registerCommand(ctx, record, email, flags) {
   const name = record.name
   if (flags.off) {
-    if (email) throw new InstallError(EXIT.USAGE, 'slatebox register --off takes no email.')
+    if (email) throw new InstallError(EXIT.USAGE, `${runAs()} register --off takes no email.`)
     const done = await unregister(ctx, record, name)
     if (!done.ok) throw new InstallError(EXIT.PRECONDITION, `Not removed: ${done.why}`)
     ctx.out.event({ event: 'done', name, registered: false, removed: done.removed })
@@ -345,19 +346,19 @@ export async function registerCommand(ctx, record, email, flags) {
   if (!given) {
     if (saved) {
       ctx.out.event({ event: 'done', name, registered: true, installId: saved.installId, sent: saved.sent })
-      if (!ctx.json) ctx.out.say(`Registered as ${saved.sent.email}${saved.sent.company ? ` (${saved.sent.company})` : ''} since ${saved.registeredAt.slice(0, 10)}. Remove it: slatebox register --off`)
+      if (!ctx.json) ctx.out.say(`Registered as ${saved.sent.email}${saved.sent.company ? ` (${saved.sent.company})` : ''} since ${saved.registeredAt.slice(0, 10)}. Remove it: ${runAs()} register --off`)
       return 0
     }
     if (!(ctx.interactive && !ctx.agentMode && !ctx.json)) {
       ctx.out.event({ event: 'done', name, registered: false })
-      if (!ctx.json) ctx.out.say('Not registered. To register: slatebox register you@example.com')
+      if (!ctx.json) ctx.out.say(`Not registered. To register: ${runAs()} register you@example.com`)
       return 0
     }
     const answers = await askToRegister(ctx)
     if (!answers) { ctx.out.say('Not registered. Nothing was sent.'); return 0 }
     return finishRegister(ctx, record, answers)
   }
-  if (saved) throw new InstallError(EXIT.PRECONDITION, `Already registered as ${saved.sent.email}. To change it: slatebox register --off, then slatebox register <email>.`)
+  if (saved) throw new InstallError(EXIT.PRECONDITION, `Already registered as ${saved.sent.email}. To change it: ${runAs()} register --off, then ${runAs()} register <email>.`)
   const problem = emailProblem(given)
   if (problem) throw new InstallError(EXIT.USAGE, problem)
   const company = ctx.cliFlags?.['register-company'] ?? ''
@@ -369,7 +370,7 @@ async function finishRegister(ctx, record, answers) {
   const result = await register(ctx, record, answers)
   if (!result.ok) throw new InstallError(EXIT.PRECONDITION, `Not registered: ${result.why}`)
   ctx.out.event({ event: 'done', name: record.name, registered: true, installId: result.installId })
-  if (!ctx.json) ctx.out.say(`Registered ${answers.email}.${confirmLine(result)} Sent: ${WHAT_IS_SENT}. Remove it any time: slatebox register --off`)
+  if (!ctx.json) ctx.out.say(`Registered ${answers.email}.${confirmLine(result)} Sent: ${WHAT_IS_SENT}. Remove it any time: ${runAs()} register --off`)
   return 0
 }
 

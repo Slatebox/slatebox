@@ -16,6 +16,7 @@ import { ssoSessionState } from '../sso-status.mjs'
 import { firstAdmin, makeSetupLink, setupState, stillWaiting } from '../setup-link.mjs'
 import { checkTeamAddress, ensureTeamAddress, TUNNEL_TOKEN } from './address.mjs'
 import { stringifyAll } from '../yaml.mjs'
+import { runAs } from '../invocation.mjs'
 
 const SLATEBOX = '/opt/slatebox/bin/slatebox'
 const lastLine = text => text.trim().split('\n').filter(Boolean).pop() || ''
@@ -122,7 +123,7 @@ export async function clusterImage(ctx, ref, { refresh = false } = {}) {
   const repository = wanted.replace(/:[^/:]+$/, '')
   const digest = info && (info.RepoDigests || []).find(item => item.startsWith(`${repository}@`))
   if (refresh && isTag(wanted) && (pullError || !digest)) {
-    throw new InstallError(EXIT.PRECONDITION, `Cannot tell which image ${wanted} is now${pullError ? ` (pulling it here failed: ${pullError})` : ' (no registry digest for it here)'}, so the upgrade would not know what it changes. Nothing was changed. Give the image by digest: slatebox upgrade --to ${repository}@sha256:<digest>.`)
+    throw new InstallError(EXIT.PRECONDITION, `Cannot tell which image ${wanted} is now${pullError ? ` (pulling it here failed: ${pullError})` : ' (no registry digest for it here)'}, so the upgrade would not know what it changes. Nothing was changed. Give the image by digest: ${runAs()} upgrade --to ${repository}@sha256:<digest>.`)
   }
   if (info) return { ref: wanted, pinned: hasRegistry(wanted) && digest ? digest : wanted, local: true, id: info.Id, architecture: info.Architecture || null }
   return { ref: wanted, pinned: wanted, local: false }

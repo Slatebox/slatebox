@@ -16,6 +16,7 @@
 import { browserFor, elsewhereSentence, isLoopback, offerToOpen, tunnelHint } from './browser.mjs'
 import { EXIT, InstallError } from './errors.mjs'
 import { setupState } from './setup-link.mjs'
+import { runAs } from './invocation.mjs'
 
 export const WAIT_MS = 10 * 60_000
 export const POLL_MS = 3000
@@ -233,7 +234,7 @@ async function createHere(ctx, done, link, { say, warn, ok, during, prompt }) {
     }
     if (result.error === 'used' || result.error === 'expired') {
       warn(result.error === 'expired' ? 'This setup link has expired.' : 'This setup link was already used, or a newer one replaced it.')
-      say(`Get a new one with ${done.name === 'slatebox' ? 'slatebox setup-link' : `slatebox setup-link --name ${done.name}`}.`)
+      say(`Get a new one with ${done.name === 'slatebox' ? `${runAs()} setup-link` : `${runAs()} setup-link --name ${done.name}`}.`)
       ctx.setupLink = { pending: true }
       return 'dead'
     }

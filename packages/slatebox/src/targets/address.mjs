@@ -14,6 +14,7 @@ import {
 } from '../cloud.mjs'
 import { EXIT, InstallError } from '../errors.mjs'
 import { installDir } from '../record.mjs'
+import { runAs } from '../invocation.mjs'
 
 export const TUNNEL_TOKEN = 'SLATEBOX_TUNNEL_TOKEN'
 const PENDING_FILE = 'claim.json'
@@ -40,12 +41,12 @@ function cloudFailure(error, name) {
   switch (error.code) {
     case 'unavailable': return unavailable(name, error.suggestions, { reason: error.reason, message: error.message })
     case 'invalid_name': return new InstallError(EXIT.USAGE, `"${name}" is not a team address: ${TEAM_ADDRESS_RULE}.`, { field: 'address.team' })
-    case 'limit_reached': return new InstallError(EXIT.PRECONDITION, `Your Slatebox account already has the most team addresses it may hold, or claimed too many today. ${error.message} Release one you no longer use (slatebox address release on that install), or use your own domain: --domain boards.example.com`, { id: 'address-limit' })
+    case 'limit_reached': return new InstallError(EXIT.PRECONDITION, `Your Slatebox account already has the most team addresses it may hold, or claimed too many today. ${error.message} Release one you no longer use (${runAs()} address release on that install), or use your own domain: --domain boards.example.com`, { id: 'address-limit' })
     case 'rate_limited': return new InstallError(EXIT.PRECONDITION, `Slatebox Cloud asks you to wait${error.retryAfter ? ` ${error.retryAfter} seconds` : ''} before trying again. Nothing was changed.`, { id: 'rate-limited', retryAfter: error.retryAfter })
     case 'paused': return new InstallError(EXIT.PRECONDITION, 'New team addresses are paused on Slatebox Cloud right now. Nothing was changed. Try again later, or use --domain or --local.', { id: 'address-paused' })
     case 'suspended': return new InstallError(EXIT.PRECONDITION, `${teamHost(name)} is suspended: ${error.notice || error.message}. Your Slatebox keeps running on this computer; contact abuse@slatebox.com about the address.`, { id: 'address-suspended' })
     case 'upstream_unavailable': return new InstallError(EXIT.PRECONDITION, 'Slatebox Cloud could not set up the secure tunnel just now (Cloudflare did not answer). Nothing was left half made; run the same command again in a minute.', { id: 'upstream-unavailable' })
-    case 'not_found': return new InstallError(EXIT.PRECONDITION, `Slatebox Cloud no longer knows the team address of this install (${teamHost(name)}). It may have been released. Run slatebox install --team-address <name> to claim one again.`, { id: 'address-gone' })
+    case 'not_found': return new InstallError(EXIT.PRECONDITION, `Slatebox Cloud no longer knows the team address of this install (${teamHost(name)}). It may have been released. Run ${runAs()} install --team-address <name> to claim one again.`, { id: 'address-gone' })
     default: return new InstallError(EXIT.PRECONDITION, `Slatebox Cloud answered: ${error.message} (${error.code}, HTTP ${error.status}).`, { id: 'cloud-error', code: error.code })
   }
 }
@@ -62,7 +63,7 @@ export async function checkTeamAddress(ctx, answers) {
   if (problem) throw new InstallError(EXIT.USAGE, `"${name}" is not a team address: ${problem}.`, { field: 'address.team' })
   const creds = readCredentials(ctx.home, answers.name)
   if (creds && creds.name !== name) {
-    throw new InstallError(EXIT.USAGE, `"${answers.name}" already has the team address ${teamHost(creds.name)}. To move it: slatebox rename ${name}${answers.name === 'slatebox' ? '' : ` --name ${answers.name}`}. For a second Slatebox, give it its own --name.`, { field: 'address.team' })
+    throw new InstallError(EXIT.USAGE, `"${answers.name}" already has the team address ${teamHost(creds.name)}. To move it: ${runAs()} rename ${name}${answers.name === 'slatebox' ? '' : ` --name ${answers.name}`}. For a second Slatebox, give it its own --name.`, { field: 'address.team' })
   }
   if (creds) {
     ctx.redactor.add(creds.installCredential)
@@ -199,7 +200,7 @@ export async function ensureTeamAddress(ctx, answers, check, stored = {}) {
 function requireCreds(ctx, record) {
   const creds = readCredentials(ctx.home, record.name)
   if (!creds) {
-    throw new InstallError(EXIT.PRECONDITION, `"${record.name}" has no team address on this computer (no ${credentialsPath(ctx.home, record.name)}).${record.address?.team ? ' Run slatebox install again to sign in and reconnect it.' : ' Add one with: slatebox install --team-address <name>'}`)
+    throw new InstallError(EXIT.PRECONDITION, `"${record.name}" has no team address on this computer (no ${credentialsPath(ctx.home, record.name)}).${record.address?.team ? ` Run ${runAs()} install again to sign in and reconnect it.` : ` Add one with: ${runAs()} install --team-address <name>`}`)
   }
   ctx.redactor.add(creds.installCredential)
   return creds

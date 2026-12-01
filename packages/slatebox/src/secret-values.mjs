@@ -5,6 +5,7 @@
 // key encryption key is never generated twice.
 import { EXIT, InstallError } from './errors.mjs'
 import { generateKek, looksLikeKey, resolveRef } from './secrets.mjs'
+import { runAs } from './invocation.mjs'
 
 // A reference is printed in messages, unless it looks like a key typed in its place.
 const shown = ref => (ref.startsWith('env:') && looksLikeKey(ref.slice(4)) ? 'a variable name that looks like a key' : ref)
@@ -23,7 +24,7 @@ export async function secretValues(ctx, wanted, stored = {}) {
       // The team address's tunnel token: fetched from Slatebox Cloud for this run, or the one stored.
       const value = ctx.tunnelToken ?? stored[name]
       if (value) values[name] = value
-      else missing.push({ field: name, question: 'the team address has no tunnel token yet: run slatebox install to sign in and fetch it', flag: '--team-address <name>', default: null })
+      else missing.push({ field: name, question: `the team address has no tunnel token yet: run ${runAs()} install to sign in and fetch it`, flag: '--team-address <name>', default: null })
     } else if (ref === 'generate') {
       if (stored[name]) values[name] = stored[name]
       else {

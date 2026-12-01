@@ -28,6 +28,7 @@ import { firstFreePort, localHost, MARKER, parseKeyValues, portFree, remotePrefl
 import { checkTeamAddress, ensureTeamAddress, TUNNEL_TOKEN } from './address.mjs'
 import { credentialsPath } from '../cloud.mjs'
 import { removeUpdater } from '../updater/schedule.mjs'
+import { runAs } from '../invocation.mjs'
 
 const SLATEBOX = '/opt/slatebox/bin/slatebox'
 const KEPT_FILE = 'secrets.kept.env'
@@ -433,7 +434,7 @@ async function teamHealth(ctx, host, answers) {
   if (tunnel?.ready) ctx.out.step('tunnel', 'ok', `Secure tunnel connected (${tunnel.connections} connection${tunnel.connections === 1 ? '' : 's'})`)
   // A refused tunnel stays down until it gets a new token: no point probing the address.
   if (tunnel?.state === 'failed') {
-    return { ok: true, warning: `Slatebox is healthy on this computer, but Cloudflare refused its secure tunnel (a revoked token or a suspended address), so ${answers.address.url} does not reach it. See slatebox status and slatebox logs --service tunnel; slatebox address rotate gets a new token.` }
+    return { ok: true, warning: `Slatebox is healthy on this computer, but Cloudflare refused its secure tunnel (a revoked token or a suspended address), so ${answers.address.url} does not reach it. See ${runAs()} status and ${runAs()} logs --service tunnel; ${runAs()} address rotate gets a new token.` }
   }
 
   const url = `${answers.address.url}/readyz`
@@ -449,7 +450,7 @@ async function teamHealth(ctx, host, answers) {
     if (attempt < attempts - 1) await new Promise(resolve => setTimeout(resolve, ctx.teamHealthDelay ?? 2000))
   }
   const why = tunnel?.ready ? `${answers.address.url} does not answer from here yet` : 'the secure tunnel has not connected yet'
-  return { ok: true, warning: `Slatebox is healthy on this computer, but ${why}. It keeps trying by itself; check with slatebox status and slatebox logs --service tunnel.` }
+  return { ok: true, warning: `Slatebox is healthy on this computer, but ${why}. It keeps trying by itself; check with ${runAs()} status and ${runAs()} logs --service tunnel.` }
 }
 
 async function startAndCheck(ctx, host, answers, run) {
@@ -765,7 +766,7 @@ async function applyOn(ctx, host, answers, { record, planOnly = false, imageRef,
     )
     if (imageChanged && existing.container.running) plan.commands.push(`back up first: ${join(backupsDir(host, answers), `pre-upgrade-${previousImage.slice(7, 19)}-${image.id.slice(7, 19)}.gz`)}`)
     if ((imageChanged || (!imageReady && existing.container.exists)) && !existing.container.running) {
-      plan.warnings.push(`The container is not running, so no backup can be taken before the ${imageChanged ? 'upgrade' : 'change'}: if it fails there is no copy to roll the data back to. Take one yourself first if you have an older backup to restore from (slatebox restore <file>).`)
+      plan.warnings.push(`The container is not running, so no backup can be taken before the ${imageChanged ? 'upgrade' : 'change'}: if it fails there is no copy to roll the data back to. Take one yourself first if you have an older backup to restore from (${runAs()} restore <file>).`)
     }
     if (existing.container.exists) plan.commands.push(`docker stop ${answers.name} && docker rename ${answers.name} ${previousName(answers.name)} (kept until the new container is healthy, put back if it is not)`)
     plan.commands.push(`docker run --detach --name ${answers.name} --restart unless-stopped ${ports(answers).map(port => `--publish ${port}`).join(' ')} --volume ${answers.name}-data:/data --env-file ${SETTINGS_FILE} --env-file ${SECRETS_FILE} ${image.pinned}`, `docker exec ${answers.name} slatebox health --deep`)
@@ -781,8 +782,8 @@ async function applyOn(ctx, host, answers, { record, planOnly = false, imageRef,
       plan.warnings.push(`Published on every network interface (--listen ${answers.address.listen}) over plain HTTP: anyone who can reach this computer can open the first-account page, and Docker's port rules bypass firewalls such as ufw.`)
     }
     if (host.kind === 'local' && scriptText) {
-      if (usesLaunchd(ctx, host, answers)) plan.notes.push('Backups run from a launchd agent (no permission prompt); a run missed while this Mac sleeps happens when it wakes. `slatebox status` says when the last backup is late.')
-      else if ((ctx.platform || process.platform) === 'darwin') plan.notes.push('Backups run from cron, which skips a run while this computer sleeps; `slatebox status` says when the last backup is late.')
+      if (usesLaunchd(ctx, host, answers)) plan.notes.push(`Backups run from a launchd agent (no permission prompt); a run missed while this Mac sleeps happens when it wakes. \`${runAs()} status\` says when the last backup is late.`)
+      else if ((ctx.platform || process.platform) === 'darwin') plan.notes.push(`Backups run from cron, which skips a run while this computer sleeps; \`${runAs()} status\` says when the last backup is late.`)
       if (ctx.env.WSL_DISTRO_NAME) plan.warnings.push('WSL usually has no cron daemon running: start it (sudo service cron start) or scheduled backups will not run.')
     }
     if (host.kind === 'ssh' && (facts.ufw === 'active' || facts.firewalld === 'running')) {
@@ -900,7 +901,7 @@ async function rollback(ctx, host, answers, { aside, previous, preUpgrade, previ
   if (!aside) {
     // Nothing ran before (a first install, or a stopped one started again): stop it, keep everything.
     await host.docker(['stop', answers.name])
-    throw new InstallError(EXIT.ROLLED_BACK, `Slatebox did not become healthy (${why}). It is stopped; its files and data volume are kept. See \`docker logs ${answers.name}\`${host.kind === 'ssh' ? ` on ${host.where}` : ''}, then run the installer again or \`slatebox uninstall --name ${answers.name}\`.`, {
+    throw new InstallError(EXIT.ROLLED_BACK, `Slatebox did not become healthy (${why}). It is stopped; its files and data volume are kept. See \`docker logs ${answers.name}\`${host.kind === 'ssh' ? ` on ${host.where}` : ''}, then run the installer again or \`${runAs()} uninstall --name ${answers.name}\`.`, {
       commands: [`docker logs ${answers.name}`, `npx slatebox uninstall --name ${answers.name}`],
     })
   }

@@ -6,6 +6,7 @@ import { isAbsolute, join, normalize, resolve as resolvePath } from 'node:path'
 import { isRef, looksLikeKey } from './secrets.mjs'
 import { normalizeProvider, PROVIDER_KINDS } from './ai/settings-adapter.mjs'
 import { teamAddressProblem, teamUrl } from './cloud.mjs'
+import { runAs } from './invocation.mjs'
 
 export const TARGETS = ['local', 'ssh', 'k8s', 'export']
 export const SIZES = Object.freeze({
@@ -177,7 +178,7 @@ function stripRecord(record) {
 // ------------------------------------------------------------ questions
 
 export const AI_CHOICES = [
-  { value: 'none', label: 'None for now (the usual choice; add a provider later with `slatebox ai add`)' },
+  { value: 'none', label: `None for now (the usual choice; add a provider later with \`${runAs()} ai add\`)` },
   { value: 'cloud', label: 'Cloud provider key(s): OpenAI, Anthropic, DeepInfra, OpenRouter, Groq, Together, Mistral' },
   { value: 'endpoint', label: 'An endpoint I run: Ollama, vLLM, LM Studio or any OpenAI-compatible URL, and its model' },
   { value: 'both', label: 'Both' },
@@ -199,7 +200,7 @@ export const QUESTIONS = {
   'ai.mode': {
     question: 'AI for drafts and the canvas assistant. Slatebox works with any provider, and none is chosen for you.',
     choices: AI_CHOICES,
-    flag: '--ai none | --ai-provider kind=<openai|anthropic|deepinfra|openrouter|groq|together|mistral|ollama|lmstudio|openai-compatible>,model=<model>,url=<endpoint>,key=env:<VAR> (repeat for several, then --ai-default <id>); with --yes and no AI answer, AI is off (slatebox ai add later)',
+    flag: `--ai none | --ai-provider kind=<openai|anthropic|deepinfra|openrouter|groq|together|mistral|ollama|lmstudio|openai-compatible>,model=<model>,url=<endpoint>,key=env:<VAR> (repeat for several, then --ai-default <id>); with --yes and no AI answer, AI is off (${runAs()} ai add later)`,
   },
 }
 
