@@ -19,12 +19,13 @@ import { ExportError, exportLane, exportSlateFile, FORMATS } from '../common/sla
 import { ExportRoomError, exportFileUrl } from './export-files.mjs'
 import { exportFileName, LAYOUTS, PAPER_IDS, PNG_SCALES } from '../../imports/api/common/export-layout.mjs'
 import { DIAGRAM_FORMATS, DiagramExportError, slateToDiagram } from '../../imports/api/common/diagram-export/index.mjs'
+import { MermaidError } from '../../imports/api/common/mermaid/index.mjs'
 
 export const EXPORT_TOOLSET = 'exports'
 // Every format export_slate writes: the pictures, then the diagram files.
 export const SLATE_EXPORT_FORMATS = Object.freeze([...FORMATS, ...DIAGRAM_FORMATS])
 // A diagram file's words come back in the answer too, up to this many characters (else url only).
-export const INLINE_TEXT_MAX = 100000
+export const INLINE_TEXT_MAX = 60000
 
 export const exportFileOutput = {
   type: 'object',
@@ -42,7 +43,7 @@ export const exportFileOutput = {
     url: { type: 'string', format: 'uri', description: 'Download the file here (GET, no token): good for 15 minutes while the token that asked still stands and its person may still read the slate. Anyone with the address may download the file until then.' },
     expiresAt: { type: 'integer', description: 'When the address stops working, ms since the epoch.' },
     warnings: { type: 'array', items: { type: 'string' }, description: 'What the file leaves out or changes (a note\'s picture, notes past the first 1,500, tiles drawn smaller than true size).' },
-    text: { type: 'string', description: 'drawio, excalidraw and mermaid: the file\'s text, when it is under 100,000 characters, to save into a repository as it is.' },
+    text: { type: 'string', description: 'drawio, excalidraw and mermaid: the file\'s text, when it is under 60,000 characters, to save into a repository as it is.' },
     notes: { type: 'integer', minimum: 0, description: 'drawio, excalidraw and mermaid: the notes written.' },
     lines: { type: 'integer', minimum: 0, description: 'drawio, excalidraw and mermaid: the lines written.' },
   },
@@ -50,7 +51,7 @@ export const exportFileOutput = {
 }
 
 export const exportProblem = (error) => {
-  if (error instanceof DiagramExportError) return problem(error.status, error.code, error.message)
+  if (error instanceof DiagramExportError || error instanceof MermaidError) return problem(error.status, error.code, error.message)
   if (error instanceof ExportError) return problem(error.status, error.code, error.message, error.details ? { details: error.details } : {})
   if (error instanceof ExportRoomError) return problem(429, error.code, error.message, { retryAfter: error.retryAfter })
   return error
@@ -131,7 +132,7 @@ export default defineAction({
   id: 'exports.slate',
   title: 'Export slate',
   description:
-    'Export a slate you can open as a PDF, PNG, SVG, draw.io, Excalidraw or Mermaid file. pdf (layout fit: the whole slate on one page; tiled: true size over as many pages as it needs, up to 48; paper letter or a4, turned to the slate\'s shape), png (scale 1, 2 or 4; a slate too large for it is drawn at the largest that fits) or svg; or drawio, excalidraw or mermaid, a file those tools open (and Slatebox imports): notes where they are with their shapes, colors, words and links, lines with their words, arrow ends and dashes; its text also comes back (text) when under 100,000 characters, to commit to a repository. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file\'s name, size and pages. Nothing is added to the picture. The file draws each note\'s box, shape, colors and words and each line; a note\'s picture is left out (warnings says so). A PDF, PNG or SVG is made one at a time; at most 10 files wait at once (429).',
+    'Export a slate you can open as a PDF, PNG, SVG, draw.io, Excalidraw or Mermaid file. pdf (layout fit: the whole slate on one page; tiled: true size over as many pages as it needs, up to 48; paper letter or a4, turned to the slate\'s shape), png (scale 1, 2 or 4; a slate too large for it is drawn at the largest that fits) or svg; or drawio, excalidraw or mermaid, a file those tools open (and Slatebox imports): notes where they are with their shapes, colors, words and links, lines with their words, arrow ends and dashes; its text also comes back (text) when under 60,000 characters, to commit to a repository. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file\'s name, size and pages. Nothing is added to the picture. The file draws each note\'s box, shape, colors and words and each line; a note\'s picture is left out (warnings says so). A PDF, PNG or SVG is made one at a time; at most 10 files wait at once (429).',
   toolset: EXPORT_TOOLSET,
   kind: 'read',
   scope: 'slates:read',
