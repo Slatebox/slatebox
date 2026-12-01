@@ -32,6 +32,8 @@ export function recipeMayImport(file, specifier) {
   if (/^\/imports\/api\/common\/mermaid\/[\w-]+\.mjs$/.test(specifier)) return true
   // The architecture core (MIT since 2026-11-30, shared with the GitHub Action): pure, no I/O.
   if (/^\/imports\/api\/common\/architecture\/(?:extract\/)?[\w-]+\.mjs$/.test(specifier)) return true
+  // The diagram file writers (draw.io, Excalidraw; MIT, pure, no I/O): Diagrams as code's drawing files.
+  if (/^\/imports\/api\/common\/diagram-export\/[\w-]+\.mjs$/.test(specifier)) return true
   // The spec format a recipe built from words is written in (MIT, pure): enterprise/recipes/custom reads it.
   if (specifier === '/imports/api/common/recipe-spec.mjs') return true
   if (!specifier.startsWith('.')) return false
@@ -40,6 +42,7 @@ export function recipeMayImport(file, specifier) {
   if (rel.startsWith('enterprise/common/')) return true
   if (rel.startsWith('web/app/imports/api/common/mermaid/')) return true
   if (rel.startsWith('web/app/imports/api/common/architecture/')) return true
+  if (rel.startsWith('web/app/imports/api/common/diagram-export/')) return true
   const own = relative(root, file).split('/').slice(0, 3).join('/') // enterprise/recipes/<id>
   return rel.startsWith(own + '/') || /^enterprise\/recipes\/_[a-z0-9-]+\//.test(rel)
 }
@@ -50,6 +53,8 @@ test('the rule itself', () => {
   assert.equal(recipeMayImport(file, './extract/compose.mjs'), true)
   assert.equal(recipeMayImport(file, '../../../web/app/imports/api/common/mermaid/export.mjs'), true)
   assert.equal(recipeMayImport(file, 'slateboxjs/operations'), true)
+  assert.equal(recipeMayImport(file, '/imports/api/common/diagram-export/index.mjs'), true)
+  assert.equal(recipeMayImport(file, '/imports/api/common/diagram-formats.mjs'), false)
   assert.equal(recipeMayImport(file, '../../server/recipes/store.mjs'), false)
   assert.equal(recipeMayImport(file, '../github-pr-impact/run.mjs'), false)
   assert.equal(recipeMayImport(file, '/server/actions/registry.mjs'), false)
