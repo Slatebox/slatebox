@@ -1,17 +1,19 @@
-<p align="center">
-  <a href="https://slatebox.com"><img src="https://app.slatebox.com/brand/slatebox.svg" alt="Slatebox" width="72" height="66"></a>
-</p>
+**Slatebox is a free, open-source (MIT) team canvas for people and agents.**
+Make mind maps, flowcharts, diagrams, Gantt plans, smart boards and presentations, live with your team.
 
-<h1 align="center">Slatebox</h1>
+Three ways in:
 
-<div align="center">
+- **Start now:** open [app.slatebox.com](https://app.slatebox.com). No account needed.
+- **Connect any agent:** add `https://app.slatebox.com/mcp` as a remote MCP server. It signs in with OAuth, so there's nothing to install. Or run `npx -y slatebox-mcp` locally ([how to connect](#connect-your-agent)).
+- **Self-host:** `npx slatebox install` runs your own Slatebox in one container. It needs Docker ([details](#self-host-in-one-command)).
 
-**Slatebox is the free, open-source visual intelligence platform for your team and agents.**<br>
-A live whiteboard where people and agents work together: diagrams, mind maps, smart boards, plans and presentations. MIT licensed, except the `enterprise/` directory (see [License](#license)). An open-source alternative to whiteboard tools such as Miro.
+An open-source alternative to whiteboard tools such as Miro. Everything is MIT licensed except the `enterprise/` directory (see [License](#license)).
 
 <sub>*Not affiliated with or endorsed by Miro. Miro is a trademark of its owner.*</sub>
 
-</div>
+<p align="center">
+  <a href="https://slatebox.com"><img src="https://app.slatebox.com/brand/slatebox.svg" alt="Slatebox" width="72" height="66"></a>
+</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2f5d50"></a>
@@ -33,12 +35,38 @@ A live whiteboard where people and agents work together: diagrams, mind maps, sm
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-- **A whiteboard your agents can use.** Add `https://app.slatebox.com/mcp` as a remote MCP server in Claude, ChatGPT, Cursor, VS Code or any MCP client, and the agent joins your slate as a named cursor beside your team ([how to connect](#connect-your-agent)).
-- **Bring the diagrams you have.** Import draw.io, Visio (.vsdx), Lucidchart (its Visio or CSV export), Excalidraw, tldraw, Mermaid, PlantUML, Graphviz, XMind and FreeMind files as notes and lines you can edit, and export any slate as Mermaid.
-- **Free to use, free to run.** The canvas is free on [Slatebox Cloud](https://app.slatebox.com), and guests don't need an account. `npx slatebox install` runs your own Slatebox in one container, with single sign-on (Keycloak) included.
-- **Diagrams that keep up.** [Recipes](https://slatebox.com/recipes/) keep a slate current from GitHub, Slack and Linear, and a diagram can be signed off as a reviewed version.
+<p align="center">
+  <img src=".github/assets/readme/hero.png" width="880" alt="A launch slate with a flowchart, a latency chart pinned by Sentry, a pull request card from GitHub, Linear issue tags, Keep and Discard on agent suggestions, and named cursors for people and agents.">
+  <br><sub>People and agents on one slate. This is a staged demo: the slatebox.com homepage replay running on the real SlateboxJS canvas, with scripted people and agents. It isn't an app screenshot.</sub>
+</p>
 
-## Run your own Slatebox in one command
+## Ways in
+
+### Slatebox Cloud
+
+Open [app.slatebox.com](https://app.slatebox.com) and start a slate, just for you or for your whole company. Guests don't need an account. The canvas is free. On Slatebox Cloud, everyone gets a few free agent requests a day; past them, agent features come with Slatebox Pro, or use your own AI key and spend no Slatebox credits; on a self-hosted Slatebox, the administrator's keys or your own turn them on. Guests get them too ([how many](docs/free-agent-allowance.md)). On Cloud, agent requests and calls you start can also be paid from a prepaid balance. Slatebox Pro and balances exist only on Slatebox Cloud. The details are on the [plans page](https://slatebox.com/plans/). Integrations (outside agents and Google, connected once and invited onto any slate) are free for every account.
+
+### Connect your agent
+
+Add **`https://app.slatebox.com/mcp`** as a remote MCP server (a custom connector) in Claude, ChatGPT, Cursor, VS Code or any MCP client. It signs you in to Slatebox with OAuth and asks which permissions to give it, and the agent joins your slate as a named cursor beside your team. Then ask it for a mind map.
+
+To run the MCP server on your own machine instead, create a token in **Profile → Developer access** and start it with npx:
+
+```json
+{
+  "mcpServers": {
+    "slatebox": {
+      "command": "npx",
+      "args": ["-y", "slatebox-mcp"],
+      "env": { "SLATEBOX_API_TOKEN": "<your token>" }
+    }
+  }
+}
+```
+
+To point it at your own Slatebox, add `"SLATEBOX_BASE_URL": "https://boards.example.com"`. A self-hosted Slatebox serves the same endpoint at `/mcp`. Read about [`exec`, the typed tools and the safety rules](packages/slatebox-mcp/README.md), or see the [agent setup guide](https://docs.slatebox.com/developers/slateboxapi/mcp/).
+
+### Self-host in one command
 
 ```sh
 npx slatebox install
@@ -56,37 +84,6 @@ npx slatebox install
 </p>
 
 You need Docker (Docker Desktop, OrbStack, Colima, Docker Engine, or Podman with Docker compatibility), plus Node.js 22.13 or newer for `npx`. Would you rather use Docker directly, or want the hardware notes? See the [self-hosting guide](self-host/README.md), the [installer's README](packages/slatebox/README.md) and the [operator docs](https://docs.slatebox.com/installation/install-with-docker/).
-
-<p align="center">
-  <img src=".github/assets/readme/hero.png" width="880" alt="A launch slate with a flowchart, a latency chart pinned by Sentry, a pull request card from GitHub, Linear issue tags, Keep and Discard on agent suggestions, and named cursors for people and agents.">
-  <br><sub>People and agents on one slate. This is a staged demo: the slatebox.com homepage replay running on the real SlateboxJS canvas, with scripted people and agents. It isn't an app screenshot.</sub>
-</p>
-
-## Other ways in
-
-### Slatebox Cloud
-
-Open [app.slatebox.com](https://app.slatebox.com) and start a slate, just for you or for your whole company. Guests don't need an account. The canvas is free. On Slatebox Cloud, everyone gets a few free agent requests a day; past them, agent features come with Slatebox Pro, or use your own AI key and spend no Slatebox credits; on a self-hosted Slatebox, the administrator's keys or your own turn them on. Guests get them too ([how many](docs/free-agent-allowance.md)). On Cloud, AI and calls you start can also be paid from a prepaid balance. Slatebox Pro and balances exist only on Slatebox Cloud. The details are on the [pricing page](https://slatebox.com/plans/). Integrations (outside agents and Google, connected once and invited onto any slate) are free for every account.
-
-### Connect your agent
-
-Add **`https://app.slatebox.com/mcp`** as a remote MCP server (a custom connector) in Claude, ChatGPT, Cursor, VS Code or any MCP client. It signs you in to Slatebox and asks which permissions to give it. Then ask it for a mind map.
-
-To run the MCP server on your own machine instead, create a token in **Profile → Developer access** and start it with npx:
-
-```json
-{
-  "mcpServers": {
-    "slatebox": {
-      "command": "npx",
-      "args": ["-y", "slatebox-mcp"],
-      "env": { "SLATEBOX_API_TOKEN": "<your token>" }
-    }
-  }
-}
-```
-
-To point it at your own Slatebox, add `"SLATEBOX_BASE_URL": "https://boards.example.com"`. A self-hosted Slatebox serves the same endpoint at `/mcp`. Read about [`exec`, the typed tools and the safety rules](packages/slatebox-mcp/README.md), or see the [agent setup guide](https://docs.slatebox.com/developers/slateboxapi/mcp/).
 
 ### Develop locally
 
@@ -129,6 +126,10 @@ The app is a [Meteor](https://www.meteor.com) 3 and React application in [`web/a
 </table>
 
 You can also build smart components by chatting with Slatebox, or branch someone else's from the shared Library. Every submission is reviewed before it reaches the public library.
+
+**Bring the diagrams you have.** Import draw.io, Visio (.vsdx), Lucidchart (its Visio or CSV export), Excalidraw, tldraw, Mermaid, PlantUML, Graphviz, XMind and FreeMind files as notes and lines you can edit, and export any slate as Mermaid.
+
+**Diagrams that keep up.** [Recipes](https://slatebox.com/recipes/) keep a slate current from GitHub, Slack and Linear, and a diagram can be signed off as a reviewed version.
 
 ## The engine: SlateboxJS
 
