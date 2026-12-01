@@ -33,6 +33,7 @@ import { createHash } from 'node:crypto'
 import { flipTouched } from './ownership.mjs'
 import { iconBox } from '/imports/api/common/architecture/roles.mjs'
 import { DEFAULT_FONT, iconSpot, noteRoom } from '/imports/api/common/architecture/geometry.mjs'
+import { c4Layout } from '/imports/api/common/architecture/layout-c4.mjs'
 
 // Where a note's words, icon and link badge go (geometry.mjs, MIT): a new note is tall enough for its
 // words, a full-size icon above them and, when it links somewhere, the engine's link badge clear of
@@ -42,7 +43,10 @@ export { iconSpot }
 // them and clear of the link badge when it has a link.
 // linkSoon: a link to a slate the run has not made yet (runner.mjs): the note gets it next run.
 const linkedNote = (n) => Boolean(n.link || n.linkSoon)
-const roomFor = (n) => noteRoom({ text: n.text, minSize: n.minSize, width: noteWidth(n.text), icon: Boolean(n.icon), linked: linkedNote(n) })
+// fixed: the architecture views' boxes keep their role's width (layout 'c4'), their words wrapped in it
+const roomFor = (n, fixed = false) => noteRoom({ text: n.text, minSize: n.minSize, width: fixed ? n.minSize?.width : noteWidth(n.text), icon: Boolean(n.icon), linked: linkedNote(n) })
+// The line types an edge may ask for (the engine's connector keys); the architecture views draw orthogonal lines.
+const LINE_TYPES = new Set(['bezier', 'orthogonal', 'straight', 'curved'])
 
 export const OPS_PER_PLAN = 50
 export const NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
@@ -124,7 +128,7 @@ export function readSlate(slate) {
       const to = association.childId
       if (!to) continue
       const lineId = association.id || connectorId(from, to)
-      lines.set(lineId, { id: lineId, from, to, label: association.label || '' })
+      lines.set(lineId, { id: lineId, from, to, label: association.label || '', ...(association.lineType && { lineType: association.lineType }) })
     }
   }
   return { notes, lines }
@@ -183,6 +187,8 @@ export function layoutGraph(graph) {
     height: n.size?.height || Math.max(n.minSize?.height || 0, noteHeight(n.text)),
   }]))
   const places = new Map()
+  // the architecture views: tier bands top to bottom, frames as blocks, fewest crossings (layout-c4.mjs)
+  if (graph.layout === 'c4') return c4Layout(graph, size)
   if (graph.layout === 'fixed') {
     const loose = []
     for (const n of graph.nodes) {
@@ -441,7 +447,8 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   const idFor = (key) => noteId(prefix, key)
   // Places for new notes (below), and so the size a new note will have: a note drawn with an icon is
   // tall enough for the icon above its words.
-  const layout = layoutGraph({ ...graph, nodes: graph.nodes.map((n) => (n.icon || linkedNote(n) ? { ...n, minSize: roomFor(n) } : n)) })
+  const c4 = graph.layout === 'c4'
+  const layout = layoutGraph({ ...graph, nodes: graph.nodes.map((n) => (n.icon || linkedNote(n) || c4 ? { ...n, ...(c4 && { size: roomFor(n, true) }), minSize: roomFor(n, c4) } : n)) })
   // A note gets its icon where the icon fits above its words: a new note has its role's size; one
   // already there keeps its size (an earlier run's smaller note with two lines gets no icon, and its
   // words go back to the middle; an icon a run put over its words goes).
@@ -481,7 +488,9 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       text: '', shape: shapeOf(n.icon), style: { backgroundColor: color, borderColor: color, borderWidth: 0, groupId: idFor(`node:${n.key}`) }, link: null,
     })
   }
-  for (const f of graph.frames || []) items.set(`frame:${f.key}`, { kind: 'note', frame: true, key: `frame:${f.key}`, text: cleanText(f.text), shape: 'rectangle', style: { ...FRAME_STYLE }, members: f.members, link: null })
+  // a frame may sit in another (parent: its key, two deep at most): the outer one is drawn around the inner
+  const frameKeys = new Set((graph.frames || []).map((f) => f.key))
+  for (const f of graph.frames || []) items.set(`frame:${f.key}`, { kind: 'note', frame: true, key: `frame:${f.key}`, text: cleanText(f.text), shape: 'rectangle', style: { ...FRAME_STYLE }, members: f.members, inner: (graph.frames || []).filter((g) => g.parent === f.key && g.key !== f.key && frameKeys.has(g.key)).map((g) => `frame:${g.key}`), depth: f.parent && frameKeys.has(f.parent) ? 1 : 0, link: null })
   // the icons' credit (look.mjs iconCredits) only on a slate that shows an icon
   for (const n of desired.notes || []) if (!(n.key === 'icons' && !withIcon.size)) items.set(`note:${n.key}`, { kind: 'note', legend: true, key: `note:${n.key}`, text: cleanText(n.text), shape: 'rectangle', style: { ...LEGEND_STYLE, ...(linkedNote(n) && { textYAlign: 'bottom' }) }, link: n.link || null, linkSoon: Boolean(n.linkSoon), anchor: n.anchor || 'legend' })
 
@@ -585,7 +594,8 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
 
   // Notes: add new ones (frames sized around their members, so placed last, but added first: a frame
   // is drawn behind its notes), update the recipe's own.
-  const order = [...items.values()].sort((a, b) => Number(Boolean(a.frame)) - Number(Boolean(b.frame)))
+  // (an inner frame before the frame around it, which is sized around it)
+  const order = [...items.values()].sort((a, b) => Number(Boolean(a.frame)) - Number(Boolean(b.frame)) || (b.depth || 0) - (a.depth || 0))
   const frameAdds = []
   // members already on the slate of a frame added now: brought in front of it after the add (a frame
   // added around notes kept earlier is otherwise drawn over them)
@@ -613,7 +623,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       }
       let box
       if (item.frame) {
-        const around = boxOf((item.members || []).map((m) => memberBox(`node:${m}`)).filter(Boolean))
+        const around = boxOf([...(item.members || []).map((m) => memberBox(`node:${m}`)), ...(item.inner || []).map((k) => placed.get(k) || moved.get(k) || onSlate.get(idFor(k)))].filter(Boolean))
         if (!around) continue
         box = frameBox(around)
         placed.set(item.key, box)
@@ -658,7 +668,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     if (relayout && movable(id)) {
       let to = null
       if (item.frame) {
-        const around = boxOf((item.members || []).map((m) => memberBox(`node:${m}`)).filter(Boolean))
+        const around = boxOf([...(item.members || []).map((m) => memberBox(`node:${m}`)), ...(item.inner || []).map((k) => moved.get(k) || placed.get(k) || onSlate.get(idFor(k)))].filter(Boolean))
         if (around) to = frameBox(around)
       } else if (item.icon) {
         // an icon goes with its note
@@ -681,7 +691,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       continue
     }
     const changes = { ...geometry }
-    if (item.frame && !note.locked && !relayout) Object.assign(changes, growFrame(note, (item.members || []).map((m) => placed.get(`node:${m}`)).filter(Boolean)))
+    if (item.frame && !note.locked && !relayout) Object.assign(changes, growFrame(note, [...(item.members || []).map((m) => placed.get(`node:${m}`)), ...(item.inner || []).map((k) => placed.get(k))].filter(Boolean)))
     // a frame grown (never a person's move) is where the recipe put it now
     if (!movedByPerson(id) && (changes.x !== undefined || changes.y !== undefined)) stamp.at = { x: Math.round(changes.x ?? note.x), y: Math.round(changes.y ?? note.y) }
     const grown = Object.keys(changes).length > 0
@@ -725,11 +735,17 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
 
   // Lines between the recipe's notes.
   const wantedLines = new Map()
+  // an end is a note, or a frame (a container's own line to its database starts at its frame)
+  const endOf = (k) => (items.has(`node:${k}`) ? `node:${k}` : items.has(`frame:${k}`) ? `frame:${k}` : null)
   for (const e of graph.edges) {
-    const from = idFor(`node:${e.from}`)
-    const to = idFor(`node:${e.to}`)
-    if (from === to || !items.has(`node:${e.from}`) || !items.has(`node:${e.to}`)) continue
-    wantedLines.set(connectorId(from, to), { from, to, ends: [`node:${e.from}`, `node:${e.to}`], label: String(e.label || '').slice(0, 500), style: e.style || null })
+    const a = endOf(e.from)
+    const b = endOf(e.to)
+    if (!a || !b) continue
+    const from = idFor(a)
+    const to = idFor(b)
+    if (from === to) continue
+    const lineType = LINE_TYPES.has(e.lineType) ? e.lineType : c4 ? 'orthogonal' : null
+    wantedLines.set(connectorId(from, to), { from, to, ends: [a, b], label: String(e.label || '').slice(0, 500), style: e.style || null, ...(lineType && { lineType }) })
   }
   const endsReady = (id) => exists(id) || ops.add.some((op) => op.ids[0] === id)
   for (const [lineId, line] of wantedLines) {
@@ -739,18 +755,18 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       continue
     }
     const there = linesOnSlate.get(lineId)
-    const hash = contentHash([line.label, line.style])
+    const hash = contentHash([line.label, line.style, ...(line.lineType ? [line.lineType] : [])])
     if (!there) {
       if (mine && !mine.pending) continue // a person removed it
       if (waiting.has(lineId)) continue
       if (!endsReady(line.from) || !endsReady(line.to)) continue
-      const style = { showChildArrow: true, ...(line.label && { label: line.label }), ...(line.style === 'dashed' && { lineType: 'dashed' }) }
+      const style = { showChildArrow: true, ...(line.label && { label: line.label }), ...(line.style === 'dashed' && { lineType: 'dashed' }), ...(line.lineType && { lineType: line.lineType }) }
       ops.connect.push({ kind: 'connect_nodes', from: { ids: [line.from] }, to: { ids: [line.to] }, ids: [lineId], style })
       ownedUpdates.push(row(lineId, `line:${line.ends[0]}>${line.ends[1]}`, 'connector', hash, { ends: line.ends }))
       continue
     }
-    if (mine && mine.hash !== hash && there.label !== line.label) {
-      ops.relabel.push({ kind: 'update_connections', connectionIds: [lineId], changes: { label: line.label } })
+    if (mine && mine.hash !== hash && (there.label !== line.label || (line.lineType && there.lineType !== line.lineType))) {
+      ops.relabel.push({ kind: 'update_connections', connectionIds: [lineId], changes: { label: line.label, ...(line.lineType && there.lineType !== line.lineType && { lineType: line.lineType }) } })
       ownedUpdates.push({ ...mine, hash, updated: now })
     }
   }

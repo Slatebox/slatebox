@@ -1,0 +1,152 @@
+// Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
+//
+// The architecture views' layout (owner 2026-12-01: "nested top to bottom with detail as you drill
+// in"): boxes in tier bands from top to bottom (people, ways in, the core, data and support,
+// outside systems), each frame's members kept together as one block of columns (a frame inside a
+// frame at most, two deep), and each band's order chosen by barycenter sweeps so lines cross as
+// little as they can (the fewest-crossings order seen wins; ties by the order given, then key).
+// Pure and deterministic: the same graph and sizes give the same places.
+//
+// c4Layout({ nodes: [{ key, tier }], edges: [{ from, to }], frames: [{ key, members, parent }] }, size)
+//   size: Map key → { width, height } (the boxes are drawn at these sizes; the layout never resizes)
+//   → Map key → { x, y, width, height } relative to (0, 0), frames' title and margins included
+export const C4_LAYOUT = Object.freeze({ gapX: 70, gapY: 90, framePad: 24, frameTitle: 36, frameTop: 16, frameBottom: 24, sweeps: 8 })
+
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+
+/** Lines that cross, drawn straight between box centers (each pair of lines with four distinct ends). */
+export function crossings(places, edges) {
+  const segs = []
+  for (const e of edges) {
+    const a = places.get(e.from)
+    const b = places.get(e.to)
+    if (!a || !b || e.from === e.to) continue
+    segs.push([e.from, e.to, a.x + a.width / 2, a.y + a.height / 2, b.x + b.width / 2, b.y + b.height / 2])
+  }
+  const side = (ax, ay, bx, by, cx, cy) => Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax))
+  let n = 0
+  for (let i = 0; i < segs.length; i++) {
+    for (let j = i + 1; j < segs.length; j++) {
+      const [p, q, x1, y1, x2, y2] = segs[i]
+      const [r, s, x3, y3, x4, y4] = segs[j]
+      if (p === r || p === s || q === r || q === s) continue
+      const d1 = side(x3, y3, x4, y4, x1, y1)
+      const d2 = side(x3, y3, x4, y4, x2, y2)
+      const d3 = side(x1, y1, x2, y2, x3, y3)
+      const d4 = side(x1, y1, x2, y2, x4, y4)
+      if (d1 * d2 < 0 && d3 * d4 < 0) n += 1
+    }
+  }
+  return n
+}
+
+export function c4Layout(graph, size) {
+  const L = C4_LAYOUT
+  const nodes = graph.nodes || []
+  const keys = nodes.map((n) => n.key)
+  const known = new Set(keys)
+  const tierOf = new Map(nodes.map((n) => [n.key, Number.isFinite(n.tier) ? n.tier : Number.isFinite(n.group) ? n.group : 0]))
+  const bands = [...new Set(tierOf.values())].sort((a, b) => a - b)
+  const edges = (graph.edges || []).filter((e) => known.has(e.from) && known.has(e.to) && e.from !== e.to)
+
+  // Frames: a tree two deep at most (a frame in a frame in a frame hangs on its grandparent).
+  const frames = (graph.frames || []).filter((f) => f && f.key)
+  const byKey = new Map(frames.map((f) => [f.key, f]))
+  const parentOf = new Map()
+  for (const f of frames) {
+    let p = f.parent && byKey.has(f.parent) && f.parent !== f.key ? f.parent : null
+    if (p && byKey.get(p).parent && byKey.has(byKey.get(p).parent)) p = null
+    parentOf.set(f.key, p)
+  }
+  // a node is in its deepest frame
+  const home = new Map()
+  for (const f of frames) for (const m of f.members || []) if (known.has(m) && (!home.has(m) || parentOf.get(f.key) === home.get(m))) home.set(m, f.key)
+  const depthOf = (fk) => (fk ? (parentOf.get(fk) ? 2 : 1) : 0)
+  const maxDepth = Math.max(0, ...frames.map((f) => depthOf(f.key)))
+  const block = (fk) => ({ key: fk, own: keys.filter((k) => (home.get(k) ?? null) === fk), children: frames.filter((f) => (parentOf.get(f.key) ?? null) === fk && f.key !== fk).map((f) => block(f.key)) })
+  const root = block(null)
+  const all = (b) => [...b.own, ...b.children.flatMap(all)]
+
+  // Band places: the same y for a band across every block; a band that a frame starts or ends at has
+  // room for the frame's title and margins (two deep at most).
+  const bandHeight = new Map(bands.map((t) => [t, Math.max(0, ...keys.filter((k) => tierOf.get(k) === t).map((k) => size.get(k).height))]))
+  const frameRoom = maxDepth * (L.frameTitle + L.frameTop + L.frameBottom)
+  const bandY = new Map()
+  let y = maxDepth * (L.frameTitle + L.frameTop)
+  for (const t of bands) {
+    bandY.set(t, y)
+    y += bandHeight.get(t) + L.gapY + frameRoom
+  }
+
+  const rowWidth = (list) => list.reduce((w, k) => w + size.get(k).width, 0) + Math.max(0, list.length - 1) * L.gapX
+  const inBand = (list, t) => list.filter((k) => tierOf.get(k) === t)
+
+  // Measure a block (its members' order given): its own nodes beside its child frames in the bands
+  // the children use, as a column of their own; across the whole block where they do not.
+  function measure(b, order) {
+    const sorted = (list) => [...list].sort((x, z) => order.get(x) - order.get(z))
+    const kids = [...b.children].sort((x, z) => mean(all(x), order) - mean(all(z), order) || cmp(x.key, z.key)).map((c) => ({ c, m: measure(c, order) }))
+    const kidBands = new Set(kids.flatMap(({ c }) => all(c).map((k) => tierOf.get(k))))
+    const own = sorted(b.own)
+    const colOwn = own.filter((k) => kidBands.has(tierOf.get(k)))
+    const span = own.filter((k) => !kidBands.has(tierOf.get(k)))
+    const colW = Math.max(0, ...bands.map((t) => rowWidth(inBand(colOwn, t))))
+    const cols = [...(colW ? [{ own: true, width: colW }] : []), ...kids.map(({ c, m }) => ({ c, m, width: m.width + 2 * L.framePad }))]
+    const colsW = cols.reduce((w, c) => w + c.width, 0) + Math.max(0, cols.length - 1) * L.gapX
+    const spanW = Math.max(0, ...bands.map((t) => rowWidth(inBand(span, t))))
+    const width = Math.max(colsW, spanW)
+    return { width, place: (x0, out) => {
+      // the columns, centered in the block
+      let x = x0 + (width - colsW) / 2
+      for (const col of cols) {
+        if (col.own) for (const t of bands) row(inBand(colOwn, t), t, x, col.width, out)
+        else col.m.place(x + L.framePad + (col.width - 2 * L.framePad - col.m.width) / 2, out)
+        x += col.width + L.gapX
+      }
+      for (const t of bands) row(inBand(span, t), t, x0, width, out)
+    } }
+  }
+  function row(list, t, x0, width, out) {
+    if (!list.length) return
+    let x = x0 + (width - rowWidth(list)) / 2
+    for (const k of list) {
+      const s = size.get(k)
+      out.set(k, { x: Math.round(x), y: Math.round(bandY.get(t) + (bandHeight.get(t) - s.height) / 2), width: s.width, height: s.height })
+      x += s.width + L.gapX
+    }
+  }
+  const layoutWith = (order) => {
+    const out = new Map()
+    measure(root, order).place(maxDepth * L.framePad, out)
+    return out
+  }
+
+  // Barycenter sweeps: each node toward the mean place of the nodes it has lines with; keep the
+  // order with the fewest crossings (the first such, so the result is stable).
+  const neighbors = new Map(keys.map((k) => [k, []]))
+  for (const e of edges) {
+    neighbors.get(e.from).push(e.to)
+    neighbors.get(e.to).push(e.from)
+  }
+  let order = new Map(keys.map((k, i) => [k, i]))
+  let best = { order, places: layoutWith(order) }
+  best.crossings = crossings(best.places, edges)
+  let places = best.places
+  for (let sweep = 0; sweep < L.sweeps && best.crossings > 0; sweep++) {
+    const center = (k) => places.get(k).x + places.get(k).width / 2
+    const bc = new Map(keys.map((k) => {
+      const ns = neighbors.get(k)
+      return [k, ns.length ? ns.reduce((s, n) => s + center(n), 0) / ns.length : center(k)]
+    }))
+    const next = [...keys].sort((a, b) => bc.get(a) - bc.get(b) || order.get(a) - order.get(b) || cmp(a, b))
+    order = new Map(next.map((k, i) => [k, i]))
+    places = layoutWith(order)
+    const n = crossings(places, edges)
+    if (n < best.crossings) best = { order, places, crossings: n }
+  }
+  return best.places
+}
+
+function mean(list, order) {
+  return list.length ? list.reduce((s, k) => s + order.get(k), 0) / list.length : 0
+}
