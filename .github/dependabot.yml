@@ -44,6 +44,14 @@ updates:
         update-types: [version-update:semver-minor, version-update:semver-patch, version-update:semver-major]
       - dependency-name: "@stripe/*"
         update-types: [version-update:semver-minor, version-update:semver-patch, version-update:semver-major]
+      # React Router stays on v6. v7's ESM build uses import.meta (import.meta.hot in its route
+      # module loader), which Meteor's client bundle cannot load: every page went blank in a real
+      # build (2026-11-30, PR #29, reverted from the dependency train). Minor and patch updates
+      # within v6 still come through the app group.
+      - dependency-name: react-router
+        update-types: [version-update:semver-major]
+      - dependency-name: react-router-dom
+        update-types: [version-update:semver-major]
     groups:
       app-minor-and-patch:
         applies-to: version-updates
