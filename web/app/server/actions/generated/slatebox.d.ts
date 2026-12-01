@@ -3424,12 +3424,12 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.slates {
-  /** To Mermaid. Write a slate you can open as Mermaid text: notes and lines as a flowchart (direction from the layout; shapes, labels, arrow ends and dashed, thick or hidden lines kept; a note drawn behind notes it holds becomes a subgraph of them; a workshop's lanes become subgraphs of cards), a mind map as a mindmap, a launch plan as a Gantt chart (format gantt, start is its first day). Returns the text, the same as a Markdown code block, and for a public slate its plain-text address (/slates/<id>.mmd). A public slate reads without a token. What Mermaid cannot say is named in warnings: dashed lines are written as Mermaid's one broken style (dotted), a line with an arrow only at its start is written from its other end, and a line with an end on the open canvas is left out. @scope slates:read */
+  /** To Mermaid. Write a slate you can open as Mermaid text: notes and lines as a flowchart (direction from the layout; shapes, labels, arrow ends and dashed, thick or hidden lines kept; a note drawn behind notes it holds becomes a subgraph of them; a workshop's lanes become subgraphs of cards), a mind map as a mindmap, a launch plan as a Gantt chart (format gantt, start is its first day), or any slate as a classDiagram (format class: each note a class, its first line the name and the rest members; a frame a namespace), stateDiagram-v2 (format state: frames as composite states, small dark circles as start and end) or erDiagram (format er: each note an entity, its rows fields). A line's words carry a class relation's kind ("extends", "implements", "part of", "belongs to") and cardinality ("[1 → many]", ER "[exactly one → zero or more]"), as import_mermaid draws them. Returns the text, the same as a Markdown code block, and for a public slate its plain-text address (/slates/<id>.mmd). A public slate reads without a token. What Mermaid cannot say is named in warnings: dashed lines are written as Mermaid's one broken style (dotted), a line with an arrow only at its start is written from its other end, and a line with an end on the open canvas is left out. @scope slates:read */
   function exportMermaid(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
-    /** auto: a mind map that is one tree as mindmap, anything else as flowchart. (default "auto") */
-    format?: "auto" | "flowchart" | "mindmap" | "gantt";
+    /** auto: a mind map that is one tree as mindmap, anything else as flowchart. class, state and er write any slate with notes as that kind. (default "auto") */
+    format?: "auto" | "flowchart" | "mindmap" | "gantt" | "class" | "state" | "er";
     /** Also write each note's colors (style lines). (default false) */
     styles?: boolean;
     /** A Gantt chart's first day, YYYY-MM-DD (default today). */
@@ -3443,7 +3443,7 @@ declare namespace slatebox.slates {
     /** (at least 0) */
     revision: number;
     name?: string;
-    format: "flowchart" | "mindmap" | "gantt";
+    format: "flowchart" | "mindmap" | "gantt" | "class" | "state" | "er";
     /** The formats this slate can be written as. */
     formats?: string[];
     mermaid: string;
@@ -3533,9 +3533,9 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.slates {
-  /** Draw Mermaid. Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item's words exactly as written. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode "preview" shows what would be drawn without saving. @scope slates:write @modes save|preview */
+  /** Draw Mermaid. Draw Mermaid as real notes and lines, laid out in the diagram's direction. Reads flowchart/graph, mindmap, gantt, classDiagram (each class one note: its name, then its members as rows; relation kinds and cardinality as words on the line, such as "extends" or "part of [1 → many]"), stateDiagram (start and end as small circles, choice and fork as marks, composite states as frames), erDiagram (each entity one note with its fields as rows; cardinality as words on the line), C4Context/C4Container/C4Component/C4Dynamic/C4Deployment and architecture-beta (parts in Living architecture's shapes and colors: people, services, databases, queues; boundaries and groups as frames), kanban (a team board: columns as lanes, items as cards; 2 to 5 columns and up to 24 cards, else frames of notes) and quadrantChart (an impact × effort board: each point a card at its x and y as scores 0 to 10; up to 40). Subgraphs, sections, namespaces, boundaries and groups become frames. With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item's words exactly as written. Sequence, pie, journey and other kinds are refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large; a board on a slate that holds 8 with 409 component_opens_new_slate. mode "preview" shows what would be drawn without saving. @scope slates:write @modes save|preview */
   function importMermaid(input: {
-    /** Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block. Give this or outline. (1–100000 characters) */
+    /** Mermaid source (flowchart/graph, mindmap, gantt, classDiagram, stateDiagram, erDiagram, kanban, quadrantChart, C4Context and the other C4 kinds, or architecture-beta), or Markdown holding a ```mermaid block. Give this or outline. (1–100000 characters) */
     mermaid?: string;
     /** Instead of mermaid: an outline, one item per line, indented (spaces or tabs) for children; leading bullets and numbers are dropped and # headings nest by level. Drawn as a mind map (up to 20,000 characters and 1,000 items), each item's words kept exactly as written. Several items at the top go around a central idea named by name (or "Outline"). (1–100000 characters) */
     outline?: string;
@@ -3558,12 +3558,21 @@ declare namespace slatebox.slates {
     url?: string | null;
     /** (at least 0) */
     revision?: number;
-    kind: "flowchart" | "mindmap" | "gantt";
+    kind: "flowchart" | "mindmap" | "gantt" | "class" | "state" | "er" | "c4" | "architecture" | "kanban" | "quadrant";
     notes: number;
     frames?: number;
     lines: number;
     /** The ids of the notes drawn (frames first). */
     created?: string[];
+    /** A kanban or quadrant chart: the board it became (boardId names it in workshop operations; main for a slate's first board). */
+    board?: {
+      component: "team-board" | "impact-effort";
+      title: string;
+      boardId?: string;
+      lanes: number;
+      cards: number;
+      [key: string]: unknown;
+    };
     /** With sync: the notes and lines changed. */
     updated?: string[];
     /** With sync: the notes removed. */

@@ -5412,7 +5412,7 @@
     {
       "name": "export_mermaid",
       "title": "Read a slate as Mermaid",
-      "description": "Read a slate as Mermaid text, to put a diagram in docs or code: a mind map as mindmap, a project plan as a Gantt chart, anything else as a flowchart.\n\nTo Mermaid. Write a slate you can open as Mermaid text: notes and lines as a flowchart (direction from the layout; shapes, labels, arrow ends and dashed, thick or hidden lines kept; a note drawn behind notes it holds becomes a subgraph of them; a workshop's lanes become subgraphs of cards), a mind map as a mindmap, a launch plan as a Gantt chart (format gantt, start is its first day). Returns the text, the same as a Markdown code block, and for a public slate its plain-text address (/slates/<id>.mmd). A public slate reads without a token. What Mermaid cannot say is named in warnings: dashed lines are written as Mermaid's one broken style (dotted), a line with an arrow only at its start is written from its other end, and a line with an end on the open canvas is left out.",
+      "description": "Read a slate as Mermaid text, to put a diagram in docs or code: a mind map as mindmap, a project plan as a Gantt chart, anything else as a flowchart, or (format class, state or er) as a class, state or ER diagram.\n\nTo Mermaid. Write a slate you can open as Mermaid text: notes and lines as a flowchart (direction from the layout; shapes, labels, arrow ends and dashed, thick or hidden lines kept; a note drawn behind notes it holds becomes a subgraph of them; a workshop's lanes become subgraphs of cards), a mind map as a mindmap, a launch plan as a Gantt chart (format gantt, start is its first day), or any slate as a classDiagram (format class: each note a class, its first line the name and the rest members; a frame a namespace), stateDiagram-v2 (format state: frames as composite states, small dark circles as start and end) or erDiagram (format er: each note an entity, its rows fields). A line's words carry a class relation's kind (\"extends\", \"implements\", \"part of\", \"belongs to\") and cardinality (\"[1 → many]\", ER \"[exactly one → zero or more]\"), as import_mermaid draws them. Returns the text, the same as a Markdown code block, and for a public slate its plain-text address (/slates/<id>.mmd). A public slate reads without a token. What Mermaid cannot say is named in warnings: dashed lines are written as Mermaid's one broken style (dotted), a line with an arrow only at its start is written from its other end, and a line with an end on the open canvas is left out.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5429,10 +5429,13 @@
               "auto",
               "flowchart",
               "mindmap",
-              "gantt"
+              "gantt",
+              "class",
+              "state",
+              "er"
             ],
             "default": "auto",
-            "description": "auto: a mind map that is one tree as mindmap, anything else as flowchart."
+            "description": "auto: a mind map that is one tree as mindmap, anything else as flowchart. class, state and er write any slate with notes as that kind."
           },
           "styles": {
             "type": "boolean",
@@ -5656,8 +5659,8 @@
     },
     {
       "name": "import_mermaid",
-      "title": "Draw a mind map, flowchart or Gantt plan",
-      "description": "Draw an editable mind map, brainstorm, flowchart or project plan (Gantt chart) on a shared slate, from an outline written in Mermaid (flowchart/graph, mindmap or gantt), on a new slate or beside what an existing slate holds. Returns the slate link, where the team edits it live and can present it.\n\nDraw Mermaid. Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item's words exactly as written. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode \"preview\" shows what would be drawn without saving.",
+      "title": "Draw a mind map, flowchart, plan or other Mermaid diagram",
+      "description": "Draw an editable flowchart, mind map, Gantt plan, class, state, ER, C4 or architecture diagram on a shared slate from Mermaid text (flowchart/graph, mindmap, gantt, classDiagram, stateDiagram, erDiagram, C4Context and the rest, architecture-beta), on a new slate or beside what an existing slate holds. A kanban becomes a team board and a quadrantChart an impact × effort board, with cards people drag. Sequence, pie and journey are not drawn. Returns the slate link, where the team edits it live and can present it. The full reference is in describe, methods [\"slates.importMermaid\"].",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5665,7 +5668,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100000,
-            "description": "Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block. Give this or outline."
+            "description": "Mermaid source (flowchart/graph, mindmap, gantt, classDiagram, stateDiagram, erDiagram, kanban, quadrantChart, C4Context and the other C4 kinds, or architecture-beta), or Markdown holding a ```mermaid block. Give this or outline."
           },
           "outline": {
             "type": "string",
@@ -5726,7 +5729,7 @@
         "additionalProperties": false
       },
       "annotations": {
-        "title": "Draw a mind map, flowchart or Gantt plan",
+        "title": "Draw a mind map, flowchart, plan or other Mermaid diagram",
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,

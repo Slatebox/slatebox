@@ -17391,7 +17391,7 @@
       "post": {
         "operationId": "importMermaid",
         "summary": "Draw Mermaid",
-        "description": "Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram's direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item's words exactly as written. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode \"preview\" shows what would be drawn without saving.",
+        "description": "Draw Mermaid as real notes and lines, laid out in the diagram's direction. Reads flowchart/graph, mindmap, gantt, classDiagram (each class one note: its name, then its members as rows; relation kinds and cardinality as words on the line, such as \"extends\" or \"part of [1 → many]\"), stateDiagram (start and end as small circles, choice and fork as marks, composite states as frames), erDiagram (each entity one note with its fields as rows; cardinality as words on the line), C4Context/C4Container/C4Component/C4Dynamic/C4Deployment and architecture-beta (parts in Living architecture's shapes and colors: people, services, databases, queues; boundaries and groups as frames), kanban (a team board: columns as lanes, items as cards; 2 to 5 columns and up to 24 cards, else frames of notes) and quadrantChart (an impact × effort board: each point a card at its x and y as scores 0 to 10; up to 40). Subgraphs, sections, namespaces, boundaries and groups become frames. With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram's title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item's words exactly as written. Sequence, pie, journey and other kinds are refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate's limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large; a board on a slate that holds 8 with 409 component_opens_new_slate. mode \"preview\" shows what would be drawn without saving.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "slates.importMermaid",
@@ -17446,7 +17446,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100000,
-                    "description": "Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block. Give this or outline."
+                    "description": "Mermaid source (flowchart/graph, mindmap, gantt, classDiagram, stateDiagram, erDiagram, kanban, quadrantChart, C4Context and the other C4 kinds, or architecture-beta), or Markdown holding a ```mermaid block. Give this or outline."
                   },
                   "outline": {
                     "type": "string",
@@ -17538,7 +17538,14 @@
                       "enum": [
                         "flowchart",
                         "mindmap",
-                        "gantt"
+                        "gantt",
+                        "class",
+                        "state",
+                        "er",
+                        "c4",
+                        "architecture",
+                        "kanban",
+                        "quadrant"
                       ]
                     },
                     "notes": {
@@ -17556,6 +17563,37 @@
                         "type": "string"
                       },
                       "description": "The ids of the notes drawn (frames first)."
+                    },
+                    "board": {
+                      "type": "object",
+                      "description": "A kanban or quadrant chart: the board it became (boardId names it in workshop operations; main for a slate's first board).",
+                      "properties": {
+                        "component": {
+                          "type": "string",
+                          "enum": [
+                            "team-board",
+                            "impact-effort"
+                          ]
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "boardId": {
+                          "type": "string"
+                        },
+                        "lanes": {
+                          "type": "integer"
+                        },
+                        "cards": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "component",
+                        "title",
+                        "lanes",
+                        "cards"
+                      ]
                     },
                     "updated": {
                       "type": "array",
@@ -17646,7 +17684,14 @@
                       "enum": [
                         "flowchart",
                         "mindmap",
-                        "gantt"
+                        "gantt",
+                        "class",
+                        "state",
+                        "er",
+                        "c4",
+                        "architecture",
+                        "kanban",
+                        "quadrant"
                       ]
                     },
                     "notes": {
@@ -17664,6 +17709,37 @@
                         "type": "string"
                       },
                       "description": "The ids of the notes drawn (frames first)."
+                    },
+                    "board": {
+                      "type": "object",
+                      "description": "A kanban or quadrant chart: the board it became (boardId names it in workshop operations; main for a slate's first board).",
+                      "properties": {
+                        "component": {
+                          "type": "string",
+                          "enum": [
+                            "team-board",
+                            "impact-effort"
+                          ]
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "boardId": {
+                          "type": "string"
+                        },
+                        "lanes": {
+                          "type": "integer"
+                        },
+                        "cards": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "component",
+                        "title",
+                        "lanes",
+                        "cards"
+                      ]
                     },
                     "updated": {
                       "type": "array",
@@ -21300,7 +21376,7 @@
       "get": {
         "operationId": "exportMermaid",
         "summary": "To Mermaid",
-        "description": "Write a slate you can open as Mermaid text: notes and lines as a flowchart (direction from the layout; shapes, labels, arrow ends and dashed, thick or hidden lines kept; a note drawn behind notes it holds becomes a subgraph of them; a workshop's lanes become subgraphs of cards), a mind map as a mindmap, a launch plan as a Gantt chart (format gantt, start is its first day). Returns the text, the same as a Markdown code block, and for a public slate its plain-text address (/slates/<id>.mmd). A public slate reads without a token. What Mermaid cannot say is named in warnings: dashed lines are written as Mermaid's one broken style (dotted), a line with an arrow only at its start is written from its other end, and a line with an end on the open canvas is left out.",
+        "description": "Write a slate you can open as Mermaid text: notes and lines as a flowchart (direction from the layout; shapes, labels, arrow ends and dashed, thick or hidden lines kept; a note drawn behind notes it holds becomes a subgraph of them; a workshop's lanes become subgraphs of cards), a mind map as a mindmap, a launch plan as a Gantt chart (format gantt, start is its first day), or any slate as a classDiagram (format class: each note a class, its first line the name and the rest members; a frame a namespace), stateDiagram-v2 (format state: frames as composite states, small dark circles as start and end) or erDiagram (format er: each note an entity, its rows fields). A line's words carry a class relation's kind (\"extends\", \"implements\", \"part of\", \"belongs to\") and cardinality (\"[1 → many]\", ER \"[exactly one → zero or more]\"), as import_mermaid draws them. Returns the text, the same as a Markdown code block, and for a public slate its plain-text address (/slates/<id>.mmd). A public slate reads without a token. What Mermaid cannot say is named in warnings: dashed lines are written as Mermaid's one broken style (dotted), a line with an arrow only at its start is written from its other end, and a line with an end on the open canvas is left out.",
         "x-required-scope": "slates:read",
         "security": [
           {},
@@ -21344,10 +21420,13 @@
                 "auto",
                 "flowchart",
                 "mindmap",
-                "gantt"
+                "gantt",
+                "class",
+                "state",
+                "er"
               ],
               "default": "auto",
-              "description": "auto: a mind map that is one tree as mindmap, anything else as flowchart."
+              "description": "auto: a mind map that is one tree as mindmap, anything else as flowchart. class, state and er write any slate with notes as that kind."
             }
           },
           {
@@ -21420,7 +21499,10 @@
                       "enum": [
                         "flowchart",
                         "mindmap",
-                        "gantt"
+                        "gantt",
+                        "class",
+                        "state",
+                        "er"
                       ]
                     },
                     "formats": {

@@ -29,7 +29,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'import_mermaid',
-    description: 'Draw an editable mind map, brainstorm, flowchart or Gantt project plan from Mermaid text (flowchart/graph, mindmap or gantt), or from a plain indented outline, on a new private slate or beside what an existing slate holds. Returns the slate link, where the team edits it live and can present it. With sync, reads an exported flowchart back onto its slate: changed notes are updated and notes the diagram drops are deleted. mode "preview" saves nothing.',
+    description: 'Draw an editable mind map, flowchart, Gantt project plan, class, state, ER, C4 or architecture diagram from Mermaid text (flowchart/graph, mindmap, gantt, classDiagram, stateDiagram, erDiagram, C4Context and the rest, architecture-beta), or from a plain indented outline, on a new private slate or beside what an existing slate holds. A kanban becomes a team board and a quadrantChart an impact × effort board. Returns the slate link. With sync, reads an exported flowchart back onto its slate: changed notes are updated and notes the diagram drops are deleted. mode "preview" saves nothing.',
   },
   {
     name: 'import_diagram',
@@ -37,7 +37,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'export_mermaid',
-    description: 'Read a slate as Mermaid text, to put a diagram in docs or code: a mind map as mindmap, a project plan as a Gantt chart, anything else as a flowchart. Warnings name what Mermaid cannot say.',
+    description: 'Read a slate as Mermaid text, to put a diagram in docs or code: a mind map as mindmap, a project plan as a Gantt chart, anything else as a flowchart, or (format class, state or er) as a class, state or ER diagram. Warnings name what Mermaid cannot say.',
   },
   {
     name: 'edit_slate',
