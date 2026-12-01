@@ -246,7 +246,7 @@ export function markersOf(pkg) {
   // what it runs with; a peer dependency is the host's, not this package's
   for (const dep of deps('dependencies')) if (MARKER_NAMES.some((re) => re.test(dep))) names.add(dep)
   // a front end's build tool is a development dependency; it says "front end" only when the
-  // package runs no server of its own (a server with vite for its tests stays a server)
+  // package itself runs no server (a server with vite for its tests stays a server)
   if (markerRole([...names]) !== 'service')
     for (const dep of deps('devDependencies')) if (DEV_MARKERS.test(dep)) names.add(dep)
   return [...names].sort()
