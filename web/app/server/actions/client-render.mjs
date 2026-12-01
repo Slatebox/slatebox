@@ -566,8 +566,10 @@ export const listedTemplates = (tools) => tools.resourceTemplates.map(servedTemp
 // first sentence, and the next one too when the first is short (under 60 characters), cut at a word to at most
 // INDEX_SUMMARY_MAX characters (a query or methods give the whole summary). 120 since agent parity (2026-11-30): with
 // project folders, smart components, sign-offs and recipes bound, 160 no longer kept the index of every method in the budget.
+// 100 since dot voting (2026-11-30): with agent parity 2 and the seven votes.* and timer.set methods bound, 120
+// came to 40,800.
 const SENTENCES = /[^]*?[.!?](?=\s+[A-Z("“]|$)/g
-export const INDEX_SUMMARY_MAX = 120
+export const INDEX_SUMMARY_MAX = 100
 export function firstSentence(text) {
   const whole = String(text ?? '')
   const [first = whole, second = ''] = whole.match(SENTENCES) ?? []
