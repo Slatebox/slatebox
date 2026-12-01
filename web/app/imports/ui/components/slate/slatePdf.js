@@ -2,7 +2,8 @@
 // engine's own (Slate.png with a frame, the way a grid sheet's pages print: workshop/gridPrint.js),
 // placed by the page sums in api/common/export-layout.mjs and bound by api/common/export-pdf.mjs.
 //   PDF of the slate: one fitted page, or tiled at true size, on Letter or A4.
-//   PDF of the presentation: a 16:9 page per step, framing what the step's camera frames.
+//   PDF of the presentation: a 16:9 page per step, the frame the presenter's camera comes to rest on
+//   (presentations/presentationCamera.mjs: the player's own target through the engine's camera sums).
 //   PowerPoint of the presentation: the same pages as slides, the presenter's speaker notes on
 //   each slide's notes page (api/common/export-pptx.mjs).
 //   PNG at 1x, 2x or 4x.
@@ -11,7 +12,8 @@ import { withNativeInk } from '../../common/canvasTheme.mjs'
 import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
 import { picturesToPptx } from '../../../api/common/export-pptx.mjs'
 import { notesForSteps } from '../../../api/common/speaker-notes.mjs'
-import { deckFrame, deckPage, slatePages, validBox } from '../../../api/common/export-layout.mjs'
+import { slatePages, validBox } from '../../../api/common/export-layout.mjs'
+import { slidePage } from '../presentations/presentationCamera.mjs'
 
 // A browser draws a canvas up to about 16k pixels a side, and far fewer in all than 16k × 16k:
 // Safari and Firefox refuse a canvas past roughly 64 to 268 million pixels, and a tab runs out of
@@ -52,8 +54,36 @@ async function framedPng(engine, frame, scale, nodes) {
   return new Uint8Array(await blob.arrayBuffer())
 }
 
+/**
+ * A page whose camera rolls: the slate turned by `page.roll` degrees about the frame's centre under
+ * a level frame, as the presenter turns it. The engine draws the level box that holds the turned
+ * frame (page.bounds); a canvas turns it and keeps the frame.
+ */
+async function rolledPng(engine, page, scale, nodes) {
+  const { frame, bounds, roll } = page
+  const drawn = await framedPng(engine, bounds, scale, nodes)
+  const width = Math.max(1, Math.round(frame.width * scale))
+  const height = Math.max(1, Math.round(frame.height * scale))
+  const picture = await createImageBitmap(new Blob([drawn], { type: 'image/png' }))
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ink = canvas.getContext('2d')
+  ink.translate(width / 2, height / 2)
+  ink.rotate((roll * Math.PI) / 180)
+  ink.drawImage(picture, (-bounds.width * scale) / 2, (-bounds.height * scale) / 2, bounds.width * scale, bounds.height * scale)
+  picture.close?.()
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+  if (!blob || !blob.size) throw new Error('The picture could not be drawn.')
+  return new Uint8Array(await blob.arrayBuffer())
+}
+
 // A page's picture is at most this many pixels a side (a tile at 200 dpi is well under it).
-const pageScale = (page) => Math.min(page.pixelScale, MAX_PNG_SIDE / page.frame.width, MAX_PNG_SIDE / page.frame.height)
+// (A rolled slide draws the level box that holds its turned frame: that box is what must fit.)
+const pageScale = (page) => {
+  const drawn = page.bounds || page.frame
+  return Math.min(page.pixelScale, MAX_PNG_SIDE / drawn.width, MAX_PNG_SIDE / drawn.height)
+}
 
 /**
  * The slate as a PDF: { layout: 'fit' | 'tiled', paper: 'letter' | 'a4' } → bytes, page count, and
@@ -101,6 +131,9 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
   return (deck?.steps || []).map((step, i) => ({
     box: step.box || null,
     fill: step.camera?.fill,
+    // The step's whole camera (fill, cover, roll) and its zoom: the slide is where it comes to rest.
+    camera: step.camera || {},
+    deep: Boolean(step.deep),
     hide: Array.isArray(step.hide) ? step.hide.map(String) : [],
     kicker: String(points[i]?.kicker || ''),
     caption: String(points[i]?.narrative || ''),
@@ -117,13 +150,14 @@ async function deckPictures(engine, steps, onPage) {
   const pictures = []
   for (const [i, step] of steps.entries()) {
     onPage?.(i + 1, steps.length)
-    const frame = deckFrame(step.box, step.fill, bounds)
-    if (!frame) continue
-    const page = deckPage(frame)
+    // Where the presenter's camera comes to rest on this step: the player's own frame, no pan, no zoom.
+    const page = slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds)
+    if (!page) continue
     const hidden = new Set(step.hide)
     const nodes = hidden.size ? all.filter((node) => !hidden.has(node.id)) : null
+    const scale = pageScale(page)
     pictures.push({
-      size: page.size, place: page.place, png: await framedPng(engine, page.frame, pageScale(page), nodes),
+      size: page.size, place: page.place, png: page.roll ? await rolledPng(engine, page, scale, nodes) : await framedPng(engine, page.frame, scale, nodes),
       kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: Boolean(step.captionAsText),
     })
   }

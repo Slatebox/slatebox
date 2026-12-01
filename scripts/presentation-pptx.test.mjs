@@ -450,8 +450,9 @@ test('presenter view: the step\'s notes once the saved deck plays, what comes ne
 
 test('people: Export downloads the presentation as PowerPoint; Present has Speaker notes for the deck\'s author only', () => {
   const panel = app('imports/ui/components/slate/SlateExport.jsx')
-  assert.match(panel, /data-export-deck-pptx="" onClick=\{downloadPptx\}/)
-  assert.match(panel, /Download presentation PowerPoint/)
+  // Restated (2026-12-01): the PowerPoint card (ExportCards.jsx) downloads when the slate has a presentation.
+  assert.match(panel, /onPptx=\{downloadPptx\}/)
+  assert.match(app('imports/ui/components/slate/ExportCards.jsx'), /\{hasDeck && <Button \{\.\.\.main\} disabled=\{busy\} data-export-deck-pptx="" onClick=\{onPptx\}>Download PowerPoint<\/Button>\}/)
   assert.match(panel, /saveFile\(made\.bytes, fileName\('pptx', 'presentation'\), PPTX_MIME\)/)
   assert.match(panel, /noteDownload\(slate\?\.shareId, 'pptx'\)/)
   const pdf = app('imports/ui/components/slate/slatePdf.js')

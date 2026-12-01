@@ -8,7 +8,8 @@ import { renderSvgToPng, SvgRenderError } from './render-svg.mjs'
 import { picturesToPdf } from '../../imports/api/common/export-pdf.mjs'
 import { PPTX_MIME } from '../../imports/api/common/export-pptx.mjs'
 import { pptxInWorker, PptxWorkerError, PPTX_TIMEOUT_MS } from './pptx-worker.mjs'
-import { deckFrame, deckPage, exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
+import { exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
+import { slidePage } from '../../imports/ui/components/presentations/presentationCamera.mjs'
 import { pictureBounds, slateSvg } from './slate-export-svg.mjs'
 
 // One picture is at most this many pixels (a 4x PNG of a large slate is refused, not cut).
@@ -70,14 +71,14 @@ function warningsOf(picture, hide = null) {
  * Draws one part of the slate, inside the export's time budget: the page waits for a turn and
  * draws in what is left of it (PAGE_TIMEOUT_MS at most), never longer. jpeg: a quality (a PDF page).
  */
-async function drawPicture(picture, frame, scale, { hide = null, render = renderSvgToPng, deadline = Infinity, now = Date.now, jpeg = null } = {}) {
+async function drawPicture(picture, frame, scale, { hide = null, roll = 0, render = renderSvgToPng, deadline = Infinity, now = Date.now, jpeg = null } = {}) {
   const width = Math.max(1, Math.round(frame.width * scale))
   const height = Math.max(1, Math.round(frame.height * scale))
   if (width * height > MAX_PICTURE_PIXELS)
     throw new ExportError(413, 'too_large', `At this size the picture would be ${width} × ${height} pixels, more than the export draws. Try a smaller scale.`, { width, height, maxPixels: MAX_PICTURE_PIXELS })
   const left = deadline - now()
   if (!(left > 0)) throw tooSlow()
-  const svg = slateSvg(picture, { frame, width, height, hide })
+  const svg = slateSvg(picture, { frame, width, height, hide, roll })
   const out = await render(svg, {
     density: 72,
     timeoutMs: Math.min(PAGE_TIMEOUT_MS, left),
@@ -164,8 +165,9 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
 }
 
 /**
- * A presentation's PDF or PowerPoint file: one 16:9 page (a slide) per step. steps: [{ box, fill,
- * hide, kicker?, caption?, speakerNotes? }] (deckSummary's). pptx: each slide's notes page holds the
+ * A presentation's PDF or PowerPoint file: one 16:9 page (a slide) per step, each the frame the
+ * presenter's camera comes to rest on. steps: [{ box, fill, camera?, deep?, hide, kicker?, caption?,
+ * speakerNotes? }] (deckSummary's, with the step's camera). pptx: each slide's notes page holds the
  * step's speakerNotes, and captionAsText puts its kicker and caption on the slide as real text (a
  * deck that wears no style: its pictures do not show them). buildPptx: the PowerPoint builder (a worker
  * thread, pptx-worker.mjs; a test may pass its own).
@@ -180,9 +182,10 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
     const hides = []
     const words = []
     for (const step of steps) {
-      const frame = deckFrame(step.box, step.fill, bounds)
-      if (!frame) continue
-      pages.push(deckPage(frame))
+      // The frame the presenter's camera comes to rest on (presentationCamera.mjs), not a crop of our own.
+      const page = slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds)
+      if (!page) continue
+      pages.push(page)
       hides.push(new Set(step.hide || []))
       words.push({ kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '' })
     }
@@ -191,7 +194,7 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
     const pictures = []
     let bytes = 0
     for (const [i, page] of budgeted.entries()) {
-      const { png } = await drawPicture(picture, page.frame, page.pixelScale, { render, deadline, now, hide: hides[i], jpeg: PAGE_JPEG_QUALITY })
+      const { png } = await drawPicture(picture, page.frame, page.pixelScale, { render, deadline, now, hide: hides[i], roll: page.roll, jpeg: PAGE_JPEG_QUALITY })
       bytes += png.length
       if (bytes > MAX_FILE_BYTES)
         throw new ExportError(413, 'too_large', `That presentation is larger than 12 MB as a ${format === 'pptx' ? 'PowerPoint file' : 'PDF'}.`, { bytes, maxBytes: MAX_FILE_BYTES, pages: pages.length, drawn: i + 1 })

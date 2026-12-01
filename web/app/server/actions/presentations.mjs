@@ -466,7 +466,11 @@ export const presentationsExport = defineAction({
     const format = input.format ?? 'pdf'
     // The deck the browser's Download presentation takes: the newest one with steps.
     const row = await playedDeckOf(deps, input.shareId, principal, slate, { withSteps: true })
-    const { steps } = deckSummary(row, slate, { withNotes: format === 'pptx' && ownDeck(row, principal) })
+    const { steps: summary } = deckSummary(row, slate, { withNotes: format === 'pptx' && ownDeck(row, principal) })
+    // Each page is where the player's camera comes to rest on its step: the step's whole camera
+    // (fill, cover, roll) and its zoom, as the player frames it (presentationCamera.mjs).
+    const frames = framesOf(row, slate)
+    const steps = summary.map((step, i) => ({ ...step, camera: frames[i]?.camera || { fill: step.fill }, deep: Boolean(frames[i]?.deep) }))
     const made = await runExport(principal, deps, (deadline) =>
       exportDeckFile(slateViewModel(drawnSlate(slate)), steps, {
         format,

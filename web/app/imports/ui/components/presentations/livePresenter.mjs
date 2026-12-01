@@ -9,6 +9,7 @@
 // the credit a searched picture's licence asks for, and words for a screen reader.
 import { STYLES } from './presentationStyles.mjs'
 import { loadSlateFaces } from './slateFaces.mjs'
+import { stepTarget } from './presentationCamera.mjs'
 
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
 const CALM_MOTION = { arc: 'prezi', pace: 1, reveal: 'fade', rollMax: 0 }
@@ -171,20 +172,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // What the host's own controls cover along the bottom: the camera keeps above it.
   let inset = 0
 
-  function targetFor(index) {
-    const step = deck.steps[index]
-    const cam = step.camera || {}
-    const box = step.box || { x: 0, y: 0, width: 1, height: 1 }
-    return {
-      bbox: { x: box.x, y: box.y, width: box.width, height: box.height },
-      fill: cam.fill ?? 0.86,
-      cover: Boolean(cam.cover),
-      roll: calm ? 0 : cam.roll || 0,
-      bottom: cam.cover ? inset : 70 + inset,
-      top: cam.cover ? 0 : 64,
-      maxScale: step.deep ? 60 : 8,
-    }
-  }
+  // What the camera frames on a step: the same target the exports' slides are taken from
+  // (presentationCamera.mjs), so a downloaded deck shows where the camera comes to rest here.
+  const targetFor = (index) => stepTarget(deck.steps[index], { inset, calm })
 
   // Each note's and line's opacity as last written: a step writes only what changes, so a flight
   // repaints a few notes, not every one on the slate.

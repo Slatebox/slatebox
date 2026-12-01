@@ -29,8 +29,9 @@ import { pictureBounds, slateSvg, wrapWords } from '../web/app/server/common/sla
 import { createExportLane, drawableScale, exportDeckFile, exportSlateFile, ExportError, MAX_FILE_BYTES, MAX_PICTURE_PIXELS, PDF_PIXEL_BUDGET, withinPixelBudget } from '../web/app/server/common/slate-export.mjs'
 import { picturesToPdf } from '../web/app/imports/api/common/export-pdf.mjs'
 import {
-  DECK_PAGE, deckFrame, exportFileName, fitPage, MARGIN_PT, MAX_TILES, PAPERS, pageSize, slatePages, SMALLER_TILES_NOTE, tilePages,
+  DECK_PAGE, exportFileName, fitPage, MARGIN_PT, MAX_TILES, PAPERS, pageSize, slatePages, SMALLER_TILES_NOTE, tilePages,
 } from '../web/app/imports/api/common/export-layout.mjs'
+import { slidePage } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { memoryDriverCollection, memoryMeteorCollection } from './action-test-stores.mjs'
 
 const webApp = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -89,13 +90,19 @@ test('tiled: true size (96 canvas px to the inch) in reading order; the fewer pa
   assert.equal(slatePages({ x: 0, y: 0, width: 40000, height: 30000 }, { layout: 'tiled', paper: 'a4' }).trueSize, false)
 })
 
-test('a presentation page is 16:9 and frames the step\'s box at its fill, or the whole slate', () => {
-  const frame = deckFrame({ x: 100, y: 100, width: 400, height: 100 }, 0.8)
-  assert.ok(close(frame.width / frame.height, DECK_PAGE[0] / DECK_PAGE[1]))
-  assert.ok(close(frame.width, 500) && close(frame.x + frame.width / 2, 300) && close(frame.y + frame.height / 2, 150))
-  const whole = deckFrame(null, 0.86, { x: 0, y: 0, width: 900, height: 900 })
-  assert.ok(close(whole.height, 900 / 0.86))
-  assert.equal(deckFrame(null, 1, null), null)
+// Restated (2026-12-01, owner: a slide is the presenter's settled frame): the page is no longer a box
+// grown to 16:9 by its fill, but where the player's camera comes to rest (presentation-slides.test.mjs
+// holds it to the live player itself).
+test('a presentation page is 16:9 and frames where the presenter\'s camera comes to rest, or the whole slate', () => {
+  const page = slidePage({ box: { x: 100, y: 100, width: 400, height: 100 }, camera: { fill: 0.8 } })
+  assert.ok(close(page.frame.width / page.frame.height, DECK_PAGE[0] / DECK_PAGE[1]))
+  // A wide box fills 80% of the stage's width; the camera keeps it between the caption room (64 px)
+  // and the controls' (70 px), so its centre sits 3 px (of 1080) above the frame's.
+  assert.ok(close(page.frame.width, 500) && close(page.frame.x + page.frame.width / 2, 300))
+  assert.ok(close(page.frame.y + page.frame.height / 2, 150 + (3 * 500) / 1920))
+  const whole = slidePage({ box: null, camera: { fill: 0.86 } }, { x: 0, y: 0, width: 900, height: 900 })
+  assert.ok(close(whole.frame.height, (1080 * 900) / ((1080 - 64 - 70) * 0.86)))
+  assert.equal(slidePage({ box: null, camera: { fill: 1 } }, null), null)
 })
 
 test('a file is named after the slate and its address', () => {
@@ -395,19 +402,23 @@ test('boot binding: every bound action binds (writes declare idempotency), the e
 
 test('people: Export has PNG at 1x, 2x and 4x, a PDF of the slate (one page or tiled, Letter or A4) and of the presentation', () => {
   const panel = app('imports/ui/components/slate/SlateExport.jsx')
-  assert.match(panel, /options=\{\[\[1, '1x'\], \[2, '2x'\], \[4, '4x'\]\]\}/)
+  // Restated (2026-12-01): the cards live in ExportCards.jsx; the presentation PDF is the PDF button's menu.
+  const cards = app('imports/ui/components/slate/ExportCards.jsx')
+  assert.match(cards, /options=\{\[\[1, '1x'\], \[2, '2x'\], \[4, '4x'\]\]\}/)
   assert.match(panel, /onExport\('png', \{ scale \}, /)
-  assert.match(panel, /\['fit', 'One page'\], \['tiled', 'Tiled, true size'\]/)
-  assert.match(panel, /\['letter', 'Letter'\], \['a4', 'A4'\]/)
-  assert.match(panel, />\s*Download PDF\s*</)
-  assert.match(panel, />\s*Download presentation PDF\s*</)
+  assert.match(cards, /\['fit', 'One page'\], \['tiled', 'Tiled, true size'\]/)
+  assert.match(cards, /\['letter', 'Letter'\], \['a4', 'A4'\]/)
   assert.match(panel, /noteDownload\(slate\?\.shareId, 'pdf'\)/)
+  assert.match(cards, /data-export-pdf="" onClick=\{onPdf\}[^>]*>Download PDF</)
+  assert.match(cards, /primary: 'Presentation PDF', secondary: 'One page per slide of this slate\\'s presentation'/)
+  assert.match(panel, /onPdf=\{\(\) => downloadPdf\('slate'\)\}/)
+  assert.match(panel, /onDeckPdf=\{\(\) => downloadPdf\('deck'\)\}/)
   const pdf = app('imports/ui/components/slate/slatePdf.js')
   // The engine's own picture, framed per page, in the slate's own ink; the one PDF path; the shared page sums.
   assert.match(pdf, /withNativeInk\(\(\) => engine\.png\(\{ frame, scale, asBinary: true/)
   assert.match(pdf, /picturesToPdf\(pictures/)
   assert.match(pdf, /slatePages\(bounds, \{ layout, paper \}\)/)
-  assert.match(pdf, /deckFrame\(step\.box, step\.fill, bounds\)/)
+  assert.match(pdf, /slidePage\(\{ box: step\.box, camera: step\.camera \|\| \{ fill: step\.fill \}, deep: step\.deep \}, bounds\)/)
   // The grid sheet's PDF takes the same path.
   const grid = app('imports/ui/components/workshop/gridPrint.js')
   assert.match(grid, /return picturesToPdf\(pictures, \{ title, date \}\)/)
@@ -710,13 +721,16 @@ test('people: the browser caps a PNG by its area too, and an empty picture is sa
 
 test('people: the dialog labels Paper, says how far a PDF is, and holds every download while one is made', () => {
   const panel = app('imports/ui/components/slate/SlateExport.jsx')
-  assert.match(panel, /<Typography variant="caption" component="div">Paper<\/Typography>/)
-  assert.match(panel, /aria-busy=\{busy\}/)
+  // Restated (2026-12-01): the cards are ExportCards.jsx; a label names its choice for a screen reader.
+  const cards = app('imports/ui/components/slate/ExportCards.jsx')
+  assert.match(cards, /<Choice label="Paper" disabled=\{busy\} value=\{paper\}/)
+  assert.match(cards, /<Typography id=\{id\} variant="caption" component="div"[^>]*>\{label\}<\/Typography>\s*<ToggleButtonGroup[^>]*aria-labelledby=\{id\}/)
+  assert.match(cards, /aria-busy=\{busy\}/)
   assert.match(panel, /setProgress\(`Making page \$\{n\} of \$\{total\}…`\)/)
-  assert.match(panel, /role="status" aria-live="polite"/)
-  for (const marker of ['data-export-png', 'data-export-svg', 'data-export-pdf', 'data-export-deck-pdf', 'data-export-drawio', 'data-export-excalidraw', 'data-export-deck-pptx'])
-    assert.match(panel, new RegExp(`disabled=\\{busy\\}[^>]*${marker}|${marker}[^>]*disabled=\\{busy\\}`), marker)
-  assert.equal((panel.match(/disabled=\{busy\}/g) || []).length, 9, 'PNG, SVG, both cloud links, both PDFs, the PowerPoint file and the draw.io and Excalidraw files')
+  assert.match(cards, /role="status" aria-live="polite"/)
+  for (const marker of ['data-export-png', 'data-export-svg', 'data-export-pdf', 'data-export-pdf-more', 'data-export-deck-pdf', 'data-export-drawio', 'data-export-excalidraw', 'data-export-mermaid', 'data-export-deck-pptx'])
+    assert.match(cards, new RegExp(`disabled=\\{busy\\}[^>]*${marker}|${marker}[^>]*disabled=\\{busy\\}`), marker)
+  assert.equal((cards.match(/disabled=\{busy\}/g) || []).length, 13, 'the three choices, PNG, SVG, the hosted links, the PDF and its menu button, the presentation PDF, the PowerPoint file and the draw.io, Excalidraw and Mermaid files')
   assert.match(panel, /if \(made\.trueSize === false\) msg\(SMALLER_TILES_NOTE, saved\)/)
   // propTypes once, at module level.
   assert.match(panel, /\n\}\n\nSlateExport\.propTypes = \{/)
@@ -813,6 +827,9 @@ test('people: Export saves a draw.io or an Excalidraw file of the slate as it is
   assert.match(panel, /import \{ slateToDiagram \} from '..\/..\/..\/api\/common\/diagram-export\/index\.mjs'/)
   assert.match(panel, /slateToDiagram\(\{ \.\.\.slateJSONOf\(engine\(\)\), shareId: slate\?\.shareId \}, format\)/)
   assert.match(panel, /noteDownload\(slate\?\.shareId, format\)/)
-  assert.match(panel, /data-export-drawio="" onClick=\{\(\) => downloadDiagram\('drawio'\)\}>\s*draw\.io file\s*</)
-  assert.match(panel, /data-export-excalidraw="" onClick=\{\(\) => downloadDiagram\('excalidraw'\)\}>\s*Excalidraw file\s*</)
+  // Restated (2026-12-01): the buttons sit in the "Open in another tool" card (ExportCards.jsx).
+  assert.match(panel, /onDiagram=\{downloadDiagram\}/)
+  const cards = app('imports/ui/components/slate/ExportCards.jsx')
+  assert.match(cards, /data-export-drawio="" onClick=\{\(\) => onDiagram\('drawio'\)\}>draw\.io</)
+  assert.match(cards, /data-export-excalidraw="" onClick=\{\(\) => onDiagram\('excalidraw'\)\}>Excalidraw</)
 })

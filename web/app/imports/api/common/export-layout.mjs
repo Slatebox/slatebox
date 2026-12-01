@@ -5,7 +5,7 @@
 //   Fit: the whole slate on one page, as large as the margins allow, centered.
 //   Tiled: the slate at true size (96 canvas px to the inch) over as many pages as it needs, in
 //   reading order; a slate that would take more than MAX_TILES pages is drawn smaller until it fits.
-//   Deck: one 16:9 page per presentation step, framing what the step's camera frames.
+//   Deck: one 16:9 page per presentation step: where the player's camera comes to rest on it.
 // Every export is free, on every plan, and carries no footer or mark of ours.
 
 export const PAPERS = Object.freeze({
@@ -19,6 +19,7 @@ export const MARGIN_PT = 36
 export const MAX_TILES = 48
 // A slide: 13.333 × 7.5 in, the size presentation programs use for 16:9.
 export const DECK_PAGE = Object.freeze([960, 540])
+export const DECK_ASPECT = DECK_PAGE[0] / DECK_PAGE[1]
 // How sharp a page's picture is: dots per inch of paper.
 export const PRINT_DPI = 200
 const PT_PER_PX = 72 / 96
@@ -97,26 +98,23 @@ export function tilePages(content, { paper = 'letter', orientation = 'auto', mar
 }
 
 /**
- * What a presentation step's page shows: the camera's box, grown so it fills `fill` of a 16:9 frame
- * the way the player frames it. A step that frames nothing shows the whole slate.
+ * One deck page: the whole 16:9 page holds a step's settled view, the part of the slate on screen
+ * once the player's camera has landed on the step (presentationCamera.settledView, the engine's own
+ * camera sums). frame is the screen's rectangle in canvas units; with roll the slate under it is
+ * turned by roll degrees about its centre, and bounds is the level box that holds all of it.
  */
-export function deckFrame(box, fill, content) {
-  const target = validBox(box) ? box : validBox(content) ? content : null
-  if (!target) return null
-  const f = finite(fill) && fill > 0 && fill <= 1 ? fill : 0.86
+export function deckPage(view) {
   const [pw, ph] = DECK_PAGE
-  const aspect = pw / ph
-  let width = target.width / f
-  let height = target.height / f
-  if (width / height < aspect) width = height * aspect
-  else height = width / aspect
-  return { x: target.x + target.width / 2 - width / 2, y: target.y + target.height / 2 - height / 2, width, height }
-}
-
-/** One deck page: the whole 16:9 page holds the step's frame. */
-export function deckPage(frame) {
-  const [pw, ph] = DECK_PAGE
-  return { size: [pw, ph], frame: { ...frame }, place: { x: 0, y: 0, width: pw, height: ph }, pixelScale: pixelScaleFor(pw / frame.width) }
+  const frame = { x: view.x, y: view.y, width: view.width, height: view.height }
+  const roll = finite(view.roll) ? view.roll : 0
+  return {
+    size: [pw, ph],
+    frame,
+    roll,
+    bounds: roll && validBox(view.bounds) ? { ...view.bounds } : { ...frame },
+    place: { x: 0, y: 0, width: pw, height: ph },
+    pixelScale: pixelScaleFor(pw / frame.width),
+  }
 }
 
 /**

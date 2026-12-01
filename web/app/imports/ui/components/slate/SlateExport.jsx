@@ -1,23 +1,20 @@
-// The slate's export panel: Mermaid, PNG (1x, 2x or 4x), SVG and PDF downloads (the slate on one
-// page or tiled, on Letter or A4, and the presentation a page per step: slatePdf.js), the
-// presentation as a PowerPoint file with the presenter's speaker notes, and cloud
-// links where the host has an image store. Every download is free and adds nothing to the picture.
-// The slate also downloads as a draw.io or Excalidraw file (api/common/diagram-export), the formats
-// Slatebox imports, written here in the browser from the slate as it is.
-// Google Drive and Docs are the Google integration's (enterprise code, free): the
-// slate.export.google slot, empty where enterprise code does not run.
-import React, { useState } from 'react'
+// The slate's Export dialog: every way out of Slatebox, one bordered card per kind of file, three
+// to a row on a wide screen, two on a tablet and one on a phone (ExportCards.jsx). Every download is free and adds
+// nothing to the picture.
+//   PNG: 1x, 2x or 4x. SVG. Each with a hosted link to copy where the host has an image store.
+//   PDF: the slate on one page or tiled at true size, on Letter or A4 (slatePdf.js); its menu has the
+//   presentation PDF, one page per slide of the slate's presentation.
+//   PowerPoint: one slide per step of the slate's presentation, each the frame the presenter's camera
+//   comes to rest on (presentations/presentationCamera.mjs), with the speaker notes on its notes page.
+//   Without a presentation the card says how to make one.
+//   Open in another tool: a draw.io or Excalidraw file (api/common/diagram-export), the formats
+//   Slatebox imports, written here in the browser from the slate as it is, and Mermaid text.
+//   Save to: Google Drive and Docs, the Google integration's card (enterprise code, free): the
+//   slate.export.google slot, empty where enterprise code does not run.
+import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import PropTypes from 'prop-types'
-import Grid from '@mui/material/Grid2'
-import Button from '@mui/material/Button/Button'
 import { useAtomValue, useAtom, useSetAtom } from 'jotai'
-import Tooltip from '@mui/material/Tooltip'
-import IconButton from '@mui/material/IconButton'
-import FileCopyIcon from '@mui/icons-material/FileCopy'
-import ToggleButton from '@mui/material/ToggleButton'
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
-import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../../api/common/constants'
 import { currentSlate, globalMessage, mermaidDialog, slateOutputOpen } from '../../jotai/atoms'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
@@ -26,21 +23,14 @@ import { exportFileName, SMALLER_TILES_NOTE } from '../../../api/common/export-l
 import { contentBounds, deckPdfBytes, deckPptxBytes, drawableScale, drawnDataUrl, presentationSteps, saveFile, slatePdfBytes } from './slatePdf'
 import { slateToDiagram } from '../../../api/common/diagram-export/index.mjs'
 import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
+import ExportCards from './ExportCards.jsx'
 
-// A cloud link stores the image in the hosted service's S3 bucket. A
-// self-hosted instance offers it only when its operator configured one.
+// A hosted link stores the image in the hosted service's S3 bucket (anyone with the link opens it).
+// A self-hosted instance offers it only when its operator configured one.
 const cloudLinks = Meteor.settings.public.env !== 'selfhost' || Meteor.settings.public.cloudLinks === true
 
 // Letter where people print on it (the US, Canada, Mexico), A4 everywhere else.
 const defaultPaper = () => (/-(US|CA|MX)$/i.test(globalThis.navigator?.language || 'en-US') ? 'letter' : 'a4')
-
-function Choice({ label, value, onChange, options }) {
-  return <ToggleButtonGroup size="small" exclusive fullWidth value={value} aria-label={label}
-    onChange={(_, next) => next !== null && onChange(next)}>
-    {options.map(([id, text]) => <ToggleButton key={id} value={id}>{text}</ToggleButton>)}
-  </ToggleButtonGroup>
-}
-Choice.propTypes = { label: PropTypes.string.isRequired, value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired, onChange: PropTypes.func.isRequired, options: PropTypes.array.isRequired }
 
 // The size word a PNG's file name and message carry: the scale drawn, not the one asked.
 const scaleWord = (s) => (Number.isInteger(s) ? `${s}x` : 'a smaller size')
@@ -56,6 +46,9 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
   const [message, setMessage] = useAtom(globalMessage)
   const openMermaid = useSetAtom(mermaidDialog)
   const setSlateOutput = useSetAtom(slateOutputOpen)
+  // The slate's presentation, looked up as the dialog opens: null while looking, else its steps
+  // (empty when the slate has none). The PowerPoint card and the PDF menu follow it.
+  const [deck, setDeck] = useState(null)
   function msg(msg, line2) {
     setMessage({
       visible: true,
@@ -73,6 +66,19 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
     return typeof json === 'string' ? JSON.parse(json) : json ?? null
   }
   const fileName = (ext, suffix) => exportFileName(slate?.options?.name, slate?.shareId, ext, suffix)
+  const stepsNow = () => presentationSteps({ shareId: slate?.shareId, slateJSON: slateJSONOf(engine()), call: (...args) => Meteor.callAsync(...args) })
+
+  useEffect(() => {
+    let live = true
+    if (!slate?.shareId || !engine()) {
+      setDeck([])
+      return undefined
+    }
+    stepsNow().then((steps) => live && setDeck(steps), () => live && setDeck([]))
+    return () => { live = false }
+    // Looked up once per slate the dialog opens on (the engine and the lookup are the same for it).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slate?.shareId])
 
   // A PDF made here, in the browser: the slate (fitted or tiled), or its presentation.
   const downloadPdf = async (kind) => {
@@ -83,7 +89,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
     try {
       const title = slate?.options?.name || 'Slate'
       const made = kind === 'deck'
-        ? await deckPdfBytes(engine(), await presentationSteps({ shareId: slate?.shareId, slateJSON: slateJSONOf(engine()), call: (...args) => Meteor.callAsync(...args) }), { title, onPage })
+        ? await deckPdfBytes(engine(), await stepsNow(), { title, onPage })
         : await slatePdfBytes(engine(), { layout, paper, title, onPage })
       saveFile(made.bytes, fileName('pdf', kind === 'deck' ? 'presentation' : ''), 'application/pdf')
       noteDownload(slate?.shareId, 'pdf')
@@ -112,15 +118,15 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
     }
   }
 
-  // The presentation as a PowerPoint file: a slide per step, the speaker notes on its notes pages.
+  // The presentation as a PowerPoint file: a slide per step, each the frame the presenter's camera
+  // comes to rest on, the speaker notes on its notes pages.
   const downloadPptx = async () => {
     if (busy || !engine()) return
     setBusy(true)
     setProgress('Making the PowerPoint file…')
     const onPage = (n, total) => setProgress(`Making slide ${n} of ${total}…`)
     try {
-      const steps = await presentationSteps({ shareId: slate?.shareId, slateJSON: slateJSONOf(engine()), call: (...args) => Meteor.callAsync(...args) })
-      const made = await deckPptxBytes(engine(), steps, { title: slate?.options?.name || 'Presentation', onPage })
+      const made = await deckPptxBytes(engine(), await stepsNow(), { title: slate?.options?.name || 'Presentation', onPage })
       saveFile(made.bytes, fileName('pptx', 'presentation'), PPTX_MIME)
       noteDownload(slate?.shareId, 'pptx')
       msg(made.pages === 1 ? 'Saved the PowerPoint file (1 slide).' : `Saved the PowerPoint file (${made.pages} slides).`)
@@ -135,7 +141,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
   const handlePngSelection = async (index) => {
     switch (index) {
       case 1: {
-        msg(`Retrieving Slate PNG cloud link...one moment.`)
+        msg('Making a hosted link to the PNG…')
         onExport('png', { base64: true }, async (base64) => {
           const urlDetails = await Meteor.callAsync(
             CONSTANTS.methods.utils.getCloudLink,
@@ -143,10 +149,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
             base64
           )
           navigator.clipboard.writeText(urlDetails.slateImageUrl)
-          msg(
-            `Slatebox cloud link copied to clipboard!`,
-            urlDetails.slateImageUrl
-          )
+          msg('Copied the hosted link.', urlDetails.slateImageUrl)
         })
         break
       }
@@ -193,7 +196,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
   const handleSvgSelection = async (index) => {
     switch (index) {
       case 1: {
-        msg(`Retrieving Slate SVG cloud...one moment.`)
+        msg('Making a hosted link to the SVG…')
         onExport('svg', {}, async (opts) => {
           const urlDetails = await Meteor.callAsync(
             CONSTANTS.methods.utils.getCloudLink,
@@ -202,10 +205,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
             true
           )
           navigator.clipboard.writeText(urlDetails.slateImageUrl)
-          msg(
-            `Slatebox cloud link copied to clipboard!`,
-            urlDetails.slateImageUrl
-          )
+          msg('Copied the hosted link.', urlDetails.slateImageUrl)
         })
         break
       }
@@ -229,125 +229,28 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
   }
 
   return (
-    <Grid
-      container
-      alignItems="flex-start"
-      justifyContent="space-between"
-      spacing={2}
-      aria-busy={busy}
-      data-export-panel=""
-    >
-      <Grid size={12}>
-        <Button
-          variant="contained"
-          color="secondary"
-          fullWidth
-          onClick={() => {
-            setSlateOutput(null)
-            openMermaid('export')
-          }}
-        >
-          Mermaid: export or import
-        </Button>
-      </Grid>
-      <Grid size={12}>
-        <Typography variant="caption" component="div">PNG size</Typography>
-        <Choice label="PNG size" value={pngScale} onChange={setPngScale} options={[[1, '1x'], [2, '2x'], [4, '4x']]} />
-      </Grid>
-      {cloudLinks && <Grid size={2}>
-        <Tooltip title="Copy PNG Slatebox Cloud Link">
-          <IconButton
-            aria-label="copy png slatebox cloud link"
-            onClick={() => {
-              handlePngSelection(1)
-            }}
-            id="sbCreatePNGCloudLink"
-            edge="end"
-            disabled={busy}
-          >
-            <FileCopyIcon />
-          </IconButton>
-        </Tooltip>
-      </Grid>}
-      <Grid size={cloudLinks ? 10 : 12}>
-        <Button
-          variant="outlined"
-          color="secondary"
-          fullWidth
-          disabled={busy}
-          data-export-png=""
-          onClick={(e) => handlePngSelection(0)}
-        >
-          Download PNG
-        </Button>
-      </Grid>
-      {cloudLinks && <Grid size={2}>
-        <Tooltip title="Copy SVG Slatebox Cloud Link">
-          <IconButton
-            aria-label="copy svg slatebox cloud link"
-            onClick={() => {
-              handleSvgSelection(1)
-            }}
-            edge="end"
-            disabled={busy}
-          >
-            <FileCopyIcon />
-          </IconButton>
-        </Tooltip>
-      </Grid>}
-      <Grid size={cloudLinks ? 10 : 12}>
-        <Button
-          variant="outlined"
-          color="secondary"
-          fullWidth
-          disabled={busy}
-          data-export-svg=""
-          onClick={(e) => handleSvgSelection(0)}
-        >
-          Download SVG
-        </Button>
-      </Grid>
-      <Grid size={12}>
-        <Typography variant="caption" component="div">PDF</Typography>
-        <Choice label="PDF pages" value={layout} onChange={setLayout} options={[['fit', 'One page'], ['tiled', 'Tiled, true size']]} />
-      </Grid>
-      <Grid size={12}>
-        <Typography variant="caption" component="div">Paper</Typography>
-        <Choice label="Paper" value={paper} onChange={setPaper} options={[['letter', 'Letter'], ['a4', 'A4']]} />
-      </Grid>
-      <Grid size={12}>
-        <Button variant="outlined" color="secondary" fullWidth disabled={busy} data-export-pdf="" onClick={() => downloadPdf('slate')}>
-          Download PDF
-        </Button>
-      </Grid>
-      <Grid size={12}>
-        <Button variant="outlined" color="secondary" fullWidth disabled={busy} data-export-deck-pdf="" onClick={() => downloadPdf('deck')}>
-          Download presentation PDF
-        </Button>
-      </Grid>
-      <Grid size={12}>
-        <Button variant="outlined" color="secondary" fullWidth disabled={busy} data-export-deck-pptx="" onClick={downloadPptx}>
-          Download presentation PowerPoint
-        </Button>
-      </Grid>
-      <Grid size={12}>
-        <Typography variant="caption" component="div">Open in another tool</Typography>
-      </Grid>
-      <Grid size={6}>
-        <Button variant="outlined" color="secondary" fullWidth disabled={busy} data-export-drawio="" onClick={() => downloadDiagram('drawio')}>
-          draw.io file
-        </Button>
-      </Grid>
-      <Grid size={6}>
-        <Button variant="outlined" color="secondary" fullWidth disabled={busy} data-export-excalidraw="" onClick={() => downloadDiagram('excalidraw')}>
-          Excalidraw file
-        </Button>
-      </Grid>
-      <Grid size={12}>
-        <Typography variant="body2" role="status" aria-live="polite" data-export-progress="">{progress}</Typography>
-      </Grid>
-      <EnterpriseSlot name="slate.export.google" onExport={onExport} />
-    </Grid>
+    <ExportCards
+      busy={busy}
+      cloudLinks={cloudLinks}
+      slides={deck ? deck.length : null}
+      progress={progress}
+      pngScale={pngScale} onPngScale={setPngScale}
+      layout={layout} onLayout={setLayout}
+      paper={paper} onPaper={setPaper}
+      onPng={() => handlePngSelection(0)}
+      onPngLink={() => handlePngSelection(1)}
+      onSvg={() => handleSvgSelection(0)}
+      onSvgLink={() => handleSvgSelection(1)}
+      onPdf={() => downloadPdf('slate')}
+      onDeckPdf={() => downloadPdf('deck')}
+      onPptx={downloadPptx}
+      onDiagram={downloadDiagram}
+      onMermaid={() => {
+        setSlateOutput(null)
+        openMermaid('export')
+      }}
+      saveTo={<EnterpriseSlot name="slate.export.google" onExport={onExport} />}
+    />
   )
 }
 

@@ -13,11 +13,11 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ButtonBase from '@mui/material/ButtonBase'
-import Grid from '@mui/material/Grid2'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import IntegrationLogo from './IntegrationLogo'
+import ExportCard from '/imports/ui/components/slate/ExportCard.jsx'
 import { currentSlate, globalMessage } from '/imports/ui/jotai/atoms'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { connectGoogle, pickFiles, preloadGoogle } from './google'
@@ -183,20 +183,16 @@ export function GoogleExport({ onExport }) {
       show(tab, made.url)
     }, { tab })
   }
+  // Its own card in the Export dialog (ExportCard: the same look as the dialog's other groups).
   return (
-    <>
-      <Grid size={12}>
-        <Button variant="outlined" color="secondary" fullWidth data-google-save-drive="" onClick={saveToDrive}>Save to Google Drive</Button>
-      </Grid>
-      <Grid size={last ? 6 : 12}>
+    <ExportCard title="Save to" description="A picture of the slate in your Google Drive, or a Google Doc of its notes and picture." data-export-card="google">
+      <Box sx={{ mt: 'auto' }} />
+      <Button variant="outlined" color="secondary" fullWidth data-google-save-drive="" onClick={saveToDrive}>Save to Google Drive</Button>
+      <Box sx={{ display: 'grid', gridTemplateColumns: last ? '1fr 1fr' : '1fr', gap: 1 }}>
         <Button variant="outlined" color="secondary" fullWidth data-google-export-doc="" onClick={() => exportDoc(false)}>Export to Google Docs</Button>
-      </Grid>
-      {last && (
-        <Grid size={6}>
-          <Button variant="outlined" color="secondary" fullWidth data-google-update-doc="" onClick={() => exportDoc(true)}>Update this Doc</Button>
-        </Grid>
-      )}
-    </>
+        {last && <Button variant="outlined" color="secondary" fullWidth data-google-update-doc="" onClick={() => exportDoc(true)}>Update this Doc</Button>}
+      </Box>
+    </ExportCard>
   )
 }
 GoogleExport.propTypes = { onExport: PropTypes.func.isRequired }

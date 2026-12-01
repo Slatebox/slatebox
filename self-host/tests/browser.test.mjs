@@ -126,7 +126,7 @@ test('the instance offers no plans, quotas or cloud links it cannot provide', as
     await member.page.getByRole('button', { name: 'Slate settings and actions', exact: true }).first().click()
     await member.page.getByRole('menu', { name: 'Slate' }).getByRole('menuitem', { name: 'Export', exact: true }).click()
     await member.page.getByRole('button', { name: 'Download PNG' }).waitFor({ timeout: 30_000 })
-    assert.equal(await member.page.locator('[aria-label="copy png slatebox cloud link"], [aria-label="copy svg slatebox cloud link"]').count(), 0)
+    assert.equal(await member.page.locator('[aria-label="Copy hosted link to the PNG"], [aria-label="Copy hosted link to the SVG"], [data-export-cloud-link]').count(), 0)
 
     // The hosted pricing page does not exist here: /plans is an address the app has no page for, so
     // it shows the designed not-found page (4b3958f4), and a self-hosted server never sends it to

@@ -7,6 +7,7 @@
 // Nothing is added: no footer, no mark.
 import { ogCardMeasure, ogCardText } from '../methods/presentationCard.mjs'
 import { boxesMeet, validBox } from '../../imports/api/common/export-layout.mjs'
+import { rotatedBounds } from '../../imports/ui/components/presentations/presentationFraming.mjs'
 
 export const POLYGONS = Object.freeze({
   star: [[0.5, 0], [0.618, 0.382], [1, 0.382], [0.691, 0.618], [0.809, 1], [0.5, 0.764], [0.191, 1], [0.309, 0.618], [0, 0.382], [0.382, 0.382]],
@@ -210,9 +211,13 @@ function lineFor(line, byId, background) {
  *   frame: the part of the slate drawn (default: every note, with a margin); width/height: the
  *   document's size in px (default the frame's); hide: notes left out (a presentation step's).
  */
-export function slateSvg(picture, { frame = null, width = null, height = null, hide = null } = {}) {
+export function slateSvg(picture, { frame = null, width = null, height = null, hide = null, roll = 0 } = {}) {
   const hidden = new Set(hide || [])
   const box = validBox(frame) ? frame : pictureBounds(picture, hidden) || { x: 0, y: 0, width: 400, height: 300 }
+  // roll (degrees): the slate is turned about the frame's centre under a level frame, as the
+  // presenter's camera turns it (presentationCamera.mjs); what is drawn is what crosses the turned frame.
+  const turn = Number.isFinite(roll) && roll % 360 ? roll : 0
+  const reach = turn ? rotatedBounds(box, turn) : box
   const w = Number.isFinite(width) && width > 0 ? width : box.width
   const h = Number.isFinite(height) && height > 0 ? height : box.height
   const nodes = (picture?.nodes || []).filter((node) => !hidden.has(node.id))
@@ -220,7 +225,7 @@ export function slateSvg(picture, { frame = null, width = null, height = null, h
   const background = picture?.background || '#ffffff'
   // Only what crosses the frame is drawn (a tile of a large slate holds a few of its notes): a note
   // by its turned bounds, a line by the box around its two notes, with room for borders and labels.
-  const onPage = (b, slack) => !validBox(frame) || boxesMeet(b, box, slack)
+  const onPage = (b, slack) => !validBox(frame) || boxesMeet(b, reach, slack)
   const lines = (picture?.lines || []).filter((line) => {
     const a = byId.get(line.from)
     const b = byId.get(line.to)
@@ -237,5 +242,7 @@ export function slateSvg(picture, { frame = null, width = null, height = null, h
   return `<svg xmlns="http://www.w3.org/2000/svg"${attrs({ viewBox: `${f(box.x)} ${f(box.y)} ${f(box.width)} ${f(box.height)}`, width: f(w), height: f(h), preserveAspectRatio: 'xMidYMid meet' })}>` +
     `<title>${esc(picture?.name || 'Slate')}</title>` +
     `<rect${attrs({ x: f(box.x), y: f(box.y), width: f(box.width), height: f(box.height), fill: background })}/>` +
-    `<g>${lines}</g><g>${notes}</g></svg>`
+    (turn
+      ? `<g${attrs({ transform: `rotate(${f(turn)} ${f(box.x + box.width / 2)} ${f(box.y + box.height / 2)})` })}><g>${lines}</g><g>${notes}</g></g></svg>`
+      : `<g>${lines}</g><g>${notes}</g></svg>`)
 }
