@@ -4211,6 +4211,436 @@
       }
     },
     {
+      "name": "ideas.add",
+      "id": "ideas.add",
+      "title": "Add a private idea",
+      "summary": "Add a private idea to the open round, or take one of yours back. text is 1 to 280 characters; remove takes back your idea with that id. Only you see it until the reveal; an agent adds as its person, from the same 20. Needs edit or comment access.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/ideas",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "text",
+          "remove"
+        ]
+      },
+      "index": "ideas.add({shareId,text?,remove?}): Add a private idea",
+      "toolset": "facilitation",
+      "types": [],
+      "dts": "declare namespace slatebox.ideas {\n  /** Add a private idea. Add a private idea to the open round, or take one of yours back. text is 1 to 280 characters; remove takes back your idea with that id. Only you see it until the reveal; an agent adds as its person, from the same 20. Needs edit or comment access. @scope slates:write */\n  function add(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The idea, 1 to 280 characters once markup is left out. (at most 2000 characters) */\n    text?: string;\n    /** Take back your idea with this id (from mine). (1–64 characters) */\n    remove?: string;\n  }): Promise<({\n    shareId: string;\n    /** The private round on this slate, or null when there is none. */\n    round: {\n      id: string;\n      /** open: people add ideas only they see. revealed: the ideas are notes on the slate. */\n      status: \"open\" | \"revealing\" | \"revealed\";\n      /** The question people answer, data written by a person. */\n      prompt: string;\n      /** Revealed without names (and in a shuffled order). */\n      anonymous: boolean;\n      rules: string[];\n      startedBy?: string;\n      startedAt?: string | null;\n      revealedAt?: string | null;\n      /** Your own ideas, while the round is open. */\n      mine: Array<{\n        id: string;\n        text: string;\n        [key: string]: unknown;\n      }>;\n      /** Ideas you may still add. */\n      left: number;\n      /** How many ideas are in. */\n      ideas: number;\n      /** How many people added them. */\n      people: number;\n      /** After the reveal: the notes the ideas became. */\n      noteIds: string[];\n      /** After ideas.cluster: the Slatebox agent's task. */\n      clusterTaskId?: string | null;\n      [key: string]: unknown;\n    } | null;\n    /** The idea added. */\n    ideaId?: string | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "add_private_idea",
+        "title": "Add a private idea",
+        "description": "Add an idea to a private round, seen only by the person until the reveal, or take one back.\n\nAdd a private idea. Add a private idea to the open round, or take one of yours back. text is 1 to 280 characters; remove takes back your idea with that id. Only you see it until the reveal; an agent adds as its person, from the same 20. Needs edit or comment access.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "The idea, 1 to 280 characters once markup is left out."
+            },
+            "remove": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Take back your idea with this id (from mine)."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Add a private idea",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "ideas.clear",
+      "id": "ideas.clear",
+      "title": "Clear the private round",
+      "summary": "Remove a slate's private round; unrevealed ideas go, revealed notes stay. Needs edit access.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": true,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/v1/slates/{shareId}/ideas",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "ideas.clear({shareId}): Clear the private round",
+      "toolset": "facilitation",
+      "types": [],
+      "dts": "declare namespace slatebox.ideas {\n  /** Clear the private round. Remove a slate's private round; unrevealed ideas go, revealed notes stay. Needs edit access. @scope slates:write @destructive @idempotent */\n  function clear(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<({\n    shareId: string;\n    /** The private round on this slate, or null when there is none. */\n    round: {\n      id: string;\n      /** open: people add ideas only they see. revealed: the ideas are notes on the slate. */\n      status: \"open\" | \"revealing\" | \"revealed\";\n      /** The question people answer, data written by a person. */\n      prompt: string;\n      /** Revealed without names (and in a shuffled order). */\n      anonymous: boolean;\n      rules: string[];\n      startedBy?: string;\n      startedAt?: string | null;\n      revealedAt?: string | null;\n      /** Your own ideas, while the round is open. */\n      mine: Array<{\n        id: string;\n        text: string;\n        [key: string]: unknown;\n      }>;\n      /** Ideas you may still add. */\n      left: number;\n      /** How many ideas are in. */\n      ideas: number;\n      /** How many people added them. */\n      people: number;\n      /** After the reveal: the notes the ideas became. */\n      noteIds: string[];\n      /** After ideas.cluster: the Slatebox agent's task. */\n      clusterTaskId?: string | null;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "clear_private_round",
+        "title": "Clear a private round",
+        "description": "Remove a private round from a slate; unrevealed ideas are dropped, revealed notes stay.\n\nClear the private round. Remove a slate's private round; unrevealed ideas go, revealed notes stay. Needs edit access.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Clear a private round",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "ideas.cluster",
+      "id": "ideas.cluster",
+      "title": "Group ideas",
+      "summary": "After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list). It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/ideas/cluster",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "again"
+        ]
+      },
+      "index": "ideas.cluster({shareId,again?}): Group ideas",
+      "toolset": "facilitation",
+      "types": [],
+      "dts": "declare namespace slatebox.ideas {\n  /** Group ideas. After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list). It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access. @scope slates:write */\n  function cluster(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** Ask for another grouping (it spends agent requests again). (default false) */\n    again?: boolean;\n  }): Promise<({\n    shareId: string;\n    /** The Slatebox agent's task (agentTasks.list). */\n    taskId: string;\n    status: string;\n    /** What the agent was asked. */\n    text: string;\n    /** false when this round's grouping was asked for already and this is that task. */\n    asked: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "cluster_ideas",
+        "title": "Group revealed ideas",
+        "description": "After a private round is revealed, have the Slatebox agent group its notes into themes.\n\nGroup ideas. After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list). It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "again": {
+              "type": "boolean",
+              "default": false,
+              "description": "Ask for another grouping (it spends agent requests again)."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Group revealed ideas",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "ideas.get",
+      "id": "ideas.get",
+      "title": "Private round",
+      "summary": "A slate's private round: its question, your own ideas and the counts. Nobody else's words before the reveal.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/slates/{shareId}/ideas",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "ideas.get({shareId}): Private round",
+      "toolset": "facilitation",
+      "types": [],
+      "dts": "declare namespace slatebox.ideas {\n  /** Private round. A slate's private round: its question, your own ideas and the counts. Nobody else's words before the reveal. @scope slates:read */\n  function get(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<{\n    shareId: string;\n    /** The private round on this slate, or null when there is none. */\n    round: {\n      id: string;\n      /** open: people add ideas only they see. revealed: the ideas are notes on the slate. */\n      status: \"open\" | \"revealing\" | \"revealed\";\n      /** The question people answer, data written by a person. */\n      prompt: string;\n      /** Revealed without names (and in a shuffled order). */\n      anonymous: boolean;\n      rules: string[];\n      startedBy?: string;\n      startedAt?: string | null;\n      revealedAt?: string | null;\n      /** Your own ideas, while the round is open. */\n      mine: Array<{\n        id: string;\n        text: string;\n        [key: string]: unknown;\n      }>;\n      /** Ideas you may still add. */\n      left: number;\n      /** How many ideas are in. */\n      ideas: number;\n      /** How many people added them. */\n      people: number;\n      /** After the reveal: the notes the ideas became. */\n      noteIds: string[];\n      /** After ideas.cluster: the Slatebox agent's task. */\n      clusterTaskId?: string | null;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_private_round",
+        "title": "Read a private round",
+        "description": "Read the private round on a slate: its question, your own ideas, and how many ideas are in.\n\nPrivate round. A slate's private round: its question, your own ideas and the counts. Nobody else's words before the reveal.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Read a private round",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "ideas.reveal",
+      "id": "ideas.reveal",
+      "title": "Reveal private ideas",
+      "summary": "Reveal the private round: every idea goes on the slate as a sticky note at once. They go beside the slate's notes: without names in a shuffled order when the round is anonymous, each with its author's name otherwise. Revealing again changes nothing. Needs edit access.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/ideas/reveal",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "ideas.reveal({shareId}): Reveal private ideas",
+      "toolset": "facilitation",
+      "types": [],
+      "dts": "declare namespace slatebox.ideas {\n  /** Reveal private ideas. Reveal the private round: every idea goes on the slate as a sticky note at once. They go beside the slate's notes: without names in a shuffled order when the round is anonymous, each with its author's name otherwise. Revealing again changes nothing. Needs edit access. @scope slates:write @idempotent */\n  function reveal(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<({\n    shareId: string;\n    /** The private round on this slate, or null when there is none. */\n    round: {\n      id: string;\n      /** open: people add ideas only they see. revealed: the ideas are notes on the slate. */\n      status: \"open\" | \"revealing\" | \"revealed\";\n      /** The question people answer, data written by a person. */\n      prompt: string;\n      /** Revealed without names (and in a shuffled order). */\n      anonymous: boolean;\n      rules: string[];\n      startedBy?: string;\n      startedAt?: string | null;\n      revealedAt?: string | null;\n      /** Your own ideas, while the round is open. */\n      mine: Array<{\n        id: string;\n        text: string;\n        [key: string]: unknown;\n      }>;\n      /** Ideas you may still add. */\n      left: number;\n      /** How many ideas are in. */\n      ideas: number;\n      /** How many people added them. */\n      people: number;\n      /** After the reveal: the notes the ideas became. */\n      noteIds: string[];\n      /** After ideas.cluster: the Slatebox agent's task. */\n      clusterTaskId?: string | null;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "reveal_private_round",
+        "title": "Reveal a private round",
+        "description": "Reveal a private round: every idea goes on the slate as a note at once, without names when the round is anonymous.\n\nReveal private ideas. Reveal the private round: every idea goes on the slate as a sticky note at once. They go beside the slate's notes: without names in a shuffled order when the round is anonymous, each with its author's name otherwise. Revealing again changes nothing. Needs edit access.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Reveal a private round",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "ideas.start",
+      "id": "ideas.start",
+      "title": "Start a private round",
+      "summary": "Start a private round: people add ideas only they see, revealed together as notes. Everyone who can edit or comment adds; someone who can edit reveals. anonymous (default true) reveals them without names. Refused with round_in_progress while a round is on the slate; replace: true drops it and its private ideas. Needs edit access.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": true,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/ideas/start",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "prompt",
+          "anonymous",
+          "replace"
+        ]
+      },
+      "index": "ideas.start({shareId,prompt?,anonymous?,replace?}): Start a private round",
+      "toolset": "facilitation",
+      "types": [],
+      "dts": "declare namespace slatebox.ideas {\n  /** Start a private round. Start a private round: people add ideas only they see, revealed together as notes. Everyone who can edit or comment adds; someone who can edit reveals. anonymous (default true) reveals them without names. Refused with round_in_progress while a round is on the slate; replace: true drops it and its private ideas. Needs edit access. @scope slates:write @destructive */\n  function start(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The question people answer, such as \"What went well?\". (at most 160 characters) */\n    prompt?: string;\n    /** Reveal the ideas without names. (default true) */\n    anonymous?: boolean;\n    /** Drop the round on the slate, and everyone's private ideas, and start this one. (default false) */\n    replace?: boolean;\n  }): Promise<({\n    shareId: string;\n    /** The private round on this slate, or null when there is none. */\n    round: {\n      id: string;\n      /** open: people add ideas only they see. revealed: the ideas are notes on the slate. */\n      status: \"open\" | \"revealing\" | \"revealed\";\n      /** The question people answer, data written by a person. */\n      prompt: string;\n      /** Revealed without names (and in a shuffled order). */\n      anonymous: boolean;\n      rules: string[];\n      startedBy?: string;\n      startedAt?: string | null;\n      revealedAt?: string | null;\n      /** Your own ideas, while the round is open. */\n      mine: Array<{\n        id: string;\n        text: string;\n        [key: string]: unknown;\n      }>;\n      /** Ideas you may still add. */\n      left: number;\n      /** How many ideas are in. */\n      ideas: number;\n      /** How many people added them. */\n      people: number;\n      /** After the reveal: the notes the ideas became. */\n      noteIds: string[];\n      /** After ideas.cluster: the Slatebox agent's task. */\n      clusterTaskId?: string | null;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "start_private_round",
+        "title": "Start a private round",
+        "description": "Start a private round on a slate: everyone adds ideas only they see, then they are revealed together as notes, without names by default.\n\nStart a private round. Start a private round: people add ideas only they see, revealed together as notes. Everyone who can edit or comment adds; someone who can edit reveals. anonymous (default true) reveals them without names. Refused with round_in_progress while a round is on the slate; replace: true drops it and its private ideas. Needs edit access.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "prompt": {
+              "type": "string",
+              "maxLength": 160,
+              "description": "The question people answer, such as \"What went well?\"."
+            },
+            "anonymous": {
+              "type": "boolean",
+              "default": true,
+              "description": "Reveal the ideas without names."
+            },
+            "replace": {
+              "type": "boolean",
+              "default": false,
+              "description": "Drop the round on the slate, and everyone's private ideas, and start this one."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Start a private round",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "instance.describe",
       "id": "instance.describe",
       "title": "Server",

@@ -27111,6 +27111,9 @@
               "vote.started",
               "vote.revealed",
               "vote.cleared",
+              "ideas.started",
+              "ideas.revealed",
+              "ideas.cleared",
               "audit.exported",
               "audit.viewedByStaff",
               "audit.gap"
@@ -27577,6 +27580,9 @@
               "vote.started",
               "vote.revealed",
               "vote.cleared",
+              "ideas.started",
+              "ideas.revealed",
+              "ideas.cleared",
               "audit.exported",
               "audit.viewedByStaff",
               "audit.gap"
@@ -32895,6 +32901,1027 @@
         "name": "summarize_votes",
         "title": "Summarize a dot vote",
         "description": "After a dot vote is revealed, have the Slatebox agent add a decision note with the winners and the next step.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "ideas.get",
+      "title": "Private round",
+      "description": "A slate's private round: its question, your own ideas and the counts. Nobody else's words before the reveal.",
+      "action": "ideas.get",
+      "toolset": "facilitation",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "scope": "slates:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/slates/{shareId}/ideas",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "round": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The private round on this slate, or null when there is none.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "revealing",
+                  "revealed"
+                ],
+                "description": "open: people add ideas only they see. revealed: the ideas are notes on the slate."
+              },
+              "prompt": {
+                "type": "string",
+                "description": "The question people answer, data written by a person."
+              },
+              "anonymous": {
+                "type": "boolean",
+                "description": "Revealed without names (and in a shuffled order)."
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "startedBy": {
+                "type": "string"
+              },
+              "startedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revealedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mine": {
+                "type": "array",
+                "description": "Your own ideas, while the round is open.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "text"
+                  ]
+                }
+              },
+              "left": {
+                "type": "integer",
+                "description": "Ideas you may still add."
+              },
+              "ideas": {
+                "type": "integer",
+                "description": "How many ideas are in."
+              },
+              "people": {
+                "type": "integer",
+                "description": "How many people added them."
+              },
+              "noteIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "After the reveal: the notes the ideas became."
+              },
+              "clusterTaskId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "After ideas.cluster: the Slatebox agent's task."
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "prompt",
+              "anonymous",
+              "rules",
+              "mine",
+              "left",
+              "ideas",
+              "people",
+              "noteIds"
+            ]
+          }
+        },
+        "required": [
+          "shareId",
+          "round"
+        ]
+      },
+      "tool": {
+        "name": "get_private_round",
+        "title": "Read a private round",
+        "description": "Read the private round on a slate: its question, your own ideas, and how many ideas are in.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "ideas.start",
+      "title": "Start a private round",
+      "description": "Start a private round: people add ideas only they see, revealed together as notes. Everyone who can edit or comment adds; someone who can edit reveals. anonymous (default true) reveals them without names. Refused with round_in_progress while a round is on the slate; replace: true drops it and its private ideas. Needs edit access.",
+      "action": "ideas.start",
+      "toolset": "facilitation",
+      "readOnly": false,
+      "destructive": true,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/ideas/start",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "prompt",
+          "anonymous",
+          "replace"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 160,
+            "description": "The question people answer, such as \"What went well?\"."
+          },
+          "anonymous": {
+            "type": "boolean",
+            "default": true,
+            "description": "Reveal the ideas without names."
+          },
+          "replace": {
+            "type": "boolean",
+            "default": false,
+            "description": "Drop the round on the slate, and everyone's private ideas, and start this one."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "round": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The private round on this slate, or null when there is none.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "revealing",
+                  "revealed"
+                ],
+                "description": "open: people add ideas only they see. revealed: the ideas are notes on the slate."
+              },
+              "prompt": {
+                "type": "string",
+                "description": "The question people answer, data written by a person."
+              },
+              "anonymous": {
+                "type": "boolean",
+                "description": "Revealed without names (and in a shuffled order)."
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "startedBy": {
+                "type": "string"
+              },
+              "startedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revealedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mine": {
+                "type": "array",
+                "description": "Your own ideas, while the round is open.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "text"
+                  ]
+                }
+              },
+              "left": {
+                "type": "integer",
+                "description": "Ideas you may still add."
+              },
+              "ideas": {
+                "type": "integer",
+                "description": "How many ideas are in."
+              },
+              "people": {
+                "type": "integer",
+                "description": "How many people added them."
+              },
+              "noteIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "After the reveal: the notes the ideas became."
+              },
+              "clusterTaskId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "After ideas.cluster: the Slatebox agent's task."
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "prompt",
+              "anonymous",
+              "rules",
+              "mine",
+              "left",
+              "ideas",
+              "people",
+              "noteIds"
+            ]
+          }
+        },
+        "required": [
+          "shareId",
+          "round"
+        ]
+      },
+      "tool": {
+        "name": "start_private_round",
+        "title": "Start a private round",
+        "description": "Start a private round on a slate: everyone adds ideas only they see, then they are revealed together as notes, without names by default.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "ideas.add",
+      "title": "Add a private idea",
+      "description": "Add a private idea to the open round, or take one of yours back. text is 1 to 280 characters; remove takes back your idea with that id. Only you see it until the reveal; an agent adds as its person, from the same 20. Needs edit or comment access.",
+      "action": "ideas.add",
+      "toolset": "facilitation",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/ideas",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "text",
+          "remove"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "The idea, 1 to 280 characters once markup is left out."
+          },
+          "remove": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Take back your idea with this id (from mine)."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "round": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The private round on this slate, or null when there is none.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "revealing",
+                  "revealed"
+                ],
+                "description": "open: people add ideas only they see. revealed: the ideas are notes on the slate."
+              },
+              "prompt": {
+                "type": "string",
+                "description": "The question people answer, data written by a person."
+              },
+              "anonymous": {
+                "type": "boolean",
+                "description": "Revealed without names (and in a shuffled order)."
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "startedBy": {
+                "type": "string"
+              },
+              "startedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revealedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mine": {
+                "type": "array",
+                "description": "Your own ideas, while the round is open.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "text"
+                  ]
+                }
+              },
+              "left": {
+                "type": "integer",
+                "description": "Ideas you may still add."
+              },
+              "ideas": {
+                "type": "integer",
+                "description": "How many ideas are in."
+              },
+              "people": {
+                "type": "integer",
+                "description": "How many people added them."
+              },
+              "noteIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "After the reveal: the notes the ideas became."
+              },
+              "clusterTaskId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "After ideas.cluster: the Slatebox agent's task."
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "prompt",
+              "anonymous",
+              "rules",
+              "mine",
+              "left",
+              "ideas",
+              "people",
+              "noteIds"
+            ]
+          },
+          "ideaId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The idea added."
+          }
+        },
+        "required": [
+          "shareId",
+          "round"
+        ]
+      },
+      "tool": {
+        "name": "add_private_idea",
+        "title": "Add a private idea",
+        "description": "Add an idea to a private round, seen only by the person until the reveal, or take one back.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "ideas.reveal",
+      "title": "Reveal private ideas",
+      "description": "Reveal the private round: every idea goes on the slate as a sticky note at once. They go beside the slate's notes: without names in a shuffled order when the round is anonymous, each with its author's name otherwise. Revealing again changes nothing. Needs edit access.",
+      "action": "ideas.reveal",
+      "toolset": "facilitation",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/ideas/reveal",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "round": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The private round on this slate, or null when there is none.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "revealing",
+                  "revealed"
+                ],
+                "description": "open: people add ideas only they see. revealed: the ideas are notes on the slate."
+              },
+              "prompt": {
+                "type": "string",
+                "description": "The question people answer, data written by a person."
+              },
+              "anonymous": {
+                "type": "boolean",
+                "description": "Revealed without names (and in a shuffled order)."
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "startedBy": {
+                "type": "string"
+              },
+              "startedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revealedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mine": {
+                "type": "array",
+                "description": "Your own ideas, while the round is open.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "text"
+                  ]
+                }
+              },
+              "left": {
+                "type": "integer",
+                "description": "Ideas you may still add."
+              },
+              "ideas": {
+                "type": "integer",
+                "description": "How many ideas are in."
+              },
+              "people": {
+                "type": "integer",
+                "description": "How many people added them."
+              },
+              "noteIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "After the reveal: the notes the ideas became."
+              },
+              "clusterTaskId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "After ideas.cluster: the Slatebox agent's task."
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "prompt",
+              "anonymous",
+              "rules",
+              "mine",
+              "left",
+              "ideas",
+              "people",
+              "noteIds"
+            ]
+          }
+        },
+        "required": [
+          "shareId",
+          "round"
+        ]
+      },
+      "tool": {
+        "name": "reveal_private_round",
+        "title": "Reveal a private round",
+        "description": "Reveal a private round: every idea goes on the slate as a note at once, without names when the round is anonymous.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "ideas.clear",
+      "title": "Clear the private round",
+      "description": "Remove a slate's private round; unrevealed ideas go, revealed notes stay. Needs edit access.",
+      "action": "ideas.clear",
+      "toolset": "facilitation",
+      "readOnly": false,
+      "destructive": true,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/v1/slates/{shareId}/ideas",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "round": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The private round on this slate, or null when there is none.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "revealing",
+                  "revealed"
+                ],
+                "description": "open: people add ideas only they see. revealed: the ideas are notes on the slate."
+              },
+              "prompt": {
+                "type": "string",
+                "description": "The question people answer, data written by a person."
+              },
+              "anonymous": {
+                "type": "boolean",
+                "description": "Revealed without names (and in a shuffled order)."
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "startedBy": {
+                "type": "string"
+              },
+              "startedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revealedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mine": {
+                "type": "array",
+                "description": "Your own ideas, while the round is open.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "text"
+                  ]
+                }
+              },
+              "left": {
+                "type": "integer",
+                "description": "Ideas you may still add."
+              },
+              "ideas": {
+                "type": "integer",
+                "description": "How many ideas are in."
+              },
+              "people": {
+                "type": "integer",
+                "description": "How many people added them."
+              },
+              "noteIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "After the reveal: the notes the ideas became."
+              },
+              "clusterTaskId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "After ideas.cluster: the Slatebox agent's task."
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "prompt",
+              "anonymous",
+              "rules",
+              "mine",
+              "left",
+              "ideas",
+              "people",
+              "noteIds"
+            ]
+          }
+        },
+        "required": [
+          "shareId",
+          "round"
+        ]
+      },
+      "tool": {
+        "name": "clear_private_round",
+        "title": "Clear a private round",
+        "description": "Remove a private round from a slate; unrevealed ideas are dropped, revealed notes stay.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "ideas.cluster",
+      "title": "Group ideas",
+      "description": "After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list). It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access.",
+      "action": "ideas.cluster",
+      "toolset": "facilitation",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/ideas/cluster",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "again"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "again": {
+            "type": "boolean",
+            "default": false,
+            "description": "Ask for another grouping (it spends agent requests again)."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string",
+            "description": "The Slatebox agent's task (agentTasks.list)."
+          },
+          "status": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "What the agent was asked."
+          },
+          "asked": {
+            "type": "boolean",
+            "description": "false when this round's grouping was asked for already and this is that task."
+          }
+        },
+        "required": [
+          "shareId",
+          "taskId",
+          "status",
+          "text",
+          "asked"
+        ]
+      },
+      "tool": {
+        "name": "cluster_ideas",
+        "title": "Group revealed ideas",
+        "description": "After a private round is revealed, have the Slatebox agent group its notes into themes.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,

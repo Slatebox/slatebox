@@ -1109,6 +1109,248 @@ declare namespace slatebox.feedback {
   }) & { mode: "save" }>;
 }
 
+declare namespace slatebox.ideas {
+  /** Add a private idea. Add a private idea to the open round, or take one of yours back. text is 1 to 280 characters; remove takes back your idea with that id. Only you see it until the reveal; an agent adds as its person, from the same 20. Needs edit or comment access. @scope slates:write */
+  function add(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The idea, 1 to 280 characters once markup is left out. (at most 2000 characters) */
+    text?: string;
+    /** Take back your idea with this id (from mine). (1–64 characters) */
+    remove?: string;
+  }): Promise<({
+    shareId: string;
+    /** The private round on this slate, or null when there is none. */
+    round: {
+      id: string;
+      /** open: people add ideas only they see. revealed: the ideas are notes on the slate. */
+      status: "open" | "revealing" | "revealed";
+      /** The question people answer, data written by a person. */
+      prompt: string;
+      /** Revealed without names (and in a shuffled order). */
+      anonymous: boolean;
+      rules: string[];
+      startedBy?: string;
+      startedAt?: string | null;
+      revealedAt?: string | null;
+      /** Your own ideas, while the round is open. */
+      mine: Array<{
+        id: string;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      /** Ideas you may still add. */
+      left: number;
+      /** How many ideas are in. */
+      ideas: number;
+      /** How many people added them. */
+      people: number;
+      /** After the reveal: the notes the ideas became. */
+      noteIds: string[];
+      /** After ideas.cluster: the Slatebox agent's task. */
+      clusterTaskId?: string | null;
+      [key: string]: unknown;
+    } | null;
+    /** The idea added. */
+    ideaId?: string | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.ideas {
+  /** Clear the private round. Remove a slate's private round; unrevealed ideas go, revealed notes stay. Needs edit access. @scope slates:write @destructive @idempotent */
+  function clear(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<({
+    shareId: string;
+    /** The private round on this slate, or null when there is none. */
+    round: {
+      id: string;
+      /** open: people add ideas only they see. revealed: the ideas are notes on the slate. */
+      status: "open" | "revealing" | "revealed";
+      /** The question people answer, data written by a person. */
+      prompt: string;
+      /** Revealed without names (and in a shuffled order). */
+      anonymous: boolean;
+      rules: string[];
+      startedBy?: string;
+      startedAt?: string | null;
+      revealedAt?: string | null;
+      /** Your own ideas, while the round is open. */
+      mine: Array<{
+        id: string;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      /** Ideas you may still add. */
+      left: number;
+      /** How many ideas are in. */
+      ideas: number;
+      /** How many people added them. */
+      people: number;
+      /** After the reveal: the notes the ideas became. */
+      noteIds: string[];
+      /** After ideas.cluster: the Slatebox agent's task. */
+      clusterTaskId?: string | null;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.ideas {
+  /** Group ideas. After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list). It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access. @scope slates:write */
+  function cluster(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** Ask for another grouping (it spends agent requests again). (default false) */
+    again?: boolean;
+  }): Promise<({
+    shareId: string;
+    /** The Slatebox agent's task (agentTasks.list). */
+    taskId: string;
+    status: string;
+    /** What the agent was asked. */
+    text: string;
+    /** false when this round's grouping was asked for already and this is that task. */
+    asked: boolean;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.ideas {
+  /** Private round. A slate's private round: its question, your own ideas and the counts. Nobody else's words before the reveal. @scope slates:read */
+  function get(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<{
+    shareId: string;
+    /** The private round on this slate, or null when there is none. */
+    round: {
+      id: string;
+      /** open: people add ideas only they see. revealed: the ideas are notes on the slate. */
+      status: "open" | "revealing" | "revealed";
+      /** The question people answer, data written by a person. */
+      prompt: string;
+      /** Revealed without names (and in a shuffled order). */
+      anonymous: boolean;
+      rules: string[];
+      startedBy?: string;
+      startedAt?: string | null;
+      revealedAt?: string | null;
+      /** Your own ideas, while the round is open. */
+      mine: Array<{
+        id: string;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      /** Ideas you may still add. */
+      left: number;
+      /** How many ideas are in. */
+      ideas: number;
+      /** How many people added them. */
+      people: number;
+      /** After the reveal: the notes the ideas became. */
+      noteIds: string[];
+      /** After ideas.cluster: the Slatebox agent's task. */
+      clusterTaskId?: string | null;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.ideas {
+  /** Reveal private ideas. Reveal the private round: every idea goes on the slate as a sticky note at once. They go beside the slate's notes: without names in a shuffled order when the round is anonymous, each with its author's name otherwise. Revealing again changes nothing. Needs edit access. @scope slates:write @idempotent */
+  function reveal(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<({
+    shareId: string;
+    /** The private round on this slate, or null when there is none. */
+    round: {
+      id: string;
+      /** open: people add ideas only they see. revealed: the ideas are notes on the slate. */
+      status: "open" | "revealing" | "revealed";
+      /** The question people answer, data written by a person. */
+      prompt: string;
+      /** Revealed without names (and in a shuffled order). */
+      anonymous: boolean;
+      rules: string[];
+      startedBy?: string;
+      startedAt?: string | null;
+      revealedAt?: string | null;
+      /** Your own ideas, while the round is open. */
+      mine: Array<{
+        id: string;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      /** Ideas you may still add. */
+      left: number;
+      /** How many ideas are in. */
+      ideas: number;
+      /** How many people added them. */
+      people: number;
+      /** After the reveal: the notes the ideas became. */
+      noteIds: string[];
+      /** After ideas.cluster: the Slatebox agent's task. */
+      clusterTaskId?: string | null;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.ideas {
+  /** Start a private round. Start a private round: people add ideas only they see, revealed together as notes. Everyone who can edit or comment adds; someone who can edit reveals. anonymous (default true) reveals them without names. Refused with round_in_progress while a round is on the slate; replace: true drops it and its private ideas. Needs edit access. @scope slates:write @destructive */
+  function start(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The question people answer, such as "What went well?". (at most 160 characters) */
+    prompt?: string;
+    /** Reveal the ideas without names. (default true) */
+    anonymous?: boolean;
+    /** Drop the round on the slate, and everyone's private ideas, and start this one. (default false) */
+    replace?: boolean;
+  }): Promise<({
+    shareId: string;
+    /** The private round on this slate, or null when there is none. */
+    round: {
+      id: string;
+      /** open: people add ideas only they see. revealed: the ideas are notes on the slate. */
+      status: "open" | "revealing" | "revealed";
+      /** The question people answer, data written by a person. */
+      prompt: string;
+      /** Revealed without names (and in a shuffled order). */
+      anonymous: boolean;
+      rules: string[];
+      startedBy?: string;
+      startedAt?: string | null;
+      revealedAt?: string | null;
+      /** Your own ideas, while the round is open. */
+      mine: Array<{
+        id: string;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      /** Ideas you may still add. */
+      left: number;
+      /** How many ideas are in. */
+      ideas: number;
+      /** How many people added them. */
+      people: number;
+      /** After the reveal: the notes the ideas became. */
+      noteIds: string[];
+      /** After ideas.cluster: the Slatebox agent's task. */
+      clusterTaskId?: string | null;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
 declare namespace slatebox.instance {
   /** Server. What this Slatebox instance is and can do. Without a token: its id, name, contract version and where to sign in. With a token: also the build, capability flags, limits, the canvas and workshop vocabularies, the routes it serves and your account. */
   function describe(input: Record<string, unknown>): Promise<{
