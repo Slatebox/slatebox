@@ -30,6 +30,7 @@ import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
 import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined'
 import UploadFile from '@mui/icons-material/UploadFile'
 import HowToVote from '@mui/icons-material/HowToVote'
+import LightbulbOutlined from '@mui/icons-material/LightbulbOutlined'
 import HuddleUp from './HuddleUp'
 import CreativeSlate from './CreativeSlate'
 import AccountMenu, { Avatar, displayName, useSaveYourWork } from './AccountMenu'
@@ -48,6 +49,7 @@ import { presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
 import FeedbackButton from './feedback/FeedbackButton'
 import { votingSetupOpen } from './voting/VotingBar'
+import { ideasSetupOpen } from './ideas/IdeasBar'
 
 // One entry per person (presentPeople), named as every viewer and their pointer name them.
 const peerName = p => p.userName
@@ -75,6 +77,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   const openSignOff = useSetAtom(signOffDialog)
   const openImport = useSetAtom(importDiagramDialog)
   const openVoting = useSetAtom(votingSetupOpen)
+  const openIdeas = useSetAtom(ideasSetupOpen)
   const afterSlateMenu = useRef(null)
   const [askOpen, setAskOpen] = useAtom(conversationOpen)
   // Pressed as soon as it is in sight, even while the conversation is still on its way (conversation-toggle.mjs).
@@ -192,6 +195,8 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     manage && { key: 'colors', label: 'Slate style', icon: <Brush />, run: () => onSettings('colorPanel'), disabled: busy },
     // Dot voting and the shared timer (free for everyone): someone who may edit starts them; everyone on the slate sees the bar.
     manage && !overlayKind && { key: 'vote', label: 'Vote and timer', hint: 'Dot vote with a shared timer', icon: <HowToVote />, run: () => openVoting(true), disabled: busy },
+    // A private round (free for everyone): everyone adds ideas only they see, revealed together as notes.
+    manage && !overlayKind && { key: 'ideas', label: 'Private ideas', hint: 'Add ideas alone, reveal them together', icon: <LightbulbOutlined />, run: () => openIdeas(true), disabled: busy },
     // Signed-off versions (free for everyone): an editor, or someone in the slate's team, signs off the version
     // saved now; everyone signed in reads the signed-off versions (and an editor the recent ones) in Versions.
     user && !guest && (manage || (user.orgId && slate?.orgId === user.orgId)) && { key: 'review', label: 'Mark as reviewed', hint: 'Sign off this version', icon: <VerifiedOutlined />, run: () => openSignOff('review'), disabled: busy },

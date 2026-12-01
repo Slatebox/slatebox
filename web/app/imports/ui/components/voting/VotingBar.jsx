@@ -9,7 +9,6 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { useTracker } from 'meteor/react-meteor-data'
 import { atom, useAtom } from 'jotai'
-import Box from '@mui/material/Box'
 import VotingBarView from './VotingBarView'
 import { barModel } from './voting-bar-model.mjs'
 
@@ -74,12 +73,10 @@ export default function VotingBar({ shareId, selectedIds = [], selectedLabel = '
     }
   }
 
+  // Placed by the canvas page, at the top of the canvas's own area with the ideas bar (Canvas.jsx).
   return (
-    // Inside the canvas's own area, centered at the top: never over the panels beside it.
-    <Box sx={{ position: 'absolute', top: 12, left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 5, pointerEvents: 'none', '& > *': { pointerEvents: 'auto' } }}>
-      <VotingBarView model={model} onCall={onCall} busy={busy} error={error} notice={notice}
-        onSetup={() => setSetup(true)} onCloseSetup={() => setSetup(false)} onShowAll={() => setAllResults(true)} />
-    </Box>
+    <VotingBarView model={model} onCall={onCall} busy={busy} error={error} notice={notice}
+      onSetup={() => setSetup(true)} onCloseSetup={() => setSetup(false)} onShowAll={() => setAllResults(true)} />
   )
 }
 

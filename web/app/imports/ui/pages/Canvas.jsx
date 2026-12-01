@@ -13,6 +13,7 @@ import Cookies from 'js-cookie'
 import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import Snackbar from '@mui/material/Snackbar'
+import Box from '@mui/material/Box'
 import React, { useEffect } from 'react'
 import Grid from '@mui/material/Grid2'
 import cloneDeep from 'lodash.clonedeep'
@@ -85,6 +86,7 @@ import { workshopNamesSlate } from '../../api/common/workshop-notes.mjs'
 import { MAX_BOARDS, slateBoards } from '../../api/common/slate-boards.mjs'
 import CommentDrawer from '../components/CommentDrawer'
 import VotingBar, { voteSelection } from '../components/voting/VotingBar'
+import IdeasBar from '../components/ideas/IdeasBar'
 import SlateDrawer from '../components/SlateDrawer'
 import SlateSharing from '../components/slate/SlateSharing'
 import CollaborationUsers from '../components/CollaborationUsers'
@@ -1529,9 +1531,13 @@ export default function Canvas() {
                 !viewOnly && !commentOnly)} />
             {/* While the slate opens (a new one, or one reopened), the same calm moment as /new, over the canvas. */}
             {!boardLoaded && !asEmbed && <SlateLoading fill={false} />}
-            {/* Dot voting and the shared timer, at the top of the canvas while either is on (everyone on the slate). */}
+            {/* Dot voting and the shared timer, and a private round of ideas, at the top of the canvas while either is on
+                (everyone on the slate), one under the other: inside the canvas's own area, never over the panels beside it. */}
             {boardLoaded && !overlayKind && !asEmbed && slate.current && (
-              <VotingBar shareId={slate.current.shareId ?? id} {...voteSelection(selectionFrame, boards, slate.current)} />
+              <Box data-facilitation-bars="" sx={{ position: 'absolute', top: 12, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, zIndex: 5, pointerEvents: 'none', '& > *': { pointerEvents: 'auto' } }}>
+                <VotingBar shareId={slate.current.shareId ?? id} {...voteSelection(selectionFrame, boards, slate.current)} />
+                <IdeasBar shareId={slate.current.shareId ?? id} />
+              </Box>
             )}
             {/* The bar over the selection, inside the canvas's own area: never under the panel beside it. */}
             {boardLoaded && !overlayKind && !asEmbed && slate.current && (
