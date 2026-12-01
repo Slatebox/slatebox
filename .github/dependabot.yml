@@ -59,6 +59,11 @@ updates:
       # updates within 7 still come through the app group.
       - dependency-name: "@babel/runtime"
         update-types: [version-update:semver-major]
+      # @babel/core stays on 7 too: Meteor compiles with Babel 7, and the Babel 7 plugin the app's
+      # package.json "babel" config loads (@babel/plugin-transform-private-methods) needs a Babel 7
+      # core (2026-12-01, PR #59).
+      - dependency-name: "@babel/core"
+        update-types: [version-update:semver-major]
     groups:
       # react and react-dom move together: a react-dom major alone cannot run (its peer is the
       # same react major; PR #55, 2026-12-01). A React major is migration work of its own.
