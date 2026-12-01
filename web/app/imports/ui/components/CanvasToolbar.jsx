@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { Meteor } from 'meteor/meteor'
@@ -51,6 +51,9 @@ import usePhoneView from '../common/usePhoneView'
 import FeedbackButton from './feedback/FeedbackButton'
 import { votingSetupOpen } from './voting/VotingBar'
 import { ideasSetupOpen } from './ideas/IdeasBar'
+import EnterpriseSlot from '../common/EnterpriseSlot'
+import { enterpriseSlots } from '../../api/client/enterprise-slots.mjs'
+import SyncIcon from '@mui/icons-material/Sync'
 
 // One entry per person (presentPeople), named as every viewer and their pointer name them.
 const peerName = p => p.userName
@@ -79,6 +82,9 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   const openImport = useSetAtom(importDiagramDialog)
   const openVoting = useSetAtom(votingSetupOpen)
   const openIdeas = useSetAtom(ideasSetupOpen)
+  // Linear cards (enterprise slot canvas.syncedCards): on a slate with a board, where enterprise code runs.
+  const syncedCardsSlot = useSyncExternalStore(enterpriseSlots.subscribe, () => enterpriseSlots.get('canvas.syncedCards'))
+  const [syncedCards, setSyncedCards] = useState(false)
   const afterSlateMenu = useRef(null)
   const [askOpen, setAskOpen] = useAtom(conversationOpen)
   // Pressed as soon as it is in sight, even while the conversation is still on its way (conversation-toggle.mjs).
@@ -110,6 +116,8 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
       CreativeStates.find({ shareId: route, boardId: { $ne: 'main' } }, { fields: { boardId: 1, model: 1 } }).fetch())
     : null), [route])
   const overlayKind = presentTarget(slate) === 'overlay'
+  // The boards as [{ id, workshop }] (one board is the main one): what Linear cards lists.
+  const draftBoards = Array.isArray(draft) ? draft : draft ? [{ id: 'main', workshop: draft }] : []
   const live = useLivePresentation({ enabled: Boolean(route && slate && !overlayKind), shareId: route,
     title: title || slate?.options?.name, workshop: draft, mayLead: Boolean(manage) })
   // Walkthroughs (Present ▾): record a voice over the presentation, and play the slate's walkthroughs.
@@ -201,6 +209,8 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     manage && !overlayKind && { key: 'vote', label: 'Vote and timer', hint: 'Dot vote with a shared timer', icon: <HowToVote />, run: () => openVoting(true), disabled: busy },
     // A private round (free for everyone): everyone adds ideas only they see, revealed together as notes.
     manage && !overlayKind && { key: 'ideas', label: 'Private ideas', hint: 'Add ideas alone, reveal them together', icon: <LightbulbOutlined />, run: () => openIdeas(true), disabled: busy },
+    // Cards that are live Linear issues, both ways (free, needs the person's Linear connection).
+    manage && !guest && syncedCardsSlot && onWorkshop && draftBoards.length > 0 && { key: 'linear', label: 'Linear cards', hint: 'Cards that are live Linear issues', icon: <SyncIcon />, run: () => setSyncedCards(true), disabled: busy },
     // Signed-off versions (free for everyone): an editor, or someone in the slate's team, signs off the version
     // saved now; everyone signed in reads the signed-off versions (and an editor the recent ones) in Versions.
     user && !guest && (manage || (user.orgId && slate?.orgId === user.orgId)) && { key: 'review', label: 'Mark as reviewed', hint: 'Sign off this version', icon: <VerifiedOutlined />, run: () => openSignOff('review'), disabled: busy },
@@ -358,6 +368,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
       </Box> : null}>
       {slateItems.map((item, i) => item === 'divider' ? <Divider key={'d' + i} /> : menuItem(item, closeSlateMenu))}
     </HeaderMenu>
+    {syncedCards && <EnterpriseSlot name="canvas.syncedCards" shareId={route} boards={draftBoards} onClose={() => setSyncedCards(false)} />}
     <HeaderMenu label="Present" sheet={narrow} anchorEl={presentMenu} open={Boolean(presentMenu)} onClose={() => setPresentMenu(null)}
       align="right" width={290} heading={narrow ? <Typography component="h2" sx={{ fontWeight: 800, fontSize: 18 }}>Present</Typography> : null}>
       {presentItems.map(item => menuItem(item, () => setPresentMenu(null)))}

@@ -110,6 +110,19 @@ export const QUERIES = Object.freeze({
     nodes { id identifier number title url completedAt state { type name } project { id name url progress } team { key } }
   }
 }`,
+  // Synced cards (enterprise/server/synced-cards): the issues bound to a board's cards, by id or identifier,
+  // with their team's workflow states (a board's lanes map to them). At most 24 a call (one board).
+  boundIssues: `query BoundIssues($filter: IssueFilter!, $first: Int!) {
+  issues(first: $first, filter: $filter) {
+    nodes { id identifier title url updatedAt state { id name type }
+      team { id key states(first: 50) { nodes { id name type position } } } }
+  }
+}`,
+  createIssue: `mutation CreateIssue($teamId: String!, $title: String!) {
+  issueCreate(input: { teamId: $teamId, title: $title }) {
+    success issue { id identifier title url updatedAt state { id name type } team { id key states(first: 50) { nodes { id name type position } } } }
+  }
+}`,
   updateIssueState: 'mutation UpdateIssueState($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success issue { id identifier state { id type } } } }',
   updateProjectTargetDate: 'mutation UpdateProjectTargetDate($id: String!, $targetDate: TimelessDate) { projectUpdate(id: $id, input: { targetDate: $targetDate }) { success project { id targetDate } } }',
   createComment: 'mutation CreateComment($issueId: String!, $body: String!) { commentCreate(input: { issueId: $issueId, body: $body }) { success comment { id url } } }',
@@ -149,6 +162,16 @@ export function projectOf(p) {
     milestones: nodes(p.projectMilestones).map((m) => ({ id: m.id, name: clip(m.name, 80), targetDate: day(m.targetDate) })),
     lastUpdate: update ? { health: update.health || null, at: update.createdAt || null, excerpt: clip(update.body, 280), url: https(update.url) } : null,
     updatedAt: p.updatedAt || null,
+  }
+}
+
+/** A bound issue as plain data: its state and its team's states (synced cards). */
+export function boundIssueOf(i) {
+  if (!i || !ID.test(String(i.id || '')) || !IDENTIFIER.test(String(i.identifier || ''))) return null
+  return {
+    id: i.id, identifier: i.identifier, title: clip(i.title, 200), url: https(i.url), updatedAt: typeof i.updatedAt === 'string' ? i.updatedAt.slice(0, 40) : null,
+    state: { id: String(i.state?.id || ''), name: clip(i.state?.name || '', 40), type: clip(i.state?.type || '', 20) },
+    team: { id: String(i.team?.id || ''), key: clip(i.team?.key || '', 10), states: nodes(i.team?.states).map((s) => ({ id: String(s.id || ''), name: clip(s.name, 40), type: clip(s.type, 20), position: Number(s.position) || 0 })) },
   }
 }
 
@@ -352,7 +375,35 @@ export function createLinearRecipeSession({ userId, tokenFor, fetch, endpoint = 
       return out
     },
 
+    /**
+     * Synced cards: issues by id and by identifier (ENG-123), at most 24 of each a call, each with its
+     * state and its team's workflow states. One Linear does not show this person is left out.
+     */
+    async boundIssues({ ids = [], identifiers = [] } = {}) {
+      const byId = [...new Set(ids.filter((id) => ID.test(String(id))))].slice(0, 24)
+      const byKey = [...new Set(identifiers.filter((k) => IDENTIFIER.test(k)))].slice(0, 24)
+      if (!byId.length && !byKey.length) return []
+      const teams = new Map()
+      for (const k of byKey) {
+        const [team, number] = k.split('-')
+        if (!teams.has(team)) teams.set(team, [])
+        teams.get(team).push(Number(number))
+      }
+      const or = [...(byId.length ? [{ id: { in: byId } }] : []), ...[...teams].map(([key, numbers]) => ({ team: { key: { eq: key } }, number: { in: numbers } }))]
+      const { data } = await gql('boundIssues', QUERIES.boundIssues, { filter: { or }, first: 50 })
+      return nodes(data.issues).map(boundIssueOf).filter(Boolean)
+    },
+
     ...(writable && {
+      /** Synced cards: one new issue in one team, titled by a card (a person's bind_card create). */
+      async createIssue(teamId, title) {
+        const words = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+        if (!words) throw new LinearRecipeError('bad_title', 400)
+        const { data } = await gql('issueCreate', QUERIES.createIssue, { teamId: idOk(teamId), title: words })
+        const issue = data.issueCreate?.success ? boundIssueOf(data.issueCreate.issue) : null
+        if (!issue) throw new LinearRecipeError('refused', 422)
+        return issue
+      },
       /** Moves one issue to one workflow state (perform only). */
       async updateIssueState(issueId, stateId) {
         const { data } = await gql('issueUpdate', QUERIES.updateIssueState, { id: idOk(issueId), stateId: idOk(stateId) })

@@ -79,6 +79,12 @@ export const AUDIT_ACTIONS = Object.freeze({
   'integration.removed': { group: 'agents', text: 'took an outside agent off a slate' },
   'integration.approved': { group: 'agents', text: 'kept what an outside agent suggested' },
   'integration.changed': { group: 'agents', text: 'changed an integration ({actionId})' },
+  // Synced work cards (enterprise/server/synced-cards): a card bound to an issue outside Slatebox
+  // (the issue's id only, never its title or the card's words), and which side won a conflict
+  'cards.bound': { group: 'agents', text: 'bound a card on {target} to {vendor} issue {to} ({mode})' },
+  'cards.unbound': { group: 'agents', text: 'unbound a card on {target} from {vendor} issue {to}' },
+  'cards.synced': { group: 'agents', text: 'synced {count} cards on {target} with {vendor}' },
+  'cards.conflict': { group: 'agents', text: 'settled a sync conflict on {target}: the {outcome} side of {to} won' },
   // A team's agent policy (enterprise/server/agent-policy): who changed it, and each thing it stopped
   'team.agentPolicyChanged': { group: 'agents', text: 'changed the team\'s agent policy' },
   'agent.blocked': { group: 'agents', text: 'was stopped by the team\'s agent policy ({reason})' },

@@ -21,6 +21,7 @@ import SelectionRecipeNotice from './recipes/SelectionRecipeNotice'
 import InstallWizard from './recipes/install/InstallWizard'
 import ChatRecipeCard from './recipes/ChatRecipeCard'
 import MakeRecipeMenuItem from './recipes/MakeRecipeMenuItem'
+import SyncedCardsDialog from './SyncedCardsDialog'
 import { registerLive, ZoomImportEntry, ZoomInviteEntry } from './live/index.js'
 import SlackInstalled from './SlackInstalled'
 import MiroImport from './MiroImport'
@@ -73,6 +74,8 @@ export function register(api, context) {
   api.fill('agents.chip', InvitedAgentControls)
   // /integrations: everything a person connected once (agents and Google), and the standing rules.
   api.fill('integrations.page', IntegrationsPage)
+  // A board's "Linear cards" (slate menu): cards that are live Linear issues, both ways.
+  api.fill('canvas.syncedCards', SyncedCardsDialog)
   // Google: Save to Google Drive and Export to Google Docs in the export panel,
   // Import from Google Drive in the + menu.
   api.fill('slate.export.google', GoogleExport)

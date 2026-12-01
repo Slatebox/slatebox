@@ -20,6 +20,7 @@ import { integrationAppActions } from './integration-apps.mjs'
 import { googleActions } from './google/actions.mjs'
 import { slackActions } from './slack/actions.mjs'
 import { linearActions } from './linear/actions.mjs'
+import { syncedCardActions } from './synced-cards/actions.mjs'
 import { miroActions } from './miro/actions.mjs'
 import { vantaActions } from './vanta/actions.mjs'
 import { evidenceActions } from './evidence/actions.mjs'
@@ -80,6 +81,11 @@ export function register(api, context) {
   api.addActions(linearActions(() => {
     if (!started) throw starting()
     return started.linear
+  }))
+  // Synced work cards: a board's cards as live Linear issues, both ways: cards.bind, cards.sync (bind_card, sync_cards).
+  api.addActions(syncedCardActions(() => {
+    if (!started) throw starting()
+    return started.syncedCards
   }))
   // Import from Miro (its REST API, boards:read): miro.connect, status, boards, importBoard, disconnect.
   api.addActions(miroActions(() => {

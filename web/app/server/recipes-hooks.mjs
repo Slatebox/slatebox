@@ -5,9 +5,16 @@
 // server/slate-save.js), so a recipe that keeps that slate in step with a file (a sync map) exports
 // it after its quiet time. Where no enterprise code runs, nothing listens.
 let hooks = { ownerLostAccess: async () => null, slateSaved: async () => 0 }
+// Synced work cards (enterprise/server/synced-cards) hear of every save too: a card moved on a board
+// whose cards are bound to issues outside Slatebox is sent there a few seconds later.
+let syncedCardsSaved = async () => false
 
 export function setRecipeHooks(next) {
   hooks = { ...hooks, ...next }
+}
+
+export function setSyncedCardsHook(fn) {
+  syncedCardsSaved = typeof fn === 'function' ? fn : async () => false
 }
 
 /** A person lost access: to one project (projectId), or to whatever they can no longer edit (null). */
@@ -15,6 +22,11 @@ export const recipeHooks = Object.freeze({
   ownerLostAccess: (userId, projectId = null) => hooks.ownerLostAccess(userId, projectId).catch?.((error) => console.warn('[recipes] ownerLostAccess failed', error?.message)),
   /** A slate was saved: { shareId, actor }. Never awaited by a save, never fails one. */
   slateSaved: (save) => {
+    try {
+      Promise.resolve(syncedCardsSaved(save)).catch((error) => console.warn('[synced-cards] slateSaved failed', error?.message))
+    } catch (error) {
+      console.warn('[synced-cards] slateSaved failed', error?.message)
+    }
     try {
       return Promise.resolve(hooks.slateSaved(save)).catch((error) => console.warn('[recipes] slateSaved failed', error?.message))
     } catch (error) {

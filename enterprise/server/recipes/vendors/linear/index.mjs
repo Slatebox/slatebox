@@ -24,6 +24,13 @@ import { createLinearRecipeSession, LinearSignInNeeded, IDENTIFIER } from './ses
 import { freshDelivery, linearHeaders, verifyLinearSignature, LINEAR_VERIFY_LIMITS } from './verify.mjs'
 
 export const LINEAR_EVENTS_PATH = '/integrations/linear/events'
+
+// Synced cards (enterprise/server/synced-cards) hear of each verified Issue delivery too: { organizationId,
+// issueId, action }. Set once where they start; nothing else listens. Never awaited by the answer.
+let issueListener = null
+export function setLinearIssueListener(fn) {
+  issueListener = typeof fn === 'function' ? fn : null
+}
 const ID = /^[0-9a-f-]{8,64}$/i
 const isId = (v) => typeof v === 'string' && ID.test(v)
 
@@ -130,6 +137,10 @@ export function createVendor({ accountOf, tokenFor, fetch, signingSecret = async
     }
     const got = triggerOf(body)
     if (got) after(got.trigger.event, () => hooks.trigger(got.match, got.trigger))
+    if (issueListener && body.type === 'Issue' && ['update', 'remove'].includes(body.action) && isId(body.data?.id) && isId(body.organizationId)) {
+      const listener = issueListener
+      after('synced_cards', () => listener({ organizationId: body.organizationId, issueId: body.data.id, action: body.action }))
+    }
     return undefined
   }
 

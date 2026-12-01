@@ -49,7 +49,7 @@ test('feedback.send: anyone signed in, guests and agents; a write that waits for
   // Restated (dot voting, 2026-11-30): voting and the shared timer (facilitation) are tool-only too.
   // Restated (export, 2026-11-30): exporting a file (exports.slate, exports.presentation) is tool-only too.
   // Restated (sharing safety, 2026-11-30): a link password or end date and the trash (safety) are tool-only too.
-  assert.deepEqual(TOOL_ONLY_TOOLSETS, ['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety'])
+  assert.deepEqual(TOOL_ONLY_TOOLSETS, ['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards'])
   const manifest = buildClientManifest(registry)
   const tools = renderExecTool(manifest)
   const tool = tools.typed.find((t) => t.method === 'feedback.send')

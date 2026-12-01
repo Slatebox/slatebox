@@ -54,6 +54,7 @@ import { createGoogleService, googleConfiguration, googleSettings, GOOGLE_ADDRES
 import { createSlackService, slackOnlyFetch, slackSettings, SLACK_ADDRESS } from './slack/slack.mjs'
 import { setRecipeConnectors } from './recipes/vendors/connectors-hand-off.mjs'
 import { createLinearService, linearOnlyFetch } from './linear/linear.mjs'
+import { startSyncedCards } from './synced-cards/meteor.js'
 import { createMiroService, miroOnlyFetch, resolveMiroLimits, MIRO_ADDRESS, MIRO_RETENTION } from './miro/miro.mjs'
 import { createEvidenceDestinations } from './evidence/service.mjs'
 import { evidenceConnectors } from './evidence/connectors/index.mjs'
@@ -551,6 +552,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     audit: (entry) => console.log('[linear]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
   natives.linear = (flow, code) => linearService.finishInstall(flow, code)
+  // Synced work cards: a board's cards as live Linear issues, both ways (./synced-cards).
+  const syncedCards = startSyncedCards({ vault, linear: { fetch: linearFetch, accounts: linearAccountsStore } })
   // Import from Miro (its REST API, not its MCP server): Miro's own hosts only, no redirects.
   const miroFetch = miroOnlyFetch(createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['GET', 'POST'], maxRedirects: 0, maxBytes: 4 * 1024 * 1024, timeoutMs: 20000 }), { devOrigins: settings.devOrigins })
   const miroService = createMiroService({
@@ -835,7 +838,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   })
   // Recipes read Slack and Google as the person who set them up, through the same vault, fetches and read gate.
   setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService } })
-  return { service, google: googleService, slack: slackService, linear: linearService, miro: miroService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps, vault, signInFetch, connectFlows }
+  return { service, google: googleService, slack: slackService, linear: linearService, syncedCards, miro: miroService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps, vault, signInFetch, connectFlows }
 }
 
 // Slatebox Cloud's Community cards on a self-hosted install: pulled at start and every few hours by one

@@ -50,7 +50,8 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // So is exporting a file (exports.slate, exports.presentation, 2026-11-30): the last step, handing a person a download link.
 // So is sharing safety (2026-11-30): a password or an end date on a link (protect_slate_invite) and the
 // trash (list_trash, restore_slate, delete_slate_for_good), each one step a person asks for.
-export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety'])
+// So are synced work cards (2026-12-01): binding a card to a Linear issue (bind_card) and syncing them (sync_cards).
+export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards'])
 const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 export const DESCRIBE_BUDGET = 40000
 const REF = '#/components/schemas/'

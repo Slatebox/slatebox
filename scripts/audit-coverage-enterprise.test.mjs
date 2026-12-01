@@ -12,13 +12,14 @@ import { recipeActions } from '../enterprise/server/recipes/actions.mjs'
 import { installActions } from '../enterprise/server/recipes/install-actions.mjs'
 import { liveActions } from '../enterprise/server/live/actions.mjs'
 import { evidenceActions } from '../enterprise/server/evidence/actions.mjs'
+import { syncedCardActions } from '../enterprise/server/synced-cards/actions.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { ACTION_AUDIT, specProblem } from '../web/app/server/audit/action-specs.mjs'
 import { createEnterpriseHost } from '../web/app/server/enterprise-loader.mjs'
 import { audit } from '../web/app/server/audit/recorder.mjs'
 
 const none = () => ({})
-const enterprise = () => [...connectorActions(none), ...integrationActions(none), ...googleActions(none), ...miroActions(none), ...galleryActions(none, none, none), ...integrationAppActions(none), ...recipeActions(none), ...installActions(none), ...liveActions(none), ...evidenceActions(none)]
+const enterprise = () => [...connectorActions(none), ...integrationActions(none), ...googleActions(none), ...miroActions(none), ...galleryActions(none, none, none), ...integrationAppActions(none), ...recipeActions(none), ...installActions(none), ...liveActions(none), ...evidenceActions(none), ...syncedCardActions(none)]
 
 test('every enterprise write says what the activity log keeps of it', () => {
   const registry = createAppRegistry({ extraActions: enterprise() })
