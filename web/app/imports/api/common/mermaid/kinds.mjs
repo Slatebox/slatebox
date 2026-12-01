@@ -22,14 +22,14 @@ export const ROWS_STYLE = Object.freeze({ textXAlign: 'left', textYAlign: 'top' 
 // A Mermaid note: a sticky note, joined to what it is about by a dotted line.
 export const STICKY_STYLE = Object.freeze({ backgroundColor: '#fff4c2', borderColor: '#d4a017', foregroundColor: '#3b2f00', textXAlign: 'left' })
 const DARK = '#1f2937'
-// A state diagram's start and end, fork and join: small dark marks with no words.
+// A state diagram's start and end, fork and join: small dark marks with no words (20 is the least a note's side may be).
 export const MARK_STYLE = Object.freeze({
   start: { backgroundColor: DARK, borderColor: DARK, foregroundColor: '#ffffff' },
   end: { backgroundColor: DARK, borderColor: '#9ca3af', borderWidth: 5, foregroundColor: '#ffffff' },
   bar: { backgroundColor: DARK, borderColor: DARK, foregroundColor: '#ffffff' },
   choice: { backgroundColor: '#f8fafc', borderColor: DARK, foregroundColor: DARK },
 })
-export const MARK_SIZE = Object.freeze({ start: { width: 36, height: 36 }, end: { width: 40, height: 40 }, bar: { width: 140, height: 12 }, choice: { width: 60, height: 60 } })
+export const MARK_SIZE = Object.freeze({ start: { width: 36, height: 36 }, end: { width: 40, height: 40 }, bar: { width: 140, height: 20 }, choice: { width: 60, height: 60 } })
 
 // ─── Line ends written as words ─────────────────────────────────────────
 // A slate's line has an arrow or none at each end and one label. A class relation's kind and an
@@ -559,7 +559,7 @@ function parseArchitecture(lines, head) {
       else d.node(id, { text: words(label || id), line: at, ...roleLook(iconRole(icon)) })
       if (parent) parents.push([id, parent, at])
     } else if ((m = line.match(ARCH_JUNCTION))) {
-      d.node(m[1], { text: '', slateShape: 'circle', slateStyle: MARK_STYLE.start, size: { width: 16, height: 16 }, role: 'junction', line: at })
+      d.node(m[1], { text: '', slateShape: 'circle', slateStyle: MARK_STYLE.start, size: { width: 20, height: 20 }, role: 'junction', line: at })
       if (m[2]) parents.push([m[1], m[2], at])
     } else if ((m = line.match(ARCH_EDGE))) {
       const [, a, , back, label, ahead, , b] = m

@@ -113,9 +113,13 @@ test('a state diagram: the states Mermaid reads, start and end as small circles,
   const model = parseMermaid(KIND_CASES.state)
   assert.equal(model.type, 'state')
   const oracle = await mermaidKindStructure(KIND_CASES.state)
+  // Mermaid lists the states at the top (a composite state's own are in its document).
   const named = oracle.states.filter((s) => !/_(start|end)$/.test(s.id))
-  const ours = new Set([...model.nodes.filter((n) => !['start', 'end', 'note'].includes(n.role)).map((n) => n.id), ...model.subgraphs.map((s) => s.id)])
+  const inside = new Set(model.subgraphs.flatMap((s) => s.nodes))
+  const ours = new Set([...model.nodes.filter((n) => !['start', 'end', 'note'].includes(n.role) && !inside.has(n.id)).map((n) => n.id), ...model.subgraphs.map((s) => s.id)])
   assert.deepEqual([...ours].sort(), named.map((s) => s.id).sort())
+  assert.deepEqual(model.subgraphs.find((s) => s.id === 'Moving').nodes.filter((id) => !id.startsWith('[*]')).sort(), ['Fast', 'Slow'])
+  assert.ok(oracle.states.find((s) => s.id === 'Moving').composite)
   for (const s of named.filter((x) => ['choice', 'fork', 'join'].includes(x.type))) assert.equal(model.nodes.find((n) => n.id === s.id).role, s.type)
   assert.equal(model.nodes.find((n) => n.id === 'Parked').text, 'Parked for the night\nengine off')
   assert.deepEqual(structure(model).marks, ['bar@', 'choice@', 'end@', 'end@Moving', 'start@', 'start@Moving'])
@@ -126,7 +130,7 @@ test('a state diagram: the states Mermaid reads, start and end as small circles,
   assert.ok(start && end)
   assert.equal(end.style.borderWidth, 5)
   assert.ok(marks.some((op) => op.shape === 'diamond'))
-  assert.ok(marks.some((op) => op.shape === 'rectangle' && op.height === 12), 'a fork is a thin bar')
+  assert.ok(marks.some((op) => op.shape === 'rectangle' && op.height === 20 && op.width === 140), 'a fork is a thin bar')
   // The composite state is a frame holding its own start and end; a line to it ends at the frame.
   assert.equal(drawn.frames, 1)
   assert.ok(linesOf(drawn).some((op) => op.to.ids[0] === 'Moving' && op.style.label === 'push'))
@@ -307,7 +311,7 @@ test('any slate with notes is written as a class, state or ER diagram; what a ki
     options: { name: 'Plain notes' },
     nodes: [
       { options: { id: 'a', text: 'Order service', xPos: 0, yPos: 0, width: 160, height: 80 }, relationships: { associations: [{ id: 'a->b', parentId: 'a', childId: 'b', label: 'calls', showChildArrow: true }] } },
-      { options: { id: 'b', text: 'Billing\nkeeps invoices', xPos: 300, yPos: 0, width: 160, height: 80 }, relationships: { associations: [] } },
+      { options: { id: 'b', text: 'Billing\nkeeps all invoices', xPos: 300, yPos: 0, width: 160, height: 80 }, relationships: { associations: [] } },
     ],
   }
   for (const format of ['class', 'state', 'er']) {
