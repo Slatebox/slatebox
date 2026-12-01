@@ -139,7 +139,10 @@ test('no value from the app tree\'s settings files appears anywhere in the image
     if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/[\w./-]*)?$/i.test(value)) return true // a bare host name, with or without a path
     try {
       const url = new URL(value)
-      return ['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol) && !url.username && !url.password && !url.search
+      // An app's own reverse-DNS scheme (the viewer app's com.slatebox.viewer://oauth, 108c91b8) is an
+      // address like any other: public, with no credentials or query string.
+      const appScheme = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)+:$/.test(url.protocol)
+      return (['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol) || appScheme) && !url.username && !url.password && !url.search
     } catch { return false }
   }
   const keep = (name, value) => {
