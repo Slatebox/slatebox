@@ -24,6 +24,8 @@ import { dailyCall } from '../components/huddle/daily-call.mjs'
 import createSlate from '../../api/client/createSlate'
 import addMediaNote from '../../api/client/addMediaNote'
 import saveSlateLite, { rememberSaveBase } from '../../api/client/saveSlateLite'
+// Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
+import { keepWhileOffline, openKept, rememberLoaded, rememberSaved, sendKept } from '../../api/client/offlineCanvas'
 import { watchCanvasKeys } from '../../api/client/canvasKeys'
 import CONSTANTS from '../../api/common/constants'
 import utils from '../../api/common/utils'
@@ -135,6 +137,10 @@ import LibrarySlot from '../components/library/LibrarySlot'
 import { reloadPage } from '../voice/voiceReload'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { canvasSurface, showMadeWith } from '../../api/common/made-with.mjs'
+
+// With no connection after this long, a slate kept on this device opens from its copy (at once when the
+// browser knows it is offline).
+const OPEN_KEPT_AFTER_MS = 4000
 
 // Viewport and presence packages can save a snapshot without changing the team's work.
 const viewEvents = new Set(['onZoom', 'onCanvasMove', 'onMouseMoved', 'onCursorMoved', 'onPresenceChanged',
@@ -505,7 +511,7 @@ export default function Canvas() {
   }
 
   let saveTimeout = null
-  async function loadSlate(slateBase, isNew, isGuest) {
+  async function loadSlate(slateBase, isNew, isGuest, offline = false) {
     const sBase = slateBase
     const savedPrivacy = !isNew && sBase.options && {
       isPrivate: sBase.options.isPrivate,
@@ -551,6 +557,7 @@ export default function Canvas() {
             guestCollaboratorId: collaborator.current?.instanceId,
           })
           if (result?.canKeep) setKeepOffer({ key:id, proof, slateId:slateBase.options.id, visitor:collaborator.current?.instanceId })
+          rememberSaved(id, slate.current)
           if (edit === pendingEdit) pendingEdit = null
         }
         clearTimeout(saveTimeout)
@@ -869,7 +876,8 @@ export default function Canvas() {
       events,
       isNew,
       isGuest,
-      currentAIContext
+      currentAIContext,
+      { offline }
     )
 
     slate.current.nativeConversationRevision = sBase.nativeConversationRevision ?? 0
@@ -1052,13 +1060,28 @@ export default function Canvas() {
 
   useEffect(() => {
     let active = true
+    // Opened once: from the server, or (with no connection) from the copy kept on this device.
+    let started = false
     async function prep() {
       let isNew = false
       let slateBase = null
-      const getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.get, {
+      let getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.get, {
         shareId: id,
       })
       if (!active) return
+      // Edits made here while offline and not saved yet are saved first, as this person's changes on the
+      // slate as it is stored now (others' work made meanwhile stays), then the slate is read again.
+      if (getSlate?.slateBase && !asEmbed) {
+        const kept = await sendKept(id, getSlate.slateBase.nativeConversationRevision)
+        if (!active) return
+        if (kept.sent) {
+          getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.get, { shareId: id })
+          if (!active) return
+        } else if (kept.refused) {
+          setGlobalMessage({ visible: true, severity: 'warning', autoHide: 15000,
+            text: `The changes made to this slate while offline could not be saved (${kept.refused}).` })
+        }
+      }
       accessLevel.current = {}
       // A slate is made on a computer or tablet: on a phone an unknown id is not saved as a new slate, it
       // gets the same note as /new (PhoneViewGate).
@@ -1130,15 +1153,37 @@ export default function Canvas() {
         (!isNew && Meteor.user() && Meteor.user().orgId !== slateBase.orgId)
 
       setPlainCards(cardsPredateLook(slateBase))
+      // Kept on this device as the server holds it, so it opens offline next time (offline-slates.mjs says which).
+      if (!isNew) rememberLoaded({ key: id, slateBase, accessLevel: accessLevel.current, requiresTracking, asEmbed })
       await loadSlate(slateBase, isNew, requiresTracking)
     } // prep
 
+    // No connection: the slate opens from the copy kept on this device, if there is one. Sharing and
+    // settings wait for the server; edits are kept here and saved when the connection is back.
+    async function prepKept() {
+      const kept = await openKept(id)
+      if (!active || started || !kept || Meteor.status().connected) return
+      // (the autorun below sees it started and stops)
+      started = true
+      accessLevel.current = { isEditable: kept.access === 'edit', isCommentOnly: kept.access === 'comment', isReadOnly: kept.access === 'read' }
+      grantedReadOnly.current = kept.access === 'read'
+      setCanManageSlate(false)
+      setPlainCards(cardsPredateLook(kept.slateBase))
+      await loadSlate(kept.slateBase, false, false, true)
+      // Its next save sends what changed since the server last held it, not since this copy.
+      if (active && slate.current) slate.current.saveBase = kept.saveBase
+    }
+
     // A private deep link can mount before the stored account has resumed on DDP.
     const ready = Tracker.autorun(computation => {
+      if (started) { computation.stop(); return }
       if (!Meteor.status().connected || Meteor.loggingIn() || (Meteor.userId() && !Meteor.user())) return
       computation.stop()
+      started = true
       prep()
     })
+    const offlineOpen = asEmbed ? null : setTimeout(() => { if (!started && !Meteor.status().connected) prepKept() },
+      navigator.onLine === false ? 0 : OPEN_KEPT_AFTER_MS)
 
     if (asEmbed) {
       setEmbeddedSlate(true)
@@ -1148,9 +1193,13 @@ export default function Canvas() {
     return () => {
       active = false
       ready.stop()
+      clearTimeout(offlineOpen)
       setOnCanvas(false)
     }
   }, [])
+
+  // While the server cannot be reached, what this page holds is kept on this device (offlineCanvas.js).
+  useEffect(() => (asEmbed ? undefined : keepWhileOffline(id, () => slate.current)), [id])
 
   // hook for updating the slateName from outside the canvas -- via SlateSettings or Main
   useEffect(() => {

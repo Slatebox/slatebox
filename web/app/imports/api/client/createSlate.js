@@ -19,7 +19,10 @@ async function createSlate(
   events,
   isNew,
   isGuest,
-  currentAIContext
+  currentAIContext,
+  // offline: drawn from the copy kept on this device with no connection (offlineCanvas.js). The
+  // account and its team are not loaded then, so the team's style is not read: the slate's own is used.
+  { offline = false } = {}
 ) {
   let publicDefault = false
   let newSlate = slateBase
@@ -41,12 +44,12 @@ async function createSlate(
     })
   }
 
-  await ensureDeps()
+  if (!offline) await ensureDeps()
 
   let defaultPreset = null
   const fonts = {}
 
-  if (Meteor.user() && Meteor.user().orgId) {
+  if (!offline && Meteor.user() && Meteor.user().orgId) {
     // The team's one slate style: the brand kit's default preset (the newest one not removed).
     try {
       const matchingSettings = await Meteor.callAsync(
@@ -85,7 +88,7 @@ async function createSlate(
   let containerStyle = presetContainerStyle(defaultPreset?.value)
   let bgColors = backgroundColors(containerStyle)
 
-  if (!defaultPreset?.value?.background && currentAIContext?.aid) {
+  if (!offline && !defaultPreset?.value?.background && currentAIContext?.aid) {
     // Fallback for AI context if no preset (kept original logic)
     bgColors = (
       await Meteor.callAsync(CONSTANTS.methods.colors.buildColorPalette, {

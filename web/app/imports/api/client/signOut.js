@@ -3,6 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Tracker } from 'meteor/tracker'
 import { useLocation, useNavigationType } from 'react-router-dom'
+import { forgetDevice } from './offlineDevice'
 import {
   afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath,
   rememberMember, signOutAndLeave, storedMember, SIGN_IN_PATH,
@@ -23,6 +24,8 @@ export async function signOut() {
   leaving = true
   let provider = null
   try { provider = (await Meteor.callAsync('sso.signOutUrl'))?.url || null } catch { /* sign out here only */ }
+  // The slates kept on this device for offline use go with the session.
+  await forgetDevice()
   return signOutAndLeave({
     logout: () => new Promise((resolve, reject) => Meteor.logout(error => (error ? reject(error) : resolve()))),
     logoutHere: () => Accounts.makeClientLoggedOut(),
@@ -72,7 +75,7 @@ Meteor.startup(() => {
       path: window.location.pathname,
     })
     memberId = null
-    if (next.clear) clearSession(storage())
+    if (next.clear) { clearSession(storage()); forgetDevice() }
     if (next.mark) markSignedOut(storage())
     if (next.go) { leaving = true; leave(next.go) }
   })

@@ -81,6 +81,8 @@ const saveSlateLite = async ({
     ...(projectId && { projectId }),
   })
   rememberSaveBase(slate, exportedSlate)
+  // The slate as this save stored it: the copy kept on this device follows it (offlineCanvas.js).
+  Object.assign(slate, { savedExport: exportedSlate })
 
   return keepProof ? result : true
 }
