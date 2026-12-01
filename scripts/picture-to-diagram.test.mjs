@@ -321,6 +321,7 @@ test('on a slate, what the agent read arrives as the Slatebox agent\'s suggestio
     return slate ? { slate, canRead: true, canEdit: slate.userId === userId } : null
   }
   w.deps.pictureReader = { read: async () => ({ response: answer(FLOW), cost: { route: 'allowance', micros: 900 } }), clean: async (bytes) => ({ bytes }) }
+  w.deps.appOrigin = () => 'https://slatebox.test'
   const owner = w.slate('demo').userId
   const before = structuredClone(w.slate('demo').nodes)
   const revision = w.slate('demo').revision ?? 0
