@@ -20,7 +20,10 @@ first, then your credits), like every Slatebox agent task.
   at once, on every screen. Without names they come in a shuffled order; with names each note ends with
   its author's name. Revealed notes are ordinary notes: move, edit, vote on them (**Vote and timer**).
 - After the reveal, **Group ideas** asks the Slatebox agent to sort the notes into themes, with a heading
-  note per theme. It runs as an agent task (Agent tasks, in the corner). One grouping per round.
+  note per theme. It runs as an agent task (Agent tasks, in the corner), and the grouping arrives as a
+  draft: suggestions on the slate (ghost notes and moves) that people keep or discard, all at once from
+  the Slatebox agent's chip or one by one. Nothing changes on the slate until someone keeps it;
+  Discard leaves it as it was. One grouping per round.
 
 ## Private means private
 
@@ -58,7 +61,9 @@ first, then your credits), like every Slatebox agent task.
   `cluster_in_progress` (409); `not_found` (404) for an idea that is not yours; `rate_limited` (429,
   `retryAfter`) past 30 adds a minute.
 - `ideas.cluster` names the notes by their id prefix (`idea-<round>-`) and count only; the Slatebox agent
-  reads their words from the slate.
+  reads their words from the slate. Its grouping is filed as the Slatebox agent's suggestions on the
+  slate, kept or discarded by people there (or `decide_suggestions`, `suggestions.decide`); a server
+  without suggestions answers 503 `suggestions_unavailable` rather than saving the grouping directly.
 - In a script: `await slatebox.ideas.add({ shareId, text: "Shorter standups" })`.
 
 ## How it is built

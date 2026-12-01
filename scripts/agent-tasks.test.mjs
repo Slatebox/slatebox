@@ -11,6 +11,7 @@ import { createCanvasConversation } from "../web/app/server/exec/conversation.mj
 import { renderExecTool } from "../web/app/server/actions/client-render.mjs";
 import { EXEC_LIMITS } from "../web/app/server/exec/limits.mjs";
 import { memoryCollection, makeExecWorld } from "./exec-test-world.mjs";
+import { createSuggestionStore } from "../web/app/server/agents/suggestions.mjs";
 
 const slate = { _id: "slate-1", shareId: "demo" };
 const ada = { userId: "owner", label: "Ada" };
@@ -295,6 +296,78 @@ test("a removal is held for a person: nothing changes until they approve, then e
   assert.equal(done.status, "completed");
   assert.deepEqual(w.slate("demo").nodes.map((n) => n.options.id), ["welcome"]);
   assert.deepEqual(done.log.map((e) => e.kind), ["asked", "claimed", "held", "approved", "done"]);
+});
+
+// A draft task (ideas.cluster's "Group ideas", plan W2.7: "Cluster runs as an agent draft"): the
+// Slatebox agent's change is filed as suggestions people keep or discard; nothing is saved until a
+// person keeps it, and Discard leaves the slate as it was.
+function withSuggestions(w) {
+  let n = 0;
+  w.deps.suggestions = createSuggestionStore({
+    collection: memoryCollection(),
+    controls: memoryCollection(),
+    identify: w.presence.identify,
+    applyPlan: async () => { throw new Error("keep and undo pass their own save"); },
+    findName: async (id) => ({ owner: "Ada", other: "Ben" })[id] ?? "Someone",
+    newId: () => `s${++n}`,
+  });
+  return w;
+}
+const grouping = async () => ({ toolCall: { name: "exec", arguments: { intent: "Group the ideas", code: 'await slatebox.slates.applyOperations({ shareId: "demo", expectedRevision: 0, plan: { message: "Grouped into one theme.", operations: [{ kind: "add_nodes", count: 1, shape: "rectangle", text: "Theme: Speed", x: 100, y: 500 }, { kind: "update_nodes", target: { ids: ["second"] }, changes: { text: "Second (Speed)" } }] } })' } } });
+const waitingOn = async (w) => (await w.registry.run(person(), "suggestions.list", { shareId: "demo" })).body.actions.filter((a) => a.items.some((item) => item.state === "pending"));
+
+test("a draft task's change arrives as suggestions: nothing saved until a person keeps it; Keep applies it", async (t) => {
+  const { w, tasks } = world(t);
+  withSuggestions(w);
+  const { teammate, replies } = teammateFor(w, tasks, { model: grouping });
+  const before = structuredClone(w.slate("demo").nodes);
+  const revision = w.slate("demo").revision ?? 0;
+  const asked = await tasks.create({ slate: w.slate("demo"), by: { userId: "owner", label: "Ada" }, text: "Group the 2 ideas revealed in this slate's private round into a few themes.", assignee: "slatebox", nodeId: "welcome", draft: true });
+  assert.equal(asked.draft, true);
+  assert.equal(teammatePrincipal(asked, "r").suggest, true, "a draft task's runs suggest");
+  assert.equal(teammatePrincipal({ ...asked, draft: undefined }, "r").suggest, undefined, "an ordinary task's runs save");
+  const done = await teammate.run(asked);
+  assert.equal(done.status, "completed", JSON.stringify(done.log));
+  assert.deepEqual(w.slate("demo").nodes, before, "nothing on the slate changed");
+  assert.equal(w.slate("demo").revision ?? 0, revision);
+  const waiting = await waitingOn(w);
+  assert.equal(waiting.length, 1, "one suggestion action from the Slatebox agent");
+  assert.equal(waiting[0].label, "Slatebox agent");
+  assert.deepEqual(waiting[0].items.map((item) => [item.kind, item.state]).sort(), [["add", "pending"], ["update", "pending"]]);
+  assert.match(done.log.at(-1).text, /^Suggested, to keep or discard:/);
+  assert.match(replies[0].text, /keep or discard/);
+  // A person keeps it: now it is on the slate.
+  const kept = await w.registry.run(person(), "suggestions.decide", { shareId: "demo", decision: "keep", actionId: waiting[0].actionId });
+  assert.equal(kept.body.kept.length, 2, JSON.stringify(kept.body));
+  const texts = w.slate("demo").nodes.map((node) => node.options.text);
+  assert.ok(texts.includes("Theme: Speed") && texts.includes("Second (Speed)"), texts.join(","));
+  assert.deepEqual(await waitingOn(w), []);
+});
+
+test("a draft task's suggestions discarded leave the slate exactly as it was", async (t) => {
+  const { w, tasks } = world(t);
+  withSuggestions(w);
+  const { teammate } = teammateFor(w, tasks, { model: grouping });
+  const before = structuredClone(w.slate("demo").nodes);
+  const asked = await tasks.create({ slate: w.slate("demo"), by: { userId: "owner", label: "Ada" }, text: "Group the 2 ideas revealed in this slate's private round into a few themes.", assignee: "slatebox", draft: true });
+  await teammate.run(asked);
+  const [action] = await waitingOn(w);
+  assert.ok(action, "the grouping waits as suggestions");
+  await w.registry.run(person(), "suggestions.decide", { shareId: "demo", decision: "discard", actionId: action.actionId });
+  assert.deepEqual(w.slate("demo").nodes, before);
+  assert.deepEqual(await waitingOn(w), []);
+});
+
+test("an ordinary Slatebox agent task still saves at once with suggestions on the server", async (t) => {
+  const { w, tasks } = world(t);
+  withSuggestions(w);
+  const { teammate } = teammateFor(w, tasks);
+  const asked = await tasks.create({ slate: w.slate("demo"), by: { userId: "owner", label: "Ada" }, text: "Add notes: Risks", assignee: "slatebox" });
+  assert.equal(asked.draft, undefined);
+  const done = await teammate.run(asked);
+  assert.equal(done.status, "completed");
+  assert.ok(w.slate("demo").nodes.some((node) => node.options.text === "Risks"));
+  assert.deepEqual(await waitingOn(w), []);
 });
 
 test("no rights of its own: a task handed on by someone who cannot edit the slate fails and changes nothing", async (t) => {

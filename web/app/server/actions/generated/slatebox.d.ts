@@ -1200,7 +1200,7 @@ declare namespace slatebox.ideas {
 }
 
 declare namespace slatebox.ideas {
-  /** Group ideas. After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list). It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access. @scope slates:write */
+  /** Group ideas. After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list), and the grouping arrives as a draft: suggestions on the slate that people keep or discard (suggestions.decide); nothing is saved until they keep it. It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access. @scope slates:write */
   function cluster(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;

@@ -25,6 +25,9 @@ export const teammatePrincipal = (task, runId) => ({
   scopes: ['slates:read', 'slates:write'],
   runId,
   builtin: 'slatebox',
+  // A draft task (ideas.cluster): its canvas edits are filed as suggestions for people to keep or
+  // discard (canvasEdit), never saved by the agent itself.
+  ...(task.draft === true && { suggest: true }),
 })
 
 // One line of text: every run of whitespace, line or paragraph separator and control character
@@ -252,9 +255,9 @@ export function createTeammate({
       }
       await step(principal, shareId, 1, 'done')
       const summary = doneSummary(preview)
-      const done = await tasks.finish(claimed.slateId, claimed._id, CLAIMANT, 'completed', summary)
+      const done = await tasks.finish(claimed.slateId, claimed._id, CLAIMANT, 'completed', claimed.draft ? `Suggested, to keep or discard: ${summary}`.slice(0, 400) : summary)
       await step(principal, shareId, 2, 'done')
-      await report(done, `Done: ${summary}`)
+      await report(done, claimed.draft ? `Ready on the slate to keep or discard: ${summary}` : `Done: ${summary}`)
       outcome = 'done'
       return done
     } catch (error) {
@@ -307,9 +310,9 @@ export function createTeammate({
         return null
       }
       await step(principal, task.shareId, 0, 'done')
-      const done = await tasks.finish(task.slateId, task._id, CLAIMANT, 'completed', 'Made the approved change.')
+      const done = await tasks.finish(task.slateId, task._id, CLAIMANT, 'completed', task.draft ? 'Suggested the approved change, to keep or discard.' : 'Made the approved change.')
       await step(principal, task.shareId, 1, 'done')
-      await report(done, 'Done: made the change you approved.')
+      await report(done, task.draft ? 'Ready on the slate to keep or discard: the change you approved.' : 'Done: made the change you approved.')
       outcome = 'done'
       return done
     } finally {

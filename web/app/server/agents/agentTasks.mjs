@@ -91,7 +91,9 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
    * A person or an agent asks. by: { userId, label }. assignee: 'slatebox' (the Slatebox agent
    * starts on it) or 'any' (open for any agent to claim).
    */
-  async function create({ slate, by, text, assignee = 'any', nodeId = null, commentId = null }) {
+  // draft: the Slatebox agent's change arrives as suggestions people keep or discard (ideas.cluster),
+  // instead of being saved.
+  async function create({ slate, by, text, assignee = 'any', nodeId = null, commentId = null, draft = false }) {
     const cleaned = cleanTaskText(text)
     if (!cleaned) throw problem(400, 'invalid_request', 'Say what the agent should do, in 1 to 500 characters.')
     if (!ASSIGNEES.includes(assignee)) throw problem(400, 'invalid_request', 'assignee is "slatebox" or "any".')
@@ -111,6 +113,7 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
       askedBy: { userId: by.userId, label: by.label },
       nodeId: typeof nodeId === 'string' ? nodeId.slice(0, 64) : null,
       commentId: typeof commentId === 'string' ? commentId.slice(0, 64) : null,
+      ...(draft === true && { draft: true }),
       claim: null,
       log: [entry(by.label, 'asked', cleaned)],
       rev: 0,

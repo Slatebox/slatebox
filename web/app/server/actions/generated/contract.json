@@ -33838,7 +33838,7 @@
     {
       "id": "ideas.cluster",
       "title": "Group ideas",
-      "description": "After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list). It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access.",
+      "description": "After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list), and the grouping arrives as a draft: suggestions on the slate that people keep or discard (suggestions.decide); nothing is saved until they keep it. It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access.",
       "action": "ideas.cluster",
       "toolset": "facilitation",
       "readOnly": false,
@@ -33921,7 +33921,7 @@
       "tool": {
         "name": "cluster_ideas",
         "title": "Group revealed ideas",
-        "description": "After a private round is revealed, have the Slatebox agent group its notes into themes.",
+        "description": "After a private round is revealed, have the Slatebox agent group its notes into themes, as suggestions people keep or discard.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,

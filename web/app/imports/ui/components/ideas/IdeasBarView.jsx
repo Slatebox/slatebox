@@ -100,7 +100,7 @@ export default function IdeasBarView({ model, onCall, onCloseSetup, onSetup, bus
             </>
           )}
           {round.revealing && <Typography variant="body2" sx={{ mt: 0.5 }}>Revealing the ideas now.</Typography>}
-          {round.clusterAsked && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }} data-ideas-cluster-asked="">Grouping asked for. Follow it in Agent tasks.</Typography>}
+          {round.clusterAsked && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }} data-ideas-cluster-asked="">Grouping asked for. It arrives as suggestions on the slate: keep or discard them.</Typography>}
           {canRun && clearing && (
             <Confirm name="clear" text={round.status === 'open' ? `This removes everyone's private ideas.` : 'This closes the round. The notes stay on the slate.'}
               yes="Clear round" busy={busy} onYes={() => { setClearing(false); onCall('ideas.clear') }} onNo={() => setClearing(false)} />

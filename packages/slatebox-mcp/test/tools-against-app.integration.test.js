@@ -760,15 +760,18 @@ catch (error) { return error.code }`);
   assert.deepEqual([clearedVote.round, clearedVote.timer.state], [null, "paused"]);
 
   // Private ideas (ideas.*): start a round, add an idea only the agent's person sees, reveal it onto the slate as a
-  // note, ask the Slatebox agent to group the notes (an agent task), and clear the round (held: it removes ideas).
+  // note, and clear the round (held: it removes ideas). Grouping the notes is a draft the Slatebox agent files as
+  // suggestions to keep or discard (scripts/agent-tasks.test.mjs); this app runs without the suggestion store
+  // (below), so it refuses the grouping rather than let the agent save it, and starts no agent.
   const ideaRound = await ok(`await slatebox.ideas.start({ shareId: "canvas", prompt: "What went well?" })
 const added = await slatebox.ideas.add({ shareId: "canvas", text: "Shorter standups" })
 const read = await slatebox.ideas.get({ shareId: "canvas" })
 const shown = await slatebox.ideas.reveal({ shareId: "canvas" })
-const grouped = await slatebox.ideas.cluster({ shareId: "canvas" })
-return { mine: added.round.mine.length, counted: read.round.ideas, status: shown.round.status, notes: shown.round.noteIds.length, asked: grouped.status }`);
-  assert.deepEqual(ideaRound, { mine: 1, counted: 1, status: "revealed", notes: 1, asked: "submitted" });
-  assert.deepEqual(handedOff, ["slatebox", "slatebox", "slatebox"], "grouping starts the Slatebox agent");
+let asked
+try { asked = (await slatebox.ideas.cluster({ shareId: "canvas" })).status } catch (error) { asked = error.status + " " + error.code }
+return { mine: added.round.mine.length, counted: read.round.ideas, status: shown.round.status, notes: shown.round.noteIds.length, asked }`);
+  assert.deepEqual(ideaRound, { mine: 1, counted: 1, status: "revealed", notes: 1, asked: "503 suggestions_unavailable" });
+  assert.deepEqual(handedOff, ["slatebox", "slatebox"], "a grouping that could not be a draft starts no agent");
   const clearedIdeas = await confirmed(`return slatebox.ideas.clear({ shareId: "canvas" })`, ["removes"]);
   assert.equal(clearedIdeas.round, null);
 

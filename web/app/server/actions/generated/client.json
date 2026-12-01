@@ -4362,7 +4362,7 @@
       "name": "ideas.cluster",
       "id": "ideas.cluster",
       "title": "Group ideas",
-      "summary": "After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list). It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access.",
+      "summary": "After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list), and the grouping arrives as a draft: suggestions on the slate that people keep or discard (suggestions.decide); nothing is saved until they keep it. It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -4387,11 +4387,11 @@
       "index": "ideas.cluster({shareId,again?}): Group ideas",
       "toolset": "facilitation",
       "types": [],
-      "dts": "declare namespace slatebox.ideas {\n  /** Group ideas. After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list). It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access. @scope slates:write */\n  function cluster(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** Ask for another grouping (it spends agent requests again). (default false) */\n    again?: boolean;\n  }): Promise<({\n    shareId: string;\n    /** The Slatebox agent's task (agentTasks.list). */\n    taskId: string;\n    status: string;\n    /** What the agent was asked. */\n    text: string;\n    /** false when this round's grouping was asked for already and this is that task. */\n    asked: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.ideas {\n  /** Group ideas. After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list), and the grouping arrives as a draft: suggestions on the slate that people keep or discard (suggestions.decide); nothing is saved until they keep it. It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access. @scope slates:write */\n  function cluster(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** Ask for another grouping (it spends agent requests again). (default false) */\n    again?: boolean;\n  }): Promise<({\n    shareId: string;\n    /** The Slatebox agent's task (agentTasks.list). */\n    taskId: string;\n    status: string;\n    /** What the agent was asked. */\n    text: string;\n    /** false when this round's grouping was asked for already and this is that task. */\n    asked: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "cluster_ideas",
         "title": "Group revealed ideas",
-        "description": "After a private round is revealed, have the Slatebox agent group its notes into themes.\n\nGroup ideas. After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list). It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access.",
+        "description": "After a private round is revealed, have the Slatebox agent group its notes into themes, as suggestions people keep or discard.\n\nGroup ideas. After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list), and the grouping arrives as a draft: suggestions on the slate that people keep or discard (suggestions.decide); nothing is saved until they keep it. It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access.",
         "inputSchema": {
           "type": "object",
           "properties": {

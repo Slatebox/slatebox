@@ -9,7 +9,9 @@
 //                  people who may edit the slate, and their agents. Reveal puts every idea on the slate
 //                  as a sticky note, all at once (anonymous: no names, shuffled)
 //   ideas.cluster  after the reveal: asks the Slatebox agent to group the revealed notes into themes,
-//                  as an agent task (it spends agent requests, as every Slatebox agent task does)
+//                  as an agent task (it spends agent requests, as every Slatebox agent task does).
+//                  The grouping is a draft: suggestions people keep or discard, nothing saved
+//                  until they keep it
 // The store: server/ideas/core.mjs (deps.ideas); its Meteor side and the bar's publication:
 // server/ideas/meteor.js.
 import { defineAction } from './registry.mjs'
@@ -269,7 +271,7 @@ export const ideasCluster = defineAction({
   id: 'ideas.cluster',
   title: 'Group ideas',
   description:
-    'After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list). It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access.',
+    'After the reveal, the Slatebox agent groups the revealed notes into themes. It runs as an agent task you can follow (agentTasks.list), and the grouping arrives as a draft: suggestions on the slate that people keep or discard (suggestions.decide); nothing is saved until they keep it. It spends agent requests: your allowance first, then your credits. One grouping per round: asking again gives the same task, unless again is true. Needs edit access.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'slates:write',
@@ -296,10 +298,12 @@ export const ideasCluster = defineAction({
   load: loadFor('run'),
   failure: { code: 'cluster_failed', message: 'The grouping could not be asked for. Retry with the same key.' },
   audit: { off: 'a request to the Slatebox agent on the slate; what the agent changes is recorded as its own' },
-  tool: { name: 'cluster_ideas', title: 'Group revealed ideas', description: 'After a private round is revealed, have the Slatebox agent group its notes into themes.' },
+  tool: { name: 'cluster_ideas', title: 'Group revealed ideas', description: 'After a private round is revealed, have the Slatebox agent group its notes into themes, as suggestions people keep or discard.' },
   async handler(principal, input, { deps, resource: slate }) {
     const tasks = deps.agentTasks
     if (!tasks?.store) throw problem(503, 'agent_tasks_unavailable', 'This server does not run agent tasks.')
+    // The grouping is a draft people keep or discard: without suggestions it would save at once.
+    if (!deps.suggestions) throw problem(503, 'suggestions_unavailable', 'This server cannot show the agent\'s grouping as suggestions to keep or discard.')
     const store = ideasOf(deps)
     const round = (await store.read(slate._id))?.round
     if (!round) throw problem(409, 'no_round', 'There is no private round on this slate to group.')
@@ -319,7 +323,7 @@ export const ideasCluster = defineAction({
       const text = clusterRequest(round)
       const label = await tasks.labelOf(principal, slate)
       const by = { key: principal.kind === 'agent' ? 'token:' + principal.tokenId : 'user:' + principal.userId, label, userId: principal.userId, person: principal.kind !== 'agent', builtin: false }
-      task = await tasks.store.create({ slate, by, text, assignee: 'slatebox', nodeId: round.noteIds[0] })
+      task = await tasks.store.create({ slate, by, text, assignee: 'slatebox', nodeId: round.noteIds[0], draft: true })
     } catch (error) {
       await store.recordCluster(slate, round.id, {}).catch(() => {})
       throw error

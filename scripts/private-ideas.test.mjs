@@ -133,7 +133,7 @@ test('one person adds and takes back at most 30 ideas a minute on a slate', asyn
 // ---- the actions --------------------------------------------------------------------------------
 
 // A slate ed owns, saved through the real save core and engine: cora comments, ben edits, rita reads.
-function world({ withTasks = true } = {}) {
+function world({ withTasks = true, withSuggestions = true } = {}) {
   const rows = memoryDriverCollection()
   rows.docs.set('slate-1', { _id: 'slate-1', shareId: 'demo', userId: 'ed', orgId: null, revision: 3, options: { name: 'Retro' }, nodes: [note('a', 'Agenda')] })
   const roles = { ed: 'EDIT', ben: 'EDIT', cora: 'COMMENT', rita: 'READ' }
@@ -161,6 +161,9 @@ function world({ withTasks = true } = {}) {
       if (write && role !== 'EDIT') return { authorized: false, slate: current() }
       return { authorized: true, slate: current(), access: { role, canEdit: role === 'EDIT' } }
     },
+    // The grouping is filed as suggestions (server/agents/suggestions.mjs; the draft run itself is tested
+    // in scripts/agent-tasks.test.mjs): here only that the server has them.
+    ...(withSuggestions && { suggestions: { list: async () => [] } }),
     ...(withTasks && {
       agentTasks: {
         store: { create: async (task) => { const doc = { _id: 'task-' + (tasks.length + 1), status: 'submitted', ...task, slateId: task.slate._id }; tasks.push(doc); return doc } },
@@ -280,7 +283,7 @@ test('each action refuses the roles that may not use it, for people and agents',
   assert.deepEqual(w.registry.get('ideas.add').principals, ['person', 'guest', 'agent'])
 })
 
-test('Group ideas: only after the reveal, as one Slatebox agent task naming the notes by id prefix', async () => {
+test('Group ideas: only after the reveal, as one Slatebox agent draft task naming the notes by id prefix', async () => {
   const w = world()
   const ed = w.person('ed')
   await assert.rejects(w.run(ed, 'ideas.cluster', {}), { status: 409, code: 'no_round' })
@@ -294,6 +297,7 @@ test('Group ideas: only after the reveal, as one Slatebox agent task naming the 
   assert.equal(task.assignee, 'slatebox')
   assert.equal(task.nodeId, shown.round.noteIds[0])
   assert.equal(task.started, true)
+  assert.equal(task.draft, true, 'the grouping is a draft: suggestions people keep or discard, never saved by the agent')
   assert.match(task.text, new RegExp(ideaNotePrefix(shown.round.id)))
   assert.doesNotMatch(task.text, /Secret/)
   const twice = await w.run(ed, 'ideas.cluster', {})
@@ -308,6 +312,13 @@ test('Group ideas: only after the reveal, as one Slatebox agent task naming the 
   await assert.rejects(e.run(e.person('ed'), 'ideas.cluster', {}), { status: 409, code: 'no_ideas' })
   const bare = world({ withTasks: false })
   await assert.rejects(bare.run(bare.person('ed'), 'ideas.cluster', {}), { status: 503, code: 'agent_tasks_unavailable' })
+  // Without suggestions the grouping would save at once: refused instead, and no task is made.
+  const plain = world({ withSuggestions: false })
+  await plain.run(plain.person('ed'), 'ideas.start', {})
+  await plain.run(plain.person('cora'), 'ideas.add', { text: 'An idea' })
+  await plain.run(plain.person('ed'), 'ideas.reveal', {})
+  await assert.rejects(plain.run(plain.person('ed'), 'ideas.cluster', {}), { status: 503, code: 'suggestions_unavailable' })
+  assert.equal(plain.tasks.length, 0)
 })
 
 // ---- the publication: what reaches each screen -----------------------------------------------------

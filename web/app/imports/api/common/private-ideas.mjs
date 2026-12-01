@@ -13,7 +13,8 @@
 //     name and come in a shuffled order, and the round keeps no author once revealed. Named: each
 //     note ends with its author's name.
 //   - After the reveal, Group ideas asks the Slatebox agent to sort the revealed notes into themes,
-//     as an agent task (it spends agent requests, as every Slatebox agent task does).
+//     as an agent task (it spends agent requests, as every Slatebox agent task does). The grouping
+//     is a draft: suggestions people keep or discard; nothing is saved until they keep it.
 
 export const IDEA_LIMITS = Object.freeze({
   // ideas one person (with their agents) keeps in one round
