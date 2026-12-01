@@ -21,7 +21,7 @@ export const slatesListTrash = defineAction({
   id: 'trash.list',
   title: 'Trash',
   description:
-    'Deleted slates you may restore. Kept 30 days. Yours, and those in projects you own; each is deleted for good 30 days after it was deleted.',
+    'Slates in the trash. Kept 30 days. You may restore yours, and those in projects you own; each is deleted for good 30 days after it was deleted.',
   toolset: 'safety',
   kind: 'read',
   scope: 'slates:read',
@@ -39,9 +39,9 @@ export const slatesListTrash = defineAction({
 
 export const slatesRestore = defineAction({
   id: 'trash.restore',
-  title: 'Restore slate',
+  title: 'Restore',
   description:
-    'Restore a slate from the trash. Sharing comes back too. Its comments and messages come back with it, into its project when that is still there. Only its owner, or the owner of its project, can.',
+    'Undo a delete. Sharing comes back. The slate leaves the trash; its comments and messages come back with it, into its project when that is still there. Only its owner, or the owner of its project, can.',
   toolset: 'safety',
   kind: 'write',
   scope: 'slates:delete',

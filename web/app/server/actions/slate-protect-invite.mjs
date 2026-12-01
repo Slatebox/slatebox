@@ -9,7 +9,7 @@ export default defineAction({
   id: 'invites.protect',
   title: 'Protect link',
   description:
-    'Set a link password or end date. Null removes one. It is the slate\'s unlisted invitation link. Anyone opening the link then enters the password first; after the end date the link opens for nobody. People the sharing names, and the project\'s people, still open the slate. A new password signs out everyone who entered the old one.',
+    'Set a link password or end date. Null removes. It is the slate\'s unlisted invitation link. Anyone opening the link then enters the password first; after the end date the link opens for nobody. People the sharing names, and the project\'s people, still open the slate. A new password signs out everyone who entered the old one.',
   toolset: 'safety',
   kind: 'write',
   scope: 'slates:share',
