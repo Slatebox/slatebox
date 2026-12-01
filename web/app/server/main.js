@@ -119,7 +119,7 @@ import './permissions'
 // sbimages
 import './sbImages'
 
-// the vendor icon files (Azure, Kubernetes), served as they came: /sbimages/icons/<pack>/<key>.svg
+// the vendor icon files (AWS, Azure, Google Cloud, Kubernetes), served as they came: /sbimages/icons/<pack>/<key>.svg
 import './vendor-icons'
 
 // manage heartbeats

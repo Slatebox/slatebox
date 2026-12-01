@@ -22,13 +22,14 @@ const shapeOut = {
     textBox: { type: ['object', 'null'], description: 'Where a label sits, in 0..1 of the box.' },
     visibility: { type: 'string', enum: ['private', 'team'] },
     mine: { type: 'boolean' },
-    credit: { type: 'object', properties: { text: { type: 'string' }, url: { type: ['string', 'null'] } }, description: 'For an icon (The Noun Project, Azure, Kubernetes): the credit to show with it.' },
+    credit: { type: 'object', properties: { text: { type: 'string' }, url: { type: ['string', 'null'] } }, description: 'For an icon (The Noun Project, AWS, Azure, Google Cloud, Kubernetes): the credit to show with it.' },
     pack: { type: 'string', enum: ALL_PACK_IDS, description: 'For a pack shape: its pack. Its id is "pack:<pack>/<key>".' },
-    kind: { type: 'string', enum: ['shape', 'icon', 'picture'], description: 'For a pack shape: an outline to write in, an icon outline, or a vendor icon picture (azure-icons, kubernetes-icons: put on a note as its own icon note, never redrawn).' },
+    kind: { type: 'string', enum: ['shape', 'icon', 'picture'], description: 'For a pack shape: an outline to write in, an icon outline, or a vendor icon picture (aws-icons, azure-icons, gcp-icons, kubernetes-icons: put on a note as its own icon note, never redrawn).' },
     src: { type: 'string', description: 'For a vendor icon picture: the file Slatebox serves, unchanged (an add_nodes photo url).' },
     width: { type: 'number' },
     height: { type: 'number' },
     license: { type: ['string', 'null'], description: 'For a vendor icon: its license (see /credits).' },
+    licenseUrl: { type: 'string', description: 'For a vendor icon: the license text, to show with the icon where its license asks (CC BY-ND, CC BY).' },
     rows: { type: 'boolean', description: 'For a pack shape drawn with rows (a class, an entity, a table): its words go one row a line from the top left.' },
   },
 }
@@ -95,7 +96,7 @@ export const shapesList = defineAction({
   // Short: the exec description lists every method within its budget.
   title: 'Shapes',
   description:
-    'The shapes in your library and your team\'s (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape "lib:<id>". With pack, the technical shape packs instead, the same for everyone: cloud (vendor-neutral parts, found by AWS, Azure or Google Cloud service name such as lambda or s3), kubernetes, uml, erd, bpmn and sequence; the vendor icon pictures azure-icons and kubernetes-icons (official art, unchanged, credited); or all; q finds them by name or service name, and shapes.apply takes one as its id "pack:<pack>/<key>".',
+    'The shapes in your library and your team\'s (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape "lib:<id>". With pack, the technical shape packs instead, the same for everyone: cloud (vendor-neutral parts, found by AWS, Azure or Google Cloud service name such as lambda or s3), kubernetes, uml, erd, bpmn and sequence; the vendor icon pictures aws-icons, azure-icons, gcp-icons and kubernetes-icons (official art, unchanged, credited); or all; q finds them by name or service name, and shapes.apply takes one as its id "pack:<pack>/<key>".',
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',
@@ -112,7 +113,7 @@ export const shapesList = defineAction({
     additionalProperties: false,
   },
   output: { type: 'object', properties: { shapes: { type: 'array', items: shapeOut } }, required: ['shapes'] },
-  tool: { name: 'list_shapes', title: 'List shapes', description: 'List the custom note shapes saved by the person and their team, or a technical shape pack: cloud, kubernetes, uml, erd, bpmn, sequence, or the Azure and Kubernetes icons.' },
+  tool: { name: 'list_shapes', title: 'List shapes', description: 'List the custom note shapes saved by the person and their team, or a technical shape pack: cloud, kubernetes, uml, erd, bpmn, sequence, or the AWS, Azure, Google Cloud and Kubernetes icons.' },
   async handler(principal, input, { deps }) {
     // The packs are the same for everyone: no library to read.
     if (input.pack) return service(deps).packs({ pack: input.pack === 'all' ? undefined : input.pack, q: input.q, limit: input.limit ?? 100 })
@@ -125,7 +126,7 @@ export const shapesSearchIcons = defineAction({
   id: 'shapes.searchIcons',
   title: 'Icons',
   description:
-    'Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official Azure and Kubernetes icons as pictures with kind "picture" and src, each with its pack and id "pack:<pack>/<key>"; these need no key), then The Noun Project\'s icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape\'s id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.',
+    'Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official AWS, Azure, Google Cloud and Kubernetes icons as pictures with kind "picture" and src, each with its pack and id "pack:<pack>/<key>"; these need no key), then The Noun Project\'s icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape\'s id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.',
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',
@@ -173,7 +174,7 @@ export const shapesSearchIcons = defineAction({
     },
     required: ['icons'],
   },
-  tool: { name: 'search_icons', title: 'Search icons', description: 'Search icons for notes: the technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence), the official Azure and Kubernetes icons, and The Noun Project, each with the credit to show.' },
+  tool: { name: 'search_icons', title: 'Search icons', description: 'Search icons for notes: the technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence), the official AWS, Azure, Google Cloud and Kubernetes icons, and The Noun Project, each with the credit to show.' },
   async handler(principal, input, { deps }) {
     const who = await shapePrincipal(principal, deps)
     const { icons, hasMore, credit } = await service(deps).icons.search(who, { q: input.q, limit: input.limit ?? 12 })

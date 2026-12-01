@@ -90,7 +90,7 @@ export function iconCredits(nodes) {
   if (seen.size) lines.push(`Icons from Noun Project (public domain): ${[...seen.values()].sort().join(', ')}.`)
   for (const pack of [...vendors].sort()) {
     const info = vendorPackInfo(pack)
-    if (info) lines.push(`${info.credit}. ${info.trademark.split('. ')[0]}.`)
+    if (info) lines.push(`${info.credit} (${info.licenseUrl}). ${(/^(.*?\.)\s+[A-Z]/.exec(info.trademark)?.[1] ?? info.trademark)}`)
   }
   return { key: 'icons', text: lines.join('\n'), link: { url: seen.size ? 'https://thenounproject.com' : vendorPackInfo([...vendors].sort()[0]).sourceUrl }, anchor: 'legend' }
 }

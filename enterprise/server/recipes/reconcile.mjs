@@ -97,7 +97,7 @@ export function shapeOf(shape) {
  */
 export function photoOf(icon) {
   const p = icon?.photo
-  if (!p || typeof p.url !== 'string' || !/^\/sbimages\/icons\/[a-z0-9-]+\/[a-z0-9-]+\.svg$/.test(p.url)) return null
+  if (!p || typeof p.url !== 'string' || !/^\/sbimages\/icons\/[a-z0-9-]+\/[a-z0-9-]+\.(svg|png)$/.test(p.url)) return null
   const size = (v) => (Number.isFinite(v) && v >= 1 && v <= 10000 ? Math.round(v) : null)
   if (!size(p.width) || !size(p.height)) return null
   return { url: p.url, width: size(p.width), height: size(p.height), ...(typeof p.alt === 'string' && p.alt ? { alt: p.alt.slice(0, 300) } : {}) }

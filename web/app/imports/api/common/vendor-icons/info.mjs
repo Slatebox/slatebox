@@ -13,10 +13,14 @@
 //     product; the product name should sit near the icon.
 //   - Kubernetes: the Kubernetes Icons Set is Apache-2.0 or CC BY 4.0, at the user's choice; we use
 //     it under CC BY 4.0 with its credit (and keep the Apache-2.0 text beside it).
-//   - AWS Architecture Icons and Google Cloud icons are NOT carried: their published terms allow
-//     using them to draw diagrams but give no right to redistribute the set in an open-source
-//     repository or a self-hosted image (THIRD_PARTY.md). Their services still map to roles
-//     (services.mjs), drawn with the vendor-neutral cloud pack.
+//   - AWS: aws.amazon.com's own download grants no redistribution, so the set comes from AWS's own
+//     AWS Icons for PlantUML package (github.com/awslabs/aws-icons-for-plantuml), whose README says
+//     "The icons provided in this package are made available to you under the terms of the CC-BY-ND
+//     2.0 license": verbatim, credited, no derivative (owner decision 2026-12-01).
+//   - Google Cloud: cloud.google.com/icons states no license, so the set comes from Google's own
+//     repository GoogleCloudPlatform/terraform-dynamic-javascript-webapp, Apache-2.0, which ships
+//     Google's product icons in infra/google-cloud-icons/ (owner decision 2026-12-01). Apache-2.0
+//     grants no trademark rights (its section 6): the names are used only to say which service.
 
 /** Where an icon file is served: the app's own image path (an add_nodes photo may name it). */
 export const VENDOR_ICON_BASE = '/sbimages/icons'
@@ -59,22 +63,48 @@ export const VENDOR_PACK_INFO = Object.freeze([
     credit: 'Kubernetes Icons Set, © The Kubernetes Authors, CC BY 4.0, unchanged',
     trademark: 'Kubernetes is a registered trademark of The Linux Foundation. Use of it as a trademark is subject to The Linux Foundation\'s Trademark Usage Guidelines (https://www.linuxfoundation.org/trademark-usage/). Slatebox is not affiliated with or endorsed by The Linux Foundation or the Kubernetes project.',
   }),
+  Object.freeze({
+    id: 'aws-icons',
+    vendor: 'aws',
+    name: 'AWS icons',
+    describe: 'AWS Architecture Icons for AWS services and resources, from AWS\'s own AWS Icons for PlantUML package.',
+    owner: 'Amazon Web Services, Inc. or its affiliates',
+    setName: 'AWS Architecture Icons, as published in AWS Icons for PlantUML (awslabs/aws-icons-for-plantuml)',
+    license: 'CC BY-ND 2.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-nd/2.0/',
+    sourceUrl: 'https://github.com/awslabs/aws-icons-for-plantuml',
+    terms: 'The icons provided in this package are made available to you under the terms of the CC-BY-ND 2.0 license. Slatebox redistributes them verbatim, with this credit and the license, and makes no derivative of them.',
+    rules: Object.freeze([
+      'The icons are shown exactly as published: not cropped, recolored or redrawn.',
+      'Keep the credit and the CC BY-ND 2.0 license with the icons (the slate legend and this page do).',
+      'Use an AWS icon only to stand for that AWS service.',
+    ]),
+    credit: 'AWS Architecture Icon, © Amazon Web Services, Inc. or its affiliates, from AWS Icons for PlantUML, CC BY-ND 2.0, unchanged',
+    trademark: 'Amazon Web Services, AWS and the names of AWS services are trademarks of Amazon.com, Inc. or its affiliates. Slatebox is not affiliated with, sponsored or endorsed by Amazon Web Services.',
+  }),
+  Object.freeze({
+    id: 'gcp-icons',
+    vendor: 'gcp',
+    name: 'Google Cloud icons',
+    describe: 'Google Cloud product icons, as Google publishes them under Apache-2.0 in its own GoogleCloudPlatform repository.',
+    owner: 'Google LLC',
+    setName: 'Google Cloud product icons (GoogleCloudPlatform/terraform-dynamic-javascript-webapp, infra/google-cloud-icons/)',
+    license: 'Apache-2.0',
+    licenseUrl: 'https://www.apache.org/licenses/LICENSE-2.0',
+    sourceUrl: 'https://github.com/GoogleCloudPlatform/terraform-dynamic-javascript-webapp/tree/main/infra/google-cloud-icons',
+    terms: 'Google publishes these icons in its own repository under the Apache License 2.0, which Slatebox keeps beside them. The license grants no right to Google\'s trademarks (section 6): the names are used only to say which Google Cloud service a part is.',
+    rules: Object.freeze([
+      'The icons are shown exactly as published: not cropped, recolored or redrawn.',
+      'Use a Google Cloud icon only to stand for that Google Cloud service.',
+    ]),
+    credit: 'Google Cloud product icon, © Google LLC, Apache-2.0, unchanged',
+    trademark: 'Google Cloud and the names of Google Cloud products are trademarks of Google LLC. Slatebox is not affiliated with, sponsored or endorsed by Google.',
+  }),
 ])
 
 export const VENDOR_PACK_IDS = Object.freeze(VENDOR_PACK_INFO.map((p) => p.id))
 
-/** The sets read and left out (owner sign-off 2026-12-01), for the credits page and THIRD_PARTY.md. */
-export const VENDOR_SETS_NOT_CARRIED = Object.freeze([
-  Object.freeze({
-    name: 'AWS Architecture Icons',
-    sourceUrl: 'https://aws.amazon.com/architecture/icons/',
-    why: 'AWS allows customers and partners to use the icons to create architecture diagrams, but its terms give no right to redistribute the icon set in an open-source repository or a self-hosted image.',
-  }),
-  Object.freeze({
-    name: 'Google Cloud icons',
-    sourceUrl: 'https://cloud.google.com/icons',
-    why: 'Google publishes the icons for your own diagrams; its brand terms ask for Google\'s approval before its brand features are used, and give no right to redistribute the set.',
-  }),
-])
+/** The sets read and left out, for the credits page and THIRD_PARTY.md (none since 2026-12-01). */
+export const VENDOR_SETS_NOT_CARRIED = Object.freeze([])
 
 export const vendorPackInfo = (id) => VENDOR_PACK_INFO.find((p) => p.id === id) ?? null

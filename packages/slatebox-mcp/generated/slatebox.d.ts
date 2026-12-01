@@ -3580,15 +3580,15 @@ declare namespace slatebox.shapes {
       textBox?: Record<string, unknown> | null;
       visibility?: "private" | "team";
       mine?: boolean;
-      /** For an icon (The Noun Project, Azure, Kubernetes): the credit to show with it. */
+      /** For an icon (The Noun Project, AWS, Azure, Google Cloud, Kubernetes): the credit to show with it. */
       credit?: {
         text?: string;
         url?: string | null;
         [key: string]: unknown;
       };
       /** For a pack shape: its pack. Its id is "pack:<pack>/<key>". */
-      pack?: "cloud" | "kubernetes" | "uml" | "erd" | "bpmn" | "sequence" | "azure-icons" | "kubernetes-icons";
-      /** For a pack shape: an outline to write in, an icon outline, or a vendor icon picture (azure-icons, kubernetes-icons: put on a note as its own icon note, never redrawn). */
+      pack?: "cloud" | "kubernetes" | "uml" | "erd" | "bpmn" | "sequence" | "azure-icons" | "kubernetes-icons" | "aws-icons" | "gcp-icons";
+      /** For a pack shape: an outline to write in, an icon outline, or a vendor icon picture (aws-icons, azure-icons, gcp-icons, kubernetes-icons: put on a note as its own icon note, never redrawn). */
       kind?: "shape" | "icon" | "picture";
       /** For a vendor icon picture: the file Slatebox serves, unchanged (an add_nodes photo url). */
       src?: string;
@@ -3596,6 +3596,8 @@ declare namespace slatebox.shapes {
       height?: number;
       /** For a vendor icon: its license (see /credits). */
       license?: string | null;
+      /** For a vendor icon: the license text, to show with the icon where its license asks (CC BY-ND, CC BY). */
+      licenseUrl?: string;
       /** For a pack shape drawn with rows (a class, an entity, a table): its words go one row a line from the top left. */
       rows?: boolean;
       [key: string]: unknown;
@@ -3606,7 +3608,7 @@ declare namespace slatebox.shapes {
 }
 
 declare namespace slatebox.shapes {
-  /** Shapes. The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape "lib:<id>". With pack, the technical shape packs instead, the same for everyone: cloud (vendor-neutral parts, found by AWS, Azure or Google Cloud service name such as lambda or s3), kubernetes, uml, erd, bpmn and sequence; the vendor icon pictures azure-icons and kubernetes-icons (official art, unchanged, credited); or all; q finds them by name or service name, and shapes.apply takes one as its id "pack:<pack>/<key>". @scope slates:read */
+  /** Shapes. The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape "lib:<id>". With pack, the technical shape packs instead, the same for everyone: cloud (vendor-neutral parts, found by AWS, Azure or Google Cloud service name such as lambda or s3), kubernetes, uml, erd, bpmn and sequence; the vendor icon pictures aws-icons, azure-icons, gcp-icons and kubernetes-icons (official art, unchanged, credited); or all; q finds them by name or service name, and shapes.apply takes one as its id "pack:<pack>/<key>". @scope slates:read */
   function list(input: {
     /** Words in the shape name. (at most 60 characters) */
     q?: string;
@@ -3615,7 +3617,7 @@ declare namespace slatebox.shapes {
     /** (1 to 100, default 24) */
     limit?: number;
     /** List a technical shape pack (or all of them) instead of the library. */
-    pack?: "cloud" | "kubernetes" | "uml" | "erd" | "bpmn" | "sequence" | "azure-icons" | "kubernetes-icons" | "all";
+    pack?: "cloud" | "kubernetes" | "uml" | "erd" | "bpmn" | "sequence" | "azure-icons" | "kubernetes-icons" | "aws-icons" | "gcp-icons" | "all";
   }): Promise<{
     shapes: Array<{
       id?: string;
@@ -3630,15 +3632,15 @@ declare namespace slatebox.shapes {
       textBox?: Record<string, unknown> | null;
       visibility?: "private" | "team";
       mine?: boolean;
-      /** For an icon (The Noun Project, Azure, Kubernetes): the credit to show with it. */
+      /** For an icon (The Noun Project, AWS, Azure, Google Cloud, Kubernetes): the credit to show with it. */
       credit?: {
         text?: string;
         url?: string | null;
         [key: string]: unknown;
       };
       /** For a pack shape: its pack. Its id is "pack:<pack>/<key>". */
-      pack?: "cloud" | "kubernetes" | "uml" | "erd" | "bpmn" | "sequence" | "azure-icons" | "kubernetes-icons";
-      /** For a pack shape: an outline to write in, an icon outline, or a vendor icon picture (azure-icons, kubernetes-icons: put on a note as its own icon note, never redrawn). */
+      pack?: "cloud" | "kubernetes" | "uml" | "erd" | "bpmn" | "sequence" | "azure-icons" | "kubernetes-icons" | "aws-icons" | "gcp-icons";
+      /** For a pack shape: an outline to write in, an icon outline, or a vendor icon picture (aws-icons, azure-icons, gcp-icons, kubernetes-icons: put on a note as its own icon note, never redrawn). */
       kind?: "shape" | "icon" | "picture";
       /** For a vendor icon picture: the file Slatebox serves, unchanged (an add_nodes photo url). */
       src?: string;
@@ -3646,6 +3648,8 @@ declare namespace slatebox.shapes {
       height?: number;
       /** For a vendor icon: its license (see /credits). */
       license?: string | null;
+      /** For a vendor icon: the license text, to show with the icon where its license asks (CC BY-ND, CC BY). */
+      licenseUrl?: string;
       /** For a pack shape drawn with rows (a class, an entity, a table): its words go one row a line from the top left. */
       rows?: boolean;
       [key: string]: unknown;
@@ -3655,7 +3659,7 @@ declare namespace slatebox.shapes {
 }
 
 declare namespace slatebox.shapes {
-  /** Icons. Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official Azure and Kubernetes icons as pictures with kind "picture" and src, each with its pack and id "pack:<pack>/<key>"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches. @scope slates:read @openWorld */
+  /** Icons. Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official AWS, Azure, Google Cloud and Kubernetes icons as pictures with kind "picture" and src, each with its pack and id "pack:<pack>/<key>"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches. @scope slates:read @openWorld */
   function searchIcons(input: {
     /** Words for the icon, such as songbird. (1–100 characters) */
     q: string;
@@ -3680,7 +3684,7 @@ declare namespace slatebox.shapes {
       license?: string | null;
       /** For a pack shape: "pack:<pack>/<key>", which shapes.apply takes. */
       id?: string;
-      pack?: "cloud" | "kubernetes" | "uml" | "erd" | "bpmn" | "sequence" | "azure-icons" | "kubernetes-icons";
+      pack?: "cloud" | "kubernetes" | "uml" | "erd" | "bpmn" | "sequence" | "azure-icons" | "kubernetes-icons" | "aws-icons" | "gcp-icons";
       kind?: "shape" | "icon" | "picture";
       rows?: boolean;
       /** For a vendor icon picture (kind "picture"): the file Slatebox serves, unchanged. */

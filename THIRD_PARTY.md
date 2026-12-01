@@ -22,12 +22,14 @@ so "lambda" or "cosmos db" finds the right shape. It holds no vendor logo, icon 
 ## Vendor icon sets (owner sign-off 2026-12-01)
 
 The owner approved adding the official vendor cloud icon sets on 2026-12-01, subject to each set's
-terms. Each set was downloaded from its owner's own site, and its terms were read that day. The files
-are kept exactly as downloaded, each set in its own folder under `web/app/private/vendor-icons/`. They
-are served unchanged at `/sbimages/icons/<pack>/<key>.svg` (`web/app/server/vendor-icons.js`), shown
-as a note's picture, and never redrawn, cropped or recolored.
-`web/app/imports/api/common/vendor-icons/manifest.mjs` is written from the files by
-`scripts/vendor-icon-manifest.mjs`, and records the first 16 hex digits of each file's SHA-256. The
+terms. That day the owner also chose the source for AWS and for Google Cloud, because the vendors'
+own download pages grant no redistribution. The terms of every set were read on 2026-12-01.
+
+The files are kept exactly as downloaded, each set in its own folder under
+`web/app/private/vendor-icons/`. They are served unchanged at `/sbimages/icons/<pack>/<key>.<svg|png>`
+(`web/app/server/vendor-icons.js`), shown as a note's picture, and never redrawn, cropped or
+recolored. `web/app/imports/api/common/vendor-icons/manifest.mjs` is written from the files by
+`scripts/vendor-icon-manifest.mjs`, and it records the first 16 hex digits of each file's SHA-256. The
 in-app credits page is at `/credits`.
 
 **These icon files are not under the MIT License.** Each set keeps the terms below. Anyone who reuses
@@ -35,33 +37,22 @@ these files must follow those terms.
 
 | Set | Folder | Source and version | Terms |
 | --- | --- | --- | --- |
-| Azure Architecture Icons (Azure Public Service Icons V25), © Microsoft Corporation | `web/app/private/vendor-icons/azure/` (646 icons; the archive's `Microsoft_Terms_of_Use.pdf` and `Azure_Icons_FAQ.pdf` are kept beside them) | <https://learn.microsoft.com/en-us/azure/architecture/icons/>, `Azure_Public_Service_Icons_V25.zip`, SHA-256 `f293d99252b3638557dd08ccbff9f2529083473d39b373fb2af29a7200351339`, downloaded 2026-12-01 | Microsoft's icon terms: "Microsoft permits the use of these icons in architectural diagrams, training materials, or documentation. You may copy, distribute, and display the icons only for the permitted use unless granted explicit permission by Microsoft. Microsoft reserves all other rights." Don't crop, flip or rotate the icons. Don't distort or change their shape. Don't use them to represent your own product or service. Put the product name near the icon. |
-| Kubernetes Icons Set, © The Kubernetes Authors | `web/app/private/vendor-icons/kubernetes/` (`icons/svg/`, the set's `icons/README.md`, and the repository's Apache-2.0 `LICENSE`; 40 icons are used, and the `ca` icon is left out because the set doesn't say what it shows) | <https://github.com/kubernetes/community/tree/master/icons>, commit `8d2d0bdc728290267aec0467cb5a0a46acba20a9`, downloaded 2026-12-01 | The README says: "licensed under a choice of either Apache-2.0 or CC-BY-4.0". Slatebox uses the set under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), unchanged, with the credit "Kubernetes Icons Set, © The Kubernetes Authors, CC BY 4.0". Each icon carries the credit in its metadata, and a slate legend shows it. |
+| AWS Architecture Icons, © Amazon Web Services, Inc. or its affiliates, as published in AWS's own **AWS Icons for PlantUML** package | `web/app/private/vendor-icons/aws/`: the package's `dist/**/*.png` (872 icons), its `LICENSE` (CC BY-ND 2.0) and its `README.md`. No `.puml` or other code is copied. | <https://github.com/awslabs/aws-icons-for-plantuml>, commit `e26e2c05daf8b6bc4c764669fc2be04c314ccb8c`, downloaded 2026-12-01 | The package README says: "The icons provided in this package are made available to you under the terms of the CC-BY-ND 2.0 license, available in the `LICENSE` file." Slatebox redistributes the icons verbatim, with the credit "AWS Architecture Icon, © Amazon Web Services, Inc. or its affiliates, from AWS Icons for PlantUML, CC BY-ND 2.0". The license text is kept beside the icons, and no derivative is made. The aws.amazon.com download itself is not used, because its terms grant no redistribution. |
+| Azure Architecture Icons (Azure Public Service Icons V25), © Microsoft Corporation | `web/app/private/vendor-icons/azure/`: 646 icons. The archive's `Microsoft_Terms_of_Use.pdf` and `Azure_Icons_FAQ.pdf` are kept beside them. | <https://learn.microsoft.com/en-us/azure/architecture/icons/>, `Azure_Public_Service_Icons_V25.zip`, SHA-256 `f293d99252b3638557dd08ccbff9f2529083473d39b373fb2af29a7200351339`, downloaded 2026-12-01 | Microsoft's icon terms say: "Microsoft permits the use of these icons in architectural diagrams, training materials, or documentation. You may copy, distribute, and display the icons only for the permitted use unless granted explicit permission by Microsoft. Microsoft reserves all other rights." Don't crop, flip, rotate, distort or change an icon. Don't use an icon to represent your own product or service. Put the product name near the icon. |
+| Google Cloud product icons, © Google LLC, as Google publishes them in its own repository | `web/app/private/vendor-icons/gcp/`: `infra/google-cloud-icons/*.svg` (216 icons) and the repository's `LICENSE` (Apache-2.0). | <https://github.com/GoogleCloudPlatform/terraform-dynamic-javascript-webapp>, commit `212c4766d8ea6aa6fb630d6fa212db6bf2d5a41a`, downloaded 2026-12-01 | The Apache License 2.0 covers Google's repository, and the icons are part of it. Slatebox keeps the license text beside the icons and changes nothing. Apache-2.0 grants no trademark rights (section 6), so Google's product names are used only to say which service a part is. These are Google's two-tone product icons. cloud.google.com/icons publishes newer icons but states no license, so its download is not used. As extra cover, a Google brand permission request has been drafted for the owner to send; until Google answers, the Apache-2.0 grant above is what Slatebox relies on. |
+| Kubernetes Icons Set, © The Kubernetes Authors | `web/app/private/vendor-icons/kubernetes/`: `icons/svg/`, the set's `icons/README.md` and the repository's Apache-2.0 `LICENSE`. 40 icons are used. The `ca` icon is left out because the set doesn't say what it shows. | <https://github.com/kubernetes/community/tree/master/icons>, commit `8d2d0bdc728290267aec0467cb5a0a46acba20a9`, downloaded 2026-12-01 | The README says: "licensed under a choice of either Apache-2.0 or CC-BY-4.0". Slatebox uses the set under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), unchanged, with the credit "Kubernetes Icons Set, © The Kubernetes Authors, CC BY 4.0". |
+
+Each icon carries its credit and license in its metadata (`search_icons`, `list_shapes`). The legend
+of a Living architecture slate credits every set it shows.
 
 Trademark notices (also on `/credits`, and in the legend of any Living architecture slate that shows
 these icons):
 
+- Amazon Web Services, AWS and the names of AWS services are trademarks of Amazon.com, Inc. or its
+  affiliates. Slatebox is not affiliated with, sponsored by or endorsed by Amazon Web Services.
 - Microsoft, Azure and the names of Azure products are trademarks of the Microsoft group of companies.
   Slatebox is not affiliated with, sponsored by or endorsed by Microsoft.
+- Google Cloud and the names of Google Cloud products are trademarks of Google LLC. Slatebox is not
+  affiliated with, sponsored by or endorsed by Google.
 - Kubernetes is a registered trademark of The Linux Foundation. Use of it as a trademark is subject to
   The Linux Foundation's Trademark Usage Guidelines (<https://www.linuxfoundation.org/trademark-usage/>).
-
-## Not included (terms do not allow redistribution)
-
-These sets were read on 2026-12-01 and are **not** in Slatebox. Their services still map to roles
-(`vendor-icons/services.mjs`), and the vendor-neutral cloud pack draws them.
-
-- AWS Architecture Icons (<https://aws.amazon.com/architecture/icons/>). The page says: "We allow
-  customers and partners to use these toolkits and assets to create architecture diagrams" and "You
-  can also put icons in materials like whitepapers, presentations, data sheets, and posters". The
-  footer says "All rights reserved". The AWS Site Terms grant only "a limited license to access and
-  make personal use", with no downloading, copying or commercial use without written consent. Nothing
-  grants redistribution of the set in an open-source repository or a self-hosted image. To add the
-  set, use AWS's CC BY-ND 2.0 grant in
-  [awslabs/aws-icons-for-plantuml](https://github.com/awslabs/aws-icons-for-plantuml), or get AWS's
-  written consent. Either needs an owner decision.
-- Google Cloud icons (<https://cloud.google.com/icons>). The page offers the icons "for your
-  diagrams, technical documentation, and more" but states no license, and its guide PDF is marked
-  "Proprietary & Confidential". Google's Brand Terms require Google's express approval before its
-  brand features are used. Nothing grants redistribution. To add the set, send Google a brand
-  permission request.

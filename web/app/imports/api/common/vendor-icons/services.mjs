@@ -3,11 +3,11 @@
 // Cloud services and what they are: each common AWS, Azure, Google Cloud and Kubernetes service,
 // its architecture role (architecture/roles.mjs: S3 is object storage, Lambda a function, EKS, AKS
 // and GKE a Kubernetes cluster drawn as the container role), and the vendor icon it is drawn with
-// where Slatebox carries that vendor's set (info.mjs). AWS and Google Cloud rows have no icon: those
-// sets are not carried (their terms do not allow redistribution), so their parts keep the
-// vendor-neutral look. Plain data; no icon list is loaded here.
+// (info.mjs: each set and its license). Plain data; no icon list is loaded here.
 
 const az = (key) => `azure-icons/${key}`
+const aws = (key) => `aws-icons/${key}`
+const gcp = (key) => `gcp-icons/${key}`
 const k8s = (key) => `kubernetes-icons/${key}`
 
 /**
@@ -15,24 +15,24 @@ const k8s = (key) => `kubernetes-icons/${key}`
  * names people use for it. role: a roles.mjs role. icon: "<pack>/<key>" or null.
  */
 export const VENDOR_SERVICES = Object.freeze([
-  // AWS (no icons carried)
-  { provider: 'aws', name: 'Amazon S3', words: ['s3', 'simple storage service'], tf: /^aws_s3_bucket$/, role: 'objectstore', icon: null },
-  { provider: 'aws', name: 'AWS Lambda', words: ['lambda'], tf: /^aws_lambda_function$/, role: 'function', icon: null },
-  { provider: 'aws', name: 'Amazon EKS', words: ['eks', 'elastic kubernetes service'], tf: /^aws_eks_cluster$/, role: 'container', icon: k8s('control-plane') },
-  { provider: 'aws', name: 'Amazon ECS', words: ['ecs', 'fargate'], tf: /^aws_ecs_(cluster|service)$/, role: 'container', icon: null },
-  { provider: 'aws', name: 'Amazon EC2', words: ['ec2'], tf: /^aws_instance$/, role: 'container', icon: null },
-  { provider: 'aws', name: 'Amazon RDS', words: ['rds', 'aurora'], tf: /^aws_(db_instance|rds_cluster)$/, role: 'database', icon: null },
-  { provider: 'aws', name: 'Amazon DynamoDB', words: ['dynamodb'], tf: /^aws_dynamodb_table$/, role: 'database', icon: null },
-  { provider: 'aws', name: 'Amazon ElastiCache', words: ['elasticache'], tf: /^aws_elasticache_\w+$/, role: 'cache', icon: null },
-  { provider: 'aws', name: 'Amazon SQS', words: ['sqs'], tf: /^aws_sqs_queue$/, role: 'queue', icon: null },
-  { provider: 'aws', name: 'Amazon SNS', words: ['sns'], tf: /^aws_sns_topic$/, role: 'stream', icon: null },
-  { provider: 'aws', name: 'Amazon Kinesis', words: ['kinesis'], tf: /^aws_kinesis_stream$/, role: 'stream', icon: null },
-  { provider: 'aws', name: 'Amazon CloudFront', words: ['cloudfront'], tf: /^aws_cloudfront_distribution$/, role: 'cdn', icon: null },
-  { provider: 'aws', name: 'Amazon API Gateway', words: ['api gateway'], tf: /^aws_(api_gateway_rest_api|apigatewayv2_api)$/, role: 'gateway', icon: null },
-  { provider: 'aws', name: 'Elastic Load Balancing', words: ['elb', 'alb', 'nlb', 'load balancer'], tf: /^aws_(lb|alb|elb)$/, role: 'gateway', icon: null },
-  { provider: 'aws', name: 'Amazon Cognito', words: ['cognito'], tf: /^aws_cognito_\w+$/, role: 'auth', icon: null },
-  { provider: 'aws', name: 'Amazon CloudWatch', words: ['cloudwatch'], tf: /^aws_cloudwatch_(log_group|metric_alarm|dashboard)$/, role: 'observability', icon: null },
-  { provider: 'aws', name: 'Amazon OpenSearch Service', words: ['opensearch'], tf: /^aws_(opensearch|elasticsearch)_domain$/, role: 'search', icon: null },
+  // AWS (AWS Icons for PlantUML, CC BY-ND 2.0)
+  { provider: 'aws', name: 'Amazon S3', words: ['s3', 'simple storage service'], tf: /^aws_s3_bucket$/, role: 'objectstore', icon: aws('simple-storage-service') },
+  { provider: 'aws', name: 'AWS Lambda', words: ['lambda'], tf: /^aws_lambda_function$/, role: 'function', icon: aws('lambda') },
+  { provider: 'aws', name: 'Amazon EKS', words: ['eks', 'elastic kubernetes service'], tf: /^aws_eks_cluster$/, role: 'container', icon: aws('elastic-kubernetes-service') },
+  { provider: 'aws', name: 'Amazon ECS', words: ['ecs', 'fargate'], tf: /^aws_ecs_(cluster|service)$/, role: 'container', icon: aws('elastic-container-service') },
+  { provider: 'aws', name: 'Amazon EC2', words: ['ec2'], tf: /^aws_instance$/, role: 'container', icon: aws('ec2') },
+  { provider: 'aws', name: 'Amazon RDS', words: ['rds', 'aurora'], tf: /^aws_(db_instance|rds_cluster)$/, role: 'database', icon: aws('rds') },
+  { provider: 'aws', name: 'Amazon DynamoDB', words: ['dynamodb'], tf: /^aws_dynamodb_table$/, role: 'database', icon: aws('dynamo-db') },
+  { provider: 'aws', name: 'Amazon ElastiCache', words: ['elasticache'], tf: /^aws_elasticache_\w+$/, role: 'cache', icon: aws('elasti-cache') },
+  { provider: 'aws', name: 'Amazon SQS', words: ['sqs'], tf: /^aws_sqs_queue$/, role: 'queue', icon: aws('simple-queue-service') },
+  { provider: 'aws', name: 'Amazon SNS', words: ['sns'], tf: /^aws_sns_topic$/, role: 'stream', icon: aws('simple-notification-service') },
+  { provider: 'aws', name: 'Amazon Kinesis', words: ['kinesis'], tf: /^aws_kinesis_stream$/, role: 'stream', icon: aws('kinesis') },
+  { provider: 'aws', name: 'Amazon CloudFront', words: ['cloudfront'], tf: /^aws_cloudfront_distribution$/, role: 'cdn', icon: aws('cloud-front') },
+  { provider: 'aws', name: 'Amazon API Gateway', words: ['api gateway'], tf: /^aws_(api_gateway_rest_api|apigatewayv2_api)$/, role: 'gateway', icon: aws('api-gateway') },
+  { provider: 'aws', name: 'Elastic Load Balancing', words: ['elb', 'alb', 'nlb', 'load balancer'], tf: /^aws_(lb|alb|elb)$/, role: 'gateway', icon: aws('elastic-load-balancing') },
+  { provider: 'aws', name: 'Amazon Cognito', words: ['cognito'], tf: /^aws_cognito_\w+$/, role: 'auth', icon: aws('cognito') },
+  { provider: 'aws', name: 'Amazon CloudWatch', words: ['cloudwatch'], tf: /^aws_cloudwatch_(log_group|metric_alarm|dashboard)$/, role: 'observability', icon: aws('cloud-watch') },
+  { provider: 'aws', name: 'Amazon OpenSearch Service', words: ['opensearch'], tf: /^aws_(opensearch|elasticsearch)_domain$/, role: 'search', icon: aws('open-search-service') },
   // Azure
   { provider: 'azure', name: 'Storage accounts', words: ['blob storage', 'storage account'], tf: /^azurerm_storage_account$/, role: 'objectstore', icon: az('storage-accounts') },
   { provider: 'azure', name: 'Function Apps', words: ['azure functions', 'function app'], tf: /^azurerm_(linux_|windows_)?function_app$/, role: 'function', icon: az('function-apps') },
@@ -58,17 +58,17 @@ export const VENDOR_SERVICES = Object.freeze([
   { provider: 'azure', name: 'Azure AI Search', words: ['azure ai search', 'cognitive search'], tf: /^azurerm_search_service$/, role: 'search', icon: az('cognitive-search') },
   { provider: 'azure', name: 'Azure Monitor', words: ['azure monitor', 'log analytics', 'application insights'], tf: /^azurerm_(log_analytics_workspace|application_insights|monitor_\w+)$/, role: 'observability', icon: az('monitor') },
   { provider: 'azure', name: 'Microsoft Entra ID', words: ['entra id', 'azure ad', 'managed identity'], tf: /^azurerm_user_assigned_identity$/, role: 'auth', icon: az('entra-managed-identities') },
-  // Google Cloud (no icons carried)
-  { provider: 'gcp', name: 'Cloud Storage', words: ['gcs', 'cloud storage'], tf: /^google_storage_bucket$/, role: 'objectstore', icon: null },
-  { provider: 'gcp', name: 'Cloud Functions', words: ['cloud functions'], tf: /^google_cloudfunctions2?_function$/, role: 'function', icon: null },
-  { provider: 'gcp', name: 'Google Kubernetes Engine (GKE)', words: ['gke', 'kubernetes engine'], tf: /^google_container_cluster$/, role: 'container', icon: k8s('control-plane') },
-  { provider: 'gcp', name: 'Compute Engine', words: ['compute engine', 'gce'], tf: /^google_compute_instance$/, role: 'container', icon: null },
-  { provider: 'gcp', name: 'Cloud Run', words: ['cloud run'], tf: /^google_cloud_run_(v2_)?service$/, role: 'service', icon: null },
-  { provider: 'gcp', name: 'Cloud SQL', words: ['cloud sql'], tf: /^google_sql_database_instance$/, role: 'database', icon: null },
-  { provider: 'gcp', name: 'Spanner', words: ['spanner'], tf: /^google_spanner_instance$/, role: 'database', icon: null },
-  { provider: 'gcp', name: 'Memorystore', words: ['memorystore'], tf: /^google_redis_instance$/, role: 'cache', icon: null },
-  { provider: 'gcp', name: 'Pub/Sub', words: ['pub/sub', 'pubsub'], tf: /^google_pubsub_(topic|subscription)$/, role: 'stream', icon: null },
-  { provider: 'gcp', name: 'Cloud Scheduler', words: ['cloud scheduler'], tf: /^google_cloud_scheduler_job$/, role: 'scheduler', icon: null },
+  // Google Cloud (Google's product icons, Apache-2.0 in its own repository)
+  { provider: 'gcp', name: 'Cloud Storage', words: ['gcs', 'cloud storage'], tf: /^google_storage_bucket$/, role: 'objectstore', icon: gcp('cloud-storage') },
+  { provider: 'gcp', name: 'Cloud Functions', words: ['cloud functions'], tf: /^google_cloudfunctions2?_function$/, role: 'function', icon: gcp('cloud-functions') },
+  { provider: 'gcp', name: 'Google Kubernetes Engine (GKE)', words: ['gke', 'kubernetes engine'], tf: /^google_container_cluster$/, role: 'container', icon: gcp('google-kubernetes-engine') },
+  { provider: 'gcp', name: 'Compute Engine', words: ['compute engine', 'gce'], tf: /^google_compute_instance$/, role: 'container', icon: gcp('compute-engine') },
+  { provider: 'gcp', name: 'Cloud Run', words: ['cloud run'], tf: /^google_cloud_run_(v2_)?service$/, role: 'service', icon: gcp('cloud-run') },
+  { provider: 'gcp', name: 'Cloud SQL', words: ['cloud sql'], tf: /^google_sql_database_instance$/, role: 'database', icon: gcp('cloud-sql') },
+  { provider: 'gcp', name: 'Spanner', words: ['spanner'], tf: /^google_spanner_instance$/, role: 'database', icon: gcp('cloud-spanner') },
+  { provider: 'gcp', name: 'Memorystore', words: ['memorystore'], tf: /^google_redis_instance$/, role: 'cache', icon: gcp('memorystore') },
+  { provider: 'gcp', name: 'Pub/Sub', words: ['pub/sub', 'pubsub'], tf: /^google_pubsub_(topic|subscription)$/, role: 'stream', icon: gcp('pub-sub') },
+  { provider: 'gcp', name: 'Cloud Scheduler', words: ['cloud scheduler'], tf: /^google_cloud_scheduler_job$/, role: 'scheduler', icon: gcp('cloud-scheduler') },
 ].map((s) => Object.freeze({ ...s, words: Object.freeze(s.words) })))
 
 // A Kubernetes workload kind (the scan's service.workload) and the project's icon for it.

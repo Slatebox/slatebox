@@ -1,8 +1,8 @@
 // Living architecture with vendor icons (owner sign-off 2026-12-01): when a part's vendor is known
 // and Slatebox carries that vendor's set, the service map draws the vendor's own icon (an Azure
-// Terraform resource, a Kubernetes workload), as a photo note of the served file, unchanged; the
-// slate legend credits the set with its trademark notice. AWS and Google Cloud parts keep the
-// vendor-neutral icons (their sets are not carried). A note already drawn keeps its icon.
+// Terraform resource, an AWS or Google Cloud one, a Kubernetes workload), as a photo note of the
+// served file, unchanged; the slate legend credits each set with its trademark notice. A note
+// already drawn keeps its icon.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createRequire } from 'node:module'
@@ -36,9 +36,10 @@ test('service map: vendor icons where the vendor is known and carried, the neutr
   assert.equal(by.api.icon.vendor, 'pack:kubernetes-icons/deployment')
   assert.equal(by.db.role, 'database')
   assert.ok(by.db.icon.d && !by.db.icon.vendor, 'a database run as a StatefulSet keeps the cylinder role icon')
-  assert.ok(by.bucket.icon.d && !by.bucket.icon.vendor, 'S3: the neutral bucket (AWS icons are not carried)')
+  assert.equal(by.bucket.icon.vendor, 'pack:aws-icons/simple-storage-service', 'S3: the AWS icon')
+  assert.deepEqual(by.bucket.icon.photo, { url: '/sbimages/icons/aws-icons/simple-storage-service.png', width: 100, height: 100, alt: 'Simple Storage Service' })
   assert.equal(by.eks.role, 'container')
-  assert.equal(by.eks.icon.vendor, 'pack:kubernetes-icons/control-plane', 'EKS: a Kubernetes cluster')
+  assert.equal(by.eks.icon.vendor, 'pack:aws-icons/elastic-kubernetes-service', 'EKS: a Kubernetes cluster')
   assert.equal(by.files.colors.textYAlign, 'bottom', 'the words sit under the icon')
   // Without the scanned part, the look is the role's own.
   assert.ok(roleLook('objectstore').icon.d)
@@ -48,6 +49,8 @@ test('legend: the slate credits each vendor set it shows, with its trademark not
   const map = serviceMap([model])
   const credit = map.notes.find((n) => n.key === 'icons')
   assert.match(credit.text, /Icons from Noun Project \(public domain\)/)
+  assert.match(credit.text, /AWS Architecture Icon, © Amazon Web Services, Inc\. or its affiliates, from AWS Icons for PlantUML, CC BY-ND 2\.0/)
+  assert.match(credit.text, /trademarks of Amazon\.com, Inc\. or its affiliates/)
   assert.match(credit.text, /Microsoft Azure architecture icon, © Microsoft Corporation/)
   assert.match(credit.text, /trademarks of the Microsoft group of companies/)
   assert.match(credit.text, /Kubernetes Icons Set, © The Kubernetes Authors, CC BY 4\.0/)
@@ -63,8 +66,9 @@ test('reconcile: a vendor icon is added as a photo note of the served file, grou
   const ops = opsOf(result)
   const photos = ops.filter((o) => o.kind === 'add_nodes' && o.photo)
   assert.deepEqual(photos.map((o) => o.photo.url).sort(), [
+    '/sbimages/icons/aws-icons/elastic-kubernetes-service.png',
+    '/sbimages/icons/aws-icons/simple-storage-service.png',
     '/sbimages/icons/azure-icons/storage-accounts.svg',
-    '/sbimages/icons/kubernetes-icons/control-plane.svg',
     '/sbimages/icons/kubernetes-icons/deployment.svg',
   ])
   for (const o of photos) {
@@ -75,7 +79,7 @@ test('reconcile: a vendor icon is added as a photo note of the served file, grou
   // The icon notes as the engine stores them (links are turned into the note's link by the runner).
   const slate = applyPlanToJSON({ options: { id: 's1' }, nodes: [] }, { message: 'map', operations: photos }, { requireMatches: false }).slate
   const pictures = slate.nodes.filter((n) => n.options.photo)
-  assert.equal(pictures.length, 3)
+  assert.equal(pictures.length, 4)
   assert.ok(pictures.every((n) => n.options.image.startsWith('/sbimages/icons/')))
   // Only the files the app serves are a vendor icon's picture.
   assert.equal(photoOf({ photo: { url: 'https://elsewhere.example/x.svg', width: 1, height: 1 } }), null)

@@ -16359,7 +16359,7 @@
       "get": {
         "operationId": "listShapes",
         "summary": "Shapes",
-        "description": "The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape \"lib:<id>\". With pack, the technical shape packs instead, the same for everyone: cloud (vendor-neutral parts, found by AWS, Azure or Google Cloud service name such as lambda or s3), kubernetes, uml, erd, bpmn and sequence; the vendor icon pictures azure-icons and kubernetes-icons (official art, unchanged, credited); or all; q finds them by name or service name, and shapes.apply takes one as its id \"pack:<pack>/<key>\".",
+        "description": "The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape \"lib:<id>\". With pack, the technical shape packs instead, the same for everyone: cloud (vendor-neutral parts, found by AWS, Azure or Google Cloud service name such as lambda or s3), kubernetes, uml, erd, bpmn and sequence; the vendor icon pictures aws-icons, azure-icons, gcp-icons and kubernetes-icons (official art, unchanged, credited); or all; q finds them by name or service name, and shapes.apply takes one as its id \"pack:<pack>/<key>\".",
         "x-required-scope": "slates:read",
         "x-slatebox": {
           "action": "shapes.list",
@@ -16424,6 +16424,8 @@
                 "sequence",
                 "azure-icons",
                 "kubernetes-icons",
+                "aws-icons",
+                "gcp-icons",
                 "all"
               ],
               "description": "List a technical shape pack (or all of them) instead of the library."
@@ -16497,7 +16499,7 @@
                                 ]
                               }
                             },
-                            "description": "For an icon (The Noun Project, Azure, Kubernetes): the credit to show with it."
+                            "description": "For an icon (The Noun Project, AWS, Azure, Google Cloud, Kubernetes): the credit to show with it."
                           },
                           "pack": {
                             "type": "string",
@@ -16509,7 +16511,9 @@
                               "bpmn",
                               "sequence",
                               "azure-icons",
-                              "kubernetes-icons"
+                              "kubernetes-icons",
+                              "aws-icons",
+                              "gcp-icons"
                             ],
                             "description": "For a pack shape: its pack. Its id is \"pack:<pack>/<key>\"."
                           },
@@ -16520,7 +16524,7 @@
                               "icon",
                               "picture"
                             ],
-                            "description": "For a pack shape: an outline to write in, an icon outline, or a vendor icon picture (azure-icons, kubernetes-icons: put on a note as its own icon note, never redrawn)."
+                            "description": "For a pack shape: an outline to write in, an icon outline, or a vendor icon picture (aws-icons, azure-icons, gcp-icons, kubernetes-icons: put on a note as its own icon note, never redrawn)."
                           },
                           "src": {
                             "type": "string",
@@ -16538,6 +16542,10 @@
                               "null"
                             ],
                             "description": "For a vendor icon: its license (see /credits)."
+                          },
+                          "licenseUrl": {
+                            "type": "string",
+                            "description": "For a vendor icon: the license text, to show with the icon where its license asks (CC BY-ND, CC BY)."
                           },
                           "rows": {
                             "type": "boolean",
@@ -16726,7 +16734,7 @@
                                 ]
                               }
                             },
-                            "description": "For an icon (The Noun Project, Azure, Kubernetes): the credit to show with it."
+                            "description": "For an icon (The Noun Project, AWS, Azure, Google Cloud, Kubernetes): the credit to show with it."
                           },
                           "pack": {
                             "type": "string",
@@ -16738,7 +16746,9 @@
                               "bpmn",
                               "sequence",
                               "azure-icons",
-                              "kubernetes-icons"
+                              "kubernetes-icons",
+                              "aws-icons",
+                              "gcp-icons"
                             ],
                             "description": "For a pack shape: its pack. Its id is \"pack:<pack>/<key>\"."
                           },
@@ -16749,7 +16759,7 @@
                               "icon",
                               "picture"
                             ],
-                            "description": "For a pack shape: an outline to write in, an icon outline, or a vendor icon picture (azure-icons, kubernetes-icons: put on a note as its own icon note, never redrawn)."
+                            "description": "For a pack shape: an outline to write in, an icon outline, or a vendor icon picture (aws-icons, azure-icons, gcp-icons, kubernetes-icons: put on a note as its own icon note, never redrawn)."
                           },
                           "src": {
                             "type": "string",
@@ -16767,6 +16777,10 @@
                               "null"
                             ],
                             "description": "For a vendor icon: its license (see /credits)."
+                          },
+                          "licenseUrl": {
+                            "type": "string",
+                            "description": "For a vendor icon: the license text, to show with the icon where its license asks (CC BY-ND, CC BY)."
                           },
                           "rows": {
                             "type": "boolean",
@@ -16855,7 +16869,7 @@
                                 ]
                               }
                             },
-                            "description": "For an icon (The Noun Project, Azure, Kubernetes): the credit to show with it."
+                            "description": "For an icon (The Noun Project, AWS, Azure, Google Cloud, Kubernetes): the credit to show with it."
                           },
                           "pack": {
                             "type": "string",
@@ -16867,7 +16881,9 @@
                               "bpmn",
                               "sequence",
                               "azure-icons",
-                              "kubernetes-icons"
+                              "kubernetes-icons",
+                              "aws-icons",
+                              "gcp-icons"
                             ],
                             "description": "For a pack shape: its pack. Its id is \"pack:<pack>/<key>\"."
                           },
@@ -16878,7 +16894,7 @@
                               "icon",
                               "picture"
                             ],
-                            "description": "For a pack shape: an outline to write in, an icon outline, or a vendor icon picture (azure-icons, kubernetes-icons: put on a note as its own icon note, never redrawn)."
+                            "description": "For a pack shape: an outline to write in, an icon outline, or a vendor icon picture (aws-icons, azure-icons, gcp-icons, kubernetes-icons: put on a note as its own icon note, never redrawn)."
                           },
                           "src": {
                             "type": "string",
@@ -16896,6 +16912,10 @@
                               "null"
                             ],
                             "description": "For a vendor icon: its license (see /credits)."
+                          },
+                          "licenseUrl": {
+                            "type": "string",
+                            "description": "For a vendor icon: the license text, to show with the icon where its license asks (CC BY-ND, CC BY)."
                           },
                           "rows": {
                             "type": "boolean",
@@ -16932,7 +16952,7 @@
       "get": {
         "operationId": "searchIcons",
         "summary": "Icons",
-        "description": "Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official Azure and Kubernetes icons as pictures with kind \"picture\" and src, each with its pack and id \"pack:<pack>/<key>\"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.",
+        "description": "Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official AWS, Azure, Google Cloud and Kubernetes icons as pictures with kind \"picture\" and src, each with its pack and id \"pack:<pack>/<key>\"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.",
         "x-required-scope": "slates:read",
         "x-slatebox": {
           "action": "shapes.searchIcons",
@@ -17042,7 +17062,9 @@
                               "bpmn",
                               "sequence",
                               "azure-icons",
-                              "kubernetes-icons"
+                              "kubernetes-icons",
+                              "aws-icons",
+                              "gcp-icons"
                             ]
                           },
                           "kind": {

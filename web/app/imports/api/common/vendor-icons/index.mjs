@@ -1,21 +1,28 @@
 // Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
 // (This file is MIT. The icons are not: see info.mjs, THIRD_PARTY.md and /credits.)
 //
-// The vendor icon packs (Azure, Kubernetes): every icon as the shape packs answer it, found by
+// The vendor icon packs (AWS, Azure, Google Cloud, Kubernetes): every icon as the shape packs answer it, found by
 // words, and put on a note as its picture, never redrawn: the file is served as it came
 // (server/vendor-icons.js), so the art is the vendor's own, unchanged. The browser loads this module
 // only when someone opens a vendor set or searches (a dynamic import: the icon list is not in the
 // page's first download); the server reads it directly.
 import { VENDOR_ICON_ROWS } from './manifest.mjs'
 import { VENDOR_ICON_BASE, VENDOR_PACK_IDS, VENDOR_PACK_INFO, vendorPackInfo } from './info.mjs'
+import { VENDOR_SERVICES } from './services.mjs'
 
 export { VENDOR_ICON_BASE, VENDOR_PACK_IDS, VENDOR_PACK_INFO, vendorPackInfo }
 
-/** The address an icon is served at: /sbimages/icons/<pack>/<key>.svg. */
-export const vendorIconUrl = (pack, key) => `${VENDOR_ICON_BASE}/${pack}/${key}.svg`
+/** The address an icon is served at: /sbimages/icons/<pack>/<key>.<svg|png> (the file's own kind). */
+export const vendorIconUrl = (pack, key, ext = 'svg') => `${VENDOR_ICON_BASE}/${pack}/${key}.${ext}`
+
+// The names people use for a service ("s3", "gke"), as search words for its icon.
+const ALIASES = new Map()
+for (const s of VENDOR_SERVICES) if (s.icon) ALIASES.set(`pack:${s.icon}`, [...(ALIASES.get(`pack:${s.icon}`) || []), ...s.words])
 
 function entryOf(pack, [key, name, file, width, height, words, hash]) {
   const info = vendorPackInfo(pack)
+  const ext = file.endsWith('.png') ? 'png' : 'svg'
+  const aliases = ALIASES.get(`pack:${pack}/${key}`) || []
   return Object.freeze({
     id: `pack:${pack}/${key}`,
     key,
@@ -24,14 +31,17 @@ function entryOf(pack, [key, name, file, width, height, words, hash]) {
     kind: 'picture',
     file,
     hash,
-    src: vendorIconUrl(pack, key),
+    src: vendorIconUrl(pack, key, ext),
+    ext,
+    aliases: Object.freeze(aliases),
     width,
     height,
     aspect: Math.round((width / height) * 1000) / 1000,
-    words: Object.freeze(words ? words.split(' ') : []),
+    words: Object.freeze([...(words ? words.split(' ') : []), ...aliases]),
     // The credit each icon carries (Kubernetes: CC BY 4.0 asks for it; Azure: Microsoft's terms).
     credit: Object.freeze({ text: `${name}: ${info.credit}`, url: info.sourceUrl }),
     license: info.license,
+    licenseUrl: info.licenseUrl,
   })
 }
 
@@ -80,7 +90,7 @@ export function searchVendorIcons(q, { pack, limit = 100 } = {}) {
   const scoreOf = ({ e, p }) => {
     const name = fold(e.name)
     const hay = [name, ...e.words.map(fold), fold(p.name)].join(' | ')
-    if (name === words) return 4
+    if (name === words || e.aliases.some((w) => fold(w) === words)) return 4
     if (starts(name, words)) return 3
     return terms.every((t) => starts(hay, t)) ? 1 : 0
   }
@@ -90,7 +100,7 @@ export function searchVendorIcons(q, { pack, limit = 100 } = {}) {
 
 /** A vendor icon as shapes.list, search_icons and the style bar answer it (no file path, no hash). */
 export function vendorIconOut(e) {
-  return { id: e.id, name: e.name, pack: e.pack, kind: 'picture', src: e.src, width: e.width, height: e.height, aspect: e.aspect, credit: { ...e.credit }, license: e.license }
+  return { id: e.id, name: e.name, pack: e.pack, kind: 'picture', src: e.src, width: e.width, height: e.height, aspect: e.aspect, credit: { ...e.credit }, license: e.license, licenseUrl: e.licenseUrl }
 }
 
 /** The photo value an add_nodes operation takes for an icon: the served file, its size, its name. */

@@ -32,7 +32,7 @@ export default function Credits() {
         </Box>
       ))}
 
-      <Typography {...h3}>Not included</Typography>
+      {VENDOR_SETS_NOT_CARRIED.length > 0 && <Typography {...h3}>Not included</Typography>}
       {VENDOR_SETS_NOT_CARRIED.map((s) => (
         <Typography key={s.name} {...body}>
           <strong>{s.name}</strong> (<Link href={s.sourceUrl} target="_blank" rel="noopener">{s.sourceUrl}</Link>): {s.why} Their services
@@ -51,8 +51,8 @@ export default function Credits() {
         <Link href="https://github.com/Slatebox/slatebox/blob/main/THIRD_PARTY.md" target="_blank" rel="noopener">THIRD_PARTY.md</Link>.
       </Typography>
       <Typography {...body}>
-        AWS, Amazon Web Services, Google Cloud and other product names are trademarks of their owners. Naming a service
-        does not mean its owner endorses Slatebox.
+        Product names are trademarks of their owners. Naming a service, or showing its icon, does not mean its owner
+        endorses Slatebox.
       </Typography>
     </AppPage>
   )

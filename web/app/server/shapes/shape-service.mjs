@@ -9,7 +9,7 @@ import { prepareShape } from 'slateboxjs/shapes'
 import { PACK_IDS, packShape, packShapesNamed, searchPackShapes } from '../../imports/api/common/shape-packs.mjs'
 import { VENDOR_PACK_IDS, searchVendorIcons, vendorIcon, vendorIconOut, vendorIconsNamed, vendorPhoto } from '../../imports/api/common/vendor-icons/index.mjs'
 
-/** Every pack shapes.list and shapes.apply know: the outline packs, then the vendor icon packs (Azure, Kubernetes). */
+/** Every pack shapes.list and shapes.apply know: the outline packs, then the vendor icon packs (AWS, Azure, Google Cloud, Kubernetes). */
 export const ALL_PACK_IDS = Object.freeze([...PACK_IDS, ...VENDOR_PACK_IDS])
 
 const BUILTIN_DEFAULT = Object.freeze([
@@ -63,7 +63,7 @@ export function createShapeService(deps) {
     const builtin = builtins.find((name) => name.toLowerCase() === value.toLowerCase())
     if (builtin) return { builtin }
     if (value.startsWith('pack:')) {
-      // A vendor icon (Azure, Kubernetes) is a picture, not an outline: it goes on each note as an
+      // A vendor icon (AWS, Azure, Google Cloud, Kubernetes) is a picture, not an outline: it goes on each note as an
       // icon note of its own (shapePlan), the vendor's art unchanged.
       const icon = vendorIcon(value)
       if (icon) return { picture: icon, libraryId: null, pack: icon.id }
@@ -174,7 +174,7 @@ function preparedPack(entry) {
 
 /**
  * Every pack's matches for some words, best first: an outline pack's shapes and the vendor icons
- * (Azure, Kubernetes) together, a vendor icon whose name is the words (Storage Accounts, Pod) ahead
+ * (AWS, Azure, Google Cloud, Kubernetes) together, a vendor icon whose name is the words (Storage Accounts, Pod) ahead
  * of an outline that only mentions them. No words: the outline packs, then the vendor icons.
  */
 export function packMatches(q, limit = 100) {

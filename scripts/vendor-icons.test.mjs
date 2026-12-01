@@ -1,6 +1,8 @@
-// The vendor icon packs (owner sign-off 2026-12-01): the official Azure and Kubernetes icon sets.
+// The vendor icon packs (owner sign-off 2026-12-01): the official AWS, Azure, Google Cloud and
+// Kubernetes icon sets. AWS from AWS's own CC BY-ND 2.0 package (awslabs/aws-icons-for-plantuml),
+// Google Cloud from Google's own Apache-2.0 repository (owner decisions 2026-12-01).
 //   - the files are kept as their owners publish them (the manifest's hashes, no script, no outside
-//     address), and the manifest is what the files say; AWS and Google Cloud are not carried;
+//     address), and the manifest is what the files say; each set keeps its license beside it;
 //   - each set's terms, credit and trademark notice are recorded (info.mjs, THIRD_PARTY.md, /credits);
 //   - search finds them by name and service name, in search_icons and the shape packs;
 //   - apply puts an icon on a note as its own photo note, in the icon's proportions, and a plan may
@@ -27,7 +29,8 @@ const appRequire = createRequire(new URL("../web/app/package.json", import.meta.
 const { applyPlanToJSON } = appRequire("slateboxjs/operations");
 const root = new URL("../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
-const FOLDER = { "azure-icons": "web/app/private/vendor-icons/azure/", "kubernetes-icons": "web/app/private/vendor-icons/kubernetes/" };
+const FOLDER = { "azure-icons": "web/app/private/vendor-icons/azure/", "kubernetes-icons": "web/app/private/vendor-icons/kubernetes/", "aws-icons": "web/app/private/vendor-icons/aws/", "gcp-icons": "web/app/private/vendor-icons/gcp/" };
+const PACKS = ["azure-icons", "kubernetes-icons", "aws-icons", "gcp-icons"];
 const ada = { userId: "ada", teamId: null };
 // An empty shape library: the packs need none.
 const emptyLibrary = { find: () => { const c = { sort: () => c, limit: () => c, toArray: async () => [] }; return c; }, findOne: async () => null, countDocuments: async () => 0 };
@@ -40,7 +43,9 @@ const walk = (dir) => readdirSync(dir).flatMap((name) => {
 // ---- the files ----------------------------------------------------------------------------------
 
 test("files: every icon the manifest lists is the file as published (its hash), with no script or outside address", () => {
-  assert.deepEqual(Object.keys(VENDOR_ICON_ROWS), ["azure-icons", "kubernetes-icons"]);
+  assert.deepEqual(Object.keys(VENDOR_ICON_ROWS), PACKS);
+  assert.ok(VENDOR_ICON_ROWS["aws-icons"].length >= 800);
+  assert.ok(VENDOR_ICON_ROWS["gcp-icons"].length >= 200);
   assert.ok(VENDOR_ICON_ROWS["azure-icons"].length >= 600);
   assert.equal(VENDOR_ICON_ROWS["kubernetes-icons"].length, 40);
   for (const [pack, rows] of Object.entries(VENDOR_ICON_ROWS)) {
@@ -52,6 +57,11 @@ test("files: every icon the manifest lists is the file as published (its hash), 
       assert.ok(name && width > 0 && height > 0, key);
       const bytes = readFileSync(new URL(FOLDER[pack] + file, root));
       assert.equal(createHash("sha256").update(bytes).digest("hex").slice(0, 16), hash, `${pack}/${key} unchanged`);
+      if (file.endsWith(".png")) {
+        assert.equal(bytes.readUInt32BE(0), 0x89504e47, `${pack}/${key} is a PNG`);
+        assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [width, height], `${pack}/${key} size`);
+        continue;
+      }
       const svg = bytes.toString("utf8");
       assert.match(svg, /<svg\b/);
       assert.doesNotMatch(svg, /<script|<foreignObject|\son[a-z]+\s*=|javascript:/i, `${pack}/${key} runs nothing`);
@@ -63,20 +73,32 @@ test("files: every icon the manifest lists is the file as published (its hash), 
 test("files: the manifest is what the files say, and only the carried sets are kept (each in its own folder, with its terms)", () => {
   const out = execFileSync(process.execPath, [fileURLToPath(new URL("scripts/vendor-icon-manifest.mjs", root)), "--check"], { encoding: "utf8" });
   assert.match(out, /matches/);
-  assert.deepEqual(readdirSync(new URL("web/app/private/vendor-icons/", root)).sort(), ["azure", "kubernetes"]);
+  assert.deepEqual(readdirSync(new URL("web/app/private/vendor-icons/", root)).sort(), ["aws", "azure", "gcp", "kubernetes"]);
   assert.ok(existsSync(new URL(FOLDER["azure-icons"] + "Microsoft_Terms_of_Use.pdf", root)), "Microsoft's terms kept beside the icons");
   assert.match(read(FOLDER["kubernetes-icons"] + "icons/README.md"), /Apache-2\.0\s+or CC-BY-4\.0/);
   assert.match(read(FOLDER["kubernetes-icons"] + "LICENSE"), /Apache License/);
+  assert.match(read(FOLDER["aws-icons"] + "LICENSE"), /Creative Commons Attribution-NoDerivs 2\.0/);
+  assert.match(read(FOLDER["aws-icons"] + "README.md"), /The icons provided in this package are made available to you under the terms of the CC-BY-ND 2\.0 license/);
+  assert.match(read(FOLDER["gcp-icons"] + "LICENSE"), /Apache License\s+Version 2\.0/);
+  // Only the icons and their license files: no code from the packages (no .puml, no scripts).
   const all = walk(fileURLToPath(new URL("web/app/private/vendor-icons", root)));
-  // Every file is in a carried set's folder (an Azure icon may name another company's product, as Intune's "Device Security Google" does).
-  assert.ok(all.every((p) => /vendor-icons\/(azure|kubernetes)\//.test(p)), "no AWS or Google Cloud set");
+  assert.ok(all.every((p) => /\.(svg|png|pdf|md)$|\/LICENSE$/.test(p)), "icons and license files only");
 });
 
 // ---- the terms ----------------------------------------------------------------------------------
 
 test("terms: each carried set names its owner, license, source, credit and trademark notice; AWS and Google Cloud say why not", () => {
-  assert.deepEqual(VENDOR_PACK_IDS, ["azure-icons", "kubernetes-icons"]);
-  const [azure, k8s] = VENDOR_PACK_INFO;
+  assert.deepEqual(VENDOR_PACK_IDS, PACKS);
+  const [azure, k8s, aws, gcp] = VENDOR_PACK_INFO;
+  assert.match(aws.terms, /CC-BY-ND 2\.0/);
+  assert.equal(aws.license, "CC BY-ND 2.0");
+  assert.match(aws.credit, /Amazon Web Services, Inc\. or its affiliates.*CC BY-ND 2\.0, unchanged/);
+  assert.match(aws.trademark, /trademarks of Amazon\.com, Inc\. or its affiliates/);
+  assert.equal(aws.sourceUrl, "https://github.com/awslabs/aws-icons-for-plantuml");
+  assert.equal(gcp.license, "Apache-2.0");
+  assert.match(gcp.sourceUrl, /^https:\/\/github\.com\/GoogleCloudPlatform\//);
+  assert.match(gcp.terms, /no right to Google's trademarks \(section 6\)/);
+  assert.match(gcp.trademark, /trademarks of Google LLC/);
   assert.match(azure.terms, /copy, distribute, and display the icons only for the permitted use/);
   assert.ok(azure.rules.some((r) => /crop, flip, rotate/.test(r)));
   assert.match(azure.trademark, /trademarks of the Microsoft group of companies/);
@@ -84,9 +106,9 @@ test("terms: each carried set names its owner, license, source, credit and trade
   assert.match(k8s.credit, /The Kubernetes Authors, CC BY 4\.0/);
   assert.match(k8s.trademark, /registered trademark of The Linux Foundation/);
   for (const p of VENDOR_PACK_INFO) for (const k of ["owner", "license", "licenseUrl", "sourceUrl", "credit", "trademark"]) assert.ok(p[k], `${p.id} ${k}`);
-  assert.deepEqual(VENDOR_SETS_NOT_CARRIED.map((s) => s.name), ["AWS Architecture Icons", "Google Cloud icons"]);
+  assert.deepEqual(VENDOR_SETS_NOT_CARRIED, []);
   const notice = read("THIRD_PARTY.md");
-  for (const want of ["Azure Architecture Icons", "Kubernetes Icons Set", "not under the MIT License", "f293d99252b3638557dd08ccbff9f2529083473d39b373fb2af29a7200351339", "8d2d0bdc728290267aec0467cb5a0a46acba20a9", "Not included (terms do not allow redistribution)", "AWS Architecture Icons", "Google Cloud icons", "Linux Foundation"]) assert.ok(notice.includes(want), want);
+  for (const want of ["Azure Architecture Icons", "Kubernetes Icons Set", "not under the MIT License", "f293d99252b3638557dd08ccbff9f2529083473d39b373fb2af29a7200351339", "8d2d0bdc728290267aec0467cb5a0a46acba20a9", "e26e2c05daf8b6bc4c764669fc2be04c314ccb8c", "212c4766d8ea6aa6fb630d6fa212db6bf2d5a41a", "CC BY-ND 2.0", "Apache-2.0", "AWS Architecture Icons", "Google Cloud product icons", "Linux Foundation", "Google brand permission request"]) assert.ok(notice.includes(want), want);
   assert.match(read("LICENSING.md"), /vendor-icons/);
 });
 
@@ -98,7 +120,7 @@ test("terms: every icon carries its credit and license in its metadata", () => {
       assert.equal(e.credit.url, info.sourceUrl);
       assert.equal(e.license, info.license);
       assert.equal(e.kind, "picture");
-      assert.equal(e.src, `/sbimages/icons/${pack.id}/${e.key}.svg`);
+      assert.equal(e.src, `/sbimages/icons/${pack.id}/${e.key}.${pack.id === "aws-icons" ? "png" : "svg"}`);
     }
   }
 });
@@ -113,10 +135,13 @@ test("search: by name and service words, in the packs, the shape service and sea
   // A vendor icon named by the words comes before an outline that only mentions them.
   assert.equal(packMatches("function apps", 5)[0].id, "pack:azure-icons/function-apps");
   assert.equal(packMatches("lifeline", 5)[0].id, "pack:sequence/lifeline");
-  // S3 has no vendor icon (AWS is not carried): the vendor-neutral object storage answers.
-  assert.equal(packMatches("s3", 5)[0].id, "pack:cloud/objectstore");
+  // A service's short name finds its icon ("s3", "gke").
+  assert.equal(packMatches("s3", 5)[0].id, "pack:aws-icons/simple-storage-service");
+  assert.equal(packMatches("gke", 5)[0].id, "pack:gcp-icons/google-kubernetes-engine");
+  assert.equal(searchVendorIcons("cloud run")[0].id, "pack:gcp-icons/cloud-run");
+  assert.equal(searchVendorIcons("lambda")[0].id, "pack:aws-icons/lambda");
   const shapes = service();
-  assert.deepEqual(ALL_PACK_IDS.slice(-2), ["azure-icons", "kubernetes-icons"]);
+  assert.deepEqual(ALL_PACK_IDS.slice(-4), PACKS);
   const azure = shapes.packs({ pack: "azure-icons", q: "key vault" }).shapes;
   assert.equal(azure[0].id, "pack:azure-icons/key-vaults");
   assert.equal(azure[0].kind, "picture");
@@ -189,7 +214,7 @@ test("services: S3 is object storage, Lambda a function, EKS, AKS and GKE a Kube
   for (const s of VENDOR_SERVICES) {
     assert.ok(ROLE_LOOKS[s.role], `${s.name}: ${s.role} is a role`);
     if (s.icon) assert.ok(vendorIcon(s.icon), `${s.name}: ${s.icon} is carried`);
-    if (s.provider === "aws" || s.provider === "gcp") assert.ok(!s.icon || s.icon.startsWith("kubernetes-icons/"), `${s.name}: no AWS or Google art`);
+    assert.ok(s.icon, `${s.name}: drawn with its vendor's icon`);
   }
   // The Terraform types the scan already reads (roles.mjs) agree with the service rows.
   for (const [type, role] of [["aws_s3_bucket", "objectstore"], ["aws_lambda_function", "function"], ["azurerm_storage_account", "objectstore"], ["azurerm_function_app", "function"], ["azurerm_kubernetes_cluster", "container"], ["google_container_cluster", "container"], ["aws_eks_cluster", "container"], ["azurerm_redis_cache", "cache"], ["azurerm_cosmosdb_account", "database"], ["google_pubsub_topic", "stream"]]) {
@@ -198,8 +223,10 @@ test("services: S3 is object storage, Lambda a function, EKS, AKS and GKE a Kube
   }
   assert.equal(vendorIconFor({ source: "tf", name: "azurerm_storage_account.files" }, "objectstore"), "azure-icons/storage-accounts");
   assert.equal(vendorIconFor({ source: "tf", name: "azurerm_kubernetes_cluster.main" }, "container"), "azure-icons/kubernetes-services");
-  assert.equal(vendorIconFor({ source: "tf", name: "aws_eks_cluster.main" }, "container"), "kubernetes-icons/control-plane");
-  assert.equal(vendorIconFor({ source: "tf", name: "aws_s3_bucket.b" }, "objectstore"), null, "AWS: the neutral look");
+  assert.equal(vendorIconFor({ source: "tf", name: "aws_eks_cluster.main" }, "container"), "aws-icons/elastic-kubernetes-service");
+  assert.equal(vendorIconFor({ source: "tf", name: "aws_s3_bucket.b" }, "objectstore"), "aws-icons/simple-storage-service");
+  assert.equal(vendorIconFor({ source: "tf", name: "google_container_cluster.gke" }, "container"), "gcp-icons/google-kubernetes-engine");
+  assert.equal(vendorIconFor({ source: "tf", name: "google_cloud_run_v2_service.api" }, "service"), "gcp-icons/cloud-run");
   assert.equal(vendorIconFor({ source: "k8s", name: "api", workload: "Deployment" }, "service"), "kubernetes-icons/deployment");
   assert.equal(vendorIconFor({ source: "k8s", name: "db", workload: "StatefulSet" }, "database"), null, "a database keeps its role's icon");
   assert.equal(vendorIconFor({ source: "compose", name: "api" }, "service"), null);
@@ -209,7 +236,7 @@ test("services: S3 is object storage, Lambda a function, EKS, AKS and GKE a Kube
 
 test("credits: the page lists every set with its license, source and trademark notice, at /credits, and the file route serves only listed icons", () => {
   const page = read("web/app/imports/ui/pages/Credits.jsx");
-  for (const want of ["VENDOR_PACK_INFO", "VENDOR_SETS_NOT_CARRIED", "p.license", "p.sourceUrl", "p.trademark", "p.credit", "THIRD_PARTY.md", "Credits and licenses"]) assert.ok(page.includes(want), want);
+  for (const want of ["VENDOR_PACK_INFO", "p.license", "p.sourceUrl", "p.trademark", "p.credit", "THIRD_PARTY.md", "Credits and licenses"]) assert.ok(page.includes(want), want);
   assert.doesNotMatch(page, /defaultProps|\sref="/);
   const routes = read("web/app/imports/ui/SBRoutes.jsx");
   assert.match(routes, /const Credits = lazy\(\(\) => import\('\.\/pages\/Credits'\)\)/);

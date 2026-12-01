@@ -101,14 +101,14 @@ function packPrepared(entry) {
   return preparedPacks.get(entry.id)
 }
 
-// The vendor icon list (Azure, Kubernetes) is loaded only when someone opens a vendor set or
+// The vendor icon list (AWS, Azure, Google Cloud, Kubernetes) is loaded only when someone opens a vendor set or
 // searches: it is not part of the page's first download.
 const loadVendorIcons = () => import('../../../api/common/vendor-icons/index.mjs')
 const VENDOR_SHOWN = 60
 
 /**
  * The technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence) and the vendor icons
- * (Azure, Kubernetes: the official art, put on the note as its picture, unchanged): pick a pack,
+ * (AWS, Azure, Google Cloud, Kubernetes: the official art, put on the note as its picture, unchanged): pick a pack,
  * or find a shape in all of them by name or by a cloud service's name ("lambda", "s3"). Free.
  */
 function PackShapes({ onPack, onPicture }) {
@@ -298,7 +298,7 @@ export default function NoteBar({
     const { name, d, fillRule, aspect, textBox } = s
     forEach((o) => [...customShapePackage({ name, d, fillRule, aspect, textBox }, o), ...(s.rows ? [alignPackage({ x: 'left', y: 'top' })] : [])])
   }
-  // A vendor icon (Azure, Kubernetes): the official file as each selected note's picture, kept in
+  // A vendor icon (AWS, Azure, Google Cloud, Kubernetes): the official file as each selected note's picture, kept in
   // its own proportions (never cropped or stretched), the art unchanged.
   const packPicture = (e) => send([imagePackage({ link: e.src, image: { width: Math.round(e.width * 10), height: Math.round(e.height * 10) } })])
   const describeShape = () => {

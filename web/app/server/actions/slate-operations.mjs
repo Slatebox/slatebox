@@ -128,7 +128,7 @@ function applyPlanTo(deps, target, plan, userMessage, requireMatches) {
     throw problem(400, 'invalid_operation_plan', 'A video note\'s poster must be a picture Slatebox stored. Leave poster out: media.lookup and slates.addMedia fetch and store it.')
   // A photo note's picture must be one this app stored (slates.addPhoto stores it): never another
   // host's address nor another path on the app.
-  // A vendor icon (Azure, Kubernetes) is a file this app serves as it came: a photo note may show it.
+  // A vendor icon (AWS, Azure, Google Cloud, Kubernetes) is a file this app serves as it came: a photo note may show it.
   if (deps.photoAllowed && photosIn(plan).some((url) => !vendorIconAt(url) && !deps.photoAllowed(url)))
     throw problem(400, 'invalid_operation_plan', 'A photo note\'s picture must be a photo Slatebox stored. Add photos with slates.addPhoto, which stores them.')
   // A background picture is an https address (the engine refuses any other scheme) or, on this

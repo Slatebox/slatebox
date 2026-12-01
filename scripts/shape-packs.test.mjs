@@ -117,7 +117,7 @@ test("licences: every icon is a public-domain Noun Project icon with its credit,
   assert.match(notice, /shape-packs\.mjs/);
   assert.match(notice, /Public domain \(CC0\)/);
   // The vendor sets: Azure and Kubernetes carried (vendor-icons.test.mjs), AWS and Google Cloud not.
-  for (const held of ["AWS Architecture Icons", "Azure Architecture Icons", "Google Cloud icons", "Kubernetes Icons Set"]) assert.match(notice, new RegExp(held));
+  for (const held of ["AWS Architecture Icons", "Azure Architecture Icons", "Google Cloud product icons", "Kubernetes Icons Set"]) assert.match(notice, new RegExp(held));
   const source = await readFile(new URL("../web/app/imports/api/common/shape-packs.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(source, /https?:\/\/(?!thenounproject)/, "no outline fetched from anywhere");
 });
@@ -148,24 +148,28 @@ test("the service: pack ids and pack names resolve to a stored outline; the libr
   assert.equal(listed.shapes.length, SHAPE_PACKS.find((p) => p.id === "erd").shapes.length);
   assert.deepEqual(Object.keys(listed.shapes[0]).sort(), ["aspect", "d", "fillRule", "id", "kind", "name", "pack", "rows", "textBox"]);
   assert.throws(() => shapes.packs({ pack: "visio" }), { code: "invalid_request" });
-  assert.deepEqual(shapes.packs({ q: "lambda" }).shapes.map((s) => s.id), ["pack:cloud/function", "pack:cloud/function-icon"]);
+  // The vendor icons (vendor-icons.test.mjs) answer too: AWS Lambda's own icon first, then the outlines.
+  const lambda = shapes.packs({ q: "lambda" }).shapes;
+  assert.equal(lambda[0].id, "pack:aws-icons/lambda");
+  assert.deepEqual(lambda.filter((s) => s.kind !== "picture").map((s) => s.id), ["pack:cloud/function", "pack:cloud/function-icon"]);
 });
 
 test("icon search covers the packs: first, with no key needed; nothing found and no key still says not set up", async () => {
   const bare = service();
-  const found = await bare.icons.search(ada, { q: "kinesis" });
-  assert.deepEqual(found.icons.map((i) => i.id), ["pack:cloud/stream", "pack:cloud/stream-icon"]);
-  assert.equal(found.icons[1].credit.text, ROLE_ICONS.broadcast.credit.text);
+  // (rabbitmq: no vendor icon, so only the outline packs answer)
+  const found = await bare.icons.search(ada, { q: "rabbitmq" });
+  assert.deepEqual(found.icons.map((i) => i.id), ["pack:cloud/queue", "pack:cloud/queue-icon"]);
+  assert.equal(found.icons[1].credit.text, ROLE_ICONS.inbox.credit.text);
   await assert.rejects(bare.icons.search(ada, { q: "songbird" }), { code: "icons_not_set_up", status: 503 });
   await assert.rejects(bare.icons.search(null, { q: "kinesis" }), { code: "sign_in" });
   // With a key: the packs' matches, then The Noun Project's, within the limit; page 2 is Noun only.
   const calls = [];
   const noun = { configured: true, search: async (who, input) => { calls.push(input); return { icons: [{ iconId: "9", name: "stream", d: "M0 0H10V10H0Z" }], hasMore: true, cached: false, credit: { text: "Icons from Noun Project", url: "https://thenounproject.com" } }; } };
   const keyed = service({ icons: noun });
-  const both = await keyed.icons.search(ada, { q: "kinesis", limit: 3 });
-  assert.deepEqual(both.icons.map((i) => i.id ?? i.iconId), ["pack:cloud/stream", "pack:cloud/stream-icon", "9"]);
+  const both = await keyed.icons.search(ada, { q: "rabbitmq", limit: 3 });
+  assert.deepEqual(both.icons.map((i) => i.id ?? i.iconId), ["pack:cloud/queue", "pack:cloud/queue-icon", "9"]);
   assert.equal(both.hasMore, true);
-  const later = await keyed.icons.search(ada, { q: "kinesis", page: 2 });
+  const later = await keyed.icons.search(ada, { q: "rabbitmq", page: 2 });
   assert.deepEqual(later.icons.map((i) => i.iconId), ["9"]);
   assert.equal(calls.length, 2);
 });
@@ -185,7 +189,9 @@ test("agents: list_shapes with a pack, search_icons, and apply_shape with a pack
   await assert.rejects(world.registry.run(principal, "shapes.list", { pack: "visio" }), (e) => e.status === 400);
 
   const icons = await world.registry.run(principal, "shapes.searchIcons", { q: "cloud run" });
-  assert.equal((icons.body ?? icons).icons[0].id, "pack:cloud/service");
+  const runs = (icons.body ?? icons).icons.map((i) => i.id);
+  assert.equal(runs[0], "pack:gcp-icons/cloud-run", "Google's own Cloud Run icon first");
+  assert.ok(runs.includes("pack:cloud/service"), "then the neutral outline");
 
   const before = world.slate("demo").revision ?? 0;
   const applied = await world.registry.run(principal, "shapes.apply", { shareId: "demo", ids: ["welcome"], shape: "pack:erd/table" });
