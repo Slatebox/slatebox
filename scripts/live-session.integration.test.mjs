@@ -83,7 +83,8 @@ function recordingSink() {
   return { got, pipelineFor }
 }
 
-function world({ config = liveConfig({}), cloud = true, refuse = null, meterOpts = {} } = {}) {
+// now: the clock prepare reads the month's allowance key at; a session on a fake clock passes its own
+function world({ config = liveConfig({}), cloud = true, refuse = null, meterOpts = {}, now = Date.now } = {}) {
   const tickets = createListenTickets({ store: memoryTicketStore() })
   const io = createLiveUsageIo(createMemoryCollection('liveUsage'))
   const sessions = createMemoryCollection('liveSessions')
@@ -102,7 +103,7 @@ function world({ config = liveConfig({}), cloud = true, refuse = null, meterOpts
     return {
       protocol: 'deepgram-listen', connection: { baseUrl: 'wss://api.deepgram.com/v1/listen', apiKey: KEY, model: 'nova-3', auth: null }, rules: null,
       model: 'nova-3', provider: 'deepgram', price: listenPrice('nova-3'), plan: 'pro', orgId: 'team1',
-      allowance: allowanceFor({ access, userId: binding.userId, config }), slate: { id: binding.slateId, shareId: 'share-1' }, starterName: 'Ana Lopez',
+      allowance: allowanceFor({ access, userId: binding.userId, config, now: now() }), slate: { id: binding.slateId, shareId: 'share-1' }, starterName: 'Ana Lopez',
     }
   }
   const sessionDeps = {
@@ -407,8 +408,9 @@ function clock(start = Date.parse('2026-11-29T15:00:00Z')) {
   }
 }
 
-async function liveSession(t, { w = world(), config, prepare, allowed } = {}) {
+async function liveSession(t, { world: worldOpts = {}, config, prepare, allowed } = {}) {
   const c = clock()
+  const w = world({ ...worldOpts, now: c.now })
   const stt = fakeStt()
   const sink = recordingSink()
   const client = fakeClient()
@@ -479,7 +481,7 @@ test('a person whose plan does not include listening is closed with plan, in Clo
 
 test('each minute takes a listening minute; the last one is announced; past the allowance it closes with plan', async (t) => {
   const config = liveConfig({ live: { allowances: { proMinutesPerMonth: 3 } } })
-  const s = await liveSession(t, { w: world({ config }), config })
+  const s = await liveSession(t, { world: { config }, config })
   await goLive(s)
   const key = usageKeys.user('ana', s.c.now())
   assert.equal((await s.w.io.get(key)).milli, 1000, 'the first minute is taken at the start')
