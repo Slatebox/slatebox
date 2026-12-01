@@ -114,7 +114,10 @@ test('a session of edits, chat, a workshop and account mail leaves no content or
       assert.ok((await notes(ada.page)).includes(content.liveEdit))
       const live = ada.sockets.find(url => url.includes('/live/'))
       assert.ok(live, 'a live-editing connection was opened')
-      secrets.relayBearer = new URL(live).searchParams.get('bearer')
+      // The relay's credential is a room token (v2, ?token=payload.signature); the org-wide legacy
+      // bearer is off by default (relay 444d991).
+      secrets.relayToken = new URL(live).searchParams.get('token')
+      assert.match(secrets.relayToken || '', /^[\w-]+\.[\w-]+$/, 'the live connection carries a room token')
 
       // The slate's conversation, typed where a person types it. First a flow,
       // which the app draws by itself; then a workshop, which the AI drafts.
@@ -164,16 +167,18 @@ test('a session of edits, chat, a workshop and account mail leaves no content or
       const reset = await waitFor(() => sink.messages.find(message => /reset-password\//.test(message.replace(/=\r\n/g, ''))), { timeout: 60, what: 'the password reset mail' })
       secrets.resetToken = reset.replace(/=\r\n/g, '').match(/reset-password\/([A-Za-z0-9_-]+)/)[1]
 
-      // A live connection refused because its stamp does not match its bearer.
+      // A live connection refused because its token's signature does not match: the relay closes it
+      // with 4401 and sends nothing (relay 73aae44), and logs only a reason code.
       const refused = new URL(live)
-      refused.searchParams.set('timestamp', 'collab.2001-01-01T00:00:00.000Z')
+      const last = secrets.relayToken.at(-1) === 'A' ? 'B' : 'A'
+      refused.searchParams.set('token', secrets.relayToken.slice(0, -1) + last)
       const answer = await ada.page.evaluate(address => new Promise(resolve => {
         const socket = new WebSocket(address)
-        socket.onmessage = event => { resolve(String(event.data)); socket.close() }
-        socket.onclose = () => resolve('closed')
+        socket.onmessage = () => { resolve('a message'); socket.close() }
+        socket.onclose = event => resolve(`closed ${event.code}`)
         setTimeout(() => resolve('no answer'), 10_000)
       }), refused.href)
-      assert.equal(answer, 'Unauthenticated')
+      assert.equal(answer, 'closed 4401')
     } finally {
       await ada.close()
       await ben.close()
@@ -182,14 +187,13 @@ test('a session of edits, chat, a workshop and account mail leaves no content or
     // Everything the container has written, from start to now.
     await new Promise(resolve => setTimeout(resolve, 2000))
     const log = await logs(box.id)
-    const relayHash = Buffer.from(decodeURIComponent(secrets.relayBearer), 'base64').toString().split(':')[1]
     const searched = {
       ...content,
       ...Object.fromEntries(Object.entries(content).map(([key, text]) => [`${key} (its unusual word)`, text.match(/[a-z]+[0-9a-f]{8}/)[0]])),
       'email, local part': content.email.split('@')[0],
       'login token': secrets.loginToken,
-      'relay bearer': secrets.relayBearer,
-      'relay bearer hash': relayHash,
+      'relay token': secrets.relayToken,
+      'relay token signature': secrets.relayToken?.split('.')[1],
       'password-reset token': secrets.resetToken,
       'AI key': secrets.aiKey,
       'key encryption key': secrets.keyEncryptionKey,
