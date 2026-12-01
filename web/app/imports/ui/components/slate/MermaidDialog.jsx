@@ -14,13 +14,14 @@ import Close from '@mui/icons-material/Close'
 import ContentCopy from '@mui/icons-material/ContentCopy'
 import Download from '@mui/icons-material/Download'
 import UploadFile from '@mui/icons-material/UploadFile'
-import { slateToMermaid, parseMermaid, diagramPlans } from '../../../api/common/mermaid/index.mjs'
+import { slateToMermaid, parseMermaid, diagramPlans, KIND_NAME } from '../../../api/common/mermaid/index.mjs'
 import { mermaidNewSlateRoom, mermaidNewSlateNote } from '../../common/accountCopy.mjs'
 import { useSaveYourWork } from '../AccountMenu'
 import { expectOwnRuns } from '../../../api/client/ownRuns.mjs'
 
-const FORMAT_NAMES = { auto: 'Automatic', flowchart: 'Flowchart', mindmap: 'Mind map', gantt: 'Gantt chart' }
-const KIND_NAMES = { flowchart: 'flowchart', mindmap: 'mind map', gantt: 'Gantt chart' }
+const FORMAT_NAMES = { auto: 'Automatic', flowchart: 'Flowchart', mindmap: 'Mind map', gantt: 'Gantt chart', class: 'Class diagram', state: 'State diagram', er: 'ER diagram' }
+const KIND_NAMES = KIND_NAME
+const BOARD_NAMES = { 'team-board': 'team board', 'impact-effort': 'impact × effort board' }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 const fileName = (name, ext) => `${(name || 'slate').replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'slate'}.${ext}`
@@ -199,7 +200,7 @@ export default function MermaidDialog({ open, onClose, slate, row, canEdit, init
         {tab === 'import' && (
           <Box role="tabpanel" id="mermaid-panel-import" aria-labelledby="mermaid-tab-import" sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
             <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-              Paste a flowchart, mind map or Gantt chart, or open a .mmd or Markdown file. It is drawn as notes and lines you can edit.
+              Paste a flowchart, mind map, Gantt chart, class, state, ER, C4 or architecture diagram, or open a .mmd or Markdown file. It is drawn as notes and lines you can edit. A kanban becomes a team board and a quadrant chart an impact × effort board.
             </Typography>
             <TextField label="Mermaid to import" multiline minRows={narrow ? 6 : 9} maxRows={16} value={source}
               onChange={(e) => setSource(e.target.value)} placeholder={'flowchart LR\n  idea["An idea"] --> plan["A plan"]'}
@@ -211,7 +212,9 @@ export default function MermaidDialog({ open, onClose, slate, row, canEdit, init
             </Box>
             {reading?.ok && (
               <Alert severity="success" role="status">
-                {`Ready: a ${KIND_NAMES[reading.drawn.kind]} of ${plural(reading.drawn.notes, 'note')} and ${plural(reading.drawn.lines, 'line')}${reading.drawn.frames ? `, in ${plural(reading.drawn.frames, 'frame')}` : ''}.`}
+                {reading.drawn.board
+                  ? `Ready: a ${BOARD_NAMES[reading.drawn.board.component]} of ${reading.drawn.lanes ? `${plural(reading.drawn.lanes, 'lane')} and ` : ''}${plural(reading.drawn.cards, 'card')}.`
+                  : `Ready: a ${KIND_NAMES[reading.drawn.kind]} of ${plural(reading.drawn.notes, 'note')} and ${plural(reading.drawn.lines, 'line')}${reading.drawn.frames ? `, in ${plural(reading.drawn.frames, 'frame')}` : ''}.`}
               </Alert>
             )}
             {reading && !reading.ok && <Alert severity="info">{reading.message}</Alert>}

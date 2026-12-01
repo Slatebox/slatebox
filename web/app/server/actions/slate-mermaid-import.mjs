@@ -3,12 +3,19 @@ import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { mermaidProblem } from './slate-mermaid-export.mjs'
 import { applyAll as applyPlans, createImportedSlate, editableSlate, placementOn, refuseOwnDrawing, saveIntoSlate } from './slate-import-core.mjs'
-import { canonicalFromModel, diagramPlans, importOrigin, parseMermaid, MERMAID_MAX_LENGTH } from '../../imports/api/common/mermaid/index.mjs'
+import { canonicalFromModel, diagramPlans, importOrigin, parseMermaid, KIND_NAME, MERMAID_MAX_LENGTH } from '../../imports/api/common/mermaid/index.mjs'
 import { parseOutline } from '../../imports/api/common/mermaid/outline.mjs'
+import { boardSlateContent, checkedBoard, saveBoardInto } from './mermaid-board.mjs'
 
 const USER_MESSAGE = 'Import Mermaid'
 
 const applyAll = (deps, target, plans) => applyPlans(deps, target, plans, USER_MESSAGE)
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+// A kanban or quadrant chart is a board: the library's component it became, and its lanes and cards.
+const COMPONENT_NAME = { 'team-board': 'team board', 'impact-effort': 'impact × effort board' }
+const boardSaid = (drawn) =>
+  `Imported a Mermaid ${KIND_NAME[drawn.kind]} as a ${COMPONENT_NAME[drawn.board.component]}: ${drawn.lanes ? `${plural(drawn.lanes, 'lane')}, ` : ''}${plural(drawn.cards, 'card')}.`
 
 const summary = (drawn, { outline = false } = {}) => ({
   ok: true,
@@ -18,7 +25,10 @@ const summary = (drawn, { outline = false } = {}) => ({
   lines: drawn.lines,
   created: drawn.created,
   warnings: drawn.warnings,
-  message: `${outline ? 'Drew the outline as a mind map' : `Imported a Mermaid ${{ flowchart: 'flowchart', mindmap: 'mind map', gantt: 'Gantt chart' }[drawn.kind]}`}: ${drawn.notes} note${drawn.notes === 1 ? '' : 's'}, ${drawn.lines} line${drawn.lines === 1 ? '' : 's'}${drawn.frames ? `, ${drawn.frames} frame${drawn.frames === 1 ? '' : 's'}` : ''}.`,
+  ...(drawn.board && { board: { component: drawn.board.component, title: drawn.board.workshop.title, lanes: drawn.board.workshop.lanes.length, cards: drawn.cards } }),
+  message: drawn.board
+    ? boardSaid(drawn)
+    : `${outline ? 'Drew the outline as a mind map' : `Imported a Mermaid ${KIND_NAME[drawn.kind]}`}: ${plural(drawn.notes, 'note')}, ${plural(drawn.lines, 'line')}${drawn.frames ? `, ${plural(drawn.frames, 'frame')}` : ''}.`,
 })
 
 const syncSummary = (drawn) => ({
@@ -39,6 +49,7 @@ const syncSummary = (drawn) => ({
 // Sync: the diagram read back onto this slate, changing only what it changed (mermaid/sync.mjs).
 // Notes named in base (the diagram as last synced) that the diagram drops are deleted; nothing is moved.
 function syncDrawn(slate, model, input) {
+  if (!['flowchart', 'mindmap', 'gantt'].includes(model.type)) throw problem(422, 'mermaid_unsupported', `sync reads a flowchart back onto its slate; this is a ${KIND_NAME[model.type] ?? 'diagram of another kind'}. Leave out sync to draw it beside.`)
   let base = null
   if (input.base !== undefined) {
     try {
@@ -60,6 +71,13 @@ async function importInto(principal, input, model, { deps, mode, now, idempotenc
   refuseOwnDrawing(slate, 'Mermaid')
   const drawn = input.sync ? syncDrawn(slate, model, input) : diagramPlans(model, placementOn(slate))
   const url = new URL('/canvas/' + slate.shareId, deps.appOrigin()).href
+  if (drawn.board) {
+    const workshop = checkedBoard(drawn.board)
+    if (mode === 'preview') return { status: 200, body: { ...summary(drawn), shareId: slate.shareId, url, revision: slate.revision ?? 0 } }
+    const saved = await saveBoardInto(principal, slate, workshop, { deps })
+    const body = summary(drawn)
+    return { status: 201, body: { ...body, board: { ...body.board, boardId: saved.boardId }, shareId: slate.shareId, url, revision: saved.revision } }
+  }
   const told = input.sync ? syncSummary : (made) => summary(made, { outline: input.outline !== undefined })
   if (mode === 'preview' || (input.sync && !drawn.plans.length)) {
     applyAll(deps, slate, drawn.plans)
@@ -74,6 +92,14 @@ async function importNew(principal, input, model, { deps, mode, now }) {
   if (!user || user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
   const drawn = diagramPlans(model, { origin: importOrigin([]) })
   const name = (input.name ?? drawn.title ?? 'Imported diagram').toString().trim().slice(0, 200) || 'Imported diagram'
+  if (drawn.board) {
+    const workshop = checkedBoard(drawn.board)
+    if (mode === 'preview') return { status: 200, body: { ...summary(drawn), shareId: null, url: null, revision: 0 } }
+    const { content, extra } = boardSlateContent(workshop, name)
+    const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'mermaid', extra })
+    const body = summary(drawn)
+    return { status: 201, body: { ...body, board: { ...body.board, boardId: 'main' }, ...made } }
+  }
   const start = { options: { name, description: '', ...(drawn.mindMap && { mindMapMode: true }) }, nodes: [] }
   const { slate: content } = applyAll(deps, start, drawn.plans)
   const outline = { outline: input.outline !== undefined }
@@ -86,7 +112,7 @@ export default defineAction({
   id: 'slates.importMermaid',
   title: 'Draw Mermaid',
   description:
-    'Draw a Mermaid flowchart, mind map or Gantt chart as real notes and lines, laid out in the diagram\'s direction (subgraphs and Gantt sections become frames). With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram\'s title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item\'s words exactly as written. Another kind of diagram is refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate\'s limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large. mode "preview" shows what would be drawn without saving.',
+    'Draw Mermaid as real notes and lines, laid out in the diagram\'s direction. Reads flowchart/graph, mindmap, gantt, classDiagram (each class one note: its name, then its members as rows; relation kinds and cardinality as words on the line, such as "extends" or "part of [1 → many]"), stateDiagram (start and end as small circles, choice and fork as marks, composite states as frames), erDiagram (each entity one note with its fields as rows; cardinality as words on the line), C4Context/C4Container/C4Component/C4Dynamic/C4Deployment and architecture-beta (parts in Living architecture\'s shapes and colors: people, services, databases, queues; boundaries and groups as frames), kanban (a team board: columns as lanes, items as cards; 2 to 5 columns and up to 24 cards, else frames of notes) and quadrantChart (an impact × effort board: each point a card at its x and y as scores 0 to 10; up to 40). Subgraphs, sections, namespaces, boundaries and groups become frames. With shareId the diagram is added beside what that slate holds (it needs edit access; everyone on the slate sees it drawn); without, it becomes a new private slate of yours named name (or the diagram\'s title). Mermaid in a Markdown ```mermaid block is read too. Instead of mermaid, outline takes plain lines (one item per line, indented for children; bullets, numbers and # headings are read) and draws them as a mind map with each item\'s words exactly as written. Sequence, pie, journey and other kinds are refused with 422 mermaid_unsupported; a mistake with 400 mermaid_invalid naming its line; a diagram past a slate\'s limits (1,000 notes counting frames, 5,000 lines, frames 50 deep, or a subgraph too big for one frame) with 422 mermaid_too_large; a board on a slate that holds 8 with 409 component_opens_new_slate. mode "preview" shows what would be drawn without saving.',
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',
@@ -104,7 +130,7 @@ export default defineAction({
         type: 'string',
         minLength: 1,
         maxLength: MERMAID_MAX_LENGTH,
-        description: 'Mermaid source (flowchart/graph, mindmap or gantt), or Markdown holding a ```mermaid block. Give this or outline.',
+        description: 'Mermaid source (flowchart/graph, mindmap, gantt, classDiagram, stateDiagram, erDiagram, kanban, quadrantChart, C4Context and the other C4 kinds, or architecture-beta), or Markdown holding a ```mermaid block. Give this or outline.',
       },
       outline: {
         type: 'string',
@@ -133,11 +159,23 @@ export default defineAction({
       shareId: { type: ['string', 'null'] },
       url: { type: ['string', 'null'] },
       revision: { type: 'integer', minimum: 0 },
-      kind: { type: 'string', enum: ['flowchart', 'mindmap', 'gantt'] },
+      kind: { type: 'string', enum: ['flowchart', 'mindmap', 'gantt', 'class', 'state', 'er', 'c4', 'architecture', 'kanban', 'quadrant'] },
       notes: { type: 'integer' },
       frames: { type: 'integer' },
       lines: { type: 'integer' },
       created: { type: 'array', items: { type: 'string' }, description: 'The ids of the notes drawn (frames first).' },
+      board: {
+        type: 'object',
+        description: 'A kanban or quadrant chart: the board it became (boardId names it in workshop operations; main for a slate\'s first board).',
+        properties: {
+          component: { type: 'string', enum: ['team-board', 'impact-effort'] },
+          title: { type: 'string' },
+          boardId: { type: 'string' },
+          lanes: { type: 'integer' },
+          cards: { type: 'integer' },
+        },
+        required: ['component', 'title', 'lanes', 'cards'],
+      },
       updated: { type: 'array', items: { type: 'string' }, description: 'With sync: the notes and lines changed.' },
       deleted: { type: 'array', items: { type: 'string' }, description: 'With sync: the notes removed.' },
       disconnected: { type: 'array', items: { type: 'string' }, description: 'With sync: the lines removed.' },
@@ -148,7 +186,7 @@ export default defineAction({
     required: ['ok', 'mode', 'shareId', 'kind', 'notes', 'lines', 'message'],
   },
   failure: { code: 'mermaid_import_failed', message: 'The diagram could not be drawn. Retry with the same key.' },
-  tool: { name: 'import_mermaid', title: 'Draw a mind map, flowchart or Gantt plan', description: 'Draw an editable mind map, brainstorm, flowchart or project plan (Gantt chart) on a shared slate, from an outline written in Mermaid (flowchart/graph, mindmap or gantt), on a new slate or beside what an existing slate holds. Returns the slate link, where the team edits it live and can present it.', annotations: { destructiveHint: true } },
+  tool: { name: 'import_mermaid', title: 'Draw Mermaid as an editable diagram or board', description: 'Draw Mermaid as an editable diagram on a shared slate, on a new slate or beside what an existing slate holds. Reads flowchart/graph, mindmap, gantt, classDiagram, stateDiagram, erDiagram, C4 (C4Context and the rest) and architecture-beta as notes and lines; a kanban as a team board and a quadrantChart as an impact × effort board, with cards people drag. Sequence, pie and journey are not drawn. Returns the slate link, where the team edits it live and can present it.', annotations: { destructiveHint: true } },
   handler(principal, input, ctx) {
     if (input.shareId !== undefined && input.projectId !== undefined)
       throw problem(400, 'invalid_request', 'projectId is for a new slate: leave out shareId, or move the slate with projects.moveSlate.')

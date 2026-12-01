@@ -2,12 +2,15 @@
 // layout, shapes, labels, arrow ends and line styles kept); a note drawn behind others that it
 // holds (a frame, a lane) becomes a subgraph of them; a workshop's lanes and cards become
 // subgraphs of cards; a mind map that is a tree becomes a mindmap; a launch plan can be a Gantt
-// chart. Export needs no renderer: this is plain text work, safe on the server and the client.
+// chart; and any slate can be written as a class, state or ER diagram (export-kinds.mjs). Export needs no renderer: this is plain text work, safe on the server and the client.
 import { MermaidError } from './parse.mjs'
 import { encodeLabel, idNamer, quoted } from './text.mjs'
 import { canonicalGraph, writeCanonical } from './canonical.mjs'
+import { writeClass, writeEr, writeState } from './export-kinds.mjs'
 
-export const MERMAID_FORMATS = ['auto', 'flowchart', 'mindmap', 'gantt']
+export const MERMAID_FORMATS = ['auto', 'flowchart', 'mindmap', 'gantt', 'class', 'state', 'er']
+// The kinds any slate with notes can be written as, besides a flowchart and a mind map (export-kinds.mjs).
+const NOTE_KINDS = { class: writeClass, state: writeState, er: writeEr }
 
 // The slate's shapes as Mermaid's classic shapes (the ones every Mermaid renderer draws).
 const FLOW_SHAPES = {
@@ -268,13 +271,13 @@ const workshopOf = (slate) => (slate?.creative?.model?.kind === 'workshop' ? sla
 export function mermaidFormats(slate) {
   const formats = ['flowchart']
   const graph = slateGraph(slate)
-  if (graph.notes.length) formats.push('mindmap')
+  if (graph.notes.length) formats.push('mindmap', ...Object.keys(NOTE_KINDS))
   if (workshopOf(slate)?.kind === 'release-plan') formats.push('gantt')
   return formats
 }
 
 /**
- * The slate as Mermaid. options.format: auto (default), flowchart, mindmap or gantt.
+ * The slate as Mermaid. options.format: auto (default), flowchart, mindmap, gantt, class, state or er.
  * options.styles: also write each note's colours. options.start: a Gantt chart's first day
  * (YYYY-MM-DD; default today, from options.now).
  */
@@ -292,12 +295,15 @@ export function slateToMermaid(slate, { format = 'auto', styles = false, start, 
     )
   if (chosen === 'mindmap' && !graph.notes.length)
     throw new MermaidError('mermaid_unavailable', 'A mind map needs at least one note. Choose flowchart.')
+  if (NOTE_KINDS[chosen] && !graph.notes.length)
+    throw new MermaidError('mermaid_unavailable', `A ${{ class: 'class', state: 'state', er: 'ER' }[chosen]} diagram needs at least one note. Choose flowchart.`)
 
   const name = `${slate?.options?.name ?? ''}`.trim()
   let text
   let counts
   if (chosen === 'gantt') ({ text, counts } = writeGantt(workshop, name, start, now))
   else if (chosen === 'mindmap') ({ text, counts } = writeMindmap(graph, name))
+  else if (NOTE_KINDS[chosen]) ({ text, counts } = NOTE_KINDS[chosen](graph, { direction: inferDirection(graph), header: frontMatter(name) }))
   else ({ text, counts } = writeFlowchart(graph, workshop, name, styles))
   return {
     format: chosen,

@@ -1,59 +1,26 @@
-// Reading Mermaid source into a plain model of what it draws. Slatebox draws three kinds as
-// notes and lines: a flowchart (graph), a mind map and a Gantt chart. Any other kind is refused
+// Reading Mermaid source into a plain model of what it draws. Flowcharts (graph), mind maps and
+// Gantt charts are read here; class, state, ER, C4 and architecture diagrams, kanban boards and
+// quadrant charts by kinds.mjs (MERMAID_KINDS lists every kind read). Any other kind is refused
 // with its name, so nothing half-drawn reaches a slate. The model uses Mermaid's own names for
 // shapes, line ends and strokes, so tests compare it with Mermaid's parser directly.
 import { decodeLabel } from './text.mjs'
+import { MERMAID_LIMITS, MERMAID_MAX_LENGTH, MermaidError, invalid, tooLarge, tooManyLines, tooManyNotes } from './errors.mjs'
+import { KIND_READERS, MERMAID_KINDS_SAID } from './kinds.mjs'
 
-export const MERMAID_MAX_LENGTH = 100000
+export { MERMAID_MAX_LENGTH, MERMAID_LIMITS, MermaidError, tooLarge } from './errors.mjs'
 
-// What one import may draw: a slate's own limits (notes per slate and connectors per slate in
-// the engine's write contract), and how deep frames may sit inside frames. Checked while
-// reading, before any layout, so a short text that names every pair (A & B --> C & D) or nests
-// without end is refused in moments, not after millions of lines are made.
-export const MERMAID_LIMITS = Object.freeze({ notes: 1000, lines: 5000, depth: 50 })
-
-export class MermaidError extends Error {
-  constructor(code, message, details) {
-    super(message)
-    this.name = 'MermaidError'
-    this.code = code
-    // The text is fine but cannot be drawn (another kind of diagram), or the slate cannot be written so: 422.
-    this.status = code === 'mermaid_invalid' ? 400 : 422
-    if (details) this.details = details
-  }
-}
-
-const amount = (n) => n.toLocaleString('en-US')
-
-/** Refused for its size: the text is fine, but a slate cannot hold what it draws (422). */
-export const tooLarge = (message) => new MermaidError('mermaid_too_large', message)
-const tooManyNotes = () =>
-  tooLarge(`This diagram draws more than ${amount(MERMAID_LIMITS.notes)} notes (each subgraph or section is a frame, and counts as one); a slate holds up to ${amount(MERMAID_LIMITS.notes)}. Split it into smaller diagrams.`)
-const tooManyLines = () =>
-  tooLarge(`This diagram draws more than ${amount(MERMAID_LIMITS.lines)} lines (A & B --> C & D draws one line for every pair); a slate holds up to ${amount(MERMAID_LIMITS.lines)}. Split it into smaller diagrams.`)
-
-const invalid = (message, line) =>
-  new MermaidError('mermaid_invalid', line ? `Line ${line}: ${message}` : message, line ? { line } : undefined)
-
-// Diagram kinds Mermaid draws that Slatebox does not (yet) draw as notes.
+// Diagram kinds Mermaid draws that Slatebox does not (yet) draw.
 const OTHER_KINDS = [
   [/^sequenceDiagram\b/, 'sequence diagram'],
-  [/^classDiagram(-v2)?\b/, 'class diagram'],
-  [/^stateDiagram(-v2)?\b/, 'state diagram'],
-  [/^erDiagram\b/, 'entity relationship diagram'],
   [/^journey\b/, 'user journey'],
   [/^pie\b/, 'pie chart'],
-  [/^quadrantChart\b/, 'quadrant chart'],
   [/^requirementDiagram\b/, 'requirement diagram'],
   [/^gitGraph\b/, 'git graph'],
-  [/^C4(Context|Container|Component|Dynamic|Deployment)\b/, 'C4 diagram'],
   [/^timeline\b/, 'timeline'],
   [/^sankey(-beta)?\b/, 'Sankey diagram'],
   [/^xychart(-beta)?\b/, 'XY chart'],
   [/^block(-beta)?\b/, 'block diagram'],
   [/^packet(-beta)?\b/, 'packet diagram'],
-  [/^kanban\b/, 'kanban board'],
-  [/^architecture(-beta)?\b/, 'architecture diagram'],
   [/^radar(-beta)?\b/, 'radar chart'],
   [/^treemap(-beta)?\b/, 'treemap'],
   [/^zenuml\b/, 'ZenUML diagram'],
@@ -115,19 +82,21 @@ export function parseMermaid(input) {
   if (first < 0) throw invalid('Paste or upload some Mermaid first.')
   const head = lines[first].trim()
   let model
+  const reader = KIND_READERS.find(([pattern]) => pattern.test(head))
   if (/^(flowchart|graph)\b/i.test(head)) model = parseFlowchart(text, first)
   else if (/^mindmap\b/.test(head)) model = parseMindmap(lines, first)
   else if (/^gantt\b/.test(head)) model = parseGantt(lines, first)
+  else if (reader) model = reader[1](lines, first)
   else {
     const other = OTHER_KINDS.find(([pattern]) => pattern.test(head))
     if (other)
       throw new MermaidError(
         'mermaid_unsupported',
-        `Slatebox draws flowcharts, mind maps and Gantt charts as notes and lines. This is a ${other[1]}, which it can't draw as notes yet, so nothing was added.`,
+        `Slatebox draws ${MERMAID_KINDS_SAID}. This is a ${other[1]}, which it can't draw yet, so nothing was added.`,
         { kind: other[1] }
       )
     throw invalid(
-      `This doesn't start like a Mermaid diagram. Begin with flowchart, graph, mindmap or gantt.`,
+      `This doesn't start like a Mermaid diagram. Begin with flowchart, graph, mindmap, gantt, classDiagram, stateDiagram, erDiagram, kanban, quadrantChart, C4Context or architecture-beta.`,
       first + 1
     )
   }

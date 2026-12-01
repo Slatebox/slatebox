@@ -6,6 +6,7 @@
 // the same source always lands on the same notes and reconcile changes only what changed.
 import { parseMermaid } from '/imports/api/common/mermaid/parse.mjs'
 import { SHAPE_TO_SLATE } from '/imports/api/common/mermaid/plan.mjs'
+import { boardAsFrames } from '/imports/api/common/mermaid/boards.mjs'
 import { plain, https } from './text.mjs'
 
 export const GRAPH_LIMITS = Object.freeze({ nodes: 1000, edges: 5000, frames: 100, textChars: 300, keyChars: 120 })
@@ -28,8 +29,11 @@ const mindShape = (shape) => (shape === 'cloud' ? { ...OUTLINES.cloud } : MIND_T
  */
 export function graphFromMermaidModel(model, { scope = '' } = {}) {
   const k = (id) => (scope ? `${scope}/${id}` : String(id))
-  if (model.type === 'flowchart') {
-    const nodes = model.nodes.map((n) => ({ key: k(n.id), text: plain(n.text || n.id, GRAPH_LIMITS.textChars), shape: flowShape(n.shape) }))
+  // A kanban or quadrant chart in a recipe's diagram is drawn as frames of notes.
+  if (model.type === 'kanban' || model.type === 'quadrant') model = boardAsFrames(model)
+  // A flowchart, and the kinds read into its model (class, state, ER, C4, architecture; a board as frames).
+  if (model.type === 'flowchart' || (Array.isArray(model.nodes) && Array.isArray(model.edges) && Array.isArray(model.subgraphs))) {
+    const nodes = model.nodes.map((n) => ({ key: k(n.id), text: plain(n.text || n.id, GRAPH_LIMITS.textChars), shape: n.slateShape ?? flowShape(n.shape) }))
     const edges = model.edges.map((e) => ({ from: k(e.from), to: k(e.to), ...(e.text && { label: plain(e.text, 80) }), ...(e.stroke && e.stroke !== 'normal' && { style: e.stroke }) }))
     const frames = (model.subgraphs || []).map((g) => ({ key: k('frame:' + g.id), text: plain(g.title || g.id, 120), members: g.nodes.map(k) }))
     return { nodes, edges, frames, layout: model.direction === 'LR' || model.direction === 'RL' ? 'layered' : 'tree' }

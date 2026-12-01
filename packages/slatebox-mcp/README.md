@@ -171,11 +171,11 @@ Outside a script, each call is an ordinary API call. Pass `{ idempotencyKey }` a
 Any slate you can read comes out as Mermaid, and Mermaid goes in as real notes and lines:
 
 ```js
-const { mermaid, markdown } = await slatebox.slates.exportMermaid({ shareId }); // format: auto, flowchart, mindmap or gantt
+const { mermaid, markdown } = await slatebox.slates.exportMermaid({ shareId }); // format: auto, flowchart, mindmap, gantt, class, state or er
 await slatebox.slates.importMermaid({ shareId, mermaid: "flowchart LR\n  idea --> plan" }); // leave out shareId for a new slate
 ```
 
-A flowchart, mind map or Gantt chart is drawn; another kind of diagram is refused with `mermaid_unsupported`. A public slate's Mermaid is also plain text at `/slates/<shareId>.mmd` (and `.md`), with no token, for a README or a doc.
+Flowcharts, mind maps, Gantt charts, class, state, ER, C4 and architecture-beta diagrams are drawn as notes and lines; a kanban becomes a team board and a quadrantChart an impact × effort board. Sequence, pie, journey and other kinds are refused with `mermaid_unsupported`. A public slate's Mermaid is also plain text at `/slates/<shareId>.mmd` (and `.md`), with no token, for a README or a doc.
 
 ## Limits
 

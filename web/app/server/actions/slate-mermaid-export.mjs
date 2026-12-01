@@ -17,7 +17,7 @@ export default defineAction({
   id: 'slates.exportMermaid',
   title: 'To Mermaid',
   description:
-    'Write a slate you can open as Mermaid text: notes and lines as a flowchart (direction from the layout; shapes, labels, arrow ends and dashed, thick or hidden lines kept; a note drawn behind notes it holds becomes a subgraph of them; a workshop\'s lanes become subgraphs of cards), a mind map as a mindmap, a launch plan as a Gantt chart (format gantt, start is its first day). Returns the text, the same as a Markdown code block, and for a public slate its plain-text address (/slates/<id>.mmd). A public slate reads without a token. What Mermaid cannot say is named in warnings: dashed lines are written as Mermaid\'s one broken style (dotted), a line with an arrow only at its start is written from its other end, and a line with an end on the open canvas is left out.',
+    'Write a slate you can open as Mermaid text: notes and lines as a flowchart (direction from the layout; shapes, labels, arrow ends and dashed, thick or hidden lines kept; a note drawn behind notes it holds becomes a subgraph of them; a workshop\'s lanes become subgraphs of cards), a mind map as a mindmap, a launch plan as a Gantt chart (format gantt, start is its first day), or any slate as a classDiagram (format class: each note a class, its first line the name and the rest members; a frame a namespace), stateDiagram-v2 (format state: frames as composite states, small dark circles as start and end) or erDiagram (format er: each note an entity, its rows fields). A line\'s words carry a class relation\'s kind ("extends", "implements", "part of", "belongs to") and cardinality ("[1 → many]", ER "[exactly one → zero or more]"), as import_mermaid draws them. Returns the text, the same as a Markdown code block, and for a public slate its plain-text address (/slates/<id>.mmd). A public slate reads without a token. What Mermaid cannot say is named in warnings: dashed lines are written as Mermaid\'s one broken style (dotted), a line with an arrow only at its start is written from its other end, and a line with an end on the open canvas is left out.',
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',
@@ -31,7 +31,7 @@ export default defineAction({
         type: 'string',
         enum: MERMAID_FORMATS,
         default: 'auto',
-        description: 'auto: a mind map that is one tree as mindmap, anything else as flowchart.',
+        description: 'auto: a mind map that is one tree as mindmap, anything else as flowchart. class, state and er write any slate with notes as that kind.',
       },
       styles: { type: 'boolean', default: false, description: 'Also write each note\'s colors (style lines).' },
       start: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'A Gantt chart\'s first day, YYYY-MM-DD (default today).' },
@@ -51,7 +51,7 @@ export default defineAction({
       shareId: { type: 'string' },
       revision: { type: 'integer', minimum: 0 },
       name: { type: 'string' },
-      format: { type: 'string', enum: ['flowchart', 'mindmap', 'gantt'] },
+      format: { type: 'string', enum: ['flowchart', 'mindmap', 'gantt', 'class', 'state', 'er'] },
       formats: { type: 'array', items: { type: 'string' }, description: 'The formats this slate can be written as.' },
       mermaid: { type: 'string' },
       markdown: { type: 'string', description: 'The Mermaid in a ```mermaid code block.' },
@@ -67,7 +67,7 @@ export default defineAction({
     required: ['shareId', 'revision', 'format', 'mermaid', 'markdown'],
   },
   load: loadSlate(false),
-  tool: { name: 'export_mermaid', title: 'Read a slate as Mermaid', description: 'Read a slate as Mermaid text, to put a diagram in docs or code: a mind map as mindmap, a project plan as a Gantt chart, anything else as a flowchart.' },
+  tool: { name: 'export_mermaid', title: 'Read a slate as Mermaid', description: 'Read a slate as Mermaid text, to put a diagram in docs or code: a mind map as mindmap, a project plan as a Gantt chart, anything else as a flowchart, or (format class, state or er) as a class, state or ER diagram.' },
   handler(principal, input, { deps, resource: slate }) {
     let out
     try {

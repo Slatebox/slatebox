@@ -4,6 +4,8 @@
 // on the slate, and readable afterwards. Plans keep to the public limits (50 operations each).
 import { labelSize, layoutDiagram, noteSize } from './layout.mjs'
 import { syncModelPlans } from './sync.mjs'
+import { boardOfChart } from './boards.mjs'
+import { BOARD_KINDS, DRAWN_KINDS } from './kinds.mjs'
 
 export const OPERATIONS_PER_PLAN = 50
 
@@ -141,23 +143,27 @@ export function drawingOf(model, base = NOTE_STYLE) {
   const warnings = [...(model.warnings || [])]
   // What the source writes first comes first: steps and subgraphs by the line they start on.
   const sourceOrder = (item, k) => (Number.isFinite(item.line) ? item.line * 100000 : 0) + k
-  if (model.type === 'flowchart') {
+  // A flowchart, and the kinds read into its model (kinds.mjs: class, state, ER, C4, architecture; a board drawn as frames).
+  if (model.type === 'flowchart' || DRAWN_KINDS.includes(model.type) || model.asFrames) {
     const notes = model.nodes.map((node, k) => {
-      // A diagram read from another tool (server/diagram-import) names the slate's own shape.
+      // A diagram read from another tool (server/diagram-import) or another kind names the slate's own shape and look.
       const shape = node.slateShape || SHAPE_TO_SLATE[node.shape] || 'rectangle'
+      const fits = noteSize(node.text, shape)
+      const size = node.size ?? (node.minSize ? { width: Math.max(fits.width, node.minSize.width), height: Math.max(fits.height, node.minSize.height) } : fits)
       return {
         name: node.id,
         text: node.text,
         shape,
         order: sourceOrder(node, k),
-        style: { ...base, ...noteStyle(node.style) },
+        style: { ...base, ...noteStyle(node.style), ...node.slateStyle },
         ...(node.link && { link: node.link }),
-        ...noteSize(node.text, shape),
+        width: size.width,
+        height: size.height,
       }
     })
     const frames = model.subgraphs.map((s, k) => ({ name: s.id, title: s.title, members: s.nodes, direction: s.direction, order: sourceOrder(s, k) }))
     const lines = model.edges.map((edge) => ({ from: edge.from, to: edge.to, style: lineStyle(edge) }))
-    return { kind: 'flowchart', direction: model.direction, notes, frames, lines, warnings }
+    return { kind: model.type, direction: model.direction, notes, frames, lines, warnings, title: model.title }
   }
   if (model.type === 'mindmap') {
     const notes = []
@@ -211,6 +217,29 @@ export function drawingOf(model, base = NOTE_STYLE) {
 export function diagramPlans(model, { existingIds = [], existingConnectorIds = [], origin = { x: 0, y: 0 }, noteStyle: look, sync = null } = {}) {
   // Sync: the diagram read back onto the slate it came from, changing only what it changed (sync.mjs).
   if (sync) return syncModelPlans(model, sync)
+  // A kanban or quadrant chart is a smart component's board, saved as the library adds one; past a board's limits, frames of notes.
+  if (BOARD_KINDS.includes(model.type) && !model.asFrames) {
+    const made = boardOfChart(model)
+    if (made.frames) model = made.frames
+    else {
+      const { workshop } = made
+      return {
+        kind: model.type,
+        board: { component: made.component, workshop },
+        plans: [],
+        mindMap: false,
+        title: workshop.title,
+        notes: 0,
+        frames: 0,
+        lines: 0,
+        lanes: made.component === 'impact-effort' ? 0 : workshop.lanes.length,
+        cards: workshop.cards.length,
+        created: [],
+        bounds: null,
+        warnings: made.warnings,
+      }
+    }
+  }
   const drawing = drawingOf(model, newNoteStyle(look))
   const idFor = noteIds(existingIds)
   const frameIds = new Map(drawing.frames.map((frame) => [frame.name, idFor(frame.name)]))
@@ -504,7 +533,10 @@ function halfway(points) {
   return points[points.length - 1]
 }
 
-const KIND_NAME = { flowchart: 'flowchart', mindmap: 'mind map', gantt: 'Gantt chart' }
+export const KIND_NAME = Object.freeze({
+  flowchart: 'flowchart', mindmap: 'mind map', gantt: 'Gantt chart', class: 'class diagram', state: 'state diagram', er: 'ER diagram',
+  c4: 'C4 diagram', architecture: 'architecture diagram', kanban: 'kanban board', quadrant: 'quadrant chart',
+})
 function importMessage(drawing, first) {
   const what = `${drawing.notes.length} note${drawing.notes.length === 1 ? '' : 's'}`
   return first ? `Imported a Mermaid ${KIND_NAME[drawing.kind]}: ${what}.` : `Imported a Mermaid ${KIND_NAME[drawing.kind]} (continued).`

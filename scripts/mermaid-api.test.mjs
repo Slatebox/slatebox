@@ -15,7 +15,8 @@ import { principalFromToken, principalFromUser } from '../web/app/server/actions
 import { mountMermaidFiles } from '../web/app/server/actions/mermaid-file.mjs'
 import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import { memoryDriverCollection, memoryMeteorCollection, serve } from './action-test-stores.mjs'
-import { mermaidStructure } from './mermaid-oracle.mjs'
+import { mermaidAccepts, mermaidStructure } from './mermaid-oracle.mjs'
+import { KIND_CASES } from './mermaid-kind-cases.mjs'
 import { NOTE_STYLE } from '../web/app/imports/api/common/mermaid/plan.mjs'
 
 const { applyPlanToJSON } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/operations')
@@ -455,4 +456,114 @@ test('an outline: exactly one of mermaid and outline, never with sync; empty is 
   assert.equal(preview.status, 200)
   assert.equal(preview.body.notes, 2)
   assert.equal(world.slates.length, 4, 'nothing was saved')
+})
+
+// ─── Every kind (W1.2): class, state, ER, C4, architecture, kanban, quadrant ──
+
+test('a token draws a class, state, ER, C4 or architecture diagram beside what a slate holds', async (t) => {
+  const call = await serve(t, world.build(), world.authenticate)
+  const { token } = await world.mint()
+  let notes = world.demo.nodes.length
+  for (const kind of ['class', 'state', 'er', 'c4', 'architecture']) {
+    const saved = await call('/api/v1/slates/mermaid', { token, key: `kind-${kind}`, method: 'POST', body: { shareId: 'demo', mermaid: KIND_CASES[kind] } })
+    assert.equal(saved.status, 201, JSON.stringify(saved.body))
+    assert.equal(saved.body.kind, kind)
+    assert.match(saved.body.message, new RegExp(`^Imported a Mermaid (class|state|ER|C4|architecture) diagram: `))
+    assert.equal(world.demo.nodes.length, notes + saved.body.created.length, kind)
+    notes = world.demo.nodes.length
+  }
+  // The new notes keep their kind's look: a C4 database is drawn with Living architecture's cylinder.
+  assert.ok(world.demo.nodes.some((n) => n.options.text?.startsWith('Database\n[Postgres]') && JSON.stringify(n.options).includes('cylinder')))
+})
+
+test('a kanban becomes a team board on the slate, beside its notes; a quadrant chart an impact × effort board', async (t) => {
+  const call = await serve(t, world.build(), world.authenticate)
+  const { token } = await world.mint()
+  const preview = await call('/api/v1/slates/mermaid', { token, method: 'POST', body: { shareId: 'demo', mermaid: KIND_CASES.kanban, mode: 'preview' } })
+  assert.equal(preview.status, 200)
+  assert.deepEqual(preview.body.board, { component: 'team-board', title: 'Sprint 12', lanes: 4, cards: 4 })
+  assert.equal(world.demo.creative, undefined, 'a preview saves nothing')
+  const saved = await call('/api/v1/slates/mermaid', { token, key: 'kanban-1', method: 'POST', body: { shareId: 'demo', mermaid: KIND_CASES.kanban } })
+  assert.equal(saved.status, 201, JSON.stringify(saved.body))
+  assert.equal(saved.body.kind, 'kanban')
+  assert.equal(saved.body.board.boardId, 'main')
+  assert.equal(saved.body.message, 'Imported a Mermaid kanban board as a team board: 4 lanes, 4 cards.')
+  const board = world.demo.creative.model.workshop
+  assert.equal(world.demo.creative.model.kind, 'workshop')
+  assert.deepEqual(board.lanes.map((l) => l.label), ['To do', 'In progress', 'Review', 'Done'])
+  assert.equal(board.cards.length, 4)
+  assert.equal(world.demo.nodes.length, 2, 'the slate\'s own notes stay')
+  assert.ok(world.demo.options.workshopOrigin.x > 300, 'the board sits beside the notes')
+  // A second board goes beside the first; a replay of the same key changes nothing.
+  const quad = await call('/api/v1/slates/mermaid', { token, key: 'quad-1', method: 'POST', body: { shareId: 'demo', mermaid: KIND_CASES.quadrant } })
+  assert.equal(quad.status, 201, JSON.stringify(quad.body))
+  assert.equal(quad.body.board.component, 'impact-effort')
+  assert.notEqual(quad.body.board.boardId, 'main')
+  assert.equal(world.demo.boards[quad.body.board.boardId].workshop.cards.length, 6)
+  const again = await call('/api/v1/slates/mermaid', { token, key: 'quad-1', method: 'POST', body: { shareId: 'demo', mermaid: KIND_CASES.quadrant } })
+  assert.equal(again.body.board.boardId, quad.body.board.boardId)
+  assert.equal(Object.keys(world.demo.boards).length, 1)
+})
+
+test('a kanban with no slate makes a new private slate holding the board', async (t) => {
+  const call = await serve(t, world.build(), world.authenticate)
+  const { token } = await world.mint()
+  const made = await call('/api/v1/slates/mermaid', { token, key: 'kanban-new', method: 'POST', body: { mermaid: KIND_CASES.kanban } })
+  assert.equal(made.status, 201, JSON.stringify(made.body))
+  const row = world.byShareId(made.body.shareId)
+  assert.equal(row.userId, 'owner')
+  assert.equal(row.options.isPrivate, true)
+  assert.equal(row.options.name, 'Sprint 12')
+  assert.equal(row.nativeCanvasDrawing, true)
+  assert.equal(row.creative.model.workshop.cards.length, 4)
+  assert.ok(Number.isFinite(row.options.workshopOrigin.x))
+})
+
+test('who may import a board or a new kind: an editor; never a reader or a token without write, and nothing changes', async (t) => {
+  const registry = world.build()
+  const call = await serve(t, registry, world.authenticate)
+  const readerToken = await world.mint(['slates:read', 'slates:write'], 'reader')
+  const readOnly = await world.mint(['slates:read'])
+  for (const kind of ['kanban', 'quadrant', 'class', 'state', 'er', 'c4', 'architecture']) {
+    const denied = await call('/api/v1/slates/mermaid', { token: readerToken.token, method: 'POST', body: { shareId: 'demo', mermaid: KIND_CASES[kind] } })
+    assert.equal(denied.status, 403, kind)
+    const scoped = await call('/api/v1/slates/mermaid', { token: readOnly.token, method: 'POST', body: { shareId: 'demo', mermaid: KIND_CASES[kind] } })
+    assert.equal(scoped.body.error.code, 'insufficient_scope', kind)
+    await assert.rejects(registry.run(person('reader'), 'slates.importMermaid', { shareId: 'demo', mermaid: KIND_CASES[kind] }), (e) => e.status === 404, kind)
+  }
+  await assert.rejects(registry.run(person('guest'), 'slates.importMermaid', { mermaid: KIND_CASES.kanban }), (e) => e.code === 'registration_required')
+  assert.equal(world.demo.nodes.length, 2)
+  assert.equal(world.demo.creative, undefined)
+  assert.equal(world.slates.length, 4)
+})
+
+test('who may export as class, state or ER: anyone who may read the slate; never a stranger', async (t) => {
+  const call = await serve(t, world.build(), world.authenticate)
+  const reader = await world.mint(['slates:read'], 'reader')
+  for (const format of ['class', 'state', 'er']) {
+    const got = await call(`/api/v1/slates/demo/mermaid?format=${format}`, { token: reader.token })
+    assert.equal(got.status, 200, format)
+    assert.equal(got.body.format, format)
+    assert.ok(got.body.formats.includes(format))
+    assert.ok(await mermaidAccepts(got.body.mermaid), got.body.mermaid)
+    assert.equal((await call(`/api/v1/slates/demo/mermaid?format=${format}`)).status, 401, 'a private slate needs a token')
+  }
+  world.users.docs.push({ _id: 'stranger' })
+  const stranger = await world.mint(['slates:read'], 'stranger')
+  const denied = await call('/api/v1/slates/demo/mermaid?format=class', { token: stranger.token })
+  assert.ok([403, 404].includes(denied.status), String(denied.status))
+  const open = await call('/api/v1/slates/open/mermaid?format=state')
+  assert.equal(open.status, 200, 'a public slate reads as any kind without a token')
+})
+
+test('sync reads only a flowchart back; a board on a slate that keeps its own drawing is refused', async (t) => {
+  const call = await serve(t, world.build(), world.authenticate)
+  const { token } = await world.mint()
+  const sync = await call('/api/v1/slates/mermaid', { token, method: 'POST', body: { shareId: 'demo', mermaid: KIND_CASES.class, sync: true } })
+  assert.equal(sync.status, 422)
+  assert.equal(sync.body.error.code, 'mermaid_unsupported')
+  assert.match(sync.body.error.message, /class diagram/)
+  const gallery = await call('/api/v1/slates/mermaid', { token, method: 'POST', body: { shareId: 'gallery', mermaid: KIND_CASES.kanban } })
+  assert.equal(gallery.status, 400)
+  assert.equal(world.byShareId('gallery').creative.model.kind, 'moon-gallery')
 })

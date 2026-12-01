@@ -78,9 +78,10 @@ test('a Markdown document gives its first mermaid block', () => {
 test('another kind of diagram is refused with its name and a plain reason', () => {
   for (const [text, kind] of [
     ['sequenceDiagram\n  Alice->>Bob: Hi', 'sequence diagram'],
-    ['classDiagram\n  Animal <|-- Duck', 'class diagram'],
-    ['stateDiagram-v2\n  [*] --> Still', 'state diagram'],
-    ['erDiagram\n  A ||--o{ B : has', 'entity relationship diagram'],
+    // Class, state and ER diagrams are read now (mermaid-kinds.test.mjs); these kinds are not.
+    ['journey\n  title My day\n  section Go\n    Walk: 5: Me', 'user journey'],
+    ['gitGraph\n  commit', 'git graph'],
+    ['timeline\n  title History\n  2024 : Launch', 'timeline'],
     ['pie title Pets\n  "Dogs" : 386', 'pie chart'],
   ]) {
     assert.throws(() => parseMermaid(text), (error) => {
