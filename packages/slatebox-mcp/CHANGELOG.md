@@ -13,6 +13,13 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-01
+
+### Fixed
+
+- **projects:** Auto-organize after review — sized and bounded cost, paid answers kept under their key, safe keeps and undos ([0b0298bf](https://github.com/Slatebox/slatebox/commit/0b0298bfc5da5553c4c9ecec3cde266f47357ae4))
+- **agents:** smartComponents.refine removes nothing; its removals come back held for a person ([c487b182](https://github.com/Slatebox/slatebox/commit/c487b182d15920dd6f190869176558f1a8b706db))
+
 ## [0.6.0] - 2026-11-30
 
 ### Highlights
@@ -224,7 +231,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.1...HEAD
+[0.6.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.0...slatebox-mcp%400.6.1
 [0.6.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.3...slatebox-mcp%400.6.0
 [0.5.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.2...slatebox-mcp%400.5.3
 [0.5.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.1...slatebox-mcp%400.5.2
