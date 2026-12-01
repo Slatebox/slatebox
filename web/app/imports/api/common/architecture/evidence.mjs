@@ -9,7 +9,7 @@
 import { vendorById, vendorFor } from './vendor-catalog.mjs'
 import { dirname } from './extract/paths.mjs'
 
-export const EVIDENCE_LIMITS = Object.freeze({ filesPerName: 40, refsPerVendor: 12 })
+export const EVIDENCE_LIMITS = Object.freeze({ filesPerName: 40, refsPerVendor: 12, usesPerVendor: 200 })
 
 const sorted = (list) => [...list].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 const add = (map, key, value) => (map.get(key) || map.set(key, new Set()).get(key)).add(value)
@@ -34,7 +34,7 @@ export function collectEvidence(facts, context = {}) {
   const cite = (vendor, kind, ref, file) => {
     if (!vendor) return
     add(vendorRefs, vendor.id, `${kind}:${ref}`)
-    if (file) add(vendorFiles, vendor.id, file)
+    if (file) add(vendorFiles, vendor.id, `${file}\n${kind}:${ref}`)
   }
   for (const p of paths) {
     const f = facts[p] || {}
@@ -77,7 +77,12 @@ export function collectEvidence(facts, context = {}) {
       name: entry.name,
       category: entry.category,
       evidence: sorted(known).slice(0, EVIDENCE_LIMITS.refsPerVendor).map((r) => ({ kind: r.slice(0, r.indexOf(':')), ref: r.slice(r.indexOf(':') + 1) })),
-      files: capped(vendorFiles.get(id) || new Set()),
+      // where it shows, file by file: { file, kind, ref } (what each part of the code uses it for)
+      uses: sorted(vendorFiles.get(id) || new Set()).slice(0, EVIDENCE_LIMITS.usesPerVendor).map((x) => {
+        const [file, r] = x.split('\n')
+        return { file, kind: r.slice(0, r.indexOf(':')), ref: r.slice(r.indexOf(':') + 1) }
+      }),
+      files: sorted(new Set([...(vendorFiles.get(id) || [])].map((x) => x.split('\n')[0]))).slice(0, EVIDENCE_LIMITS.usesPerVendor),
     }
   })
   return {
