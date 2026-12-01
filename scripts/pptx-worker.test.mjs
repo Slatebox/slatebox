@@ -40,6 +40,50 @@ test('the builder reads nothing from outside itself, so its source alone builds 
   assert.doesNotMatch(source, /import\.meta\.url|__dirname|new URL\(/)
 })
 
+// Object spread and rest inside an object literal: the forms Meteor's server Babel rewrites into a call to a
+// helper (_objectSpread, _objectWithoutProperties) defined OUTSIDE the function. The worker runs the function's
+// source alone, so such a call is "not defined" there (2026-11-30: found by running the builder taken out of a built
+// server bundle; every export would have failed with export_failed). Spread in arrays and calls is left alone.
+export function objectSpreads(source) {
+  const found = []
+  const stack = []
+  let quote = null
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i]
+    if (quote) {
+      if (c === '\\') { i++; continue }
+      if (quote === '`' && c === '$' && source[i + 1] === '{') { stack.push('${'); i++; quote = null; continue }
+      if (c === quote) quote = null
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`') { quote = c; continue }
+    if (c === '/' && source[i + 1] === '/') { while (i < source.length && source[i] !== '\n') i++; continue }
+    if (c === '/' && /[(,=:[!&|?{};]$/.test(source.slice(0, i).trimEnd())) {
+      // A regular expression literal: skip it, classes and escapes included, so its quotes open no string.
+      let inClass = false
+      for (i++; i < source.length; i++) {
+        if (source[i] === '\\') { i++; continue }
+        if (source[i] === '[') inClass = true
+        else if (source[i] === ']') inClass = false
+        else if (source[i] === '/' && !inClass) break
+      }
+      continue
+    }
+    if (c === '{' || c === '[' || c === '(') stack.push(c)
+    else if (c === '}' || c === ']' || c === ')') { const open = stack.pop(); if (open === '${') quote = '`' }
+    else if (c === '.' && source.startsWith('...', i)) { if (stack[stack.length - 1] === '{') found.push(source.slice(Math.max(0, i - 20), i + 20)); i += 2 }
+  }
+  return found
+}
+
+test('the builder spreads no object, so the server bundle keeps it whole (no compiler helper from outside it)', () => {
+  assert.deepEqual(objectSpreads('const a = { ...b, c }'), ['const a = { ...b, c }'])
+  assert.deepEqual(objectSpreads('const { a, ...rest } = b'), ['const { a, ...rest } = b'])
+  assert.deepEqual(objectSpreads('f([...a, ...b], ...c); `${[...d]}`; const e = { f: [...g] }'), [])
+  assert.equal(objectSpreads("const q = s.replace(/['\"`]/g, ''); const r = { ...q }").length, 1, 'a quote inside a regular expression opens no string')
+  assert.deepEqual(objectSpreads(pptxBuilder.toString()), [])
+})
+
 test('the worker makes the same bytes as the builder in this thread', async () => {
   const inThread = picturesToPptx(fixture(), { title: 'Deck', date })
   const inWorker = await pptxInWorker(fixture(), { title: 'Deck', date })

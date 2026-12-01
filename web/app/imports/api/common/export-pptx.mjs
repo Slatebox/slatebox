@@ -240,7 +240,7 @@ export function pptxBuilder() {
       const ext = isJpeg(bytes) ? 'jpeg' : isPng(bytes) ? 'png' : null
       if (!ext) throw new Error('A slide\'s picture is a PNG or a JPEG.')
       kinds.add(ext)
-      return { ...slide, bytes, ext, n: i + 1 }
+      return Object.assign({}, slide, { bytes, ext, n: i + 1 })
     })
 
     const when = isoDate(date)
@@ -299,7 +299,7 @@ export function pptxBuilder() {
 
     for (const slide of slideParts) {
       const { n, ext } = slide
-      add(`ppt/slides/slide${n}.xml`, slideXml({ ...slide, name: `Step ${n}`, width, height, index: n - 1 }))
+      add(`ppt/slides/slide${n}.xml`, slideXml(Object.assign({}, slide, { name: `Step ${n}`, width, height, index: n - 1 })))
       add(`ppt/slides/_rels/slide${n}.xml.rels`, rels([
         ['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'],
         ['rId2', 'image', `../media/image${n}.${ext}`],
