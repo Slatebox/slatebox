@@ -27,6 +27,7 @@ import { createExportLane, exportDeckFile } from '../web/app/server/common/slate
 import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
 import { crc32, readZip } from '../web/app/server/diagram-import/zip.mjs'
 import { picturesToPptx, PPTX_MIME, storedZip, xmlText } from '../web/app/imports/api/common/export-pptx.mjs'
+import { PptxWorkerError } from '../web/app/server/common/pptx-worker.mjs'
 import {
   cleanNote, draftedNotes, keepNotes, MAX_SPEAKER_NOTE_CHARS, notesForSteps, stepKey, withNotes, withoutSpeakerNotes,
 } from '../web/app/imports/api/common/speaker-notes.mjs'
@@ -388,6 +389,21 @@ test('a styled deck\'s pictures show its captions, so its slides carry no second
   assert.doesNotMatch(parts.get('ppt/slides/slide1.xml'), /<a:t>/)
   assert.match(parts.get('ppt/notesSlides/notesSlide1.xml'), /Pause here\./)
   await assert.rejects(exportDeckFile(slateViewModel(slateRow()), [{ box: null }], { format: 'key', render }), (e) => e.status === 400)
+  // The server's file is built in a worker thread (pptx-worker.mjs), given what is left of the budget.
+  const asked = []
+  const buildPptx = async (pictures, opts) => {
+    asked.push(opts.timeoutMs)
+    return picturesToPptx(pictures, opts)
+  }
+  let clock = 1000
+  const viaBuilder = await exportDeckFile(slateViewModel(slateRow()), [{ box: null, fill: 0.86, hide: [], speakerNotes: 'Pause here.' }], { format: 'pptx', name: 'X', render, buildPptx, now: () => clock, deadline: 1000 + 30000 })
+  assert.deepEqual(asked, [20000])
+  assert.match(unzip(viaBuilder.bytes).get('ppt/notesSlides/notesSlide1.xml'), /Pause here\./)
+  clock = 1000 + 29000
+  await exportDeckFile(slateViewModel(slateRow()), [{ box: null, fill: 0.86, hide: [] }], { format: 'pptx', name: 'X', render, buildPptx, now: () => clock, deadline: 1000 + 30000 })
+  assert.deepEqual(asked, [20000, 1000])
+  await assert.rejects(exportDeckFile(slateViewModel(slateRow()), [{ box: null, fill: 0.86, hide: [] }], { format: 'pptx', name: 'X', render, buildPptx: () => Promise.reject(new PptxWorkerError('timeout', 'slow')) }),
+    (e) => e.status === 503 && e.code === 'too_slow')
   for (const path of ['imports/api/common/export-pptx.mjs', 'imports/api/common/speaker-notes.mjs', 'imports/ui/components/presentations/SpeakerNotes.jsx']) {
     const source = app(path).replace(/\/\/.*$/gm, '')
     assert.doesNotMatch(source, /isPro|proPlan|entitle|meter|credits?\b|upgrade|MadeWith|made with/i, path)

@@ -6,7 +6,8 @@
 // footer and no mark of ours on any of them.
 import { renderSvgToPng, SvgRenderError } from './render-svg.mjs'
 import { picturesToPdf } from '../../imports/api/common/export-pdf.mjs'
-import { picturesToPptx, PPTX_MIME } from '../../imports/api/common/export-pptx.mjs'
+import { PPTX_MIME } from '../../imports/api/common/export-pptx.mjs'
+import { pptxInWorker, PptxWorkerError, PPTX_TIMEOUT_MS } from './pptx-worker.mjs'
 import { deckFrame, deckPage, exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
 import { pictureBounds, slateSvg } from './slate-export-svg.mjs'
 
@@ -40,12 +41,18 @@ export class ExportError extends Error {
 }
 
 /** A renderer refusal as an ExportError: too large is the caller's to change, busy and slow are retried. */
+const tooSlow = () => new ExportError(503, 'too_slow', 'That export took too long to draw. Try One page or a smaller scale, or try again shortly.')
+
 export function renderProblem(error) {
   if (error instanceof ExportError) return error
   if (error instanceof SvgRenderError) {
     if (error.code === 'too-large') return new ExportError(413, 'too_large', 'That export is too large to draw. Try a smaller scale, or One page instead of tiles.')
     if (error.code === 'busy' || error.code === 'timeout') return new ExportError(503, 'busy', 'The export could not be drawn right now. Try again shortly.')
     if (error.code === 'unavailable') return new ExportError(503, 'unavailable', 'This server cannot draw exports.')
+  }
+  if (error instanceof PptxWorkerError) {
+    if (error.code === 'too-large') return new ExportError(413, 'too_large', 'That presentation is larger than 12 MB as a PowerPoint file.', error.details)
+    if (error.code === 'timeout') return tooSlow()
   }
   return new ExportError(500, 'export_failed', 'The export could not be made.')
 }
@@ -58,7 +65,6 @@ function warningsOf(picture, hide = null) {
   return out
 }
 
-const tooSlow = () => new ExportError(503, 'too_slow', 'That export took too long to draw. Try One page or a smaller scale, or try again shortly.')
 
 /**
  * Draws one part of the slate, inside the export's time budget: the page waits for a turn and
@@ -161,10 +167,11 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
  * A presentation's PDF or PowerPoint file: one 16:9 page (a slide) per step. steps: [{ box, fill,
  * hide, kicker?, caption?, speakerNotes? }] (deckSummary's). pptx: each slide's notes page holds the
  * step's speakerNotes, and captionAsText puts its kicker and caption on the slide as real text (a
- * deck that wears no style: its pictures do not show them).
+ * deck that wears no style: its pictures do not show them). buildPptx: the PowerPoint builder (a worker
+ * thread, pptx-worker.mjs; a test may pass its own).
  * → { bytes, mimeType, fileName, pages, width, height, warnings }
  */
-export async function exportDeckFile(picture, steps, { format = 'pdf', captionAsText = false, name = '', shareId = '', date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
+export async function exportDeckFile(picture, steps, { format = 'pdf', captionAsText = false, name = '', shareId = '', date = null, render = renderSvgToPng, buildPptx = pptxInWorker, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
   if (!DECK_FORMATS.includes(format)) throw new ExportError(400, 'invalid_request', 'format is pdf or pptx.')
   const bounds = pictureBounds(picture)
   if (!bounds) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
@@ -191,7 +198,10 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
       pictures.push({ size: page.size, place: page.place, png, ...words[i], captionAsText })
     }
     const title = name || 'Presentation'
-    const file = sized(format === 'pptx' ? picturesToPptx(pictures, { title, date }) : await picturesToPdf(pictures, { title, date }))
+    // A PowerPoint file is built in a worker thread (pptx-worker.mjs), inside what is left of the budget.
+    const file = sized(format === 'pptx'
+      ? await buildPptx(pictures, { title, date, timeoutMs: Math.min(PPTX_TIMEOUT_MS, deadline - now()) })
+      : await picturesToPdf(pictures, { title, date }))
     const [width, height] = pictures[0].size
     return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: warningsOf(picture) }
   } catch (error) {
