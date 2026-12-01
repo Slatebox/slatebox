@@ -14,16 +14,20 @@ requests (your allowance first, then your credits), like every Slatebox agent ta
 - While a vote or a timer is on, everyone on the slate sees the bar at the top of the canvas:
   - the rules (`Each person has 3 dots, at most 1 on one note.`), your dots left and how many people
     have voted;
-  - select one note, then **Add a dot** or **Take one back**. When a dot is refused, the bar says the
-    rule's own sentence (`You have used all 3 dots. Take one back to move it.`);
+  - select one note (or a card on a board: a retro, pros and cons, must/should/could), then
+    **Add a dot** or **Take one back**. The bar names the note's words. When a dot is refused, the bar
+    says the rule's own sentence (`You have used all 3 dots. Take one back to move it.`);
   - the timer, the same second on every screen. It says **Time is up** at zero. It does not close the
     vote: whoever runs the session reveals when they are ready.
-- People who can edit also get **Pause**, **Resume**, **Reset timer**, **Reveal results**, **End vote**
-  (removes the vote and its dots; the timer stays) and **New vote** (replaces the vote and its dots).
-- After **Reveal results** voting is closed and everyone sees the top notes with their dots.
-  **Summarize votes** asks the Slatebox agent to add one decision note beside the top note: the
-  winners in order with their dots, and the next step. It runs as an agent task (Agent tasks, in the
-  corner), with the Slatebox agent's pointer, and replies in the top note's comments.
+- People who can edit also get **Pause**, **Resume**, **Reset timer**, **Reveal results**,
+  **Clear vote** (removes the vote and everyone's dots; the timer stays) and **New vote**. Both
+  **Clear vote** and starting a new vote over the one on the slate ask first: "This removes
+  everyone's dots."
+- After **Reveal results** voting is closed and everyone sees the top 5 notes with their dots
+  (**Show all** for the rest). **Summarize votes** asks the Slatebox agent to add one decision note
+  beside the top note: the winners in order with their dots, and the next step. It runs as an agent
+  task (Agent tasks, in the corner), with the Slatebox agent's pointer, and replies in the top note's
+  comments. One summary per vote: asking again gives the same task.
 
 ## The rules
 
@@ -44,8 +48,17 @@ stored text.
   the activity log keeps when a vote started (`vote.started`, with the dots each), was revealed
   (`vote.revealed`, with the dots in all) and cleared (`vote.cleared`). A dot itself leaves no log
   entry, an agent's either.
-- **Notes on the slate.** Dots go on notes that are on the slate. A note deleted after it got dots is
-  left out of the results.
+- **Notes and cards on the slate.** Dots go on notes that are on the slate, and on the cards of its
+  boards. A card is named as the canvas names its note: `card-<card id>` on the first board,
+  `<board id>:card-<card id>` on another. A note deleted after it got dots is left out of the results.
+  A note added a moment ago may not be saved yet: the bar asks again once; an agent retries.
+- **One vote at a time.** Starting a vote while one is on the slate is refused (`vote_in_progress`)
+  unless the call says `replace: true`, which removes that vote and its dots.
+- **Not too fast.** One person (with their agents) adds or takes back at most 30 dots a minute on one
+  slate (`rate_limited`, 429, with `retryAfter`).
+- **Guests.** Anyone who opens an edit link without signing in is a new guest, with a budget of their
+  own, so one person in two private windows has two budgets. For a vote that counts people, share the
+  slate with signed-in teammates (a comment or edit invitation), not an open edit link.
 
 ## Agents, the API and the CLI
 
@@ -63,13 +76,16 @@ The same actions on every surface (the action registry; REST, MCP and `slatebox 
 
 - Writes need a token with `slates:write`; reads `slates:read`. Every write takes an
   `Idempotency-Key`: a retried dot is one dot, a retried summary one task.
-- `clear_votes` removes the dots, so an agent's call waits for the person to agree
-  (`confirmation_required`). The other calls run at once.
+- `clear_votes`, and `start_vote` with `replace: true`, remove the dots, so an agent's call waits for
+  the person to agree (`confirmation_required`). The other calls run at once.
 - A refusal has a code an agent can act on: `vote_role_required`, `edit_role_required` (403);
-  `no_vote`, `vote_closed`, `no_dots_left`, `note_full`, `no_dot_here`, `not_revealed`, `no_dots`,
-  `timer_state` (409); `not_found` (404) for a note that is not on the slate.
+  `no_vote`, `vote_in_progress`, `vote_closed`, `no_dots_left`, `note_full`, `no_dot_here`,
+  `not_revealed`, `no_dots`, `summary_in_progress`, `timer_state` (409); `not_found` (404) for a note
+  that is not on the slate; `rate_limited` (429).
 - `votes.summarize` names the notes by id and dots only; the Slatebox agent reads their words from the
-  slate. It answers the task id (`agentTasks.list` follows it).
+  slate. It answers the task id (`agentTasks.list` follows it). A vote gets one summary: asking again
+  answers that task with `asked: false`; `again: true` asks for another (and spends agent requests
+  again).
 - In a script: `await slatebox.votes.cast({ shareId, noteId })`. The methods are in `describe`
   (`slatebox describe votes`); they are typed MCP tools and not lines of the exec tool's description.
 
@@ -91,6 +107,11 @@ curl -X POST https://app.slatebox.com/api/v1/slates/$SHARE/votes \
   both engine shapes and the collaboration room are untouched (no new engine calls).
 - `server/voting/meteor.js`: the store, the `votes.forSlate` publication (one row per viewer, with
   the server's time so a countdown agrees everywhere) and removal with the slate.
+  `server/voting/feed.mjs` keeps the publication cheap: the viewer's access is worked out when the
+  screen subscribes and once a minute after (so access taken away, or a note renamed after the
+  reveal, shows within a minute), changes are batched (250 ms) into one read of the vote, and the
+  notes' words are read (ids and words only) only once the results show.
+- `server/voting/notes.mjs`: what a dot may go on, the notes and the boards' cards.
 - `server/actions/votes.mjs`: the seven actions (toolset `facilitation`, tool-only in the exec
   description).
 - `web/app/imports/ui/components/voting/`: the bar (`VotingBar.jsx` wiring, `VotingBarView.jsx`,
@@ -100,4 +121,5 @@ curl -X POST https://app.slatebox.com/api/v1/slates/$SHARE/votes \
   integration walk (`npm run test:mcp`).
 
 Not in this slice: reactions and stamps, "bring everyone here", private mode and polls with a QR
-join. Dots are not drawn on notes yet: the bar lists them.
+join. Dots are not drawn on notes yet: the bar lists them. The timer is kept with the vote on the
+server (not in the live document), so guests and late joiners read the same countdown from one store.

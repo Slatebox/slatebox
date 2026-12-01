@@ -13,17 +13,23 @@ import Box from '@mui/material/Box'
 import VotingBarView from './VotingBarView'
 import { barModel } from './votingBar.mjs'
 
+export { voteSelection } from './votingBar.mjs'
+
 // One row per slate this screen watches, made for this viewer on the server (server/voting/meteor.js).
 export const SlateVoteViews = new Mongo.Collection('slateVoteViews')
 
 // The slate menu's "Vote and timer" opens the setup (true); the bar's Close closes it.
 export const votingSetupOpen = atom(false)
 
-export default function VotingBar({ shareId, selectedIds = [] }) {
+// A dot on a note added a moment ago can reach the server before the note is saved: asked again once.
+const RETRY_NOT_FOUND_MS = 1500
+
+export default function VotingBar({ shareId, selectedIds = [], selectedLabel = '' }) {
   const [setup, setSetup] = useAtom(votingSetupOpen)
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState('')
   const [notice, setNotice] = React.useState('')
+  const [allResults, setAllResults] = React.useState(false)
   const view = useTracker(() => {
     if (!shareId) return null
     Meteor.subscribe('votes.forSlate', shareId)
@@ -38,9 +44,9 @@ export default function VotingBar({ shareId, selectedIds = [] }) {
     const id = setInterval(() => setNow(Date.now()), 500)
     return () => clearInterval(id)
   }, [ticking])
-  React.useEffect(() => { setSetup(false); setNotice(''); setError('') }, [shareId]) // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => { setSetup(false); setNotice(''); setError(''); setAllResults(false) }, [shareId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const model = barModel(view, { selectedIds, now: now + offset, setup, me: Meteor.userId() || 'me' })
+  const model = barModel(view, { selectedIds, selectedLabel, now: now + offset, setup, me: Meteor.userId() || 'me', allResults })
   if (!model.show) return null
 
   const onCall = async (method, input = {}) => {
@@ -48,9 +54,17 @@ export default function VotingBar({ shareId, selectedIds = [] }) {
     setError('')
     setNotice('')
     try {
-      const answer = await Meteor.callAsync(method, { shareId, ...input })
+      let answer
+      try {
+        answer = await Meteor.callAsync(method, { shareId, ...input })
+      } catch (e) {
+        if (method !== 'votes.cast' || e.error !== 'not_found') throw e
+        await new Promise((resolve) => setTimeout(resolve, RETRY_NOT_FOUND_MS))
+        answer = await Meteor.callAsync(method, { shareId, ...input })
+      }
       if (method === 'votes.start' || method === 'timer.set') setSetup(false)
-      if (method === 'votes.summarize') setNotice('The Slatebox agent is writing a decision note. Follow it in Agent tasks.')
+      if (method === 'votes.summarize')
+        setNotice(answer?.asked === false ? 'This vote\'s summary was asked for already. Follow it in Agent tasks.' : 'The Slatebox agent is writing a decision note. Follow it in Agent tasks.')
       return answer
     } catch (e) {
       setError(e.reason || e.message || 'That did not work. Try again.')
@@ -64,7 +78,7 @@ export default function VotingBar({ shareId, selectedIds = [] }) {
     // Inside the canvas's own area, centered at the top: never over the panels beside it.
     <Box sx={{ position: 'absolute', top: 12, left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 5, pointerEvents: 'none', '& > *': { pointerEvents: 'auto' } }}>
       <VotingBarView model={model} onCall={onCall} busy={busy} error={error} notice={notice}
-        onSetup={() => setSetup(true)} onCloseSetup={() => setSetup(false)} />
+        onSetup={() => setSetup(true)} onCloseSetup={() => setSetup(false)} onShowAll={() => setAllResults(true)} />
     </Box>
   )
 }
@@ -72,4 +86,5 @@ export default function VotingBar({ shareId, selectedIds = [] }) {
 VotingBar.propTypes = {
   shareId: PropTypes.string,
   selectedIds: PropTypes.arrayOf(PropTypes.string),
+  selectedLabel: PropTypes.string,
 }

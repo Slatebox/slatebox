@@ -1,12 +1,15 @@
 // What the voting bar shows, from the viewer's vote view (votes.forSlate, the same view votes.get
 // gives a token) and the note selected on the canvas. Pure, so the bar and its tests read the same.
 // The rules themselves are imports/api/common/voting.mjs: the bar only asks them.
-import { castRefusal, clock, timerView, VOTE_LIMITS } from '../../../api/common/voting.mjs'
+import { workshopNodeIds } from 'slateboxjs/workshops/model'
+import { castRefusal, clock, noteLabel, timerView, VOTE_LIMITS } from '../../../api/common/voting.mjs'
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
 export const BUDGET_CHOICES = Object.freeze([1, 2, 3, 4, 5, 6, 8, 10])
 export const TIMER_CHOICES = Object.freeze([0, 1, 2, 3, 5, 10, 15])
+// The results the bar lists before "Show all".
+export const TOP_RESULTS = 5
 
 /** The view's round as the rules read it (the bar has the viewer's own dots only). */
 function roundForRules(view, me) {
@@ -34,7 +37,7 @@ export function timerLine(timer, now) {
  * The bar: whether it shows, its lines and the controls this viewer has. selectedIds: the notes
  * selected on the canvas (one may take a dot). setup: someone who may run it opened "Vote and timer".
  */
-export function barModel(view, { selectedIds = [], now = Date.now(), setup = false, me = 'me' } = {}) {
+export function barModel(view, { selectedIds = [], selectedLabel = '', now = Date.now(), setup = false, me = 'me', allResults = false } = {}) {
   const round = view?.round || null
   const timer = timerLine(view?.timer || null, now)
   const canRun = Boolean(view?.canRun)
@@ -65,12 +68,46 @@ export function barModel(view, { selectedIds = [], now = Date.now(), setup = fal
         // The rule's own sentence when a dot is refused (no dots left, the note is full).
         add: refusal ? { disabled: true, why: refusal.message } : { disabled: false },
         remove: mine > 0,
+        label: selectedLabel || 'A note with no words',
         text: mine ? `Your dots here: ${mine}` : 'No dot of yours here',
       }
     }
   }
-  if (status === 'revealed') out.results = (round.results || []).slice(0, 5)
+  if (status === 'revealed') {
+    const all = round.results || []
+    out.results = allResults ? all : all.slice(0, TOP_RESULTS)
+    // "Show all" while more results are hidden.
+    out.moreResults = allResults ? 0 : Math.max(0, all.length - TOP_RESULTS)
+    out.summaryTaskId = round.summaryTaskId || null
+  }
   return out
+}
+
+/**
+ * What a dot would go on: the notes selected on the canvas, or the card selected on a board (a retro,
+ * pros and cons, must/should/could), named as the canvas names its note (card-<id>, or <board>:card-<id>
+ * on a further board), which is the id the server takes. selectedLabel: the one note's words, so the bar
+ * (and a screen reader) says which note the dot goes on.
+ */
+export function voteSelection(frame, boards = [], slate = null) {
+  const cardsByNode = new Map()
+  for (const board of boards || []) {
+    const names = workshopNodeIds.of(board?.boardId && board.boardId !== 'main' ? board.boardId : undefined)
+    for (const card of board?.model?.cards || []) if (card?.id) cardsByNode.set(names.card(card.id), card)
+  }
+  let selectedIds = ['node', 'nodes'].includes(frame?.kind) ? (frame.ids || []).filter(Boolean) : []
+  if (!selectedIds.length) {
+    const picked = (boards || []).find((board) => board?.selection?.kind === 'card' && board.selection.id)
+    if (picked) selectedIds = [workshopNodeIds.of(picked.boardId && picked.boardId !== 'main' ? picked.boardId : undefined).card(picked.selection.id)]
+  }
+  let selectedLabel = ''
+  if (selectedIds.length === 1) {
+    const one = selectedIds[0]
+    const card = cardsByNode.get(one)
+    const node = card ? { options: { text: card.label } } : slate?.v2?.getNode?.(one) || (slate?.nodes?.allNodes || []).find((n) => n?.options?.id === one)
+    selectedLabel = noteLabel(node)
+  }
+  return { selectedIds, selectedLabel }
 }
 
 /** The setup's choices, checked by the same rules the server uses. */

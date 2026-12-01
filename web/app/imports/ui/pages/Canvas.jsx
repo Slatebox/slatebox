@@ -84,7 +84,7 @@ import GridPrintButton from '../components/workshop/GridPrintButton'
 import { workshopNamesSlate } from '../../api/common/workshop-notes.mjs'
 import { MAX_BOARDS, slateBoards } from '../../api/common/slate-boards.mjs'
 import CommentDrawer from '../components/CommentDrawer'
-import VotingBar from '../components/voting/VotingBar'
+import VotingBar, { voteSelection } from '../components/voting/VotingBar'
 import SlateDrawer from '../components/SlateDrawer'
 import SlateSharing from '../components/slate/SlateSharing'
 import CollaborationUsers from '../components/CollaborationUsers'
@@ -1512,8 +1512,7 @@ export default function Canvas() {
             {!boardLoaded && !asEmbed && <SlateLoading fill={false} />}
             {/* Dot voting and the shared timer, at the top of the canvas while either is on (everyone on the slate). */}
             {boardLoaded && !overlayKind && !asEmbed && slate.current && (
-              <VotingBar shareId={slate.current.shareId ?? id}
-                selectedIds={['node', 'nodes'].includes(selectionFrame?.kind) ? selectionFrame.ids || [] : []} />
+              <VotingBar shareId={slate.current.shareId ?? id} {...voteSelection(selectionFrame, boards, slate.current)} />
             )}
             {/* The bar over the selection, inside the canvas's own area: never under the panel beside it. */}
             {boardLoaded && !overlayKind && !asEmbed && slate.current && (

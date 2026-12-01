@@ -13,7 +13,20 @@ import { BUDGET_CHOICES, TIMER_CHOICES, setupInput } from './votingBar.mjs'
 
 const row = { display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }
 
-function Setup({ onCall, onClose, busy }) {
+// "Are you sure?" inside the bar, for a step that removes everyone's dots.
+function Confirm({ text, yes, onYes, onNo, busy, name }) {
+  return (
+    <Box sx={{ ...row, mt: 0.75 }} role="group" aria-label={text} data-vote-confirm={name}>
+      <Typography variant="body2" fontWeight={700}>{text}</Typography>
+      <Button size="small" variant="contained" color="warning" disabled={busy} onClick={onYes} data-vote-confirm-yes={name}>{yes}</Button>
+      <Button size="small" color="inherit" disabled={busy} onClick={onNo} data-vote-confirm-no={name}>Keep it</Button>
+    </Box>
+  )
+}
+Confirm.propTypes = { text: PropTypes.string.isRequired, yes: PropTypes.string.isRequired, onYes: PropTypes.func.isRequired, onNo: PropTypes.func.isRequired, busy: PropTypes.bool, name: PropTypes.string }
+
+function Setup({ onCall, onClose, busy, replacing = false }) {
+  const [asking, setAsking] = React.useState(false)
   const [budget, setBudget] = React.useState(3)
   const [perNote, setPerNote] = React.useState(1)
   const [minutes, setMinutes] = React.useState(5)
@@ -30,9 +43,14 @@ function Setup({ onCall, onClose, busy }) {
         {pick('On one note', perNote, setPerNote, BUDGET_CHOICES.filter((n) => n <= budget), (n) => `Up to ${n}`)}
         {pick('Timer', minutes, setMinutes, TIMER_CHOICES, (n) => (n ? `${n} min` : 'No timer'))}
       </Box>
+      {replacing && <Typography variant="body2" color="text.secondary" data-vote-replacing="">Starting a new vote removes the one on the slate now, and everyone's dots.</Typography>}
+      {asking && (
+        <Confirm name="replace" text="Remove the current vote and everyone's dots?" yes="Replace vote" busy={busy}
+          onYes={() => { setAsking(false); onCall('votes.start', { ...setupInput({ budget, perNote, minutes }), replace: true }) }} onNo={() => setAsking(false)} />
+      )}
       <Box sx={row}>
-        <Button variant="contained" size="small" disabled={busy} data-vote-start=""
-          onClick={() => onCall('votes.start', setupInput({ budget, perNote, minutes }))}>Start vote</Button>
+        <Button variant="contained" size="small" disabled={busy || asking} data-vote-start=""
+          onClick={() => (replacing ? setAsking(true) : onCall('votes.start', setupInput({ budget, perNote, minutes })))}>{replacing ? 'Start a new vote' : 'Start vote'}</Button>
         {minutes > 0 && <Button size="small" disabled={busy} data-timer-only=""
           onClick={() => onCall('timer.set', { action: 'start', seconds: minutes * 60 })}>Timer only</Button>}
         <Button size="small" color="inherit" onClick={onClose} data-vote-setup-close="">Close</Button>
@@ -40,9 +58,10 @@ function Setup({ onCall, onClose, busy }) {
     </Box>
   )
 }
-Setup.propTypes = { onCall: PropTypes.func.isRequired, onClose: PropTypes.func.isRequired, busy: PropTypes.bool }
+Setup.propTypes = { onCall: PropTypes.func.isRequired, onClose: PropTypes.func.isRequired, busy: PropTypes.bool, replacing: PropTypes.bool }
 
-export default function VotingBarView({ model, onCall, onCloseSetup, onSetup, busy = false, error = '', notice = '' }) {
+export default function VotingBarView({ model, onCall, onCloseSetup, onSetup, onShowAll, busy = false, error = '', notice = '' }) {
+  const [clearing, setClearing] = React.useState(false)
   if (!model?.show) return null
   const { timer, round, note, results, canRun } = model
   const call = (method, input = {}) => () => onCall(method, input)
@@ -79,10 +98,12 @@ export default function VotingBarView({ model, onCall, onCloseSetup, onSetup, bu
           </Box>
           {note?.hint && <Typography variant="body2" sx={{ mt: 0.5 }} data-vote-hint="">{note.hint}</Typography>}
           {note?.noteId && (
-            <Box sx={{ ...row, mt: 0.5 }} data-vote-note={note.noteId}>
-              <Typography variant="body2">{note.text}</Typography>
-              <Button size="small" variant="contained" disabled={busy || note.add.disabled} onClick={call('votes.cast', { noteId: note.noteId })} data-vote-add="">Add a dot</Button>
-              {note.remove && <Button size="small" disabled={busy} onClick={call('votes.cast', { noteId: note.noteId, remove: true })} data-vote-remove="">Take one back</Button>}
+            <Box sx={{ ...row, mt: 0.5 }} data-vote-note={note.noteId} role="group" aria-label={`Vote on: ${note.label}`}>
+              <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}><b data-vote-note-label="">{note.label}</b> {note.text}</Typography>
+              <Button size="small" variant="contained" disabled={busy || note.add.disabled} onClick={call('votes.cast', { noteId: note.noteId })} data-vote-add=""
+                aria-label={`Add a dot to ${note.label}`}>Add a dot</Button>
+              {note.remove && <Button size="small" disabled={busy} onClick={call('votes.cast', { noteId: note.noteId, remove: true })} data-vote-remove=""
+                aria-label={`Take a dot back from ${note.label}`}>Take one back</Button>}
               {note.add.disabled && note.add.why && <Typography variant="caption" color="text.secondary" data-vote-why="">{note.add.why}</Typography>}
             </Box>
           )}
@@ -96,19 +117,29 @@ export default function VotingBarView({ model, onCall, onCloseSetup, onSetup, bu
               ))}
             </Box>
           )}
+          {round.status === 'revealed' && model.moreResults > 0 && onShowAll && (
+            <Button size="small" color="inherit" onClick={onShowAll} data-vote-show-all="">Show all ({results.length + model.moreResults})</Button>
+          )}
+          {canRun && round.status === 'revealed' && model.summaryTaskId && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }} data-vote-summary-asked="">Summary asked for. Follow it in Agent tasks.</Typography>
+          )}
+          {canRun && clearing && (
+            <Confirm name="clear" text="This removes everyone's dots." yes="Clear vote" busy={busy}
+              onYes={() => { setClearing(false); onCall('votes.clear') }} onNo={() => setClearing(false)} />
+          )}
           {canRun && (
             <Box sx={{ ...row, mt: 0.75 }}>
               {round.status === 'open' && <Button size="small" variant="contained" onClick={call('votes.reveal')} disabled={busy} data-vote-reveal="">Reveal results</Button>}
-              {round.status === 'revealed' && results.length > 0 && (
+              {round.status === 'revealed' && results.length > 0 && !model.summaryTaskId && (
                 <Button size="small" variant="contained" onClick={call('votes.summarize')} disabled={busy} data-vote-summarize="">Summarize votes</Button>
               )}
-              <Button size="small" color="inherit" onClick={call('votes.clear')} disabled={busy} data-vote-clear="">End vote</Button>
+              <Button size="small" color="inherit" onClick={() => setClearing(true)} disabled={busy || clearing} data-vote-clear="">Clear vote</Button>
             </Box>
           )}
         </Box>
       )}
 
-      {model.setup && <Setup onCall={onCall} onClose={onCloseSetup} busy={busy} />}
+      {model.setup && <Setup onCall={onCall} onClose={onCloseSetup} busy={busy} replacing={Boolean(round)} />}
       {notice && <Typography variant="body2" role="status" sx={{ mt: 0.5 }} data-vote-notice="">{notice}</Typography>}
       {error && <Typography variant="caption" color="error" role="alert" data-vote-error="">{error}</Typography>}
     </Paper>
@@ -121,6 +152,7 @@ VotingBarView.propTypes = {
   onCall: PropTypes.func.isRequired,
   onCloseSetup: PropTypes.func.isRequired,
   onSetup: PropTypes.func,
+  onShowAll: PropTypes.func,
   busy: PropTypes.bool,
   error: PropTypes.string,
   notice: PropTypes.string,

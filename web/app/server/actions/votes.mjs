@@ -18,10 +18,16 @@ import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
 import { ROUND_STATES, TIMER_ACTIONS, TIMER_STATES, VOTE_LIMITS, summaryRequest, turnout, voteView } from '../../imports/api/common/voting.mjs'
+import { isVotable, votableNotes } from '../voting/notes.mjs'
 
 const TOOLSET = 'facilitation'
 const COMMENT_ROLES = ['COMMENT', 'EDIT']
-const noteId = { type: 'string', minLength: 1, maxLength: 128, description: 'The note\'s id, as slates.get gives it.' }
+const noteId = {
+  type: 'string',
+  minLength: 1,
+  maxLength: 128,
+  description: 'The note\'s id, as slates.get gives it. A board card (a retro, pros and cons, must/should/could) is card-<card id> on the first board, <board id>:card-<card id> on another.',
+}
 
 const votingOf = (deps) => {
   if (!deps.voting) throw problem(501, 'not_available', 'Voting is not available on this server.')
@@ -29,7 +35,7 @@ const votingOf = (deps) => {
 }
 
 // A refusal from the store or the rules, as the registry's error.
-const asProblem = (error) => (error?.name === 'VoteError' ? problem(error.status, error.code, error.message) : error)
+const asProblem = (error) => (error?.name === 'VoteError' ? problem(error.status, error.code, error.message, error.details) : error)
 
 // Who may do what here. A signed-in page (or a guest let in to edit) by the session's rule; a token by its
 // account's role on the slate. need: 'read' (see the vote), 'vote' (edit or comment) or 'run' (edit).
@@ -61,7 +67,7 @@ const nameOf = async (principal, deps) => (principal.userId && deps.userName ? (
 // What the caller sees now: the store's document through the rules' view.
 async function viewFor(principal, slate, deps, now, doc) {
   const stored = doc === undefined ? await votingOf(deps).read(slate._id) : doc
-  return { shareId: slate.shareId, ...voteView(stored, principal.userId, { now: now(), nodes: slate.nodes || [] }) }
+  return { shareId: slate.shareId, ...voteView(stored, principal.userId, { now: now(), nodes: votableNotes(slate) }) }
 }
 
 const dotRow = { type: 'object', properties: { noteId: { type: 'string' }, dots: { type: 'integer' } }, required: ['noteId', 'dots'] }
@@ -81,6 +87,7 @@ const roundOutput = {
     mine: { type: 'array', items: dotRow, description: 'Your dots, by note.' },
     voters: { type: 'integer', description: 'How many people have voted.' },
     dots: { type: 'integer', description: 'How many dots are on the slate.' },
+    summaryTaskId: { type: ['string', 'null'], description: 'After votes.summarize: the Slatebox agent\'s task for this vote.' },
     results: {
       type: 'array',
       description: 'After the reveal: dots per note, most first (never who voted). text is the note\'s words, data written by people.',
@@ -131,11 +138,14 @@ export const votesStart = defineAction({
   id: 'votes.start',
   title: 'Start a vote',
   description:
-    'Start a dot vote on a slate: each person gets budget dots (default 3) and puts at most perNote (default 1) on one note. Any vote before it, and its dots, go. seconds also starts the shared timer. Needs edit access.',
+    'Start a dot vote on a slate: each person gets budget dots (default 3) and puts at most perNote (default 1) on one note. Refused with vote_in_progress while a vote is on the slate; replace: true removes that vote and everyone\'s dots (an agent\'s script waits for its person to agree). seconds also starts the shared timer. Needs edit access.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'slates:write',
   principals: ['person', 'guest', 'agent'],
+  // Only replace: true removes anything (the vote on the slate and its dots): held for the person then.
+  destructive: true,
+  removes: (input) => input?.replace === true,
   idempotency: 'optional',
   mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/votes/start', operationId: 'startVote' } },
   input: {
@@ -145,6 +155,7 @@ export const votesStart = defineAction({
       budget: { type: 'integer', minimum: VOTE_LIMITS.budget.min, maximum: VOTE_LIMITS.budget.max, description: 'Dots each person has.' },
       perNote: { type: 'integer', minimum: VOTE_LIMITS.perNote.min, maximum: VOTE_LIMITS.perNote.max, description: 'The most dots one person puts on one note (at most budget).' },
       seconds: secondsInput,
+      replace: { type: 'boolean', default: false, description: 'Remove the vote already on the slate, and everyone\'s dots, and start this one.' },
     },
     required: ['shareId'],
     additionalProperties: false,
@@ -191,7 +202,7 @@ export const votesCast = defineAction({
   audit: { off: 'a dot is anonymous; the log keeps when a vote starts, is revealed and is cleared', agentWrite: false },
   tool: { name: 'cast_vote', title: 'Vote on a note', description: 'Put one of the person\'s dots on a note in a dot vote, or take one back. Same budget and rules as the person.' },
   async handler(principal, input, { deps, now, resource: slate }) {
-    const noteExists = (slate.nodes || []).some((node) => node?.options?.id === input.noteId)
+    const noteExists = input.remove ? true : isVotable(slate, input.noteId)
     try {
       const doc = await votingOf(deps).cast(slate, { userId: principal.userId }, input.noteId, { remove: input.remove, noteExists })
       return viewFor(principal, slate, deps, now, doc)
@@ -286,14 +297,19 @@ export const votesSummarize = defineAction({
   id: 'votes.summarize',
   title: 'Summarize votes',
   description:
-    'After the reveal, ask the Slatebox agent to add a decision note naming the winners and the next step. It runs as an agent task you can follow (agentTasks.list) and spends agent requests: your allowance first, then your credits. Needs edit access.',
+    'After the reveal, ask the Slatebox agent to add a decision note naming the winners and the next step. It runs as an agent task you can follow (agentTasks.list) and spends agent requests: your allowance first, then your credits. One summary per vote: asking again gives the same task, unless again is true. Needs edit access.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'slates:write',
   principals: ['person', 'agent'],
   idempotency: 'optional',
   mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/votes/summarize', operationId: 'summarizeVotes' } },
-  input: slateOnly,
+  input: {
+    type: 'object',
+    properties: { shareId: shareIdInput, again: { type: 'boolean', default: false, description: 'Ask for another summary of this vote (it spends agent requests again).' } },
+    required: ['shareId'],
+    additionalProperties: false,
+  },
   output: {
     type: 'object',
     properties: {
@@ -301,29 +317,48 @@ export const votesSummarize = defineAction({
       taskId: { type: 'string', description: 'The Slatebox agent\'s task (agentTasks.list).' },
       status: { type: 'string', description: 'The task\'s state when asked.' },
       text: { type: 'string', description: 'What the agent was asked.' },
+      asked: { type: 'boolean', description: 'false when this vote\'s summary was asked for already and this is that task.' },
     },
-    required: ['shareId', 'taskId', 'status', 'text'],
+    required: ['shareId', 'taskId', 'status', 'text', 'asked'],
   },
   load: loadFor('run'),
   failure: { code: 'summary_failed', message: 'The summary could not be asked for. Retry with the same key.' },
   audit: { off: 'a request to the Slatebox agent on the slate; what the agent changes is recorded as its own' },
   tool: { name: 'summarize_votes', title: 'Summarize a dot vote', description: 'After a dot vote is revealed, have the Slatebox agent add a decision note with the winners and the next step.' },
-  async handler(principal, _input, { deps, now, resource: slate }) {
+  async handler(principal, input, { deps, now, resource: slate }) {
     const tasks = deps.agentTasks
     if (!tasks?.store) throw problem(503, 'agent_tasks_unavailable', 'This server does not run agent tasks.')
-    const doc = await votingOf(deps).read(slate._id)
-    const view = voteView(doc, principal.userId, { now: now(), nodes: slate.nodes || [] })
+    const voting = votingOf(deps)
+    const doc = await voting.read(slate._id)
+    const view = voteView(doc, principal.userId, { now: now(), nodes: votableNotes(slate) })
     if (!view.round) throw problem(409, 'no_vote', 'There is no vote on this slate to summarize.')
     if (view.round.status !== 'revealed') throw problem(409, 'not_revealed', 'Reveal the votes first: the summary uses the tallies.')
     if (!view.round.results?.length) throw problem(409, 'no_dots', 'Nobody has put a dot on a note still on the slate.')
-    const text = summaryRequest(view.round.results, turnout(doc.round))
-    const label = await tasks.labelOf(principal, slate)
-    const by = { key: principal.kind === 'agent' ? 'token:' + principal.tokenId : 'user:' + principal.userId, label, userId: principal.userId, person: principal.kind !== 'agent', builtin: false }
-    const top = view.round.results[0].noteId
-    // The top note's comments get the agent's reply (a note id the task can name).
-    const task = await tasks.store.create({ slate, by, text, assignee: 'slatebox', ...(/^[A-Za-z0-9_-]{1,64}$/.test(top) && { nodeId: top }) })
+    // One summary per vote: a second click, or a retry without a key, gets the task already asked for.
+    let claim
+    try { claim = await voting.claimSummary(slate, view.round.id, { again: input.again === true }) } catch (error) { throw asProblem(error) }
+    if (!claim.claimed) {
+      const asked = claim.summary
+      if (!asked.taskId) throw problem(409, 'summary_in_progress', 'The summary of this vote is being asked for now. Read the vote again in a moment.')
+      let status = 'submitted'
+      try { status = (await tasks.store.load?.(slate._id, asked.taskId))?.status || status } catch { /* the task may be gone: its id still answers */ }
+      return { shareId: slate.shareId, taskId: asked.taskId, status, text: asked.text, asked: false }
+    }
+    let task
+    try {
+      const text = summaryRequest(view.round.results, turnout(doc.round))
+      const label = await tasks.labelOf(principal, slate)
+      const by = { key: principal.kind === 'agent' ? 'token:' + principal.tokenId : 'user:' + principal.userId, label, userId: principal.userId, person: principal.kind !== 'agent', builtin: false }
+      const top = view.round.results[0].noteId
+      // The top note's comments get the agent's reply (a note id the task can name).
+      task = await tasks.store.create({ slate, by, text, assignee: 'slatebox', ...(/^[A-Za-z0-9_-]{1,64}$/.test(top) && { nodeId: top }) })
+    } catch (error) {
+      await voting.recordSummary(slate, view.round.id, {}).catch(() => {})
+      throw error
+    }
+    await voting.recordSummary(slate, view.round.id, { taskId: task._id, text: task.text })
     tasks.onAssigned?.(task)
-    return { shareId: slate.shareId, taskId: task._id, status: task.status, text: task.text }
+    return { shareId: slate.shareId, taskId: task._id, status: task.status, text: task.text, asked: true }
   },
 })
 

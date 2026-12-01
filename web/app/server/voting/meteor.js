@@ -5,15 +5,18 @@
 // may read the slate (the check creativeSlates.state makes), as one row made by voteView for this
 // viewer: their own dots, how many have voted and, after the reveal, the tallies. Nobody's dots
 // reach another screen. The row says too whether this viewer may vote and run the session, and the
-// server's time, so a countdown reads the same on every screen.
+// server's time, so a countdown reads the same on every screen. Kept cheap under load by feed.mjs:
+// access once a minute, changes batched, the notes' words read only after the reveal.
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
-import { voteView } from '../../imports/api/common/voting.mjs'
+import { Slates } from '../../imports/api/common/models'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { canCommentSlate } from '../common/slate-access'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { createVoting } from './core.mjs'
+import { createVoteFeed } from './feed.mjs'
+import { VOTABLE_FIELDS, votableNotes } from './notes.mjs'
 
 export const SlateVotes = new Mongo.Collection('slateVotes')
 export const voting = createVoting({ collection: SlateVotes.rawCollection(), newId: () => Random.id() })
@@ -31,28 +34,23 @@ addRemovalHooks({
 
 const VIEWS = 'slateVoteViews'
 
-async function read(shareId, userId) {
+// Who this viewer is on the slate: worked out when the screen subscribes and every minute after
+// (feed.mjs), never on each dot.
+async function accessOf(shareId, userId) {
   const access = await resolvePresentationSlate(shareId, userId)
   const slate = access?.slateBase
   if (!slate?._id) return null
   const canRun = Boolean(access.canEdit)
   const canVote = Boolean(userId && (canRun || (await canCommentSlate(userId, slate))))
-  const doc = await voting.read(slate._id)
-  const now = Date.now()
-  return { slateId: slate._id, row: { ...voteView(doc, userId, { now, nodes: slate.nodes || [] }), canVote, canRun, serverNow: now } }
+  return { slateId: slate._id, canVote, canRun }
 }
+
+// The notes' ids and words, and the board cards, only (after the reveal): never the whole slate.
+const notesOf = async (slateId) => votableNotes(await Slates.findOneAsync({ _id: slateId }, { fields: VOTABLE_FIELDS }))
 
 Meteor.publish('votes.forSlate', async function (shareId) {
   if (typeof shareId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(shareId)) return this.ready()
-  const userId = this.userId
-  const first = await read(shareId, userId)
-  if (!first) return this.ready()
   let shown = null
-  let stopped = false
-  let running = false
-  let again = false
-  let handle = null
-  this.onStop(() => { stopped = true; handle?.stop() })
   const send = (row) => {
     if (!row) {
       if (shown) this.removed(VIEWS, shareId)
@@ -65,25 +63,18 @@ Meteor.publish('votes.forSlate', async function (shareId) {
     else if (shown !== json) this.changed(VIEWS, shareId, row)
     shown = json
   }
-  const refresh = async () => {
-    if (stopped) return
-    if (running) { again = true; return }
-    running = true
-    try {
-      do {
-        again = false
-        const result = await read(shareId, userId)
-        if (stopped) return
-        // Access gone (unshared, made private): nothing more.
-        send(result ? result.row : null)
-      } while (again && !stopped)
-    } catch (error) {
-      console.error('[votes] publication', error?.message) // eslint-disable-line no-console
-    } finally { running = false }
-  }
-  send(first.row)
-  handle = await SlateVotes.find({ _id: first.slateId }, { fields: { rev: 1 } }).observeChangesAsync({ added: refresh, changed: refresh, removed: refresh })
-  if (stopped) handle.stop()
+  const feed = createVoteFeed({
+    userId: this.userId,
+    access: () => accessOf(shareId, this.userId),
+    readVotes: (slateId) => voting.read(slateId),
+    readNotes: notesOf,
+    send,
+    onError: (error) => console.error('[votes] publication', error?.message), // eslint-disable-line no-console
+  })
+  let handle = null
+  this.onStop(() => { feed.stop(); handle?.stop() })
+  if (!(await feed.start())) return this.ready()
+  handle = await SlateVotes.find({ _id: feed.slateId }, { fields: { rev: 1 } }).observeChangesAsync({ added: feed.changed, changed: feed.changed, removed: feed.changed })
   this.ready()
   return undefined
 })

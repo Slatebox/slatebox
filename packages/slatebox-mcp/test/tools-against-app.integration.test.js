@@ -707,6 +707,12 @@ const timer = await slatebox.timer.set({ shareId: "canvas", action: "pause" })
 return { left: open.round.left, hidden: open.round.results === undefined, results: shown.round.results, asked: asked.status, timer: timer.timer.state }`);
   assert.deepEqual(voted, { left: 1, hidden: true, results: [{ noteId: "a", dots: 1, text: "Plan" }], asked: "submitted", timer: "paused" });
   assert.deepEqual(handedOff, ["slatebox", "slatebox"], "the summary starts the Slatebox agent");
+  // A new vote over this one: refused without replace; with replace (it removes the dots), held for the person.
+  const restart = await ok(`try { await slatebox.votes.start({ shareId: "canvas" }); return "started" }
+catch (error) { return error.code }`);
+  assert.equal(restart, "vote_in_progress");
+  const replacedVote = await confirmed(`return slatebox.votes.start({ shareId: "canvas", budget: 1, replace: true })`, ["removes"]);
+  assert.deepEqual([replacedVote.round.budget, replacedVote.round.dots], [1, 0]);
   const clearedVote = await confirmed(`return slatebox.votes.clear({ shareId: "canvas" })`, ["removes"]);
   assert.deepEqual([clearedVote.round, clearedVote.timer.state], [null, "paused"]);
 

@@ -6,8 +6,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { barModel, setupInput, timerLine } from '../web/app/imports/ui/components/voting/votingBar.mjs'
+import { barModel, setupInput, timerLine, voteSelection } from '../web/app/imports/ui/components/voting/votingBar.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { presentTarget } from '../web/app/imports/ui/components/presentations/presentTarget.mjs'
 
 const read = (path) => readFileSync(new URL('../web/app/imports/ui/' + path, import.meta.url), 'utf8')
 
@@ -36,8 +37,11 @@ test('an open vote: your dots left and the turnout, never the tallies; a dot on 
   const full = barModel(openView(), { selectedIds: ['a'] }).note
   assert.deepEqual([full.mine, full.add.disabled, full.remove], [1, true, true])
   assert.equal(full.add.why, 'You already have a dot on that note.', 'the rule\'s own sentence')
-  const fresh = barModel(openView(), { selectedIds: ['b'] }).note
+  const fresh = barModel(openView(), { selectedIds: ['b'], selectedLabel: 'Hire a designer' }).note
   assert.deepEqual([fresh.mine, fresh.add.disabled, fresh.remove, fresh.text], [0, false, false, 'No dot of yours here'])
+  // The note row names the note, so a screen reader says which note the dot goes on.
+  assert.equal(fresh.label, 'Hire a designer')
+  assert.equal(barModel(openView(), { selectedIds: ['b'] }).note.label, 'A note with no words')
   const spent = barModel(openView({ round: { ...openView().round, left: 0, mine: [{ noteId: 'a', dots: 1 }, { noteId: 'c', dots: 2 }], perNote: 2 } }), { selectedIds: ['b'] }).note
   assert.match(spent.add.why, /used all 3 dots/)
   // A reader sees the vote, and no controls to vote.
@@ -50,7 +54,10 @@ test('after the reveal: the top results, the dots per note and its words', () =>
   const model = barModel(openView({ canRun: true, round: { ...openView().round, status: 'revealed', results } }), { selectedIds: ['n1'] })
   assert.equal(model.round.title, 'Vote results')
   assert.equal(model.results.length, 5)
+  assert.equal(model.moreResults, 2, 'Show all, for the rest')
   assert.equal(model.note, null, 'no voting once revealed')
+  const all = barModel(openView({ canRun: true, round: { ...openView().round, status: 'revealed', results } }), { allResults: true })
+  assert.deepEqual([all.results.length, all.moreResults], [7, 0])
 })
 
 test('the timer counts down on the server\'s time, then says time is up', () => {
@@ -78,10 +85,51 @@ test('the bar calls only the actions an agent calls, through Meteor methods, and
 
 test('the bar sits in the canvas\'s own area with the selection; the slate menu opens its setup for people who may edit', () => {
   const canvas = read('pages/Canvas.jsx')
-  assert.match(canvas, /<VotingBar shareId=\{slate\.current\.shareId \?\? id\}\s+selectedIds=\{\['node', 'nodes'\]\.includes\(selectionFrame\?\.kind\) \? selectionFrame\.ids \|\| \[\] : \[\]\} \/>/)
+  assert.match(canvas, /<VotingBar shareId=\{slate\.current\.shareId \?\? id\} \{\.\.\.voteSelection\(selectionFrame, boards, slate\.current\)\} \/>/)
   const toolbar = read('components/CanvasToolbar.jsx')
   assert.match(toolbar, /manage && !overlayKind && \{ key: 'vote', label: 'Vote and timer'[^\n]*run: \(\) => openVoting\(true\)/)
   // Drawn by the canvas page: never a dialog over the canvas, never a note written into the slate.
   const bar = read('components/voting/VotingBar.jsx')
   assert.doesNotMatch(bar, /<Dialog|<Drawer|position: 'fixed'|slateEngine|applyOperations/)
+})
+
+test('"Vote and timer" is in the slate menu on workshop slates (retros, pros and cons, must/should/could) for people who may edit', () => {
+  // The menu's manage is the page's canManageSlate (Main.jsx), set when a workshop board loads for anyone
+  // who may edit, with no workshop exception; a workshop slate is presented on the canvas, not as an overlay.
+  const main = read('Main.jsx')
+  assert.match(main, /<CanvasToolbar [^>]*\n?\s*manage=\{getCanManageSlate\}/)
+  assert.match(main, /const getCanManageSlate = useAtomValue\(canManageSlate\)/)
+  const canvas = read('pages/Canvas.jsx')
+  assert.match(canvas, /if \(!boardLoaded\) return\n\s*setCanManageSlate\(Boolean\(Meteor\.userId\(\) && !viewOnly && !accessLevel\.current\.isCommentOnly\)\)/)
+  assert.doesNotMatch(canvas, /setCanManageSlate\([^)]*workshop/)
+  assert.equal(presentTarget({ creativeKind: 'workshop' }), 'presenter', 'so !overlayKind holds on a workshop slate')
+  assert.equal(presentTarget({ creativeKind: 'workshop', options: {} }) === 'overlay', false)
+})
+
+test('a card selected on a board is what a dot goes on, named as the server names it, with its words', () => {
+  const boards = [
+    { boardId: 'main', model: { cards: [{ id: 'k1', label: 'Too many meetings' }] }, selection: null },
+    { boardId: 'b2', model: { cards: [{ id: 'k9', label: 'Ship search' }] }, selection: { kind: 'card', id: 'k9' } },
+  ]
+  assert.deepEqual(voteSelection(null, boards), { selectedIds: ['b2:card-k9'], selectedLabel: 'Ship search' })
+  // The canvas's own selection of a card's note.
+  assert.deepEqual(voteSelection({ kind: 'node', ids: ['card-k1'] }, boards), { selectedIds: ['card-k1'], selectedLabel: 'Too many meetings' })
+  // A plain note: its words from the engine.
+  const slate = { v2: { getNode: (id) => (id === 'n1' ? { options: { text: '<b>Hire</b> a designer' } } : null) } }
+  assert.deepEqual(voteSelection({ kind: 'node', ids: ['n1'] }, [], slate), { selectedIds: ['n1'], selectedLabel: 'Hire a designer' })
+  assert.deepEqual(voteSelection({ kind: 'nodes', ids: ['n1', 'n2'] }, [], slate), { selectedIds: ['n1', 'n2'], selectedLabel: '' })
+  assert.deepEqual(voteSelection({ kind: 'lane', ids: ['x'] }, []), { selectedIds: [], selectedLabel: '' })
+})
+
+test('removing everyone\'s dots asks first: "Clear vote", and a new vote over the one on the slate', () => {
+  const view = read('components/voting/VotingBarView.jsx')
+  assert.doesNotMatch(view, /End vote/)
+  assert.match(view, /onClick=\{\(\) => setClearing\(true\)\}[^\n]*data-vote-clear="">Clear vote</)
+  assert.match(view, /text="This removes everyone's dots\." yes="Clear vote"[^\n]*\n\s*onYes=\{\(\) => \{ setClearing\(false\); onCall\('votes\.clear'\) \}\}/)
+  // Starting over: the confirm sends replace: true; without a vote on the slate, a plain start.
+  assert.match(view, /onYes=\{\(\) => \{ setAsking\(false\); onCall\('votes\.start', \{ \.\.\.setupInput\(\{ budget, perNote, minutes \}\), replace: true \}\) \}\}/)
+  assert.match(view, /replacing \? setAsking\(true\) : onCall\('votes\.start', setupInput\(\{ budget, perNote, minutes \}\)\)/)
+  assert.match(view, /replacing=\{Boolean\(round\)\}/)
+  // One summary per vote: the button goes once it was asked for.
+  assert.match(view, /results\.length > 0 && !model\.summaryTaskId/)
 })

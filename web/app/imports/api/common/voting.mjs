@@ -194,6 +194,7 @@ export function voteView(doc, voterId, { now, nodes = [] } = {}) {
     left: dotsLeft(round, voterId),
     mine: Object.entries(mine).map(([noteId, dots]) => ({ noteId, dots })),
     ...turnout(round),
+    summaryTaskId: round.summary?.taskId || null,
   }
   if (round.status === 'revealed')
     out.round.results = tallies(round)

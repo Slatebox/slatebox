@@ -9,19 +9,42 @@
 import { castRefusal, nextTimer, roundSettings, withCast } from '../../imports/api/common/voting.mjs'
 
 export class VoteError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, details) {
     super(message)
     this.name = 'VoteError'
     this.status = status
     this.code = code
+    if (details) this.details = details
   }
 }
 
 const TRIES = 8
 
-export function createVoting({ collection, now = () => Date.now(), newId }) {
+// How fast one person (with their agents) may add or take back dots on one slate: enough to vote
+// and change their mind, never a loop that makes every screen on the slate read it again.
+export const CAST_LIMIT = Object.freeze({ count: 30, windowMs: 60_000 })
+// A summary asked for and not yet recorded is taken as failed after this long (the next ask runs).
+const SUMMARY_CLAIM_MS = 60_000
+
+export function createVoting({ collection, now = () => Date.now(), newId, castLimit = CAST_LIMIT }) {
   if (!collection) throw new Error('createVoting needs a collection')
   const id = newId || (() => Math.random().toString(36).slice(2, 12))
+  // Casts per slate and voter in the last window (this server's memory; every surface casts through here).
+  const casts = new Map()
+  function takeCast(slateId, voterId) {
+    const at = now()
+    const key = slateId + '\u0000' + voterId
+    const recent = (casts.get(key) || []).filter((t) => at - t < castLimit.windowMs)
+    if (recent.length >= castLimit.count) {
+      casts.set(key, recent)
+      const retryAfter = Math.max(1, Math.ceil((recent[0] + castLimit.windowMs - at) / 1000))
+      throw new VoteError(429, 'rate_limited', `You are changing your dots very fast. Wait ${retryAfter} seconds and try again.`, { retryAfter })
+    }
+    recent.push(at)
+    casts.set(key, recent)
+    // Keep the map small: forget voters with nothing in the window.
+    if (casts.size > 5000) for (const [k, times] of casts) if (!times.some((t) => at - t < castLimit.windowMs)) casts.delete(k)
+  }
 
   const read = (slateId) => collection.findOne({ _id: slateId })
 
@@ -53,11 +76,17 @@ export function createVoting({ collection, now = () => Date.now(), newId }) {
   return {
     read,
 
-    /** A new round, replacing any round before it (its dots go). seconds starts the timer too. */
-    start(slate, by, { budget, perNote, seconds } = {}) {
+    /**
+     * A new round. While a round is on the slate (open, or revealed), it is refused unless replace is
+     * true: replacing removes that round and everyone's dots, which a person agrees to first (the bar
+     * asks; an agent's script is held for its person). seconds starts the timer too.
+     */
+    async start(slate, by, { budget, perNote, seconds, replace = false } = {}) {
       let settings
       try { settings = roundSettings({ budget, perNote }) } catch (error) { throw new VoteError(400, 'invalid_request', error.message) }
       return change(slate, (state, at) => {
+        if (state.round && !replace)
+          refuse({ status: 409, code: 'vote_in_progress', message: 'There is a vote on this slate already. Clear it first, or start again with replace to remove it and everyone\'s dots.' })
         let timer = state.timer
         if (seconds !== undefined) {
           try { timer = nextTimer(state.timer, 'start', { seconds, now: at }) } catch (error) { throw new VoteError(400, 'invalid_request', error.message) }
@@ -70,7 +99,8 @@ export function createVoting({ collection, now = () => Date.now(), newId }) {
     },
 
     /** One dot on a note, or one taken back (remove). The voter is the person (their agents included). */
-    cast(slate, voter, noteId, { remove = false, noteExists = true } = {}) {
+    async cast(slate, voter, noteId, { remove = false, noteExists = true } = {}) {
+      takeCast(slate._id, voter.userId)
       return change(slate, (state) => {
         const refusal = castRefusal(state.round, voter.userId, noteId, { remove, noteExists })
         if (refusal) refuse(refusal)
@@ -84,6 +114,34 @@ export function createVoting({ collection, now = () => Date.now(), newId }) {
         if (!state.round) refuse({ status: 409, code: 'no_vote', message: 'There is no vote on this slate to reveal.' })
         if (state.round.status === 'revealed') return null
         return { ...state, round: { ...state.round, status: 'revealed', revealedAt: at } }
+      })
+    },
+
+    /**
+     * Before the Slatebox agent is asked to summarize the round roundId: claim it, so one round gets one
+     * summary (again: true asks for another). Answers { claimed: true } when this caller asks, or
+     * { claimed: false, summary } with the summary already asked for (a retry, or a second click).
+     */
+    async claimSummary(slate, roundId, { again = false } = {}) {
+      let answer = null
+      await change(slate, (state, at) => {
+        const round = state.round
+        if (!round || round.id !== roundId) refuse({ status: 409, code: 'no_vote', message: 'The vote changed. Read it again, then summarize.' })
+        const asked = round.summary
+        const pending = asked && !asked.taskId && at - asked.at < SUMMARY_CLAIM_MS
+        if (asked && (pending || (asked.taskId && !again))) { answer = { claimed: false, summary: asked }; return null }
+        answer = { claimed: true }
+        return { ...state, round: { ...round, summary: { at, taskId: null, text: '' } } }
+      })
+      return answer
+    },
+
+    /** The summary task asked for, recorded on its round (or the claim let go when taskId is null). */
+    recordSummary(slate, roundId, { taskId = null, text = '' } = {}) {
+      return change(slate, (state, at) => {
+        const round = state.round
+        if (!round || round.id !== roundId) return null
+        return { ...state, round: { ...round, summary: taskId ? { at, taskId, text } : null } }
       })
     },
 

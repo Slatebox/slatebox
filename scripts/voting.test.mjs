@@ -17,6 +17,7 @@ import { promotionalWords } from '../web/app/server/actions/agent-surface.mjs'
 import { AUDIT_ACTIONS, describeEntry } from '../web/app/server/audit/events.mjs'
 import { ACTION_AUDIT } from '../web/app/server/audit/action-specs.mjs'
 import { createVoting } from '../web/app/server/voting/core.mjs'
+import { createVoteFeed } from '../web/app/server/voting/feed.mjs'
 import {
   VOTE_LIMITS, castRefusal, clock, dotsLeft, nextTimer, noteLabel, roundSettings, summaryRequest, tallies, timerView, voteRuleLines, voteView, withCast,
 } from '../web/app/imports/api/common/voting.mjs'
@@ -124,13 +125,16 @@ test('many dots cast at once never pass the budget: every change is checked agai
   const stored = await collection.findOne({ _id: 'slate-1' })
   assert.deepEqual(stored.round.ballots.ben.notes, ['a', 'a', 'a'])
   // Two people at once both land.
-  await voting.start(slate, { userId: 'ada', label: 'Ada' }, { budget: 1 })
+  await voting.start(slate, { userId: 'ada', label: 'Ada' }, { budget: 1, replace: true })
   await Promise.all([voting.cast(slate, { userId: 'ada' }, 'a'), voting.cast(slate, { userId: 'ben' }, 'b')])
   assert.deepEqual(tallies((await collection.findOne({ _id: 'slate-1' })).round), [{ noteId: 'a', dots: 1 }, { noteId: 'b', dots: 1 }])
-  // A new round replaces the old one and its dots; the timer stays.
+  // A new round over the one on the slate is refused unless it says replace; then it replaces the old
+  // one and its dots, and the timer stays.
   await voting.timer(slate, 'start', { seconds: 60 })
   t = 2000
-  await voting.start(slate, { userId: 'ada', label: 'Ada' }, {})
+  await assert.rejects(voting.start(slate, { userId: 'ada', label: 'Ada' }, {}), { status: 409, code: 'vote_in_progress' })
+  assert.deepEqual(tallies((await collection.findOne({ _id: 'slate-1' })).round).length, 2, 'the refused start removed nothing')
+  await voting.start(slate, { userId: 'ada', label: 'Ada' }, { replace: true })
   const fresh = await collection.findOne({ _id: 'slate-1' })
   assert.deepEqual(fresh.round.ballots, {})
   assert.equal(fresh.timer.seconds, 60)
@@ -223,6 +227,11 @@ test('a whole session: start with a timer, vote (an agent from its person\'s bud
   assert.deepEqual(w.audits[0].details, { count: 2 })
   assert.equal(describeEntry({ ...w.audits[1], target: { type: 'slate', name: 'Demo' } }), 'revealed the dot vote on Demo (3 dots)')
 
+  // A new vote over this one: refused for people and agents alike unless it says replace.
+  await assert.rejects(w.run(ed, 'votes.start', {}), { status: 409, code: 'vote_in_progress' })
+  await assert.rejects(w.run(w.agent('ed'), 'votes.start', {}), { status: 409, code: 'vote_in_progress' })
+  assert.equal((await w.run(ed, 'votes.get', {})).round.status, 'revealed', 'the results stay')
+
   const cleared = await w.run(ed, 'votes.clear', {})
   assert.equal(cleared.round, null)
   assert.equal(cleared.timer.state, 'running')
@@ -284,6 +293,31 @@ test('Summarize votes: only after the reveal, as a Slatebox agent task on the to
   // Retried with the same key: one task.
   await w.run(w.agent('ed'), 'votes.summarize', {}, { idempotencyKey: 'sum-1' })
   assert.equal(w.tasks.length, 1)
+  // Asked again without a key (a second click, a retry): the same task, not a second metered one.
+  const twice = await w.run(ed, 'votes.summarize', {})
+  assert.deepEqual([twice.taskId, twice.asked, w.tasks.length], ['task-1', false, 1])
+  assert.equal((await w.run(ed, 'votes.get', {})).round.summaryTaskId, 'task-1', 'the bar knows it was asked for')
+  // again: true asks for another, on purpose.
+  const more = await w.run(ed, 'votes.summarize', { again: true })
+  assert.deepEqual([more.taskId, more.asked, w.tasks.length], ['task-2', true, 2])
+  // Two clicks at once: one task.
+  const w2 = world()
+  await w2.run(w2.person('ed'), 'votes.start', {})
+  await w2.run(w2.person('cora'), 'votes.cast', { noteId: 'a' })
+  await w2.run(w2.person('ed'), 'votes.reveal', {})
+  const both = await Promise.allSettled([w2.run(w2.person('ed'), 'votes.summarize', {}), w2.run(w2.person('ed'), 'votes.summarize', {})])
+  assert.equal(w2.tasks.length, 1)
+  assert.ok(both.every((r) => r.status === 'fulfilled' || r.reason.code === 'summary_in_progress'))
+  // A task that could not be made lets the claim go: the next ask runs.
+  const w3 = world()
+  await w3.run(w3.person('ed'), 'votes.start', {})
+  await w3.run(w3.person('cora'), 'votes.cast', { noteId: 'a' })
+  await w3.run(w3.person('ed'), 'votes.reveal', {})
+  const create = w3.deps.agentTasks.store.create
+  w3.deps.agentTasks.store.create = async () => { throw new Error('down') }
+  await assert.rejects(w3.run(w3.person('ed'), 'votes.summarize', {}))
+  w3.deps.agentTasks.store.create = create
+  assert.equal((await w3.run(w3.person('ed'), 'votes.summarize', {})).asked, true)
   // Where agent tasks do not run, it says so.
   const bare = world({ withTasks: false })
   await assert.rejects(bare.run(bare.person('ed'), 'votes.summarize', {}), { status: 503, code: 'agent_tasks_unavailable' })
@@ -332,6 +366,9 @@ test('every vote action is on every surface: a route, a Meteor method, a typed M
   assert.ok(TOOL_ONLY_TOOLSETS.includes('facilitation'))
   assert.equal(execDescription(manifest), tools.exec.description)
   assert.equal(registry.get('votes.clear').destructive, true)
+  // Starting removes something only when it replaces the vote on the slate: then the gate holds it.
+  assert.equal(registry.get('votes.start').destructive, true)
+  assert.deepEqual([registry.get('votes.start').removes({ shareId: 'demo' }), registry.get('votes.start').removes({ shareId: 'demo', replace: true })], [false, true])
   // Writes the activity log keeps, and those it keeps out on purpose, are each named once.
   for (const id of WRITE_IDS) assert.ok(registry.get(id).audit || ACTION_AUDIT[id], id)
   for (const action of ['vote.started', 'vote.revealed', 'vote.cleared']) assert.equal(AUDIT_ACTIONS[action].group, 'voting')
@@ -358,4 +395,97 @@ test('an agent\'s script: a dot is not held; clearing the vote waits for the per
   assert.equal(held.error.code, 'confirmation_required')
   assert.deepEqual(held.error.details.reasons, [{ rule: 'removes', shareId: 'demo' }])
   assert.equal((await w.deps.voting.read('slate-1')).round.ballots[principal.userId].notes.length, 1, 'nothing cleared before the person agrees')
+  // Starting over the open vote: refused without replace; with replace, held for the person like clear.
+  const ctx3 = gate.newContext({ execId: '00000000-0000-4000-8000-000000000003', principal, surface: 'api', codeSha256: sha('restart'), intent: 'restart', execKey: 'run-v3' })
+  const refused = await gate.call(ctx3, { seq: 1, method: 'votes.start', input: { shareId: 'demo' } })
+  assert.equal(refused.error.code, 'vote_in_progress')
+  const ctx4 = gate.newContext({ execId: '00000000-0000-4000-8000-000000000004', principal, surface: 'api', codeSha256: sha('replace'), intent: 'replace', execKey: 'run-v4' })
+  const replaceHeld = await gate.call(ctx4, { seq: 1, method: 'votes.start', input: { shareId: 'demo', replace: true } })
+  assert.equal(replaceHeld.error.code, 'confirmation_required')
+  assert.deepEqual(replaceHeld.error.details.reasons, [{ rule: 'removes', shareId: 'demo' }])
+  assert.equal((await w.deps.voting.read('slate-1')).round.ballots[principal.userId].notes.length, 1, 'nothing replaced before the person agrees')
+})
+
+// ---- review fixes: board cards, a rate limit, the publication's cost --------------------------------
+
+test('dots go on a board\'s cards too (retros, pros and cons), named as the canvas names their notes', async () => {
+  const w = world()
+  w.slate.options = {}
+  w.slate.creative = { model: { kind: 'workshop', workshop: { lanes: [{ id: 'l1', label: 'Went badly' }], cards: [{ id: 'k1', label: 'Too many meetings', laneId: 'l1' }] } } }
+  w.slate.boards = { b2: { model: { kind: 'workshop', workshop: { lanes: [{ id: 'm1', label: 'Must' }], cards: [{ id: 'k9', label: 'Ship search', laneId: 'm1' }] } } } }
+  const ed = w.person('ed')
+  await w.run(ed, 'votes.start', { budget: 3 })
+  await w.run(w.person('cora'), 'votes.cast', { noteId: 'card-k1' })
+  await w.run(w.agent('cora'), 'votes.cast', { noteId: 'b2:card-k9' })
+  await w.run(ed, 'votes.cast', { noteId: 'card-k1' })
+  await assert.rejects(w.run(ed, 'votes.cast', { noteId: 'card-nope' }), { status: 404, code: 'not_found' })
+  await assert.rejects(w.run(ed, 'votes.cast', { noteId: 'b3:card-k9' }), { status: 404, code: 'not_found' })
+  const shown = await w.run(ed, 'votes.reveal', {})
+  assert.deepEqual(shown.round.results, [{ noteId: 'card-k1', dots: 2, text: 'Too many meetings' }, { noteId: 'b2:card-k9', dots: 1, text: 'Ship search' }])
+})
+
+test('one person adds and takes back dots at most 30 times a minute on a slate, people and agents alike', async () => {
+  let t = 0
+  const voting = createVoting({ collection: memoryDriverCollection(), now: () => t, newId: () => 'r' })
+  const slate = { _id: 's', shareId: 'demo' }
+  await voting.start(slate, { userId: 'ed', label: 'Ed' }, { budget: 1 })
+  for (let i = 0; i < 15; i += 1) {
+    await voting.cast(slate, { userId: 'cora' }, 'a')
+    await voting.cast(slate, { userId: 'cora' }, 'a', { remove: true })
+  }
+  await assert.rejects(voting.cast(slate, { userId: 'cora' }, 'a'), (error) => error.status === 429 && error.code === 'rate_limited' && error.details.retryAfter === 60)
+  // Someone else on the slate is not slowed; and a minute later Cora votes again.
+  await voting.cast(slate, { userId: 'ben' }, 'a')
+  t += 60_000
+  await voting.cast(slate, { userId: 'cora' }, 'a')
+  // Through the actions: the refusal is the registry's 429 with retryAfter.
+  const w = world()
+  await w.run(w.person('ed'), 'votes.start', { budget: 1 })
+  for (let i = 0; i < 15; i += 1) {
+    await w.run(w.agent('cora'), 'votes.cast', { noteId: 'a' })
+    await w.run(w.person('cora'), 'votes.cast', { noteId: 'a', remove: true })
+  }
+  await assert.rejects(w.run(w.person('cora'), 'votes.cast', { noteId: 'a' }), (error) => error.status === 429 && error.code === 'rate_limited' && error.details?.retryAfter > 0)
+})
+
+test('the publication\'s cost: access once a minute, a burst of dots is one read, the notes\' words only after the reveal', async () => {
+  const calls = { access: 0, votes: 0, notes: 0 }
+  const sent = []
+  const timers = { setTimeout: (fn) => { timers.pending.push(fn); return timers.pending.length }, clearTimeout: () => {}, setInterval: (fn) => { timers.tick = fn; return 1 }, clearInterval: () => {}, pending: [] }
+  const flush = async () => { const due = timers.pending.splice(0); for (const fn of due) fn(); await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r)) }
+  let allowed = true
+  let doc = { round: { id: 'r', status: 'open', budget: 3, perNote: 1, startedAt: 0, ballots: {} }, timer: null }
+  let words = 'Ship the beta'
+  const feed = createVoteFeed({
+    userId: 'cora',
+    access: async () => { calls.access += 1; return allowed ? { slateId: 's', canVote: true, canRun: false } : null },
+    readVotes: async () => { calls.votes += 1; return doc },
+    readNotes: async () => { calls.notes += 1; return [note('a', words)] },
+    send: (row) => sent.push(row),
+    timers,
+  })
+  assert.equal(await feed.start(), true)
+  assert.deepEqual(calls, { access: 1, votes: 1, notes: 0 })
+  // 150 dots (50 people, 3 each) arriving together: batched into one read, no access check, no notes.
+  for (let i = 0; i < 150; i += 1) { doc = { ...doc, round: withCast(doc.round, 'p' + (i % 50), 'a' + i) }; feed.changed() }
+  await flush()
+  assert.deepEqual(calls, { access: 1, votes: 2, notes: 0 })
+  assert.equal(sent.at(-1).round.voters, 50)
+  assert.equal(sent.at(-1).round.results, undefined)
+  // The reveal: the notes' words are read once, then kept.
+  doc = { ...doc, round: { ...withCast(doc.round, 'cora', 'a'), status: 'revealed' } }
+  feed.changed(); await flush()
+  feed.changed(); await flush()
+  assert.deepEqual(calls, { access: 1, votes: 4, notes: 1 })
+  assert.equal(sent.at(-1).round.results.find((r) => r.noteId === 'a').text, 'Ship the beta')
+  // A minute on: access again, and the notes' words read again (a note renamed after the reveal).
+  words = 'Ship the beta on Friday'
+  await timers.tick(); await flush()
+  assert.deepEqual(calls, { access: 2, votes: 5, notes: 2 })
+  assert.equal(sent.at(-1).round.results.find((r) => r.noteId === 'a').text, 'Ship the beta on Friday')
+  // Access taken away: within a minute the screen gets nothing, even with no dot cast.
+  allowed = false
+  await timers.tick(); await flush()
+  assert.equal(sent.at(-1), null)
+  feed.stop()
 })
