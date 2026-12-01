@@ -37,6 +37,13 @@ updates:
     ignore:
       # The canvas engine is built from its own repository for every ship (AGENTS.md).
       - dependency-name: slateboxjs
+      # The Stripe SDKs are pinned exactly and move by hand together with STRIPE_API_VERSION
+      # (server/pay-settings.mjs) and the live webhook endpoint's API version, which only the
+      # owner changes (scripts/pay-settings.test.mjs). Stripe security alerts go to the owner too.
+      - dependency-name: stripe
+        update-types: [version-update:semver-minor, version-update:semver-patch, version-update:semver-major]
+      - dependency-name: "@stripe/*"
+        update-types: [version-update:semver-minor, version-update:semver-patch, version-update:semver-major]
     groups:
       app-minor-and-patch:
         applies-to: version-updates
