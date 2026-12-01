@@ -1,0 +1,81 @@
+// What the voting bar shows, from the viewer's vote view (votes.forSlate, the same view votes.get
+// gives a token) and the note selected on the canvas. Pure, so the bar and its tests read the same.
+// The rules themselves are imports/api/common/voting.mjs: the bar only asks them.
+import { castRefusal, clock, timerView, VOTE_LIMITS } from '../../../api/common/voting.mjs'
+
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
+
+export const BUDGET_CHOICES = Object.freeze([1, 2, 3, 4, 5, 6, 8, 10])
+export const TIMER_CHOICES = Object.freeze([0, 1, 2, 3, 5, 10, 15])
+
+/** The view's round as the rules read it (the bar has the viewer's own dots only). */
+function roundForRules(view, me) {
+  const round = view?.round
+  if (!round) return null
+  const notes = (round.mine || []).flatMap((row) => Array(row.dots).fill(row.noteId))
+  return { status: round.status, budget: round.budget, perNote: round.perNote, ballots: notes.length ? { [me]: { notes } } : {} }
+}
+
+/** The timer at `now` (the server's time on this screen), as the bar says it. */
+export function timerLine(timer, now) {
+  if (!timer) return null
+  let state = timer.state
+  let left = timer.left
+  if (state === 'running' && timer.endsAt) {
+    const view = timerView({ state: 'running', seconds: timer.seconds, endsAt: Date.parse(timer.endsAt) }, now)
+    state = view.state
+    left = view.left
+  }
+  const label = state === 'done' ? 'Time is up' : state === 'paused' ? `${clock(left)} paused` : clock(left)
+  return { state, left, text: label }
+}
+
+/**
+ * The bar: whether it shows, its lines and the controls this viewer has. selectedIds: the notes
+ * selected on the canvas (one may take a dot). setup: someone who may run it opened "Vote and timer".
+ */
+export function barModel(view, { selectedIds = [], now = Date.now(), setup = false, me = 'me' } = {}) {
+  const round = view?.round || null
+  const timer = timerLine(view?.timer || null, now)
+  const canRun = Boolean(view?.canRun)
+  const canVote = Boolean(view?.canVote)
+  const show = Boolean(round || timer || (setup && canRun))
+  const out = { show, timer, canRun, canVote, setup: Boolean(setup && canRun), round: null, note: null, results: [] }
+  if (!round) return out
+  const status = round.status
+  out.round = {
+    status,
+    title: status === 'revealed' ? 'Vote results' : 'Dot vote',
+    rules: round.rules || [],
+    left: round.left,
+    // Before the reveal everyone sees the turnout, never the tallies.
+    turnout: `${plural(round.voters, 'person', 'people')} voted`,
+    mine: status === 'open' && canVote ? `${round.left} of ${plural(round.budget, 'dot')} left` : null,
+  }
+  const one = selectedIds.length === 1 ? selectedIds[0] : null
+  if (status === 'open' && canVote) {
+    if (!one) out.note = { hint: selectedIds.length > 1 ? 'Select one note to vote on it.' : 'Select a note to put a dot on it.' }
+    else {
+      const rules = roundForRules(view, me)
+      const mine = (round.mine || []).find((row) => row.noteId === one)?.dots || 0
+      const refusal = castRefusal(rules, me, one)
+      out.note = {
+        noteId: one,
+        mine,
+        // The rule's own sentence when a dot is refused (no dots left, the note is full).
+        add: refusal ? { disabled: true, why: refusal.message } : { disabled: false },
+        remove: mine > 0,
+        text: mine ? `Your dots here: ${mine}` : 'No dot of yours here',
+      }
+    }
+  }
+  if (status === 'revealed') out.results = (round.results || []).slice(0, 5)
+  return out
+}
+
+/** The setup's choices, checked by the same rules the server uses. */
+export function setupInput({ budget, perNote, minutes }) {
+  const input = { budget, perNote: Math.min(perNote, budget) }
+  if (minutes) input.seconds = Math.min(VOTE_LIMITS.seconds.max, Math.round(minutes * 60))
+  return input
+}
