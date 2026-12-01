@@ -78,6 +78,17 @@ test('the canvas records a visit even when collaborators.init fails', () => {
   assert.match(body.slice(init), /\} catch \(error\) \{/)
 })
 
+test('a visitor in a frame on another site, whose browser drops the cookie, is still admitted (embeds)', () => {
+  // organizations.trackGuest refuses a visit with no visitor id (admitSlateGuest), and the canvas then
+  // says "Slate is inaccessible". A cross-site frame keeps no SameSite=Lax cookie (and some browsers
+  // no third-party cookie at all), so the id falls back to the connection's own.
+  const canvas = app('imports/ui/pages/Canvas.jsx')
+  const start = canvas.indexOf('onInitCollaboration: async (clientID) => {')
+  const body = canvas.slice(start, canvas.indexOf('CONSTANTS.methods.organizations.trackGuest', start))
+  assert.match(body, /idx = Cookies\.get\(CONSTANTS\.guestCollaboratorCookieId\) \|\| clientID/)
+  assert.doesNotMatch(body, /idx = Cookies\.get\(CONSTANTS\.guestCollaboratorCookieId\)\s*\n/)
+})
+
 test('the example settings name the relay key pair, empty', () => {
   const example = JSON.parse(app('settings.example.json'))
   assert.deepEqual({ publicKey: example.slateboxAPI.publicKey, secretKey: example.slateboxAPI.secretKey }, { publicKey: '', secretKey: '' })

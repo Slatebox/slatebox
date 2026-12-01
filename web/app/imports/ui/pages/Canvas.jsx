@@ -634,7 +634,9 @@ export default function Canvas() {
               expires: 1,
             }) // always a one day expiration
           }
-          idx = Cookies.get(CONSTANTS.guestCollaboratorCookieId)
+          // In a frame on another site (an embed in Notion, a wiki, any oEmbed reader) the browser drops
+          // the cookie (SameSite, or all third-party cookies): the visit is this connection's own id.
+          idx = Cookies.get(CONSTANTS.guestCollaboratorCookieId) || clientID
         }
         // A guest's visit is recorded first: their admission is what lets the relay's room token
         // (the collaborators method below) carry the same edit rights their saves have.
