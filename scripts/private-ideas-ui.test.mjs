@@ -4,8 +4,8 @@
 // Run: node --test scripts/private-ideas-ui.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readFileSync } from 'node:fs'
-import { ideasModel, ideaText, startInput } from '../web/app/imports/ui/components/ideas/ideasBar.mjs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { ideasModel, ideaText, startInput } from '../web/app/imports/ui/components/ideas/ideas-bar-model.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 
 const read = (path) => readFileSync(new URL('../web/app/imports/ui/' + path, import.meta.url), 'utf8')
@@ -64,4 +64,9 @@ test('the bar sits with the voting bar at the top of the canvas; the slate menu 
   assert.match(canvas, /data-facilitation-bars=""[^\n]*position: 'absolute', top: 12[^\n]*\n\s*<VotingBar [^\n]*\/>\n\s*<IdeasBar shareId=\{slate\.current\.shareId \?\? id\} \/>/)
   const toolbar = read('components/CanvasToolbar.jsx')
   assert.match(toolbar, /manage && !overlayKind && \{ key: 'ideas', label: 'Private ideas'[^\n]*run: \(\) => openIdeas\(true\)/)
+})
+
+test('no two files of the bar share a name but for case or extension (the Meteor bundle would load the wrong one)', () => {
+  const names = readdirSync(new URL('../web/app/imports/ui/components/ideas/', import.meta.url)).map((name) => name.toLowerCase().replace(/\.[^.]+$/, ''))
+  assert.equal(new Set(names).size, names.length, names.join(', '))
 })

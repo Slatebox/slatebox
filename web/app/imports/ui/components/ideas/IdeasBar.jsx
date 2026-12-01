@@ -9,7 +9,7 @@ import { Mongo } from 'meteor/mongo'
 import { useTracker } from 'meteor/react-meteor-data'
 import { atom, useAtom } from 'jotai'
 import IdeasBarView from './IdeasBarView'
-import { ideasModel } from './ideasBar.mjs'
+import { ideasModel } from './ideas-bar-model.mjs'
 
 // One row per slate this screen watches, made for this viewer on the server (server/ideas/meteor.js).
 export const SlateIdeaViews = new Mongo.Collection('slateIdeaViews')

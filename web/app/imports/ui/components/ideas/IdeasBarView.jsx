@@ -1,4 +1,4 @@
-// The ideas bar, drawn from ideasModel (ideasBar.mjs): the round's question, your own private ideas and
+// The ideas bar, drawn from ideasModel (ideas-bar-model.mjs): the round's question, your own private ideas and
 // how many are in, and, for people who may edit the slate, starting, revealing, grouping and clearing.
 // No Meteor here: IdeasBar.jsx wires it.
 import React from 'react'
@@ -11,7 +11,7 @@ import Paper from '@mui/material/Paper'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { IDEA_LIMITS } from '../../../api/common/private-ideas.mjs'
-import { ideaText, startInput } from './ideasBar.mjs'
+import { ideaText, startInput } from './ideas-bar-model.mjs'
 
 const row = { display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }
 
