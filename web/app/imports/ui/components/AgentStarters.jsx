@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
@@ -10,7 +10,8 @@ import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import CONSTANTS from '../../api/common/constants'
 import { growthOn, privacySignal } from '../../api/common/growth.mjs'
 import {
-  STARTER_COPY, agentStarters, slateTexts, starterOrigin, starterPlace, starterSeenKey, startersDue,
+  STARTER_AUTO_KEY, STARTER_COPY, agentStarters, autoKind, autoStarter, slateTexts, starterOrigin, starterPlace, starterSeenKey,
+  startersDue,
 } from '../../api/common/agent-starters.mjs'
 import { agentStarterRun, conversationIntroSlot, conversationOpen } from '../jotai/atoms'
 
@@ -34,6 +35,11 @@ function report(step, kind) {
   if (!growthOn(Meteor.settings) || privacySignal()) return
   Meteor.callAsync(CONSTANTS.methods.growth.starter, { step, kind }).catch(() => {})
 }
+// Free agent requests left today (server/metering/agent-allowance.mjs), or null where the meter does not run or it can't tell.
+async function agentRequestsLeft() {
+  if (Meteor.settings.public?.metered !== true) return null
+  try { const summary = await Meteor.callAsync(CONSTANTS.methods.meter.agentAllowance); return Number.isInteger(summary?.left) ? summary.left : null } catch { return null }
+}
 
 /**
  * Agent starters (imports/api/common/agent-starters.mjs): on a guest's own slate that opened filled (a library copy,
@@ -52,6 +58,12 @@ export default function AgentStarters({ shareId = null, slate = null, available 
   const setRun = useSetAtom(agentStarterRun)
   const [shown, setShown] = useState(null)
   const [away, setAway] = useState(null)
+  // the slate whose example request the agent ran by itself (autoStarter): its note shows instead of the choices
+  const [auto, setAuto] = useState(null)
+  // the slate whose allowance is being asked about: nothing shows for that moment (no choices that then turn into the note)
+  const [checking, setChecking] = useState(null)
+  const mounted = useRef(true)
+  useEffect(() => () => { mounted.current = false }, [])
   const [, tick] = useState(0)
   const loaded = Boolean(shareId && slate && slate.routeKey === shareId)
   // What the slate held as it opened (the page's own copy is that load's).
@@ -89,12 +101,48 @@ export default function AgentStarters({ shareId = null, slate = null, available 
     write(starterSeenKey(shareId), new Date().toISOString().slice(0, 10))
     setShown(shareId)
     report('shown', origin)
+    // A guest's first library board: the agent runs its example once by itself, while the allowance has a request left.
+    const base = { origin, itemId: slate.libraryOrigin?.itemId ?? null, starters, place, done: Boolean(read(STARTER_AUTO_KEY)), automated: navigator.webdriver === true }
+    if (!autoStarter({ ...base, left: 1 })) return
+    setChecking(shareId)
+    agentRequestsLeft().then(left => {
+      if (!mounted.current) return
+      setChecking(null)
+      const item = autoStarter({ ...base, done: Boolean(read(STARTER_AUTO_KEY)), left })
+      if (!item) return
+      write(STARTER_AUTO_KEY, shareId)
+      report('used', autoKind(item.id))
+      setAuto(shareId)
+      setRun({ shareId, text: item.text, nonce: Date.now() })
+    })
   }, [due])
+  // Its note goes once the preview it made is kept or discarded.
+  const previewed = useRef(false)
+  useEffect(() => {
+    if (auto !== shareId) return
+    if (busy) previewed.current = true
+    else if (previewed.current) setAway(shareId)
+  }, [busy, auto])
 
+  // What the agent is doing by itself, said above the conversation: never a change nobody asked to keep.
+  // It stays while the preview waits for Keep or Discard (busy), which is when it matters.
+  if (here && auto === shareId && away !== shareId && available && place === 'panel' && slot) {
+    return createPortal(<Box role="status" aria-label={STARTER_COPY.autoHeading} data-agent-starters="auto"
+      sx={{ my: 1, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 2 }}>
+      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+        <AutoAwesome fontSize="small" color="primary" sx={{ mt: .25 }} aria-hidden="true" />
+        <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700 }}>{STARTER_COPY.autoHeading}</Typography>
+        <IconButton size="small" aria-label={STARTER_COPY.close} data-agent-starters-close="" onClick={() => setAway(shareId)} sx={{ mt: -.5, mr: -.5 }}><Close fontSize="small" /></IconButton>
+      </Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: .25 }}>{STARTER_COPY.autoBody}</Typography>
+    </Box>, slot)
+  }
   // Out of the way on a phone, while Live listens, while the conversation is minimised or a preview waits.
-  if (!here || away === shareId || !available || !user?.guest || phone || live || busy || place === null) return null
+  if (checking === shareId || !here || away === shareId || !available || !user?.guest || phone || live || busy || place === null) return null
   const dismiss = () => setAway(shareId)
   const run = (item) => {
+    // a guest who picks one has had their first: the agent never runs another by itself
+    write(STARTER_AUTO_KEY, shareId)
     report('used', item.id)
     dismiss()
     setRun({ shareId, text: item.text, nonce: Date.now() })

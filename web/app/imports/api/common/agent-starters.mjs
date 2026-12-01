@@ -24,6 +24,9 @@ export const STARTER_COPY = Object.freeze({
   body: 'Pick one and the agent does it here. Free to try.',
   later: 'Not now',
   close: 'Close',
+  // the one request the agent runs by itself on a guest's first library board (autoStarter)
+  autoHeading: 'The agent is trying this on your board',
+  autoBody: 'Nothing changes until you press Keep changes. Discard puts the board back.',
 })
 
 // Growth side steps (imports/api/common/growth.mjs AGENT_STEPS): reported by the page, counted once per account.
@@ -60,25 +63,36 @@ const starter = (id, text) => Object.freeze({ id, text })
 
 // The library's own boards (slateboxjs/catalog builtin-*): one request that fills the board in for a
 // believable case, so the guest sees the agent work on the board they picked.
+// Growth tick 15 (2026-12-01): "Fill this in for a team of five" came back as questions on prod ("I don't want to
+// invent tasks"); "Make this an example for <case>: add four made-up cards where they fit" came back as a preview with
+// Keep and Discard in 3 to 10 seconds on test on each board in EXAMPLE_BOARDS. The words say the cards are made up, so
+// the agent may write them. Not every board takes them: the budget's own reader wants a cost on an added line, and the
+// incident review keeps the cards it came with, so boards not measured keep their own words.
+export const exampleRequest = (topic) => `Make this an example for ${topic}: add four made-up cards where they fit`
+const example = (topic) => starter('fill', exampleRequest(topic))
+// The boards whose example request was measured to come back as a preview (growth tick 15, on test, one try each:
+// team board 7 s, hiring plan 8 s, retro 6 s, pros and cons 3 s, triage 4 s, now next later 5 s, break down a problem 10 s).
+export const EXAMPLE_BOARDS = Object.freeze(['builtin-team-board', 'builtin-hiring-plan', 'builtin-retro', 'builtin-pros-cons',
+  'builtin-triage', 'builtin-now-next-later', 'builtin-break-down-problem'])
 export const BOARD_CASES = Object.freeze({
   // A launch plan keeps the tasks it came with (see KEEPS_TASKS): its case renames them, never adds.
   'builtin-launch-plan': starter('fill', 'Make this plan about launching a mobile app: rename each task to fit'),
   'builtin-customer-go-live': starter('fill', 'Make this plan about a customer with 50 seats going live: rename each task to fit'),
-  'builtin-hiring-plan': starter('fill', 'Fill this in for hiring two engineers'),
+  'builtin-hiring-plan': example('hiring two engineers'),
   'builtin-goals-owners': starter('fill', 'Add three goals with an owner for each'),
-  'builtin-now-next-later': starter('fill', 'Fill this in for a small product team'),
+  'builtin-now-next-later': example('a small product team'),
   'builtin-must-should-could': starter('fill', 'Fill this in with ten features for a first version'),
   'builtin-sales-pipeline': starter('fill', 'Add five example deals'),
   'builtin-budget': starter('fill', 'Fill this in for a team offsite'),
   'builtin-reorg-sandbox': starter('fill', 'Fill this in for a team of twelve'),
-  'builtin-team-board': starter('fill', 'Fill this in for a team of five'),
-  'builtin-retro': starter('fill', 'Fill this retro in for a two-week sprint'),
-  'builtin-pros-cons': starter('fill', 'Fill this in for moving our team to a four-day week'),
+  'builtin-team-board': example('a team of five'),
+  'builtin-retro': example('a two-week sprint'),
+  'builtin-pros-cons': example('moving our team to a four-day week'),
   'builtin-impact-effort': starter('fill', 'Fill this in with five ideas for growing a newsletter'),
-  'builtin-triage': starter('fill', 'Fill this in with five bugs from a new mobile app'),
+  'builtin-triage': example('bugs in a new mobile app'),
   'builtin-incident-review': starter('fill', 'Fill this in for a 30-minute checkout outage'),
   'builtin-discovery-tree': starter('fill', 'Fill this in for why customers leave during a free trial'),
-  'builtin-break-down-problem': starter('fill', 'Fill this in for why customers leave during a free trial'),
+  'builtin-break-down-problem': example('why customers leave during a free trial'),
   'builtin-decision-path': starter('fill', 'Fill this in for choosing a billing system'),
   'builtin-sort-evidence': starter('fill', 'Fill this in with evidence on why free trials stall'),
 })
@@ -160,4 +174,27 @@ export function startersDue({ guest, own, phone = false, live = false, seen = fa
 export function starterPlace({ conversationOpen = false, minimised = false } = {}) {
   if (conversationOpen) return minimised ? null : 'panel'
   return 'chip'
+}
+
+// Growth tick 15 (2026-12-01): starters were shown 6 times and used 0 times, and no real guest asked the agent in 7
+// days, though they were in sight above the fold in the open Ask Slatebox. So on a guest's FIRST library board (this
+// browser), the board's own example request runs by itself, once: a preview on the canvas with Keep and Discard, nothing
+// saved until kept, said so above the conversation (STARTER_COPY.autoHeading). Only the example requests measured to
+// preview (exampleRequest), only inside Ask Slatebox already open (never opened over a board by itself), only while
+// the free agent allowance has a request left, never for an automated browser. One per browser, ever.
+export const STARTER_AUTO_KEY = 'slatebox:agent-starters:auto'
+// the growth side step's kind for a request the agent ran by itself (kept apart from a starter a guest picked)
+export const autoKind = (id) => `auto-${id}`
+
+/**
+ * The starter the agent runs by itself now, or null.
+ *   origin: starterOrigin's answer; itemId: the library item; starters: agentStarters' answer; place: starterPlace's answer; done: this browser
+ *   already had its one; left: free agent requests left today (meter.agentAllowance; null when not known);
+ *   automated: navigator.webdriver.
+ */
+export function autoStarter({ origin = null, itemId = null, starters = [], place = null, done = false, left = null, automated = false } = {}) {
+  if (origin !== 'library-board' || !EXAMPLE_BOARDS.includes(itemId) || place !== 'panel' || done || automated) return null
+  if (!(Number.isInteger(left) && left > 0)) return null
+  const first = Array.isArray(starters) ? starters[0] : null
+  return first && first.id === 'fill' && first.text === BOARD_CASES[itemId]?.text ? first : null
 }

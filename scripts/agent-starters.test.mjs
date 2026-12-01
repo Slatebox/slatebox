@@ -11,8 +11,8 @@ import 'slateboxjs/workshops/rules'
 import { catalogAddRequest, catalogPreset } from 'slateboxjs/catalog'
 import { catalogSamples as samples } from 'slateboxjs/workshops/samples'
 import {
-  BOARD_CASES, KEEPS_TASKS, ORIGINS, STARTER_COPY, STARTER_SHOWN, STARTER_USED, agentStarters, slateTexts, slateTheme, starterOrigin, starterPlace,
-  starterSeenKey, startersDue,
+  BOARD_CASES, EXAMPLE_BOARDS, KEEPS_TASKS, ORIGINS, STARTER_AUTO_KEY, STARTER_COPY, STARTER_SHOWN, STARTER_USED, agentStarters, autoKind,
+  autoStarter, exampleRequest, slateTexts, slateTheme, starterOrigin, starterPlace, starterSeenKey, startersDue,
 } from '../web/app/imports/api/common/agent-starters.mjs'
 import { libraryTurn } from '../web/app/imports/api/common/library.mjs'
 import { isRecipeRequest, needsDrafting, nativeRequestKind } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
@@ -64,7 +64,7 @@ test('slates that already lead to the agent keep what they have; full-page board
 test('starters fit the slate: a board\'s own case, a plan\'s risks, a deck or a drawing by what it is about', () => {
   const ids = (list) => list.map((item) => item.id)
   const hiring = agentStarters({ origin: 'library-board', itemId: 'builtin-hiring-plan', title: 'Hiring plan' })
-  assert.deepEqual(hiring.map((item) => item.text), ['Fill this in for hiring two engineers', 'Add three risks to this plan', 'What should I add to this board?'])
+  assert.deepEqual(hiring.map((item) => item.text), ['Make this an example for hiring two engineers: add four made-up cards where they fit', 'Add three risks to this plan', 'What should I add to this board?'])
   // a retro is not a plan: no risks
   assert.deepEqual(ids(agentStarters({ origin: 'library-board', itemId: 'builtin-retro', title: 'Retro' })), ['fill', 'what-to-add'])
   // a community board we have no case for: an example card in each lane
@@ -194,7 +194,8 @@ test('where they show: inside Ask Slatebox when it is open, near its button when
 })
 
 test('the words say "agent", never "AI", and promise nothing past the free allowance', () => {
-  assert.deepEqual(STARTER_COPY, { heading: 'Try the agent on this slate', body: 'Pick one and the agent does it here. Free to try.', later: 'Not now', close: 'Close' })
+  assert.deepEqual(STARTER_COPY, { heading: 'Try the agent on this slate', body: 'Pick one and the agent does it here. Free to try.', later: 'Not now', close: 'Close',
+    autoHeading: 'The agent is trying this on your board', autoBody: 'Nothing changes until you press Keep changes. Discard puts the board back.' })
   for (const words of Object.values(STARTER_COPY)) assert.doesNotMatch(words, /\bAI\b|\$|\bPro\b|price|month|sign[- ]?up/i, words)
   const page = read('web/app/imports/ui/components/AgentStarters.jsx')
   assert.doesNotMatch(page.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), /['"`>][^'"`<]*\bAI\b/)
@@ -206,7 +207,8 @@ test('the page: guest only, once per slate (marked as shown), dismissible, insid
   assert.match(page, /write\(starterSeenKey\(shareId\), .*\)\n\s*setShown\(shareId\)\n\s*report\('shown', origin\)/)
   assert.match(page, /seen: Boolean\(read\(starterSeenKey\(shareId\)\)\)/)
   // out of the way: a phone, Live, a waiting preview, minimised; member slates never
-  assert.match(page, /if \(!here \|\| away === shareId \|\| !available \|\| !user\?\.guest \|\| phone \|\| live \|\| busy \|\| place === null\) return null/)
+  // (and nothing for the moment the allowance is asked about before the agent runs one by itself: growth tick 15)
+  assert.match(page, /if \(checking === shareId \|\| !here \|\| away === shareId \|\| !available \|\| !user\?\.guest \|\| phone \|\| live \|\| busy \|\| place === null\) return null/)
   assert.match(page, /const listening = \(\) => Boolean\(document\.querySelector\('\[data-live-bar\],\[data-live-badge\]'\)\)/)
   assert.match(page, /matches\('\(max-width: 600px\)'\)/)
   // inside Ask Slatebox (its intro slot) while open; a card while closed
@@ -216,7 +218,8 @@ test('the page: guest only, once per slate (marked as shown), dismissible, insid
   assert.match(page, /aria-label=\{STARTER_COPY\.close\} data-agent-starters-close="" onClick=\{dismiss\}/)
   assert.match(page, /data-agent-starters-later="" [^>]*onClick=\{dismiss\}>\{STARTER_COPY\.later\}/)
   // one click: counted, put away, sent, Ask Slatebox open
-  assert.match(page, /const run = \(item\) => \{\n\s*report\('used', item\.id\)\n\s*dismiss\(\)\n\s*setRun\(\{ shareId, text: item\.text, nonce: Date\.now\(\) \}\)\n\s*setOpen\(true\)/)
+  // (a guest who picks one has had their first: the agent never runs one by itself after it, growth tick 15)
+  assert.match(page, /const run = \(item\) => \{\n\s*\/\/[^\n]*\n\s*write\(STARTER_AUTO_KEY, shareId\)\n\s*report\('used', item\.id\)\n\s*dismiss\(\)\n\s*setRun\(\{ shareId, text: item\.text, nonce: Date\.now\(\) \}\)\n\s*setOpen\(true\)/)
   // the funnel's own method, on Cloud only, never with Do Not Track
   assert.match(page, /if \(!growthOn\(Meteor\.settings\) \|\| privacySignal\(\)\) return\n\s*Meteor\.callAsync\(CONSTANTS\.methods\.growth\.starter, \{ step, kind \}\)/)
   // the canvas page mounts it where Ask Slatebox can open (never on a phone's view-only slate, an embed or a full-page board)
@@ -254,4 +257,58 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
   assert.match(server, /return growth\.step\(\{ userId: this\.userId, step, kind: cleanLabel\(input\.kind\) \}\)/)
   assert.match(server, /DDPRateLimiter\.addRule\(\{ type: 'method', name: CONSTANTS\.methods\.growth\.starter, connectionId: \(\) => true \}, 10, 60000\)/)
   assert.match(read('web/app/imports/api/common/constants.js'), /starter: 'growth\.starter',/)
+})
+
+// Growth tick 15 (2026-12-01): 6 shown, 0 used, and no real guest asked the agent in 7 days, though the starters were in
+// sight above the fold. On prod "Fill this in for a team of five" came back as questions; on test the example request
+// came back as a preview with Keep and Discard in 3 to 10 seconds on each board in EXAMPLE_BOARDS. So the agent runs that
+// one request by itself on a guest's first library board, once per browser, inside Ask Slatebox, while the free
+// allowance has a request left: a preview, nothing saved until kept.
+test('the example request: the measured boards ask for made-up cards, and the board hands it to the agent', () => {
+  assert.equal(exampleRequest('a team of five'), 'Make this an example for a team of five: add four made-up cards where they fit')
+  assert.equal(EXAMPLE_BOARDS.length, 7)
+  for (const itemId of EXAMPLE_BOARDS) {
+    const preset = catalogPreset(itemId.replace(/^builtin-/, ''), undefined, samples)
+    const model = validateWorkshop(preset)
+    assert.equal(Boolean(model.lanes[0].station), false, `${itemId} is a lane board, not a map`)
+    assert.ok(!KEEPS_TASKS.includes(model.kind), `${itemId} takes new cards`)
+    const first = agentStarters({ origin: 'library-board', itemId, title: model.title })[0]
+    assert.equal(first.id, 'fill', itemId)
+    assert.match(first.text, /^Make this an example for [a-z0-9 -]+: add four made-up cards where they fit$/, itemId)
+    assert.equal(boardReads(model, first.text), 'not-understood', itemId)
+  }
+  // boards not measured keep their own words (the budget's reader wants a cost; the incident review keeps its cards)
+  for (const itemId of Object.keys(BOARD_CASES).filter((id) => !EXAMPLE_BOARDS.includes(id))) {
+    assert.doesNotMatch(BOARD_CASES[itemId].text, /^Make this an example for /, itemId)
+  }
+})
+
+test('the agent runs a guest\'s first library board\'s example once by itself: in the open panel, with allowance left, never for a robot', () => {
+  const starters = agentStarters({ origin: 'library-board', itemId: 'builtin-team-board', title: 'Team board' })
+  const base = { origin: 'library-board', itemId: 'builtin-team-board', starters, place: 'panel', done: false, left: 3, automated: false }
+  assert.deepEqual(autoStarter(base), BOARD_CASES['builtin-team-board'])
+  for (const off of [{ origin: 'library-presentation' }, { origin: 'filled' }, { itemId: 'builtin-budget' }, { itemId: 'builtin-launch-plan' },
+    { itemId: 'builtin-decision-path' }, { itemId: 'community-x' }, { place: 'chip' }, { place: null }, { done: true }, { left: 0 }, { left: null },
+    { left: 1.5 }, { automated: true }, { starters: [] }, { starters: starters.slice(1) }]) {
+    assert.equal(autoStarter({ ...base, ...off }), null, JSON.stringify(off))
+  }
+  assert.equal(autoStarter(), null)
+  assert.equal(STARTER_AUTO_KEY, 'slatebox:agent-starters:auto')
+  assert.equal(autoKind('fill'), 'auto-fill')
+})
+
+test('the page: the agent\'s own run asks the allowance first, is marked once per browser, counted apart, and said above the conversation', () => {
+  const page = read('web/app/imports/ui/components/AgentStarters.jsx')
+  // the allowance's own count (meter.agentAllowance), only where the meter runs
+  assert.match(page, /if \(Meteor\.settings\.public\?\.metered !== true\) return null\n\s*try \{ const summary = await Meteor\.callAsync\(CONSTANTS\.methods\.meter\.agentAllowance\)/)
+  // decided again with the answer and this browser's mark; then marked, counted as auto-…, and sent through Ask Slatebox
+  assert.match(page, /const base = \{ origin, itemId: slate\.libraryOrigin\?\.itemId \?\? null, starters, place, done: Boolean\(read\(STARTER_AUTO_KEY\)\), automated: navigator\.webdriver === true \}/)
+  assert.match(page, /const item = autoStarter\(\{ \.\.\.base, done: Boolean\(read\(STARTER_AUTO_KEY\)\), left \}\)\n\s*if \(!item\) return\n\s*write\(STARTER_AUTO_KEY, shareId\)\n\s*report\('used', autoKind\(item\.id\)\)\n\s*setAuto\(shareId\)\n\s*setRun\(\{ shareId, text: item\.text, nonce: Date\.now\(\) \}\)/)
+  // never opens Ask Slatebox by itself: only setRun (the panel is already open: place 'panel')
+  const effect = page.slice(page.indexOf('agentRequestsLeft().then'), page.indexOf('}, [due])'))
+  assert.doesNotMatch(effect, /setOpen/)
+  // the note: inside Ask Slatebox, kept while the preview waits, gone after Keep or Discard, closable
+  assert.match(page, /if \(here && auto === shareId && away !== shareId && available && place === 'panel' && slot\) \{\n\s*return createPortal\(<Box role="status" aria-label=\{STARTER_COPY\.autoHeading\} data-agent-starters="auto"/)
+  assert.match(page, /if \(busy\) previewed\.current = true\n\s*else if \(previewed\.current\) setAway\(shareId\)/)
+  assert.ok(page.indexOf('data-agent-starters="auto"') < page.indexOf('|| busy || place === null) return null'), 'the note is drawn before the guard that hides starters while a preview waits')
 })
