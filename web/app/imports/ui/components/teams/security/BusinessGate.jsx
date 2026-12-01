@@ -18,6 +18,8 @@ import { Organizations } from '../../../../api/common/models'
 import { isCloudEdition } from '../../../../api/common/edition.mjs'
 import { businessActive } from '../../../../api/business/membership.mjs'
 import { paymentsHere } from '../../billing/pay/pay-env'
+import { reportPrompt, usePromptShown } from '../../billing/report-prompt'
+import { gatePrompt } from './business-gate-model.mjs'
 
 export function useBusinessAccess() {
   const user = useTracker(() => Meteor.user(), [])
@@ -43,13 +45,17 @@ export function useBusinessAccess() {
 }
 
 export default function BusinessGateNotice({ gate }) {
+  // The paid funnel (growth-funnel business-sso, business-scim, business-log): shown once, and the click on its one action.
+  const prompt = gatePrompt(gate)
+  usePromptShown(prompt?.moment, Boolean(prompt))
   if (!gate) return null
   const { action } = gate
+  const chose = () => { if (prompt) reportPrompt(prompt.moment, 'clicked', prompt.offer) }
   let button = null
   if (action?.kind === 'link') {
-    button = <Button component={RouterLink} to={action.to} variant="contained" size="small" disableElevation data-business-gate-action="link">{action.label}</Button>
+    button = <Button component={RouterLink} to={action.to} onClick={chose} variant="contained" size="small" disableElevation data-business-gate-action="link">{action.label}</Button>
   } else if (action?.kind === 'href') {
-    button = <Button href={action.href} target="_blank" rel="noopener noreferrer" variant="outlined" size="small" data-business-gate-action="href">{action.label}</Button>
+    button = <Button href={action.href} target="_blank" rel="noopener noreferrer" onClick={chose} variant="outlined" size="small" data-business-gate-action="href">{action.label}</Button>
   }
   return (
     <Alert severity="info" data-business-gate={gate.feature} sx={{ '& .MuiAlert-message': { minWidth: 0, width: '100%' } }}>

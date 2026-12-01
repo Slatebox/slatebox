@@ -51,8 +51,71 @@ export const STARTER_STEP_LABELS = Object.freeze({
   'starter-shown': 'Saw agent starters on a slate',
   'starter-used': 'Ran an agent starter',
 })
+// Side steps too: the paid funnel's prompts (W1.0, owner 2026-11-30): the moments where Slatebox offers the next step,
+// each shown, clicked and converted, once per account per moment (and offer). No new gate: these are the offers the
+// app already makes, counted. kind: the moment when shown, '<moment>.<offer>' when clicked or converted.
+// - agent-limit: the free agent requests ran out (server/metering/agent-allowance.mjs). Shown is recorded by the server
+//   when it refuses, by door: in the app (prompt-shown), or to an agent over the API, exec or MCP (prompt-agent-shown),
+//   which may never reach a person. Clicked: a chat button in the app (prompt-clicked), or one of the refusal's links an
+//   agent handed on, opened by the person (prompt-agent-clicked: the link carries ?offer=, the page reports it).
+// - business-sso, business-scim, business-log: a team owner or admin on Slatebox Cloud opens single sign-on, SCIM or the
+//   activity log, which come with Slatebox Business (imports/api/common/team-security.mjs). Only a notice with an offer
+//   to click counts (a member told to ask a team admin does not).
+// - business-live: listening to a call (Slatebox Live) on Cloud, which comes with Pro or Business; the same rule.
+// Converted: the account later signed up, paid for Pro, topped up, added its own key or got Business (the funnel's own
+// signup and paid steps), within PROMPT_CONVERT_DAYS of the moment last being shown, once per moment and offer.
+export const PROMPT_STEPS = Object.freeze(['prompt-shown', 'prompt-clicked', 'prompt-converted', 'prompt-agent-shown', 'prompt-agent-clicked'])
+export const PROMPT_STAGES = Object.freeze(['shown', 'clicked', 'converted'])
+/** Through which door a moment was shown or clicked: the app's own page, or an agent (its refusal, its links). */
+export const PROMPT_VIAS = Object.freeze(['app', 'agent'])
+/** The step a moment's stage is counted as, by door. */
+export const promptStep = (stage, via = 'app') => (via === 'agent' && stage !== 'converted' ? `prompt-agent-${stage}` : `prompt-${stage}`)
+export const PROMPT_MOMENTS = Object.freeze(['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live'])
+export const PROMPT_OFFERS = Object.freeze(['sign-up', 'verify', 'pro', 'topup', 'own-key', 'business'])
+/** Which offers each moment makes (a click or a conversion of any other is not counted for it). */
+export const MOMENT_OFFERS = Object.freeze({
+  'agent-limit': Object.freeze(['sign-up', 'verify', 'pro', 'topup', 'own-key']),
+  'business-sso': Object.freeze(['business']),
+  'business-scim': Object.freeze(['business']),
+  'business-log': Object.freeze(['business']),
+  'business-live': Object.freeze(['business', 'pro']),
+})
+export const PROMPT_CONVERT_DAYS = 30
+export const PROMPT_MOMENT_LABELS = Object.freeze({
+  'agent-limit': 'Free agent requests used up',
+  'business-sso': 'Single sign-on on a team without Business',
+  'business-scim': 'SCIM on a team without Business',
+  'business-log': 'Activity log on a team without Business',
+  'business-live': 'Slatebox Live without Pro or Business',
+})
+export const PROMPT_OFFER_LABELS = Object.freeze({
+  'sign-up': 'Saved their work',
+  verify: 'Confirmed their email',
+  pro: 'Slatebox Pro',
+  topup: 'Top-up',
+  'own-key': 'Own key',
+  business: 'Slatebox Business',
+})
+/** The funnel step (and paid kind) that converts an offer: signup → sign-up, paid pro → pro, and so on. */
+export const CONVERSION_OFFER = Object.freeze({ signup: 'sign-up', 'paid:pro': 'pro', 'paid:topup': 'topup', 'paid:ownkey': 'own-key', 'paid:business': 'business' })
+
+/** A prompt's kind as stored: the moment, or '<moment>.<offer>'. Null when the pair is not one the moment makes. */
+export function promptKind(moment, offer = null) {
+  if (!PROMPT_MOMENTS.includes(moment)) return null
+  if (offer === null || offer === undefined) return moment
+  return MOMENT_OFFERS[moment].includes(offer) ? `${moment}.${offer}` : null
+}
+
+/** A stored kind read back: { moment, offer|null }, or null. */
+export function readPromptKind(kind) {
+  if (typeof kind !== 'string') return null
+  const [moment, offer = null, ...rest] = kind.split('.')
+  if (rest.length || !promptKind(moment, offer)) return null
+  return { moment, offer }
+}
+
 /** Every side step beside the funnel. */
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

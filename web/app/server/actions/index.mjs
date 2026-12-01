@@ -78,6 +78,7 @@ import projectsAccess from './projects-access.mjs'
 import projectsShare from './projects-share.mjs'
 import attestationActions from './attestations.mjs'
 import feedbackActions from './feedback.mjs'
+import growthPromptActions from './growth-prompt.mjs'
 
 export const actions = [
   slatesGet,
@@ -171,6 +172,9 @@ export const actions = [
   ...attestationActions,
   // Send feedback: ideas, problems and questions for the Slatebox team, or a self-hosted server's admin (server/feedback)
   ...feedbackActions,
+  // the paid funnel: a next-step offer shown or chosen (the chat past the free agent allowance, the Business notices;
+  // server/growth), counted on Slatebox Cloud only
+  ...growthPromptActions,
 ]
 
 export const components = { ...slateComponents }

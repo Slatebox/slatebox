@@ -65,7 +65,7 @@ const voice = createVoiceOpen({
 
 const said = (error) => {
   if (error instanceof Meteor.Error) return error
-  if (error instanceof VoiceError) return new Meteor.Error(...refusalErrorArgs({ error: error.code, reason: error.message, pay: error.details?.pay }))
+  if (error instanceof VoiceError) return new Meteor.Error(...refusalErrorArgs({ ...(error.details || {}), error: error.code, reason: error.message }))
   console.error('[voice]', error?.code || error?.message)
   return new Meteor.Error('unavailable', 'Voice could not start. Try again.')
 }

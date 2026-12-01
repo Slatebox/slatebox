@@ -6,7 +6,7 @@
 // 1. A builder slate, as a signed-in account without Pro on a metered app: "make the columns more pronounced" changes the
 //    board with no AI call (the local stub AI logs no request), Keep, and the canvas's Undo takes it back; the board's own
 //    Look chip makes the same edit. Impact × effort takes the owner's own sentence.
-// 2. A request that needs AI is refused by the meter: the refusing message holds "Get Slatebox Pro — $5/month" and "Add a
+// 2. A request that needs AI is refused by the meter: the refusing message holds "Get Slatebox Pro credits — $5/month" and "Add a
 //    balance"; the first opens the in-app pay sheet on its Pro pane. Nothing is submitted: the spec never presses pay.
 //
 // Against a running app (metering on, a payments test key or a local stand-in, AI pointed at a local stub):
@@ -105,7 +105,7 @@ test('a builder says how the board looks, with no AI call; Undo takes it back; a
   await say(page, 'Write three cards about onboarding risks and put them in Doing')
   const refusal = panel(page).locator('[data-chat-turn="slatebox"] [data-inline-pay]').last()
   await expect(refusal).toBeVisible({ timeout: 60000 })
-  const pro = refusal.getByRole('button', { name: 'Get Slatebox Pro — $5/month' })
+  const pro = refusal.getByRole('button', { name: 'Get Slatebox Pro credits — $5/month' })
   await expect(pro).toBeVisible()
   await expect(refusal.getByRole('button', { name: 'Add a balance' })).toBeVisible()
   await expect(refusal).toContainText('This needs Slatebox Pro or a balance.')

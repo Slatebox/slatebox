@@ -1,0 +1,60 @@
+import { useEffect } from 'react'
+import { Meteor } from 'meteor/meteor'
+import { privacySignal } from '../../../api/common/growth.mjs'
+import { OFFER_PARAM, offerFromQuery } from '../../../api/billing/next-step.mjs'
+
+// The paid funnel's reports from the page (growth.prompt, server/actions/growth-prompt.mjs): a next-step offer shown or
+// chosen. Slatebox Cloud only (public.growth.on), never for a browser that asks not to be tracked, never for nobody signed
+// in. Fire and forget: a report never holds up the button it rides on. A moment is said to be shown once per page load.
+const shown = new Set()
+const counting = () => Meteor.settings.public?.growth?.on === true && !privacySignal()
+
+export function reportPrompt(moment, stage, offer = null, via = 'app') {
+  try {
+    if (!counting() || !Meteor.userId()) return
+    if (stage === 'shown') {
+      if (shown.has(moment)) return
+      shown.add(moment)
+    }
+    Meteor.callAsync('growth.prompt', { moment, stage, ...(offer && { offer }), ...(via !== 'app' && { via }) }).catch(() => {})
+  } catch {
+    /* never in the way */
+  }
+}
+
+/** Says a moment's offer was shown, once, while `when` is true. */
+export function usePromptShown(moment, when = true) {
+  useEffect(() => {
+    if (when && moment) reportPrompt(moment, 'shown')
+  }, [moment, when])
+}
+
+// A next-step link an agent handed on (a used-up refusal's details.next, tagged ?offer=agent-limit.pro): the person opened
+// it, so the click is theirs. Kept for the tab until someone is signed in (a link opened signed out, then Sign up), said
+// once, and the tag is taken out of the address.
+const PENDING_KEY = 'sb-offer-link'
+const linksSaid = new Set()
+
+/** query: the page's URLSearchParams; setQuery: react-router's; userId: who is signed in (or null). */
+export function useOfferLinkReport(query, setQuery, userId) {
+  const tagged = query.get(OFFER_PARAM)
+  useEffect(() => {
+    try {
+      const fromLink = offerFromQuery(query)
+      if (tagged !== null) {
+        if (fromLink && !linksSaid.has(tagged)) sessionStorage.setItem(PENDING_KEY, `${fromLink.moment}.${fromLink.offer}`)
+        const next = new URLSearchParams(query)
+        next.delete(OFFER_PARAM)
+        setQuery(next, { replace: true })
+      }
+      if (!userId) return
+      const pending = offerFromQuery(new URLSearchParams({ [OFFER_PARAM]: sessionStorage.getItem(PENDING_KEY) || '' }))
+      if (!pending) return
+      sessionStorage.removeItem(PENDING_KEY)
+      linksSaid.add(`${pending.moment}.${pending.offer}`)
+      if (counting()) reportPrompt(pending.moment, 'clicked', pending.offer, 'agent')
+    } catch {
+      /* never in the way */
+    }
+  }, [tagged, userId])
+}

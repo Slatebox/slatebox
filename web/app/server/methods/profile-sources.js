@@ -11,7 +11,7 @@ import req from './ai/req'
 import { resolveRequestConnection, surfaceOffFor } from './ai/ai-settings'
 import { runAIAction } from '../metering/context.mjs'
 import { aiRefusal } from '../metering/meteor'
-import { refusalErrorArgs } from '../metering/refusal-pay.mjs'
+import { aiRefusalErrorArgs } from '../metering/refusal-pay.mjs'
 import { profileStore } from '../profile/meteor'
 import { lookAroundTool, lookableTools } from '../profile/integration-hooks.mjs'
 import { createProfileSources } from '../profile/sources-core.mjs'
@@ -41,7 +41,7 @@ const sources = createProfileSources({
   },
   async allowed(user) {
     const refusal = await aiRefusal(user, 'profile.sources')
-    if (refusal) throw new Meteor.Error(...refusalErrorArgs({ error: refusal.code, reason: refusal.message, pay: refusal.pay }))
+    if (refusal) throw new Meteor.Error(...aiRefusalErrorArgs(refusal))
   },
   lock,
   run: (userId, fn) => runAIAction({ feature: 'profile.sources', userId }, fn),

@@ -21,7 +21,7 @@ import { paymentsHere } from '/imports/ui/components/billing/pay/pay-env.js'
 import { LIVE_WORDS, SETTINGS_WORDS } from '../../common/live/words.mjs'
 import { liveContext } from './live-context.js'
 import { liveGate } from './gate-model.mjs'
-import { GateAction } from './GateAction'
+import { GateAction, useLivePromptShown } from './GateAction'
 import { parseDomains, providerTicks, retentionChoices } from './controls-model.mjs'
 import LiveCalls from './LiveCalls'
 
@@ -32,6 +32,7 @@ function PlanNote() {
   useEffect(() => {
     Meteor.callAsync('live.status', {}).then((status) => setGate(liveGate({ status, cloud: true, ...(status?.gate || {}), billingHere: paymentsHere() })), () => setGate(null))
   }, [])
+  useLivePromptShown(gate)
   if (gate === undefined) return null
   return (
     <Box sx={{ display: 'grid', gap: 0.75, justifyItems: 'start' }} data-live-plan-note="">

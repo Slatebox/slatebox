@@ -296,7 +296,9 @@ test("the panel: a refusal for credits is the pay notice inside the agent's turn
   // a tab of its own: the talk stays where it is (a link in this tab would leave About you and end it)
   assert.match(notice, /href=\{item\.href\} target="_blank" rel="noopener"/);
   // the server sends the meter's refusal with its pay action (refusalErrorArgs), as before
-  assert.match(read("web/app/server/methods/interview.js"), /throw new Meteor\.Error\(\.\.\.refusalErrorArgs\(\{ error: refusal\.code, reason: refusal\.message, pay: refusal\.pay \}\)\)/);
+  // Restated (paid funnel review, 2026-11-30): the whole refusal goes with it (its pay action, and past a used-up
+  // allowance which one and the next step: refusal-pay.mjs aiRefusalErrorArgs), not its pay action alone.
+  assert.match(read("web/app/server/methods/interview.js"), /throw new Meteor\.Error\(\.\.\.aiRefusalErrorArgs\(refusal\)\)/);
   // the words this flow shows say "agent", and say plainly when today's free talk is used up
   for (const source of [panel, notice]) assert.doesNotMatch(source, /\bAI\b/);
   const allowance = read("web/app/server/metering/allowance.mjs");

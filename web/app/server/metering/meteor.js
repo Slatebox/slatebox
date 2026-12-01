@@ -12,7 +12,7 @@ import {
   AIAudit, Audit, HuddleCalls, MeterEvents, MeterTotals, Messages, Organizations, Permissions, ProviderKeys, SystemSettings, WalletLedger, Wallets,
 } from '../../imports/api/common/models'
 import { currentAIAction, installMeter } from './context.mjs'
-import { auditContext } from '../audit/recorder.mjs'
+import { auditContext, viaOf } from '../audit/recorder.mjs'
 import { COPY, HOLDS, allowanceSummary, budgetLevel, creditsForShare, dayKey, fullUseMicros, meteringEnabled, monthKey, proNeeded, proSwitchValue, refundableCents, resolveMetering, route } from './policy.mjs'
 import { proCreditShare, proExempt, proIncluded, proOnSale, proPastDue, proSummary } from '../pro-billing.mjs'
 import { ESTIMATES, callCostMicros, configurePrices } from './prices.mjs'
@@ -28,11 +28,11 @@ import { minutesLeftFor, roomRequest, tick, transcriptionAllowed } from './calls
 import { runM1, runM2, runM4 } from './migrations.mjs'
 import { GUEST_FEATURES, allowanceUsage } from './allowance.mjs'
 import { AGENT_FEATURES, AGENT_FIELD, agentAddressKey, agentAllowanceSummary, agentTier, agentUsage, checkAgentAllowance } from './agent-allowance.mjs'
-import { growthStep } from '../growth/meteor.js'
+import { growthPrompt, growthStep } from '../growth/meteor.js'
 import { aiSettings, auxCredential } from '../methods/ai/ai-settings'
 import { dailyClient } from '../methods/huddle-provider.mjs'
 import { TOP_UP_AMOUNTS, cardFeeMode } from '../../imports/api/billing/top-up.mjs'
-import { payAlso, refusalPay } from './refusal-pay.mjs'
+import { countsAgentLimit, payAlso, refusalPay, usedUpDetails } from './refusal-pay.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { cloudOn, paymentsOn } from '../cloud-lock-meteor'
 import { creditsForPool, inPool, poolMonthKey, teamPool } from './pool.mjs'
@@ -171,19 +171,39 @@ async function refusalFlags(user, details = {}) {
   }
 }
 
-/** The pay sheet's action for a refusal of this person: { action, wallet } (refusal-pay.mjs). */
-export async function payFor(user, code, details = {}) {
+// The pay sheet's action for a refusal of this person, and the flags it was worked out from (read once).
+async function payAndFlags(user, code, details = {}) {
   const flags = await refusalFlags(user, details).catch(() => ({}))
   const pay = refusalPay({ code, details, user, flags })
   // A guest signs in first: nothing is offered beside it.
   const also = user && !user.isAnonymous ? payAlso(pay, flags) : null
-  return also ? { ...pay, also } : pay
+  return { pay: also ? { ...pay, also } : pay, flags }
 }
 
-/** A meter refusal as the error a method throws: Meteor.Error(code, message, { pay }). */
+/** The pay sheet's action for a refusal of this person: { action, wallet } (refusal-pay.mjs). */
+export async function payFor(user, code, details = {}) {
+  return (await payAndFlags(user, code, details)).pay
+}
+
+// Through which door the refused call came: the page ('app'), or an agent's (a token over the API, exec, MCP).
+function refusedVia() {
+  const context = auditContext()
+  return viaOf(context?.principal, context) === 'app' ? 'app' : 'agent'
+}
+
+/**
+ * A meter refusal as the error a method throws: Meteor.Error(code, message, { pay }). When a free allowance is used up
+ * (details.allowance 'used-up'), it also says so (allowance, and which: limit 'agent' or 'personal') and carries the next
+ * step as links (next, refusal-pay.mjs usedUpDetails), so an agent that called over the API, exec or MCP can give its
+ * person the same way on the chat shows. The free agent requests used up are the paid funnel's agent-limit moment,
+ * counted shown here, by door: the page, or an agent (growth-funnel prompt-agent-shown).
+ */
 export async function refusalError(user, code, message, details = {}) {
-  const pay = await payFor(user, code, details)
-  return new Meteor.Error(code, message, { pay })
+  const { pay, flags } = await payAndFlags(user, code, details)
+  if (details.allowance !== 'used-up') return new Meteor.Error(code, message, { pay })
+  const out = usedUpDetails({ pay, guest: !user || user.isAnonymous === true, flags, limit: details.limit, origin: Meteor.absoluteUrl('') })
+  if (countsAgentLimit(out) && user?._id) growthPrompt(user._id, 'agent-limit', 'shown', null, refusedVia())
+  return new Meteor.Error(code, message, out)
 }
 
 // included: the month's amount is theirs (Slatebox Pro where Pro is needed, everyone where it is
@@ -408,9 +428,9 @@ installMeter(createMeter({
   settings: meterSettings,
   newId: () => Random.id(),
   // who was refused is read again here, so the refusal carries the pay sheet's action for them
-  makeError: (code, message, { userId, wallet } = {}) => (async () => {
+  makeError: (code, message, { userId, wallet, allowance, limit } = {}) => (async () => {
     const user = userId ? await Meteor.users.findOneAsync(userId, userFields) : null
-    return refusalError(user, code, message, wallet ? { wallet } : {})
+    return refusalError(user, code, message, { ...(wallet && { wallet }), ...(allowance === 'used-up' && { allowance, limit }) })
   })(),
   async decide(opts) {
     const userId = opts.userId ?? Meteor.userId()
@@ -471,6 +491,12 @@ export async function aiRefusal(user, feature = 'workshop') {
   if (!user || (user.isAnonymous && (!guestMayAsk(feature) || !meterOn()))) return { code: 'guest', message: COPY.guestAI }
   if (!meterOn()) return null
   const { decision } = await precheck(user, feature)
+  // a free allowance used up: the same next step the thrown refusal carries (refusalError); every caller passes all of
+  // it on (refusal-pay.mjs aiRefusalErrorArgs, aiRefusalDetails)
+  if (!decision.ok && decision.allowance === 'used-up') {
+    const { details } = await refusalError(user, decision.code, decision.message, { allowance: 'used-up', limit: decision.limit })
+    return { code: decision.code, message: decision.message, ...details }
+  }
   return decision.ok ? null : { code: decision.code, message: decision.message, pay: await payFor(user, decision.code) }
 }
 

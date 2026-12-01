@@ -22,6 +22,7 @@ import { CATEGORY_LABELS, INTEGRATION_CATEGORIES, INTEGRATION_CATEGORY_LABELS, I
 import { describeWorkshopEdits, rulebook, validateWorkshop } from 'slateboxjs/workshops/model'
 import 'slateboxjs/workshops/behaviour'
 import { promptText } from '../ai-control/prompts/index.mjs'
+import { aiRefusalDetails, refusalDetails } from '../metering/refusal-pay.mjs'
 
 export const REFINE_TOOL_NAME = 'propose_library_refinement'
 
@@ -177,12 +178,13 @@ const BY_HAND = ' Rename, recategorize or rewrite the summary by saying it ("ren
 /** A refusal ({ code, message, pay? } from the meter, or a Meteor.Error it threw) as the library's 403. */
 function unavailable(refused) {
   const message = typeof refused?.message === 'string' && refused.message.trim() ? refused.message.trim() : NO_AI_SENTENCE
-  const details = { ...(refused?.code && { reason: refused.code }), ...(refused?.pay && { pay: refused.pay }) }
+  // past a used-up free allowance the next step goes with it, as on every refusal (refusal-pay.mjs aiRefusalDetails)
+  const details = { ...(refused?.code && { reason: refused.code }), ...aiRefusalDetails(refused) }
   return libraryError(403, 'ai_unavailable', message + BY_HAND, Object.keys(details).length ? details : undefined)
 }
 // The meter's refusal thrown as it starts (a Meteor.Error: error is its code, reason its words, details.pay).
 const meterRefusal = (error) => (error && typeof error.error === 'string' && typeof error.reason === 'string' && !error.status
-  ? { code: error.error, message: error.reason, ...(error.details?.pay && { pay: error.details.pay }) } : null)
+  ? { code: error.error, message: error.reason, ...refusalDetails(error) } : null)
 
 // `refusal(userId)` → { code, message, pay? } | null: why this person can't use AI now, in the meter's own
 // words (Pro, balance, today's amount used, AI off). Without one, or with no reason, the server has no AI.

@@ -22,10 +22,21 @@ export const problem = (status, code, message, extra) =>
 const meterRefusal = (error) =>
   error?.errorType === 'Meteor.Error' && typeof error.error === 'string' && error.details && Object.hasOwn(error.details, 'pay')
 
+// Past a used-up free allowance the refusal also says so (allowance, limit) and carries the next step as links (next,
+// imports/api/billing/next-step.mjs): the token's agent hands its person the same way on the chat offers.
+const meterDetails = (details) => ({
+  pay: details.pay,
+  ...(details.allowance === 'used-up' && {
+    allowance: 'used-up',
+    ...(details.limit === 'agent' || details.limit === 'personal' ? { limit: details.limit } : {}),
+    next: Array.isArray(details.next) ? details.next : [],
+  }),
+})
+
 export function toActionError(error, failure) {
   if (error instanceof ActionError) return error
   if (meterRefusal(error))
-    return new ActionError(402, error.error.replace(/-/g, '_'), error.reason || error.message, { details: { pay: error.details.pay } })
+    return new ActionError(402, error.error.replace(/-/g, '_'), error.reason || error.message, { details: meterDetails(error.details) })
   if (
     Number.isInteger(error?.status) &&
     error.status >= 400 &&

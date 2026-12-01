@@ -5,6 +5,7 @@ import ConversationPanel,{ConversationComposer,focusMessageAfterReload} from './
 import PayNotice, { isCreditRefusal } from './PayNotice'
 import GuestSaveTurn,{useRerunWhenSaved} from './GuestSaveTurn'
 import {isGuestRefusal} from '../../api/common/guest-save.mjs'
+import {isAgentLimitRefusal} from '../../api/billing/next-step.mjs'
 import {canvasStarters,nativeRequestKind} from '../../api/common/native-canvas-conversation.mjs'
 import {builderDescription} from '../../api/common/builder-freeform.mjs'
 import {agentLabel,firstNameOf} from '../../api/common/agent-label.mjs'
@@ -486,7 +487,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     {/* The refused request and the refusal, with Pro or a balance as buttons in the message (the same pay sheet); it runs again once paid. */}
     {refusal && !busy && <Box ref={refusalRef} aria-label="Refused request" data-refused-request="" sx={{my:1}}>
       <ChatTurn who="you" as="div">{refusal.message}</ChatTurn>
-      <ChatTurn who="slatebox" as="div">{isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.reason} />
+      <ChatTurn who="slatebox" as="div">{isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.reason} agentLimit={isAgentLimitRefusal(refusal)} />
         : <PayNotice refusal={refusal} from="draft" retry={() => ask(refusal.message)} inline ownKey />}</ChatTurn>
     </Box>}
     {draft && <Box aria-label="Review the preview" aria-live="polite" sx={{my:1}}>

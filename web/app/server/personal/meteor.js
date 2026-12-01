@@ -10,6 +10,7 @@ import { resolveRequestConnection, surfaceOffFor } from '../methods/ai/ai-settin
 import { draftForYou } from '../methods/workshops'
 import { runAIAction } from '../metering/context.mjs'
 import { aiRefusal } from '../metering/meteor'
+import { aiRefusalDetails } from '../metering/refusal-pay.mjs'
 import { profileStore } from '../profile/meteor'
 import { connectedTools } from '../profile/integration-hooks.mjs'
 import { routeHasNoModel } from '../interview/core.mjs'
@@ -61,7 +62,7 @@ export function createAppPersonal(shared) {
     },
     async allowed(user) {
       const refusal = await aiRefusal(user, FEATURE)
-      if (refusal) throw Object.assign(new Error(refusal.message), { status: 402, code: refusal.code, details: { pay: refusal.pay } })
+      if (refusal) throw Object.assign(new Error(refusal.message), { status: 402, code: refusal.code, details: aiRefusalDetails(refusal) })
     },
     lock,
     run: refusing((userId, fn) => runAIAction({ feature: FEATURE, userId }, fn)),

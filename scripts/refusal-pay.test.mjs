@@ -64,10 +64,11 @@ test('every server path in design §3.4 sends the pay action', () => {
   const meteor = read('server/metering/meteor.js')
   // the meter's refusals (runAIAction: images, image generation, workshops, the canvas conversation,
   // presentations, openai.*) are Meteor errors with { pay }
-  assert.match(meteor, /makeError: \(code, message, \{ userId, wallet \} = \{\}\) =>/)
+  // Restated (paid funnel review, 2026-11-30): which allowance ran out (limit) goes with a used-up refusal too.
+  assert.match(meteor, /makeError: \(code, message, \{ userId, wallet, allowance, limit \} = \{\}\) =>/)
   assert.match(meteor, /export async function refusalError\(/)
   assert.match(meteor, /new Meteor\.Error\(code, message, \{ pay \}\)/)
-  assert.match(read('server/metering/meter-core.mjs'), /throw await makeError\(decision\.code, decision\.message, \{ userId \}\)/)
+  assert.match(read('server/metering/meter-core.mjs'), /throw await makeError\(decision\.code, decision\.message, \{ userId, \.\.\.\(decision\.allowance === 'used-up' && \{ allowance: 'used-up', limit: decision\.limit \}\) \}\)/)
   // aiRefusal (the canvas conversation's drafting refusal) carries it too
   assert.match(meteor, /return decision\.ok \? null : \{ code: decision\.code, message: decision\.message, pay: /)
   const canvas = read('server/methods/canvas-conversation.js')

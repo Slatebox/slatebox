@@ -10,6 +10,7 @@ import { POLL_DELAYS_MS, initialSheet, sheetReducer } from './sheet-machine.mjs'
 import { PAY_PARAMS, payRequestFromQuery } from './pay-url.mjs'
 import { newAttempt, payUi, paymentsHere } from './pay-env'
 import { BILLING_CONTACT_URL } from '../../../../api/common/contact.mjs'
+import { useOfferLinkReport } from '../report-prompt'
 
 // The one pay sheet (design §2): mounted once at the app root (App.jsx), it renders nothing until a
 // surface opens it with usePaySheet().open({ action, wallet, reason, retry, from }). The sheet and
@@ -110,6 +111,8 @@ export default function PaySheetHost({ children }) {
     if (!Meteor.userId() || !Meteor.subscribe(CONSTANTS.publications.users.me).ready()) return null
     return Meteor.user()?.isAnonymous ? 'guest' : 'member'
   }, [])
+  // a next-step link an agent handed on (?offer=agent-limit.<offer>): the person's click, counted (report-prompt.js)
+  useOfferLinkReport(query, setQuery, userId)
   const opened = useRef(false)
   if (state.stage !== 'closed') opened.current = true
   const closedRef = useRef(true)

@@ -32,7 +32,7 @@ import ListenDialog from './ListenDialog'
 import ListeningBar, { ListeningBadge, useTick } from './ListeningBar'
 import ZoomBar from './ZoomBar'
 import { readPanel } from './zoom-panel-model.mjs'
-import { GateAction } from './GateAction'
+import { GatePopupBody } from './GateAction'
 
 const PLACE = { position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 136px)', zIndex: 1210 }
 
@@ -151,9 +151,7 @@ function BrowserListen({ slate, canEdit }) {
         <Popper open={gateOpen} anchorEl={anchor.current} placement="top-start" sx={{ zIndex: 1300 }}>
           <ClickAwayListener onClickAway={() => setGateOpen(false)}>
             <Paper elevation={4} sx={{ p: 1.5, maxWidth: 340, display: 'grid', gap: 1 }} role="dialog" aria-label={words.feature} data-live-gate="">
-              <Typography variant="body2">{view.gate.text}</Typography>
-              <GateAction action={view.gate.action} />
-              <GateAction action={view.gate.more} variant="outlined" />
+              <GatePopupBody gate={view.gate} />
             </Paper>
           </ClickAwayListener>
         </Popper>

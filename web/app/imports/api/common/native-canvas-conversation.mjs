@@ -87,11 +87,13 @@ export const CREDIT_REFUSALS = Object.freeze([
 ])
 export function draftingRefusal({selfHosted,aiOn=false,guest=false,meter=null}) {
   if(!selfHosted) {
+    // Today's free agent requests used up (the meter's allowance 'used-up'): it says so, with the next step as links (next-step.mjs).
+    const usedUp=meter?.allowance==='used-up' ? {allowance:'used-up',...(meter.limit && {limit:meter.limit}),next:Array.isArray(meter.next) ? meter.next : []} : {}
     // A guest past today's free agent requests (server/metering/agent-allowance.mjs) is told so in the meter's words, which
     // say what saving their work brings; with no meter's words, the plain line. The page offers Save your work and runs it again after.
-    if(meter?.code==='guest') return {error:'guest',reason:meter.message||GUEST_AGENT_REASON}
+    if(meter?.code==='guest') return {error:'guest',reason:meter.message||GUEST_AGENT_REASON,...usedUp}
     if(guest) return {error:'guest',reason:GUEST_AGENT_REASON}
-    if(meter?.code && meter?.message) return {error:meter.code,reason:meter.message,...(meter.pay && {pay:meter.pay})}
+    if(meter?.code && meter?.message) return {error:meter.code,reason:meter.message,...(meter.pay && {pay:meter.pay}),...usedUp}
     return {error:'ai-unavailable',reason:'AI drafting is not available just now. Try again in a moment.'}
   }
   if(aiOn && guest) return {error:'drafting-off',reason:'Drafting from a request is for signed-in members of this install. Sign in to use it.'}

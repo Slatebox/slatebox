@@ -17,7 +17,10 @@ import Refresh from '@mui/icons-material/Refresh'
 import AppPage from '../../common/AppPage'
 import CONSTANTS from '../../../api/common/constants'
 import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION, installStatsOn } from '../../../api/common/server-admin.mjs'
-import { AGENT_STEPS, AGENT_STEP_LABELS, PAID_KINDS, PAID_LABELS, STARTER_STEPS, STARTER_STEP_LABELS, STEPS, STEP_LABELS, funnelRows, rate } from '../../../api/common/growth.mjs'
+import {
+  AGENT_STEPS, AGENT_STEP_LABELS, MOMENT_OFFERS, PAID_KINDS, PAID_LABELS, PROMPT_MOMENTS, PROMPT_MOMENT_LABELS, PROMPT_OFFER_LABELS, STARTER_STEPS, STARTER_STEP_LABELS, STEPS, STEP_LABELS,
+  funnelRows, rate,
+} from '../../../api/common/growth.mjs'
 
 const cardSx = (theme) => ({
   bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 2, sm: 2.5 }, minWidth: 0,
@@ -206,6 +209,66 @@ function AgentStarters({ totals, byWeek }) {
 }
 AgentStarters.propTypes = { totals: PropTypes.object.isRequired, byWeek: PropTypes.arrayOf(PropTypes.object).isRequired }
 
+// The paid funnel (W1.0): each moment where Slatebox offers the next step, by door. In the app: shown and clicked (by
+// offer) on the page itself. Through an agent: a refusal an agent got over the API, exec or MCP (which may never reach a
+// person), and the person opening one of the links it handed on. Converted (by offer: signed up, paid for Pro, topped up,
+// added their own key, got Business within 30 days of last seeing it) counts either door. Once per account.
+const sum = (counts) => Object.values(counts || {}).reduce((n, v) => n + (Number(v) || 0), 0)
+const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
+// a cell with nothing to say: "none" to a screen reader, a dash to the eye
+const none = <td><span aria-hidden="true">–</span><Box component="span" sx={visuallyHidden}>none</Box></td>
+function PaidPrompts({ totals, byWeek }) {
+  const prompts = totals.prompts || {}
+  return (
+    <Section title="Next-step offers" detail="Where Slatebox offers the next step: when today's free agent requests run out (in a chat, or to an agent over the API or MCP), and the Business notice an owner or admin sees on single sign-on, SCIM, the activity log and Slatebox Live. Each counted once per account. In the app: shown and clicked on the page. Through an agent: refusals an agent got, and its links the person opened. Converted: signed up, paid or added their own key within 30 days of last seeing it.">
+      <Box component="table" sx={{ ...tableSx, minWidth: 720 }} data-growth-prompts="" aria-label="Next-step offers by moment">
+        <Box component="caption" sx={visuallyHidden}>Next-step offers by moment: shown and clicked in the app, shown and clicked through an agent, and converted.</Box>
+        <thead><tr><th scope="col">Moment</th><th scope="col">Shown in the app</th><th scope="col">Clicked in the app</th><th scope="col">Click rate</th><th scope="col">Shown to an agent</th><th scope="col">Agent links opened</th><th scope="col">Converted</th><th scope="col">Conversion</th></tr></thead>
+        <tbody>
+          {PROMPT_MOMENTS.map((moment) => {
+            const row = prompts[moment] || { shown: 0, clicked: {}, converted: {}, agentShown: 0, agentClicked: {} }
+            const clicked = sum(row.clicked)
+            const agentClicked = sum(row.agentClicked)
+            const converted = sum(row.converted)
+            const seen = (row.shown || 0) + (row.agentShown || 0)
+            return (
+              <React.Fragment key={moment}>
+                <tr data-growth-prompt={moment}>
+                  <th scope="row" style={{ fontWeight: 600 }}>{PROMPT_MOMENT_LABELS[moment]}</th>
+                  <td>{num(row.shown)}</td><td>{num(clicked)}</td><td>{pct(rate(clicked, row.shown))}</td>
+                  <td>{num(row.agentShown)}</td><td>{num(agentClicked)}</td>
+                  <td>{num(converted)}</td><td>{pct(rate(converted, seen))}</td>
+                </tr>
+                {MOMENT_OFFERS[moment].filter((offer) => row.clicked?.[offer] || row.converted?.[offer] || row.agentClicked?.[offer]).map((offer) => (
+                  <tr key={offer} data-growth-prompt-offer={`${moment}.${offer}`}>
+                    <th scope="row" style={{ fontWeight: 400, paddingLeft: 16 }}>{PROMPT_OFFER_LABELS[offer]}</th>
+                    {none}<td>{num(row.clicked?.[offer])}</td>{none}
+                    {none}<td>{num(row.agentClicked?.[offer])}</td>
+                    <td>{num(row.converted?.[offer])}</td>{none}
+                  </tr>
+                ))}
+              </React.Fragment>
+            )
+          })}
+        </tbody>
+      </Box>
+      <Box component="table" sx={{ ...tableSx, minWidth: 520, mt: 2 }} aria-label="Next-step offers by week">
+        <Box component="caption" sx={visuallyHidden}>Next-step offers by week.</Box>
+        <thead><tr><th scope="col">Week of</th><th scope="col">Shown in the app</th><th scope="col">Clicked in the app</th><th scope="col">Shown to an agent</th><th scope="col">Agent links opened</th><th scope="col">Converted</th></tr></thead>
+        <tbody>
+          {[...byWeek].reverse().filter((row) => row.prompt && (row.prompt.shown || row.prompt.clicked || row.prompt.converted || row.prompt.agentShown || row.prompt.agentClicked)).map((row) => (
+            <tr key={row.week}><th scope="row" style={{ fontWeight: 600 }}>{weekLabel(row.week)}</th><td>{num(row.prompt.shown)}</td><td>{num(row.prompt.clicked)}</td><td>{num(row.prompt.agentShown)}</td><td>{num(row.prompt.agentClicked)}</td><td>{num(row.prompt.converted)}</td></tr>
+          ))}
+        </tbody>
+      </Box>
+    </Section>
+  )
+}
+PaidPrompts.propTypes = {
+  totals: PropTypes.shape({ prompts: PropTypes.objectOf(PropTypes.shape({ shown: PropTypes.number, agentShown: PropTypes.number })) }).isRequired,
+  byWeek: PropTypes.arrayOf(PropTypes.shape({ week: PropTypes.string, prompt: PropTypes.shape({ shown: PropTypes.number }) })).isRequired,
+}
+
 export default function Growth() {
   const [weeks, setWeeks] = useState(12)
   const [data, setData] = useState(null)
@@ -252,6 +315,7 @@ export default function Growth() {
           <ByWeek rows={data.byWeek} />
           <FreeAgent totals={data.totals} byWeek={data.byWeek} />
           <AgentStarters totals={data.totals} byWeek={data.byWeek} />
+          <PaidPrompts totals={data.totals} byWeek={data.byWeek} />
           <Paid totals={data.totals} bySource={data.bySource} byWeek={data.byWeek} />
           <Campaigns rows={data.campaigns} />
           <Typography variant="caption" color="text.secondary">

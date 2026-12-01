@@ -3,6 +3,7 @@
 // or as { refusal } on a chat row, an abort answer or a plan. Pure; meteor.js supplies the flags.
 
 import { payRoute } from '../../imports/api/billing/pay-route.mjs'
+import { agentLimitOffers, nextStepLinks } from '../../imports/api/billing/next-step.mjs'
 
 /**
  * The part of meter.summary pay-route reads, for one person. flags: { proState, proAvailable,
@@ -41,11 +42,66 @@ export function refusalOf(error) {
   return { code: error.error, pay }
 }
 
+const LIMITS = new Set(['agent', 'personal'])
+// What a used-up refusal adds to its details: allowance 'used-up', which free allowance (limit: 'agent', the free agent
+// requests; 'personal', a For you, start page or interview allowance) and the next step as links. {} otherwise.
+const usedUpPart = ({ allowance, limit, next } = {}) => (allowance === 'used-up'
+  ? { allowance: 'used-up', ...(LIMITS.has(limit) && { limit }), next: Array.isArray(next) ? next : [] }
+  : {})
+
 /**
- * A refusal object ({ error, reason, pay? }, e.g. the canvas conversation's drafting refusal) as the
- * arguments of the Meteor.Error a method throws: details { pay } only when there is a pay action.
+ * A refusal object ({ error, reason, pay?, allowance?, limit?, next? }, e.g. the canvas conversation's drafting refusal)
+ * as the arguments of the Meteor.Error a method throws: details { pay } only when there is a pay action, and
+ * { allowance, limit, next } when a free allowance is used up (the next step as links, next-step.mjs).
  */
-export const refusalErrorArgs = ({ error, reason, pay } = {}) => [error, reason, pay ? { pay } : undefined]
+export const refusalErrorArgs = ({ error, reason, pay, allowance, limit, next } = {}) => {
+  const usedUp = usedUpPart({ allowance, limit, next })
+  if (!pay && !usedUp.allowance) return [error, reason, undefined]
+  return [error, reason, { ...(pay && { pay }), ...usedUp }]
+}
+
+/**
+ * The meter's precheck refusal (meteor.js aiRefusal: { code, message, pay?, allowance?, limit?, next? }) as the
+ * arguments of the Meteor.Error a method throws: everything it carries goes with it, so an agent hears the same next step.
+ */
+export const aiRefusalErrorArgs = (refusal = {}) => refusalErrorArgs({ ...refusal, error: refusal.code, reason: refusal.message })
+
+/**
+ * What a meter refusal carries for the person (or their agent) past a free allowance: { pay?, allowance?, limit?,
+ * next? }, or undefined. From a thrown Meteor error (its details) or the precheck's refusal object (aiRefusal). For an
+ * action's problem (an HTTP or MCP answer), so an agent is offered the same next step the chat offers.
+ */
+export function refusalDetails(error) {
+  const details = error?.details
+  if (!details || typeof details !== 'object') return undefined
+  const out = {
+    ...(details.pay && typeof details.pay.action === 'string' && { pay: details.pay }),
+    ...usedUpPart(details),
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+/** The same for the precheck's refusal object (meteor.js aiRefusal), whose fields are its own. */
+export const aiRefusalDetails = (refusal) => (refusal && typeof refusal === 'object' ? refusalDetails({ details: refusal }) : undefined)
+
+/**
+ * The details a used-up refusal carries (meteor.js refusalError), pure so it can be tested without Meteor:
+ *   pay     the pay sheet's action for this person (payFor)
+ *   guest   no saved account
+ *   flags   refusalFlags (what is sold here: Pro, top-ups, own keys)
+ *   limit   'agent' (the free agent requests) | 'personal' (a personalization allowance: For you, the start page…)
+ *   origin  this server's address: the links are whole, for an agent to hand on
+ * The agent-limit links carry offer=agent-limit.<offer>, so the page that opens one counts the click (report-prompt.js).
+ * → { pay, allowance: 'used-up', limit, next: [{ offer, label, url }] }
+ */
+export function usedUpDetails({ pay, guest = false, flags = {}, limit = 'agent', origin = '' }) {
+  const which = LIMITS.has(limit) ? limit : 'agent'
+  const offers = agentLimitOffers({ pay, guest, flags })
+  return { pay, allowance: 'used-up', limit: which, next: nextStepLinks(offers, origin, which === 'agent' ? 'agent-limit' : null) }
+}
+
+/** Whether the paid funnel counts a used-up refusal as its agent-limit moment shown: the free agent requests only. */
+export const countsAgentLimit = (details) => details?.allowance === 'used-up' && details.limit === 'agent'
 
 /**
  * An AI method's refusal (openai.js metered): the chat row's extra field, offered only to the person

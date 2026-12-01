@@ -24,7 +24,28 @@
 // - for a request whose headers say Do Not Track or Global Privacy Control,
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
-import { AGENT_STEPS, PAID_KINDS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER, cleanLabel, dayOf, privacySignalFromHeaders, probeFromHeaders, weekOf } from '../../imports/api/common/growth.mjs'
+import {
+  AGENT_STEPS, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
+  cleanLabel, dayOf, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, weekOf,
+} from '../../imports/api/common/growth.mjs'
+
+/**
+ * Once a day per key, in this process: fresh(key) is true the first time a key is asked on a day, false after. Holds at
+ * most `max` keys (the oldest go first). For the meter's refusals, which an agent may repeat in a loop (growth/meteor.js).
+ */
+export function createDailyOnce({ now = Date.now, max = 20000 } = {}) {
+  const seen = new Map()
+  return {
+    fresh(key) {
+      const day = dayOf(now())
+      if (seen.get(key) === day) return false
+      seen.delete(key)
+      seen.set(key, day)
+      if (seen.size > max) seen.delete(seen.keys().next().value)
+      return true
+    },
+  }
+}
 
 export const RAW_TTL_DAYS = 90
 export const AGGREGATE_TTL_DAYS = 800
@@ -50,6 +71,20 @@ const emptySteps = () => Object.fromEntries(STEPS.map((step) => [step, 0]))
 const emptyAgent = () => Object.fromEntries(AGENT_STEPS.map((step) => [step, 0]))
 const emptyStarter = () => Object.fromEntries(STARTER_STEPS.map((step) => [step, 0]))
 const emptyPaid = () => Object.fromEntries(PAID_KINDS.map((kind) => [kind, 0]))
+const emptyPrompt = () => ({ shown: 0, clicked: 0, converted: 0, agentShown: 0, agentClicked: 0 })
+const byOffer = (moment) => Object.fromEntries(MOMENT_OFFERS[moment].map((offer) => [offer, 0]))
+const emptyPrompts = () => Object.fromEntries(PROMPT_MOMENTS.map((moment) => [moment, {
+  shown: 0, clicked: byOffer(moment), converted: byOffer(moment), agentShown: 0, agentClicked: byOffer(moment),
+}]))
+// a summary row's prompt step → [the moment's field, whether it is counted by offer]
+const PROMPT_FIELDS = Object.freeze({
+  'prompt-shown': ['shown', false], 'prompt-clicked': ['clicked', true], 'prompt-converted': ['converted', true],
+  'prompt-agent-shown': ['agentShown', false], 'prompt-agent-clicked': ['agentClicked', true],
+})
+// where a prompt's once-per-account mark lives on the people row: steps.<step>:<kind>, a dot-free field name
+export const promptMark = (step, kind) => `${step}:${String(kind).replace(/\./g, '~')}`
+// the day a moment was last shown (by either door), for the conversion window: promptLast.<moment>
+export const promptLastField = (moment) => `promptLast.${moment}`
 
 /** What a browser's visit report may carry, cleaned; anything else is dropped. */
 export function readVisit(input) {
@@ -110,9 +145,48 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     return (result?.modifiedCount ?? 0) === 1
   }
 
+  /**
+   * A paid prompt's step (PROMPT_STEPS), once per account per kind: shown with the moment as its kind, clicked and
+   * converted with '<moment>.<offer>'.
+   */
+  async function reachPrompt(person, step, kind) {
+    const parsed = readPromptKind(kind)
+    if (!parsed || step.endsWith('-shown') !== (parsed.offer === null)) return false
+    if (!(await markOnce(person, promptMark(step, kind)))) return false
+    await bump({ step, kind, source: person.source, campaign: person.campaign, probe: person.probe === true })
+    return true
+  }
+
+  /** The moment was shown (or chosen) today: the conversion window runs from its latest day, not its first. */
+  async function seen(person, moment) {
+    await people.updateOne({ _id: person._id }, { $max: { [promptLastField(moment)]: dayOf(now()) } })
+  }
+
+  /**
+   * The account signed up, paid or added its own key (offer): each paid prompt it was shown in the last
+   * PROMPT_CONVERT_DAYS that offers it converted, once per moment and offer. Asked at every payment (a second top-up,
+   * a top-up by someone who had topped up before the prompt), not only the first of its kind.
+   */
+  async function convert(person, offer) {
+    if (!offer) return
+    const fresh = await people.findOne({ _id: person._id })
+    const marked = fresh?.steps || {}
+    const oldest = dayOf(now() - PROMPT_CONVERT_DAYS * DAY)
+    for (const moment of PROMPT_MOMENTS) {
+      if (!MOMENT_OFFERS[moment].includes(offer)) continue
+      // the latest day it was shown; a row from before promptLast was kept reads its first marks
+      const last = fresh?.promptLast?.[moment]
+        ?? [marked[promptMark('prompt-shown', moment)], marked[promptMark('prompt-agent-shown', moment)]].filter((d) => typeof d === 'string').sort().at(-1)
+      if (typeof last !== 'string' || last < oldest) continue
+      await reachPrompt(person, 'prompt-converted', promptKind(moment, offer))
+    }
+  }
+
   async function reach(person, step, kind = null) {
     if (!STEPS.includes(step) && !SIDE_STEPS.includes(step)) return false
     if (step === 'paid' && !PAID_KINDS.includes(kind)) return false
+    // the paid prompts count for every account, one from before the funnel too (a team on Cloud since before it)
+    if (PROMPT_STEPS.includes(step)) return reachPrompt(person, step, kind)
     // an account from before the funnel counts only what it pays
     if (person.source === EXISTING && step !== 'paid') return false
     let counted = false
@@ -121,6 +195,8 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
         await bump({ step, kind, source: person.source, campaign: person.campaign, probe: person.probe === true })
         counted = true
       }
+      // every payment may convert a prompt shown since (once per moment and offer), the first of its kind or not
+      await convert(person, CONVERSION_OFFER[`paid:${kind}`])
       if (await markOnce(person, 'paid')) {
         await bump({ step, source: person.source, campaign: person.campaign, probe: person.probe === true })
         counted = true
@@ -131,6 +207,7 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
       // an agent starter says which (the slate's origin, the starter's id): a clean label, else none
       const label = STARTER_STEPS.includes(step) && kind ? cleanLabel(kind) : null
       await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
+      if (CONVERSION_OFFER[step]) await convert(person, CONVERSION_OFFER[step])
       counted = true
     }
     return counted
@@ -239,6 +316,25 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     return reach(person, name, kind)
   }
 
+  /**
+   * A paid prompt shown or clicked: { userId, moment, stage, offer, via }. via 'app' (the page: its notice, its chat
+   * buttons) or 'agent' (a refusal an agent got over the API, exec or MCP; a click on one of its links the person opened).
+   * A click says the prompt was shown too, by the same door. Converted is never reported: the server counts it from
+   * the signup and paid steps (convert). → whether anything new was counted.
+   */
+  async function prompt({ userId, moment, stage, offer = null, via = 'app' }) {
+    if (!on() || typeof userId !== 'string' || !userId) return false
+    if (stage !== 'shown' && stage !== 'clicked') return false
+    if (via !== 'app' && via !== 'agent') return false
+    if (!promptKind(moment) || (stage === 'clicked' && !promptKind(moment, offer))) return false
+    const person = await people.findOne({ _id: userId })
+    if (!person) return false
+    await seen(person, moment)
+    const shown = await reachPrompt(person, promptStep('shown', via), moment)
+    if (stage === 'shown') return shown
+    return (await reachPrompt(person, promptStep('clicked', via), promptKind(moment, offer))) || shown
+  }
+
   /** After a payment or a new key: read this account's state again at its next report. */
   function recheck(userId) {
     checked.delete(userId)
@@ -255,6 +351,7 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
   return {
     visit: safely(visit, { counted: [] }),
     step: safely(step, false),
+    prompt: safely(prompt, false),
     forget: safely(forget, false),
     recheck,
   }
@@ -269,9 +366,9 @@ export function growthSummary(rows, { now = Date.now(), weeks = SUMMARY_WEEKS, t
   const weekList = []
   for (let i = weeks - 1; i >= 0; i -= 1) weekList.push(dayOf(Date.parse(`${thisWeek}T00:00:00Z`) - i * 7 * DAY))
   const since = weekList[0]
-  const totals = { steps: emptySteps(), paid: emptyPaid(), agent: emptyAgent(), starter: emptyStarter() }
+  const totals = { steps: emptySteps(), paid: emptyPaid(), agent: emptyAgent(), starter: emptyStarter(), prompts: emptyPrompts() }
   const bySource = new Map()
-  const byWeek = new Map(weekList.map((week) => [week, { week, steps: emptySteps(), paid: emptyPaid(), agent: emptyAgent(), starter: emptyStarter() }]))
+  const byWeek = new Map(weekList.map((week) => [week, { week, steps: emptySteps(), paid: emptyPaid(), agent: emptyAgent(), starter: emptyStarter(), prompt: emptyPrompt() }]))
   const campaigns = new Map()
   for (const row of Array.isArray(rows) ? rows : []) {
     // the free agent allowance's side steps: totals and weeks only, never in the funnel's shares
@@ -288,6 +385,20 @@ export function growthSummary(rows, { now = Date.now(), weeks = SUMMARY_WEEKS, t
       totals.starter[row.step] += n
       const w = byWeek.get(row.week || weekOf(row.day))
       if (w) w.starter[row.step] += n
+      continue
+    }
+    // the paid funnel's prompts: by moment (and offer) in the totals, by door; shown, clicked and converted by week
+    if (row && typeof row.day === 'string' && row.day >= since && PROMPT_STEPS.includes(row.step)) {
+      const n = Number(row.n) || 0
+      const parsed = readPromptKind(row.kind)
+      if (!n || !parsed) continue
+      const [field, perOffer] = PROMPT_FIELDS[row.step]
+      if (perOffer !== (parsed.offer !== null)) continue
+      const moment = totals.prompts[parsed.moment]
+      if (perOffer) moment[field][parsed.offer] += n
+      else moment[field] += n
+      const w = byWeek.get(row.week || weekOf(row.day))
+      if (w) w.prompt[field] += n
       continue
     }
     if (!row || typeof row.day !== 'string' || row.day < since || !STEPS.includes(row.step)) continue
@@ -335,6 +446,8 @@ export function growthSummary(rows, { now = Date.now(), weeks = SUMMARY_WEEKS, t
     paidKinds: PAID_KINDS,
     agentSteps: AGENT_STEPS,
     starterSteps: STARTER_STEPS,
+    promptMoments: PROMPT_MOMENTS,
+    momentOffers: MOMENT_OFFERS,
     totals,
     bySource: top,
     byWeek: [...byWeek.values()],

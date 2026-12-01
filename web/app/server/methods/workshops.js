@@ -26,6 +26,7 @@ import { slateSaveCore, SlateEvents } from '../slate-save'
 import { readMoveLog, timeInLane, waitedLine } from '../workshop-move-log.mjs'
 import { MAIN_BOARD, boardIdPattern, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
 import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
+import { aiRefusalDetails } from '../metering/refusal-pay.mjs'
 
 // Anyone signed in may draft with AI. Who pays (own key, included amount (Pro credits) or balance) is the
 // meter's decision; on a server with no meter the operator's provider is used. A guest drafts only a start
@@ -37,7 +38,8 @@ const canGenerate = (user, feature = 'workshop') => canStartAI(user, feature)
 async function guestRefused(user, feature) {
   if (!user.isAnonymous || await canGenerate(user, feature)) return null
   const refusal = await aiRefusal(user, feature)
-  return new Meteor.Error('guest', refusal?.code === 'guest' && refusal.message ? refusal.message : GUEST_AGENT_REASON, refusal?.pay ? { pay: refusal.pay } : undefined)
+  // all the refusal carries goes with it: the pay action, and past a used-up allowance the next step (refusal-pay.mjs)
+  return new Meteor.Error('guest', refusal?.code === 'guest' && refusal.message ? refusal.message : GUEST_AGENT_REASON, aiRefusalDetails(refusal))
 }
 
 function workshopChatTurn(input, map) {

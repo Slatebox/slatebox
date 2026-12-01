@@ -76,6 +76,7 @@ import { checkPlacement } from '../projects/place.mjs'
 import { attestations, mountAttestationRoutes } from '../attestations/meteor'
 import { feedbackService } from '../feedback/meteor'
 import { slateVersions } from '../slate-versions/meteor'
+import { growthPrompts } from '../growth/meteor'
 
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
 // show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
@@ -316,6 +317,8 @@ deps.attestations = attestations
 deps.feedback = feedbackService
 // slates.versions.* (server/slate-versions): a slate's automatic versions, listed, read and restored
 deps.slateVersions = slateVersions
+// growth.prompt (server/growth): a next-step offer shown or chosen, counted in the paid funnel on Slatebox Cloud only
+deps.growthPrompts = growthPrompts
 
 export const limiter = createRateLimiter({ collection: RateWindows.rawCollection() })
 // Longer allowances per person (an hour, a day: Import from Miro), in the same collection.

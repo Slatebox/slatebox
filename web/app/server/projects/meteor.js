@@ -14,6 +14,7 @@ import { runAIAction } from '../metering/context.mjs'
 import { actionCeilingMicros, actionEstimateMicros } from '../metering/prices.mjs'
 import { ORGANIZE_FEATURE, createProjectOrganizer } from './organize.mjs'
 import { problem } from '../actions/errors.mjs'
+import { refusalDetails } from '../metering/refusal-pay.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { slateSaveCore } from '../slate-save'
 import { deleteOwnedSlate, generateSlateShareId } from '../methods/slates'
@@ -74,7 +75,7 @@ export const projectOrganizer = createProjectOrganizer({
       return await runAIAction({ feature: ORGANIZE_FEATURE, kind: 'ai', estimateMicros: organizeEstimateMicros(units), userId: principal.userId }, fn)
     } catch (error) {
       if (error instanceof Meteor.Error && typeof error.error === 'string' && !Number.isInteger(error.status))
-        throw problem(402, error.error, error.reason || 'The agent could not organize this project just now.')
+        throw problem(402, error.error, error.reason || 'The agent could not organize this project just now.', refusalDetails(error) ? { details: refusalDetails(error) } : undefined)
       throw error
     }
   },

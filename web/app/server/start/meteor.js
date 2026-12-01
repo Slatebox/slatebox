@@ -14,6 +14,7 @@ import { resolveRequestConnection, surfaceOffFor } from '../methods/ai/ai-settin
 import { draftForTile } from '../methods/workshops'
 import { runAIAction } from '../metering/context.mjs'
 import { aiRefusal } from '../metering/meteor'
+import { aiRefusalDetails } from '../metering/refusal-pay.mjs'
 import { COPY } from '../metering/policy.mjs'
 import { ESTIMATES } from '../metering/prices.mjs'
 import { profileStore } from '../profile/meteor'
@@ -63,7 +64,7 @@ async function allowedFor(user, feature) {
   const refusal = await aiRefusal(user, feature)
   if (!refusal) return
   const message = refusal.code === 'guest' && user?.isAnonymous && refusal.message === COPY.guestAI ? START_WORDS.guestOnly : refusal.message
-  throw Object.assign(new Error(message), { status: refusal.code === 'guest' ? 403 : 402, code: refusal.code, details: { pay: refusal.pay } })
+  throw Object.assign(new Error(message), { status: refusal.code === 'guest' ? 403 : 402, code: refusal.code, details: aiRefusalDetails(refusal) })
 }
 
 /** The tiles over the app's collections. `shared` is mount.js's deps (save core, library, operation runs). */

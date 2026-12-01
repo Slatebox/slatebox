@@ -126,6 +126,9 @@ those people are refused as they were before the allowance.
   month's total and its top spenders.
 - **Admin → Growth → Free agent requests**: accounts that asked the agent for free and accounts that used up
   a day's free requests (each counted once per account), beside signups and payments.
+- **Admin → Growth → Next-step offers**: how often the chat's way on past the allowance is seen, chosen and taken
+  (signed up, Pro, a balance, an own key). A used-up refusal also carries the way on as links (`details.next`) for
+  agents. See [paid-funnel.md](paid-funnel.md).
 
 ## How it works
 

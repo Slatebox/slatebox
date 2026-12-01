@@ -11,7 +11,7 @@ import req from './ai/req'
 import { resolveRequestConnection, surfaceOffFor } from './ai/ai-settings'
 import { runAIAction } from '../metering/context.mjs'
 import { aiRefusal } from '../metering/meteor'
-import { refusalErrorArgs } from '../metering/refusal-pay.mjs'
+import { aiRefusalErrorArgs } from '../metering/refusal-pay.mjs'
 import { profileStore } from '../profile/meteor'
 import { createProfileImport } from '../profile/import-core.mjs'
 import { routeHasNoModel } from '../interview/core.mjs'
@@ -38,7 +38,7 @@ const uploads = createProfileImport({
   },
   async allowed(user) {
     const refusal = await aiRefusal(user, 'profile.import')
-    if (refusal) throw new Meteor.Error(...refusalErrorArgs({ error: refusal.code, reason: refusal.message, pay: refusal.pay }))
+    if (refusal) throw new Meteor.Error(...aiRefusalErrorArgs(refusal))
   },
   lock,
   run: (userId, fn) => runAIAction({ feature: 'profile.import', userId }, fn),

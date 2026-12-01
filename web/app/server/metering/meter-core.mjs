@@ -19,7 +19,7 @@ const defaultError = (code, message) => Object.assign(new Error(message), { erro
  *           (address: the caller's network address, counted on the guest route; allowanceTaken: the
  *           allowance's hold was refused, so the meter decides without it: policy.mjs route),
  *         credentials(keyOwner, feature, userId), onSpend?({ costMicros, route, kind, now }),
- *         makeError?(code, message, { userId, wallet? }) → error, or a promise of one,
+ *         makeError?(code, message, { userId, wallet?, allowance?, limit? }) → error, or a promise of one,
  *         onAgentAllowance?({ userId, tier, left, feature }) (a free agent request was taken: the growth funnel),
  *         now?(), newId() }
  */
@@ -32,7 +32,8 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       const estimateMicros = opts.estimateMicros ?? actionEstimateMicros(opts.feature) ?? ESTIMATES.workshop
       const { decision, userId, address = null } = await decide({ ...opts, kind, estimateMicros })
       // makeError may be async: meteor.js adds the pay sheet's action for who was refused (refusal-pay.mjs)
-      if (!decision.ok) throw await makeError(decision.code, decision.message, { userId })
+      // allowance 'used-up': a free allowance ran out (limit: agent requests or personal, policy.mjs), so the refusal offers the next step
+      if (!decision.ok) throw await makeError(decision.code, decision.message, { userId, ...(decision.allowance === 'used-up' && { allowance: 'used-up', limit: decision.limit }) })
       const action = {
         actionId: newId(), userId, feature: opts.feature, kind, route: decision.route, payer: decision.payer, keyOwner: decision.keyOwner,
         credentials: null, spentMicros: 0, estimateMicros, ceilingMicros: actionCeilingMicros(opts.feature),

@@ -464,7 +464,8 @@ export const isPlanPaid = input => input?.planPaid === true && PLAN_PAID_FEATURE
  *   are cut to it, and an ok decision carries it for the hold (meter-core.mjs).
  * → { ok: true, route: 'plan'|'byok'|'allowance'|'free'|'balance', payer, kind, keyOwner?, fellBackToVoice?, notice?,
  *     guest?, draftsPerDay?, perAddressPerDay?, pro?, creditShare?, allowance? }  (guest… on the guest route: see guestRoute)
- * → { ok: false, code, message, allowance?: 'used-up' }
+ * → { ok: false, code, message, allowance?: 'used-up', limit?: 'agent' | 'personal' }
+ *   limit: which free allowance ran out: the free agent requests (agent) or a personalization allowance (personal)
  * Order: the plan route (planPaid, its features only), the guest allowance (the start page's features), own key,
  * the personalization allowance (its features only), the free agent allowance (agent features, for a guest or a
  * person without the included amount: agent-allowance.mjs), the included amount (Pro credits), balance. Video
@@ -513,7 +514,7 @@ export function route(input) {
   if (!decision.ok && allowance?.usedUp && decision.code === 'pro') {
     const base = messageFor('pro', null, settings)
     const rest = decision.message.startsWith(base) ? decision.message.slice(base.length) : ''
-    return { ...decision, message: usedUpWords(input.feature, settings) + rest, allowance: 'used-up' }
+    return { ...decision, message: usedUpWords(input.feature, settings) + rest, allowance: 'used-up', limit: 'personal' }
   }
   if (!decision.ok && agent) return agentRefusal(agent, decision, settings)
   return decision
@@ -527,7 +528,7 @@ function agentRefusal(agent, decision, settings) {
   const paused = agentPausedWords(agent.reason, agent.tier)
   if (agent.tier === 'guest') {
     // a guest has no other way to pay: the pay sheet asks them to save their work (code guest)
-    if (agent.usedUp) return { ...decision, message: agentUsedUpWords('guest', agent.perDay, settings, agent.level), allowance: 'used-up' }
+    if (agent.usedUp) return { ...decision, message: agentUsedUpWords('guest', agent.perDay, settings, agent.level), allowance: 'used-up', limit: 'agent' }
     if (!paused) return decision
     // saving their work brings a member's requests only where the reason is the guests' own part of the day
     return { ...decision, message: agent.reason === 'guest-cloud' || agent.reason === 'busy' ? paused : `${paused} Save your work to keep your slate.` }
@@ -539,7 +540,7 @@ function agentRefusal(agent, decision, settings) {
     const message = base !== null && base !== undefined
       ? words + decision.message.slice(base.length)
       : `You've used today's free agent requests. ${decision.message}`
-    return { ...decision, message, allowance: 'used-up' }
+    return { ...decision, message, allowance: 'used-up', limit: 'agent' }
   }
   if (agent.reason === 'busy') return { ...decision, message: paused }
   return paused ? { ...decision, message: `${paused} ${decision.message}` } : decision

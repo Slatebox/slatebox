@@ -14,6 +14,7 @@ import { asksWhatElse, boardSuggestions, editingLabel, focusContext, focusPlaceh
 import PayNotice, { isCreditRefusal } from '../PayNotice'
 import GuestSaveTurn, { useRerunWhenSaved } from '../GuestSaveTurn'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
+import { isAgentLimitRefusal } from '../../../api/billing/next-step.mjs'
 import { nativeRequestKind } from '../../../api/common/native-canvas-conversation.mjs'
 import AddStrip, { AddShort } from '../library/AddStrip'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
@@ -635,7 +636,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
             {turn.catalog && <Suspense fallback={null}><CatalogCards ids={turn.catalog} onAdd={addEntry} full={full} onOpen={entry => browse({ entry: entry.id })} /></Suspense>}
           </>}>{last && turn.pay && payRefusal && !hold
             // The refusal's ways on inside its own message: Pro or a balance, in the same pay sheet; the request runs again once paid.
-            ? isGuestRefusal(payRefusal) ? <GuestSaveTurn reason={payRefusal.reason} />
+            ? isGuestRefusal(payRefusal) ? <GuestSaveTurn reason={payRefusal.reason} agentLimit={isAgentLimitRefusal(payRefusal)} />
               : <PayNotice refusal={payRefusal} from="draft" retry={() => submit(payRefusal.message)} inline ownKey />
             : turn.content}</ChatTurn>
       })}

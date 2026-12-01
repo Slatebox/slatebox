@@ -15,6 +15,7 @@ import { guardFilter } from '../metering/holds.mjs'
 import { alert, meterOn, meterSettings } from '../metering/meteor'
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
 import { requireCloudLicense } from '../cloud-lock-meteor'
+import { growthTopUp } from '../growth/meteor'
 
 // Every Stripe call goes through this client, pinned to one API version (pay-settings.mjs
 // STRIPE_API_VERSION, or settings.stripe.apiVersion), the same one the browser's SDK uses. Only on
@@ -230,7 +231,8 @@ Meteor.methods({
       const allowed = [`user:${user._id}`, ...(user.orgId ? [`org:${user.orgId}`] : [])]
       if (!allowed.includes(session.metadata?.walletId)) throw new Meteor.Error('invalid', 'This payment is not yours.')
       if (session.payment_status !== 'paid') return { status: 'pending' }
-      await handleWalletEvent({ type: 'checkout.session.completed', data: { object: session } }, walletIo)
+      const settledNow = await handleWalletEvent({ type: 'checkout.session.completed', data: { object: session } }, walletIo)
+      if (settledNow?.credited) growthTopUp(session.metadata?.walletId)
     }
     const entry = known || await WalletLedger.findOneAsync({ idempotencyKey: 'topup:' + sessionId })
     if (!entry) return { status: 'pending' }

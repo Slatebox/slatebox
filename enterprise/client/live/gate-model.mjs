@@ -60,6 +60,24 @@ export function liveGate({ status, cloud, manager = false, onTeam = false, proOn
   return { code, text, action, ...(more && { more }) }
 }
 
+/**
+ * The paid funnel's offer an action of the notice stands for (growth-funnel moment business-live), or null: Get Slatebox
+ * Business (or talk to us about it) is 'business', Get Slatebox Pro (or talk to us about it) is 'pro'. Sign up, AI control
+ * and "ask a team admin" are not offers of a paid plan.
+ */
+export function liveOffer(action) {
+  if (!action) return null
+  if (action.to === BUSINESS_SECTION_PATH || action.href === BUSINESS.contactUrl) return 'business'
+  if (action.to === PRO_SHEET_PATH || action.href === BILLING_CONTACT_URL) return 'pro'
+  return null
+}
+
+/**
+ * Whether a notice is the paid plan's on Cloud (needs-plan) with an offer to click, so the paid funnel counts it shown.
+ * Someone told to ask a team admin (kind 'ask') can't buy there and is not counted.
+ */
+export const livePromptShown = (gate) => Boolean(gate && gate.code === 'needs-plan' && (liveOffer(gate.action) || liveOffer(gate.more)))
+
 /** The line under Listen to a call while listening is available: minutes left this month, or null (self-host). */
 export function minutesLine(status, { cloud }) {
   if (!cloud || !status?.available || !Number.isFinite(status.minutesLeft)) return null

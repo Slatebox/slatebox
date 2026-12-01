@@ -5,6 +5,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { Box, Button, Typography } from '@mui/material'
 import { useSaveYourWork } from './AccountMenu'
 import { SAVE_TO_ASK_MESSAGE, savedSince } from '../../api/common/guest-save.mjs'
+import { reportPrompt } from './billing/report-prompt'
 
 /**
  * Runs a guest's refused request again, once, when the guest becomes a member (Save your work).
@@ -24,13 +25,17 @@ export function useRerunWhenSaved(pending, rerun) {
 }
 
 // The guest refusal inside a chat's own message: the reason, then Save your work (the registration dialog).
-export default function GuestSaveTurn({ reason }) {
+// agentLimit: today's free agent requests are used up (the refusal's details.allowance), so the paid funnel counts the click.
+export default function GuestSaveTurn({ reason, agentLimit }) {
   const saveYourWork = useSaveYourWork()
   return <Box data-guest-save="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
     <Typography variant="body2" component="span" sx={{ display: 'block', lineHeight: 1.5 }}>{reason}</Typography>
     <Box><Button size="small" variant="contained" data-guest-save-action="" sx={{ textTransform: 'none' }}
-      onClick={() => saveYourWork({ message: SAVE_TO_ASK_MESSAGE, returnAfterSave: true })}>Save your work</Button></Box>
+      onClick={() => {
+        if (agentLimit) reportPrompt('agent-limit', 'clicked', 'sign-up')
+        saveYourWork({ message: SAVE_TO_ASK_MESSAGE, returnAfterSave: true })
+      }}>Save your work</Button></Box>
   </Box>
 }
 
-GuestSaveTurn.propTypes = { reason: PropTypes.string.isRequired }
+GuestSaveTurn.propTypes = { reason: PropTypes.string.isRequired, agentLimit: PropTypes.bool.isRequired }

@@ -44,6 +44,18 @@ const selfHostText = {
 }
 
 /**
+ * The paid funnel's moment for a notice (imports/api/common/growth.mjs PROMPT_MOMENTS), or null: only Slatebox Cloud's
+ * Business notice with an offer to click counts (a team owner or admin: its action buys or asks about Business). A
+ * member told to ask a team admin is not counted (no one there can buy), nor a self-hosted server's notice (no plan).
+ * → { moment: 'business-sso' | 'business-scim' | 'business-log', offer: 'business' } | null
+ */
+export function gatePrompt(gate) {
+  if (!gate || !GATED_FEATURES.includes(gate.feature) || !gate.action) return null
+  if (gate.action.kind !== 'link' && gate.action.kind !== 'href') return null
+  return { moment: `business-${gate.feature}`, offer: 'business' }
+}
+
+/**
  * The notice for a feature the server has turned off, or null when it is on.
  *   feature      'sso' | 'scim' | 'log'
  *   available    what the server answered (teamSso.get / teamScim.get available; audit.list not refused)

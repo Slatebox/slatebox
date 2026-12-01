@@ -64,6 +64,7 @@ import { actsWithoutAsking as actsByChoice, APPROVERS, CARD_LIMITS, cardLabel, c
 import { CONTEXT_LEVELS, packContext } from './context.mjs'
 // The plan and layout words: the registry's (a version an administrator published, else the code's).
 import { promptText } from '/server/ai-control/prompts/index.mjs'
+import { refusalDetails } from '/server/metering/refusal-pay.mjs'
 import {
   checkArguments, checkLayout, checkPlan, checkWrites, excalidrawElements, fitArgs, itemsFromLayout, layoutTool, linksIn, PLAN_LIMITS, planPrompt, planTool, recipeHint, translatePrompt,
   writePlanPrompt,
@@ -121,10 +122,11 @@ export class ConnectorRefused extends Error {
   }
 }
 // The meter's refusal (a Meteor.Error with its code and { pay }) as a refusal the registry passes on
-// with its code, words and pay action (status 402), so Ask Slatebox can offer the pay sheet.
+// with its code, words and pay action (status 402), so Ask Slatebox can offer the pay sheet; past a used-up free
+// allowance the next step goes with it (refusal-pay.mjs refusalDetails), for an agent to hand on.
 // Anything else is thrown as it is.
 export function meterRefusal(error) {
-  if (typeof error?.error === 'string' && error?.details?.pay) throw new ConnectorRefused(402, error.error, error.reason || error.message, { pay: error.details.pay })
+  if (typeof error?.error === 'string' && error?.details?.pay) throw new ConnectorRefused(402, error.error, error.reason || error.message, refusalDetails(error))
   throw error
 }
 

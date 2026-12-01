@@ -11,7 +11,7 @@ import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, W
 import { STARTER_STEPS, cleanLabel, growthOn } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
-import { createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
+import { createDailyOnce, createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
 
 const GrowthEvents = new Mongo.Collection('growthEvents')
 const GrowthDays = new Mongo.Collection('growthDays')
@@ -75,6 +75,31 @@ export const growth = createGrowthFunnel({ events, days, people, io, on })
 /** A step another part of the server saw happen ('slate', 'share', 'invite'). Never throws, never waits the caller. */
 export function growthStep(userId, step, kind = null) {
   growth.step({ userId, step, kind }).catch(() => {})
+}
+
+export const promptThrottle = createDailyOnce()
+
+/**
+ * A paid prompt shown or clicked (growth-funnel moments: agent-limit, business-sso, …), by door (via 'app' or 'agent').
+ * Never throws, never waits the caller. The meter calls it when it refuses for used-up free agent requests (shown);
+ * growth.prompt for the rest. An agent retrying in a loop is refused again and again: the same person, moment and door
+ * is recorded once a day per server process (promptThrottle), so a refusal costs no growth write after the first.
+ */
+export function growthPrompt(userId, moment, stage, offer = null, via = 'app') {
+  if (stage === 'shown' && !promptThrottle.fresh(`${userId}|${moment}|${via}`)) return
+  growth.prompt({ userId, moment, stage, offer, via }).catch(() => {})
+}
+
+/** A top-up was credited to a person's own balance (stripeHooks.js, wallet confirm): it may convert a prompt. */
+export function growthTopUp(walletId) {
+  const match = /^user:([A-Za-z0-9_-]+)$/.exec(typeof walletId === 'string' ? walletId : '')
+  if (match) growthStep(match[1], 'paid', 'topup')
+}
+
+/** What the growth.prompt action reads (server/actions/growth-prompt.mjs): whether the funnel runs, and the recorder. */
+export const growthPrompts = {
+  on,
+  record: ({ userId, moment, stage, offer = null, via = 'app' }) => growth.prompt({ userId, moment, stage, offer, via }),
 }
 
 /** Removes what the funnel kept for an account (with the account). */

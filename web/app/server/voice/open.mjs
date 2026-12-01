@@ -16,6 +16,7 @@
 // Pure apart from the injected lookups.
 import { VOICE_SURFACES, surface as surfaceById } from '../ai-control/catalogue.mjs'
 import { VOICE_PATH, VOICE_PROTOCOL_VERSION } from '../../imports/api/common/voice-protocol.mjs'
+import { aiRefusalDetails } from '../metering/refusal-pay.mjs'
 
 export class VoiceError extends Error {
   constructor(code, message, details = undefined) {
@@ -53,7 +54,7 @@ const SLATE_ID = /^[A-Za-z0-9_-]{1,128}$/
  *   personRefusal(user, surface) → null | { code, message } (the person's own switches for the part)
  *   surfaceOff({ feature, userId }) → null | { message }
  *   resolve({ userId, feature }) → ai-settings-core resolveFor (no key is opened)
- *   meterRefusal({ user, feature }) → null | { code, message, pay? } (Cloud only; never for an own key)
+ *   meterRefusal({ user, feature }) → null | { code, message, pay?, allowance?, limit?, next? } (Cloud only; never for an own key)
  *   openSessions?(userId) → how many voice sessions they have open now; perPerson?() the most they may
  *   tickets (tickets.mjs createTickets)
  * }
@@ -74,7 +75,8 @@ export function createVoiceOpen(deps) {
     }
     if (!choice.own) {
       const refusal = await deps.meterRefusal({ user, feature: meter })
-      if (refusal) throw new VoiceError(refusal.code, refusal.message, refusal.pay ? { pay: refusal.pay } : undefined)
+      // all it carries goes with it: the pay action, and past a used-up free allowance the next step (refusal-pay.mjs)
+      if (refusal) throw new VoiceError(refusal.code, refusal.message, aiRefusalDetails(refusal))
     }
     return choice
   }

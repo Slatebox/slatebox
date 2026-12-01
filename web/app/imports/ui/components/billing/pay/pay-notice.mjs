@@ -58,7 +58,7 @@ export function refusalForViewer(row, userId) {
 // In a chat message itself (owner, 2026-11-24: the offer belongs right in the chat, with the same pay sheet, so it can be
 // done right then, really easily): both ways on as buttons in the refusing message, each opening the same pay sheet on
 // its pane, and the request runs again once paid.
-export const INLINE_LABELS = Object.freeze({ pro: 'Get Slatebox Pro — $5/month', topup: 'Add a balance', again: 'Run it now', ownKey: 'Use your own key' })
+export const INLINE_LABELS = Object.freeze({ pro: 'Get Slatebox Pro credits — $5/month', topup: 'Add a balance', again: 'Run it now', ownKey: 'Use your own key' })
 // Where a person adds their own key (Credits → Use your own key, billing/Credits.jsx OwnKeys): requests on it spend no
 // Slatebox credits (own-keys.mjs). tab=ai chooses a connection per feature; it is not where the meter's own keys live.
 export const OWN_KEY_HREF = '/profile?tab=credits'

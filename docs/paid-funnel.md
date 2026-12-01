@@ -1,0 +1,101 @@
+# The next step, and how often it is taken (Slatebox Cloud)
+
+When something people can pay for comes up, Slatebox offers the next step right where it comes up, in one click, and
+counts how often the offer is seen, chosen and taken. (Owner request, 2026-11-30.)
+
+No new gate. Everything on the canvas stays free. These are the offers Slatebox already made; this work puts them in
+the right place, says them plainly and counts them. A self-hosted Slatebox has no payments, so none of this shows or is
+counted there.
+
+## The moments
+
+| Moment | When | What is offered |
+|---|---|---|
+| `agent-limit` | Today's free agent requests are used up: in a chat (the slate's conversation, Ask Slatebox, the lane and map chats), or for an agent over the API, exec or MCP | A guest: **Save your work**. Saved but email not confirmed: **Confirm your email** (and **Use your own key** where own keys are on). A member: **Get Slatebox Pro credits** ($5 a month), **Add a balance**, **Use your own key**, each only where it is sold or on. |
+| `business-sso` | A team owner or admin on Cloud opens single sign-on | **Get Slatebox Business** (or "Talk to us about Business" where it is not sold in the app). A member is told to ask a team admin; that is not counted, since they can't buy. |
+| `business-scim` | The same, for SCIM | The same. |
+| `business-log` | The same, for the activity log | The same. |
+| `business-live` | Listening to a call (Slatebox Live) without Pro or Business | **Get Slatebox Business** for a team owner or admin, **Get Slatebox Pro credits** for anyone else (or talk to us about either). Counted only when there is one of these to click. |
+
+The free allowance's words stay honest: the chat says what was free and that it comes back tomorrow, then the buttons.
+It never says the request "needs Pro". The words are in [free-agent-allowance.md](free-agent-allowance.md).
+
+Other free allowances (For you, the start page, the interview) refuse the same way and carry the same next step, but
+they are not the `agent-limit` moment and are not counted as it.
+
+## Agents get the same next step
+
+A refusal for a used-up free allowance carries the next step on every surface, so an agent can hand its person the
+same one-click way on the chat shows:
+
+- `details.allowance` is `"used-up"`, `details.limit` says which allowance (`"agent"`: the free agent requests;
+  `"personal"`: For you, the start page or the interview), `details.pay` is the pay sheet's pane, and `details.next`
+  is the offers as links, `[{ offer, label, url }]`. For example:
+  `{ offer: "pro", label: "Get Slatebox Pro credits", url: "https://app.slatebox.com/profile?tab=credits&pay=pro&offer=agent-limit.pro" }`.
+  A guest's link is **Sign up** (`/signup`): opened in the guest's own browser it saves their work, as Save your work
+  does; opened anywhere else it starts a new account.
+- Over `/api/v1`, exec and MCP every metered action answers a 402 with these `details` (any action, not one by one:
+  `toActionError` maps every meter refusal). An MCP tool's text adds one line, `next step for the person (pass these
+  on): …`, with the labels and links.
+- A Meteor method's error (the app) carries the same `details`.
+
+A person pays in the app, never through a token.
+
+## Counting
+
+Each moment is counted in the growth funnel, beside its steps, once per account, by door:
+
+| Step | Kind | Counted when |
+|---|---|---|
+| `prompt-shown` | the moment | Shown in the app. For `agent-limit` the server counts it when it refuses a call from the page; the Business and Live notices are counted by the page while they are on screen. |
+| `prompt-clicked` | `<moment>.<offer>` | A button chosen in the app. A click also counts the moment as shown. |
+| `prompt-agent-shown` | `agent-limit` | The server refused an agent's call (API, exec, MCP) for used-up free agent requests. An agent may never pass it on, so it is kept apart from the app's click rate. |
+| `prompt-agent-clicked` | `agent-limit.<offer>` | The person opened one of the links the agent handed on. The link carries `?offer=agent-limit.<offer>`; the page reports it (once someone is signed in) and takes it out of the address. |
+| `prompt-converted` | `<moment>.<offer>` | Counted by the server, never reported: the account signed up, paid for Pro, topped up, added its own key or got Business within 30 days of the moment last being shown (either door). Asked at every payment: a second top-up converts too, once per moment and offer. Confirming an email is not counted as a conversion. |
+
+The server counts a refusal once a day per person, moment and door, so an agent that retries in a loop adds no
+writes.
+
+The rules of the funnel apply: Slatebox Cloud only, nothing for a browser that sends Do Not Track or Global Privacy
+Control (its account has no funnel row, so nothing is counted for it on any surface), our own probes are kept apart
+(`probe: true`) and never in the counts, and the counts hold no account id. An account from before the funnel counts
+its prompts and what it pays.
+
+### The page's report: `growth.prompt`
+
+The page reports shown and clicked through one action, a Meteor method (DDP). It is the page's own: an agent can't see
+what its person clicked, so a token never reports; the agent's part is counted by the server (above).
+
+```json
+{ "moment": "agent-limit", "stage": "clicked", "offer": "pro" }
+```
+
+- `stage` is `shown` or `clicked`; `clicked` names the `offer`, `shown` takes none. Converted is never reported.
+  `via: "agent"` marks the click on an agent's link (`agent-limit`, `clicked` only).
+- Who may: a person, and a guest (`agent-limit` only). Refused: nobody signed in (401), a guest on a Business or Live
+  moment (403), a person with no team on `business-sso`, `business-scim` or `business-log` (403), an offer the moment
+  does not make (400).
+- It answers `{ on, counted }`: `on` false where nothing is counted (a self-hosted server), `counted` false when this
+  person's report was already counted.
+- A write that changes no slate, with an optional idempotency key. The activity log keeps nothing of it.
+
+## Where to see it
+
+**Admin › Growth › Next-step offers**: each moment shown and clicked in the app, shown to an agent and its links
+opened, and converted, by offer, with the app's click rate and the conversion rate, and by week.
+
+## How it works
+
+- The moments, offers, kinds and steps: `web/app/imports/api/common/growth.mjs` (`PROMPT_*`, `MOMENT_OFFERS`).
+- The offers as links: `web/app/imports/api/billing/next-step.mjs`.
+- The refusal: `web/app/server/metering/meteor.js` `refusalError` and `aiRefusal`, with the details worked out in
+  `refusal-pay.mjs` (`usedUpDetails`, `aiRefusalErrorArgs`, `aiRefusalDetails`); `policy.mjs` says which allowance ran
+  out; every action's 402 is `web/app/server/actions/errors.mjs` `toActionError`.
+- The counting: `web/app/server/growth/funnel-core.mjs` (`prompt`, `convert`, `growthSummary`); top-ups are reported
+  as they are credited (`stripeHooks.js`, `growthTopUp`).
+- The action: `web/app/server/actions/growth-prompt.mjs`.
+- The page: `PayNotice.jsx`, `GuestSaveTurn.jsx`, `teams/security/BusinessGate.jsx`, `enterprise/client/live/GateAction.jsx`,
+  and the agent links in `billing/pay/PaySheetHost.jsx`, through `billing/report-prompt.js`.
+- Tests: `scripts/growth-prompts.test.mjs`, `scripts/growth-prompt-action.test.mjs` (in `npm run test:growth`),
+  `scripts/meter-refusal-action-error.test.mjs` (in `npm run test:exec`) and `scripts/live-gate-prompt.test.mjs` (in
+  `npm run test:slatebox-live`).

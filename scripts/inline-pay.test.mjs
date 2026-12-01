@@ -1,6 +1,6 @@
 // The meter's refusal in a chat carries its ways on inside the message (owner, 2026-11-24: "the AI top up offer should
 // include the link right in the chat to upgrade to pro with the same stripe component so it can be done right then,
-// really easily"): "Get Slatebox Pro — $5/month" and "Add a balance" as buttons in the bubble, each opening the same in-app
+// really easily"): "Get Slatebox Pro credits — $5/month" and "Add a balance" as buttons in the bubble, each opening the same in-app
 // pay sheet on its pane, the request run again once the server has the payment. Nothing is charged here: the sheet takes
 // the person's own click, or nothing happens.
 import test from 'node:test'
@@ -14,8 +14,10 @@ const pro = { code: 'pro', reason: 'AI on Slatebox comes with Slatebox Pro, $5 a
 
 test('a Pro refusal offers both, Pro first: Pro for a month and a balance, each a pane of the same sheet', () => {
   const actions = inlinePayActions(pro, { summary: cloud })
+  // Restated (paid funnel review, 2026-11-30): Pro is sold as credits (owner pricing rule), so the button says so, as the
+  // next-step links agents hand on do (next-step.mjs 'Get Slatebox Pro credits').
   assert.deepEqual(actions, [
-    { action: 'pro', wallet: null, choice: { interval: 'month' }, label: 'Get Slatebox Pro — $5/month' },
+    { action: 'pro', wallet: null, choice: { interval: 'month' }, label: 'Get Slatebox Pro credits — $5/month' },
     { action: 'topup', wallet: 'me', choice: null, label: 'Add a balance' },
   ])
   // The message stays short: the buttons say the rest.
@@ -44,10 +46,10 @@ test('every chat surface shows the meter’s refusal with its ways on inside the
   // (with Use your own key beside Pro and a balance where own keys are on: ownKey)
   assert.match(workshop, /<PayNotice refusal=\{payRefusal\} from="draft" retry=\{\(\) => submit\(payRefusal\.message\)\} inline ownKey \/>/)
   // In the refusing message itself (the turn's bubble), not a chip under the starters; a guest's turn carries Save your work there instead.
-  assert.match(workshop, /\{last && turn\.pay && payRefusal && !hold\s*\n[^\n]*\n\s*\? isGuestRefusal\(payRefusal\) \? <GuestSaveTurn reason=\{payRefusal\.reason\} \/>\n\s*: <PayNotice/)
+  assert.match(workshop, /\{last && turn\.pay && payRefusal && !hold\s*\n[^\n]*\n\s*\? isGuestRefusal\(payRefusal\) \? <GuestSaveTurn reason=\{payRefusal\.reason\} agentLimit=\{isAgentLimitRefusal\(payRefusal\)\} \/>\n\s*: <PayNotice/)
   assert.doesNotMatch(workshop, /extra=\{[\s\S]{0,200}<PayNotice/)
   const native = read('imports/ui/components/NativeCanvasConversation.jsx')
-  assert.match(native, /<ChatTurn who="slatebox" as="div">\{isGuestRefusal\(refusal\) \? <GuestSaveTurn reason=\{refusal\.reason\} \/>\n\s*: <PayNotice refusal=\{refusal\} from="draft" retry=\{\(\) => ask\(refusal\.message\)\} inline ownKey \/>\}<\/ChatTurn>/)
+  assert.match(native, /<ChatTurn who="slatebox" as="div">\{isGuestRefusal\(refusal\) \? <GuestSaveTurn reason=\{refusal\.reason\} agentLimit=\{isAgentLimitRefusal\(refusal\)\} \/>\n\s*: <PayNotice refusal=\{refusal\} from="draft" retry=\{\(\) => ask\(refusal\.message\)\} inline ownKey \/>\}<\/ChatTurn>/)
   const review = read('imports/ui/components/library/review/ReviewPanel.jsx')
   assert.match(review, /<PayNotice refusal=\{turn\.refusal\} from="draft" retry=\{onAgain\} inline \/>/)
   assert.match(review, /onAgain=\{\(\) => ask\(turn\.ask\)\}/)
