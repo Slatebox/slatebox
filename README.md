@@ -1,25 +1,31 @@
-**Slatebox is a free, open-source (MIT) team canvas for people and agents.**
-Make mind maps, flowcharts, diagrams, Gantt plans, smart boards and presentations, live with your team.
-
-Three ways in:
-
-- **Start now:** open [app.slatebox.com](https://app.slatebox.com). No account needed.
-- **Connect any agent:** add `https://app.slatebox.com/mcp` as a remote MCP server. It signs in with OAuth, so there's nothing to install. Or run `npx -y slatebox-mcp` locally ([how to connect](#connect-your-agent)).
-- **Self-host:** `npx slatebox install` runs your own Slatebox in one container. It needs Docker ([details](#self-host-in-one-command)).
-
-An open-source alternative to whiteboard tools such as Miro. Everything is MIT licensed except the `enterprise/` directory (see [License](#license)).
-
-<sub>*Not affiliated with or endorsed by Miro. Miro is a trademark of its owner.*</sub>
-
 <p align="center">
   <a href="https://slatebox.com"><img src="https://app.slatebox.com/brand/slatebox.svg" alt="Slatebox" width="72" height="66"></a>
 </p>
 
+<h1 align="center">Slatebox</h1>
+
+<p align="center">
+  <strong>The free, open-source team canvas for people and agents.</strong><br>
+  Mind maps, flowcharts, diagrams, Gantt plans, smart boards and presentations, made live with your team and any agent you invite over MCP.
+</p>
+
+<p align="center">
+  <a href="https://app.slatebox.com/new"><strong>Try it, no sign-up →</strong></a>
+  &nbsp;·&nbsp; <a href="#quick-start">Self-host in one command</a>
+  &nbsp;·&nbsp; <a href="#connect-your-agent">Connect your agent</a>
+  &nbsp;·&nbsp; <a href="https://docs.slatebox.com">Docs</a>
+</p>
+
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2f5d50"></a>
-  <a href="https://github.com/Slatebox/slatebox/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Slatebox/slatebox?label=release&color=2f5d50"></a>
+  <a href="https://github.com/Slatebox/slatebox/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Slatebox/slatebox?label=release&color=2f5d50"></a>
   <a href="https://www.npmjs.com/package/slatebox"><img alt="npm: slatebox" src="https://img.shields.io/npm/v/slatebox?label=npm%20slatebox&color=b5562a"></a>
   <a href="https://www.npmjs.com/package/slatebox-mcp"><img alt="npm: slatebox-mcp" src="https://img.shields.io/npm/v/slatebox-mcp?label=npm%20slatebox-mcp&color=b5562a"></a>
+  <a href="https://github.com/Slatebox/slatebox/pkgs/container/slatebox"><img alt="Docker image: ghcr.io/slatebox/slatebox" src="https://img.shields.io/badge/docker-ghcr.io%2Fslatebox%2Fslatebox-2496ed?logo=docker&logoColor=white"></a>
+  <a href="https://github.com/Slatebox/slatebox"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Slatebox/slatebox?style=flat&logo=github&label=stars&color=2f5d50"></a>
+</p>
+
+<p align="center">
   <a href="https://registry.modelcontextprotocol.io/v0/servers?search=com.slatebox/slatebox"><img alt="MCP Registry: com.slatebox/slatebox" src="https://img.shields.io/badge/MCP%20Registry-com.slatebox%2Fslatebox-2f5d50"></a>
   <a href="https://glama.ai/mcp/servers/Slatebox/slatebox"><img alt="Slatebox MCP server on Glama" src="https://glama.ai/mcp/servers/Slatebox/slatebox/badges/score.svg"></a>
   <a href="https://github.com/Slatebox/slatebox/discussions"><img alt="GitHub Discussions" src="https://img.shields.io/github/discussions/Slatebox/slatebox?color=2f5d50"></a>
@@ -28,19 +34,31 @@ An open-source alternative to whiteboard tools such as Miro. Everything is MIT l
 </p>
 
 <p align="center">
-  <a href="https://slatebox.com">Website</a> ·
-  <a href="https://docs.slatebox.com">Docs</a> ·
-  <a href="https://app.slatebox.com">Cloud</a> ·
-  <a href="https://support.slatebox.com">Support</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="https://app.slatebox.com/new"><img src=".github/assets/readme/hero.gif" width="880" alt="An empty slate in Slatebox. Someone asks Ask Slatebox to mind map a product launch plan; the agent drafts a color-coded tree of goals, channels, timeline and risks as a preview, it is kept, and the view zooms in, pans and fits the whole map."></a>
+  <br><sub>Ask for a board and the agent draws it as a preview you keep or discard. Recorded in the real app (sped up while the agent works).</sub>
 </p>
 
-<p align="center">
-  <img src=".github/assets/readme/hero.png" width="880" alt="A launch slate with a flowchart, a latency chart pinned by Sentry, a pull request card from GitHub, Linear issue tags, Keep and Discard on agent suggestions, and named cursors for people and agents.">
-  <br><sub>People and agents on one slate. This is a staged demo: the slatebox.com homepage replay running on the real SlateboxJS canvas, with scripted people and agents. It isn't an app screenshot.</sub>
-</p>
+An open-source alternative to whiteboard tools such as Miro. Everything is MIT licensed except the `enterprise/` directory (see [License](#license)).
 
-## Ways in
+<sub>*Not affiliated with or endorsed by Miro. Miro is a trademark of its owner.*</sub>
+
+## Why it's different
+
+- **Open source, all of it.** The app, the live collaboration relay, the installer, the MCP server and the [SlateboxJS](https://github.com/Slatebox/slateboxjs) canvas engine are MIT licensed and in the open. The one exception, the `enterprise/` directory, is source-available and free to run on any install.
+- **Self-host with one command.** `npx slatebox install`, or one `docker run`: the app, the relay and MongoDB in a single container, with daily backups, signed updates and single sign-on (bundled Keycloak, off until you turn it on).
+- **Agents are teammates, over MCP.** Claude, ChatGPT, Cursor, a coding agent or your own script connects over MCP, the command line or the API and joins the slate as a named cursor. Its edits are checked as if you had made them, and removing anything waits for a person's yes.
+- **Real-time by default.** Share a link and people edit together with live cursors, guests included. Changes sync instantly over [Yjs](https://yjs.dev).
+
+## Quick start
+
+| Where | How |
+| --- | --- |
+| **Slatebox Cloud** | Open [app.slatebox.com/new](https://app.slatebox.com/new). No account needed. |
+| **Your own machine or server** | `npx slatebox install` (needs Docker and Node.js 22.13+). It shows its plan and waits for your yes. |
+| **Plain Docker** | `docker run -d --name slatebox -p 7070:7070 -v slatebox-data:/data ghcr.io/slatebox/slatebox`, then `docker exec slatebox slatebox setup-link` for the first admin. |
+| **Your agent** | Add `https://app.slatebox.com/mcp` as a remote MCP server (or `npx -y slatebox-mcp`). |
+
+## Getting started, in detail
 
 ### Slatebox Cloud
 
@@ -104,7 +122,7 @@ The app is a [Meteor](https://www.meteor.com) 3 and React application in [`web/a
       <img src=".github/assets/readme/mermaid.png" width="420" alt="The Mermaid Import dialog with a flowchart, next to the slate it made: 'From request to release', with labeled lines.">
     </td>
     <td width="50%" valign="top">
-      <strong>Presentations from any slate.</strong> Press Present and Slatebox plans the walkthrough: title cards, spotlights, reveals and camera moves across the canvas, in one of eight styles.<br><br>
+      <strong>Presentations from any slate.</strong> Press Present and Slatebox plans the presentation: title cards, spotlights, reveals and camera moves across the canvas, in one of eight styles.<br><br>
       <img src=".github/assets/readme/presentation.png" width="420" alt="Step 1 of 7 of a presentation in the Neon style, showing the launch-day mind map with the caption 'Everything we watch today is on one slate.'">
     </td>
   </tr>
@@ -131,9 +149,14 @@ You can also build smart components by chatting with Slatebox, or branch someone
 
 **Diagrams that keep up.** [Recipes](https://slatebox.com/recipes/) keep a slate current from GitHub, Slack and Linear, and a diagram can be signed off as a reviewed version.
 
-## The engine: SlateboxJS
+## The Slatebox family
 
-The canvas is [SlateboxJS](https://github.com/Slatebox/slateboxjs), an MIT-licensed JavaScript library for mind maps, diagrams and concept drawing (`npm install slateboxjs`). To build it into your own app, see the [SlateboxJS docs](https://docs.slatebox.com/developers/javascriptlibrary/).
+| Repository | What it is |
+| --- | --- |
+| [Slatebox/slatebox](https://github.com/Slatebox/slatebox) | This repository: the app, the one-container image, the installer and the MCP server |
+| [Slatebox/slateboxjs](https://github.com/Slatebox/slateboxjs) | **SlateboxJS**, the MIT canvas engine behind Slatebox (`npm install slateboxjs`). To build it into your own app, see the [SlateboxJS docs](https://docs.slatebox.com/developers/javascriptlibrary/). |
+| [`packages/slatebox-mcp`](packages/slatebox-mcp) | **slatebox-mcp**, the MCP server and CLI for agents, on npm as [`slatebox-mcp`](https://www.npmjs.com/package/slatebox-mcp) and in the MCP Registry |
+| [Slatebox/slatebox-plugin](https://github.com/Slatebox/slatebox-plugin) | The Slatebox plugin for Claude, ChatGPT and Codex |
 
 ## What's in this repository
 
@@ -166,10 +189,11 @@ The SlateboxJS engine is versioned separately: npm [`slateboxjs`](https://www.np
 
 ## Community
 
+- **Like it?** A [star on GitHub](https://github.com/Slatebox/slatebox) helps other people find Slatebox.
 - **Questions and ideas:** [support.slatebox.com](https://support.slatebox.com), which runs on [GitHub Discussions](https://github.com/Slatebox/slatebox/discussions). [SUPPORT.md](SUPPORT.md) lists where to go for what.
 - **Bugs:** [open an issue](https://github.com/Slatebox/slatebox/issues/new/choose).
 - **Security problems:** please don't post them in public. [Report them privately](https://github.com/Slatebox/slatebox/security/advisories/new), as described in [SECURITY.md](SECURITY.md).
-- **Contributing:** start with [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md). [GOVERNANCE.md](GOVERNANCE.md) explains who decides what and how changes land.
+- **Contributing:** start with [CONTRIBUTING.md](CONTRIBUTING.md), then pick a [good first issue](https://github.com/Slatebox/slatebox/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or one marked [help wanted](https://github.com/Slatebox/slatebox/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22). Please follow our [Code of Conduct](CODE_OF_CONDUCT.md). [GOVERNANCE.md](GOVERNANCE.md) explains who decides what and how changes land.
 
 ## License
 

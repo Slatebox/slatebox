@@ -5,18 +5,19 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { appVersion, bugReportUrl, describeBrowser, helpLinks, HELP_CENTER, COMMUNITY, CONTACT } from "../web/app/imports/ui/common/supportLinks.mjs";
+import { appVersion, bugReportUrl, describeBrowser, helpLinks, HELP_CENTER, COMMUNITY, CONTACT, REPO } from "../web/app/imports/ui/common/supportLinks.mjs";
 
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
 const chromeMac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.86 Safari/537.36";
 
-test("the menu offers the help center, the community, a bug report and the contact form, in that order", () => {
+test("the menu offers the help center, the community, a bug report, the contact form and the source, in that order", () => {
   const links = helpLinks({ commit: "08dfa2316c0ffee", userAgent: chromeMac, host: "app.slatebox.com" });
-  assert.deepEqual(links.map((l) => [l.id, l.label]), [["docs", "Help center"], ["community", "Ask the community"], ["bug", "Report a bug"], ["contact", "Contact us"]]);
+  assert.deepEqual(links.map((l) => [l.id, l.label]), [["docs", "Help center"], ["community", "Ask the community"], ["bug", "Report a bug"], ["contact", "Contact us"], ["source", "Slatebox on GitHub"]]);
   assert.equal(links[0].href, "https://docs.slatebox.com/");
   assert.equal(links[1].href, "https://support.slatebox.com/");
   assert.equal(links[3].href, "https://slatebox.com/contact/");
-  assert.deepEqual([HELP_CENTER, COMMUNITY, CONTACT], links.filter((l) => l.id !== "bug").map((l) => l.href));
+  assert.equal(links[4].href, "https://github.com/Slatebox/slatebox");
+  assert.deepEqual([HELP_CENTER, COMMUNITY, CONTACT, REPO], links.filter((l) => l.id !== "bug").map((l) => l.href));
   for (const link of links) assert.match(link.href, /^https:\/\//, link.id + " is not a web address");
 });
 

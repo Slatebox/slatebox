@@ -44,6 +44,8 @@ export function helpLinks(context = {}) {
     { id: 'community', label: 'Ask the community', detail: 'Questions and ideas at support.slatebox.com', href: COMMUNITY },
     { id: 'bug', label: 'Report a bug', detail: 'Fills in the app version and your browser', href: bugReportUrl(context) },
     { id: 'contact', label: 'Contact us', detail: 'Private questions, answered by a person', href: CONTACT },
+    // Last and quiet: where the source lives. A plain link, no count and no prompt.
+    { id: 'source', label: 'Slatebox on GitHub', detail: 'Free and open source: star it, read it, help build it', href: REPO },
   ]
 }
 

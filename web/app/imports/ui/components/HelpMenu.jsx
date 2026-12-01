@@ -1,5 +1,6 @@
 // Help and support: a row in the navigation that opens a short menu (common/supportLinks.mjs): the help center, the
-// community, a bug report filled in with the app version and browser, and the contact form. When the support chat is
+// community, a bug report filled in with the app version and browser, the contact form, and last a quiet link to the
+// source on GitHub. When the support chat is
 // loaded on this deployment, it is offered first. What's new (common/whatsNew.mjs) opens slatebox.com/changelog at this
 // release line, with a dot on it and on the row until it has been opened on this line. Send feedback (signed in,
 // guests too) opens the feedback dialog (components/feedback/FeedbackDialog.jsx), first after the support chat.
@@ -18,6 +19,7 @@ import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined'
 import BugReportOutlinedIcon from '@mui/icons-material/BugReportOutlined'
 import MailOutlineIcon from '@mui/icons-material/MailOutline'
+import GitHubIcon from '@mui/icons-material/GitHub'
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline'
 import NewReleasesOutlinedIcon from '@mui/icons-material/NewReleasesOutlined'
 import RateReviewOutlinedIcon from '@mui/icons-material/RateReviewOutlined'
@@ -27,7 +29,7 @@ import { feedbackOpenAtom } from '../jotai/atoms'
 import { isUnread, markSeen, readSeen, whatsNewUrl } from '../common/whatsNew.mjs'
 import release from '../common/release.json'
 
-const icons = { docs: MenuBookOutlinedIcon, community: ForumOutlinedIcon, bug: BugReportOutlinedIcon, contact: MailOutlineIcon }
+const icons = { docs: MenuBookOutlinedIcon, community: ForumOutlinedIcon, bug: BugReportOutlinedIcon, contact: MailOutlineIcon, source: GitHubIcon }
 const storage = () => (typeof window === 'undefined' ? undefined : window.localStorage)
 
 // A small dot that says "something new here"; the words for screen readers go with the item it sits on.
