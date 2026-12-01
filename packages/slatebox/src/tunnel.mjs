@@ -4,6 +4,7 @@ import { EXIT, InstallError } from './errors.mjs'
 import { probeAddress } from './phones.mjs'
 import { notATunnelToken, pasteSteps, tunnelTokenInfo } from './targets/cloudflare.mjs'
 import { resolveRef } from './secrets.mjs'
+import { runAs } from './invocation.mjs'
 
 export const TUNNEL_USAGE = 'tunnel [status | token | off]'
 
@@ -36,11 +37,11 @@ export async function tunnelCommand(ctx, record, sub, flags, { reapply, status, 
     if (!sub || sub === 'status') {
       ctx.out.event({ event: 'done', name: record.name, tunnel: null, address: record.address?.url })
       ctx.out.say(record.address?.team
-        ? `"${record.name}" uses the team address ${record.address.url}: see slatebox status and slatebox address.`
-        : `"${record.name}" has no Cloudflare Tunnel of its own; it is at ${record.address?.url}. Add one with: slatebox install --cloudflare-tunnel <host>${name}`)
+        ? `"${record.name}" uses the team address ${record.address.url}: see ${runAs()} status and ${runAs()} address.`
+        : `"${record.name}" has no Cloudflare Tunnel of its own; it is at ${record.address?.url}. Add one with: ${runAs()} install --cloudflare-tunnel <host>${name}`)
       return 0
     }
-    throw new InstallError(EXIT.USAGE, `"${record.name}" has no Cloudflare Tunnel of its own. Add one with: slatebox install --cloudflare-tunnel <host>${name}`)
+    throw new InstallError(EXIT.USAGE, `"${record.name}" has no Cloudflare Tunnel of its own. Add one with: ${runAs()} install --cloudflare-tunnel <host>${name}`)
   }
   if (!sub || sub === 'status') {
     const current = await status(record)
@@ -49,7 +50,7 @@ export async function tunnelCommand(ctx, record, sub, flags, { reapply, status, 
     ctx.out.event({ event: 'done', ...result })
     if (!ctx.json) {
       const t = current.tunnel
-      ctx.out.say(`Tunnel      ${t ? (t.ready ? `connected (${t.connections} connection${t.connections === 1 ? '' : 's'})` : t.state === 'failed' ? 'refused by Cloudflare: slatebox tunnel token gives it a new token' : 'not connected') : 'unknown (this image cannot say)'}`)
+      ctx.out.say(`Tunnel      ${t ? (t.ready ? `connected (${t.connections} connection${t.connections === 1 ? '' : 's'})` : t.state === 'failed' ? `refused by Cloudflare: ${runAs()} tunnel token gives it a new token` : 'not connected') : 'unknown (this image cannot say)'}`)
       ctx.out.say(`Address     ${record.address.url}: ${answers.ok ? 'answers as this Slatebox from outside' : answers.problem}`)
     }
     return answers.ok && current.health === 'healthy' ? 0 : EXIT.PRECONDITION

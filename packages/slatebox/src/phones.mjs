@@ -6,6 +6,7 @@
 // /api/v1 and the read-only /live relay). Phones are free on every install.
 import { phonesAndSignup } from './answers.mjs'
 import { EXIT, InstallError } from './errors.mjs'
+import { runAs } from './invocation.mjs'
 
 export const PHONES_USAGE = 'phones [on | off | qr | status]'
 
@@ -32,7 +33,7 @@ export async function probeAddress(ctx, url) {
     return { ok: false, problem: `Cloudflare Access is in front of ${origin}: the phone app and agents cannot sign in through its login page. Leave Slatebox's address out of Access (Slatebox has its own sign-in).` }
   }
   if (response.status === 530 || /error code:? 1033\b/i.test(body)) {
-    return { ok: false, problem: `Cloudflare cannot reach a connector for ${origin} (530/1033): the tunnel is not connected. See slatebox status and slatebox logs --service tunnel.` }
+    return { ok: false, problem: `Cloudflare cannot reach a connector for ${origin} (530/1033): the tunnel is not connected. See ${runAs()} status and ${runAs()} logs --service tunnel.` }
   }
   if (response.status === 421) {
     return { ok: false, problem: `${origin} reached Slatebox under another name (421): the tunnel's or proxy's host header must be ${new URL(origin).host}, and SLATEBOX_URL must be ${origin}.` }
@@ -75,9 +76,9 @@ export async function phoneLines(ctx, answers, { probe = true } = {}) {
     else ctx.out.step('phones', 'warn', checked.problem)
   }
   const name = answers.name === 'slatebox' ? '' : ` --name ${answers.name}`
-  if (ctx.imageCaps && !ctx.imageCaps.settings?.includes('SLATEBOX_MOBILE')) return ['', `Phone app: this image predates it. slatebox upgrade${name} gets one that has it.`]
-  if (state.mobile === 'off') return ['', `Phone app: off. Turn it on with: slatebox phones on${name}`]
-  if (state.mobile === 'admin') return ['', `Phone app: off until an admin turns it on (Admin › Phones), or: slatebox phones on${name}`]
+  if (ctx.imageCaps && !ctx.imageCaps.settings?.includes('SLATEBOX_MOBILE')) return ['', `Phone app: this image predates it. ${runAs()} upgrade${name} gets one that has it.`]
+  if (state.mobile === 'off') return ['', `Phone app: off. Turn it on with: ${runAs()} phones on${name}`]
+  if (state.mobile === 'admin') return ['', `Phone app: off until an admin turns it on (Admin › Phones), or: ${runAs()} phones on${name}`]
   const page = pairingUrl(answers.address.url)
   return ['', `Phone app: on. Scan this on a phone, or open ${page}`, ...(await qr(ctx, page)),
     `Sign-up: ${state.signup === 'invite' ? 'invite only (admins invite from the Team page)' : 'anyone who can reach this address'}.`]
@@ -93,7 +94,7 @@ export async function phonesCommand(ctx, record, sub, { reapply }) {
     const status = { name: record.name, address: record.address?.url, mobile: state.mobile, signup: state.signup, pairing: state.possible ? pairingUrl(record.address.url) : null }
     ctx.out.event({ event: 'done', ...status })
     if (!ctx.json) {
-      const shown = { on: 'on', off: 'off (slatebox phones on)', admin: 'off until an admin turns it on (Admin › Phones)', never: 'not possible at this address: phones need https and a public name (a team address, your own Cloudflare Tunnel or your own domain)' }[state.mobile]
+      const shown = { on: 'on', off: `off (${runAs()} phones on)`, admin: 'off until an admin turns it on (Admin › Phones)', never: 'not possible at this address: phones need https and a public name (a team address, your own Cloudflare Tunnel or your own domain)' }[state.mobile]
       ctx.out.say(`Phone app   ${shown}`)
       ctx.out.say(`Sign-up     ${state.signup === 'invite' ? 'invite only' : 'anyone who can reach this address'}`)
       if (status.pairing) ctx.out.say(`Pairing     ${status.pairing}`)
@@ -101,7 +102,7 @@ export async function phonesCommand(ctx, record, sub, { reapply }) {
     return 0
   }
   if (sub === 'qr') {
-    if (!state.possible) throw new InstallError(EXIT.PRECONDITION, `"${record.name}" is at ${record.address?.url}: phones need https and a public name. Add a team address: slatebox install --team-address <name>`)
+    if (!state.possible) throw new InstallError(EXIT.PRECONDITION, `"${record.name}" is at ${record.address?.url}: phones need https and a public name. Add a team address: ${runAs()} install --team-address <name>`)
     const page = pairingUrl(record.address.url)
     ctx.out.event({ event: 'done', name: record.name, pairing: page })
     if (!ctx.json) {
@@ -111,7 +112,7 @@ export async function phonesCommand(ctx, record, sub, { reapply }) {
     return 0
   }
   if (sub === 'on' || sub === 'off') {
-    if (sub === 'on' && !state.possible) throw new InstallError(EXIT.PRECONDITION, `"${record.name}" is at ${record.address?.url}: phones need https and a public name. Add a team address: slatebox install --team-address <name>`)
+    if (sub === 'on' && !state.possible) throw new InstallError(EXIT.PRECONDITION, `"${record.name}" is at ${record.address?.url}: phones need https and a public name. Add a team address: ${runAs()} install --team-address <name>`)
     if (record.mobile === sub) {
       ctx.out.event({ event: 'done', name: record.name, mobile: sub, nothingToChange: true })
       ctx.out.say(`The phone app is already ${sub} for "${record.name}".`)
@@ -120,7 +121,7 @@ export async function phonesCommand(ctx, record, sub, { reapply }) {
     const done = await reapply(ctx, { ...record, mobile: sub })
     ctx.out.event({ event: 'done', ...done, mobile: sub })
     ctx.out.say(sub === 'on'
-      ? `The phone app is on for ${done.address}. Pairing page: ${pairingUrl(done.address)} (slatebox phones qr)`
+      ? `The phone app is on for ${done.address}. Pairing page: ${pairingUrl(done.address)} (${runAs()} phones qr)`
       : `The phone app is off for ${done.address}: signed-in phones stop working at their next request.`)
     return 0
   }

@@ -436,8 +436,8 @@ async function teamHealth(ctx, host, answers) {
   // A refused tunnel stays down until it gets a new token: no point probing the address.
   if (tunnel?.state === 'failed') {
     return { ok: true, warning: answers.address.tunnel
-      ? `Slatebox is healthy on this computer, but Cloudflare refused its tunnel's connector token (the tunnel was deleted, or the token replaced), so ${answers.address.url} does not reach it. See slatebox logs --service tunnel; slatebox tunnel token gives it a new token.`
-      : `Slatebox is healthy on this computer, but Cloudflare refused its secure tunnel (a revoked token or a suspended address), so ${answers.address.url} does not reach it. See slatebox status and slatebox logs --service tunnel; slatebox address rotate gets a new token.` }
+      ? `Slatebox is healthy on this computer, but Cloudflare refused its tunnel's connector token (the tunnel was deleted, or the token replaced), so ${answers.address.url} does not reach it. See ${runAs()} logs --service tunnel; ${runAs()} tunnel token gives it a new token.`
+      : `Slatebox is healthy on this computer, but Cloudflare refused its secure tunnel (a revoked token or a suspended address), so ${answers.address.url} does not reach it. See ${runAs()} status and ${runAs()} logs --service tunnel; ${runAs()} address rotate gets a new token.` }
   }
 
   const url = `${answers.address.url}/readyz`

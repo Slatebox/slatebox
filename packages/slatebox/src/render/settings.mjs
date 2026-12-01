@@ -11,6 +11,7 @@ import { EXIT, InstallError } from '../errors.mjs'
 import { aiEnv } from '../ai/settings-adapter.mjs'
 import { phonesAndSignup } from '../answers.mjs'
 import { tunnelName } from '../targets/cloudflare.mjs'
+import { runAs } from '../invocation.mjs'
 
 // The disclosure for an address reached through Cloudflare (owner-approved wording).
 export const CLOUDFLARE_DISCLOSURE = 'HTTPS ends at Cloudflare; your slates, files and database stay on your server.'
@@ -77,7 +78,7 @@ export function settingsFor(answers, caps, { deferred = false } = {}) {
   // of an older image must still go through).
   const optional = (name, what, consequence) => {
     if (known.has(name) || deferred) { require(name, what); return true }
-    warnings.push(`This Slatebox image predates ${what}, so it is left out: ${consequence}. slatebox upgrade gets an image that has it.`)
+    warnings.push(`This Slatebox image predates ${what}, so it is left out: ${consequence}. ${runAs()} upgrade gets an image that has it.`)
     return false
   }
   const phones = phonesAndSignup(answers)
@@ -92,7 +93,7 @@ export function settingsFor(answers, caps, { deferred = false } = {}) {
         require('SLATEBOX_SSO_ADMIN_PUBLIC', 'opening the Keycloak admin console on an internet address')
         env.SLATEBOX_SSO_ADMIN = 'open'
         env.SLATEBOX_SSO_ADMIN_PUBLIC = 'yes'
-        warnings.push(`Keycloak's admin console is open on the internet at ${answers.address.url}/auth/admin. Close it once single sign-on is set up: slatebox install --sso-admin closed`)
+        warnings.push(`Keycloak's admin console is open on the internet at ${answers.address.url}/auth/admin. Close it once single sign-on is set up: ${runAs()} install --sso-admin closed`)
       } else {
         notes.push(`Keycloak's admin console stays closed on ${answers.address.url}, which the internet can reach. To open it there on purpose: --sso-admin open --sso-admin-public`)
       }
