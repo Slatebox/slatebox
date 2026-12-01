@@ -5,25 +5,36 @@
 import { Meteor } from 'meteor/meteor'
 import { SlateAccess, Slates } from '../../imports/api/common/models'
 import { openSlateRole } from '../common/slate-open-role.mjs'
+import { slateVisibility } from '../methods/slate-role.mjs'
 import { slateOpenStores } from '../methods/slates'
 import { publishedDeckOf } from '../methods/presentations'
-import { createOembed } from './core.mjs'
+import { createOembed, embedKeyOf } from './core.mjs'
 
-const slateFields = { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } }
+export const deckSlateFields = { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } }
+
+// Nobody signed in with no drive key has no drive role (projects/project-role.mjs), so the open rule
+// is asked without the drive lookup: a private slate's page costs one read.
+const nobodyStores = { ...slateOpenStores, projectRoleOf: null }
 
 export const oembed = createOembed({
   origin: () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(),
   // Nobody signed in: what a frame on another site opens.
-  openSlate: (key, projectKey) => openSlateRole(slateOpenStores, key, null, { projectKey }),
-  async findSlateShareId(key) {
-    const slate = await Slates.findOneAsync({ $or: [{ shareId: key }, { 'options.url_name': key }] }, { fields: { shareId: 1 } })
-    if (slate) return slate.shareId
-    const grant = await SlateAccess.findOneAsync({ accessKey: key }, { fields: { slateId: 1 } })
-    if (!grant) return null
-    return (await Slates.findOneAsync({ _id: grant.slateId }, { fields: { shareId: 1 } }))?.shareId ?? null
+  openSlate: (key, projectKey) => openSlateRole(projectKey ? slateOpenStores : nobodyStores, key, null, { projectKey }),
+  async explainSlate(key) {
+    let slate = await Slates.findOneAsync({ $or: [{ shareId: key }, { 'options.url_name': key }] }, { fields: { _id: 1, userId: 1, shareId: 1, options: 1 } })
+    if (!slate) {
+      const grant = await SlateAccess.findOneAsync({ accessKey: key }, { fields: { slateId: 1 } })
+      if (!grant) return null
+      slate = await Slates.findOneAsync({ _id: grant.slateId }, { fields: { _id: 1, userId: 1, shareId: 1, options: 1 } })
+      if (!slate) return null
+    }
+    const visibility = slateVisibility(slate)
+    const linkKey = visibility === 'unlisted' ? embedKeyOf(slate, await slateOpenStores.listGrants({ slateId: slate._id, type: visibility })) : null
+    return { shareId: slate.shareId, visibility, linkKey }
   },
+  listGrants: (query) => slateOpenStores.listGrants(query),
   async publishedPresentation(shareId) {
-    const slate = await Slates.findOneAsync({ shareId }, slateFields)
+    const slate = await Slates.findOneAsync({ shareId }, deckSlateFields)
     return slate ? publishedDeckOf(slate) : null
   },
 })

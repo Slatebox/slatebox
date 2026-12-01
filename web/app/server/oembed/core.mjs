@@ -8,13 +8,17 @@
 //                                                on the page of a slate or presentation that embeds
 //                                                (server/startup.js), so readers find the endpoint
 //
-// What embeds is exactly what anyone with the link already opens, signed out: the slate's own
-// open rule (server/common/slate-open-role.mjs) asked for nobody. A public slate, an unlisted
-// slate's link, a drive link (?p=<key>), and a published presentation (the /present page's rule).
-// A private slate never embeds and its link answers as if nothing were there. The frame shows the
-// same address the link names, so an embed never reaches further than the link pasted.
+// What embeds is what anyone with the link already opens signed out, view only: the slate's own
+// open rule (server/common/slate-open-role.mjs) asked for nobody, answering READ. A public slate,
+// an unlisted slate's view-only link, and a published presentation (the /present page's rule).
+// A link that lets anyone comment or edit does not embed: the frame is read-only only in the
+// browser, so a reader could drop /-/embed and edit. A drive link (?p=<key>) does not embed as a
+// drive link (the canvas does not pass the key on): it embeds as the slate's own address when that
+// opens. A private slate never embeds and its link answers as if nothing were there. The frame
+// shows the same address the link names, so an embed never reaches further than the link pasted.
 //
 // Pure: the Meteor side (server/oembed/meteor.js) passes the stores in.
+import { resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
 
 export const OEMBED_PATH = '/api/v1/oembed'
 export const OEMBED_VERSION = '1.0'
@@ -104,26 +108,57 @@ export function iframeHtml(src, title, { width, height }) {
 }
 
 /**
+ * The key a slate embeds by, from its own row and its grants of its current visibility (the same
+ * rows the open rule reads), or null: the address itself when it opens view-only for nobody signed
+ * in, else an unlisted slate's general view-only link. The open rule's own function decides, with
+ * no further reads.
+ */
+export function embedKeyOf(slate, grants = []) {
+  if (!slate?.shareId || !KEY.test(slate.shareId)) return null
+  const visibility = slateVisibility(slate)
+  if (visibility === 'private') return null
+  const rows = grants.filter((row) => row.slateId === slate._id && row.type === visibility)
+  if (resolveSlateRole(slate, null, false, rows, undefined) === 'READ') return slate.shareId
+  if (visibility !== 'unlisted') return null
+  const link = rows.find((row) => !row.userId && typeof row.accessKey === 'string' && KEY.test(row.accessKey) &&
+    resolveSlateRole(slate, null, false, rows, row.accessKey) === 'READ')
+  return link ? link.accessKey : null
+}
+
+/**
  * stores:
  *   origin() -> this server's address
  *   openSlate(key, projectKey) -> what the slate open rule answers for nobody signed in:
  *     { slate, accessLevel } when it opens, null or { found: false } otherwise
- *   findSlateShareId(key) -> the share id of the slate a key names, whoever may open it, or null
- *     (only for telling a caller who may read it why it does not embed)
+ *   explainSlate(key) -> { shareId, visibility, linkKey } of the slate a key names, whoever may
+ *     open it (linkKey: its general view-only link, embedKeyOf), or null. Only for telling a
+ *     caller who may read it why it does not embed.
  *   publishedPresentation(shareId) -> the deck /present/<shareId> plays, or null
+ *   listGrants({ slateId, type }) -> the slate's grants of that visibility (get_slate's embedUrl)
  *   slateImage(slate) -> { url, width, height } of the slate's share picture, or null
+ *
+ * Why a link does not embed (resolve's reason), and who may be told:
+ *   anyone (the link opens for anyone who has it, so saying so tells nothing new):
+ *     'editable'   the link lets anyone who has it comment or edit
+ *     'drive_link' a drive link; the slate's own address does not open signed out
+ *   only a caller who may open the slate (embeds.get checks):
+ *     'private'    the slate is private
+ *     'unlisted'   an unlisted slate's address that needs its link (linkKey, when it has a view-only one)
+ *     'no_deck'    a /present link of a slate with no published presentation
  */
-export function createOembed({ origin: originSetting, openSlate, findSlateShareId, publishedPresentation, slateImage = () => null }) {
+export function createOembed({ origin: originSetting, openSlate, explainSlate = async () => null, publishedPresentation, listGrants = async () => [], slateImage = () => null }) {
   const origin = () => originOf(originSetting())
 
-  // { embed, shareId }: embed is what any signed-out reader gets (null when nothing), shareId the
-  // slate the link names (when one does), for a reader who may open it to learn why.
-  async function resolve(target) {
+  // { embed, shareId, reason, linkKey }: embed is what any signed-out reader gets (null when
+  // nothing); shareId the slate the link names (when one does) and reason why it does not embed.
+  // explain: false skips the reads only an explanation needs (the pages' discovery, get_slate).
+  // deck: the /present page's published deck when the caller already read it (null: none).
+  async function resolve(target, { explain = true, deck: knownDeck } = {}) {
     const here = origin()
-    if (!here || !target) return { embed: null, shareId: null }
+    if (!here || !target) return { embed: null, shareId: null, reason: null }
     if (target.kind === 'presentation') {
-      const deck = await publishedPresentation(target.shareId)
-      if (!deck) return { embed: null, shareId: target.shareId }
+      const deck = knownDeck !== undefined ? knownDeck : await publishedPresentation(target.shareId)
+      if (!deck) return { embed: null, shareId: target.shareId, reason: 'no_deck' }
       const thumbnail = typeof deck.imageUrl === 'string' && Number.isInteger(deck.imageWidth) && Number.isInteger(deck.imageHeight)
         ? { url: deck.imageUrl, width: deck.imageWidth, height: deck.imageHeight } : null
       return {
@@ -139,22 +174,36 @@ export function createOembed({ origin: originSetting, openSlate, findSlateShareI
         },
       }
     }
-    const opened = await openSlate(target.key, target.projectKey)
-    if (!opened?.slate || !opened.accessLevel) {
-      return { embed: null, shareId: opened?.slate?.shareId ?? (await findSlateShareId(target.key)) ?? null }
+    // The slate's own address (a drive link's key is never passed on: the canvas does not read it).
+    const own = { kind: 'slate', key: target.key, projectKey: null }
+    const opened = await openSlate(target.key, null)
+    if (opened?.slate && opened.accessLevel === 'READ') return { shareId: opened.slate.shareId, reason: null, embed: slateEmbed(here, own, opened.slate) }
+    // Opens for anyone, but not view-only.
+    if (opened?.slate && opened.accessLevel) return { embed: null, shareId: opened.slate.shareId, reason: 'editable', accessLevel: opened.accessLevel }
+    if (!explain) return { embed: null, shareId: null, reason: null }
+    if (target.projectKey) {
+      const viaDrive = await openSlate(target.key, target.projectKey)
+      if (viaDrive?.slate && viaDrive.accessLevel) return { embed: null, shareId: viaDrive.slate.shareId, reason: 'drive_link' }
     }
-    const { slate } = opened
+    const known = await explainSlate(target.key)
+    if (!known?.shareId) return { embed: null, shareId: null, reason: null }
     return {
-      shareId: slate.shareId,
-      embed: {
-        kind: 'slate',
-        title: plain(slate.options?.name, 120) || 'Untitled slate',
-        author: null,
-        page: pageUrl(here, target),
-        frame: frameUrl(here, target),
-        size: SLATE_SIZE,
-        thumbnail: slateImage(slate) || null,
-      },
+      embed: null,
+      shareId: known.shareId,
+      reason: known.visibility === 'unlisted' ? 'unlisted' : 'private',
+      link: known.visibility === 'unlisted' && known.linkKey ? pageUrl(here, { kind: 'slate', key: known.linkKey, projectKey: null }) : null,
+    }
+  }
+
+  function slateEmbed(here, target, slate) {
+    return {
+      kind: 'slate',
+      title: plain(slate.options?.name, 120) || 'Untitled slate',
+      author: null,
+      page: pageUrl(here, target),
+      frame: frameUrl(here, target),
+      size: SLATE_SIZE,
+      thumbnail: slateImage(slate) || null,
     }
   }
 
@@ -186,24 +235,34 @@ export function createOembed({ origin: originSetting, openSlate, findSlateShareI
     return body
   }
 
-  /** The discovery <link> for a page this server answers (path and its query), or '' when it does not embed. */
-  async function discoveryHead(path, query = {}) {
+  /**
+   * The discovery <link> for a page this server answers (its path), or '' when it does not embed.
+   * deck: for a /present page, the published deck the page already read (null: none), so it is not read twice.
+   */
+  async function discoveryHead(path, { deck } = {}) {
     const here = origin()
     if (!here || typeof path !== 'string') return ''
-    const p = typeof query?.p === 'string' ? `?p=${encodeURIComponent(query.p)}` : ''
-    const target = embedTarget(`${here}${path.split('?')[0]}${p}`, here)
+    const target = embedTarget(`${here}${path.split('?')[0]}`, here)
     if (!target) return ''
-    const { embed } = await resolve(target)
+    const { embed } = await resolve(target, { explain: false, deck })
     if (!embed) return ''
     return `<link rel="alternate" type="application/json+oembed" href="${html(oembedUrl(here, embed.page))}" title="${html(embed.title)}">`
   }
 
-  /** get_slate's embedUrl and oembedUrl: the slate's own address when anyone with it may open it, else null. */
+  /**
+   * get_slate's embedUrl and oembedUrl, from the slate row it already has: the slate's own address
+   * when it opens view-only for anyone, else an unlisted slate's general view-only link, else nulls.
+   */
   async function forSlate(slate) {
-    if (!slate?.shareId || !KEY.test(slate.shareId)) return { embedUrl: null, oembedUrl: null }
-    const { embed } = await resolve({ kind: 'slate', key: slate.shareId, projectKey: null })
-    if (!embed) return { embedUrl: null, oembedUrl: null }
-    return { embedUrl: embed.frame, oembedUrl: oembedUrl(origin(), embed.page) }
+    const here = origin()
+    if (!here || !slate?.shareId) return { embedUrl: null, oembedUrl: null }
+    const visibility = slateVisibility(slate)
+    if (visibility === 'private') return { embedUrl: null, oembedUrl: null }
+    const grants = visibility === 'public' ? [] : await listGrants({ slateId: slate._id, type: visibility })
+    const key = embedKeyOf(slate, grants)
+    if (!key) return { embedUrl: null, oembedUrl: null }
+    const target = { kind: 'slate', key, projectKey: null }
+    return { embedUrl: frameUrl(here, target), oembedUrl: oembedUrl(here, pageUrl(here, target)) }
   }
 
   return { origin, resolve, answer, discoveryHead, forSlate }

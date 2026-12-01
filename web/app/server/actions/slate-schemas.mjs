@@ -255,13 +255,13 @@ export const slateComponents = {
       url: { type: 'string', format: 'uri', description: 'The address you open the slate at.' },
       embed: {
         type: ['object', 'null'],
-        description: 'The published picture of this board and its embed code, or null when none is published.',
+        description: 'The published picture of this board and the code that embeds that picture, or null when none is published. For the live slate in a frame, use embedUrl.',
         properties: { url: text, code: text },
       },
       embedUrl: {
         type: ['string', 'null'],
         format: 'uri',
-        description: 'The live, read-only slate in a frame (an <iframe> src), or null when the slate is private: what anyone with its address sees.',
+        description: 'The live, read-only slate in a frame (an <iframe> src): its address, or an unlisted slate\'s view-only link, when either opens view-only for anyone. Null when the slate is private or its only links let people comment or edit.',
       },
       oembedUrl: {
         type: ['string', 'null'],

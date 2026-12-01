@@ -9,7 +9,8 @@ import { presentationMeta } from './common/presentationMeta.mjs'
 import { slateShareImage, slateShareText } from './common/share-image.mjs'
 import { libraryItemHead, librarySlugOf } from './library/item-meta.mjs'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
-import { oembed } from './oembed/meteor'
+import { deckSlateFields, oembed } from './oembed/meteor'
+import { publishedDeckOf } from './methods/presentations'
 import { LibraryItems } from '../imports/api/common/models'
 import setup from './email/setup'
 import { storedFileBase } from './common/fileStore'
@@ -248,23 +249,13 @@ onPageLoad(async (sink) => {
   if (match) {
     const [, pathType, slateId] = match
 
+    // The deck /present/<id> plays: the slate's published presentation made by someone who may edit it
+    // (publishedDeckOf, the player's own rule), so the page's meta and its oEmbed name the same deck.
     const presentation =
-      pathType === 'present'
-        ? await SlatePresentations.findOneAsync(
-            { slateShareId: slateId, isPublished: true },
-            {
-              fields: {
-                name: 1,
-                description: 1,
-                imageUrl: 1,
-                imageWidth: 1,
-                imageHeight: 1,
-                author: 1,
-                created: 1,
-                updated: 1,
-              },
-            }
-          )
+      pathType === 'present' && /^[A-Za-z0-9_-]{1,80}$/.test(slateId)
+        ? await Slates.findOneAsync({ shareId: slateId }, deckSlateFields)
+          .then((row) => (row ? publishedDeckOf(row) : null))
+          .catch(() => null)
         : null
 
     // A public slate's link shows a picture of its board, with its name (share-image.mjs); any other, the logo.
@@ -309,7 +300,7 @@ onPageLoad(async (sink) => {
     sink.appendToHead(presentationMeta({ author: presentation?.author || 'Slatebox', ...(boardImage && !presentation?.imageUrl && { 'twitter:card': 'summary_large_image' }) }, 'name'))
     // oEmbed discovery (server/oembed): Notion, Confluence and other readers find the live embed of a slate or
     // presentation anyone with this link opens. Nothing on a private slate's page.
-    const discovery = await oembed.discoveryHead(urlPath, (typeof url === 'object' && url?.query) || sink.request.query || {}).catch(() => '')
+    const discovery = await oembed.discoveryHead(urlPath, pathType === 'present' ? { deck: presentation } : {}).catch(() => '')
     if (discovery) sink.appendToHead(discovery)
     if (!presentation) {
       appendDefaults(sink)

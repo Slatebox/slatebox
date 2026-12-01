@@ -116,6 +116,8 @@ export function defineAction(definition) {
     }
     if (kind === 'read' && http.method !== 'GET') fail(id, 'a read is a GET')
     if (kind === 'write' && http.method === 'GET') fail(id, 'a write is never a GET')
+    if (http.ignoreUnknownQuery !== undefined && (http.ignoreUnknownQuery !== true || http.method !== 'GET'))
+      fail(id, 'ignoreUnknownQuery is true on a GET or left out')
   }
   // A visitor has no account and no token: it may only read what a token may also read, and
   // the read has an HTTP route.

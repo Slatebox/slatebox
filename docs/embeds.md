@@ -6,29 +6,35 @@ free on every plan and on every self-hosted server.
 
 ## What embeds
 
-An embed shows what anyone with the link already sees when signed out. Nothing more.
+An embed shows what anyone with the link already sees when signed out, and only when that is
+view-only. Nothing more.
 
 | Link | Embeds? |
 | --- | --- |
 | A public slate (`/canvas/<id>`) | Yes |
-| An unlisted slate's link (`/canvas/<link key>`, or its address when it has one general link) | Yes, as that same link |
-| A drive link (`/canvas/<id>?p=<key>`) | Yes, as that same link |
+| An unlisted slate's view-only link (`/canvas/<link key>`, or its address when it has one general link) | Yes, as that same link |
+| A link that lets anyone who has it comment or edit | No (403 `not_embeddable`, to anyone: make a view-only link) |
+| A drive link (`/canvas/<id>?p=<key>`) | Not as a drive link. If the slate's own address opens view-only, it embeds as that address |
 | A published presentation (`/present/<id>`) | Yes, its player |
 | A private slate, or a slate's address that needs an invitation | No |
 | A slate with no published presentation, at `/present/<id>` | No |
 
 The rule is the slate's own open rule (`web/app/server/common/slate-open-role.mjs`), asked for
-nobody signed in, and the `/present` page's rule (`publishedDeckOf` in
+nobody signed in and answering view-only (`READ`), and the `/present` page's rule (`publishedDeckOf` in
 `web/app/server/methods/presentations.js`). The frame loads the same link that was pasted, so an
-embed never reaches further than the link. Make a slate private again, or withdraw the
+embed never reaches further than the link. The frame is read-only only in the browser, so a link
+that lets people comment or edit never embeds: a reader could open it without `/-/embed`. Make a slate private again, or withdraw the
 presentation, and the frame stops showing it at once (the frame opens the slate under its own
 rule). An oEmbed answer may be kept for a minute, its `cache_age`.
 
 A link that does not embed answers 404 to a signed-out reader, the same as a link to nothing, so
 the endpoint never says that a private slate exists. A token that may open the slate gets 403
-`not_embeddable` with the reason, so an agent can fix it: turn on the unlisted link
-(`slates.issueInvite`) and embed that link, make the slate public in Share, or publish a
-presentation.
+`not_embeddable` with the reason (`details.reason`: `private`, `unlisted`, `no_deck`), so an agent
+can fix it: turn on a view-only unlisted link (`slates.issueInvite` with role `read`) and embed
+that link, make the slate public in Share, or publish a presentation. When an unlisted slate's
+address needs its link (it has more than one grant), the answer names that link in
+`details.link`. A link that opens for anyone but is not view-only (`editable`), or a drive link
+(`drive_link`), is explained to anyone, since anyone with the link opens it.
 
 ## How it works
 
@@ -74,14 +80,18 @@ No token is needed. The answer is oEmbed 1.0, type `rich`:
 - A published presentation also has `author_name` and its share picture (`thumbnail_url`,
   `thumbnail_width`, `thumbnail_height`).
 - `url`, `embed_url` and `kind` are Slatebox's own keys. oEmbed allows extra keys.
-- `format=xml` answers 501. An unknown parameter answers 400.
+- `format=xml` answers 501. Parameters the endpoint does not know (WordPress's `dnt`, a JSONP
+  `callback`, `lang`, `theme` and others) are ignored, as oEmbed asks. A `maxwidth` or `maxheight`
+  of 0, below 0 or not a whole number counts as no limit.
 - A signed-out answer may be cached by browsers and shared caches and read from any origin. Signed-out
   calls are limited per address, like every public read of the API.
 
 ### For agents
 
 - `get_slate` returns `embedUrl` (the frame's address) and `oembedUrl` (this endpoint for the
-  slate's address). Both are null when the slate is private. A script's result prints both.
+  slate's address, or its general view-only link when the address needs one). Both are null when
+  the slate is private or its links let people comment or edit. `embed` is something else: the
+  published picture of the board. A script's result prints both.
 - `get_embed` (exec `slatebox.embeds.get({ url })`) returns the embed code for any link, so an
   agent can paste a slate into a page it is writing.
 

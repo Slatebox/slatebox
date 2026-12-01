@@ -122,6 +122,10 @@ test("an action definition is refused when it would publish something it cannot 
   assert.throws(() => defineAction({ ...base, input: { ...base.input, additionalProperties: true } }), /refuse fields/);
   assert.throws(() => defineAction({ ...base, kind: "write", mounts: { http: { method: "GET", path: "/x" } }, input: { type: "object", properties: { mode: {} }, additionalProperties: false } }), /mode belongs/);
   assert.throws(() => defineAction({ ...base, mounts: { ddp: true } }), /Meteor method is called by a signed-in session/);
+  // ignoreUnknownQuery: only a GET (whose input is all query) may leave unknown parameters out, and only as true.
+  assert.ok(defineAction({ ...base, mounts: { http: { method: "GET", path: "/example/{shareId}", ignoreUnknownQuery: true } } }));
+  assert.throws(() => defineAction({ ...base, mounts: { http: { method: "GET", path: "/example/{shareId}", ignoreUnknownQuery: "yes" } } }), /ignoreUnknownQuery/);
+  assert.throws(() => defineAction({ ...base, kind: "write", modes: ["save"], idempotency: "optional", mounts: { http: { method: "POST", path: "/example/{shareId}", ignoreUnknownQuery: true } } }), /ignoreUnknownQuery/);
   assert.throws(() => defineAction({ ...base, mounts: { ddp: true }, principals: ["person"], tool: { name: "x" } }), /needs one/);
   // A cacheable public answer (library): only a read a visitor may make, with a whole number of seconds.
   assert.equal(defineAction({ ...base, principals: ["agent", "visitor"], publicCache: { maxAge: 300 } }).publicCache.maxAge, 300);

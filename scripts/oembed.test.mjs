@@ -18,8 +18,9 @@ import { buildContract } from "../web/app/server/actions/contract.mjs";
 import { resolveRef } from "../web/app/server/actions/schema.mjs";
 import { createSlateReader } from "../web/app/server/slate-read.mjs";
 import { openSlateRole } from "../web/app/server/common/slate-open-role.mjs";
+import { slateVisibility } from "../web/app/server/methods/slate-role.mjs";
 import {
-  CACHE_AGE, OEMBED_PATH, createOembed, embedTarget, fitSize, frameUrl, iframeHtml, oembedUrl, originOf, pageUrl,
+  CACHE_AGE, OEMBED_PATH, createOembed, embedKeyOf, embedTarget, fitSize, frameUrl, iframeHtml, oembedUrl, originOf, pageUrl,
 } from "../web/app/server/oembed/core.mjs";
 import { memoryDriverCollection, memoryMeteorCollection, serve } from "./action-test-stores.mjs";
 
@@ -29,48 +30,77 @@ const ask = (url, extra = "") => `${OEMBED_PATH}?url=${encodeURIComponent(url)}$
 
 function makeWorld() {
   const users = memoryMeteorCollection("user");
-  users.docs.push({ _id: "owner" }, { _id: "reader" }, { _id: "stranger" });
+  users.docs.push({ _id: "owner" }, { _id: "reader" }, { _id: "stranger" }, { _id: "editor" });
   const slates = memoryMeteorCollection("slate");
   slates.docs.push(
     { _id: "priv-id", shareId: "priv", userId: "owner", options: { name: "Board budget", isPrivate: true }, nodes: [] },
-    { _id: "open-id", shareId: "open", userId: "owner", options: { name: 'Roadmap <Q1> "draft"', isPublic: true }, nodes: [] },
+    { _id: "open-id", shareId: "open", userId: "owner", options: { name: 'Roadmap <Q1> "draft"', isPublic: true, url_name: "roadmap-q1" }, nodes: [] },
     { _id: "unl-id", shareId: "unl", userId: "owner", options: { name: "Team retro", isUnlisted: true }, nodes: [] },
     { _id: "deck-id", shareId: "deck", userId: "owner", options: { name: "Pitch", isPrivate: true }, nodes: [] },
+    // Unlisted, its one general link lets anyone who has it edit (or comment).
+    { _id: "edit-id", shareId: "edit", userId: "owner", options: { name: "Open plan", isUnlisted: true }, nodes: [] },
+    { _id: "cmt-id", shareId: "cmt", userId: "owner", options: { name: "Feedback wall", isUnlisted: true }, nodes: [] },
+    // Unlisted with a named grant too, so its bare address opens for nobody; its general view-only link does.
+    { _id: "multi-id", shareId: "multi", userId: "owner", options: { name: "Shared map", isUnlisted: true }, nodes: [] },
+    // Private, in a drive: its drive link opens it for anyone who has the link.
+    { _id: "drv-id", shareId: "drv", userId: "owner", projectId: "drive-1", options: { name: "Drive notes", isPrivate: true }, nodes: [] },
+    // Public, whose only published deck was made by someone who may not edit it.
+    { _id: "odeck-id", shareId: "odeck", userId: "owner", options: { name: "Open deck", isPublic: true }, nodes: [] },
   );
   const grants = memoryMeteorCollection("grant");
   grants.docs.push(
     { slateId: "unl-id", type: "unlisted", accessKey: "unlkey", slateAccessPermissionId: "READ" },
     { slateId: "priv-id", type: "private", userId: "reader", accessKey: "readerkey", slateAccessPermissionId: "READ" },
+    { slateId: "edit-id", type: "unlisted", accessKey: "editkey", slateAccessPermissionId: "EDIT" },
+    { slateId: "cmt-id", type: "unlisted", accessKey: "cmtkey", slateAccessPermissionId: "COMMENT" },
+    { slateId: "multi-id", type: "unlisted", accessKey: "multikey", slateAccessPermissionId: "READ" },
+    { slateId: "multi-id", type: "unlisted", userId: "reader", accessKey: "multireader", slateAccessPermissionId: "EDIT" },
+    { slateId: "odeck-id", type: "public", userId: "editor", accessKey: "odeckeditor", slateAccessPermissionId: "EDIT" },
   );
   const presentations = [
     { slateShareId: "deck", userId: "owner", isPublished: true, name: "Pitch deck", author: "Ada", imageUrl: "https://files.example/present_deck.png", imageWidth: 1200, imageHeight: 630 },
     { slateShareId: "priv", userId: "owner", isPublished: false, name: "Draft" },
+    { slateShareId: "odeck", userId: "stranger", isPublished: true, name: "Not theirs" },
   ];
+  const reads = { findSlate: 0, findGrant: 0, listGrants: 0, projectRoleOf: 0 };
   // The open rule's stores: a slate by share id or url name ($or), a grant by access key.
   const stores = {
     findSlate: async (query) => {
+      reads.findSlate += 1;
       const or = query.$or;
       const row = or ? slates.docs.find((doc) => or.some((part) => Object.entries(part).every(([k, v]) => (k === "options.url_name" ? doc.options?.url_name === v : doc[k] === v))))
         : slates.docs.find((doc) => Object.entries(query).every(([k, v]) => doc[k] === v));
       return row ? structuredClone(row) : null;
     },
-    findGrant: async (query) => grants.docs.find((row) => row.accessKey === query.accessKey) ?? null,
-    listGrants: async (query) => grants.docs.filter((row) => row.slateId === query.slateId && row.type === query.type),
+    findGrant: async (query) => { reads.findGrant += 1; return grants.docs.find((row) => row.accessKey === query.accessKey) ?? null; },
+    listGrants: async (query) => { reads.listGrants += 1; return grants.docs.filter((row) => row.slateId === query.slateId && row.type === query.type); },
     isTeamAdmin: async () => false,
+    // The drive's link key opens its slates for anyone, as a viewer (projects/project-access.mjs).
+    projectRoleOf: async (slate, user, { projectKey }) => { reads.projectRoleOf += 1; return slate.projectId === "drive-1" && projectKey === "drivekey" ? "viewer" : null; },
   };
+  const nobodyStores = { ...stores, projectRoleOf: null };
+  const canEdit = (userId, slate) => userId === slate.userId ||
+    grants.docs.some((row) => row.slateId === slate._id && row.userId === userId && row.slateAccessPermissionId === "EDIT");
   const oembed = createOembed({
     origin: () => `${ORIGIN}/`,
-    openSlate: (key, projectKey) => openSlateRole(stores, key, null, { projectKey }),
-    async findSlateShareId(key) {
-      const slate = await stores.findSlate({ $or: [{ shareId: key }, { "options.url_name": key }] });
-      if (slate) return slate.shareId;
-      const grant = await stores.findGrant({ accessKey: key });
-      return grant ? slates.docs.find((doc) => doc._id === grant.slateId)?.shareId ?? null : null;
+    // As server/oembed/meteor.js: the drive lookup only when a drive key was given.
+    openSlate: (key, projectKey) => openSlateRole(projectKey ? stores : nobodyStores, key, null, { projectKey }),
+    async explainSlate(key) {
+      let slate = await stores.findSlate({ $or: [{ shareId: key }, { "options.url_name": key }] });
+      if (!slate) {
+        const grant = await stores.findGrant({ accessKey: key });
+        slate = grant ? slates.docs.find((doc) => doc._id === grant.slateId) : null;
+      }
+      if (!slate) return null;
+      const visibility = slateVisibility(slate);
+      const linkKey = visibility === "unlisted" ? embedKeyOf(slate, await stores.listGrants({ slateId: slate._id, type: visibility })) : null;
+      return { shareId: slate.shareId, visibility, linkKey };
     },
-    // The /present page's rule: a published deck made by the slate's owner (or an editor).
+    listGrants: (query) => stores.listGrants(query),
+    // The /present page's rule (publishedDeckOf): a published deck made by someone who may edit the slate.
     async publishedPresentation(shareId) {
       const slate = slates.docs.find((doc) => doc.shareId === shareId);
-      return slate ? presentations.find((row) => row.slateShareId === shareId && row.isPublished && row.userId === slate.userId) ?? null : null;
+      return slate ? presentations.find((row) => row.slateShareId === shareId && row.isPublished && canEdit(row.userId, slate)) ?? null : null;
     },
   });
   const tokens = memoryMeteorCollection("token");
@@ -90,7 +120,7 @@ function makeWorld() {
   });
   const authenticate = async (req) => principalFromToken(await service.authenticateApiRequest(req));
   const mint = async (userId = "owner", scopes = ["slates:read"]) => (await service.createApiToken({ userId, name: "Agent", scopes })).token;
-  return { registry, authenticate, mint, oembed, slates, presentations };
+  return { registry, authenticate, mint, oembed, slates, grants, presentations, reads };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -212,7 +242,8 @@ test("permission denied for a token: who may open a private slate learns why it 
   const owner = await call(ask(link("/canvas/priv")), { token: await world.mint("owner") });
   assert.equal(owner.status, 403);
   assert.equal(owner.body.error.code, "not_embeddable");
-  assert.deepEqual(owner.body.error.details, { shareId: "priv", kind: "slate" });
+  assert.deepEqual(owner.body.error.details, { shareId: "priv", kind: "slate", reason: "private" });
+  assert.match(owner.body.error.message, /Turn on a view-only unlisted link/);
   // A person the sharing names, by the slate's address or their own invitation's.
   const reader = await call(ask(link("/canvas/readerkey")), { token: await world.mint("reader") });
   assert.equal(reader.status, 403);
@@ -236,15 +267,185 @@ test("permission denied for a token: who may open a private slate learns why it 
   assert.equal(ok.body.embed_url, `${ORIGIN}/canvas/open/-/embed`);
 });
 
-test("oEmbed's own refusals: xml is 501, a missing or unknown parameter is 400", async (t) => {
+test("oEmbed's own refusals: xml is 501, a missing url is 400; what readers add of their own is ignored", async (t) => {
   const world = makeWorld();
   const call = await serve(t, world.registry, world.authenticate);
-  const xml = await call(ask(link("/canvas/open"), "&format=xml"));
+  const xml = await call(ask(link("/canvas/open"), "&format=xml&dnt=1"));
   assert.equal(xml.status, 501);
   assert.equal(xml.body.error.code, "format_unsupported");
   assert.equal((await call(OEMBED_PATH)).status, 400);
-  assert.equal((await call(ask(link("/canvas/open"), "&maxwidth=0"))).status, 400);
-  assert.equal((await call(ask(link("/canvas/open"), "&callback=x"))).status, 400);
+  assert.equal((await call(`${OEMBED_PATH}?dnt=1`)).status, 400);
+  // WordPress (dnt), JSONP (callback), Iframely and Discourse-style readers (lang, theme, iframe,
+  // omit_script), and a width of 0: the oEmbed spec says a provider ignores what it does not know.
+  const extras = await call(ask(link("/canvas/open"), "&dnt=1&callback=x&lang=en&theme=dark&iframe=1&omit_script=1&maxwidth=0"));
+  assert.equal(extras.status, 200);
+  assert.deepEqual([extras.body.width, extras.body.height], [800, 500]);
+  assert.equal(extras.body.embed_url, `${ORIGIN}/canvas/open/-/embed`);
+  // A size that is not a whole number counts as none; a valid one alongside extras still sizes the frame.
+  for (const odd of ["&maxwidth=abc", "&maxwidth=12.5", "&maxwidth=-40", "&maxheight=", "&maxwidth=99999999999"]) {
+    const answer = await call(ask(link("/canvas/open"), odd));
+    assert.equal(answer.status, 200, odd);
+    assert.deepEqual([answer.body.width, answer.body.height], [800, 500], odd);
+  }
+  const sized = await call(ask(link("/canvas/open"), "&dnt=1&maxwidth=400&maxheight=1000&callback=cb"));
+  assert.equal(sized.status, 200);
+  assert.deepEqual([sized.body.width, sized.body.height], [400, 250]);
+  assert.match(sized.body.html, /width="400" height="250"/);
+});
+
+test("leniency is embeds.get's alone: another route still refuses a parameter it does not declare", async (t) => {
+  const world = makeWorld();
+  const call = await serve(t, world.registry, world.authenticate);
+  const strict = await call("/api/v1/slates/open?dnt=1");
+  assert.equal(strict.status, 400);
+  assert.equal(strict.body.error.code, "invalid_request");
+});
+
+test("a url name opens like the share id it names, and embeds as that same address", async (t) => {
+  const world = makeWorld();
+  const call = await serve(t, world.registry, world.authenticate);
+  const { status, body } = await call(ask(link("/canvas/roadmap-q1")));
+  assert.equal(status, 200);
+  assert.equal(body.embed_url, `${ORIGIN}/canvas/roadmap-q1/-/embed`);
+  assert.equal(body.url, `${ORIGIN}/canvas/roadmap-q1`);
+});
+
+test("a visitor's 404 is never cached and readable from any origin", async (t) => {
+  const world = makeWorld();
+  const call = await serve(t, world.registry, world.authenticate);
+  const { status, headers } = await call(ask(link("/canvas/priv")));
+  assert.equal(status, 404);
+  assert.equal(headers.get("cache-control"), "no-store");
+  assert.equal(headers.get("access-control-allow-origin"), "*");
+});
+
+test("permission: a link that lets anyone comment or edit never embeds, by the endpoint, discovery or get_slate", async (t) => {
+  const world = makeWorld();
+  const call = await serve(t, world.registry, world.authenticate);
+  for (const [key, verb] of [["edit", "edit"], ["editkey", "edit"], ["cmt", "comment"], ["cmtkey", "comment"]]) {
+    // Anyone with the link opens it, so anyone may be told why: no secret in it.
+    for (const token of [undefined, await world.mint("owner"), await world.mint("stranger")]) {
+      const answer = await call(ask(link(`/canvas/${key}`)), { token });
+      assert.equal(answer.status, 403, key);
+      assert.equal(answer.body.error.code, "not_embeddable");
+      assert.equal(answer.body.error.details.reason, "editable");
+      assert.match(answer.body.error.message, new RegExp(`lets anyone who has it ${verb}.*view-only link`));
+      assert.equal(JSON.stringify(answer.body).includes("<iframe"), false);
+    }
+    assert.equal(await world.oembed.discoveryHead(`/canvas/${key}`), "", key);
+  }
+  for (const shareId of ["edit", "cmt"]) {
+    const read = await call(`/api/v1/slates/${shareId}`, { token: await world.mint("owner") });
+    assert.equal(read.status, 200);
+    assert.equal(read.body.embedUrl, null, shareId);
+    assert.equal(read.body.oembedUrl, null, shareId);
+  }
+  // Made view-only, the same link embeds.
+  world.grants.docs.find((row) => row.accessKey === "editkey").slateAccessPermissionId = "READ";
+  const now = await call(ask(link("/canvas/editkey")));
+  assert.equal(now.status, 200);
+  assert.equal(now.body.embed_url, `${ORIGIN}/canvas/editkey/-/embed`);
+});
+
+test("an unlisted slate with more than one grant embeds by its general view-only link, and says so", async (t) => {
+  const world = makeWorld();
+  const call = await serve(t, world.registry, world.authenticate);
+  // Its bare address opens for nobody signed in (more than one grant), so it does not embed...
+  assert.equal((await call(ask(link("/canvas/multi")))).status, 404);
+  // ...its general view-only link does.
+  const viaLink = await call(ask(link("/canvas/multikey")));
+  assert.equal(viaLink.status, 200);
+  assert.equal(viaLink.body.embed_url, `${ORIGIN}/canvas/multikey/-/embed`);
+  // get_slate names that link, not null.
+  const read = await call("/api/v1/slates/multi", { token: await world.mint("owner") });
+  assert.equal(read.body.embedUrl, `${ORIGIN}/canvas/multikey/-/embed`);
+  assert.equal(read.body.oembedUrl, oembedUrl(ORIGIN, `${ORIGIN}/canvas/multikey`));
+  // Someone who may open it, asking about the bare address, is pointed at that link (not told to turn one on).
+  const owner = await call(ask(link("/canvas/multi")), { token: await world.mint("owner") });
+  assert.equal(owner.status, 403);
+  assert.equal(owner.body.error.details.reason, "unlisted");
+  assert.equal(owner.body.error.details.link, `${ORIGIN}/canvas/multikey`);
+  assert.match(owner.body.error.message, /view-only link instead: https:\/\/app\.example\/canvas\/multikey$/);
+  assert.equal(owner.body.error.message.includes("Turn on"), false);
+  // A stranger still learns nothing.
+  assert.equal((await call(ask(link("/canvas/multi")), { token: await world.mint("stranger") })).status, 404);
+  // Its general link made editable: nothing embeds, get_slate says null.
+  world.grants.docs.find((row) => row.accessKey === "multikey").slateAccessPermissionId = "EDIT";
+  assert.equal((await call(ask(link("/canvas/multikey")))).status, 403);
+  assert.equal((await call("/api/v1/slates/multi", { token: await world.mint("owner") })).body.embedUrl, null);
+});
+
+test("drive links do not embed as drive links (the canvas does not pass the key on); a slate open on its own embeds as its own address", async (t) => {
+  const world = makeWorld();
+  const call = await serve(t, world.registry, world.authenticate);
+  // A private slate opened only by the drive link: anyone with it is told drive links do not embed.
+  const drive = await call(ask(link("/canvas/drv?p=drivekey")));
+  assert.equal(drive.status, 403);
+  assert.equal(drive.body.error.details.reason, "drive_link");
+  assert.equal(JSON.stringify(drive.body).includes("<iframe"), false);
+  // The wrong key, or no key: a private slate, nothing said.
+  assert.equal((await call(ask(link("/canvas/drv?p=wrongkey")))).status, 404);
+  assert.equal((await call(ask(link("/canvas/drv")))).status, 404);
+  assert.equal(await world.oembed.discoveryHead("/canvas/drv?p=drivekey"), "");
+  // A public slate reached by a drive link embeds as itself; the frame never carries the key.
+  const open = await call(ask(link("/canvas/open?p=drivekey")));
+  assert.equal(open.status, 200);
+  assert.equal(open.body.embed_url, `${ORIGIN}/canvas/open/-/embed`);
+  assert.equal(open.body.url, `${ORIGIN}/canvas/open`);
+});
+
+test("a presentation published by someone who may not edit the slate does not embed", async (t) => {
+  const world = makeWorld();
+  const call = await serve(t, world.registry, world.authenticate);
+  assert.equal((await call(ask(link("/present/odeck")))).status, 404);
+  assert.equal(await world.oembed.discoveryHead("/present/odeck"), "");
+  // The same deck made by an editor embeds.
+  world.presentations.push({ slateShareId: "odeck", userId: "editor", isPublished: true, name: "The editor's deck" });
+  const answer = await call(ask(link("/present/odeck")));
+  assert.equal(answer.status, 200);
+  assert.equal(answer.body.title, "The editor's deck");
+});
+
+test("hot paths read little: discovery of a private slate's page is one read, get_slate's embedUrl at most one, a known deck none", async () => {
+  const world = makeWorld();
+  const reset = () => { for (const k of Object.keys(world.reads)) world.reads[k] = 0; };
+  const total = () => Object.values(world.reads).reduce((a, b) => a + b, 0);
+  reset();
+  assert.equal(await world.oembed.discoveryHead("/canvas/priv"), "");
+  assert.equal(total(), 1);
+  reset();
+  assert.equal(await world.oembed.discoveryHead("/canvas/drv?p=drivekey"), "");
+  assert.equal(world.reads.projectRoleOf, 0);
+  reset();
+  const slate = (id) => world.slates.docs.find((doc) => doc.shareId === id);
+  assert.deepEqual(await world.oembed.forSlate(slate("priv")), { embedUrl: null, oembedUrl: null });
+  assert.equal(total(), 0);
+  assert.equal((await world.oembed.forSlate(slate("open"))).embedUrl, `${ORIGIN}/canvas/open/-/embed`);
+  assert.equal(total(), 0);
+  assert.equal((await world.oembed.forSlate(slate("unl"))).embedUrl, `${ORIGIN}/canvas/unl/-/embed`);
+  assert.equal(total(), 1);
+  reset();
+  // The /present page passes the deck it already read.
+  assert.match(await world.oembed.discoveryHead("/present/deck", { deck: world.presentations[0] }), /present%2Fdeck/);
+  assert.equal(await world.oembed.discoveryHead("/present/deck", { deck: null }), "");
+  assert.equal(total(), 0);
+});
+
+test("embedKeyOf: the open rule's own answer for nobody, view-only only", () => {
+  const slate = (options, extra = {}) => ({ _id: "s", shareId: "sid", userId: "o", options, ...extra });
+  const g = (row) => ({ slateId: "s", ...row });
+  assert.equal(embedKeyOf(slate({ isPublic: true })), "sid");
+  assert.equal(embedKeyOf(slate({ isPrivate: true }), [g({ type: "private", accessKey: "k", slateAccessPermissionId: "READ" })]), null);
+  assert.equal(embedKeyOf(slate({ isUnlisted: true }), []), null);
+  assert.equal(embedKeyOf(slate({ isUnlisted: true }), [g({ type: "unlisted", accessKey: "k", slateAccessPermissionId: "READ" })]), "sid");
+  assert.equal(embedKeyOf(slate({ isUnlisted: true }), [g({ type: "unlisted", accessKey: "k", slateAccessPermissionId: "EDIT" })]), null);
+  assert.equal(embedKeyOf(slate({ isUnlisted: true }), [g({ type: "unlisted", accessKey: "k", slateAccessPermissionId: "COMMENT" })]), null);
+  assert.equal(embedKeyOf(slate({ isUnlisted: true }), [
+    g({ type: "unlisted", accessKey: "k", slateAccessPermissionId: "READ" }),
+    g({ type: "unlisted", userId: "u", accessKey: "ku", slateAccessPermissionId: "EDIT" }),
+  ]), "k");
+  // Grants of another visibility (left over from before) count for nothing.
+  assert.equal(embedKeyOf(slate({ isUnlisted: true }), [g({ type: "public", accessKey: "k", slateAccessPermissionId: "READ" })]), null);
 });
 
 // ---------------------------------------------------------------------------------------
@@ -272,16 +473,19 @@ test("get_slate carries embedUrl and oembedUrl when anyone with the address open
 test("discovery: a slate or presentation page that embeds names the endpoint; a private page names nothing", async () => {
   const { oembed } = makeWorld();
   const href = (page) => oembedUrl(ORIGIN, page).replaceAll("&", "&amp;");
-  assert.equal(await oembed.discoveryHead("/canvas/open/n1", {}),
+  assert.equal(await oembed.discoveryHead("/canvas/open/n1"),
     `<link rel="alternate" type="application/json+oembed" href="${href(`${ORIGIN}/canvas/open`)}" title="Roadmap &lt;Q1&gt; &quot;draft&quot;">`);
-  assert.equal(await oembed.discoveryHead("/present/deck?x=1", {}),
+  assert.equal(await oembed.discoveryHead("/present/deck?x=1"),
     `<link rel="alternate" type="application/json+oembed" href="${href(`${ORIGIN}/present/deck`)}" title="Pitch deck">`);
-  assert.match(await oembed.discoveryHead("/canvas/unlkey", {}), /canvas%2Funlkey&amp;format=json/);
-  for (const page of ["/canvas/priv", "/canvas/readerkey", "/canvas/nothing", "/present/priv", "/slates", "/canvas/deck"])
-    assert.equal(await oembed.discoveryHead(page, {}), "", page);
-  // The page answers it on: server/startup.js appends it to the head of /canvas and /present pages.
+  assert.match(await oembed.discoveryHead("/canvas/unlkey"), /canvas%2Funlkey&amp;format=json/);
+  for (const page of ["/canvas/priv", "/canvas/readerkey", "/canvas/nothing", "/present/priv", "/slates", "/canvas/deck", "/canvas/editkey", "/canvas/multi"])
+    assert.equal(await oembed.discoveryHead(page), "", page);
+  // The page answers it on: server/startup.js appends it to the head of /canvas and /present pages, and
+  // a /present page's meta and discovery come from the one deck the player's rule picks (publishedDeckOf).
   const startup = readFileSync(new URL("../web/app/server/startup.js", import.meta.url), "utf8");
-  assert.match(startup, /oembed\.discoveryHead\(urlPath,/);
+  assert.match(startup, /oembed\.discoveryHead\(urlPath, pathType === 'present' \? \{ deck: presentation \} : \{\}\)/);
+  assert.match(startup, /publishedDeckOf\(row\)/);
+  assert.equal(/SlatePresentations\.findOneAsync\(\s*\{ slateShareId: slateId, isPublished: true \}/.test(startup), false);
 });
 
 // ---------------------------------------------------------------------------------------
@@ -292,7 +496,7 @@ test("boot binding: embeds.get is a read every surface serves (REST, the get_emb
   const action = registry.get ? registry.get("embeds.get") : registry.list().find((a) => a.id === "embeds.get");
   assert.equal(action.kind, "read");
   assert.deepEqual(action.principals, ["agent", "visitor"]);
-  assert.deepEqual(action.mounts.http, { method: "GET", path: "/oembed", operationId: "getOembed" });
+  assert.deepEqual(action.mounts.http, { method: "GET", path: "/oembed", operationId: "getOembed", ignoreUnknownQuery: true });
   assert.equal(action.tool.name, "get_embed");
   const resolve = (schema) => resolveRef(schema, registry.components);
   assert.ok(checkBinding(registry, resolve).some((a) => a.id === "embeds.get"));

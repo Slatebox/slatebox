@@ -36,8 +36,15 @@ export function readHttpInput(action, req, components) {
   for (const name of params) put(input, name, req.params[name])
   const query = req.query || {}
   const takesBody = !['GET', 'DELETE'].includes(method)
+  // ignoreUnknownQuery (a GET that outside readers call, such as oEmbed): a parameter it does not
+  // declare is left out, and so is a whole-number parameter whose value is not one.
+  const lenient = !takesBody && action.mounts.http.ignoreUnknownQuery === true
   for (const [name, value] of Object.entries(query)) {
     const declared = declaredProperty(action.input, name)
+    if (lenient && !params.includes(name)) {
+      if (!declared) continue
+      if (resolveRef(declared, components)?.type === 'integer' && !(typeof value === 'string' && /^-?\d{1,9}$/.test(value))) continue
+    }
     if (takesBody || !declared || params.includes(name))
       throw problem(400, 'invalid_request', `The query parameter ${name} is not accepted here.`)
     put(input, name, coerceQuery(declared, value, components))
