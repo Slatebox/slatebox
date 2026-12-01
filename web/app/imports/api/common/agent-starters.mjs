@@ -92,7 +92,8 @@ export const BOARD_CASES = Object.freeze({
   'builtin-triage': example('bugs in a new mobile app'),
   // a tree that keeps the cards it came with (growth tick 15): renamed to the case, like a launch plan (growth tick 18)
   'builtin-incident-review': starter('fill', 'Make this review about a 30-minute checkout outage: rename each card to fit'),
-  'builtin-discovery-tree': starter('fill', 'Fill this in for why customers leave during a free trial'),
+  // its own "Fill this in" only renamed the board's title (growth tick 18); a rename of its cards fills the tree in
+  'builtin-discovery-tree': starter('fill', 'Make this tree about why customers leave during a free trial: rename each card to fit'),
   'builtin-break-down-problem': example('why customers leave during a free trial'),
   'builtin-decision-path': starter('fill', 'Fill this in for choosing a billing system'),
   'builtin-sort-evidence': starter('fill', 'Fill this in with evidence on why free trials stall'),
@@ -102,9 +103,11 @@ export const BOARD_CASES = Object.freeze({
 // below was measured to come back as a preview with Keep and Discard (one try each, fresh marked guests): on test the
 // launch plan 7 s, customer go-live 4 s, goals & owners 16 s, must/should/could 9 s, sales pipeline 4 s, impact × effort
 // 5 s, decision path 5 s; on prod the incident review's rename 4 s (all seven cards). The budget, reorg sandbox, sort the
-// evidence and discovery tree are not measured yet (or only renamed the board's title), so they keep the choices only.
+// Then on prod (marked guests, after the ship): the reorg sandbox's own request 15 s, and the discovery tree renamed to its
+// case 4 s (all nine cards). The budget and sort the evidence answered in words with no change, so they keep the choices only.
 export const AUTO_BOARDS = Object.freeze([...EXAMPLE_BOARDS, 'builtin-launch-plan', 'builtin-customer-go-live', 'builtin-goals-owners',
-  'builtin-must-should-could', 'builtin-sales-pipeline', 'builtin-impact-effort', 'builtin-decision-path', 'builtin-incident-review'])
+  'builtin-must-should-could', 'builtin-sales-pipeline', 'builtin-impact-effort', 'builtin-decision-path', 'builtin-incident-review',
+  'builtin-reorg-sandbox', 'builtin-discovery-tree'])
 
 // Boards that hold a plan: the agent can point out what could go wrong.
 const PLAN_BOARDS = new Set(['builtin-hiring-plan', 'builtin-goals-owners',

@@ -287,8 +287,8 @@ test('the agent runs a guest\'s first library board\'s example once by itself: i
   const starters = agentStarters({ origin: 'library-board', itemId: 'builtin-team-board', title: 'Team board' })
   const base = { origin: 'library-board', itemId: 'builtin-team-board', starters, place: 'panel', done: false, left: 3, automated: false }
   assert.deepEqual(autoStarter(base), BOARD_CASES['builtin-team-board'])
-  for (const off of [{ origin: 'library-presentation' }, { origin: 'filled' }, { itemId: 'builtin-budget' }, { itemId: 'builtin-reorg-sandbox' },
-    { itemId: 'builtin-sort-evidence' }, { itemId: 'builtin-discovery-tree' }, { itemId: 'community-x' }, { place: 'chip' }, { place: null }, { done: true }, { left: 0 }, { left: null },
+  for (const off of [{ origin: 'library-presentation' }, { origin: 'filled' }, { itemId: 'builtin-budget' },
+    { itemId: 'builtin-sort-evidence' }, { itemId: 'community-x' }, { place: 'chip' }, { place: null }, { done: true }, { left: 0 }, { left: null },
     { left: 1.5 }, { automated: true }, { starters: [] }, { starters: starters.slice(1) }]) {
     assert.equal(autoStarter({ ...base, ...off }), null, JSON.stringify(off))
   }
@@ -318,7 +318,8 @@ test('the page: the agent\'s own run asks the allowance first, is marked once pe
 // to come back as a preview with Keep and Discard; the agent now runs that one, with every other guard as before.
 test('the agent runs by itself on each board whose own first request was measured to preview, and on no other', () => {
   assert.deepEqual(AUTO_BOARDS, [...EXAMPLE_BOARDS, 'builtin-launch-plan', 'builtin-customer-go-live', 'builtin-goals-owners',
-    'builtin-must-should-could', 'builtin-sales-pipeline', 'builtin-impact-effort', 'builtin-decision-path', 'builtin-incident-review'])
+    'builtin-must-should-could', 'builtin-sales-pipeline', 'builtin-impact-effort', 'builtin-decision-path', 'builtin-incident-review',
+    'builtin-reorg-sandbox', 'builtin-discovery-tree'])
   for (const itemId of AUTO_BOARDS) {
     const model = validateWorkshop(catalogPreset(itemId.replace(/^builtin-/, ''), undefined, samples))
     const map = Boolean(model.lanes[0].station)
@@ -340,7 +341,7 @@ test('the agent runs by itself on each board whose own first request was measure
     assert.equal(autoStarter({ origin: 'library-board', itemId, starters, place: 'panel', left: 3 }), null, itemId)
   }
   assert.deepEqual(Object.keys(BOARD_CASES).filter((id) => !AUTO_BOARDS.includes(id)).sort(),
-    ['builtin-budget', 'builtin-discovery-tree', 'builtin-reorg-sandbox', 'builtin-sort-evidence'])
+    ['builtin-budget', 'builtin-sort-evidence'])
 })
 
 // The incident review keeps the cards it came with (growth tick 15: "add four made-up cards" was refused), so like a launch
@@ -351,4 +352,14 @@ test('the incident review is renamed to its case, never added to', () => {
   assert.equal(first.text, 'Make this review about a 30-minute checkout outage: rename each card to fit')
   assert.doesNotMatch(first.text, /^(?:Add|Fill)\b/)
   assert.equal(boardReads(model, first.text), 'not-understood')
+})
+
+// Growth tick 18 follow-up (prod, marked guests): the discovery tree's own "Fill this in" only renamed the board's title, so
+// its case renames its cards to fit (all nine, a preview in 4 s), never adds; the board hands it to the agent.
+test('the discovery tree is renamed to its case, never added to', () => {
+  const model = validateWorkshop(catalogPreset('discovery-tree', undefined, samples))
+  const [first] = agentStarters({ origin: 'library-board', itemId: 'builtin-discovery-tree', map: Boolean(model.lanes[0].station), kind: model.kind, title: model.title })
+  assert.equal(first.text, 'Make this tree about why customers leave during a free trial: rename each card to fit')
+  assert.doesNotMatch(first.text, /^(?:Add|Fill)\b/)
+  assert.ok(['not-understood', 'drawing'].includes(boardReads(model, first.text)))
 })
