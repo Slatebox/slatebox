@@ -13,6 +13,28 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-01
+
+### Added
+
+- **mermaid:** read class, state, ER, C4, architecture, kanban and quadrant charts; write class, state and ER ([67084122](https://github.com/Slatebox/slatebox/commit/6708412265ea159d347752788e8b73de6257e52e))
+- **import:** picture or document to diagram, with the agent's plan first ([61476991](https://github.com/Slatebox/slatebox/commit/61476991ae4cc39c6a555068f69eb4199cc3be69))
+- **voting:** dot voting and a shared timer on every slate, through the one action contract ([7108ee0c](https://github.com/Slatebox/slatebox/commit/7108ee0c84a0b6e530f3282e095860e9a3c964e2))
+- **export:** slate PDF (one page or tiled, Letter/A4), PNG 1x/2x/4x, presentation PDF; export_slate and export_presentation for agents ([dd5754e0](https://github.com/Slatebox/slatebox/commit/dd5754e0415077625c0f4f288c4a2b52aab17b3d))
+- **sharing:** a password and an end date on a slate's link, and a 30-day trash (free) ([41560c13](https://github.com/Slatebox/slatebox/commit/41560c13851132cb4c0e88eaeb938683581f853f))
+- **presentations:** PowerPoint export with speaker notes, and presenter view ([4ef25eac](https://github.com/Slatebox/slatebox/commit/4ef25eace4bf2e1026e20863e5765a4d3023116b))
+- **ideas:** private rounds on every slate, revealed together, through the one action contract ([d113138b](https://github.com/Slatebox/slatebox/commit/d113138b7cdffaba89f92fcdaca505c8806209d7))
+- **shapes:** technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence) ([10051c7f](https://github.com/Slatebox/slatebox/commit/10051c7f311f4ee9f5ae9d30946c15df0997d70d))
+
+### Fixed
+
+- **exec:** describe's index fits its 40,000 with dot voting bound ([757f43cb](https://github.com/Slatebox/slatebox/commit/757f43cbd512711a916fe4d83c9f5ec65217307e))
+- **voting:** review fixes — starting over asks first, board cards take dots, a cheap feed, one summary per vote ([7d780009](https://github.com/Slatebox/slatebox/commit/7d780009161aba825db1c3fd7fc9169f39924a40))
+- **describe:** index summaries cut at 90 characters, so the index of every method stays within 40,000 with sharing safety bound ([3b258ac1](https://github.com/Slatebox/slatebox/commit/3b258ac1dd623b2b6b9ae0a63dc2c0c4e1dc29d4))
+- **export:** a text-only note keeps its place and size in an Excalidraw file; contract regenerated ([fd5fcd53](https://github.com/Slatebox/slatebox/commit/fd5fcd53307643b3664f1c4576b7c7d220e2e895))
+- **describe:** index summaries cut at 80 characters, so the index of every method stays within 40,000 with private ideas bound ([bc3467b3](https://github.com/Slatebox/slatebox/commit/bc3467b39224390ba3850a63b6f4f275fa50aee1))
+- **ideas:** Group ideas arrives as a Keep/Discard draft, never saved by the agent ([0edab901](https://github.com/Slatebox/slatebox/commit/0edab901805147288bb6386eeac6fa6c2f594b85))
+
 ## [0.6.1] - 2026-12-01
 
 ### Fixed
@@ -231,7 +253,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.2...HEAD
+[0.6.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.1...slatebox-mcp%400.6.2
 [0.6.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.0...slatebox-mcp%400.6.1
 [0.6.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.3...slatebox-mcp%400.6.0
 [0.5.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.2...slatebox-mcp%400.5.3
