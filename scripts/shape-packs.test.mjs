@@ -116,7 +116,8 @@ test("licences: every icon is a public-domain Noun Project icon with its credit,
   const notice = await readFile(new URL("../THIRD_PARTY.md", import.meta.url), "utf8");
   assert.match(notice, /shape-packs\.mjs/);
   assert.match(notice, /Public domain \(CC0\)/);
-  for (const held of ["AWS Architecture Icons", "Azure architecture icons", "Google Cloud icons", "Kubernetes project's icons"]) assert.match(notice, new RegExp(held));
+  // The vendor sets: Azure and Kubernetes carried (vendor-icons.test.mjs), AWS and Google Cloud not.
+  for (const held of ["AWS Architecture Icons", "Azure Architecture Icons", "Google Cloud icons", "Kubernetes Icons Set"]) assert.match(notice, new RegExp(held));
   const source = await readFile(new URL("../web/app/imports/api/common/shape-packs.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(source, /https?:\/\/(?!thenounproject)/, "no outline fetched from anywhere");
 });
@@ -230,7 +231,7 @@ test("Mermaid: a note drawn from a pack goes back as the shape it stands for", (
 
 test("the style bar offers the packs, searchable, each tile putting its outline on the notes", async () => {
   const source = await readFile(new URL("../web/app/imports/ui/components/stylebar/NoteBar.jsx", import.meta.url), "utf8");
-  assert.match(source, /function PackShapes\(\{ onPack \}\)/);
+  assert.match(source, /function PackShapes\(\{ onPack, onPicture \}\)/);
   assert.match(source, /searchPackShapes\(words/);
   assert.match(source, /aria-label="Find a technical shape"/);
   assert.match(source, /onPack=\{packShape\}/g);

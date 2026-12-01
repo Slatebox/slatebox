@@ -213,7 +213,8 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
       const answer = await call('shapes.searchIcons', { q, limit: ICONS_PER_SEARCH })
       if (ticket !== latest.current) return
       cache.current.set(key, answer)
-      setSearch({ state: 'done', q, icons: answer.icons || [], credit: answer.credit || null, problem: '' })
+      // Vendor icon pictures (Azure, Kubernetes) are not outlines: the Shape panel's Technical shapes puts those on notes.
+      setSearch({ state: 'done', q, icons: (answer.icons || []).filter((icon) => icon.kind !== 'picture'), credit: answer.credit || null, problem: '' })
     } catch (error) {
       if (ticket !== latest.current) return
       setSearch({ state: 'error', q, icons: [], credit: null, problem: error.reason || error.message || 'Icon search is not answering just now.' })

@@ -7,6 +7,10 @@ import { CANDIDATE_TTL_MS, DRAWINGS_PER_HOUR, GENERATION_TTL_MS, ShapeProblem, g
 import { createShapeLibrary } from './shape-library.mjs'
 import { prepareShape } from 'slateboxjs/shapes'
 import { PACK_IDS, packShape, packShapesNamed, searchPackShapes } from '../../imports/api/common/shape-packs.mjs'
+import { VENDOR_PACK_IDS, searchVendorIcons, vendorIcon, vendorIconOut, vendorIconsNamed, vendorPhoto } from '../../imports/api/common/vendor-icons/index.mjs'
+
+/** Every pack shapes.list and shapes.apply know: the outline packs, then the vendor icon packs (Azure, Kubernetes). */
+export const ALL_PACK_IDS = Object.freeze([...PACK_IDS, ...VENDOR_PACK_IDS])
 
 const BUILTIN_DEFAULT = Object.freeze([
   'rectangle', 'roundedrectangle', 'ellipse', 'circle', 'star', 'triangle', 'pentagon', 'hexagon',
@@ -59,6 +63,10 @@ export function createShapeService(deps) {
     const builtin = builtins.find((name) => name.toLowerCase() === value.toLowerCase())
     if (builtin) return { builtin }
     if (value.startsWith('pack:')) {
+      // A vendor icon (Azure, Kubernetes) is a picture, not an outline: it goes on each note as an
+      // icon note of its own (shapePlan), the vendor's art unchanged.
+      const icon = vendorIcon(value)
+      if (icon) return { picture: icon, libraryId: null, pack: icon.id }
       const entry = packShape(value)
       if (!entry) throw new ShapeProblem('not_found', `There is no pack shape ${value.slice(0, 60)}. shapes.list with a pack names them.`, 404)
       return resolvedPack(entry)
@@ -83,6 +91,8 @@ export function createShapeService(deps) {
       const exact = shapes.find((s) => s.name.toLowerCase() === value.toLowerCase())
       const named = exact ? null : packShapesNamed(value)[0]
       if (named) return resolvedPack(named)
+      const icon = exact ? null : vendorIconsNamed(value)[0]
+      if (icon) return { picture: icon, libraryId: null, pack: icon.id }
       const pick = exact || shapes[0]
       if (pick) doc = await library.get(principal, pick.id)
     }
@@ -105,7 +115,7 @@ export function createShapeService(deps) {
       const words = typeof input.q === 'string' ? input.q.trim() : ''
       const page = Number.isInteger(input.page) ? input.page : 1
       const want = Math.max(1, Math.min(24, Number.isInteger(input.limit) ? input.limit : 12))
-      const fromPacks = page === 1 && words && words.length <= 100 ? searchPackShapes(words, { limit: want }).map(packOut) : []
+      const fromPacks = page === 1 && words && words.length <= 100 ? packMatches(words, want) : []
       if (!noun.configured) {
         if (fromPacks.length) return { icons: fromPacks, hasMore: false, cached: false }
         return noun.search(principal, input)
@@ -125,10 +135,12 @@ export function createShapeService(deps) {
      * its outline, proportions and text box, and pack and kind.
      */
     packs(input = {}) {
-      if (input.pack !== undefined && !PACK_IDS.includes(input.pack))
-        throw new ShapeProblem('invalid_request', `pack is one of ${PACK_IDS.join(', ')}.`)
+      if (input.pack !== undefined && !ALL_PACK_IDS.includes(input.pack))
+        throw new ShapeProblem('invalid_request', `pack is one of ${ALL_PACK_IDS.join(', ')}.`)
       const limit = Math.max(1, Math.min(100, Number.isInteger(input.limit) ? input.limit : 100))
-      return { shapes: searchPackShapes(input.q, { pack: input.pack, limit }).map(packOut) }
+      if (input.pack && VENDOR_PACK_IDS.includes(input.pack)) return { shapes: searchVendorIcons(input.q, { pack: input.pack, limit }).map(vendorIconOut) }
+      if (input.pack) return { shapes: searchPackShapes(input.q, { pack: input.pack, limit }).map(packOut) }
+      return { shapes: packMatches(input.q, limit) }
     },
     generate: (principal, input) => generateShapes({ principal, ...input }, drawDeps),
     /**
@@ -160,6 +172,21 @@ function preparedPack(entry) {
   return preparedPacks.get(entry.id)
 }
 
+/**
+ * Every pack's matches for some words, best first: an outline pack's shapes and the vendor icons
+ * (Azure, Kubernetes) together, a vendor icon whose name is the words (Storage Accounts, Pod) ahead
+ * of an outline that only mentions them. No words: the outline packs, then the vendor icons.
+ */
+export function packMatches(q, limit = 100) {
+  const words = `${q ?? ''}`.trim()
+  const outlines = searchPackShapes(words, { limit })
+  const icons = searchVendorIcons(words, { limit })
+  if (!words) return [...outlines.map(packOut), ...icons.map(vendorIconOut)].slice(0, limit)
+  const strong = icons.filter((e) => e.score >= 3)
+  const weak = icons.filter((e) => e.score < 3)
+  return [...strong.map(vendorIconOut), ...outlines.map(packOut), ...weak.map(vendorIconOut)].slice(0, limit)
+}
+
 /** A pack shape as shapes.list and the icon search answer it. */
 export function packOut(entry) {
   const shape = preparedPack(entry)
@@ -188,6 +215,7 @@ function resolvedPack(entry) {
  * from its width and the shape's proportions.
  */
 export function shapePlan(resolved, ids, { nodes = [], keepProportions = true } = {}) {
+  if (resolved.picture) return iconPlan(resolved.picture, ids, nodes)
   if (resolved.builtin) {
     return { message: `Changed the shape to ${resolved.builtin}.`, operations: [{ kind: 'update_nodes', target: { ids }, changes: { shape: resolved.builtin } }] }
   }
@@ -210,3 +238,40 @@ export function shapePlan(resolved, ids, { nodes = [], keepProportions = true } 
 }
 
 const strip = ({ name, d, fillRule, ref }) => ({ name, d, fillRule, ...(ref ? { ref } : {}) })
+
+/**
+ * A vendor icon on notes: each note gets the icon as a note of its own (an add_nodes photo: the
+ * served file, never redrawn, in its own proportions, so never cropped or stretched) at the top of
+ * the note, its words move to the bottom, and the two are grouped so they move as one (a note
+ * already in a group keeps its group). The product name stays the note's words, beside its icon.
+ */
+export function iconPlan(icon, ids, nodes = []) {
+  const photo = vendorPhoto(icon)
+  const operations = ids.flatMap((id) => {
+    const o = nodes.find((n) => n?.options?.id === id)?.options || {}
+    const note = { x: Number(o.xPos ?? o.x) || 0, y: Number(o.yPos ?? o.y) || 0, width: Number(o.width) || 180, height: Number(o.height) || 110 }
+    const box = vendorIconBox(note, icon.aspect)
+    const groupId = typeof o.groupId === 'string' && o.groupId ? o.groupId : id
+    return [
+      { kind: 'update_nodes', target: { ids: [id] }, changes: { textYAlign: 'bottom', groupId } },
+      { kind: 'add_nodes', count: 1, photo, x: box.x, y: box.y, width: box.width, height: box.height, style: { borderWidth: 0, groupId } },
+    ]
+  })
+  return { message: `Put the ${icon.name} icon on ${ids.length === 1 ? 'the note' : `${ids.length} notes`}.`, operations }
+}
+
+/**
+ * Where an icon goes on a note: centred near its top, its longer side 24 to 48 (less of a small
+ * note), always in the icon's own proportions (a photo note covers its box, so a box in other
+ * proportions would crop the art).
+ */
+export function vendorIconBox(note, aspect = 1) {
+  const a = aspect > 0 ? aspect : 1
+  const side = Math.max(24, Math.min(48, note.height * 0.45, note.width * 0.4))
+  let width = a >= 1 ? side : side * a
+  let height = a >= 1 ? side / a : side
+  const grow = Math.max(1, 20 / Math.min(width, height))
+  width = Math.round(width * grow * 10) / 10
+  height = Math.round(height * grow * 10) / 10
+  return { x: Math.round(note.x + (note.width - width) / 2), y: Math.round(note.y + note.height * 0.12), width, height }
+}

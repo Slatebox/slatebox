@@ -17,6 +17,7 @@ const LAYOUT = {
   Team: ['pages/Team.jsx', 'components/teams/ManageOrganization.jsx', 'components/teams/BusinessPanel.jsx', 'components/teams/CreateOrganization.jsx'],
   Profile: ['pages/Profile.jsx'],
   GetPro: ['pages/GetPro.jsx'],
+  Credits: ['pages/Credits.jsx'],
   TeamSettings: ['pages/TeamSettings.jsx'],
   BrandingSettings: ['pages/BrandingSettings.jsx'],
   AdminTools: ['pages/AdminTools.jsx', 'pages/admin/AdminOverview.jsx'],

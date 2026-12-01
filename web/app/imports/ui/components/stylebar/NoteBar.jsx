@@ -42,6 +42,7 @@ import SecurityPanel from './SecurityPanel'
 import ShapeMaker, { ShapePreview } from '../shapes/ShapeMaker'
 import { prepareShape } from 'slateboxjs/shapes'
 import { SHAPE_PACKS, searchPackShapes } from '../../../api/common/shape-packs.mjs'
+import { VENDOR_PACK_INFO } from '../../../api/common/vendor-icons/info.mjs'
 
 const ALIGN_X = [
   { key: 'left', name: 'Left', icon: <FormatAlignLeftIcon /> },
@@ -100,20 +101,37 @@ function packPrepared(entry) {
   return preparedPacks.get(entry.id)
 }
 
+// The vendor icon list (Azure, Kubernetes) is loaded only when someone opens a vendor set or
+// searches: it is not part of the page's first download.
+const loadVendorIcons = () => import('../../../api/common/vendor-icons/index.mjs')
+const VENDOR_SHOWN = 60
+
 /**
- * The technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence): pick a pack, or find a
- * shape in all of them by name or by a cloud service's name ("lambda", "s3"). Free, no account.
+ * The technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence) and the vendor icons
+ * (Azure, Kubernetes: the official art, put on the note as its picture, unchanged): pick a pack,
+ * or find a shape in all of them by name or by a cloud service's name ("lambda", "s3"). Free.
  */
-function PackShapes({ onPack }) {
+function PackShapes({ onPack, onPicture }) {
   const [pack, setPack] = React.useState(SHAPE_PACKS[0].id)
   const [find, setFind] = React.useState('')
+  const [vendor, setVendor] = React.useState(null)
   const words = find.trim()
-  const shown = (words ? searchPackShapes(words, { limit: 30 }) : searchPackShapes('', { pack })).map((e) => ({ e, s: packPrepared(e) })).filter(({ s }) => s)
+  const vendorPack = VENDOR_PACK_INFO.some((p) => p.id === pack)
+  const wantVendor = Boolean(onPicture) && (vendorPack || Boolean(words))
+  React.useEffect(() => {
+    if (!wantVendor || vendor) return undefined
+    let live = true
+    loadVendorIcons().then((m) => { if (live) setVendor(m) }).catch(() => {})
+    return () => { live = false }
+  }, [wantVendor, vendor])
+  const outlines = vendorPack && !words ? [] : (words ? searchPackShapes(words, { limit: 30 }) : searchPackShapes('', { pack })).map((e) => ({ e, s: packPrepared(e) })).filter(({ s }) => s)
+  const pictures = !onPicture || !vendor || (!words && !vendorPack) ? [] : vendor.searchVendorIcons(words, { pack: words ? undefined : pack, limit: VENDOR_SHOWN })
+  const packName = [...SHAPE_PACKS, ...VENDOR_PACK_INFO].find((p) => p.id === pack)?.name ?? ''
   return (
     <>
       <div className="sb-label" style={{ marginTop: 10 }}>Technical shapes</div>
       <div className="sb-packs" role="group" aria-label="Shape packs">
-        {SHAPE_PACKS.map((p) => (
+        {[...SHAPE_PACKS, ...(onPicture ? VENDOR_PACK_INFO : [])].map((p) => (
           <button key={p.id} type="button" className="sb-pack" aria-pressed={!words && pack === p.id} title={p.describe}
             onClick={() => { setFind(''); setPack(p.id) }}>{p.name}</button>
         ))}
@@ -121,20 +139,28 @@ function PackShapes({ onPack }) {
       <div className="sb-field" style={{ marginTop: 6 }}>
         <input type="search" aria-label="Find a technical shape" placeholder="Find a shape, such as lambda or lifeline" value={find} onChange={(e) => setFind(e.target.value)} />
       </div>
-      {words && !shown.length && <p role="status" style={{ fontSize: 12, margin: "6px 0" }}>No technical shape is called that. Try other words.</p>}
-      <div className="sb-shapes sb-pack-shapes" role="group" aria-label={words ? 'Technical shapes found' : `${SHAPE_PACKS.find((p) => p.id === pack)?.name ?? ''} shapes`}>
-        {shown.map(({ e, s }) => (
+      {words && !outlines.length && !pictures.length && (!wantVendor || vendor) && <p role="status" style={{ fontSize: 12, margin: "6px 0" }}>No technical shape is called that. Try other words.</p>}
+      {vendorPack && !words && !vendor && <p role="status" style={{ fontSize: 12, margin: "6px 0" }}>Loading icons…</p>}
+      <div className="sb-shapes sb-pack-shapes" role="group" aria-label={words ? 'Technical shapes found' : `${packName} shapes`}>
+        {pictures.map((e) => (
+          <BarButton key={e.id} label={`${e.name} (${e.credit.text})`} data-pack-shape={e.id} onClick={() => onPicture(e)}>
+            <img src={e.src} alt="" width={26} height={26} loading="lazy" style={{ objectFit: 'contain' }} />
+          </BarButton>
+        ))}
+        {outlines.map(({ e, s }) => (
           <BarButton key={e.id} label={e.credit ? `${s.name} (${e.credit.text})` : s.name} data-pack-shape={e.id} onClick={() => onPack(s)}>
             <ShapePreview shape={s} fill={e.kind === 'icon' ? 'currentColor' : 'transparent'} stroke="currentColor" size={26} />
           </BarButton>
         ))}
       </div>
+      {vendorPack && !words && vendor && <p style={{ fontSize: 12, margin: '6px 0 0' }}>Type a service name to find more {packName}.</p>}
+      {(vendorPack || pictures.length > 0) && <p style={{ fontSize: 12, margin: '6px 0 0' }}><a href="/credits" target="_blank" rel="noopener">Icon credits and licenses</a></p>}
     </>
   )
 }
 
 /** Shapes: every built-in shape, named, your custom shapes, the technical shape packs, a shape from words, and the icon search. */
-function ShapePanel({ onShape, onRegister, onCustom, onDescribe, onPack }) {
+function ShapePanel({ onShape, onRegister, onCustom, onDescribe, onPack, onPicture }) {
   const [query, setQuery] = React.useState('')
   const [found, setFound] = React.useState([])
   const [busy, setBusy] = React.useState(false)
@@ -162,7 +188,7 @@ function ShapePanel({ onShape, onRegister, onCustom, onDescribe, onPack }) {
         ))}
       </div>
       {onCustom && <RecentShapes onCustom={onCustom} />}
-      {onPack && <PackShapes onPack={onPack} />}
+      {onPack && <PackShapes onPack={onPack} onPicture={onPicture} />}
       {onDescribe && (
         <button type="button" className="sb-primary" style={{ marginTop: 10, width: '100%' }} onClick={onDescribe}>Describe a shape…</button>
       )}
@@ -272,6 +298,9 @@ export default function NoteBar({
     const { name, d, fillRule, aspect, textBox } = s
     forEach((o) => [...customShapePackage({ name, d, fillRule, aspect, textBox }, o), ...(s.rows ? [alignPackage({ x: 'left', y: 'top' })] : [])])
   }
+  // A vendor icon (Azure, Kubernetes): the official file as each selected note's picture, kept in
+  // its own proportions (never cropped or stretched), the art unchanged.
+  const packPicture = (e) => send([imagePackage({ link: e.src, image: { width: Math.round(e.width * 10), height: Math.round(e.height * 10) } })])
   const describeShape = () => {
     if (Meteor.user()?.isAnonymous || !Meteor.userId()) { register('Want to draw shapes with AI? It takes a second to register.'); return }
     close(false)
@@ -492,7 +521,7 @@ export default function NoteBar({
                 {show.shape && (
                   <>
                     <div className="sb-label" style={{ marginTop: 12 }}>Shape</div>
-                    {open === 'shape' ? <ShapePanel onShape={shape} onRegister={register} onCustom={customShape} onDescribe={describeShape} onPack={packShape} /> : (
+                    {open === 'shape' ? <ShapePanel onShape={shape} onRegister={register} onCustom={customShape} onDescribe={describeShape} onPack={packShape} onPicture={packPicture} /> : (
                       <div className="sb-choices" role="group" aria-label="Shape">
                         {['roundedRect', 'circle', 'rhombus', 'triangle'].map((k) => {
                           const s = defaultShapes.find((d) => d.key === k)
@@ -596,7 +625,7 @@ export default function NoteBar({
         <AlignPanel style={style} onAlign={(a) => send([alignPackage(a)])} />
       </Pop>
       <Pop id="sb-pop-shape" open={open === 'shape'} onClose={close} anchor={anchors.current.shape} layer={layer} note={noteRect} label="Shape">
-        <ShapePanel onShape={shape} onRegister={register} onCustom={customShape} onDescribe={describeShape} onPack={packShape} />
+        <ShapePanel onShape={shape} onRegister={register} onCustom={customShape} onDescribe={describeShape} onPack={packShape} onPicture={packPicture} />
       </Pop>
       <Pop id="sb-pop-arrange" open={open === 'arrange'} onClose={close} anchor={anchors.current.arrange} layer={layer} note={noteRect} label="Arrange">
         <ArrangePanel count={nodes.length} onAlign={(m) => slate.alignNodes(m, nodes)} onDistribute={(axis) => slate.distributeNodes(axis, nodes)} />

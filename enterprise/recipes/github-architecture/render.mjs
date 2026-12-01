@@ -48,7 +48,7 @@ export function serviceMap(models, { deploys = {}, now = Date.now() } = {}) {
       members.push(s.key)
       const role = roleOf(s)
       if (ENTRY_ROLES.has(role) && !called.has(s.key) && !isTool(s)) entries.push(s.key)
-      nodes.push({ key: s.key, text: s.label, ...roleLook(role), group: TIERS[s.kind] ?? 1, ...(s.file && refOf(m) && { link: { url: blobUrl(m.repo, refOf(m), s.file) } }) })
+      nodes.push({ key: s.key, text: s.label, ...roleLook(role, { service: s }), group: TIERS[s.kind] ?? 1, ...(s.file && refOf(m) && { link: { url: blobUrl(m.repo, refOf(m), s.file) } }) })
     }
     for (const e of m.serviceEdges) edges.push({ from: e.from, to: e.to, ...(e.protocol && { label: e.protocol }) })
     if (members.length) frames.push({ key: `repo:${m.repo}`, text: m.repo, members })

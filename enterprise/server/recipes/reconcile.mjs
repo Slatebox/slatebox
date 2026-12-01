@@ -91,6 +91,17 @@ export function shapeOf(shape) {
     return { name: String(shape.name), d: shape.d, fillRule: shape.fillRule === 'evenodd' ? 'evenodd' : 'nonzero' }
   return 'rectangle'
 }
+/**
+ * A vendor icon's picture (roles look.mjs: an Azure or Kubernetes icon, the official art) as an
+ * add_nodes photo takes it, or null: only the files the app serves at /sbimages/icons/.
+ */
+export function photoOf(icon) {
+  const p = icon?.photo
+  if (!p || typeof p.url !== 'string' || !/^\/sbimages\/icons\/[a-z0-9-]+\/[a-z0-9-]+\.svg$/.test(p.url)) return null
+  const size = (v) => (Number.isFinite(v) && v >= 1 && v <= 10000 ? Math.round(v) : null)
+  if (!size(p.width) || !size(p.height)) return null
+  return { url: p.url, width: size(p.width), height: size(p.height), ...(typeof p.alt === 'string' && p.alt ? { alt: p.alt.slice(0, 300) } : {}) }
+}
 /** A shape as a note reads back: its name, or custom:<name> for an outline. */
 export const shapeName = (shape) => (typeof shape === 'string' ? shape : `custom:${shape.name}`)
 
@@ -462,7 +473,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   // words go back to the middle; an icon a run put over its words goes).
   const withIcon = new Set()
   for (const n of graph.nodes) {
-    if (!n.icon || shapeOf(n.icon) === 'rectangle') continue
+    if (!n.icon || (!photoOf(n.icon) && shapeOf(n.icon) === 'rectangle')) continue
     const there = onSlate.get(idFor(`node:${n.key}`))
     const box = there || layout.get(n.key)
     const at = box && { x: 0, y: 0, width: box.width, height: box.height }
@@ -480,6 +491,15 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   for (const n of graph.nodes) {
     if (!withIcon.has(n.key)) continue
     const color = n.colors?.borderColor || n.colors?.foregroundColor || NOTE_STYLE.foregroundColor
+    const photo = photoOf(n.icon)
+    // A vendor icon is the vendor's picture on a note of its own, with no fill or border of ours.
+    if (photo) {
+      items.set(`icon:${n.key}`, {
+        kind: 'note', icon: true, key: `icon:${n.key}`, of: `node:${n.key}`, role: n.role || null, aspect: Number(n.icon.aspect) || 1, words: cleanText(n.text),
+        text: '', shape: 'rectangle', photo, style: { borderWidth: 0, groupId: idFor(`node:${n.key}`) }, link: null,
+      })
+      continue
+    }
     items.set(`icon:${n.key}`, {
       kind: 'note', icon: true, key: `icon:${n.key}`, of: `node:${n.key}`, role: n.role || null, aspect: Number(n.icon.aspect) || 1, words: cleanText(n.text),
       text: '', shape: shapeOf(n.icon), style: { backgroundColor: color, borderColor: color, borderWidth: 0, groupId: idFor(`node:${n.key}`) }, link: null,
@@ -596,7 +616,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   const frontOf = []
   for (const item of order) {
     const id = idFor(item.key)
-    const hash = contentHash([item.text, item.shape, item.style, item.link])
+    const hash = contentHash([item.text, item.shape, item.style, item.link, ...(item.photo ? [item.photo.url] : [])])
     const mine = owned.get(id)
     const ofId = item.icon ? idFor(item.of) : null
     if (isPersons(id)) {
@@ -633,7 +653,8 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       } else box = placeNew(item)
       if (!box) continue
       ;(item.frame ? frameAdds : ops.add).push({
-        kind: 'add_nodes', count: 1, ids: [id], shape: item.shape, text: item.text,
+        // (a photo note takes its picture, and no shape or words of its own)
+        kind: 'add_nodes', count: 1, ids: [id], ...(item.photo ? { photo: item.photo } : { shape: item.shape, text: item.text }),
         x: box.x, y: box.y, width: Math.round(Math.min(5000, box.width)), height: Math.round(Math.min(5000, box.height)),
         style: { ...item.style, ...(item.link && { link: item.link }) },
       })
@@ -690,7 +711,8 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     const grown = Object.keys(changes).length > 0
     if (note.text !== item.text) changes.text = item.text
     const looks = {}
-    if (!item.frame && note.shape !== shapeName(item.shape)) {
+    // (a vendor icon's picture is set when its note is added; a note already there keeps its art)
+    if (!item.frame && !item.photo && note.shape !== shapeName(item.shape)) {
       looks.shape = item.shape
       if (item.icon) {
         // a new icon is placed afresh on its note, in its own proportions

@@ -31,11 +31,11 @@ export function prSlate({ repo, pr, impact, summary, merged = false, closed = fa
   const serviceKeys = []
   for (const s of impact.services.added) {
     serviceKeys.push(s.key)
-    nodes.push({ key: s.key, text: `${s.label}\nadded`, ...roleLook(roleOf(s), { colors: IMPACT.added }) })
+    nodes.push({ key: s.key, text: `${s.label}\nadded`, ...roleLook(roleOf(s), { colors: IMPACT.added, service: s }) })
   }
   for (const s of impact.services.removed) {
     serviceKeys.push(`gone:${s.key}`)
-    nodes.push({ key: `gone:${s.key}`, text: `${s.label}\nremoved`, ...roleLook(roleOf(s), { colors: IMPACT.removed }) })
+    nodes.push({ key: `gone:${s.key}`, text: `${s.label}\nremoved`, ...roleLook(roleOf(s), { colors: IMPACT.removed, service: s }) })
   }
   if (serviceKeys.length) frames.push({ key: 'services', text: 'Services', members: serviceKeys })
   const notes = [

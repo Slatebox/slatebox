@@ -68,6 +68,7 @@ const LibraryItem = lazy(() => import('./pages/LibraryItem'))
 const MyLibrary = lazy(() => import('./pages/MyLibrary'))
 const LibraryReview = lazy(() => import('./pages/LibraryReview'))
 const LibraryIntegrationReview = lazy(() => import('./pages/LibraryIntegrationReview'))
+const Credits = lazy(() => import('./pages/Credits'))
 
 // /recipes/new?words=… (older links): the install wizard building one from those words.
 // The address before the wizard (/recipes/new?words=…&from=<library item>): that item's wizard, else built from the words.
@@ -216,6 +217,7 @@ export default function SBRoutes() {
       <Route path="/p/:accessKey" element={<ProjectLink />} />
       <Route path="/link/:key" element={<LinkGate />} />
       <Route path="/trash" element={<PrivateRoute><Trash /></PrivateRoute>} />
+      <Route path="/credits" element={<Credits />} />
       <Route path="/pro" element={<GetPro />} />
       <Route path="/business" element={<GetBusiness />} />
       <Route

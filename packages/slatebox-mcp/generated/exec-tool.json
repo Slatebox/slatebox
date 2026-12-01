@@ -5412,7 +5412,7 @@
     {
       "name": "apply_shape",
       "title": "Give notes a shape",
-      "description": "Give notes on a slate a built-in or custom shape, such as one from the shape library, a technical shape pack (cloud, Kubernetes, UML, ERD, BPMN, sequence) or one just drawn.\n\nShape notes. Give notes a shape: a built-in name (ellipse, star), \"lib:<id>\" or a name from shapes.list, a technical pack shape \"pack:<pack>/<key>\" (shapes.list with pack; a pack shape's name such as Lifeline works too), or a candidateId from shapes.generate (saved to your library). Each note keeps its width and takes the shape's proportions; a pack shape with rows (class, entity, table) also puts its words at the top left, one row a line. One save; mode \"preview\" saves nothing.",
+      "description": "Give notes on a slate a built-in or custom shape, such as one from the shape library, a technical shape pack (cloud, Kubernetes, UML, ERD, BPMN, sequence) or one just drawn.\n\nShape notes. Give notes a shape: a built-in name (ellipse, star), \"lib:<id>\" or a name from shapes.list, a technical pack shape \"pack:<pack>/<key>\" (shapes.list with pack; a pack shape's name such as Lifeline works too; a vendor icon such as \"pack:azure-icons/storage-accounts\" goes on each note as its own icon note, grouped with it, the words moved below it), or a candidateId from shapes.generate (saved to your library). Each note keeps its width and takes the shape's proportions; a pack shape with rows (class, entity, table) also puts its words at the top left, one row a line. One save; mode \"preview\" saves nothing.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5543,7 +5543,7 @@
     {
       "name": "list_shapes",
       "title": "List shapes",
-      "description": "List the custom note shapes saved by the person and their team, or a technical shape pack: cloud, kubernetes, uml, erd, bpmn or sequence.\n\nShapes. The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape \"lib:<id>\". With pack, the technical shape packs instead, the same for everyone: cloud (vendor-neutral parts, found by AWS, Azure or Google Cloud service name such as lambda or s3), kubernetes, uml, erd, bpmn and sequence, or all; q finds them by name or service name, and shapes.apply takes one as its id \"pack:<pack>/<key>\".",
+      "description": "List the custom note shapes saved by the person and their team, or a technical shape pack: cloud, kubernetes, uml, erd, bpmn, sequence, or the Azure and Kubernetes icons.\n\nShapes. The shapes in your library and your team's (newest used first): id, name, proportions, visibility, and the outline when 24 or fewer come back. shapes.apply takes one as shape \"lib:<id>\". With pack, the technical shape packs instead, the same for everyone: cloud (vendor-neutral parts, found by AWS, Azure or Google Cloud service name such as lambda or s3), kubernetes, uml, erd, bpmn and sequence; the vendor icon pictures azure-icons and kubernetes-icons (official art, unchanged, credited); or all; q finds them by name or service name, and shapes.apply takes one as its id \"pack:<pack>/<key>\".",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5576,6 +5576,8 @@
               "erd",
               "bpmn",
               "sequence",
+              "azure-icons",
+              "kubernetes-icons",
               "all"
             ],
             "description": "List a technical shape pack (or all of them) instead of the library."
@@ -5596,7 +5598,7 @@
     {
       "name": "search_icons",
       "title": "Search icons",
-      "description": "Search icons to use as note shapes: the technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence) and The Noun Project, each with the credit to show.\n\nIcons. Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, each with its pack and id \"pack:<pack>/<key>\"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.",
+      "description": "Search icons for notes: the technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence), the official Azure and Kubernetes icons, and The Noun Project, each with the credit to show.\n\nIcons. Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official Azure and Kubernetes icons as pictures with kind \"picture\" and src, each with its pack and id \"pack:<pack>/<key>\"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.",
       "inputSchema": {
         "type": "object",
         "properties": {

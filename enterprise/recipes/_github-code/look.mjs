@@ -6,6 +6,8 @@
 // short one, a queue a parallelogram, a way in an arrow), tiers for the layered service map, owner
 // colors, and the change colors of a PR's impact.
 import { isTool, ROLE_LOOKS, roleIcon, roleOf, roleShape } from '/imports/api/common/architecture/roles.mjs'
+import { vendorIconFor } from '/imports/api/common/vendor-icons/services.mjs'
+import { vendorIcon, vendorPackInfo, vendorPhoto } from '/imports/api/common/vendor-icons/index.mjs'
 
 export { isTool, roleOf }
 
@@ -48,29 +50,49 @@ export function ownerColors(owners) {
 /**
  * The graph-node fields a role is drawn with: its shape, colors (with a 2px border, dashed where the
  * role says, and the words at the bottom under its icon), its least size, and its icon. colors
- * overrides the role's own (an owner's, or a pull request's change colors).
+ * overrides the role's own (an owner's, or a pull request's change colors). service: the scanned
+ * part; when its vendor is known and Slatebox carries that vendor's icons (an Azure Terraform
+ * resource, a Kubernetes workload: vendor-icons/services.mjs), the icon is the vendor's own picture
+ * (a photo note: the official art, unchanged) instead of the role's outline.
  */
-export function roleLook(role, { colors } = {}) {
+export function roleLook(role, { colors, service } = {}) {
   const look = ROLE_LOOKS[role] || ROLE_LOOKS.service
-  const icon = roleIcon(role)
+  const vendor = service ? vendorIcon(vendorIconFor(service, role)) : null
+  const icon = vendor ? null : roleIcon(role)
   return {
     role: ROLE_LOOKS[role] ? role : 'service',
     shape: roleShape(role),
-    colors: { ...look.colors, ...colors, borderWidth: 2, ...(look.dashed && { borderStyle: 'dashed' }), ...(icon && { textYAlign: 'bottom' }) },
+    colors: { ...look.colors, ...colors, borderWidth: 2, ...(look.dashed && { borderStyle: 'dashed' }), ...((icon || vendor) && { textYAlign: 'bottom' }) },
     minSize: { ...look.size },
     ...(icon && { icon: { name: icon.name, d: icon.d, fillRule: icon.fillRule, aspect: icon.aspect } }),
+    ...(vendor && { icon: { name: vendor.name, photo: vendorPhoto(vendor), aspect: vendor.aspect, vendor: vendor.id } }),
   }
 }
 
-/** The legend note crediting the icons on a slate (public domain, credited all the same), or null. */
+/**
+ * The legend note crediting the icons on a slate, or null: the Noun Project icons (public domain,
+ * credited all the same), and each vendor set shown (its credit and trademark notice, which the
+ * Kubernetes set's CC BY 4.0 asks for and Microsoft's terms expect).
+ */
 export function iconCredits(nodes) {
   const seen = new Map()
+  const vendors = new Set()
   for (const n of nodes) {
+    if (n.icon?.vendor) {
+      vendors.add(n.icon.vendor.replace(/^pack:/, '').split('/')[0])
+      continue
+    }
     const icon = n.role && roleIcon(n.role)
     if (n.icon && icon && !seen.has(icon.key)) seen.set(icon.key, icon.credit.text.replace(/ from Noun Project$/, ''))
   }
-  if (!seen.size) return null
-  return { key: 'icons', text: `Icons from Noun Project (public domain): ${[...seen.values()].sort().join(', ')}.`, link: { url: 'https://thenounproject.com' }, anchor: 'legend' }
+  if (!seen.size && !vendors.size) return null
+  const lines = []
+  if (seen.size) lines.push(`Icons from Noun Project (public domain): ${[...seen.values()].sort().join(', ')}.`)
+  for (const pack of [...vendors].sort()) {
+    const info = vendorPackInfo(pack)
+    if (info) lines.push(`${info.credit}. ${info.trademark.split('. ')[0]}.`)
+  }
+  return { key: 'icons', text: lines.join('\n'), link: { url: seen.size ? 'https://thenounproject.com' : vendorPackInfo([...vendors].sort()[0]).sourceUrl }, anchor: 'legend' }
 }
 
 export const shortSha = (sha) => `${sha ?? ''}`.slice(0, 7)
