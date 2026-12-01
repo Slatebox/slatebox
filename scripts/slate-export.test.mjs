@@ -738,3 +738,76 @@ test('people: a tiled browser PDF reports its pages as it goes and whether it is
   const empty = { ...engine, png: async () => new Blob([]) }
   await assert.rejects(slatePdfBytes(empty, { layout: 'fit' }), /could not be drawn/)
 })
+
+// ─── Diagram files (gap W2.6, 2026-11-30) ──────────────────────────────
+// export_slate also writes draw.io, Excalidraw and Mermaid files (imports/api/common/diagram-export),
+// the formats Slatebox imports: kept under a download address like any export, and small enough
+// ones in the answer too (text), for an agent to commit to a repository. Free for every reader.
+
+test('export_slate writes a draw.io, Excalidraw or Mermaid file: an attachment to download, and its text in the answer', async (t) => {
+  const call = await serveAllWith(t, world.registry)
+  const { token } = await world.mint()
+  const kinds = [
+    ['drawio', 'launch_plan_Plan1.drawio', 'application/vnd.jgraph.mxfile', /^<mxfile host="Slatebox"/],
+    ['excalidraw', 'launch_plan_Plan1.excalidraw', 'application/vnd.excalidraw+json', /^\{\n {2}"type": "excalidraw"/],
+    ['mermaid', 'launch_plan_Plan1.mmd', 'text/plain; charset=utf-8', /flowchart LR\n/],
+  ]
+  for (const [format, fileName, type, head] of kinds) {
+    const res = await call(`/api/v1/slates/Plan1/export?format=${format}`, token)
+    assert.equal(res.status, 200, JSON.stringify(res.body))
+    assert.equal(res.body.format, format)
+    assert.equal(res.body.fileName, fileName)
+    assert.equal(res.body.notes, 4)
+    assert.equal(res.body.lines, 1)
+    assert.match(res.body.text, head)
+    const file = await call(localPath(res.body.url))
+    assert.equal(file.status, 200)
+    assert.equal(file.body.toString('utf8'), res.body.text, 'the file is the text')
+    assert.equal(file.body.length, res.body.size)
+    assert.equal(file.headers.get('content-type'), type)
+    assert.equal(file.headers.get('content-disposition'), `attachment; filename="${fileName}"`)
+    assert.equal(file.headers.get('x-content-type-options'), 'nosniff')
+    assert.match(file.headers.get('content-security-policy'), /sandbox/)
+  }
+  // What a drawing file leaves out is said.
+  const drawio = await call('/api/v1/slates/Plan1/export?format=drawio', token)
+  assert.match(drawio.body.warnings.join(' '), /picture/)
+  // People's words are text in the file, never markup.
+  assert.match(drawio.body.text, /value="Plan the &amp;lt;launch&amp;gt; &amp;amp; ship"/)
+})
+
+test('a diagram file never waits for the renderer\'s lane, still counts as an export, and an empty slate is a plain refusal', async (t) => {
+  // The renderer's lane is full (every exporter refused): a diagram file is text and is written anyway.
+  world.deps.exportLane = { run: async () => { throw new ExportError(503, 'busy', 'busy') } }
+  const call = await serveAllWith(t, world.registry)
+  const { token } = await world.mint()
+  assert.equal((await call('/api/v1/slates/Plan1/export?format=excalidraw', token)).status, 200)
+  assert.equal((await call('/api/v1/slates/Plan1/export?format=png', token)).status, 503, 'a picture still takes the lane')
+  const keys = []
+  const counted = { exportQuota: { take: async (key) => (keys.push(key), { allowed: false, retryAfter: 60 }) } }
+  await assert.rejects(runExport({ userId: 'owner', tokenId: 't' }, counted, () => 'never', { drawn: false }), (e) => e.status === 429 && e.code === 'rate_limited')
+  assert.deepEqual(keys, ['export:owner'])
+  world.slates[0].nodes = []
+  const empty = await call('/api/v1/slates/Plan1/export?format=drawio', token)
+  assert.equal(empty.status, 422)
+  assert.equal(empty.body.code, 'diagram_empty')
+})
+
+test('a reader the slate is shared with may download its diagram files; the format list is one enum everywhere', async (t) => {
+  const call = await serveAllWith(t, world.registry)
+  const { token } = await world.mint(['slates:read'], 'reader')
+  assert.equal((await call('/api/v1/slates/Plan1/export?format=drawio', token)).status, 200)
+  const action = world.registry.get('exports.slate')
+  assert.deepEqual(action.input.properties.format.enum, ['pdf', 'png', 'svg', 'drawio', 'excalidraw', 'mermaid'])
+  assert.match(action.tool.description, /draw\.io, Excalidraw or Mermaid file/)
+  assert.deepEqual(world.registry.get('audit.recordDownload').input.properties.format.enum, ['png', 'svg', 'pdf', 'drawio', 'excalidraw', 'mermaid'])
+})
+
+test('people: Export saves a draw.io or an Excalidraw file of the slate as it is, written in the browser, and notes the download', () => {
+  const panel = app('imports/ui/components/slate/SlateExport.jsx')
+  assert.match(panel, /import \{ slateToDiagram \} from '..\/..\/..\/api\/common\/diagram-export\/index\.mjs'/)
+  assert.match(panel, /slateToDiagram\(\{ \.\.\.slateJSONOf\(engine\(\)\), shareId: slate\?\.shareId \}, format\)/)
+  assert.match(panel, /noteDownload\(slate\?\.shareId, format\)/)
+  assert.match(panel, /data-export-drawio="" onClick=\{\(\) => downloadDiagram\('drawio'\)\}>\s*draw\.io file\s*</)
+  assert.match(panel, /data-export-excalidraw="" onClick=\{\(\) => downloadDiagram\('excalidraw'\)\}>\s*Excalidraw file\s*</)
+})

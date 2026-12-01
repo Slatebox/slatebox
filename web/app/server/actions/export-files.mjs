@@ -14,7 +14,7 @@ import { createHash, randomBytes } from 'node:crypto'
 export const EXPORT_FILE_TTL_MS = 15 * 60 * 1000
 export const EXPORT_PATH = '/exports'
 const TICKET = /^[A-Za-z0-9_-]{43}$/
-const NAME = /^[A-Za-z0-9_-]{1,200}\.(pdf|png|svg)$/
+const NAME = /^[A-Za-z0-9_-]{1,200}\.(pdf|png|svg|drawio|excalidraw|mmd)$/
 export const MAX_LIVE_FILES = 10
 export const MAX_LIVE_BYTES = 48 * 1024 * 1024
 
@@ -128,7 +128,8 @@ export function exportParentActive({ tokenActive, users }) {
   }
 }
 
-const TYPES = { pdf: 'application/pdf', png: 'image/png', svg: 'image/svg+xml' }
+// The diagram files (drawio, excalidraw, mmd) are text another tool opens: never a page here either.
+const TYPES = { pdf: 'application/pdf', png: 'image/png', svg: 'image/svg+xml', drawio: 'application/vnd.jgraph.mxfile', excalidraw: 'application/vnd.excalidraw+json', mmd: 'text/plain; charset=utf-8' }
 
 /** GET /exports/<ticket>/<file name>: the file, as an attachment, or 404 once it is gone. */
 export function mountExportFiles(app, files) {

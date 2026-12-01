@@ -1,0 +1,22 @@
+<mxfile host="Slatebox" type="device">
+  <diagram id="basic" name="Checkout &quot;v2&quot;: flow">
+    <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="n-start" value="Customer opens cart" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="40" y="80" width="180" height="80" as="geometry" /></mxCell>
+        <mxCell id="n-check" value="Card valid?&lt;br&gt;(Luhn &amp;amp; expiry)" style="rhombus;whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="340" y="60" width="200" height="120" as="geometry" /></mxCell>
+        <UserObject label="Charge #1 &amp;lt;b&amp;gt;now&amp;lt;/b&amp;gt;; send `receipt`" link="https://example.com/pay?a=1&amp;b=&quot;2&quot;" id="n-pay"><mxCell style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1f2d9;strokeColor=#2e7d32;fontColor=#102010;" vertex="1" parent="1"><mxGeometry x="640" y="40" width="220" height="90" as="geometry" /></mxCell></UserObject>
+        <mxCell id="n-retry" value="Ask again — Émile 東京 🎉" style="shape=parallelogram;perimeter=parallelogramPerimeter;fixedSize=1;whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="640" y="240" width="220" height="90" as="geometry" /></mxCell>
+        <mxCell id="n-end" value="" style="ellipse;aspect=fixed;whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="940" y="40" width="100" height="100" as="geometry" /></mxCell>
+        <mxCell id="n-done" value="Done" style="shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="940" y="180" width="140" height="80" as="geometry" /></mxCell>
+        <mxCell id="e-1" value="clicks &quot;Pay&quot;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;startArrow=none;" edge="1" parent="1" source="n-start" target="n-check"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-2" value="yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;startArrow=none;strokeWidth=4;" edge="1" parent="1" source="n-check" target="n-pay"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-3" value="no | try again" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;startArrow=none;dashed=1;" edge="1" parent="1" source="n-check" target="n-retry"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;startArrow=classic;" edge="1" parent="1" source="n-pay" target="n-done"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;startArrow=none;" edge="1" parent="1" source="n-retry" target="n-start"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;startArrow=classic;strokeColor=none;" edge="1" parent="1" source="n-end" target="n-pay"><mxGeometry relative="1" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

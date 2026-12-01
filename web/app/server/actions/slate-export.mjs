@@ -4,6 +4,10 @@
 // (export-files.mjs); the answer holds the address, never the bytes, so a script or an MCP host
 // carries no file through its context. Free on every plan, for every reader; nothing is added to
 // the picture. exports.presentation (presentations.mjs) makes a presentation's PDF the same way.
+// The same action writes the slate as a diagram file another tool opens (draw.io, Excalidraw,
+// Mermaid: imports/api/common/diagram-export), the formats Slatebox imports, so a diagram is never
+// locked in. Those are text, written with no renderer: their words also come back in the answer
+// (text) when small, for an agent to commit to a repository itself.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
@@ -13,16 +17,21 @@ import { audit } from '../audit/recorder.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
 import { ExportError, exportLane, exportSlateFile, FORMATS } from '../common/slate-export.mjs'
 import { ExportRoomError, exportFileUrl } from './export-files.mjs'
-import { LAYOUTS, PAPER_IDS, PNG_SCALES } from '../../imports/api/common/export-layout.mjs'
+import { exportFileName, LAYOUTS, PAPER_IDS, PNG_SCALES } from '../../imports/api/common/export-layout.mjs'
+import { DIAGRAM_FORMATS, DiagramExportError, slateToDiagram } from '../../imports/api/common/diagram-export/index.mjs'
 
 export const EXPORT_TOOLSET = 'exports'
+// Every format export_slate writes: the pictures, then the diagram files.
+export const SLATE_EXPORT_FORMATS = Object.freeze([...FORMATS, ...DIAGRAM_FORMATS])
+// A diagram file's words come back in the answer too, up to this many characters (else url only).
+export const INLINE_TEXT_MAX = 100000
 
 export const exportFileOutput = {
   type: 'object',
   properties: {
     shareId: { type: 'string' },
     name: { type: 'string' },
-    format: { type: 'string', enum: FORMATS },
+    format: { type: 'string', enum: SLATE_EXPORT_FORMATS },
     mimeType: { type: 'string' },
     fileName: { type: 'string' },
     size: { type: 'integer', minimum: 0, description: 'The file\'s size in bytes.' },
@@ -33,11 +42,15 @@ export const exportFileOutput = {
     url: { type: 'string', format: 'uri', description: 'Download the file here (GET, no token): good for 15 minutes while the token that asked still stands and its person may still read the slate. Anyone with the address may download the file until then.' },
     expiresAt: { type: 'integer', description: 'When the address stops working, ms since the epoch.' },
     warnings: { type: 'array', items: { type: 'string' }, description: 'What the file leaves out or changes (a note\'s picture, notes past the first 1,500, tiles drawn smaller than true size).' },
+    text: { type: 'string', description: 'drawio, excalidraw and mermaid: the file\'s text, when it is under 100,000 characters, to save into a repository as it is.' },
+    notes: { type: 'integer', minimum: 0, description: 'drawio, excalidraw and mermaid: the notes written.' },
+    lines: { type: 'integer', minimum: 0, description: 'drawio, excalidraw and mermaid: the lines written.' },
   },
   required: ['shareId', 'format', 'mimeType', 'fileName', 'size', 'pages', 'url', 'expiresAt', 'warnings'],
 }
 
 export const exportProblem = (error) => {
+  if (error instanceof DiagramExportError) return problem(error.status, error.code, error.message)
   if (error instanceof ExportError) return problem(error.status, error.code, error.message, error.details ? { details: error.details } : {})
   if (error instanceof ExportRoomError) return problem(429, error.code, error.message, { retryAfter: error.retryAfter })
   return error
@@ -51,7 +64,7 @@ export const EXPORTS_PER_HOUR = 60
  * Makes an export for a principal: room for another file, the hour's allowance, one export at a
  * time per person, and the time budget (exportLane); make(deadline) draws the file.
  */
-export async function runExport(principal, deps, make) {
+export async function runExport(principal, deps, make, { drawn = true } = {}) {
   const userId = principal.userId
   try {
     await deps.exportFiles?.room?.(userId)
@@ -59,6 +72,8 @@ export async function runExport(principal, deps, make) {
       const taken = await deps.exportQuota.take(`export:${userId}`, [{ count: EXPORTS_PER_HOUR, seconds: 3600 }])
       if (!taken.allowed) throw problem(429, 'rate_limited', `You can make ${EXPORTS_PER_HOUR} exports an hour. Try again later.`, { retryAfter: taken.retryAfter })
     }
+    // A diagram file is text, written at once: it never waits for (or holds) the renderer's lane.
+    if (!drawn) return await make(Infinity)
     return await (deps.exportLane ?? exportLane).run(userId ?? principal.tokenId, make)
   } catch (error) {
     throw exportProblem(error)
@@ -83,6 +98,8 @@ export async function deliverExport(principal, deps, slate, made, format) {
     width: made.width,
     height: made.height,
     ...(made.scale !== undefined && { scale: made.scale }),
+    ...(made.text !== undefined && { text: made.text }),
+    ...(made.notes !== undefined && { notes: made.notes, lines: made.lines }),
     url: exportFileUrl(deps.appOrigin(), ticket, made.fileName),
     expiresAt,
     warnings: made.warnings,
@@ -91,11 +108,30 @@ export async function deliverExport(principal, deps, slate, made, format) {
 
 const savedDate = (slate) => (Number.isFinite(slate?.lastSaved) ? new Date(slate.lastSaved) : null)
 
+/**
+ * A slate as a diagram file (drawio, excalidraw, mermaid), in the shape deliverExport keeps. A board
+ * is drawn as its lanes and cards (as the PDF draws it); Mermaid writes a board's lanes as subgraphs itself.
+ */
+export function diagramFile(slate, format) {
+  const out = slateToDiagram(format === 'mermaid' ? slate : drawnSlate(slate), format)
+  const bytes = Buffer.from(out.content, 'utf8')
+  return {
+    bytes,
+    mimeType: out.mimeType,
+    fileName: exportFileName(slate.options?.name, slate.shareId, out.extension),
+    pages: 1,
+    warnings: out.warnings,
+    notes: out.notes,
+    lines: out.lines,
+    ...(out.content.length <= INLINE_TEXT_MAX && { text: out.content }),
+  }
+}
+
 export default defineAction({
   id: 'exports.slate',
   title: 'Export slate',
   description:
-    'Export a slate you can open as a PDF, PNG or SVG file to send or print. pdf (layout fit: the whole slate on one page; tiled: true size over as many pages as it needs, up to 48; paper letter or a4, turned to the slate\'s shape), png (scale 1, 2 or 4; a slate too large for it is drawn at the largest that fits) or svg. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file\'s name, size and pages. Nothing is added to the picture. The file draws each note\'s box, shape, colors and words and each line; a note\'s picture is left out (warnings says so). One export at a time; at most 10 files waiting at once (429).',
+    'Export a slate you can open as a PDF, PNG, SVG, draw.io, Excalidraw or Mermaid file. pdf (layout fit: the whole slate on one page; tiled: true size over as many pages as it needs, up to 48; paper letter or a4, turned to the slate\'s shape), png (scale 1, 2 or 4; a slate too large for it is drawn at the largest that fits) or svg; or drawio, excalidraw or mermaid, a file those tools open (and Slatebox imports): notes where they are with their shapes, colors, words and links, lines with their words, arrow ends and dashes; its text also comes back (text) when under 100,000 characters, to commit to a repository. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file\'s name, size and pages. Nothing is added to the picture. The file draws each note\'s box, shape, colors and words and each line; a note\'s picture is left out (warnings says so). One export at a time; at most 10 files waiting at once (429).',
   toolset: EXPORT_TOOLSET,
   kind: 'read',
   scope: 'slates:read',
@@ -105,7 +141,7 @@ export default defineAction({
     type: 'object',
     properties: {
       shareId: shareIdInput,
-      format: { type: 'string', enum: FORMATS, default: 'pdf' },
+      format: { type: 'string', enum: SLATE_EXPORT_FORMATS, default: 'pdf' },
       layout: { type: 'string', enum: LAYOUTS, default: 'fit', description: 'pdf: fit (one page) or tiled (true size, several pages).' },
       paper: { type: 'string', enum: PAPER_IDS, default: 'letter', description: 'pdf: letter or a4.' },
       scale: { type: 'integer', enum: PNG_SCALES, default: 2, description: 'png: 1, 2 or 4 pixels per canvas pixel.' },
@@ -117,10 +153,19 @@ export default defineAction({
   load: loadSlate(false),
   tool: {
     name: 'export_slate',
-    title: 'Export a slate as PDF, PNG or SVG',
-    description: 'Export a slate as a PDF (one page or tiled, Letter or A4), a PNG (1x, 2x or 4x) or an SVG, to send to people without Slatebox or to print. Returns a download link good for 15 minutes.',
+    title: 'Export a slate as a file',
+    description: 'Export a slate as a PDF (one page or tiled, Letter or A4), a PNG (1x, 2x or 4x) or an SVG, to send to people without Slatebox or to print; or as a draw.io, Excalidraw or Mermaid file, to open in those tools or keep in a repository. Returns a download link good for 15 minutes.',
   },
   async handler(principal, input, { deps, resource: slate }) {
+    const format = input.format ?? 'pdf'
+    if (DIAGRAM_FORMATS.includes(format)) {
+      const made = await runExport(principal, deps, () => diagramFile(slate, format), { drawn: false })
+      try {
+        return await deliverExport(principal, deps, slate, made, format)
+      } catch (error) {
+        throw exportProblem(error)
+      }
+    }
     const made = await runExport(principal, deps, (deadline) =>
       exportSlateFile(slateViewModel(drawnSlate(slate)), {
         format: input.format ?? 'pdf',

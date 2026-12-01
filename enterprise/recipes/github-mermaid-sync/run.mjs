@@ -20,12 +20,20 @@
 //                 slate says it waits, and once that pull request merges, the edit is merged three
 //                 ways against the version it was made on (the file's header names it).
 //                 A Markdown file keeps everything around its first mermaid block.
+// A draw.io or Excalidraw file (format drawio or excalidraw, or a mapped file named .drawio or
+// .excalidraw) is kept one way: the slate is written as that file (imports/api/common/diagram-export,
+// the same bytes for the same slate) whenever the file's hash differs, through the same one pull
+// request; moving notes is a change there, since the file keeps the layout. An edit to the file is
+// never read back onto the slate (the log says the next update replaces it), and a person's commit
+// on the pull request's branch is never written over (the slate says it waits, as for Mermaid).
 // The first contact with a file that already exists never changes the slate: the canvas is the truth
 // until the two have agreed once. A conflict stays (its note on the slate, its line in the pull
 // request) until the canvas version is merged or a later merged edit no longer disagrees. Loop prevention: our own merged body is recognized by its hash,
 // and an import that changes nothing exports nothing new.
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { bodyHashOf, canonicalFromModel, canonicalGraph, extractMermaid, parseMermaid, readCanonicalHeader, slateToMermaid, syncPlans } from '/imports/api/common/mermaid/index.mjs'
+import { sha1Hex } from '/imports/api/common/mermaid/canonical.mjs'
+import { DIAGRAM_LABEL, slateToDiagram } from '/imports/api/common/diagram-export/index.mjs'
 import { graphChanges, mergeGraphs } from './merge.mjs'
 
 const KEEP_PROPOSED = 5
@@ -39,6 +47,23 @@ const conflictRow = (path, c) => ({
     ? `${path} puts “${c.canvas.text}” in another group. Notes are never moved for you: move it on the canvas to match.`
     : `Changed in both places: “${c.canvas?.text ?? c.canvas?.label ?? c.id}” here, “${c.repo?.text ?? c.repo?.label ?? 'removed'}” in ${path}. The canvas version is kept.`,
 })
+// The file kind a path holds: a drawing file by its extension, else Mermaid (.mmd, or a .md file's block).
+const DRAWING = { '.drawio': 'drawio', '.excalidraw': 'excalidraw' }
+export const fileKindOf = (path) => DRAWING[`${path}`.toLowerCase().match(/\.[a-z]+$/)?.[0]] ?? 'mermaid'
+const EXTENSION = { md: 'md', drawio: 'drawio', excalidraw: 'excalidraw' }
+
+/** The slate, without the notes this recipe adds to it (the legend, conflicts), as a drawing file; null when it has no notes. */
+function drawingOf(slate, kind, exclude) {
+  const skip = new Set((exclude || []).map(String))
+  const nodes = (slate.nodes || []).filter((node) => !skip.has(`${node?.options?.id}`))
+  try {
+    return slateToDiagram({ ...slate, nodes }, kind)
+  } catch (error) {
+    if (error?.code === 'diagram_empty') return null
+    throw error
+  }
+}
+
 const slug = (name) => `${name ?? ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'diagram'
 
 /** The file's Mermaid (a .md file holds it in a ```mermaid block). */
@@ -109,7 +134,7 @@ export default async function run(ctx) {
     }
     const { slate, revision, slateId } = got
     const exclude = got.metaNoteIds || []
-    const ext = config.format === 'md' ? 'md' : 'mmd'
+    const ext = EXTENSION[config.format] || 'mmd'
     let path = map.file || `${folder}${slug(slate.options?.name)}.${ext}`
     if (usedPaths.has(path)) {
       if (map.file) {
@@ -125,8 +150,51 @@ export default async function run(ctx) {
     const kept = cursor.files[path] || {}
     const graphs = 'base' in kept || 'sent' in kept ? { base: kept.base ?? null, sent: kept.sent || {} } : (await ctx.ledger.get(graphsKey(path))) || { base: null, sent: {} }
     const entry = { proposed: [], synced: null, conflicts: [], held: false, ...kept, base: graphs.base ?? null, sent: graphs.sent || {}, shareId: map.shareId }
-    const ours = canonicalGraph(slate, { exclude })
     const name = `${slate.options?.name ?? 'Diagram'}`
+    const kind = fileKindOf(path)
+    if (kind !== 'mermaid') {
+      // A drawing file, one way (see the top of this file).
+      const out = drawingOf(slate, kind, exclude)
+      const hash = out ? sha1Hex(out.content) : null
+      let fileNow = entry.synced
+      if (!entry.synced || (push ? (push.paths || []).includes(path) : trigger.kind === 'manual')) {
+        if (!ref) ref = (await github.head(config.repo)).sha
+        const text = await github.contents(config.repo, path, ref)
+        entry.commit = ref
+        fileNow = text === null ? null : sha1Hex(text)
+        // Our own file, merged: what was proposed before it is in it (or was replaced by it).
+        if (fileNow !== null && entry.proposed.includes(fileNow)) {
+          entry.proposed = entry.proposed.slice(entry.proposed.indexOf(fileNow) + 1)
+          entry.held = false
+        } else if (fileNow !== null && entry.synced && fileNow !== entry.synced)
+          ctx.log('info', 'one_way', `${path} was edited in the repository; a ${DIAGRAM_LABEL[kind]} file follows ${name}, so the next update replaces the edit`)
+        entry.synced = fileNow
+      }
+      const branchNow = trigger.kind === 'manual' || push ? fileNow : entry.proposed.at(-1) ?? fileNow
+      if (!out) ctx.log('info', 'empty_slate', `${name} has no notes yet; ${path} waits until it has`)
+      const exporting = Boolean(out) && !(only && !only.has(map.shareId)) && hash !== branchNow
+      if (exporting && trigger.kind !== 'manual' && entry.proposed.length) {
+        // A person's commit on the pull request's branch (a file we did not propose) is not written over.
+        const onBranch = await github.contents(config.repo, path, config.branch)
+        const branchHash = onBranch === null ? null : sha1Hex(onBranch)
+        entry.held = onBranch !== null && !entry.proposed.includes(branchHash) && branchHash !== fileNow
+      } else if (exporting) entry.held = false
+      const notes = [
+        ...(entry.held ? [{ key: `held:${path}`, text: `Someone changed ${path} on ${config.branch}. Slatebox does not write over a person's commit: merge or close that pull request and this slate follows.`, anchor: 'legend' }] : []),
+        { key: `legend:${path}`, text: `Saved to ${config.repo} ${path}${entry.commit ? ` @ ${entry.commit.slice(0, 7)}` : ''}`, link: { url: `https://github.com/${config.repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}` }, anchor: 'legend' },
+      ]
+      slates.push({ role: 'mapped', key: map.shareId, slateId, expectedRevision: revision, plans: [], notes })
+      if (exporting && entry.held) ctx.log('warn', 'held_by_person', `${path} was changed by a person on ${config.branch}; it is not written over`)
+      if (exporting && !entry.held) {
+        files.push({ path, content: out.content })
+        lines.push(`- \`${path}\`: the slate as a ${DIAGRAM_LABEL[kind]} file (${out.notes} note${out.notes === 1 ? '' : 's'}, ${out.lines} line${out.lines === 1 ? '' : 's'})`)
+        entry.proposed = [...entry.proposed.filter((h) => h !== hash), hash].slice(-KEEP_PROPOSED)
+      }
+      const { base, sent, ...small } = entry
+      cursor.files[path] = { ...small, conflicts: [] }
+      continue
+    }
+    const ours = canonicalGraph(slate, { exclude })
 
     // Repo → slate.
     const readFile = !entry.synced || (push ? (push.paths || []).includes(path) : trigger.kind === 'manual')
@@ -247,6 +315,7 @@ export default async function run(ctx) {
     const body = [
       ...((config.maps || []).length ? ['Slatebox keeps these diagrams in step with their slates. Merge this pull request to bring the files up to date; edit the files in any pull request and the slates follow once it merges.'] : []),
       ...((config.followed || []).length ? ['Living architecture builds these diagrams from the code; Slatebox keeps them here as Mermaid files. Merge this pull request to bring them up to date. They are a copy: change the code (or the slates), not the files.'] : []),
+      ...(files.some((f) => fileKindOf(f.path) !== 'mermaid') ? ['The draw.io and Excalidraw files follow their slates one way: change the slate, and the next pull request carries it here.'] : []),
       '',
       ...lines,
       ...(allConflicts.length ? ['', 'Changed in both places (the canvas version is kept):', ...allConflicts.map((c) => `- \`${c.file}\`: ${c.kind} ${c.id}`)] : []),

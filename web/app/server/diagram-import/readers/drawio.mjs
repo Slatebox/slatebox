@@ -161,7 +161,8 @@ function drawioPage(model, page, warnings, pictures) {
         label: words(label, style),
         startArrow: Boolean(style.startArrow && style.startArrow !== 'none'),
         endArrow: style.endArrow !== 'none',
-        dashed: style.dashed === '1',
+        // draw.io's dotted patterns are dashes one unit long (dashPattern=1 2, 1 4 ...).
+        ...(style.dashed === '1' && /^\s*1(\s|$)/.test(String(style.dashPattern ?? '')) ? { dotted: true } : { dashed: style.dashed === '1' }),
       })
     }
   }

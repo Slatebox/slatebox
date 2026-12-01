@@ -1,0 +1,19 @@
+<mxfile host="Slatebox" type="device">
+  <diagram id="frames" name="Team map">
+    <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="n-teamA" value="Team A [platform]" style="rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;verticalAlign=top;" vertex="1" parent="1"><mxGeometry x="40" y="40" width="600" height="500" as="geometry" /></mxCell>
+        <mxCell id="n-b1" value="Billing" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="80" y="740" width="140" height="70" as="geometry" /></mxCell>
+        <mxCell id="n-inner" value="Inner squad" style="rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;verticalAlign=top;" vertex="1" parent="n-teamA"><mxGeometry x="20" y="200" width="300" height="260" as="geometry" /></mxCell>
+        <mxCell id="n-a1" value="API" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="n-teamA"><mxGeometry x="40" y="60" width="140" height="70" as="geometry" /></mxCell>
+        <mxCell id="n-on-top" value="Sticker over the team" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="n-teamA"><mxGeometry x="360" y="40" width="160" height="80" as="geometry" /></mxCell>
+        <mxCell id="n-a2" value="Gateway" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="n-inner"><mxGeometry x="20" y="60" width="140" height="70" as="geometry" /></mxCell>
+        <mxCell id="e-1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;startArrow=none;" edge="1" parent="1" source="n-a1" target="n-a2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-2" value="calls" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;startArrow=none;" edge="1" parent="1" source="n-a2" target="n-b1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-3" value="reports to" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;startArrow=none;" edge="1" parent="1" source="n-b1" target="n-inner"><mxGeometry relative="1" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

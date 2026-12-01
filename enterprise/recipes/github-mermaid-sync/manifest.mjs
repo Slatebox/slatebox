@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// G3 Diagrams as code: the project's diagrams kept in the repository as Mermaid files, both ways.
+// G3 Diagrams as code: the project's diagrams kept in the repository as Mermaid files, both ways
+// (or as draw.io or Excalidraw files, one way: format, or a mapped file's extension).
 // Changes on the canvas go to the repository as one open pull request from a slatebox/ branch
 // (never the default branch, never merged by Slatebox); a merged edit to a file updates its slate in
 // place. When it runs:
@@ -12,7 +13,7 @@
 // Browser-safe: data only.
 
 const REPO = { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$' }
-const PATH = { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{1,300}\\.(mmd|md)$' }
+const PATH = { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{1,300}\\.(mmd|md|drawio|excalidraw)$' }
 // The most slates one Diagrams as code keeps (mapped by hand and followed by role together).
 export const MAX_SLATES = 40
 // The Living architecture slates it can follow by role (manifest outputs of github-architecture).
@@ -43,7 +44,13 @@ export const manifest = Object.freeze({
       repo: { ...REPO, title: 'Repository', 'x-slatebox-picker': 'repos' },
       folder: { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{0,200}$', default: 'docs/architecture/', title: 'Folder' },
       branch: { type: 'string', pattern: '^slatebox/[\\w.-]{1,80}$', default: 'slatebox/architecture', title: 'Branch for the pull request' },
-      format: { type: 'string', enum: ['mmd', 'md'], default: 'mmd', title: 'File format', description: 'mmd: Mermaid. md: a Markdown file holding one mermaid block.' },
+      format: {
+        type: 'string',
+        enum: ['mmd', 'md', 'drawio', 'excalidraw'],
+        default: 'mmd',
+        title: 'File format',
+        description: 'mmd: Mermaid. md: a Markdown file holding one mermaid block. drawio, excalidraw: a draw.io or Excalidraw file, kept one way (the slate writes it; edit the slate, not the file).',
+      },
       direction: { type: 'string', enum: ['LR', 'TD', 'RL', 'BT'], default: 'LR', title: 'Direction' },
       reviewers: { type: 'array', maxItems: 10, items: { type: 'string', pattern: '^[\\w-]{1,39}$' }, title: 'Reviewers' },
       maps: {

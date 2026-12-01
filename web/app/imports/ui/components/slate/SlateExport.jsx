@@ -1,6 +1,8 @@
 // The slate's export panel: Mermaid, PNG (1x, 2x or 4x), SVG and PDF downloads (the slate on one
 // page or tiled, on Letter or A4, and the presentation a page per step: slatePdf.js), and cloud
 // links where the host has an image store. Every download is free and adds nothing to the picture.
+// The slate also downloads as a draw.io or Excalidraw file (api/common/diagram-export), the formats
+// Slatebox imports, written here in the browser from the slate as it is.
 // Google Drive and Docs are the Google integration's (enterprise code, free): the
 // slate.export.google slot, empty where enterprise code does not run.
 import React, { useState } from 'react'
@@ -21,6 +23,7 @@ import EnterpriseSlot from '../../common/EnterpriseSlot'
 import noteDownload from '../../../api/client/noteDownload'
 import { exportFileName, SMALLER_TILES_NOTE } from '../../../api/common/export-layout.mjs'
 import { contentBounds, deckPdfBytes, drawableScale, drawnDataUrl, presentationSteps, saveFile, slatePdfBytes } from './slatePdf'
+import { slateToDiagram } from '../../../api/common/diagram-export/index.mjs'
 
 // A cloud link stores the image in the hosted service's S3 bucket. A
 // self-hosted instance offers it only when its operator configured one.
@@ -90,6 +93,20 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
     } finally {
       setBusy(false)
       setProgress('')
+    }
+  }
+
+  // A draw.io or Excalidraw file of the slate as it is now, saved at once (plain text, no drawing).
+  const downloadDiagram = (format) => {
+    if (busy || !engine()) return
+    try {
+      const out = slateToDiagram({ ...slateJSONOf(engine()), shareId: slate?.shareId }, format)
+      saveFile(new TextEncoder().encode(out.content), fileName(out.extension), out.mimeType)
+      noteDownload(slate?.shareId, format)
+      if (out.warnings.length) msg(`Saved the ${format === 'drawio' ? 'draw.io' : 'Excalidraw'} file.`, out.warnings.join(' '))
+      else msg(`Saved the ${format === 'drawio' ? 'draw.io' : 'Excalidraw'} file.`)
+    } catch (error) {
+      msg(error?.code === 'diagram_empty' ? 'Add a note first: there is nothing to save as a diagram yet.' : 'The file could not be made.')
     }
   }
 
@@ -284,6 +301,19 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
       <Grid size={12}>
         <Button variant="outlined" color="secondary" fullWidth disabled={busy} data-export-deck-pdf="" onClick={() => downloadPdf('deck')}>
           Download presentation PDF
+        </Button>
+      </Grid>
+      <Grid size={12}>
+        <Typography variant="caption" component="div">Open in another tool</Typography>
+      </Grid>
+      <Grid size={6}>
+        <Button variant="outlined" color="secondary" fullWidth disabled={busy} data-export-drawio="" onClick={() => downloadDiagram('drawio')}>
+          draw.io file
+        </Button>
+      </Grid>
+      <Grid size={6}>
+        <Button variant="outlined" color="secondary" fullWidth disabled={busy} data-export-excalidraw="" onClick={() => downloadDiagram('excalidraw')}>
+          Excalidraw file
         </Button>
       </Grid>
       <Grid size={12}>

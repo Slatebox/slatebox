@@ -1,0 +1,17 @@
+<mxfile host="Slatebox" type="device">
+  <diagram id="mind" name="Launch ideas">
+    <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="n-root" value="Launch" style="ellipse;aspect=fixed;whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="40" y="140" width="120" height="120" as="geometry" /></mxCell>
+        <mxCell id="n-mk" value="Marketing (paid + &quot;organic&quot;)" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="290" y="40" width="200" height="70" as="geometry" /></mxCell>
+        <mxCell id="n-eng" value="Engineering" style="shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="290" y="240" width="180" height="70" as="geometry" /></mxCell>
+        <mxCell id="n-blog" value="Blog post&lt;br&gt;with [links]" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="540" y="40" width="160" height="70" as="geometry" /></mxCell>
+        <mxCell id="e-1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;startArrow=none;" edge="1" parent="1" source="n-root" target="n-mk"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;startArrow=none;" edge="1" parent="1" source="n-root" target="n-eng"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;startArrow=none;" edge="1" parent="1" source="n-mk" target="n-blog"><mxGeometry relative="1" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -63,7 +63,8 @@ export function companionBranch(arch, taken = []) {
  */
 export function followedFor({ repo, slateMap = {}, shareIdOf = new Map(), model = null, folder = COMPANION_FOLDER, format = 'mmd', room = MAX_SLATES }) {
   const dir = folder && !folder.endsWith('/') ? `${folder}/` : folder || ''
-  const ext = format === 'md' ? 'md' : 'mmd'
+  // the file kind its Diagrams as code keeps: Mermaid (.mmd or .md), or a draw.io or Excalidraw file
+  const ext = ['md', 'drawio', 'excalidraw'].includes(format) ? format : 'mmd'
   const out = []
   const add = (slateId, role, file) => {
     const shareId = slateId ? shareIdOf.get(slateId) : null

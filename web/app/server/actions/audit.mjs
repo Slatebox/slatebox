@@ -156,12 +156,13 @@ export const auditScopes = defineAction({
   handler: (principal, _input, { deps }) => deps.audit.scopes(principal),
 })
 
-// A download the browser makes itself (a PNG, an SVG, a printed PDF): the page reports it, and
+// A download the browser makes itself (a PNG, an SVG, a printed PDF, a draw.io, Excalidraw or
+// Mermaid file): the page reports it, and
 // the entry says so (reported: client). Once an hour per person, slate and format.
 export const auditRecordDownload = defineAction({
   id: 'audit.recordDownload',
   title: 'Note a download',
-  description: 'Notes in the activity log that this person downloaded a picture or a printout of a slate in the browser.',
+  description: 'Notes in the activity log that this person downloaded a picture, a printout or a diagram file of a slate in the browser.',
   toolset: 'slates',
   kind: 'write',
   principals: ['person', 'guest'],
@@ -170,7 +171,7 @@ export const auditRecordDownload = defineAction({
     type: 'object',
     properties: {
       shareId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,80}$' },
-      format: { type: 'string', enum: ['png', 'svg', 'pdf'] },
+      format: { type: 'string', enum: ['png', 'svg', 'pdf', 'drawio', 'excalidraw', 'mermaid'] },
     },
     required: ['shareId', 'format'],
     additionalProperties: false,
