@@ -21,7 +21,7 @@ export const slatesListTrash = defineAction({
   id: 'trash.list',
   title: 'Trash',
   description:
-    'The slates in the trash that you may restore: your own, and those in projects you own. Each is deleted for good 30 days after it was deleted.',
+    'Deleted slates you may restore. Kept 30 days. Yours, and those in projects you own; each is deleted for good 30 days after it was deleted.',
   toolset: 'safety',
   kind: 'read',
   scope: 'slates:read',
@@ -41,7 +41,7 @@ export const slatesRestore = defineAction({
   id: 'trash.restore',
   title: 'Restore slate',
   description:
-    'Bring a slate back from the trash, with its sharing, comments and messages, into its project when that is still there. Only its owner, or the owner of its project, can.',
+    'Restore a slate from the trash. Sharing comes back too. Its comments and messages come back with it, into its project when that is still there. Only its owner, or the owner of its project, can.',
   toolset: 'safety',
   kind: 'write',
   scope: 'slates:delete',
@@ -64,7 +64,7 @@ export const slatesPurge = defineAction({
   id: 'trash.purge',
   title: 'Delete for good',
   description:
-    'Delete a slate in the trash for good now, with its sharing, comments and messages. Only its owner, or the owner of its project, can. This cannot be undone.',
+    'Delete a trashed slate for good. No undo. Its sharing, comments, chat and versions go with it. Only its owner, or the owner of its project, can.',
   toolset: 'safety',
   kind: 'write',
   scope: 'slates:delete',
