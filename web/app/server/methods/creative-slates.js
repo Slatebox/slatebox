@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { rememberJoinedSlate, rememberInvitedEdit } from './joined-slates'
 import { getSlatesForUser } from './slates'
 import { isLinkUnlocked } from '../link-protection/meteor'
+import { guardedRole } from '../link-protection/guard.mjs'
 import { createGuestAccount, guestLoginToken } from '../common/accounts'
 import { canEditNativeSlate, sharedSaveConditions } from './native-slate-save.mjs'
 import { slateProjectRoleOf } from '../projects/access-meteor'
@@ -64,9 +65,10 @@ export async function resolvePresentationSlate(shareId, userId, includeNative = 
     const type = board.options.isPublic ? 'public' : board.options.isUnlisted ? 'unlisted' : null
     if (type) {
       // Offer a guest session only for the edit link the owner actually shared.
-      canJoin = Boolean(await SlateAccess.findOneAsync({
-        slateId: board._id, accessKey: shareId, type, userId: null, slateAccessPermissionId: edit,
-      }, { fields: { _id: 1 } }))
+      // A link with an end date offers it until that date (guardedRole, server/link-protection).
+      const link = await SlateAccess.findOneAsync({ slateId: board._id, accessKey: shareId, type, userId: null },
+        { fields: { _id: 1, userId: 1, slateAccessPermissionId: 1, guard: 1 } })
+      canJoin = Boolean(link && guardedRole(link, { now: Date.now() }) === edit)
     }
   }
   return { ...access, canEdit, canJoin }
@@ -365,7 +367,7 @@ async function publishPresentationState(shareId, native) {
   // A native slate's state moves with its live session, its conversation, and a board added to it (or moved).
   const cursors = [Slates.find(id, { fields: { ...(native ? { livePresentation: 1, nativeConversationRevision: 1, 'creative.model.kind': 1, 'options.workshopOrigin': 1, boardSeq: 1 }
     : { creative: 1, boards: 1, boardsRevision: 1, 'options.workshopOrigin': 1 }), userId: 1, orgId: 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.isPublic': 1 } }),
-    SlateAccess.find({ slateId: id }, { fields: { userId: 1, type: 1, accessKey: 1, slateAccessPermissionId: 1 } })]
+    SlateAccess.find({ slateId: id }, { fields: { userId: 1, type: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1 } })]
   if (userId) cursors.push(Meteor.users.find(userId, { fields: { orgId: 1, isMasterUser: 1 } }), Permissions.find({ userId }, { fields: { claimId: 1 } }))
   try {
     for (const cursor of cursors) {

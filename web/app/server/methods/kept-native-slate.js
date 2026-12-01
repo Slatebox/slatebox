@@ -5,6 +5,7 @@ import { GuestViews, Slates, SlateAccess } from '../../imports/api/common/models
 import { rememberJoinedSlate } from './joined-slates'
 import { createGuestAccount } from '../common/accounts'
 import { slateVisibility } from './slate-role.mjs'
+import { guardedRole } from '../link-protection/guard.mjs'
 
 const denied = () => new Meteor.Error('keep-unavailable', 'This invitation can no longer be kept.')
 const day = 86400000
@@ -19,9 +20,12 @@ async function admittedEdit(connection, key, proof) {
   })
   if (!board || board.creative || key === board.shareId || key === board.options?.url_name) return null
   const type = slateVisibility(board)
-  if (type === 'private' || !await SlateAccess.findOneAsync({
-    slateId: board._id, type, accessKey: key, userId: null, slateAccessPermissionId: 'EDIT',
-  }, { fields: { _id: 1 } })) return null
+  if (type === 'private') return null
+  // The edit link as it lets a visitor in now: a link with an end date until that date (a password
+  // link needs an account, so a visitor without one never edits through it).
+  const link = await SlateAccess.findOneAsync({ slateId: board._id, type, accessKey: key, userId: null },
+    { fields: { _id: 1, userId: 1, slateAccessPermissionId: 1, guard: 1 } })
+  if (!link || guardedRole(link, { now: Date.now() }) !== 'EDIT') return null
   return {
     slateId: board._id, guestCollaboratorId: admission.visitor, actualGuest: true, userId: null,
     $expr: { $gt: [{ $ifNull: ['$passStartedAt', '$timestamp'] }, Date.now() - day] },

@@ -374,3 +374,18 @@ test('an open subscription stops when the sharing changes so this person may not
   assert.match(wiring, /observeChangesAsync\(\{ changed: onChange, removed: onChange \}\)/)
   assert.match(wiring, /mayRead: async \(\) => canReadSlate\(sub\.userId, await findSlate\(\{ slateId \}\)\)/)
 })
+
+test('a visitor on an edit link with an end date keeps their edits and is offered to join until it ends', async () => {
+  const w = world()
+  await w.protection.protect({ kind: 'person', userId: 'ana' }, { shareId: 'share1', expiresAt: new Date(T0 + DAY).toISOString() })
+  const link = await w.grants.findOne({ _id: 's1' })
+  assert.equal(guardedRole(link, { now: T0 }), 'EDIT')
+  assert.equal(guardedRole(link, { now: T0 + DAY }), null)
+  await w.protection.protect({ kind: 'person', userId: 'ana' }, { shareId: 'share1', password: 'open sesame' })
+  assert.equal(guardedRole(await w.grants.findOne({ _id: 's1' }), { now: T0 }), null, 'a password link: never without an account')
+  const read = (path) => readFile(new URL(`../web/app/server/${path}`, import.meta.url), 'utf8')
+  assert.match(await read('methods/kept-native-slate.js'), /if \(!link \|\| guardedRole\(link, \{ now: Date\.now\(\) \}\) !== 'EDIT'\) return null/)
+  const creative = await read('methods/creative-slates.js')
+  assert.match(creative, /canJoin = Boolean\(link && guardedRole\(link, \{ now: Date\.now\(\) \}\) === edit\)/)
+  assert.match(creative, /SlateAccess\.find\(\{ slateId: id \}, \{ fields: \{ userId: 1, type: 1, accessKey: 1, slateAccessPermissionId: 1, guard: 1 \} \}\)/)
+})
