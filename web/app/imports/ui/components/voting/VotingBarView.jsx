@@ -1,4 +1,4 @@
-// The voting bar, drawn from barModel (votingBar.mjs): the shared timer, the dot vote (your dots left,
+// The voting bar, drawn from barModel (voting-bar-model.mjs): the shared timer, the dot vote (your dots left,
 // a dot on the selected note, who has voted), the results after the reveal, and, for people who may
 // edit the slate, starting, revealing, summarizing and clearing. No Meteor here: VotingBar.jsx wires it.
 import React from 'react'
@@ -9,7 +9,7 @@ import Paper from '@mui/material/Paper'
 import TextField from '@mui/material/TextField'
 import MenuItem from '@mui/material/MenuItem'
 import Typography from '@mui/material/Typography'
-import { BUDGET_CHOICES, TIMER_CHOICES, setupInput } from './votingBar.mjs'
+import { BUDGET_CHOICES, TIMER_CHOICES, setupInput } from './voting-bar-model.mjs'
 
 const row = { display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }
 

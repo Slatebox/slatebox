@@ -11,9 +11,9 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { atom, useAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import VotingBarView from './VotingBarView'
-import { barModel } from './votingBar.mjs'
+import { barModel } from './voting-bar-model.mjs'
 
-export { voteSelection } from './votingBar.mjs'
+export { voteSelection } from './voting-bar-model.mjs'
 
 // One row per slate this screen watches, made for this viewer on the server (server/voting/meteor.js).
 export const SlateVoteViews = new Mongo.Collection('slateVoteViews')

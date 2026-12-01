@@ -115,7 +115,7 @@ curl -X POST https://app.slatebox.com/api/v1/slates/$SHARE/votes \
 - `server/actions/votes.mjs`: the seven actions (toolset `facilitation`, tool-only in the exec
   description).
 - `web/app/imports/ui/components/voting/`: the bar (`VotingBar.jsx` wiring, `VotingBarView.jsx`,
-  and `votingBar.mjs`, what it shows, from the same rules).
+  and `voting-bar-model.mjs`, what it shows, from the same rules).
 - Tests: `npm run test:voting` (rules, concurrency, each action's refusals for people and agents, the
   summary task, the timer, every surface and the exec gate; the bar's model and wiring), and the MCP
   integration walk (`npm run test:mcp`).

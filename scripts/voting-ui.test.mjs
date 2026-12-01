@@ -5,8 +5,8 @@
 // Run: node --test scripts/voting-ui.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readFileSync } from 'node:fs'
-import { barModel, setupInput, timerLine, voteSelection } from '../web/app/imports/ui/components/voting/votingBar.mjs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { barModel, setupInput, timerLine, voteSelection } from '../web/app/imports/ui/components/voting/voting-bar-model.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { presentTarget } from '../web/app/imports/ui/components/presentations/presentTarget.mjs'
 
@@ -132,4 +132,26 @@ test('removing everyone\'s dots asks first: "Clear vote", and a new vote over th
   assert.match(view, /replacing=\{Boolean\(round\)\}/)
   // One summary per vote: the button goes once it was asked for.
   assert.match(view, /results\.length > 0 && !model\.summaryTaskId/)
+})
+
+test('no two app files differ only in case: an import without its extension must name one file on every disk', () => {
+  // Train 31 (2026-11-30): VotingBar.jsx beside votingBar.mjs made the built client resolve './voting/VotingBar'
+  // to the wrong file, and every page went blank. An import names a file by its path without the extension,
+  // so two files whose such paths match but for case break the bundle on a case-insensitive disk.
+  const root = new URL('../web/app/', import.meta.url)
+  const seen = new Map()
+  const clashes = []
+  const walk = (dir) => {
+    for (const entry of readdirSync(new URL(dir, root), { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
+      const rel = dir + entry.name
+      if (entry.isDirectory()) { walk(rel + '/'); continue }
+      const stem = rel.replace(/\.[^/]*$/, '')
+      const other = seen.get(stem.toLowerCase())
+      if (other !== undefined && other !== stem) clashes.push([other, stem])
+      else seen.set(stem.toLowerCase(), stem)
+    }
+  }
+  for (const dir of ['imports/', 'server/', 'client/']) walk(dir)
+  assert.deepEqual(clashes, [])
 })
