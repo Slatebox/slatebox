@@ -3900,7 +3900,7 @@
       "name": "exports.presentation",
       "id": "exports.presentation",
       "title": "Export deck",
-      "summary": "Export your latest presentation of a slate as a PDF, one 16:9 page per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages.",
+      "summary": "Export your latest presentation of a slate as a PDF or a PowerPoint file (pptx), one 16:9 page or slide per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. pptx: each slide's notes page holds your speaker notes for the step (presentations.notes.set; another person's deck goes without them), and a deck that wears no style has each step's caption on its slide as text. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages.",
       "kind": "read",
       "readOnly": true,
       "destructive": false,
@@ -3923,11 +3923,11 @@
       "index": "exports.presentation({shareId,format?}): Export deck",
       "toolset": "exports",
       "types": [],
-      "dts": "declare namespace slatebox.exports {\n  /** Export deck. Export your latest presentation of a slate as a PDF, one 16:9 page per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages. @scope slates:read */\n  function presentation(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** (default \"pdf\") */\n    format?: \"pdf\";\n  }): Promise<{\n    shareId: string;\n    name?: string;\n    format: \"pdf\" | \"png\" | \"svg\" | \"drawio\" | \"excalidraw\" | \"mermaid\";\n    mimeType: string;\n    fileName: string;\n    /** The file's size in bytes. (at least 0) */\n    size: number;\n    /** (at least 1) */\n    pages: number;\n    /** A PNG's or SVG's width in pixels; a PDF's first page in points. */\n    width?: number;\n    height?: number;\n    /** png: the scale drawn (a slate too large for the scale asked is drawn at the largest that fits; warnings says so). */\n    scale?: number;\n    /** Download the file here (GET, no token): good for 15 minutes while the token that asked still stands and its person may still read the slate. Anyone with the address may download the file until then. */\n    url: string;\n    /** When the address stops working, ms since the epoch. */\n    expiresAt: number;\n    /** What the file leaves out or changes (a note's picture, notes past the first 1,500, tiles drawn smaller than true size). */\n    warnings: string[];\n    /** drawio, excalidraw and mermaid: the file's text, when it is under 60,000 characters, to save into a repository as it is. */\n    text?: string;\n    /** drawio, excalidraw and mermaid: the notes written. (at least 0) */\n    notes?: number;\n    /** drawio, excalidraw and mermaid: the lines written. (at least 0) */\n    lines?: number;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.exports {\n  /** Export deck. Export your latest presentation of a slate as a PDF or a PowerPoint file (pptx), one 16:9 page or slide per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. pptx: each slide's notes page holds your speaker notes for the step (presentations.notes.set; another person's deck goes without them), and a deck that wears no style has each step's caption on its slide as text. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages. @scope slates:read */\n  function presentation(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** pdf, or pptx (PowerPoint, with speaker notes). (default \"pdf\") */\n    format?: \"pdf\" | \"pptx\";\n  }): Promise<{\n    shareId: string;\n    name?: string;\n    format: \"pdf\" | \"png\" | \"svg\" | \"pptx\" | \"drawio\" | \"excalidraw\" | \"mermaid\";\n    mimeType: string;\n    fileName: string;\n    /** The file's size in bytes. (at least 0) */\n    size: number;\n    /** (at least 1) */\n    pages: number;\n    /** A PNG's or SVG's width in pixels; a PDF's first page, or a PowerPoint file's slide, in points. */\n    width?: number;\n    height?: number;\n    /** png: the scale drawn (a slate too large for the scale asked is drawn at the largest that fits; warnings says so). */\n    scale?: number;\n    /** Download the file here (GET, no token): good for 15 minutes while the token that asked still stands and its person may still read the slate. Anyone with the address may download the file until then. */\n    url: string;\n    /** When the address stops working, ms since the epoch. */\n    expiresAt: number;\n    /** What the file leaves out or changes (a note's picture, notes past the first 1,500, tiles drawn smaller than true size). */\n    warnings: string[];\n    /** drawio, excalidraw and mermaid: the file's text, when it is under 60,000 characters, to save into a repository as it is. */\n    text?: string;\n    /** drawio, excalidraw and mermaid: the notes written. (at least 0) */\n    notes?: number;\n    /** drawio, excalidraw and mermaid: the lines written. (at least 0) */\n    lines?: number;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "export_presentation",
-        "title": "Export a presentation as PDF",
-        "description": "Export a slate's presentation (its slides) as a PDF with one page per step, to send to people without Slatebox. Returns a download link good for 15 minutes.\n\nExport deck. Export your latest presentation of a slate as a PDF, one 16:9 page per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages.",
+        "title": "Export a presentation as PDF or PowerPoint",
+        "description": "Export a slate's presentation (its slides) as a PDF or a PowerPoint file with speaker notes, one page or slide per step, to send to people without Slatebox. Returns a download link good for 15 minutes.\n\nExport deck. Export your latest presentation of a slate as a PDF or a PowerPoint file (pptx), one 16:9 page or slide per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. pptx: each slide's notes page holds your speaker notes for the step (presentations.notes.set; another person's deck goes without them), and a deck that wears no style has each step's caption on its slide as text. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -3941,9 +3941,11 @@
             "format": {
               "type": "string",
               "enum": [
-                "pdf"
+                "pdf",
+                "pptx"
               ],
-              "default": "pdf"
+              "default": "pdf",
+              "description": "pdf, or pptx (PowerPoint, with speaker notes)."
             }
           },
           "required": [
@@ -3952,7 +3954,7 @@
           "additionalProperties": false
         },
         "annotations": {
-          "title": "Export a presentation as PDF",
+          "title": "Export a presentation as PDF or PowerPoint",
           "readOnlyHint": true,
           "destructiveHint": false,
           "idempotentHint": true,
@@ -3990,7 +3992,7 @@
       "index": "exports.slate({shareId,format?,layout?,paper?,scale?}): Export slate",
       "toolset": "exports",
       "types": [],
-      "dts": "declare namespace slatebox.exports {\n  /** Export slate. Export a slate you can open as a PDF, PNG, SVG, draw.io, Excalidraw or Mermaid file. pdf (layout fit: the whole slate on one page; tiled: true size over as many pages as it needs, up to 48; paper letter or a4, turned to the slate's shape), png (scale 1, 2 or 4; a slate too large for it is drawn at the largest that fits) or svg; or drawio, excalidraw or mermaid, a file those tools open (and Slatebox imports): notes where they are with their shapes, colors, words and links, lines with their words, arrow ends and dashes; its text also comes back (text) when under 60,000 characters, to commit to a repository. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the picture. The file draws each note's box, shape, colors and words and each line; a note's picture is left out (warnings says so). A PDF, PNG or SVG is made one at a time; at most 10 files wait at once (429). @scope slates:read */\n  function slate(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** (default \"pdf\") */\n    format?: \"pdf\" | \"png\" | \"svg\" | \"drawio\" | \"excalidraw\" | \"mermaid\";\n    /** pdf: fit (one page) or tiled (true size, several pages). (default \"fit\") */\n    layout?: \"fit\" | \"tiled\";\n    /** pdf: letter or a4. (default \"letter\") */\n    paper?: \"letter\" | \"a4\";\n    /** png: 1, 2 or 4 pixels per canvas pixel. (default 2) */\n    scale?: 1 | 2 | 4;\n  }): Promise<{\n    shareId: string;\n    name?: string;\n    format: \"pdf\" | \"png\" | \"svg\" | \"drawio\" | \"excalidraw\" | \"mermaid\";\n    mimeType: string;\n    fileName: string;\n    /** The file's size in bytes. (at least 0) */\n    size: number;\n    /** (at least 1) */\n    pages: number;\n    /** A PNG's or SVG's width in pixels; a PDF's first page in points. */\n    width?: number;\n    height?: number;\n    /** png: the scale drawn (a slate too large for the scale asked is drawn at the largest that fits; warnings says so). */\n    scale?: number;\n    /** Download the file here (GET, no token): good for 15 minutes while the token that asked still stands and its person may still read the slate. Anyone with the address may download the file until then. */\n    url: string;\n    /** When the address stops working, ms since the epoch. */\n    expiresAt: number;\n    /** What the file leaves out or changes (a note's picture, notes past the first 1,500, tiles drawn smaller than true size). */\n    warnings: string[];\n    /** drawio, excalidraw and mermaid: the file's text, when it is under 60,000 characters, to save into a repository as it is. */\n    text?: string;\n    /** drawio, excalidraw and mermaid: the notes written. (at least 0) */\n    notes?: number;\n    /** drawio, excalidraw and mermaid: the lines written. (at least 0) */\n    lines?: number;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.exports {\n  /** Export slate. Export a slate you can open as a PDF, PNG, SVG, draw.io, Excalidraw or Mermaid file. pdf (layout fit: the whole slate on one page; tiled: true size over as many pages as it needs, up to 48; paper letter or a4, turned to the slate's shape), png (scale 1, 2 or 4; a slate too large for it is drawn at the largest that fits) or svg; or drawio, excalidraw or mermaid, a file those tools open (and Slatebox imports): notes where they are with their shapes, colors, words and links, lines with their words, arrow ends and dashes; its text also comes back (text) when under 60,000 characters, to commit to a repository. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the picture. The file draws each note's box, shape, colors and words and each line; a note's picture is left out (warnings says so). A PDF, PNG or SVG is made one at a time; at most 10 files wait at once (429). @scope slates:read */\n  function slate(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** (default \"pdf\") */\n    format?: \"pdf\" | \"png\" | \"svg\" | \"drawio\" | \"excalidraw\" | \"mermaid\";\n    /** pdf: fit (one page) or tiled (true size, several pages). (default \"fit\") */\n    layout?: \"fit\" | \"tiled\";\n    /** pdf: letter or a4. (default \"letter\") */\n    paper?: \"letter\" | \"a4\";\n    /** png: 1, 2 or 4 pixels per canvas pixel. (default 2) */\n    scale?: 1 | 2 | 4;\n  }): Promise<{\n    shareId: string;\n    name?: string;\n    format: \"pdf\" | \"png\" | \"svg\" | \"pptx\" | \"drawio\" | \"excalidraw\" | \"mermaid\";\n    mimeType: string;\n    fileName: string;\n    /** The file's size in bytes. (at least 0) */\n    size: number;\n    /** (at least 1) */\n    pages: number;\n    /** A PNG's or SVG's width in pixels; a PDF's first page, or a PowerPoint file's slide, in points. */\n    width?: number;\n    height?: number;\n    /** png: the scale drawn (a slate too large for the scale asked is drawn at the largest that fits; warnings says so). */\n    scale?: number;\n    /** Download the file here (GET, no token): good for 15 minutes while the token that asked still stands and its person may still read the slate. Anyone with the address may download the file until then. */\n    url: string;\n    /** When the address stops working, ms since the epoch. */\n    expiresAt: number;\n    /** What the file leaves out or changes (a note's picture, notes past the first 1,500, tiles drawn smaller than true size). */\n    warnings: string[];\n    /** drawio, excalidraw and mermaid: the file's text, when it is under 60,000 characters, to save into a repository as it is. */\n    text?: string;\n    /** drawio, excalidraw and mermaid: the notes written. (at least 0) */\n    notes?: number;\n    /** drawio, excalidraw and mermaid: the lines written. (at least 0) */\n    lines?: number;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "export_slate",
         "title": "Export a slate as a file",
@@ -6693,7 +6695,7 @@
       },
       "index": "presentations.create({shareId,style?,palette?,brief?}): Present",
       "types": [],
-      "dts": "declare namespace slatebox.presentations {\n  /** Present. Create a presentation of a slate with the planner the Present button uses: the AI (feature presentation, counted like other AI use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Needs edit access to the slate. Each call plans a new version; mode \"preview\" plans and returns the steps and saves nothing. Returns the presentation id, its steps and a link that opens the slate and plays it. @scope slates:write @modes save|preview @openWorld */\n  function create(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The style to play it in. Left out, the Slatebox agent chooses. */\n    style?: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\";\n    /** Your own colors, with a style: the first three lead, the background stays the style's. (3–6 items) */\n    palette?: string[];\n    /** What the presentation should focus on or bring out, in plain words. (1–4000 characters) */\n    brief?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    /** The new presentation (null in a preview, which saves nothing). */\n    presentationId: string | null;\n    version?: number | null;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      [key: string]: unknown;\n    }>;\n    /** Opens the slate and plays this presentation (null in a preview). */\n    link: string | null;\n    /** True when Slatebox grouped the notes itself because the AI could not plan the slate; reason says why. */\n    automatic: boolean;\n    reason?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "dts": "declare namespace slatebox.presentations {\n  /** Present. Create a presentation of a slate with the planner the Present button uses: the AI (feature presentation, counted like other AI use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Needs edit access to the slate. Each call plans a new version; mode \"preview\" plans and returns the steps and saves nothing. Returns the presentation id, its steps and a link that opens the slate and plays it. @scope slates:write @modes save|preview @openWorld */\n  function create(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The style to play it in. Left out, the Slatebox agent chooses. */\n    style?: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\";\n    /** Your own colors, with a style: the first three lead, the background stays the style's. (3–6 items) */\n    palette?: string[];\n    /** What the presentation should focus on or bring out, in plain words. (1–4000 characters) */\n    brief?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    /** The new presentation (null in a preview, which saves nothing). */\n    presentationId: string | null;\n    version?: number | null;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      /** What the presenter says on this step (your own deck only; never shown to the audience). */\n      speakerNotes?: string;\n      [key: string]: unknown;\n    }>;\n    /** Opens the slate and plays this presentation (null in a preview). */\n    link: string | null;\n    /** True when Slatebox grouped the notes itself because the AI could not plan the slate; reason says why. */\n    automatic: boolean;\n    reason?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
       "tool": {
         "name": "create_presentation",
         "title": "Create a presentation",
@@ -6776,7 +6778,7 @@
       "name": "presentations.get",
       "id": "presentations.get",
       "title": "Deck",
-      "summary": "Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). The deck plays on the live canvas with Prezi-style camera moves.",
+      "summary": "Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). On your own deck each step also has its speakerNotes (what the presenter says; never shown to the audience). The deck plays on the live canvas with Prezi-style camera moves.",
       "kind": "read",
       "readOnly": true,
       "destructive": false,
@@ -6796,11 +6798,11 @@
       },
       "index": "presentations.get({shareId}): Deck",
       "types": [],
-      "dts": "declare namespace slatebox.presentations {\n  /** Deck. Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). The deck plays on the live canvas with Prezi-style camera moves. @scope slates:read */\n  function get(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<{\n    presentationId: string;\n    version?: number;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.presentations {\n  /** Deck. Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). On your own deck each step also has its speakerNotes (what the presenter says; never shown to the audience). The deck plays on the live canvas with Prezi-style camera moves. @scope slates:read */\n  function get(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<{\n    presentationId: string;\n    version?: number;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      /** What the presenter says on this step (your own deck only; never shown to the audience). */\n      speakerNotes?: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_presentation",
         "title": "Read a presentation",
-        "description": "Read a slate's presentation (its slides): its style and each step's layout and caption.\n\nDeck. Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). The deck plays on the live canvas with Prezi-style camera moves.",
+        "description": "Read a slate's presentation (its slides): its style and each step's layout and caption.\n\nDeck. Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). On your own deck each step also has its speakerNotes (what the presenter says; never shown to the audience). The deck plays on the live canvas with Prezi-style camera moves.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -7131,6 +7133,108 @@
       }
     },
     {
+      "name": "presentations.notes.set",
+      "id": "presentations.notes.set",
+      "title": "Speaker notes",
+      "summary": "Write the speaker notes of your presentation of a slate: what the presenter says on each step (0 is the first step, as presentations.get numbers them), at most 1500 characters a step; an empty text clears a step's notes. Other steps keep theirs. Your latest presentation, or presentationId. The notes are yours: never on the slate, never shown to the audience (people following a live presentation, readers of the published deck, copies others make). They show in presenter view and on each slide's notes page of a PowerPoint export. Answers each step's notes.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/presentation/notes",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "presentationId",
+          "notes"
+        ]
+      },
+      "index": "presentations.notes.set({shareId,presentationId?,notes}): Speaker notes",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.presentations.notes {\n  /** Speaker notes. Write the speaker notes of your presentation of a slate: what the presenter says on each step (0 is the first step, as presentations.get numbers them), at most 1500 characters a step; an empty text clears a step's notes. Other steps keep theirs. Your latest presentation, or presentationId. The notes are yours: never on the slate, never shown to the audience (people following a live presentation, readers of the published deck, copies others make). They show in presenter view and on each slide's notes page of a PowerPoint export. Answers each step's notes. @scope slates:write @idempotent */\n  function set(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** Which of your presentations of the slate (presentations.get answers it). Left out: your latest. (1–64 characters) */\n    presentationId?: string;\n    /** (1–200 items) */\n    notes: Array<{\n      /** (0 to 199) */\n      step: number;\n      /** What the presenter says on that step (kept to 1500 characters, trimmed). Empty clears it. (at most 3000 characters) */\n      text: string;\n    }>;\n  }): Promise<({\n    presentationId: string;\n    version?: number;\n    steps: Array<{\n      step: number;\n      caption?: string;\n      speakerNotes: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "set_speaker_notes",
+        "title": "Write speaker notes",
+        "description": "Write what the presenter says on steps of your presentation of a slate (speaker notes): shown in presenter view and on the notes pages of a PowerPoint export, never to the audience.\n\nSpeaker notes. Write the speaker notes of your presentation of a slate: what the presenter says on each step (0 is the first step, as presentations.get numbers them), at most 1500 characters a step; an empty text clears a step's notes. Other steps keep theirs. Your latest presentation, or presentationId. The notes are yours: never on the slate, never shown to the audience (people following a live presentation, readers of the published deck, copies others make). They show in presenter view and on each slide's notes page of a PowerPoint export. Answers each step's notes.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "presentationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Which of your presentations of the slate (presentations.get answers it). Left out: your latest."
+            },
+            "notes": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 200,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 199
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 3000,
+                    "description": "What the presenter says on that step (kept to 1500 characters, trimmed). Empty clears it."
+                  }
+                },
+                "required": [
+                  "step",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId",
+            "notes"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Write speaker notes",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "presentations.setStyle",
       "id": "presentations.setStyle",
       "title": "Restyle",
@@ -7159,7 +7263,7 @@
       },
       "index": "presentations.setStyle({shareId,style,palette?}): Restyle",
       "types": [],
-      "dts": "declare namespace slatebox.presentations {\n  /** Restyle. Put another style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm) on a slate and your latest presentation of it, optionally with your own palette (3 to 6 colors). The slate itself wears the style (its background, its notes' look, and the style's title cards, captions and art as real notes), and the presentation is the camera over it: the same steps in the same order. No AI is asked and nothing is counted. Saved as your own edit of the slate (slates.undo takes it back). An agent wears a style by the rules slate settings meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. @scope slates:write @idempotent */\n  function setStyle(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\";\n    /** Your own colors: the first three lead, the background stays the style's. (3–6 items) */\n    palette?: string[];\n  }): Promise<({\n    presentationId: string;\n    version?: number;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.presentations {\n  /** Restyle. Put another style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm) on a slate and your latest presentation of it, optionally with your own palette (3 to 6 colors). The slate itself wears the style (its background, its notes' look, and the style's title cards, captions and art as real notes), and the presentation is the camera over it: the same steps in the same order. No AI is asked and nothing is counted. Saved as your own edit of the slate (slates.undo takes it back). An agent wears a style by the rules slate settings meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. @scope slates:write @idempotent */\n  function setStyle(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\";\n    /** Your own colors: the first three lead, the background stays the style's. (3–6 items) */\n    palette?: string[];\n  }): Promise<({\n    presentationId: string;\n    version?: number;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      /** What the presenter says on this step (your own deck only; never shown to the audience). */\n      speakerNotes?: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "style_presentation",
         "title": "Restyle a presentation",

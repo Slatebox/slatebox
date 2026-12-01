@@ -9825,6 +9825,7 @@
               "pdf",
               "png",
               "svg",
+              "pptx",
               "drawio",
               "excalidraw",
               "mermaid"
@@ -9847,7 +9848,7 @@
           },
           "width": {
             "type": "number",
-            "description": "A PNG's or SVG's width in pixels; a PDF's first page in points."
+            "description": "A PNG's or SVG's width in pixels; a PDF's first page, or a PowerPoint file's slide, in points."
           },
           "height": {
             "type": "number"
@@ -19212,6 +19213,10 @@
                 "duration": {
                   "type": "integer",
                   "description": "How long the step usually shows, in milliseconds."
+                },
+                "speakerNotes": {
+                  "type": "string",
+                  "description": "What the presenter says on this step (your own deck only; never shown to the audience)."
                 }
               },
               "required": [
@@ -19259,7 +19264,7 @@
     {
       "id": "presentations.get",
       "title": "Deck",
-      "description": "Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). The deck plays on the live canvas with Prezi-style camera moves.",
+      "description": "Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). On your own deck each step also has its speakerNotes (what the presenter says; never shown to the audience). The deck plays on the live canvas with Prezi-style camera moves.",
       "action": "presentations.get",
       "toolset": "slates",
       "readOnly": true,
@@ -19416,6 +19421,10 @@
                 "duration": {
                   "type": "integer",
                   "description": "How long the step usually shows, in milliseconds."
+                },
+                "speakerNotes": {
+                  "type": "string",
+                  "description": "What the presenter says on this step (your own deck only; never shown to the audience)."
                 }
               },
               "required": [
@@ -19635,6 +19644,10 @@
                 "duration": {
                   "type": "integer",
                   "description": "How long the step usually shows, in milliseconds."
+                },
+                "speakerNotes": {
+                  "type": "string",
+                  "description": "What the presenter says on this step (your own deck only; never shown to the audience)."
                 }
               },
               "required": [
@@ -19664,9 +19677,138 @@
       }
     },
     {
+      "id": "presentations.notes.set",
+      "title": "Speaker notes",
+      "description": "Write the speaker notes of your presentation of a slate: what the presenter says on each step (0 is the first step, as presentations.get numbers them), at most 1500 characters a step; an empty text clears a step's notes. Other steps keep theirs. Your latest presentation, or presentationId. The notes are yours: never on the slate, never shown to the audience (people following a live presentation, readers of the published deck, copies others make). They show in presenter view and on each slide's notes page of a PowerPoint export. Answers each step's notes.",
+      "action": "presentations.notes.set",
+      "toolset": "presenting",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/presentation/notes",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "presentationId",
+          "notes"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "presentationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Which of your presentations of the slate (presentations.get answers it). Left out: your latest."
+          },
+          "notes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 199
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 3000,
+                  "description": "What the presenter says on that step (kept to 1500 characters, trimmed). Empty clears it."
+                }
+              },
+              "required": [
+                "step",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "shareId",
+          "notes"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "presentationId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "integer"
+                },
+                "caption": {
+                  "type": "string"
+                },
+                "speakerNotes": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "step",
+                "speakerNotes"
+              ]
+            }
+          }
+        },
+        "required": [
+          "presentationId",
+          "steps"
+        ]
+      },
+      "tool": {
+        "name": "set_speaker_notes",
+        "title": "Write speaker notes",
+        "description": "Write what the presenter says on steps of your presentation of a slate (speaker notes): shown in presenter view and on the notes pages of a PowerPoint export, never to the audience.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "id": "exports.presentation",
       "title": "Export deck",
-      "description": "Export your latest presentation of a slate as a PDF, one 16:9 page per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages.",
+      "description": "Export your latest presentation of a slate as a PDF or a PowerPoint file (pptx), one 16:9 page or slide per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. pptx: each slide's notes page holds your speaker notes for the step (presentations.notes.set; another person's deck goes without them), and a deck that wears no style has each step's caption on its slide as text. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages.",
       "action": "exports.presentation",
       "toolset": "exports",
       "readOnly": true,
@@ -19703,9 +19845,11 @@
           "format": {
             "type": "string",
             "enum": [
-              "pdf"
+              "pdf",
+              "pptx"
             ],
-            "default": "pdf"
+            "default": "pdf",
+            "description": "pdf, or pptx (PowerPoint, with speaker notes)."
           }
         },
         "required": [
@@ -19728,6 +19872,7 @@
               "pdf",
               "png",
               "svg",
+              "pptx",
               "drawio",
               "excalidraw",
               "mermaid"
@@ -19750,7 +19895,7 @@
           },
           "width": {
             "type": "number",
-            "description": "A PNG's or SVG's width in pixels; a PDF's first page in points."
+            "description": "A PNG's or SVG's width in pixels; a PDF's first page, or a PowerPoint file's slide, in points."
           },
           "height": {
             "type": "number"
@@ -19804,8 +19949,8 @@
       },
       "tool": {
         "name": "export_presentation",
-        "title": "Export a presentation as PDF",
-        "description": "Export a slate's presentation (its slides) as a PDF with one page per step, to send to people without Slatebox. Returns a download link good for 15 minutes.",
+        "title": "Export a presentation as PDF or PowerPoint",
+        "description": "Export a slate's presentation (its slides) as a PDF or a PowerPoint file with speaker notes, one page or slide per step, to send to people without Slatebox. Returns a download link good for 15 minutes.",
         "annotations": {
           "readOnlyHint": true,
           "destructiveHint": false,

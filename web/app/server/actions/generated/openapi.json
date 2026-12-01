@@ -21237,6 +21237,7 @@
                         "pdf",
                         "png",
                         "svg",
+                        "pptx",
                         "drawio",
                         "excalidraw",
                         "mermaid"
@@ -21259,7 +21260,7 @@
                     },
                     "width": {
                       "type": "number",
-                      "description": "A PNG's or SVG's width in pixels; a PDF's first page in points."
+                      "description": "A PNG's or SVG's width in pixels; a PDF's first page, or a PowerPoint file's slide, in points."
                     },
                     "height": {
                       "type": "number"
@@ -23799,6 +23800,10 @@
                           "duration": {
                             "type": "integer",
                             "description": "How long the step usually shows, in milliseconds."
+                          },
+                          "speakerNotes": {
+                            "type": "string",
+                            "description": "What the presenter says on this step (your own deck only; never shown to the audience)."
                           }
                         },
                         "required": [
@@ -23964,6 +23969,10 @@
                           "duration": {
                             "type": "integer",
                             "description": "How long the step usually shows, in milliseconds."
+                          },
+                          "speakerNotes": {
+                            "type": "string",
+                            "description": "What the presenter says on this step (your own deck only; never shown to the audience)."
                           }
                         },
                         "required": [
@@ -24014,7 +24023,7 @@
       "get": {
         "operationId": "getPresentation",
         "summary": "Deck",
-        "description": "Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). The deck plays on the live canvas with Prezi-style camera moves.",
+        "description": "Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). On your own deck each step also has its speakerNotes (what the presenter says; never shown to the audience). The deck plays on the live canvas with Prezi-style camera moves.",
         "x-required-scope": "slates:read",
         "x-slatebox": {
           "action": "presentations.get",
@@ -24166,6 +24175,10 @@
                           "duration": {
                             "type": "integer",
                             "description": "How long the step usually shows, in milliseconds."
+                          },
+                          "speakerNotes": {
+                            "type": "string",
+                            "description": "What the presenter says on this step (your own deck only; never shown to the audience)."
                           }
                         },
                         "required": [
@@ -24202,7 +24215,7 @@
       "get": {
         "operationId": "exportPresentation",
         "summary": "Export deck",
-        "description": "Export your latest presentation of a slate as a PDF, one 16:9 page per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages.",
+        "description": "Export your latest presentation of a slate as a PDF or a PowerPoint file (pptx), one 16:9 page or slide per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. pptx: each slide's notes page holds your speaker notes for the step (presentations.notes.set; another person's deck goes without them), and a deck that wears no style has each step's caption on its slide as text. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages.",
         "x-required-scope": "slates:read",
         "x-slatebox": {
           "action": "exports.presentation",
@@ -24236,9 +24249,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "pdf"
+                "pdf",
+                "pptx"
               ],
-              "default": "pdf"
+              "default": "pdf",
+              "description": "pdf, or pptx (PowerPoint, with speaker notes)."
             }
           }
         ],
@@ -24262,6 +24277,7 @@
                         "pdf",
                         "png",
                         "svg",
+                        "pptx",
                         "drawio",
                         "excalidraw",
                         "mermaid"
@@ -24284,7 +24300,7 @@
                     },
                     "width": {
                       "type": "number",
-                      "description": "A PNG's or SVG's width in pixels; a PDF's first page in points."
+                      "description": "A PNG's or SVG's width in pixels; a PDF's first page, or a PowerPoint file's slide, in points."
                     },
                     "height": {
                       "type": "number"
@@ -24938,6 +24954,169 @@
         }
       }
     },
+    "/slates/{shareId}/presentation/notes": {
+      "post": {
+        "operationId": "setSpeakerNotes",
+        "summary": "Speaker notes",
+        "description": "Write the speaker notes of your presentation of a slate: what the presenter says on each step (0 is the first step, as presentations.get numbers them), at most 1500 characters a step; an empty text clears a step's notes. Other steps keep theirs. Your latest presentation, or presentationId. The notes are yours: never on the slate, never shown to the audience (people following a live presentation, readers of the published deck, copies others make). They show in presenter view and on each slide's notes page of a PowerPoint export. Answers each step's notes.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "presentations.notes.set",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "presentationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Which of your presentations of the slate (presentations.get answers it). Left out: your latest."
+                  },
+                  "notes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "step": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 199
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 3000,
+                          "description": "What the presenter says on that step (kept to 1500 characters, trimmed). Empty clears it."
+                        }
+                      },
+                      "required": [
+                        "step",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "notes"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "presentationId": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "step": {
+                            "type": "integer"
+                          },
+                          "caption": {
+                            "type": "string"
+                          },
+                          "speakerNotes": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "step",
+                          "speakerNotes"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "presentationId",
+                    "steps"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/slates/{shareId}/presentation/style": {
       "post": {
         "operationId": "setPresentationStyle",
@@ -25159,6 +25338,10 @@
                           "duration": {
                             "type": "integer",
                             "description": "How long the step usually shows, in milliseconds."
+                          },
+                          "speakerNotes": {
+                            "type": "string",
+                            "description": "What the presenter says on this step (your own deck only; never shown to the audience)."
                           }
                         },
                         "required": [
@@ -25301,6 +25484,10 @@
                           "duration": {
                             "type": "integer",
                             "description": "How long the step usually shows, in milliseconds."
+                          },
+                          "speakerNotes": {
+                            "type": "string",
+                            "description": "What the presenter says on this step (your own deck only; never shown to the audience)."
                           }
                         },
                         "required": [
