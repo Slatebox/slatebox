@@ -239,7 +239,7 @@ test('desktop 1440: the rotate knob is a visible rotate control; drag turns the 
   await context.close()
 })
 
-// A touch phone views slates and edits none (phone-view.spec.mjs). The phone-width "+ Add" sheet is checked in a
+// A touch phone opens slates in view mode until Edit (phone-view.spec.mjs). The phone-width "+ Add" sheet is checked in a
 // narrow window with a mouse (it still edits); a finger on the knob on a touch tablet (iPad mini, 744 by 1133).
 test('narrow 390: the add sheet Sticky Note is the yellow default note, with a screen-sized knob', async ({ browser }) => {
   const { context, page, errors } = await freshSlate(browser, { viewport: { width: 390, height: 844 } })

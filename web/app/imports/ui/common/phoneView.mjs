@@ -1,6 +1,8 @@
-// Phones view slates; they do not make or change them. A touch screen whose shorter side is under
-// 600px (a phone, upright or on its side) gets the view-only canvas and the app banner. A narrow or
-// short desktop window still edits (it has a fine pointer), and so does a tablet.
+// Phones open slates in view mode and make no new ones. A touch screen whose shorter side is under
+// 600px (a phone, upright or on its side) opens every slate in view mode (pan, zoom, present, comment,
+// agent chat; no drags, resizes or edits) with an Edit button for anyone the sharing lets change it,
+// and gets the app banner. A narrow or short desktop window still edits (it has a fine pointer), and
+// so does a tablet.
 export const PHONE_SHORT_SIDE = 600
 
 export function isPhoneView({ width, height, coarse }) {
@@ -64,8 +66,8 @@ export function phoneBanner({ settings, storage } = {}) {
   const stores = STORES.map(({ key, label }) => ({ label, href: storeHref(mobile[key]) })).filter((store) => store.href)
   const soon = stores.length === 0
   return {
-    text: 'Slatebox works best in the app. Viewing only on phones.',
-    editLine: 'Open on a computer to edit.',
+    text: 'Slatebox works best in the app.',
+    editLine: 'Slates open in view mode here. Tap Edit to make changes.',
     stores,
     soon,
     soonLine: soon ? 'The iPhone and Android app is coming soon.' : null,
@@ -88,4 +90,58 @@ export const PHONE_GATE_COPY = {
   signedOut: { label: 'Browse the library', to: '/library' },
 }
 
-export const PHONE_CANVAS_WELCOME = 'You can view this slate here. Open it on a computer to edit.'
+// The welcome on a slate someone else shared: a reader views it; anyone who may change it hears of Edit.
+export const PHONE_CANVAS_WELCOME = 'You can view this slate here.'
+export const PHONE_CANVAS_EDIT_WELCOME = 'This slate opens in view mode on a phone. Tap Edit to make changes.'
+
+// View mode and edit mode on a phone (2026-12-01, owner): a slate opens in view mode; Edit turns on
+// full editing, as the sharing allows, until Done. Edit is remembered for that slate in this tab
+// (sessionStorage), so a reload keeps it; a new tab or another slate opens in view mode again.
+export const PHONE_EDIT_KEY = 'slatebox:phone-editing'
+
+export const PHONE_MODE_COPY = {
+  edit: 'Edit',
+  editHint: 'Edit this slate',
+  done: 'Done',
+  doneHint: 'Done editing',
+  comment: 'Comment',
+}
+
+function editingSlates(storage) {
+  try {
+    const list = JSON.parse(storage?.getItem?.(PHONE_EDIT_KEY) ?? '[]')
+    return Array.isArray(list) ? list.filter((id) => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** Whether Edit was tapped for this slate in this tab (and Done not tapped since). */
+export function readPhoneEditing(storage, shareId) {
+  if (!shareId) return false
+  return editingSlates(storage).includes(shareId)
+}
+
+/** Remembers Edit (on) or Done (off) for this slate. Blocked storage keeps it for this page only. */
+export function writePhoneEditing(storage, shareId, on) {
+  if (!shareId) return
+  const rest = editingSlates(storage).filter((id) => id !== shareId)
+  const next = on ? [...rest, shareId].slice(-50) : rest
+  try {
+    storage?.setItem?.(PHONE_EDIT_KEY, JSON.stringify(next))
+  } catch {
+    /* blocked storage: this page only */
+  }
+}
+
+/**
+ * What a phone shows for a slate. `readOnly` is what the sharing grants (a reader): a reader has no
+ * Edit. Someone who may comment or edit sees Edit in view mode and Done while editing.
+ * `locked` is the view mode the canvas engine hears as read-only.
+ */
+export function phoneCanvasMode({ phone, editing, readOnly }) {
+  if (!phone) return { locked: false, offerEdit: false, offerDone: false }
+  const mayEdit = !readOnly
+  const on = Boolean(editing && mayEdit)
+  return { locked: !on, offerEdit: mayEdit && !on, offerDone: on }
+}

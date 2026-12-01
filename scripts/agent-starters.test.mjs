@@ -222,10 +222,11 @@ test('the page: guest only, once per slate (marked as shown), dismissible, insid
   assert.match(page, /const run = \(item\) => \{\n\s*\/\/[^\n]*\n\s*write\(STARTER_AUTO_KEY, shareId\)\n\s*report\('used', item\.id\)\n\s*dismiss\(\)\n\s*setRun\(\{ shareId, text: item\.text, nonce: Date\.now\(\) \}\)\n\s*setOpen\(true\)/)
   // the funnel's own method, on Cloud only, never with Do Not Track
   assert.match(page, /if \(!growthOn\(Meteor\.settings\) \|\| privacySignal\(\)\) return\n\s*Meteor\.callAsync\(CONSTANTS\.methods\.growth\.starter, \{ step, kind \}\)/)
-  // the canvas page mounts it where Ask Slatebox can open (never on a phone's view-only slate, an embed or a full-page board)
+  // the canvas page mounts it where Ask Slatebox can open (never on an embed or a full-page board; on a phone
+  // AgentStarters itself stays away, though Ask Slatebox opens there in view mode too)
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /\{!asEmbed && !overlayKind && <AgentStarters shareId=\{id\} slate=\{nativeBoard\} available=\{canShowConversation\}\n\s*open=\{nativeChatOpen\} minimised=\{minimised\} busy=\{proposing\} \/>\}/)
-  assert.match(canvas, /const canShowConversation = boardLoaded && !phoneView &&/)
+  assert.match(canvas, /const canShowConversation = boardLoaded && \(workshopSlate/)
 })
 
 test('both conversations send a picked starter as it stands, on this slate only, once', () => {

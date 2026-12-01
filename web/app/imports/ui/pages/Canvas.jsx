@@ -125,7 +125,9 @@ import SlateWelcome from '../components/SlateWelcome'
 import SlateLoading from '../components/SlateLoading'
 import useMinimapWhenNeeded from '../common/useMinimapWhenNeeded'
 import usePhoneView from '../common/usePhoneView'
-import { PHONE_CANVAS_WELCOME } from '../common/phoneView.mjs'
+import { PHONE_CANVAS_EDIT_WELCOME, PHONE_CANVAS_WELCOME, phoneCanvasMode, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
+import PhoneModeButton from '../components/PhoneModeButton'
+import addNote from '../components/node/addNote'
 import { useNoteOnDoubleClick } from '../common/newNote.mjs'
 import '../common/main.css'
 import { noteSelection } from '../../api/common/chat-selection.mjs'
@@ -309,9 +311,16 @@ export default function Canvas() {
   })
   // What the slate's sharing grants this person, before a workshop's join rule is applied.
   const grantedReadOnly = React.useRef(false)
-  // On a phone the slate is for viewing (phoneView.mjs): pan, zoom and live updates, no edits, whatever the
-  // sharing grants. The engine asks per gesture, so turning the phone or resizing applies at once.
-  const phoneView = usePhoneView()
+  // On a phone a slate opens in view mode (phoneView.mjs): pan, zoom, present, comment, agent chat and live
+  // updates, no drags, resizes or edits, whatever the sharing grants, until Edit is tapped (and again after
+  // Done). `phoneView` is that view mode. The engine asks per gesture, so Edit, Done, turning the phone or
+  // resizing apply at once.
+  const onPhone = usePhoneView()
+  const sessionStore = () => { try { return window.sessionStorage } catch { return null } }
+  const [phoneEditing, setPhoneEditingState] = React.useState(() => readPhoneEditing(sessionStore(), id))
+  React.useEffect(() => { setPhoneEditingState(readPhoneEditing(sessionStore(), id)) }, [id])
+  const setPhoneEditing = (on) => { writePhoneEditing(sessionStore(), id, on); setPhoneEditingState(on) }
+  const phoneView = onPhone && !phoneEditing
   const phoneViewRef = React.useRef(phoneView)
   React.useLayoutEffect(() => { phoneViewRef.current = phoneView }, [phoneView])
   const renameTimer = React.useRef(null)
@@ -408,8 +417,8 @@ export default function Canvas() {
       nodeId: node.options.id,
       slateId: slate.current.options.id,
       shareId: slate.current.shareId,
-      // Readers read; the comment role (or edit) posts and resolves. The server checks it too.
-      canComment: Boolean(Meteor.userId()) && !accessLevel.current.isReadOnly && !phoneViewRef.current,
+      // Readers read; the comment role (or edit) posts and resolves, on a phone in view mode too. The server checks it too.
+      canComment: Boolean(Meteor.userId()) && !accessLevel.current.isReadOnly,
       slateName: slate.current.options.name,
       orgId: slateOrgId.current,
       open: true,
@@ -740,7 +749,7 @@ export default function Canvas() {
             theme,
             title: 'Welcome to Slatebox!',
             message: phoneViewRef.current
-              ? PHONE_CANVAS_WELCOME
+              ? (accessLevel.current.isReadOnly ? PHONE_CANVAS_WELCOME : PHONE_CANVAS_EDIT_WELCOME)
               : isGuest
                 ? `You have ${verb} access to this slate by ${trackGuest.slateOwnerUserName}.`
                 : `You have ${verb} access to this slate.`,
@@ -876,10 +885,12 @@ export default function Canvas() {
     const authored = sBase.creative?.model?.kind === 'workshop' ? sBase.creative.model.workshop : null
     const openConversation = authored ? window.innerWidth >= 1000 || Boolean(authored.lanes?.[0]?.station && !sBase.creative.revision) || Boolean(sBase.options?.firstRun && !sBase.creative.revision)
       : !sBase.creative && Boolean(isNew || sBase.options?.creationBrief || sBase.nativeConversationRevision || !(sBase.nodes||[]).length)
-    pendingConversationFit.current = openConversation && !sBase.creative ? slate.current : null
-    setNativeChatOpen(openConversation)
+    // A phone's view mode opens clean: Ask Slatebox waits under the canvas until it is asked for.
+    const openConversationNow = openConversation && !phoneViewRef.current
+    pendingConversationFit.current = openConversationNow && !sBase.creative ? slate.current : null
+    setNativeChatOpen(openConversationNow)
     // Opened by the slate itself: its button opens it, not closes it, until it is in sight (conversation-toggle.mjs).
-    setConversationArrival(openConversation ? { shownAt: null } : null)
+    setConversationArrival(openConversationNow ? { shownAt: null } : null)
     setCreativeKind(slate.current.creativeKind || null)
 
     // for outside access
@@ -1363,11 +1374,24 @@ export default function Canvas() {
   const workshopPreview = React.useMemo(() => workshopFrame ? { frame: workshopFrame, focus: workshopFocus } : null,
     [workshopFrame?.x, workshopFrame?.y, workshopFrame?.width, workshopFrame?.height, JSON.stringify(workshopFocus)])
   useConversationPreview(boardLoaded ? slate.current?.v2 : null, drawingPreview ?? workshopPreview, { plainCards })
-  // Viewing only: on a phone (whatever the sharing grants), or with read access.
+  // Viewing only: on a phone in view mode (whatever the sharing grants), or with read access.
   const viewOnly = phoneView || Boolean(accessLevel.current.isReadOnly)
   const commentOnly = !phoneView && Boolean(accessLevel.current.isCommentOnly)
-  // A phone views the slate: no Ask Slatebox (it makes and changes notes), so an empty slate opens no chat.
-  const canShowConversation = boardLoaded && !phoneView && (workshopSlate ? Boolean(workshop.editable && workshop.ready) : !creativeKind && nativeBoard.canConverse)
+  // Edit (view mode) or Done (editing) under a phone's canvas, for anyone the sharing lets comment or edit.
+  const phoneMode = phoneCanvasMode({ phone: onPhone, editing: phoneEditing, readOnly: Boolean(accessLevel.current.isReadOnly) })
+  const phoneModeControl = boardLoaded && !asEmbed && (phoneMode.offerEdit || phoneMode.offerDone)
+    ? <PhoneModeButton editing={phoneMode.offerDone} onChange={setPhoneEditing} /> : null
+  // In view mode a commenter (the comment role, or an editor in a team, as "+ Add" offers it) still adds a
+  // comment: the comment note, its thread open in the drawer, as "+ Add" makes it.
+  // (offerEdit: a phone in view mode, for someone the sharing lets comment or edit.)
+  const viewComment = Boolean(phoneMode.offerEdit && boardLoaded && !asEmbed && !creativeKind && Meteor.userId() &&
+    (accessLevel.current.isCommentOnly || Meteor.user()?.orgId))
+  const addViewComment = () => {
+    if (!slate.current) return
+    handleNodeCreated(addNote(slate.current, { key: 'comment' }))
+  }
+  // Agent chat works in view mode too (the owner, 2026-12-01): what it proposes is kept through the conversation.
+  const canShowConversation = boardLoaded && (workshopSlate ? Boolean(workshop.editable && workshop.ready) : !creativeKind && nativeBoard.canConverse)
   const phone = useMediaQuery('(max-width:599.95px)')
   // Below 1000px the header is one row and the slate's tools sit in a bar under the canvas.
   const narrow = useMediaQuery('(max-width:999.98px)')
@@ -1435,6 +1459,14 @@ export default function Canvas() {
   }, [phoneView, boardLoaded, viewOnly, commentOnly])
   // Turning to the phone view mid-selection: the selection's handles go with it.
   React.useEffect(() => { if (phoneView) slate.current?.v2?.clearSelection?.() }, [phoneView])
+  // In view mode a tap on a comment note opens its thread (the engine opens no editor on a read-only canvas).
+  React.useEffect(() => {
+    if (!phoneView || selectionFrame?.kind !== 'node' || selectionFrame.ids?.length !== 1) return
+    const tapped = slate.current?.v2?.getNode?.(selectionFrame.ids[0])
+    if (!tapped?.options?.isComment) return
+    slate.current.v2.clearSelection?.()
+    openComments(tapped)
+  }, [phoneView, selectionFrame])
   // Controls fixed to the canvas's corner (quick add) keep clear of the panel and the bar. The rows a
   // board docks under the canvas on a phone (its "View only" strip, Print / Export PDF) sit inside the
   // canvas's area: their height is --sb-board-footer, so the presence pill rises above them (cornerPlace).
@@ -1626,8 +1658,9 @@ export default function Canvas() {
         {/* A builder or review slate of the shared library: its build bar or review panel (nothing on any other slate). */}
         {!asEmbed && <LibrarySlot slate={nativeBoard} />}
         {/* On a phone the tool dock folds into "+ Add", first in the bar under the canvas. */}
-        {narrow && !asEmbed && !overlayKind && (canShowConversation || showHuddle || (phone && showTools)) &&
-          <CanvasBottomBar conversation={canShowConversation} huddle={showHuddle}
+        {narrow && !asEmbed && !overlayKind && (canShowConversation || showHuddle || (phone && showTools) || phoneModeControl) &&
+          <CanvasBottomBar conversation={canShowConversation} huddle={showHuddle} mode={phoneModeControl}
+            comment={viewComment ? addViewComment : null}
             add={phone && showTools ? <AddTools slate={slate.current} onAdded={handleNodeCreated} selectedNotes={selectedOwnNotes} onShapeNotes={shapeNotes} commentOnly={commentOnly}
               canComment={Boolean(Meteor.user()?.orgId)} /> : null} />}
       </Grid>

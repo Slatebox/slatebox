@@ -1,11 +1,13 @@
-// Phones view slates (pan, zoom, live updates) and make or change none; a banner says the app is
+// Phones open slates in view mode (pan, zoom, present, comment, agent chat, live updates) with an Edit
+// button for anyone the sharing lets change the slate, and make no new slates; a banner says the app is
 // where Slatebox works best (web/app/imports/ui/common/phoneView.mjs). Narrow desktop windows and
-// tablets still edit.
+// tablets still edit. View mode by default with Edit and Done: the owner's decision, 2026-12-01.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import {
   PHONE_BANNER_KEY, PHONE_GATE_COPY, PHONE_CANVAS_WELCOME, dismissPhoneBanner, isPhoneView, phoneBanner, readPhoneView, subscribePhoneView,
+  PHONE_CANVAS_EDIT_WELCOME, PHONE_EDIT_KEY, PHONE_MODE_COPY, phoneCanvasMode, readPhoneEditing, writePhoneEditing,
 } from '../web/app/imports/ui/common/phoneView.mjs'
 import { emptySlatesCopy } from '../web/app/imports/ui/common/emptySlates.mjs'
 import { brandUses } from '../web/app/imports/ui/components/brand/brandKit.mjs'
@@ -79,8 +81,8 @@ test('banner: no store pages set says the app is coming soon, with no button', (
     assert.equal(banner.soon, true)
     assert.deepEqual(banner.stores, [])
     assert.equal(banner.soonLine, 'The iPhone and Android app is coming soon.')
-    assert.equal(banner.text, 'Slatebox works best in the app. Viewing only on phones.')
-    assert.equal(banner.editLine, 'Open on a computer to edit.')
+    assert.equal(banner.text, 'Slatebox works best in the app.')
+    assert.equal(banner.editLine, 'Slates open in view mode here. Tap Edit to make changes.')
   }
 })
 
@@ -114,6 +116,7 @@ test('the phone copy says agent, never AI, and uses US spelling', () => {
   const banner = phoneBanner({ storage: memory() })
   const words = [banner.text, banner.editLine, banner.soonLine, ...banner.stores.map((s) => s.label),
     PHONE_GATE_COPY.line, PHONE_GATE_COPY.signedIn.label, PHONE_GATE_COPY.signedOut.label, PHONE_CANVAS_WELCOME,
+    PHONE_CANVAS_EDIT_WELCOME, ...Object.values(PHONE_MODE_COPY), ui('components/PhoneModeButton.jsx'),
     emptySlatesCopy({ type: 'mine', signedIn: true, phone: true }).body,
     ui('components/PhoneAppBanner.jsx'), ui('components/PhoneViewGate.jsx'),
   ].join('\n')
@@ -139,11 +142,16 @@ test('the brand page drops its two new-slate links on a phone', () => {
   assert.match(ui('pages/BrandingSettings.jsx'), /u\.link && /)
 })
 
-test('the canvas: the engine hears read-only on a phone, per gesture, and the chat and call are off', () => {
+test('the canvas: the engine hears read-only in a phone\'s view mode, per gesture; agent chat stays, the call is off', () => {
   const canvas = ui('pages/Canvas.jsx')
+  // View mode is the phone with Edit not tapped (or Done tapped since), for this slate in this tab.
+  assert.match(canvas, /const onPhone = usePhoneView\(\)/)
+  assert.match(canvas, /const phoneView = onPhone && !phoneEditing\n/)
+  assert.match(canvas, /React\.useLayoutEffect\(\(\) => \{ phoneViewRef\.current = phoneView \}, \[phoneView\]\)/)
   assert.match(canvas, /isReadOnly: \(\) => Boolean\(accessLevel\.current\.isReadOnly \|\| phoneViewRef\.current\)/)
   assert.match(canvas, /isCommentOnly: \(\) => !phoneViewRef\.current && /)
-  assert.match(canvas, /const canShowConversation = boardLoaded && !phoneView && /)
+  // Agent chat works in view mode: the conversation is not gated on the phone.
+  assert.match(canvas, /const canShowConversation = boardLoaded && \(workshopSlate/)
   assert.match(canvas, /const showHuddle = Boolean\(boardLoaded && !phoneView && /)
   assert.match(canvas, /const viewOnly = phoneView \|\| Boolean\(accessLevel\.current\.isReadOnly\)/)
   assert.match(canvas, /setCanManageSlate\(Boolean\(Meteor\.userId\(\) && !viewOnly && /)
@@ -236,4 +244,85 @@ test('the banner: mounted once for every page, hidden on presentations and embed
   for (const file of walk(root).filter((f) => /\.(m?js|jsx)$/.test(f))) {
     assert.doesNotMatch(readFileSync(file, 'utf8'), /apps\.apple\.com|play\.google\.com/, file)
   }
+})
+
+test('view mode and edit mode on a phone: who gets Edit, Done, and the locked canvas', () => {
+  // Not a phone: never locked, no button.
+  for (const readOnly of [true, false]) {
+    for (const editing of [true, false]) {
+      assert.deepEqual(phoneCanvasMode({ phone: false, editing, readOnly }), { locked: false, offerEdit: false, offerDone: false })
+    }
+  }
+  // A phone opens in view mode; someone who may comment or edit sees Edit.
+  assert.deepEqual(phoneCanvasMode({ phone: true, editing: false, readOnly: false }), { locked: true, offerEdit: true, offerDone: false })
+  // Edit tapped: full editing (as the sharing allows), and Done.
+  assert.deepEqual(phoneCanvasMode({ phone: true, editing: true, readOnly: false }), { locked: false, offerEdit: false, offerDone: true })
+  // A reader sees no Edit, and a remembered Edit never unlocks a read-only slate.
+  assert.deepEqual(phoneCanvasMode({ phone: true, editing: false, readOnly: true }), { locked: true, offerEdit: false, offerDone: false })
+  assert.deepEqual(phoneCanvasMode({ phone: true, editing: true, readOnly: true }), { locked: true, offerEdit: false, offerDone: false })
+})
+
+test('Edit is remembered per slate in this tab until Done; blocked or junk storage reads as view mode', () => {
+  const storage = memory()
+  assert.equal(readPhoneEditing(storage, 'abc'), false, 'a slate opens in view mode')
+  writePhoneEditing(storage, 'abc', true)
+  assert.equal(readPhoneEditing(storage, 'abc'), true)
+  assert.equal(readPhoneEditing(storage, 'other'), false, 'another slate still opens in view mode')
+  writePhoneEditing(storage, 'other', true)
+  writePhoneEditing(storage, 'abc', false)
+  assert.equal(readPhoneEditing(storage, 'abc'), false, 'Done goes back to view mode')
+  assert.equal(readPhoneEditing(storage, 'other'), true)
+  assert.deepEqual(JSON.parse(storage.getItem(PHONE_EDIT_KEY)), ['other'])
+  for (let i = 0; i < 80; i++) writePhoneEditing(storage, 's' + i, true)
+  assert.equal(JSON.parse(storage.getItem(PHONE_EDIT_KEY)).length, 50, 'the list stays short')
+  assert.equal(readPhoneEditing(storage, 's79'), true)
+  assert.equal(readPhoneEditing(storage, undefined), false)
+  assert.equal(readPhoneEditing(blocked, 'abc'), false)
+  assert.doesNotThrow(() => writePhoneEditing(blocked, 'abc', true))
+  assert.doesNotThrow(() => writePhoneEditing(undefined, 'abc', true))
+  const junk = memory(); junk.setItem(PHONE_EDIT_KEY, '{not json')
+  assert.equal(readPhoneEditing(junk, 'abc'), false)
+  junk.setItem(PHONE_EDIT_KEY, '{"abc":1}')
+  assert.equal(readPhoneEditing(junk, 'abc'), false)
+})
+
+test('the phone mode copy and welcome', () => {
+  assert.deepEqual(PHONE_MODE_COPY, { edit: 'Edit', editHint: 'Edit this slate', done: 'Done', doneHint: 'Done editing', comment: 'Comment' })
+  // The spoken name starts with the words on the button (label in name).
+  assert.ok(PHONE_MODE_COPY.editHint.startsWith(PHONE_MODE_COPY.edit))
+  assert.ok(PHONE_MODE_COPY.doneHint.startsWith(PHONE_MODE_COPY.done))
+  assert.equal(PHONE_CANVAS_WELCOME, 'You can view this slate here.')
+  assert.equal(PHONE_CANVAS_EDIT_WELCOME, 'This slate opens in view mode on a phone. Tap Edit to make changes.')
+})
+
+test('the canvas wires Edit and Done into the bar under it, through the engine\'s read-only, and keeps comments in view mode', () => {
+  const canvas = ui('pages/Canvas.jsx')
+  // Edit is read for this slate when the slate changes, and written with the state.
+  assert.match(canvas, /React\.useState\(\(\) => readPhoneEditing\(sessionStore\(\), id\)\)/)
+  assert.match(canvas, /React\.useEffect\(\(\) => \{ setPhoneEditingState\(readPhoneEditing\(sessionStore\(\), id\)\) \}, \[id\]\)/)
+  assert.match(canvas, /const setPhoneEditing = \(on\) => \{ writePhoneEditing\(sessionStore\(\), id, on\); setPhoneEditingState\(on\) \}/)
+  // The button follows what the sharing grants: a reader gets none.
+  assert.match(canvas, /const phoneMode = phoneCanvasMode\(\{ phone: onPhone, editing: phoneEditing, readOnly: Boolean\(accessLevel\.current\.isReadOnly\) \}\)/)
+  assert.match(canvas, /<PhoneModeButton editing=\{phoneMode\.offerDone\} onChange=\{setPhoneEditing\} \/>/)
+  assert.match(canvas, /\(canShowConversation \|\| showHuddle \|\| \(phone && showTools\) \|\| phoneModeControl\) &&\n\s*<CanvasBottomBar conversation=\{canShowConversation\} huddle=\{showHuddle\} mode=\{phoneModeControl\}/)
+  // Comments: the drawer posts for a commenter in view mode, a tap on a comment note opens its thread, and Comment adds one.
+  assert.match(canvas, /canComment: Boolean\(Meteor\.userId\(\)\) && !accessLevel\.current\.isReadOnly,/)
+  assert.match(canvas, /if \(!phoneView \|\| selectionFrame\?\.kind !== 'node' \|\| selectionFrame\.ids\?\.length !== 1\) return/)
+  assert.match(canvas, /if \(!tapped\?\.options\?\.isComment\) return/)
+  assert.match(canvas, /handleNodeCreated\(addNote\(slate\.current, \{ key: 'comment' \}\)\)/)
+  assert.match(canvas, /comment=\{viewComment \? addViewComment : null\}/)
+  assert.match(canvas, /PHONE_CANVAS_EDIT_WELCOME/)
+  // View mode opens clean: Ask Slatebox is under the canvas, not opened by itself.
+  assert.match(canvas, /const openConversationNow = openConversation && !phoneViewRef\.current\n/)
+  assert.match(canvas, /setNativeChatOpen\(openConversationNow\)/)
+  // No parallel lock: view mode reaches the engine only through isReadOnly.
+  assert.equal(canvas.match(/phoneViewRef\.current/g).length, 7)
+  const bar = ui('components/CanvasBottomBar.jsx')
+  assert.match(bar, /export default function CanvasBottomBar\(\{ conversation, huddle, add = null, mode = null, comment = null \}\)/)
+  assert.match(bar, /\{huddle && <HuddleUp variant="bar" \/>\}\n\s*\{mode\}/)
+  assert.match(bar, /data-view-comment onClick=\{comment\}/)
+  const button = ui('components/PhoneModeButton.jsx')
+  assert.match(button, /data-phone-mode=\{editing \? 'edit' : 'view'\}/)
+  assert.match(button, /onClick=\{\(\) => onChange\(!editing\)\}/)
+  assert.match(button, /minHeight: 44/, 'a thumb-sized target')
 })

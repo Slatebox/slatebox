@@ -1,12 +1,15 @@
-// On a phone a slate is for viewing: pan, zoom and live updates, nothing made or changed, and a banner that says
-// the app is where Slatebox works best (web/app/imports/ui/common/phoneView.mjs). A desktop window still edits.
+// On a phone a slate opens in view mode: pan, zoom, present, comment, agent chat and live updates, no drags, resizes
+// or edits until Edit is tapped; Done goes back to view mode (the owner's decision, 2026-12-01). A banner says the
+// app is where Slatebox works best (web/app/imports/ui/common/phoneView.mjs). A desktop window still edits.
 //
 // One guest, made on a desktop window, owns the slate; the same guest (its storage) opens it on an iPhone 15:
-//   - the banner: the coming-soon line and "Open on a computer to edit", no store link while none is set;
-//   - no bar under the canvas, no Undo/Redo, no Ask Slatebox, no Share; the slate menu has no Rename, Slate
-//     settings or Delete;
+//   - the banner: the coming-soon line and "Tap Edit to make changes", no store link while none is set;
+//   - view mode: the bar under the canvas has Ask Slatebox (closed) and Edit, no "+ Add"; no Undo/Redo, no Share;
+//     the slate menu has no Rename, Slate settings or Delete;
 //   - a double tap on empty canvas adds no note; a finger on a note leaves it where it is and pans the canvas;
 //   - a pinch, the zoom control's + and "Fit to screen" change the view;
+//   - Edit: a finger drags the note, "+ Add" and Undo/Redo are there, the menu has Rename; a reload keeps editing;
+//   - Done: view mode again, and a finger on the note pans the canvas;
 //   - a note the desktop adds shows on the phone within 15 seconds;
 //   - the banner, dismissed, stays gone after a reload;
 //   - a fresh phone that opens /new gets the note about a bigger screen, and no guest is made;
@@ -77,14 +80,22 @@ test('a phone views the slate a desktop edits: no editing, pan and zoom, live up
   await phone.waitForFunction(() => (window.slate?.v2?.nodes?.allNodes?.length ?? 0) > 0, null, { timeout: 60000 })
   expect(await phone.evaluate(() => window.slate.v2.isReadOnly())).toBe(true)
   await expect(banner(phone)).toBeVisible({ timeout: 30000 })
-  await expect(banner(phone)).toContainText('Open on a computer to edit.')
+  await expect(banner(phone)).toContainText('Tap Edit to make changes.')
   await expect(banner(phone)).toContainText('The iPhone and Android app is coming soon.')
   await expect(banner(phone).getByRole('link')).toHaveCount(0)
   await shot(phone, 'phone-view-390')
-  await expect(phone.locator('.sb-canvas-bar')).toHaveCount(0)
+  // View mode: the bar under the canvas holds Ask Slatebox (closed: the canvas keeps the screen) and Edit.
+  const bar = phone.locator('.sb-canvas-bar')
+  await expect(bar).toBeVisible()
+  await expect(bar.locator('[data-phone-mode="view"]')).toHaveText('Edit')
+  await expect(bar.locator('[data-conversation-toggle]')).toBeVisible()
+  await expect(phone.locator('aside[aria-label="Ask Slatebox"]')).toBeHidden()
+  await expect(bar.locator('.sb-add')).toHaveCount(0)
   await expect(phone.getByRole('group', { name: 'Undo and redo' })).toHaveCount(0)
-  await expect(phone.getByRole('button', { name: 'Ask Slatebox' })).toHaveCount(0)
   await expect(phone.locator('.sb-board-share')).toHaveCount(0)
+  const editTarget = await bar.locator('[data-phone-mode]').boundingBox()
+  expect(editTarget.height).toBeGreaterThanOrEqual(44)
+  expect(editTarget.y).toBeGreaterThan(iPhone.viewport.height * 0.75)
   await phone.getByRole('button', { name: 'Slate settings and actions' }).first().tap()
   const menu = phone.getByRole('dialog').or(phone.getByRole('menu')).last()
   await expect(menu.getByText('Copy link', { exact: true })).toBeVisible({ timeout: 10000 })
@@ -136,6 +147,58 @@ test('a phone views the slate a desktop edits: no editing, pan and zoom, live up
   await phone.locator('.slatebox-zoom-slider').getByRole('button', { name: 'Fit to screen' }).tap()
   await phone.waitForTimeout(1200)
   expect(await viewBox(phone)).not.toBe(beforeFit)
+
+  // Edit: full editing. A finger on the note drags it; "+ Add", Undo/Redo and the menu's Rename are there.
+  const noteAt = (id) => phone.evaluate((nid) => {
+    const n = window.slate.v2.getNode(nid)
+    const r = n.svgGroup.node.getBoundingClientRect()
+    return { x: n.options.x, y: n.options.y, cx: r.x + r.width / 2, cy: r.y + r.height / 2 }
+  }, id)
+  const fingerDrag = async (from) => {
+    await touch('touchStart', [[from.cx, from.cy]])
+    for (let i = 1; i <= 10; i++) await touch('touchMove', [[from.cx + 6 * i, from.cy + 8 * i]])
+    await touch('touchEnd', [])
+    await phone.waitForTimeout(800)
+  }
+  await bar.locator('[data-phone-mode="view"]').tap()
+  await expect(bar.locator('[data-phone-mode="edit"]')).toHaveText('Done')
+  expect(await phone.evaluate(() => window.slate.v2.isReadOnly())).toBe(false)
+  await expect(bar.locator('.sb-add')).toBeVisible()
+  await expect(phone.getByRole('group', { name: 'Undo and redo' })).toBeVisible()
+  await shot(phone, 'phone-edit-390')
+  const editFrom = await noteAt(note.id)
+  await fingerDrag(editFrom)
+  const dragged = await noteAt(note.id)
+  expect(Math.abs(dragged.x - editFrom.x) + Math.abs(dragged.y - editFrom.y)).toBeGreaterThan(20)
+  // The move is saved, as any edit is.
+  await expect.poll(() => phone.evaluate(async ({ shareId, id, x }) => {
+    const found = await window.Meteor.callAsync('slates.get', { shareId }).catch(() => null)
+    const n = found?.slateBase?.nodes?.find(o => o.options?.id === id)
+    return n ? Math.round(n.options.x) === Math.round(x) : false
+  }, { shareId: url.split('/').pop(), id: note.id, x: dragged.x }), { timeout: 30000 }).toBe(true)
+  await phone.getByRole('button', { name: 'Slate settings and actions' }).first().tap()
+  const editMenu = phone.getByRole('dialog').or(phone.getByRole('menu')).last()
+  await expect(editMenu.getByText('Rename', { exact: true })).toBeVisible({ timeout: 10000 })
+  await phone.keyboard.press('Escape')
+  await phone.waitForTimeout(500)
+  // Edit holds for this slate in this tab: a reload keeps it.
+  await phone.reload()
+  await phone.waitForFunction(() => (window.slate?.v2?.nodes?.allNodes?.length ?? 0) > 0, null, { timeout: 90000 })
+  await expect(phone.locator('.sb-canvas-bar [data-phone-mode="edit"]')).toBeVisible({ timeout: 30000 })
+  expect(await phone.evaluate(() => window.slate.v2.isReadOnly())).toBe(false)
+
+  // Done: view mode again. A finger on the note pans the canvas and leaves the note where it is.
+  await phone.locator('.sb-canvas-bar [data-phone-mode="edit"]').tap()
+  await expect(phone.locator('.sb-canvas-bar [data-phone-mode="view"]')).toHaveText('Edit')
+  expect(await phone.evaluate(() => window.slate.v2.isReadOnly())).toBe(true)
+  await expect(phone.locator('.sb-canvas-bar .sb-add')).toHaveCount(0)
+  await expect(phone.getByRole('group', { name: 'Undo and redo' })).toHaveCount(0)
+  const viewFrom = await noteAt(note.id)
+  const panAgain = await viewBox(phone)
+  await fingerDrag(viewFrom)
+  const still = await noteAt(note.id)
+  expect({ x: still.x, y: still.y }).toEqual({ x: viewFrom.x, y: viewFrom.y })
+  expect(await viewBox(phone)).not.toBe(panAgain)
 
   // 3. Live: what the desktop adds shows on the phone.
   const words = 'from desktop ' + Math.random().toString(36).slice(2, 8)
