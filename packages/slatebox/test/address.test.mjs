@@ -270,6 +270,19 @@ test('rename: sign in, move, recreate at the new URL, then tell Cloud the move i
   assert.equal(result.events.at(-1).address, 'https://acme-boards.slatebox.team')
 })
 
+test('a rename to a name held for another account says it is never given to a different account', async () => {
+  const { cloud, run, dir } = setup({ cloud: { held: ['old-acme'] } })
+  assert.equal((await run(['install', '--team-address', 'acme', ...BASE, '--yes'])).code, 0)
+  cloud.pendingPolls = 0
+  const result = await run(['rename', 'old-acme', '--yes', '--json'])
+  assert.equal(result.code, 3)
+  const error = result.events.at(-1)
+  assert.equal(error.id, 'address-unavailable')
+  assert.equal(error.reason, 'held')
+  assert.match(error.message, /old-acme\.slatebox\.team belongs to another Slatebox account; team addresses are never given to a different account\./)
+  assert.match(readFileSync(join(dir, 'slatebox.env'), 'utf8'), /^SLATEBOX_URL=https:\/\/acme\.slatebox\.team$/m, 'nothing moved')
+})
+
 test('status shows the team address, its state and the tunnel connections', async () => {
   const { run } = setup()
   assert.equal((await run(['install', '--team-address', 'acme', ...BASE, '--yes'])).code, 0)

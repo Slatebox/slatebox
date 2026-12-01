@@ -77,8 +77,12 @@ npx slatebox address release        # give the address back; Slatebox keeps runn
 npx slatebox uninstall              # also gives the address back, unless --keep-address
 ```
 
-A released name is held for your account for 30 days. Slatebox Cloud releases
-an address that never connected within 24 hours, and one unused for 90 days.
+A released name stays held for your account: a team address is never given to a
+different account, so phones signed in to it never reach someone else's server.
+Slatebox Cloud releases an address that never connected within 24 hours. One
+whose Slatebox has been offline for a day is paused (it answers 451) and comes
+back by itself when your Slatebox connects again; after 120 days paused it is
+released, and Slatebox emails the account that owns it.
 To leave the team address for your own domain, run
 `npx slatebox install --domain boards.example.com`.
 

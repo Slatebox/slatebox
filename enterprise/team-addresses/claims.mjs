@@ -20,7 +20,15 @@
 //     host is derived from a validated name (ingressFor);
 //   - "unavailable" is the one answer for reserved, blocked, taken and held names; a signed-in
 //     claim or rename of a reserved name (Slatebox's own list, public in names.mjs) also says
-//     why (reason "reserved"), never for a blocked, taken or held one;
+//     why (reason "reserved"), and of a name held for another account says that it is never
+//     handed on (reason "held"); never why for a blocked or taken one;
+//   - a name is never given to a different account (owner decision 2026-12-01): phones and
+//     browsers signed in at <name>.slatebox.team would otherwise send their tokens to whoever
+//     claimed it next. Every release and rename holds the name for its owner for good (FOREVER_MS);
+//     a takedown also holds it from the owner for a year;
+//   - an address whose Slatebox has been offline a day is paused (status suspended, suspension.kind
+//     'offline', 451 at the edge), comes back by itself when its Slatebox connects again, and is
+//     released only after 120 days paused, with an email to its owner (reconcile.mjs);
 //   - create is an idempotent saga: a replay resumes it, a hard failure undoes it in reverse, and
 //     nothing half-made is ever handed out;
 //   - every step is audited, without tokens, credentials or Cloudflare response bodies.
@@ -42,7 +50,9 @@ export const LIMITS = Object.freeze({
   maxTunnels: 800,
   alertTunnels: 600,
 })
-export const HOLD_MS = 30 * DAY_MS
+// Held for the owner for good: the store keeps an until, so "for good" is a century.
+export const FOREVER_MS = 100 * 365 * DAY_MS
+export const HOLD_MS = FOREVER_MS
 export const TAKEDOWN_HOLD_MS = 365 * DAY_MS
 export const RENAME_GRACE_MS = DAY_MS
 // The one origin a tunnel ever points at: Caddy inside the install's own container, which routes
@@ -95,6 +105,12 @@ const RESERVED = (host, name, namePrefix = '') =>
     { details: { reason: 'reserved' } }
   )
 const notAvailable = (host, name, checked, namePrefix = '') => (checked.reason === 'reserved' ? RESERVED(host, name, namePrefix) : UNAVAILABLE(host))
+// A name held for another account (released or renamed away): said plainly, because it never comes back.
+const HELD = (host) =>
+  refuse('unavailable', `${host} belongs to another Slatebox account. Team addresses are never given to a different account, so phones signed in there stay safe. Choose another name.`, { details: { reason: 'held' } })
+// What an address paused for being offline says (suspension.kind 'offline').
+export const OFFLINE_NOTICE = 'This team address is paused because its Slatebox has not connected for a day. It comes back within 10 minutes of your Slatebox connecting again, and the name stays yours.'
+export const offlinePaused = (doc) => doc?.status === 'suspended' && doc.suspension?.kind === 'offline'
 const UPSTREAM = () => refuse('upstream_unavailable', 'The team address service could not finish right now. Nothing half-made was kept. Try again in a minute.', { retryAfter: 30 })
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 
@@ -122,7 +138,7 @@ export function publicClaim(doc, zoneName) {
     lastSeen: doc.lastSeen || null,
     ...(doc.label && { label: doc.label }),
     ...(doc.previousNames?.length && { previousHosts: doc.previousNames.map((entry) => `${entry.name}.${zoneName}`) }),
-    ...(doc.status === 'suspended' && { suspension: { at: doc.suspension?.at ?? null, notice: doc.suspension?.notice || 'This team address was suspended. Write to abuse@slatebox.com to appeal.' } }),
+    ...(doc.status === 'suspended' && { suspension: { at: doc.suspension?.at ?? null, ...(doc.suspension?.kind === 'offline' && { kind: 'offline' }), notice: doc.suspension?.notice || 'This team address was suspended. Write to abuse@slatebox.com to appeal.' } }),
   }
 }
 
@@ -217,9 +233,40 @@ export function createTeamAddressService({ store, cf, config, findUser, notify =
 
   // Whether a well-shaped name is free for this owner (a held name is free only to its holder).
   async function free(name, ownerId) {
-    if (await store.claims.liveByName(name)) return false
+    return (await whyNotFree(name, ownerId)) === null
+  }
+  // null when free; 'taken' (a live claim), 'taken_down', or 'held' (held for another account).
+  async function whyNotFree(name, ownerId) {
+    if (await store.claims.liveByName(name)) return 'taken'
     const hold = await store.tombstones.get(name)
-    return !hold || (hold.ownerId !== null && hold.ownerId === ownerId)
+    if (!hold) return null
+    if (hold.ownerId === null) return 'taken_down'
+    return hold.ownerId === ownerId ? null : 'held'
+  }
+  const refuseTaken = async (name, ownerId, checked) => {
+    const s = settings()
+    if (checked.ok && ownerId && (await whyNotFree(name, ownerId)) === 'held') return HELD(hostOf(name))
+    return notAvailable(hostOf(name), name, checked, s.namePrefix)
+  }
+
+  // Brings an address paused for being offline back: its ingress again, status active.
+  async function resumeOffline(doc, { actor, ip, ua }) {
+    if (!offlinePaused(doc)) return doc
+    const status = doc.activatedAt ? 'active' : 'pending'
+    if (doc.cf?.tunnelId && status === 'active') await cf.putConfig(doc.cf.tunnelId, ingress([hostOf(doc.name), ...(doc.previousNames || []).map((entry) => hostOf(entry.name))]))
+    await store.claims.update(doc._id, { status, suspension: null, updatedAt: now() }, { status: 'suspended' })
+    await audit({ actor, action: 'offline_resume', claim: doc, ip, ua })
+    return { ...doc, status, suspension: null }
+  }
+
+  // Pauses an address whose Slatebox has been offline: 451 at the edge, the name kept for its owner.
+  async function suspendOffline(doc, { at = now() } = {}) {
+    if (doc.status !== 'active') return doc
+    if (doc.cf?.tunnelId) await cf.putConfig(doc.cf.tunnelId, SUSPENDED_INGRESS)
+    const suspension = { kind: 'offline', at, by: 'reconciler', reason: 'offline', notice: OFFLINE_NOTICE }
+    await store.claims.update(doc._id, { status: 'suspended', suspension, updatedAt: now() }, { status: 'active' })
+    await audit({ actor: { kind: 'system' }, action: 'offline_suspend', claim: doc })
+    return { ...doc, status: 'suspended', suspension }
   }
 
   async function owned(user, id) {
@@ -357,7 +404,9 @@ export function createTeamAddressService({ store, cf, config, findUser, notify =
     // A suspended address released by its owner or its install keeps the takedown's hold: held
     // from everyone, the owner too, for a year. Otherwise the owner could release it and claim the
     // same name straight back on a fresh, unsuspended tunnel.
-    const holdWith = hold || doc.releaseHold || (doc.status === 'suspended' ? { ownerId: null, until: now() + TAKEDOWN_HOLD_MS } : { ownerId: doc.ownerId, until: now() + HOLD_MS })
+    // An address paused only for being offline is not a takedown: it is held for its owner like any release.
+    const takedown = doc.status === 'suspended' && !offlinePaused(doc)
+    const holdWith = hold || doc.releaseHold || (takedown ? { ownerId: null, until: now() + TAKEDOWN_HOLD_MS } : { ownerId: doc.ownerId, until: now() + HOLD_MS })
     await store.claims.update(doc._id, { status: 'releasing', updatedAt: now(), releaseHold: holdWith })
     try {
       for (const id of [doc.cf?.dnsRecordId, ...(doc.previousNames || []).map((entry) => entry.dnsRecordId)].filter(Boolean)) await cf.deleteDns(id)
@@ -375,7 +424,11 @@ export function createTeamAddressService({ store, cf, config, findUser, notify =
       { status: 'released', releasedAt: now(), updatedAt: now(), needsCleanup: false, previousNames: [], ...(doc.installCredential && { 'installCredential.revokedAt': now() }) },
       { unset: [...(doc.installCredential ? ['installCredential.hash'] : []), 'releaseHold'] }
     )
-    for (const name of [doc.name, ...(doc.previousNames || []).map((entry) => entry.name)]) await store.tombstones.put({ name, ...holdWith })
+    for (const name of [doc.name, ...(doc.previousNames || []).map((entry) => entry.name)]) {
+      await store.tombstones.put({ name, ...holdWith })
+      // After a takedown's year the name is still never anyone else's: held for its owner for good.
+      if (holdWith.ownerId === null && doc.ownerId) await store.tombstones.put({ name, ownerId: doc.ownerId, until: now() + FOREVER_MS })
+    }
     await audit({ actor, action: actor?.kind === 'system' ? 'reap' : 'release', claim: doc, ip, ua })
     return { status: 'released' }
   }
@@ -407,6 +460,8 @@ export function createTeamAddressService({ store, cf, config, findUser, notify =
     ingress,
     compensate,
     release,
+    suspendOffline,
+    resumeOffline,
     finishRename,
     audit,
     settings,
@@ -420,8 +475,11 @@ export function createTeamAddressService({ store, cf, config, findUser, notify =
       const checked = checkName(input, extra, { e2e: Boolean(user?._id && s.e2eAccounts.includes(user._id)), namePrefix: s.namePrefix })
       if (checked.code === 'invalid_name') throw refuse('invalid_name', checked.message)
       const name = checked.name
-      const available = checked.ok && (await free(name, user?._id ?? null))
+      const why = checked.ok ? await whyNotFree(name, user?._id ?? null) : null
+      const available = checked.ok && why === null
       const body = { name, available }
+      // A signed-in check of a name held for another account says it never comes back.
+      if (user?._id && why === 'held') body.reason = 'held'
       if (!available && user?._id) {
         const suggestions = []
         for (const candidate of suggestionsFor(name, { extra, namePrefix: s.namePrefix })) {
@@ -442,6 +500,30 @@ export function createTeamAddressService({ store, cf, config, findUser, notify =
       if (checked.code === 'invalid_name') throw refuse('invalid_name', checked.message)
       const name = checked.name
       const key = sha256([owner._id, name, `${clientKey || ''}`.slice(0, 200), `${idempotencyKey || ''}`.slice(0, 200)].join('|'))
+      // The owner claiming the name of their own address paused for being offline: it comes back.
+      const paused = await store.claims.liveByName(name)
+      if (paused && paused.ownerId === owner._id && offlinePaused(paused) && paused.cf?.tunnelId) {
+        await limit(`token:${paused._id}`, limits.tokenFetchesPerHour, 3_600_000, 'Too many token requests for this team address. Try again within the hour.')
+        let resumed
+        let connectorToken
+        try {
+          resumed = await resumeOffline(paused, { actor, ip, ua })
+          connectorToken = await cf.tunnelToken(paused.cf.tunnelId)
+        } catch (error) {
+          await audit({ actor, action: 'cf_error', claim: paused, ok: false, error, ip, ua })
+          throw UPSTREAM()
+        }
+        await audit({ actor, action: 'token_fetch', claim: resumed, ip, ua })
+        return {
+          status: 200,
+          body: {
+            claim: publicClaim(resumed, s.zoneName),
+            installCredential: null,
+            connectorToken,
+            hint: 'This address was paused while its Slatebox was offline and is back now. Its install credential was given once; if it is lost, mint a new one (POST /:id/install-credential).',
+          },
+        }
+      }
       const existing = await store.claims.byKey(owner._id, key)
       if (existing) {
         if (existing.status === 'active') {
@@ -470,7 +552,7 @@ export function createTeamAddressService({ store, cf, config, findUser, notify =
       await limit(`check-account:${owner._id}`, limits.checksPerDayPerAccount, DAY_MS, 'Too many checks today.')
       if (!checked.ok || !(await free(name, owner._id))) {
         await audit({ actor, action: 'claim', name, ok: false, error: { code: 'unavailable' }, ip, ua })
-        throw notAvailable(hostOf(name), name, checked, s.namePrefix)
+        throw await refuseTaken(name, owner._id, checked)
       }
       if ((await store.claims.countLive(owner._id)) >= limits.perAccount)
         throw refuse('limit_reached', `An account may hold ${limits.perAccount} team addresses. Release one first (slatebox address release).`)
@@ -536,7 +618,7 @@ export function createTeamAddressService({ store, cf, config, findUser, notify =
       if (name === doc.name) return { claim: publicClaim(doc, s.zoneName) }
       if (!checked.ok || !(await free(name, user._id))) {
         await audit({ actor, action: 'rename', claim: doc, ok: false, error: { code: 'unavailable' }, ip, ua })
-        throw notAvailable(hostOf(name), name, checked, s.namePrefix)
+        throw await refuseTaken(name, user._id, checked)
       }
       await limit(`renames:${doc._id}`, limits.renamesPer30Days, 30 * DAY_MS, `A team address may be renamed ${limits.renamesPer30Days} times in 30 days.`)
       // Moving back to a name still in its grace period takes that name out of previousNames, so
@@ -549,7 +631,7 @@ export function createTeamAddressService({ store, cf, config, findUser, notify =
         if (error?.code === 11000) throw UNAVAILABLE(hostOf(name))
         throw error
       }
-      // The old name stays this owner's for 30 days.
+      // The old name stays this owner's for good.
       await store.tombstones.put({ name: doc.name, ownerId: doc.ownerId, until: now() + HOLD_MS })
       const next = { ...doc, name, previousNames: previous, cf: { ...doc.cf, dnsRecordId: null } }
       try {
@@ -637,8 +719,10 @@ export function createTeamAddressService({ store, cf, config, findUser, notify =
     /** POST /self/connector-token: fetched from Cloudflare, handed on, never kept. */
     async connectorToken({ claim, rotate: rotating = false, ip, ua }) {
       const actor = { kind: 'install', id: claim._id }
-      if (claim.status === 'suspended') throw refuse('suspended', claim.suspension?.notice || 'This team address was suspended. Write to abuse@slatebox.com to appeal.')
-      if (claim.status !== 'active') throw refuse('not_found', 'This team address is not active.')
+      // Paused only for being offline: the install may fetch its token, and the reconciler brings
+      // the address back once it connects.
+      if (claim.status === 'suspended' && !offlinePaused(claim)) throw refuse('suspended', claim.suspension?.notice || 'This team address was suspended. Write to abuse@slatebox.com to appeal.')
+      if (claim.status !== 'active' && !offlinePaused(claim)) throw refuse('not_found', 'This team address is not active.')
       await limit(`token:${claim._id}`, limits.tokenFetchesPerHour, 3_600_000, 'Too many token requests for this team address. Try again within the hour.')
       let connectorToken
       try {
@@ -692,7 +776,8 @@ export function createTeamAddressService({ store, cf, config, findUser, notify =
 
     async suspend({ admin, id, reason, notice, ip }) {
       const doc = await store.claims.get(id)
-      if (!doc || !['active', 'pending'].includes(doc.status)) throw refuse('not_found', 'No live team address with that id.')
+      // An address paused for being offline may still be taken down.
+      if (!doc || !(['active', 'pending'].includes(doc.status) || offlinePaused(doc))) throw refuse('not_found', 'No live team address with that id.')
       if (doc.cf?.tunnelId) {
         try {
           await cf.putConfig(doc.cf.tunnelId, SUSPENDED_INGRESS)

@@ -247,11 +247,13 @@ export const DEVICE = 'device-code-0123456789abcdefghijklmnop'
  * recorded; `offline` makes every Cloud request fail as if DNS did not resolve.
  */
 export class FakeCloud {
-  constructor({ base = 'http://127.0.0.1:3999', taken = [], reserved = [], pendingPolls = 1, offline = false } = {}) {
+  constructor({ base = 'http://127.0.0.1:3999', taken = [], reserved = [], held = [], pendingPolls = 1, offline = false } = {}) {
     this.base = base
     this.taken = new Set(taken)
     // Names Slatebox keeps for itself: a signed-in claim says so (reason "reserved").
     this.reserved = new Set(reserved)
+    // Names held for another account (released or renamed away): a signed-in claim or rename says so (reason "held").
+    this.held = new Set(held)
     this.pendingPolls = pendingPolls
     this.offline = offline
     this.requests = []
@@ -323,6 +325,7 @@ export class FakeCloud {
       if (!claim) return json(404, { error: { code: 'not_found', message: 'no such claim' } })
       if (match[2] === '/rename') {
         if (this.taken.has(body.name)) return json(409, { error: { code: 'unavailable', message: 'unavailable' } })
+        if (this.held.has(body.name)) return json(409, { error: { code: 'unavailable', reason: 'held', message: `${body.name}.slatebox.team belongs to another Slatebox account. Team addresses are never given to a different account, so phones signed in there stay safe. Choose another name.` } })
         claim.previousName = claim.name
         claim.name = body.name
         return json(200, { claim: this.view(claim) })

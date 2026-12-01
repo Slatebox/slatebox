@@ -13,6 +13,7 @@ import { createCloudflare, CloudflareError, dnsCommentFor, instanceOf, parseDnsC
 import { createTeamAddressService, ingressFor, LIMITS, ORIGIN_SERVICE, SUSPENDED_INGRESS, TeamAddressError } from '../enterprise/team-addresses/claims.mjs'
 import { memoryStore, mongoStore } from '../enterprise/team-addresses/store.mjs'
 import { createReconciler, REAP } from '../enterprise/team-addresses/reconcile.mjs'
+import { releaseMailer } from '../enterprise/team-addresses/release-mail.mjs'
 import { teamAddressRoutes, BASE } from '../enterprise/team-addresses/routes.mjs'
 import { adminMethods, ADMIN_METHODS } from '../enterprise/team-addresses/admin.mjs'
 import { registerTeamAddresses } from '../enterprise/team-addresses/index.mjs'
@@ -361,7 +362,9 @@ test('rename serves both names until the install confirms, then the old one goes
   assert.deepEqual(w.fake.liveTunnels()[0].config, ingressFor(['acme-new.slatebox.team']))
 })
 
-test('release removes the record and the tunnel, revokes the credential, and holds the name for its owner for 30 days', async () => {
+// Restated 2026-12-01 (owner decision: a team address is never given to another account): the hold
+// for the owner is for good, no longer 30 days, and another account is told so plainly.
+test('release removes the record and the tunnel, revokes the credential, and holds the name for its owner for good', async () => {
   const w = world()
   const { body } = await w.service.claim({ user: user('ada'), name: 'acme', clientKey: 'k' })
   const claim = await w.service.authenticateInstall(body.installCredential)
@@ -372,10 +375,18 @@ test('release removes the record and the tunnel, revokes the credential, and hol
   assert.equal(await w.service.authenticateInstall(body.installCredential), null)
   await rejectsWith(w.service.claim({ user: user('sam'), name: 'acme', clientKey: 'k' }), 'unavailable')
   const again = await w.service.claim({ user: user('ada'), name: 'acme', clientKey: 'k2' })
-  assert.equal(again.status, 201, 'the owner may claim it back within 30 days')
+  assert.equal(again.status, 201, 'the owner may claim it back')
   await w.service.releaseByOwner({ user: user('ada'), id: again.body.claim.id })
   w.tick(31 * DAY)
-  assert.equal((await w.service.claim({ user: user('sam'), name: 'acme', clientKey: 'k' })).status, 201)
+  const refused = await w.service.claim({ user: user('sam'), name: 'acme', clientKey: 'k' }).catch((error) => error)
+  assert.equal(refused.code, 'unavailable', 'never handed to another account, not after 30 days either')
+  assert.equal(refused.details?.reason, 'held')
+  assert.match(refused.message, /^acme\.slatebox\.team belongs to another Slatebox account\. Team addresses are never given to a different account/)
+  w.tick(10 * 365 * DAY)
+  await rejectsWith(w.service.claim({ user: user('sam'), name: 'acme', clientKey: 'k' }), 'unavailable')
+  assert.equal((await w.service.availability({ name: 'acme', user: user('sam'), ip: '198.51.100.9' })).reason, 'held')
+  assert.equal((await w.service.availability({ name: 'acme', ip: '198.51.100.9' })).reason, undefined, 'only a signed-in check says why')
+  assert.equal((await w.service.claim({ user: user('ada'), name: 'acme', clientKey: 'k3' })).status, 201, 'its owner, years later')
 })
 
 test('a release Cloudflare cannot finish stays "releasing" and the reconciler completes it', async () => {
@@ -707,21 +718,200 @@ test('the reconciler tells the owner when two connector clients serve one addres
   assert.ok((await w.store.claims.get(body.claim.id)).multiAlertAt)
 })
 
-test('idle 60 days: the owner is told; idle 90 days: released', async () => {
+// ---- offline addresses and the hold (owner decision 2026-12-01) --------------------------------------------
+// A phone signed in at <name>.slatebox.team keeps sending its tokens there. So a name is never given
+// to a different account; an address offline a day is paused (451), not released; it comes back when
+// its Slatebox connects; and it is released only after 120 days paused, with one email to its owner.
+
+function offlineWorld() {
   const w = world()
+  const mails = []
+  const reconciler = createReconciler({
+    store: w.store, cf: w.cf, service: w.service, now: w.now, notify: (message) => w.notices.push(message),
+    mailReleased: async (message) => {
+      mails.push(message)
+      return true
+    },
+  })
+  return { ...w, mails, reconciler }
+}
+
+test('an address offline 24 hours is paused at the edge (451) and held for its owner, not released', async () => {
+  const w = offlineWorld()
   const { body } = await w.service.claim({ user: user('ada'), name: 'acme', clientKey: 'k' })
   const tunnel = w.fake.liveTunnels()[0]
-  w.fake.connect(tunnel.id)
-  const reconciler = createReconciler({ store: w.store, cf: w.cf, service: w.service, now: w.now, notify: (message) => w.notices.push(message) })
-  await reconciler.run()
+  w.fake.connect(tunnel.id, 'install-1')
+  await w.reconciler.run()
   tunnel.connections = []
-  w.tick(61 * DAY)
-  const noticed = await reconciler.run()
-  assert.deepEqual(noticed.noticed, [body.claim.id])
-  assert.ok(w.notices.some((notice) => notice.userId === 'ada' && /idle/.test(notice.subject)))
+  w.tick(REAP.offlineSuspendMs - 60_000)
+  assert.deepEqual((await w.reconciler.run()).suspended, [], 'not before a day offline')
+  assert.equal((await w.store.claims.get(body.claim.id)).status, 'active')
+  w.tick(120_000)
+  const report = await w.reconciler.run()
+  assert.deepEqual(report.suspended, [body.claim.id])
+  assert.deepEqual(report.reaped, [])
+  const doc = await w.store.claims.get(body.claim.id)
+  assert.equal(doc.status, 'suspended')
+  assert.equal(doc.suspension.kind, 'offline')
+  assert.deepEqual(w.fake.liveTunnels()[0].config, SUSPENDED_INGRESS, 'every request answers 451 at the edge')
+  assert.equal(w.fake.records.size, 1, 'the record stays')
+  assert.equal(w.service.self({ claim: doc }).claim.suspension.kind, 'offline')
+  assert.ok(w.store.audit.docs.some((entry) => entry.action === 'offline_suspend'))
+  // Held: nobody else gets it, and the install may still fetch its token.
+  await rejectsWith(w.service.claim({ user: user('sam'), name: 'acme', clientKey: 'k' }), 'unavailable')
+  const claim = await w.service.authenticateInstall(body.installCredential)
+  assert.ok((await w.service.connectorToken({ claim })).connectorToken)
+  assert.equal(w.mails.length, 0)
+  assert.equal(w.notices.filter((notice) => notice.userId === 'ada' && !/claimed/.test(notice.subject)).length, 0)
+})
+
+test('a paused address comes back when its Slatebox connects again, or when its owner claims it again', async () => {
+  const w = offlineWorld()
+  const { body } = await w.service.claim({ user: user('ada'), name: 'acme', clientKey: 'k' })
+  const tunnel = w.fake.liveTunnels()[0]
+  w.fake.connect(tunnel.id, 'install-1')
+  await w.reconciler.run()
+  tunnel.connections = []
+  w.tick(REAP.offlineSuspendMs + 60_000)
+  await w.reconciler.run()
   w.tick(30 * DAY)
-  const reaped = await reconciler.run()
-  assert.deepEqual(reaped.reaped, [body.claim.id])
+  w.fake.connect(tunnel.id, 'install-1')
+  const back = await w.reconciler.run()
+  assert.deepEqual(back.resumed, [body.claim.id])
+  assert.equal((await w.store.claims.get(body.claim.id)).status, 'active')
+  assert.deepEqual(w.fake.liveTunnels()[0].config, ingressFor(['acme.slatebox.team']))
+  // Offline again; this time the owner runs the install again before it connects.
+  tunnel.connections = []
+  w.tick(REAP.offlineSuspendMs + 60_000)
+  await w.reconciler.run()
+  assert.equal((await w.store.claims.get(body.claim.id)).status, 'suspended')
+  const again = await w.service.claim({ user: user('ada'), name: 'acme', clientKey: 'another-computer' })
+  assert.equal(again.status, 200)
+  assert.equal(again.body.claim.id, body.claim.id, 'the same claim, not a new tunnel')
+  assert.ok(again.body.connectorToken)
+  assert.equal(again.body.claim.status, 'active')
+  assert.deepEqual(w.fake.liveTunnels()[0].config, ingressFor(['acme.slatebox.team']))
+  assert.equal(w.fake.liveTunnels().length, 1)
+  // An administrator's takedown is never undone by a connection.
+  await w.service.suspend({ admin: 'root', id: body.claim.id, reason: 'phishing', notice: 'Suspended.' })
+  w.fake.connect(tunnel.id, 'install-1')
+  assert.deepEqual((await w.reconciler.run()).resumed, [])
+  assert.equal((await w.store.claims.get(body.claim.id)).status, 'suspended')
+  await rejectsWith(w.service.claim({ user: user('ada'), name: 'acme', clientKey: 'k9' }), 'unavailable')
+})
+
+test('paused 120 days: released with exactly one email to its owner, and the name stays theirs for good', async () => {
+  const w = offlineWorld()
+  const { body } = await w.service.claim({ user: user('ada'), name: 'acme', clientKey: 'k' })
+  const tunnel = w.fake.liveTunnels()[0]
+  w.fake.connect(tunnel.id, 'install-1')
+  await w.reconciler.run()
+  tunnel.connections = []
+  w.tick(REAP.offlineSuspendMs + 60_000)
+  await w.reconciler.run()
+  w.tick(REAP.offlineReleaseMs - 60 * 60_000)
+  assert.deepEqual((await w.reconciler.run()).reaped, [], 'not before 120 days paused')
+  assert.equal(w.mails.length, 0)
+  // Cloudflare fails the first release: it is finished next pass, still with one email.
+  w.fake.fail('DELETE', /dns_records/, { status: 503, times: 4 })
+  w.tick(2 * 60 * 60_000)
+  const first = await w.reconciler.run()
+  assert.deepEqual(first.reaped, [body.claim.id])
+  assert.equal((await w.store.claims.get(body.claim.id)).status, 'releasing')
+  await w.reconciler.run()
+  await w.reconciler.run()
+  assert.equal((await w.store.claims.get(body.claim.id)).status, 'released')
+  assert.deepEqual(w.mails, [{ userId: 'ada', host: 'acme.slatebox.team', days: 120 }], 'exactly one email')
+  assert.equal(w.fake.liveTunnels().length, 0)
+  assert.equal(w.fake.records.size, 0)
+  // Never another account's; its owner's again whenever they want it.
+  w.tick(5 * 365 * DAY)
+  await rejectsWith(w.service.claim({ user: user('sam'), name: 'acme', clientKey: 'k' }), 'unavailable')
+  assert.equal((await w.service.adminWhy('acme')).reason, 'held')
+  assert.equal((await w.service.claim({ user: user('ada'), name: 'acme', clientKey: 'k2' })).status, 201)
+})
+
+test('a name is never re-issued to a different account: release, uninstall, rename, never connected, takedown', async () => {
+  const w = offlineWorld()
+  const taken = async (name) => {
+    for (const later of [0, 31 * DAY, 400 * DAY]) {
+      w.tick(later)
+      await rejectsWith(w.service.claim({ user: user('sam'), name, clientKey: `k-${name}-${later}` }), 'unavailable')
+      assert.equal((await w.service.availability({ name, user: user('sam'), ip: `198.51.100.${(later / DAY) % 200}` })).available, false, `${name} after ${later / DAY} days`)
+    }
+  }
+  const one = await w.service.claim({ user: user('ada'), name: 'one-co', clientKey: 'k1' })
+  await w.service.releaseByOwner({ user: user('ada'), id: one.body.claim.id })
+  await taken('one-co')
+  const two = await w.service.claim({ user: user('ada'), name: 'two-co', clientKey: 'k2' })
+  await w.service.releaseSelf({ claim: await w.service.authenticateInstall(two.body.installCredential) })
+  await taken('two-co')
+  const three = await w.service.claim({ user: user('ada'), name: 'three-co', clientKey: 'k3' })
+  await w.service.rename({ user: user('ada'), id: three.body.claim.id, name: 'three-new' })
+  await w.service.renameComplete({ claim: await w.service.authenticateInstall(three.body.installCredential) })
+  await taken('three-co')
+  await w.service.releaseByOwner({ user: user('ada'), id: three.body.claim.id })
+  // Never connected within a day: released by the reconciler, still held for its owner.
+  const five = await w.service.claim({ user: user('e2e'), name: 'five-co', clientKey: 'k5' })
+  w.tick(REAP.neverConnectedMs + 60_000)
+  assert.ok((await w.reconciler.run()).reaped.includes(five.body.claim.id))
+  await taken('five-co')
+  // A takedown holds it from everyone for a year; after that, it is still never someone else's.
+  const six = await w.service.claim({ user: user('ada'), name: 'six-co', clientKey: 'k6' })
+  await w.service.suspend({ admin: 'root', id: six.body.claim.id, reason: 'phishing', notice: 'Suspended.' })
+  await w.service.forceRelease({ admin: 'root', id: six.body.claim.id })
+  await taken('six-co')
+  assert.equal((await w.service.adminWhy('six-co')).reason, 'held', 'after the takedown year, held for its owner')
+  // The owners can always take their own names back (the takedown's year is over by now).
+  for (const name of ['one-co', 'three-co', 'six-co']) assert.equal((await w.service.claim({ user: user('ada'), name, clientKey: `back-${name}` })).status, 201, name)
+  assert.equal((await w.service.claim({ user: user('e2e'), name: 'five-co', clientKey: 'back-five' })).status, 201)
+})
+
+test('the release email: the one layout, sent only on the prod instance with mail on, never without an address', async () => {
+  const sent = []
+  const users = { ada: { _id: 'ada', emails: [{ address: 'ada@example.com' }], profile: { firstName: 'Ada' } }, ghost: { _id: 'ghost', isAnonymous: true, emails: [{ address: 'g@example.com' }] } }
+  const make = ({ mail = true, instance = 'prod' } = {}) => releaseMailer({ mailAvailable: () => mail, instance: () => instance, sendEmail: async (message) => sent.push(message), findUser: async (id) => users[id] || null })
+  assert.equal(await make({ mail: false })({ userId: 'ada', host: 'acme.slatebox.team', days: 120 }), false, 'no mail configured: nothing sent')
+  assert.equal(await make({ instance: 'test' })({ userId: 'ada', host: 'acme.slatebox.team', days: 120 }), false, 'test: nothing sent')
+  assert.equal(await make({ instance: 'dev' })({ userId: 'ada', host: 'acme.slatebox.team', days: 120 }), false, 'dev: nothing sent')
+  assert.equal(await make()({ userId: 'ghost', host: 'acme.slatebox.team', days: 120 }), false)
+  assert.equal(await make()({ userId: 'nobody', host: 'acme.slatebox.team', days: 120 }), false)
+  assert.equal(sent.length, 0)
+  assert.equal(await make()({ userId: 'ada', host: 'acme.slatebox.team', days: 120 }), true)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].to, 'ada@example.com')
+  assert.equal(sent[0].subject, 'Your team address acme.slatebox.team was released')
+  assert.match(sent[0].text, /^Hi Ada,/)
+  assert.match(sent[0].text, /never given to anyone else/)
+  assert.match(sent[0].html, /^<!DOCTYPE html>/)
+  // meteor.js wires it to the app's own mail, gated on mail being configured.
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../enterprise/team-addresses/meteor.js', import.meta.url), 'utf8')
+  assert.match(source, /releaseMailer\(\{\s*mailAvailable,/)
+  assert.match(source, /createReconciler\(\{ store, cf: reconcileCf, service, log, notify, mailReleased \}\)/)
+})
+
+test('near the tunnel cap (90%) the reconciler logs every pass and alerts the alert address once a day', async () => {
+  const w = world({ config: { maxTunnels: 10, alertTunnels: 9 } })
+  const logs = []
+  const reconciler = createReconciler({ store: w.store, cf: w.cf, service: w.service, now: w.now, log: (line) => logs.push(line), notify: (message) => w.notices.push(message) })
+  for (const id of ['ada', 'sam']) for (let i = 0; i < 3; i += 1) await w.service.claim({ user: user(id), name: `${id}-co-${i}`, clientKey: `k${i}` })
+  for (const tunnel of w.fake.liveTunnels()) w.fake.connect(tunnel.id)
+  assert.equal((await reconciler.run()).noticed.includes('capacity'), false, '6 of 10: below 90%')
+  for (let i = 0; i < 3; i += 1) await w.service.claim({ user: user('e2e'), name: `third-co-${i}`, clientKey: `k${i}` })
+  for (const tunnel of w.fake.liveTunnels()) if (!tunnel.connections.length) w.fake.connect(tunnel.id)
+  const first = await reconciler.run()
+  assert.ok(first.noticed.includes('capacity'), '9 of 10 is 90%')
+  assert.ok(logs.some((line) => /alert: 9 live claims is 90% of the cap 10/.test(line)))
+  const alerts = () => w.notices.filter((notice) => notice.userId === null && /near the tunnel cap/.test(notice.subject))
+  assert.equal(alerts().length, 1)
+  assert.match(alerts()[0].text, /Cloudflare allows 1,000 tunnels an account/)
+  w.tick(60 * 60_000)
+  await reconciler.run()
+  assert.equal(alerts().length, 1, 'once a day')
+  w.tick(REAP.nearCapAlertMs)
+  await reconciler.run()
+  assert.equal(alerts().length, 2)
 })
 
 // ---- HTTP routes --------------------------------------------------------------------------------------------

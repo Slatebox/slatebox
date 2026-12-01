@@ -40,6 +40,7 @@ import { createCloudflare } from './cf.mjs'
 import { TeamAddressError, createTeamAddressService } from './claims.mjs'
 import { CLOSED_MESSAGE } from './routes.mjs'
 import { createReconciler } from './reconcile.mjs'
+import { releaseMailer } from './release-mail.mjs'
 import { ensureIndexes, mongoStore } from './store.mjs'
 
 const Claims = new Mongo.Collection('teamAddresses')
@@ -153,7 +154,14 @@ export async function startTeamAddresses({ isUnlocked = () => true } = {}) {
     console.log(`[team-addresses] on: zone ${s.zoneName || 'slatebox.team'}, instance ${instance}${namePrefix ? ` (names ${namePrefix}…)` : ''}, cloudflare token sha256:${fingerprint}…, new claims ${s.paused ? 'paused' : 'open'}`)
     if (claimsSettings().reconcile !== false) {
       const reconcileCf = createCloudflare({ token: s.token, accountId: s.accountId, zoneId: s.zoneId, fetch: globalThis.fetch, paceMs: 250 })
-      const reconciler = createReconciler({ store, cf: reconcileCf, service, log, notify })
+      // The owner's email when an address paused 120 days is released: prod with mail only.
+      const mailReleased = releaseMailer({
+        mailAvailable,
+        instance: () => service.settings().instance,
+        sendEmail: (mail) => Email.sendAsync({ from: Meteor.settings.mailFrom || 'no-reply@slatebox.com', ...mail }),
+        findUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { emails: 1, isAnonymous: 1, 'profile.firstName': 1 } }),
+      })
+      const reconciler = createReconciler({ store, cf: reconcileCf, service, log, notify, mailReleased })
       const holder = `${process.pid}-${Math.random().toString(36).slice(2)}`
       let running = false
       const pass = async () => {

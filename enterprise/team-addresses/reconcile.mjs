@@ -13,18 +13,26 @@
 //              Another instance's names (prod and test share the account and zone) are never
 //              touched; legacy unmarked ones (sbx-ta_…) are never reaped by anyone: one with no live
 //              claim here is listed in report.legacy and logged for an administrator.
-//   reaping    never connected within 24 hours of the claim: released; idle 60 days: the owner is
-//              told; idle 90 days: released (the owner may claim it again within 30 days)
+//   offline    (owner decision 2026-12-01) a name is never given to another account, so phones signed
+//              in at it never send tokens to a stranger. Never connected within 24 hours of the
+//              claim: released (nothing was ever served there; the name stays held for its owner).
+//              Connected once, then offline 24 hours: paused (suspended, suspension.kind 'offline',
+//              451 at the edge), held for its owner; it comes back by itself on the first pass that
+//              sees its Slatebox connected. Paused 120 days: released, the name held for its owner
+//              for good, and one email to the owner (mailReleased; nothing is sent where mail is off
+//              or off the prod instance, see release-mail.mjs)
+//   capacity   live claims at 90% of maxTunnels (Cloudflare's own limit is 1,000 tunnels an account):
+//              logged every pass, and one alert a day to the alert address
 //   zone       slatebox.team's settings checked (WebSockets on, SSL Full, Always Use HTTPS, TLS 1.2+);
 //              reading them needs Zone Settings Read on the token
 //
 // A step that fails is kept in report.steps as { step, code, status } (Cloudflare's error codes
 // and HTTP status, never a body or a header) and named in the pass's log line.
 import { dnsCommentFor, parseDnsComment, parseTunnelName, tunnelTarget } from './cf.mjs'
-import { DAY_MS, SUSPENDED_INGRESS } from './claims.mjs'
+import { DAY_MS, SUSPENDED_INGRESS, offlinePaused } from './claims.mjs'
 import { LIVE } from './store.mjs'
 
-export const REAP = Object.freeze({ neverConnectedMs: DAY_MS, idleNoticeMs: 60 * DAY_MS, idleReleaseMs: 90 * DAY_MS, orphanAgeMs: 3_600_000, multiAlertMs: DAY_MS })
+export const REAP = Object.freeze({ neverConnectedMs: DAY_MS, offlineSuspendMs: DAY_MS, offlineReleaseMs: 120 * DAY_MS, orphanAgeMs: 3_600_000, multiAlertMs: DAY_MS, nearCapShare: 0.9, nearCapAlertMs: DAY_MS })
 export const ZONE_EXPECT = Object.freeze({
   websockets: (value) => value === 'on',
   ssl: (value) => value === 'full' || value === 'strict',
@@ -44,7 +52,9 @@ const shape = (config) => ({
   ingress: (config?.ingress || []).map((rule) => ({ hostname: rule.hostname || null, service: rule.service })),
 })
 
-export function createReconciler({ store, cf, service, now = Date.now, log = () => {}, notify = () => {} }) {
+// mailReleased({ userId, host, days }): the owner's email when an address paused 120 days is released
+// (release-mail.mjs builds it; null sends nothing).
+export function createReconciler({ store, cf, service, now = Date.now, log = () => {}, notify = () => {}, mailReleased = null }) {
   const system = { kind: 'system' }
   const say = (line) => log(`[team-addresses] reconcile: ${line}`)
   const tell = async (message) => {
@@ -78,7 +88,7 @@ export function createReconciler({ store, cf, service, now = Date.now, log = () 
 
   async function run() {
     const t = now()
-    const report = { fixed: [], reaped: [], noticed: [], zone: [], errors: [], steps: [], legacy: [], live: 0 }
+    const report = { fixed: [], reaped: [], suspended: [], resumed: [], mailed: [], noticed: [], zone: [], errors: [], steps: [], legacy: [], live: 0 }
     const instance = service.settings().instance
 
     // ---- finish what was left half-done --------------------------------------------------
@@ -116,23 +126,36 @@ export function createReconciler({ store, cf, service, now = Date.now, log = () 
         await store.claims.update(doc._id, { lastSeen })
         doc.lastSeen = lastSeen
 
-        // Reaping first: a claim about to be released needs no repair.
+        // Offline first: a claim about to be paused or released needs no repair.
         if (doc.status !== 'suspended') {
           if (!lastSeen.connectedAt && age(doc.createdAt, t) > REAP.neverConnectedMs) {
             await service.release(doc, { actor: system })
             report.reaped.push(doc._id)
             return
           }
-          const idle = lastSeen.connectedAt ? age(lastSeen.connectedAt, t) : 0
-          if (idle > REAP.idleReleaseMs) {
-            await service.release(doc, { actor: system })
-            report.reaped.push(doc._id)
+          if (doc.status === 'active' && lastSeen.connectedAt && connections === 0 && age(lastSeen.connectedAt, t) > REAP.offlineSuspendMs) {
+            Object.assign(doc, await service.suspendOffline(doc, { at: t }))
+            report.suspended.push(doc._id)
             return
           }
-          if (idle > REAP.idleNoticeMs && !doc.idleNoticeAt) {
-            await tell({ userId: doc.ownerId, subject: `Team address ${service.hostOf(doc.name)} is idle`, text: `${service.hostOf(doc.name)} has not connected for 60 days. It is released after 90 days without a connection; start your Slatebox to keep it.` })
-            await store.claims.update(doc._id, { idleNoticeAt: t })
-            report.noticed.push(doc._id)
+        } else if (offlinePaused(doc)) {
+          if (connections > 0) {
+            Object.assign(doc, await service.resumeOffline(doc, { actor: system }))
+            report.resumed.push(doc._id)
+          } else if (age(doc.suspension?.at, t) > REAP.offlineReleaseMs) {
+            const host = service.hostOf(doc.name)
+            await service.release(doc, { actor: system })
+            report.reaped.push(doc._id)
+            // One email, even if Cloudflare leaves the release for the next pass.
+            if (mailReleased && !doc.releaseMailAt) {
+              await store.claims.update(doc._id, { releaseMailAt: t })
+              try {
+                if (await mailReleased({ userId: doc.ownerId, host, days: Math.round(REAP.offlineReleaseMs / DAY_MS) })) report.mailed.push(doc._id)
+              } catch (error) {
+                say(`release email for ${doc._id} not sent: ${error?.message || error}`)
+              }
+            }
+            return
           }
         }
 
@@ -213,6 +236,18 @@ export function createReconciler({ store, cf, service, now = Date.now, log = () 
 
     const settings = service.settings()
     if (report.live >= settings.alertTunnels) say(`alert: ${report.live} live claims (alert at ${settings.alertTunnels}, cap ${settings.maxTunnels})`)
+    // Near the cap: new claims stop at maxTunnels, and Cloudflare allows 1,000 tunnels an account.
+    const nearCap = Math.ceil(settings.maxTunnels * REAP.nearCapShare)
+    if (report.live >= nearCap) {
+      say(`alert: ${report.live} live claims is ${Math.round((report.live / settings.maxTunnels) * 100)}% of the cap ${settings.maxTunnels}`)
+      await step(report, 'capacity alert', async () => {
+        const last = await store.flags.get('nearCapAlertAt')
+        if (age(last || 0, t) <= REAP.nearCapAlertMs) return
+        await store.flags.set('nearCapAlertAt', t, 'reconciler')
+        await tell({ userId: null, subject: 'Team addresses near the tunnel cap', text: `${report.live} live team-address claims, ${Math.round((report.live / settings.maxTunnels) * 100)}% of the cap of ${settings.maxTunnels} (Cloudflare allows 1,000 tunnels an account). New claims stop at the cap. Raise cloudflare.teamClaims.maxTunnels only after Cloudflare raises the account's limit.` })
+        report.noticed.push('capacity')
+      })
+    }
     if (report.zone.length) say(`zone settings drifted: ${report.zone.join(', ')}`)
     if (report.steps.some((entry) => entry.step === 'zone' && entry.status === 403)) say('zone settings unreadable (403): the Cloudflare token needs Zone Settings Read on the zone')
     if (report.legacy.length) say(`${report.legacy.length} unmarked team-address name(s) at Cloudflare with no live claim on this ${instance} server, kept (never reaped; an administrator decides): ${report.legacy.slice(0, 10).join(', ')}`)

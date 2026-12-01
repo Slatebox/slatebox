@@ -1,7 +1,7 @@
 // Sample data for every email Slatebox sends (web/app/server/email/templates.mjs), for the preview
 // script (scripts/email-preview.mjs) and the snapshot tests. Dev only: kept out of the server bundle.
 import {
-  enrollAccount, feedbackReply, libraryDecision, loginLink, meterAlert, passkeyAdded, proMergeLink, recipePaused, resetPassword, verifyEmail,
+  enrollAccount, feedbackReply, libraryDecision, loginLink, meterAlert, passkeyAdded, proMergeLink, recipePaused, resetPassword, teamAddressReleased, verifyEmail,
 } from '../web/app/server/email/templates.mjs'
 
 export const SAMPLES = Object.freeze({
@@ -33,5 +33,6 @@ export const SAMPLES = Object.freeze({
     firstName: null, excerpt: 'I wish it could export a slate as a PDF with one page per frame.',
     reply: 'Thanks for writing. One page per frame is planned.\n\nWe will tell you when it ships.',
   }),
+  'team-address-released': () => teamAddressReleased({ firstName: 'Ada', host: 'acme.slatebox.team', days: 120, url: 'https://docs.slatebox.com/installation/self-hosting/' }),
   'meter-alert': () => meterAlert({ text: "Today's free spend reached the daily ceiling. Free calls pause until midnight UTC.", adminUrl: 'https://app.slatebox.com/admin' }),
 })

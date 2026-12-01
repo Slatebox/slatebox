@@ -363,6 +363,27 @@ export function recipePaused({ firstName, recipeName, projectName, why, resume, 
   })
 }
 
+/**
+ * A team address released after 120 days paused (enterprise/team-addresses/reconcile.mjs): to the
+ * account that owns it. The name stays held for that account; nobody else can ever claim it.
+ */
+export function teamAddressReleased({ firstName, host, days = 120, url, logoUrl }) {
+  const name = Array.from(String(host || 'Your team address')).filter((c) => c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127).join('').slice(0, 100)
+  return renderEmail({
+    subject: `Your team address ${name} was released`,
+    preheader: `${name} had no Slatebox connected for ${days} days. The name stays yours.`,
+    headline: `${name} was released`,
+    firstName,
+    paragraphs: [
+      `No Slatebox has connected to ${name} for ${days} days, so Slatebox Cloud released its tunnel. Phones and browsers that used it can no longer reach your server through it.`,
+      `The name stays held for your account: it is never given to anyone else. To use it again, run npx slatebox install with --team-address on your server.`,
+    ],
+    cta: { label: 'How team addresses work', url, textLabel: 'Team addresses', shortLabel: 'Read more' },
+    reason: 'You got this email because your Slatebox account claimed this team address.',
+    logoUrl,
+  })
+}
+
 /** The meter's alert to the instance's alert address (staff, not customers). */
 export function meterAlert({ text, adminUrl, logoUrl }) {
   return renderEmail({

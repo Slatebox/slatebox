@@ -27,11 +27,14 @@ function client(ctx, base) {
 
 /**
  * A team address that cannot be had: the same answer for taken and blocked names. A reserved name
- * (Slatebox's own: www, admin, test, e2e-...) says so, in Slatebox Cloud's words.
+ * (Slatebox's own: www, admin, test, e2e-...) says so, in Slatebox Cloud's words, and so does a name
+ * held for another account (team addresses are never given to a different account).
  */
 function unavailable(name, suggestions = [], { reason, message } = {}) {
   const free = suggestions?.length ? `\n  Free right now: ${suggestions.join(', ')}` : ''
-  const why = reason === 'reserved' ? (message && /reserved/i.test(message) ? message.replace(/\s*Choose another name\.?$/, '') : `${teamHost(name)} is reserved for Slatebox itself.`) : `${teamHost(name)} isn't available.`
+  const why = reason === 'reserved' ? (message && /reserved/i.test(message) ? message.replace(/\s*Choose another name\.?$/, '') : `${teamHost(name)} is reserved for Slatebox itself.`)
+    : reason === 'held' ? `${teamHost(name)} belongs to another Slatebox account; team addresses are never given to a different account.`
+      : `${teamHost(name)} isn't available.`
   return new InstallError(EXIT.NEEDS_INPUT, `${why}${free}\n  Choose another: --team-address <name>`, { id: 'address-unavailable', field: 'address.team', suggestions: suggestions || [], ...(reason ? { reason } : {}) })
 }
 
@@ -249,7 +252,7 @@ export async function renameTeamAddress(ctx, record, next) {
   return renamed
 }
 
-/** After the install answers at the new name: drop the old one (its name is held for 30 days). */
+/** After the install answers at the new name: drop the old one (its name stays held for this account). */
 export async function finishRename(ctx, record) {
   const creds = requireCreds(ctx, record)
   try {

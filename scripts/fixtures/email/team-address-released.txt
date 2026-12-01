@@ -1,0 +1,16 @@
+Subject: Your team address acme.slatebox.team was released
+Preheader: acme.slatebox.team had no Slatebox connected for 120 days. The name stays yours.
+
+Hi Ada,
+
+acme.slatebox.team was released
+
+No Slatebox has connected to acme.slatebox.team for 120 days, so Slatebox Cloud released its tunnel. Phones and browsers that used it can no longer reach your server through it.
+
+The name stays held for your account: it is never given to anyone else. To use it again, run npx slatebox install with --team-address on your server.
+
+Team addresses: https://docs.slatebox.com/installation/self-hosting/
+
+-- 
+You got this email because your Slatebox account claimed this team address.
+Slatebox LLC · Privacy: https://slatebox.com/privacy/

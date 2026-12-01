@@ -738,15 +738,15 @@ async function dispatch(ctx, positionals, flags) {
         if (!typed && ctx.interactive) typed = await ctx.prompt.text(`This deletes every slate and account of "${record.name}". Type its name to confirm`, { optional: true })
         if (typed !== record.name) throw new InstallError(ctx.interactive ? EXIT.CANCELLED : EXIT.NEEDS_INPUT, `Deleting data needs the install's name typed back: --confirm ${record.name}. Nothing was changed.`, { needsConfirmation: true })
       }
-      const plan = { action: 'uninstall', target: record.target, name: record.name, where: record.target === 'ssh' ? record.ssh.host : record.target === 'k8s' ? record.k8s.context : 'this computer', address: record.address.url, files: [], commands: [], objects: [], ports: [], secretsLocation: record.secretsLocation, warnings: [...(deleteData ? ['Data, secrets and backups next to the install will be deleted.'] : []), ...(release ? [`${teamHost(record.address.team)} is released (held for your account for 30 days, then anyone may claim it). Keep it with --keep-address.`] : [])], notes: deleteData ? [] : ['The data volume and the secrets are kept; install again with the same --name to get it back.'], changes: [] }
+      const plan = { action: 'uninstall', target: record.target, name: record.name, where: record.target === 'ssh' ? record.ssh.host : record.target === 'k8s' ? record.k8s.context : 'this computer', address: record.address.url, files: [], commands: [], objects: [], ports: [], secretsLocation: record.secretsLocation, warnings: [...(deleteData ? ['Data, secrets and backups next to the install will be deleted.'] : []), ...(release ? [`${teamHost(record.address.team)} is released (the name stays held for your account; it is never given to anyone else). Keep it with --keep-address.`] : [])], notes: deleteData ? [] : ['The data volume and the secrets are kept; install again with the same --name to get it back.'], changes: [] }
       ctx.emitPlan(plan)
       await ctx.confirm(plan)
       const result = record.target === 'k8s' ? await uninstallK8s(ctx, record, { deleteData }) : await uninstallDocker(ctx, record, { deleteData })
       let released = null
       if (release) {
         released = await releaseTeamAddress(ctx, record, { offlineOk: true })
-        if (released.released) ctx.out.step('address', 'ok', `Released ${released.host} (held for your account for 30 days, then anyone may claim it)`)
-        else ctx.out.step('address', 'warn', `${released.why} ${released.host} is still yours; release it later with: ${runAs()} address release${record.name === 'slatebox' ? '' : ` --name ${record.name}`} (the credential is kept for that). Unused addresses are released by Slatebox Cloud after 24 hours without a connection anyway.`)
+        if (released.released) ctx.out.step('address', 'ok', `Released ${released.host} (the name stays held for your account; it is never given to anyone else)`)
+        else ctx.out.step('address', 'warn', `${released.why} ${released.host} is still yours; release it later with: ${runAs()} address release${record.name === 'slatebox' ? '' : ` --name ${record.name}`} (the credential is kept for that). An address with no connection for a day is paused by Slatebox Cloud and released after 120 days paused; the name stays yours.`)
       }
       const keepCredential = released && !released.released
       if (deleteData) {
@@ -786,7 +786,7 @@ async function dispatch(ctx, positionals, flags) {
       ctx.out.step('address', 'ok', `${renamed.host} is yours; moving "${record.name}" to it`)
       const done = await reapply(ctx, { ...record, address: { ...record.address, team: renamed.name, url: undefined } })
       const finished = await finishRename(ctx, { ...record, address: { ...record.address, team: renamed.name } })
-      if (finished.done) ctx.out.step('address', 'ok', `${teamHost(renamed.previousName)} no longer points here (held for your account for 30 days)`)
+      if (finished.done) ctx.out.step('address', 'ok', `${teamHost(renamed.previousName)} no longer points here (the name stays held for your account)`)
       else ctx.out.step('address', 'warn', `Could not tell Slatebox Cloud the move is done (${finished.why}); the old address is dropped by itself within 24 hours.`)
       return finish(ctx, { ...done, previousAddress: `https://${teamHost(renamed.previousName)}` }, ['', `Slatebox is now at  ${done.address}`])
     }
@@ -808,7 +808,7 @@ async function dispatch(ctx, positionals, flags) {
         // Works from the credential alone, so an address left over after an offline uninstall can still be given back.
         const target = record || { name: flags.name || 'slatebox', address: {} }
         const released = await releaseTeamAddress(ctx, target)
-        ctx.out.step('address', 'ok', `Released ${released.host} (held for your account for 30 days, then anyone may claim it)`)
+        ctx.out.step('address', 'ok', `Released ${released.host} (the name stays held for your account; it is never given to anyone else)`)
         if (record && record.state !== 'uninstalled' && record.address?.team) {
           const done = await reapply(ctx, { ...record, address: localAddress(record) })
           return finish(ctx, { ...done, addressReleased: true }, ['', `"${record.name}" now answers only at ${done.address}.`])
