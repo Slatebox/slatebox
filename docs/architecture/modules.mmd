@@ -1,14 +1,14 @@
-%% slatebox:00811187d5 rev:44 hash:0370ae8867c54bc3
+%% slatebox:00811187d5 rev:46 hash:bbe371b0ebf75187
 flowchart LR
-  ga_2g3pgdwdshzu["Test and Utility Scripts<br>scripts"]
+  ga_2g3pgdwdshzu["Utility and Test Scripts<br>scripts"]
   ga_2mtoqh3blozv["Child Exec Runner<br>private"]
-  ga_6zrijqepqbyt["Shared Content and Recipes<br>common"]
+  ga_6zrijqepqbyt["Enterprise Common Definitions<br>common"]
   ga_74qeisipi3hv["Self Host Initialization<br>self-host"]
-  ga_7iycz4uktx7h["Client API Utilities<br>imports"]
-  ga_bnl2di54dnlf["Smart Components Evaluation<br>evals"]
+  ga_7iycz4uktx7h["API Import Aggregator<br>imports"]
+  ga_bnl2di54dnlf["Smart Component Evaluations<br>evals"]
   ga_cqlj6oyeus4i["Web Client Entry<br>web/app/client"]
   ga_cvoxtybzu5jk["Cloudflare Leftovers Cleanup<br>team-address-e2e"]
-  ga_ddegspxan5ch["Server Actions Backend<br>web/app/server"]
+  ga_ddegspxan5ch["Web App Server Actions<br>web/app/server"]
   ga_dfurre7putm3["Test Fakes and Mocks<br>fakes"]
   ga_fjjohwtcpni3["Enterprise Live Listening<br>live"]
   ga_fpps2dejmsem["Application Deployment CLI<br>slatebox"]
@@ -23,7 +23,7 @@ flowchart LR
   ga_rrtl4epujof6["Test and Evaluation Scripts<br>web/app/scripts"]
   ga_v6ri34jgk623["Team Address Management<br>team-addresses"]
   ga_vdubdqfbx4tl["Slatebox Project Creator<br>create-slatebox"]
-  ga_wdqij2lf2kuh["Enterprise Integrations Live Collaboration<br>enterprise/client"]
+  ga_wdqij2lf2kuh["Enterprise Client Integrations<br>enterprise/client"]
   ga_wknra2bgdng6["Voice Worklet<br>public"]
   ga_2g3pgdwdshzu -->|"6"| ga_7iycz4uktx7h
   ga_2g3pgdwdshzu -->|"59"| ga_ddegspxan5ch
@@ -32,10 +32,10 @@ flowchart LR
   ga_6zrijqepqbyt -->|"14"| ga_m64yttgjkoyu
   ga_7iycz4uktx7h -->|"2"| ga_ddegspxan5ch
   ga_bnl2di54dnlf -->|"4"| ga_7iycz4uktx7h
-  ga_bnl2di54dnlf -->|"5"| ga_ddegspxan5ch
+  ga_bnl2di54dnlf -->|"7"| ga_ddegspxan5ch
   ga_cqlj6oyeus4i -->|"24"| ga_7iycz4uktx7h
   ga_cqlj6oyeus4i --> ga_wdqij2lf2kuh
-  ga_ddegspxan5ch -->|"445"| ga_7iycz4uktx7h
+  ga_ddegspxan5ch -->|"470"| ga_7iycz4uktx7h
   ga_ddegspxan5ch --> ga_ra3clb6hresq
   ga_dfurre7putm3 -->|"2"| ga_6zrijqepqbyt
   ga_dfurre7putm3 -->|"2"| ga_7iycz4uktx7h
@@ -43,18 +43,18 @@ flowchart LR
   ga_dfurre7putm3 -->|"2"| ga_fjjohwtcpni3
   ga_dfurre7putm3 -->|"3"| ga_m64yttgjkoyu
   ga_dfurre7putm3 -->|"25"| ga_ra3clb6hresq
-  ga_fjjohwtcpni3 -->|"2"| ga_6zrijqepqbyt
-  ga_fjjohwtcpni3 -->|"5"| ga_m64yttgjkoyu
+  ga_fjjohwtcpni3 -->|"3"| ga_6zrijqepqbyt
+  ga_fjjohwtcpni3 -->|"6"| ga_m64yttgjkoyu
   ga_fpps2dejmsem -->|"2"| ga_pltw2fbehz53
   ga_m64yttgjkoyu -->|"14"| ga_6zrijqepqbyt
-  ga_ra3clb6hresq -->|"41"| ga_6zrijqepqbyt
-  ga_ra3clb6hresq -->|"22"| ga_fjjohwtcpni3
+  ga_ra3clb6hresq -->|"44"| ga_6zrijqepqbyt
+  ga_ra3clb6hresq -->|"24"| ga_fjjohwtcpni3
   ga_ra3clb6hresq -->|"20"| ga_m64yttgjkoyu
   ga_ra3clb6hresq --> ga_v6ri34jgk623
   ga_rrtl4epujof6 -->|"10"| ga_7iycz4uktx7h
   ga_rrtl4epujof6 -->|"27"| ga_ddegspxan5ch
   ga_vdubdqfbx4tl --> ga_fpps2dejmsem
-  ga_wdqij2lf2kuh -->|"41"| ga_6zrijqepqbyt
+  ga_wdqij2lf2kuh -->|"44"| ga_6zrijqepqbyt
   ga_wdqij2lf2kuh --> ga_fjjohwtcpni3
   click ga_2mtoqh3blozv "https://github.com/Slatebox/slatebox/tree/main/web/app/private" _blank
   click ga_74qeisipi3hv "https://github.com/Slatebox/slatebox/tree/main/self-host" _blank

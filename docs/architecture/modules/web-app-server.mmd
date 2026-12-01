@@ -1,4 +1,4 @@
-%% slatebox:589a887282 rev:51 hash:4c7b30c934577c49
+%% slatebox:589a887282 rev:53 hash:84b4d9a2fe02d9a7
 flowchart LR
   ga_2b7ydmasx5uj["recipes-chat-hooks.mjs<br>1 file"]
   ga_2j3jopab2e6i["self-host-setup<br>3 files"]
@@ -12,6 +12,7 @@ flowchart LR
   ga_5gssdxcnjls6["interview<br>1 file"]
   ga_5jp2dvgt4ui4["methods<br>87 files"]
   ga_5klwyejlty2j["presence<br>3 files"]
+  ga_5l3kjmlt4bxk["link-protection<br>5 files"]
   ga_5oe6bfcfm3iv["oauth<br>7 files"]
   ga_5s3juruv7p5m["permissions.js<br>1 file"]
   ga_65csiixqisq2["instance<br>5 files"]
@@ -19,6 +20,7 @@ flowchart LR
   ga_6pyfnmyyhht3["bootstrap<br>2 files"]
   ga_7jidt2qcl6no["agents<br>8 files"]
   ga_7oqt5sxmdbol["installs<br>6 files"]
+  ga_7pahihq7cci3["agent-policy<br>2 files"]
   ga_7s4rbvd2h7ty["oembed<br>2 files"]
   ga_aq6xmgwd4l45["business-billing.mjs<br>1 file"]
   ga_ayad2rxusq6j["media<br>2 files"]
@@ -28,21 +30,19 @@ flowchart LR
   ga_bps34isn3owu["raw-body-paths.mjs<br>1 file"]
   ga_c4zxq2e47mlw["selfhost-options<br>3 files"]
   ga_cq3p75tqz6oz["heartbeats<br>1 file"]
-  ga_cror5qa3efm6["ai-control<br>53 files"]
+  ga_cror5qa3efm6["ai-control<br>56 files"]
   ga_dl5jrvgsmx7u["exec<br>10 files"]
-  ga_ecuftavn37ny["slate-invite-api.mjs<br>1 file"]
   ga_fbasgxfvdolz["licenses<br>4 files"]
   ga_fk3c4jwiim32["enterprise.js<br>1 file"]
   ga_fwgkiw6xl7ws["pay-settings.mjs<br>1 file"]
   ga_gbarpgxkockz["create-slate-api.mjs<br>1 file"]
   ga_hlcyv7xwmdh4["attestations<br>7 files"]
-  ga_inlldk5agkk3["common<br>31 files"]
+  ga_inlldk5agkk3["common<br>34 files"]
   ga_iy6mthxyq4yc["pay-attempt.mjs<br>1 file"]
-  ga_jm6uu3aj26cd["actions<br>105 files"]
-  ga_jmt4zweannjv["slate-save-core.mjs<br>1 file"]
+  ga_jm6uu3aj26cd["actions<br>111 files"]
   ga_lao4zldoslv2["mobile<br>1 file"]
   ga_lwqh2lzmy7pc["kafka-consumer.js<br>1 file"]
-  ga_lzvkdhkwo5mi["diagram-import<br>17 files"]
+  ga_lzvkdhkwo5mi["diagram-import<br>19 files"]
   ga_mbseldwtou4a["expressApp.js<br>1 file"]
   ga_movey75mleh2["publications.js<br>1 file"]
   ga_ndfvjl623ifs["config<br>1 file"]
@@ -72,13 +72,13 @@ flowchart LR
   ga_trcq7gnozsul["pro-manage.mjs<br>1 file"]
   ga_wdn73fwg3eir["recipes-hooks.mjs<br>1 file"]
   ga_wdqbjvlat2lv["engine-identity.mjs<br>1 file"]
+  ga_wjttfny52qbl["ideas<br>3 files"]
   ga_wm5tqi7bg5oa["personal<br>3 files"]
   ga_wrotel3pinhl["audit<br>9 files"]
   ga_xxistzxk6asw["feedback<br>4 files"]
   ga_yf3qzayx3iqr["enterprise-license.mjs<br>1 file"]
   ga_ygrmns45kkoz["email<br>2 files"]
   ga_ywnxcfzx34jm["cloud-connect<br>7 files"]
-  ga_yxbpwrydbvea["slate-read.mjs<br>1 file"]
   ga_zkc5dckbn25l["scim<br>7 files"]
   ga_2j3jopab2e6i --> ga_5jp2dvgt4ui4
   ga_2j3jopab2e6i --> ga_inlldk5agkk3
@@ -131,9 +131,11 @@ flowchart LR
   ga_5jp2dvgt4ui4 --> ga_4wywpdi5fhy4
   ga_5jp2dvgt4ui4 --> ga_5fmzkk4cbs7x
   ga_5jp2dvgt4ui4 --> ga_5gssdxcnjls6
+  ga_5jp2dvgt4ui4 --> ga_5l3kjmlt4bxk
   ga_5jp2dvgt4ui4 --> ga_5s3juruv7p5m
   ga_5jp2dvgt4ui4 --> ga_65csiixqisq2
   ga_5jp2dvgt4ui4 --> ga_7jidt2qcl6no
+  ga_5jp2dvgt4ui4 --> ga_7pahihq7cci3
   ga_5jp2dvgt4ui4 --> ga_aq6xmgwd4l45
   ga_5jp2dvgt4ui4 --> ga_cror5qa3efm6
   ga_5jp2dvgt4ui4 --> ga_dl5jrvgsmx7u
@@ -158,6 +160,9 @@ flowchart LR
   ga_5klwyejlty2j --> ga_5jp2dvgt4ui4
   ga_5klwyejlty2j --> ga_7jidt2qcl6no
   ga_5klwyejlty2j --> ga_jm6uu3aj26cd
+  ga_5l3kjmlt4bxk --> ga_5jp2dvgt4ui4
+  ga_5l3kjmlt4bxk --> ga_inlldk5agkk3
+  ga_5l3kjmlt4bxk --> ga_ss5ij66gdii6
   ga_5oe6bfcfm3iv --> ga_cror5qa3efm6
   ga_5oe6bfcfm3iv --> ga_fbasgxfvdolz
   ga_5oe6bfcfm3iv --> ga_jm6uu3aj26cd
@@ -185,6 +190,8 @@ flowchart LR
   ga_7oqt5sxmdbol --> ga_jm6uu3aj26cd
   ga_7oqt5sxmdbol --> ga_mbseldwtou4a
   ga_7oqt5sxmdbol --> ga_rkrk5ve5nzxg
+  ga_7pahihq7cci3 --> ga_cror5qa3efm6
+  ga_7pahihq7cci3 --> ga_jm6uu3aj26cd
   ga_7s4rbvd2h7ty --> ga_5jp2dvgt4ui4
   ga_7s4rbvd2h7ty --> ga_inlldk5agkk3
   ga_aq6xmgwd4l45 --> ga_iy6mthxyq4yc
@@ -201,7 +208,6 @@ flowchart LR
   ga_cror5qa3efm6 --> ga_qmbtvp5iv73t
   ga_dl5jrvgsmx7u --> ga_5jp2dvgt4ui4
   ga_dl5jrvgsmx7u --> ga_jm6uu3aj26cd
-  ga_ecuftavn37ny --> ga_5jp2dvgt4ui4
   ga_fbasgxfvdolz --> ga_5oe6bfcfm3iv
   ga_fbasgxfvdolz --> ga_nw3v7uzvf7ac
   ga_fbasgxfvdolz --> ga_rkrk5ve5nzxg
@@ -221,21 +227,23 @@ flowchart LR
   ga_hlcyv7xwmdh4 --> ga_tdp2m3mykifu
   ga_hlcyv7xwmdh4 --> ga_wrotel3pinhl
   ga_inlldk5agkk3 --> ga_5jp2dvgt4ui4
+  ga_inlldk5agkk3 --> ga_5l3kjmlt4bxk
   ga_inlldk5agkk3 --> ga_ss5ij66gdii6
   ga_jm6uu3aj26cd --> ga_3flnxnhj73l7
   ga_jm6uu3aj26cd --> ga_5darnhsniedq
   ga_jm6uu3aj26cd --> ga_5fmzkk4cbs7x
   ga_jm6uu3aj26cd --> ga_5jp2dvgt4ui4
   ga_jm6uu3aj26cd --> ga_5klwyejlty2j
+  ga_jm6uu3aj26cd --> ga_5l3kjmlt4bxk
   ga_jm6uu3aj26cd --> ga_5oe6bfcfm3iv
   ga_jm6uu3aj26cd --> ga_65csiixqisq2
   ga_jm6uu3aj26cd --> ga_7jidt2qcl6no
+  ga_jm6uu3aj26cd --> ga_7pahihq7cci3
   ga_jm6uu3aj26cd --> ga_7s4rbvd2h7ty
   ga_jm6uu3aj26cd --> ga_ayad2rxusq6j
   ga_jm6uu3aj26cd --> ga_bbww7umlnajc
   ga_jm6uu3aj26cd --> ga_cror5qa3efm6
   ga_jm6uu3aj26cd --> ga_dl5jrvgsmx7u
-  ga_jm6uu3aj26cd --> ga_ecuftavn37ny
   ga_jm6uu3aj26cd --> ga_gbarpgxkockz
   ga_jm6uu3aj26cd --> ga_hlcyv7xwmdh4
   ga_jm6uu3aj26cd --> ga_inlldk5agkk3
@@ -247,18 +255,23 @@ flowchart LR
   ga_jm6uu3aj26cd --> ga_ss5ij66gdii6
   ga_jm6uu3aj26cd --> ga_tgnc6fftvjtn
   ga_jm6uu3aj26cd --> ga_tjelj4z2vxeh
+  ga_jm6uu3aj26cd --> ga_wjttfny52qbl
   ga_jm6uu3aj26cd --> ga_wm5tqi7bg5oa
   ga_jm6uu3aj26cd --> ga_wrotel3pinhl
   ga_jm6uu3aj26cd --> ga_xxistzxk6asw
-  ga_jm6uu3aj26cd --> ga_yxbpwrydbvea
   ga_jm6uu3aj26cd --> ga_zkc5dckbn25l
-  ga_jmt4zweannjv --> ga_inlldk5agkk3
+  ga_lzvkdhkwo5mi --> ga_3665vzit4z4f
+  ga_lzvkdhkwo5mi --> ga_5jp2dvgt4ui4
+  ga_lzvkdhkwo5mi --> ga_cror5qa3efm6
+  ga_lzvkdhkwo5mi --> ga_inlldk5agkk3
+  ga_lzvkdhkwo5mi --> ga_jm6uu3aj26cd
   ga_mbseldwtou4a --> ga_bps34isn3owu
   ga_mbseldwtou4a --> ga_jm6uu3aj26cd
   ga_mbseldwtou4a --> ga_tjelj4z2vxeh
   ga_mbseldwtou4a --> ga_zkc5dckbn25l
   ga_movey75mleh2 --> ga_3665vzit4z4f
   ga_movey75mleh2 --> ga_5klwyejlty2j
+  ga_movey75mleh2 --> ga_5l3kjmlt4bxk
   ga_movey75mleh2 --> ga_6pyfnmyyhht3
   ga_movey75mleh2 --> ga_7jidt2qcl6no
   ga_movey75mleh2 --> ga_inlldk5agkk3
@@ -332,6 +345,9 @@ flowchart LR
   ga_tjelj4z2vxeh --> ga_wrotel3pinhl
   ga_trcq7gnozsul --> ga_iy6mthxyq4yc
   ga_trcq7gnozsul --> ga_owk3ukpdgmu6
+  ga_wjttfny52qbl --> ga_5jp2dvgt4ui4
+  ga_wjttfny52qbl --> ga_inlldk5agkk3
+  ga_wjttfny52qbl --> ga_tdp2m3mykifu
   ga_wm5tqi7bg5oa --> ga_3665vzit4z4f
   ga_wm5tqi7bg5oa --> ga_3flnxnhj73l7
   ga_wm5tqi7bg5oa --> ga_5gssdxcnjls6
@@ -354,7 +370,6 @@ flowchart LR
   ga_ywnxcfzx34jm --> ga_c4zxq2e47mlw
   ga_ywnxcfzx34jm --> ga_wrotel3pinhl
   ga_ywnxcfzx34jm --> ga_yf3qzayx3iqr
-  ga_yxbpwrydbvea --> ga_5jp2dvgt4ui4
   ga_zkc5dckbn25l --> ga_4wywpdi5fhy4
   ga_zkc5dckbn25l --> ga_5jp2dvgt4ui4
   ga_zkc5dckbn25l --> ga_inlldk5agkk3
@@ -372,6 +387,7 @@ flowchart LR
   click ga_5gssdxcnjls6 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/interview" _blank
   click ga_5jp2dvgt4ui4 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/methods" _blank
   click ga_5klwyejlty2j "https://github.com/Slatebox/slatebox/tree/main/web/app/server/presence" _blank
+  click ga_5l3kjmlt4bxk "https://github.com/Slatebox/slatebox/tree/main/web/app/server/link-protection" _blank
   click ga_5oe6bfcfm3iv "https://github.com/Slatebox/slatebox/tree/main/web/app/server/oauth" _blank
   click ga_5s3juruv7p5m "https://github.com/Slatebox/slatebox/tree/main/web/app/server/permissions.js" _blank
   click ga_65csiixqisq2 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/instance" _blank
@@ -379,6 +395,7 @@ flowchart LR
   click ga_6pyfnmyyhht3 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/bootstrap" _blank
   click ga_7jidt2qcl6no "https://github.com/Slatebox/slatebox/tree/main/web/app/server/agents" _blank
   click ga_7oqt5sxmdbol "https://github.com/Slatebox/slatebox/tree/main/web/app/server/installs" _blank
+  click ga_7pahihq7cci3 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/agent-policy" _blank
   click ga_7s4rbvd2h7ty "https://github.com/Slatebox/slatebox/tree/main/web/app/server/oembed" _blank
   click ga_aq6xmgwd4l45 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/business-billing.mjs" _blank
   click ga_ayad2rxusq6j "https://github.com/Slatebox/slatebox/tree/main/web/app/server/media" _blank
@@ -390,7 +407,6 @@ flowchart LR
   click ga_cq3p75tqz6oz "https://github.com/Slatebox/slatebox/tree/main/web/app/server/heartbeats" _blank
   click ga_cror5qa3efm6 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/ai-control" _blank
   click ga_dl5jrvgsmx7u "https://github.com/Slatebox/slatebox/tree/main/web/app/server/exec" _blank
-  click ga_ecuftavn37ny "https://github.com/Slatebox/slatebox/tree/main/web/app/server/slate-invite-api.mjs" _blank
   click ga_fbasgxfvdolz "https://github.com/Slatebox/slatebox/tree/main/web/app/server/licenses" _blank
   click ga_fk3c4jwiim32 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/enterprise.js" _blank
   click ga_fwgkiw6xl7ws "https://github.com/Slatebox/slatebox/tree/main/web/app/server/pay-settings.mjs" _blank
@@ -399,7 +415,6 @@ flowchart LR
   click ga_inlldk5agkk3 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/common" _blank
   click ga_iy6mthxyq4yc "https://github.com/Slatebox/slatebox/tree/main/web/app/server/pay-attempt.mjs" _blank
   click ga_jm6uu3aj26cd "https://github.com/Slatebox/slatebox/tree/main/web/app/server/actions" _blank
-  click ga_jmt4zweannjv "https://github.com/Slatebox/slatebox/tree/main/web/app/server/slate-save-core.mjs" _blank
   click ga_lao4zldoslv2 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/mobile" _blank
   click ga_lwqh2lzmy7pc "https://github.com/Slatebox/slatebox/tree/main/web/app/server/kafka-consumer.js" _blank
   click ga_lzvkdhkwo5mi "https://github.com/Slatebox/slatebox/tree/main/web/app/server/diagram-import" _blank
@@ -432,11 +447,11 @@ flowchart LR
   click ga_trcq7gnozsul "https://github.com/Slatebox/slatebox/tree/main/web/app/server/pro-manage.mjs" _blank
   click ga_wdn73fwg3eir "https://github.com/Slatebox/slatebox/tree/main/web/app/server/recipes-hooks.mjs" _blank
   click ga_wdqbjvlat2lv "https://github.com/Slatebox/slatebox/tree/main/web/app/server/engine-identity.mjs" _blank
+  click ga_wjttfny52qbl "https://github.com/Slatebox/slatebox/tree/main/web/app/server/ideas" _blank
   click ga_wm5tqi7bg5oa "https://github.com/Slatebox/slatebox/tree/main/web/app/server/personal" _blank
   click ga_wrotel3pinhl "https://github.com/Slatebox/slatebox/tree/main/web/app/server/audit" _blank
   click ga_xxistzxk6asw "https://github.com/Slatebox/slatebox/tree/main/web/app/server/feedback" _blank
   click ga_yf3qzayx3iqr "https://github.com/Slatebox/slatebox/tree/main/web/app/server/enterprise-license.mjs" _blank
   click ga_ygrmns45kkoz "https://github.com/Slatebox/slatebox/tree/main/web/app/server/email" _blank
   click ga_ywnxcfzx34jm "https://github.com/Slatebox/slatebox/tree/main/web/app/server/cloud-connect" _blank
-  click ga_yxbpwrydbvea "https://github.com/Slatebox/slatebox/tree/main/web/app/server/slate-read.mjs" _blank
   click ga_zkc5dckbn25l "https://github.com/Slatebox/slatebox/tree/main/web/app/server/scim" _blank
