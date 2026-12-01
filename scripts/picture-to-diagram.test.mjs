@@ -139,6 +139,9 @@ test('the answer is checked before anything is drawn: ids, words, shapes, colors
   assert.equal(many.shapes.length, VISION_LIMITS.shapes)
   assert.throws(() => draftOf(readAnswer({ message: { content: 'I cannot see a diagram here.' } })), { code: 'diagram_empty' })
   assert.throws(() => draftOf({ shapes: [{ id: 'g', text: 'Frame', frame: true, width: 10, height: 10 }], lines: [] }), { code: 'diagram_empty' })
+  // A frame holding nothing and with no words is left out, and so are its lines.
+  const bare = draftOf({ shapes: [{ id: 'g', text: '', frame: true }, { id: 'a', text: 'A' }], lines: [{ from: 'g', to: 'a' }] })
+  assert.deepEqual([bare.shapes.map((s) => s.id), bare.lines], [['a'], []])
   // Every shape the answer reaches us in: an OpenAI tool call, JSON text.
   assert.equal(readAnswer({ json: { choices: [{ message: { tool_calls: [{ function: { name: 'draw_diagram', arguments: JSON.stringify(FLOW) } }] } }] } }).title, 'Sign-up flow')
   assert.equal(readAnswer({ message: { content: 'Here it is: ' + JSON.stringify(FLOW) } }).shapes.length, 5)

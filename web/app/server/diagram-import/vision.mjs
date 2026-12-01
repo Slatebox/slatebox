@@ -297,8 +297,9 @@ export function draftOf(raw) {
   for (const s of shapes) if (s.in && !frameIds.has(s.in)) delete s.in
   const holding = new Set(shapes.filter((s) => s.in).map((s) => s.in))
   for (const s of shapes) if (s.frame && !holding.has(s.id) && !(s.width && s.height)) delete s.frame
-  for (const s of shapes) if (!s.frame && !s.text) s.text = ' '
-  const ids = new Set(shapes.map((s) => s.id))
+  // A frame that is no frame after all, with no words, is nothing to draw.
+  const kept = shapes.filter((s) => s.frame || s.text)
+  const ids = new Set(kept.map((s) => s.id))
   const lines = []
   const pairs = new Set()
   for (const item of Array.isArray(raw.lines) ? raw.lines.slice(0, VISION_LIMITS.lines) : []) {
@@ -315,12 +316,12 @@ export function draftOf(raw) {
     lines.push(line)
   }
   const questions = (Array.isArray(raw.questions) ? raw.questions : []).map((q) => words(q, VISION_LIMITS.questionChars)).filter(Boolean).slice(0, VISION_LIMITS.questions)
-  if (!shapes.some((s) => !s.frame)) refuse('The agent found nothing to draw in it. Try a clearer picture, or tell it what to draw.', 'diagram_empty')
+  if (!kept.some((s) => !s.frame)) refuse('The agent found nothing to draw in it. Try a clearer picture, or tell it what to draw.', 'diagram_empty')
   return {
     title: words(raw.title, VISION_LIMITS.titleChars) || 'Diagram',
     summary: words(raw.summary, VISION_LIMITS.summaryChars),
     layout: LAYOUTS.includes(raw.layout) ? raw.layout : 'top to bottom',
-    shapes,
+    shapes: kept,
     lines,
     questions,
   }
