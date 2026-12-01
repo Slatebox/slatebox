@@ -489,7 +489,7 @@ test("the Developer tab and the API run one handler for list, create and revoke"
   // Auto-organize through projects.organize.moveSlates, projects.view.set and projects.organize.*, the actions tokens call.
   // Restated (send feedback): the Send feedback dialog and Ask Slatebox's feedback card send through feedback.send,
   // the action an agent's send_feedback calls (held for the person's agreement).
-// Restated (paid funnel): the chat's next-step buttons and the Business and Live notices report through growth.prompt,
+  // Restated (paid funnel): the chat's next-step buttons and the Business and Live notices report through growth.prompt,
   // the page's own report (DDP only: an agent cannot see its person's click).
   // Restated (dot voting): the voting bar starts, casts, reveals, clears and summarizes a vote and sets the shared timer
   // through votes.* and timer.set, the actions tokens call (get_votes, cast_vote and the rest).
