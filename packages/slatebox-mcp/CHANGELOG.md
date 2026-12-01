@@ -13,6 +13,13 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-01
+
+### Added
+
+- **shapes:** official Azure and Kubernetes icon packs (vendor icons, owner sign-off 2026-12-01) ([0067b27c](https://github.com/Slatebox/slatebox/commit/0067b27cab384e380228081aa35fb4dd98251f01))
+- **shapes:** AWS and Google Cloud icon packs (owner decisions 2026-12-01) ([1066b5d5](https://github.com/Slatebox/slatebox/commit/1066b5d5204b960f0b6d9bdb14d6263dd12c1786))
+
 ## [0.6.2] - 2026-12-01
 
 ### Added
@@ -253,7 +260,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.3...HEAD
+[0.6.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.2...slatebox-mcp%400.6.3
 [0.6.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.1...slatebox-mcp%400.6.2
 [0.6.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.0...slatebox-mcp%400.6.1
 [0.6.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.5.3...slatebox-mcp%400.6.0
