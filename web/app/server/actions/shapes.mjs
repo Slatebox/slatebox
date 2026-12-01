@@ -9,6 +9,7 @@ import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
 import { ALL_PACK_IDS, shapePlan } from '../shapes/shape-service.mjs'
+import { creditLegend, creditOperations } from '../../imports/api/common/vendor-icons/legend.mjs'
 
 const shapeOut = {
   type: 'object',
@@ -228,6 +229,12 @@ export const shapesApply = defineAction({
     const missing = input.ids.filter((id) => !known.has(id))
     if (missing.length) throw problem(409, 'no_match', `No note on the slate has the id ${missing.slice(0, 3).join(', ')}.`)
     const plan = shapePlan(resolved, input.ids, { nodes: slate.nodes })
+    // A vendor icon brings the slate's icon credit legend with it, in the same save: made once,
+    // brought up to date for a new set, never made again once a person deleted it (legend.mjs).
+    const legend = resolved.picture && deps.iconCredits
+      ? creditLegend({ nodes: slate.nodes, record: await deps.iconCredits.get(slate._id), add: [resolved.picture.pack] })
+      : null
+    if (legend) plan.operations.push(...creditOperations(legend))
     const result = await applyToCanvas(principal, {
       shareId: input.shareId,
       plan,
@@ -235,6 +242,7 @@ export const shapesApply = defineAction({
       expectedRevision: input.expectedRevision ?? slate.revision ?? 0,
     }, ctx)
     if (ctx.mode !== 'preview' && resolved.libraryId) await service(deps).library.used(who, resolved.libraryId, input.ids.length)
+    if (ctx.mode !== 'preview' && legend?.record) await deps.iconCredits.set(slate._id, legend.record)
     const name = resolved.builtin || resolved.custom?.name || resolved.picture?.name
     return {
       status: result.status,

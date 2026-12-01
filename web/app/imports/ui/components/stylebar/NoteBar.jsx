@@ -43,6 +43,7 @@ import ShapeMaker, { ShapePreview } from '../shapes/ShapeMaker'
 import { prepareShape } from 'slateboxjs/shapes'
 import { SHAPE_PACKS, searchPackShapes } from '../../../api/common/shape-packs.mjs'
 import { VENDOR_PACK_INFO } from '../../../api/common/vendor-icons/info.mjs'
+import { noteIconCredit } from './iconCredits'
 
 const ALIGN_X = [
   { key: 'left', name: 'Left', icon: <FormatAlignLeftIcon /> },
@@ -300,7 +301,11 @@ export default function NoteBar({
   }
   // A vendor icon (AWS, Azure, Google Cloud, Kubernetes): the official file as each selected note's picture, kept in
   // its own proportions (never cropped or stretched), the art unchanged.
-  const packPicture = (e) => send([imagePackage({ link: e.src, image: { width: Math.round(e.width * 10), height: Math.round(e.height * 10) } })])
+  // The slate's icon credit legend comes with it (iconCredits.js): made once, kept up to date.
+  const packPicture = (e) => {
+    send([imagePackage({ link: e.src, image: { width: Math.round(e.width * 10), height: Math.round(e.height * 10) } })])
+    noteIconCredit(slate, e.pack).catch(() => {})
+  }
   const describeShape = () => {
     if (Meteor.user()?.isAnonymous || !Meteor.userId()) { register('Want to draw shapes with AI? It takes a second to register.'); return }
     close(false)

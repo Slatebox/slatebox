@@ -55,6 +55,7 @@ import { presence } from '../presence/meteor'
 import { mountTeamExport, teamTransfer } from '../team-export/meteor'
 import { teamScim } from '../scim/meteor'
 import { shapeService } from '../shapes/meteor'
+import { iconCreditStore } from '../vendor-icon-credits'
 import { createPresentationFor } from '../methods/presentations'
 import { mediaLookup } from '../media/meteor'
 import { posterAllowedFor, createHourlyLimit } from '../media/media-lookup.mjs'
@@ -241,6 +242,8 @@ export const deps = {
     teamScim,
     // shapes.generate, shapes.list, shapes.searchIcons, shapes.apply (server/shapes)
     shapes: shapeService,
+    // the icon credit legend's record a slate keeps (vendor-icons/legend.mjs): shapes.apply
+    iconCredits: iconCreditStore,
     // slates.list: the Slates page's lists (imports/api/common/slateFilter.js), for a token's account.
     async listSlates({ userId, orgId, scope, projectId, q, limit, sort }) {
       let isAdmin = false

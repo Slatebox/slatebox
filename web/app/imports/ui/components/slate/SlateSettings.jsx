@@ -9,6 +9,7 @@ import TextField from '@mui/material/TextField'
 import MenuItem from '@mui/material/MenuItem'
 import Select from '@mui/material/Select'
 import { useAtom, useAtomValue } from 'jotai'
+import IconCredits from './IconCredits'
 import {
   currentSlate,
   slateHuddleType,
@@ -198,6 +199,9 @@ export default function SlateSettings({ onChange }) {
         <Tooltip title="Everyone on the slate sees what you see as you move around" placement="top">
           <Switch onChange={setFollowMe} checked={isFollowMe} inputProps={{ 'aria-label': 'Follow me' }} />
         </Tooltip>
+      </Grid>
+      <Grid size={12}>
+        <IconCredits nodes={slate?.nodes?.allNodes} />
       </Grid>
     </Grid>
   )
