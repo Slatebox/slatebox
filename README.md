@@ -1,3 +1,5 @@
+**Slatebox is a free, open-source (MIT) team canvas for people and agents.**
+
 <p align="center">
   <a href="https://slatebox.com"><img src="https://app.slatebox.com/brand/slatebox.svg" alt="Slatebox" width="72" height="66"></a>
 </p>
@@ -5,7 +7,6 @@
 <h1 align="center">Slatebox</h1>
 
 <p align="center">
-  <strong>The free, open-source team canvas for people and agents.</strong><br>
   Mind maps, flowcharts, diagrams, Gantt plans, smart boards and presentations, made live with your team and any agent you invite over MCP.
 </p>
 
