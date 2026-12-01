@@ -252,3 +252,9 @@ test('what is drawn is measured in the SVG\'s own pixels, not its user units (a 
   assert.match(base, /const next = inSvgPixels\(onScreen, svgBox, svgWidth\)/)
   assert.doesNotMatch(base, /getScreenCTM/)
 })
+
+test("the presenter hands its deck over when it has a look: styledDeck reads isBakedDeck from presentationBake (lost 2026-11-25)", () => {
+  const source = readFileSync(new URL("../web/app/imports/ui/components/PresentSlate.jsx", import.meta.url), "utf8")
+  const imported = source.match(/^import \{([^}]*)\} from .\.\/presentations\/presentationBake\.mjs./m)?.[1] || ""
+  assert.ok(imported.split(",").map((name) => name.trim()).includes("isBakedDeck"), "a saved or planned deck with a look threw ReferenceError, so Present fell back to an automatic grouping and a live or walkthrough deck never arrived")
+})

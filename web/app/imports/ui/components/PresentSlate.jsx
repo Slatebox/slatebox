@@ -57,7 +57,7 @@ import {
 import { completeDeck, isTrivialLayout, planFailureReason } from './presentations/presentationPlan.mjs'
 import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, deckRecord, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
-import { hasStyleOriginal, ownNotesOf, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
+import { hasStyleOriginal, isBakedDeck, ownNotesOf, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
 import { layoutOfNodes } from '../../api/common/slate-layout-core.mjs'
 import StyleSheet from './presentations/StyleSheet'
 import SpeakerNotes from './presentations/SpeakerNotes'
