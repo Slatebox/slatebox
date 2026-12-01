@@ -202,7 +202,7 @@ test('Create Presentation sends the style and focus only when chosen and counts 
 test('every write sends its own Idempotency-Key', async () => {
   const keys = []
   for (let i = 0; i < 2; i += 1) {
-    api().post('/api/v1/slates/q8Zt3LmP/comments').reply(function reply() { keys.push(this.req.headers['idempotency-key']); return [201, { commentId: `c_${i}`, noteId: 'n_42', author: 'A', text: 't', resolved: false }] })
+    api().post('/api/v1/slates/q8Zt3LmP/comments').matchHeader('idempotency-key', (key) => { keys.push(key); return true }).reply(201, { commentId: `c_${i}`, noteId: 'n_42', author: 'A', text: 't', resolved: false })
     await run('add_comment', { share_id: 'q8Zt3LmP', note_id: 'n_42', text: 't' })
   }
   assert.equal(keys.length, 2)

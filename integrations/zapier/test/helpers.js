@@ -9,7 +9,7 @@ process.env.CLIENT_SECRET = 'not-a-real-client-secret'
 delete process.env.SLATEBOX_BASE_URL
 
 const assert = require('node:assert/strict')
-const nock = require('nock')
+const nock = require('nock').default // nock 15 is an ES module: its CommonJS require has the default export
 const zapier = require('zapier-platform-core')
 const App = require('../index')
 const samples = require('../lib/samples')
