@@ -76,7 +76,8 @@ test('a class diagram: each class one note with its members as rows, the classes
     if (cls.annotations.length) assert.equal(lines.shift(), `<<${cls.annotations[0]}>>`, cls.id)
     const name = lines.shift()
     assert.equal(name.replace(/<[^>]*>$/, ''), cls.name.replace(/<[^>]*>$/, ''), cls.id)
-    assert.deepEqual(lines.sort(), cls.members, cls.id)
+    // Mermaid shows a method's return type after a colon (makeSound() : void); the note keeps it as written.
+    assert.deepEqual(lines.sort(), cls.members.map((m) => m.replace(/\)\s*:\s*/, ') ')), cls.id)
   }
   assert.equal(model.nodes.find((n) => n.id === 'Duck').text, 'Duck<T>\n+swim()', 'a generic is shown as <T>')
   assert.equal(model.nodes.find((n) => n.id === 'Shape').text, '<<interface>>\nA shape with a label\n+area() double')
@@ -98,7 +99,7 @@ test('a class relation is a line pointing at its marked end, its kind and cardin
   assert.deepEqual(line('Duck', 'Water').style, { showParentArrow: false, showChildArrow: true, lineDash: 'dotted' })
   assert.deepEqual(line('Pond', 'Water').style, { showParentArrow: false, showChildArrow: false })
   // Members read from the top left; a Mermaid note is a sticky note on a dotted line.
-  assert.equal(noteNamed(drawn, 'Animal').style.textXAlign, 'left')
+  assert.equal(added(drawn).find((op) => op.ids[0] === 'Animal').style.textXAlign, 'left')
   const sticky = noteNamed(drawn, 'can fly')
   assert.equal(sticky.style.backgroundColor, STICKY_STYLE.backgroundColor)
   assert.equal(line(sticky.ids[0], 'Duck').style.lineDash, 'dotted')
