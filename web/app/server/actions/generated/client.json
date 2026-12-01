@@ -11958,6 +11958,92 @@
       }
     },
     {
+      "name": "timer.set",
+      "id": "timer.set",
+      "title": "Timer",
+      "summary": "The slate's shared timer, the same on every screen: start (seconds, 10 to 7200; again with no seconds restarts it), pause, resume or reset. It does not end a vote. Needs edit access.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/timer",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "action",
+          "seconds"
+        ]
+      },
+      "index": "timer.set({shareId,action,seconds?}): Timer",
+      "toolset": "facilitation",
+      "types": [],
+      "dts": "declare namespace slatebox.timer {\n  /** Timer. The slate's shared timer, the same on every screen: start (seconds, 10 to 7200; again with no seconds restarts it), pause, resume or reset. It does not end a vote. Needs edit access. @scope slates:write */\n  function set(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    action: \"start\" | \"pause\" | \"resume\" | \"reset\";\n    /** The timer, in seconds (300 is 5 minutes). (10 to 7200) */\n    seconds?: number;\n  }): Promise<({\n    shareId: string;\n    /** The vote on this slate, or null when there is none. */\n    round: {\n      id: string;\n      /** open: people are voting and the tallies are hidden. revealed: voting is closed and the tallies show. */\n      status: \"open\" | \"revealed\";\n      /** Dots each person has (an agent votes from its person's). */\n      budget: number;\n      /** The most dots one person puts on one note. */\n      perNote: number;\n      /** The rules, as the voting bar says them. */\n      rules: string[];\n      startedBy?: string;\n      startedAt?: string;\n      revealedAt?: string | null;\n      /** Your dots left. */\n      left: number;\n      /** Your dots, by note. */\n      mine: Array<{\n        noteId: string;\n        dots: number;\n        [key: string]: unknown;\n      }>;\n      /** How many people have voted. */\n      voters: number;\n      /** How many dots are on the slate. */\n      dots: number;\n      /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */\n      results?: Array<{\n        noteId: string;\n        dots: number;\n        text: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    /** The slate's shared timer, or null when none is set. */\n    timer: {\n      state: \"running\" | \"paused\" | \"done\";\n      /** What it was set to. */\n      seconds: number;\n      /** Seconds left. */\n      left: number;\n      /** When it ends, while running. */\n      endsAt: string | null;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "set_timer",
+        "title": "Set the shared timer",
+        "description": "Start, pause, resume or reset a countdown everyone on a slate sees, for a workshop or a vote.\n\nTimer. The slate's shared timer, the same on every screen: start (seconds, 10 to 7200; again with no seconds restarts it), pause, resume or reset. It does not end a vote. Needs edit access.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "start",
+                "pause",
+                "resume",
+                "reset"
+              ]
+            },
+            "seconds": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 7200,
+              "description": "The timer, in seconds (300 is 5 minutes)."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId",
+            "action"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Set the shared timer",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "versions.get",
       "id": "versions.get",
       "title": "Recent version",
@@ -12160,6 +12246,433 @@
           "title": "Restore an earlier version",
           "readOnlyHint": false,
           "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "votes.cast",
+      "id": "votes.cast",
+      "title": "Vote",
+      "summary": "Put one of your dots on a note, or take one back (remove: true). You vote as yourself: an agent's dots come out of its person's budget. Refused once your dots are used, past the per-note limit, or after the reveal. Needs edit or comment access.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/votes",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "noteId",
+          "remove"
+        ]
+      },
+      "index": "votes.cast({shareId,noteId,remove?}): Vote",
+      "toolset": "facilitation",
+      "types": [],
+      "dts": "declare namespace slatebox.votes {\n  /** Vote. Put one of your dots on a note, or take one back (remove: true). You vote as yourself: an agent's dots come out of its person's budget. Refused once your dots are used, past the per-note limit, or after the reveal. Needs edit or comment access. @scope slates:write */\n  function cast(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The note's id, as slates.get gives it. (1–128 characters) */\n    noteId: string;\n    /** Take one of your dots back from the note. (default false) */\n    remove?: boolean;\n  }): Promise<({\n    shareId: string;\n    /** The vote on this slate, or null when there is none. */\n    round: {\n      id: string;\n      /** open: people are voting and the tallies are hidden. revealed: voting is closed and the tallies show. */\n      status: \"open\" | \"revealed\";\n      /** Dots each person has (an agent votes from its person's). */\n      budget: number;\n      /** The most dots one person puts on one note. */\n      perNote: number;\n      /** The rules, as the voting bar says them. */\n      rules: string[];\n      startedBy?: string;\n      startedAt?: string;\n      revealedAt?: string | null;\n      /** Your dots left. */\n      left: number;\n      /** Your dots, by note. */\n      mine: Array<{\n        noteId: string;\n        dots: number;\n        [key: string]: unknown;\n      }>;\n      /** How many people have voted. */\n      voters: number;\n      /** How many dots are on the slate. */\n      dots: number;\n      /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */\n      results?: Array<{\n        noteId: string;\n        dots: number;\n        text: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    /** The slate's shared timer, or null when none is set. */\n    timer: {\n      state: \"running\" | \"paused\" | \"done\";\n      /** What it was set to. */\n      seconds: number;\n      /** Seconds left. */\n      left: number;\n      /** When it ends, while running. */\n      endsAt: string | null;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "cast_vote",
+        "title": "Vote on a note",
+        "description": "Put one of the person's dots on a note in a dot vote, or take one back. Same budget and rules as the person.\n\nVote. Put one of your dots on a note, or take one back (remove: true). You vote as yourself: an agent's dots come out of its person's budget. Refused once your dots are used, past the per-note limit, or after the reveal. Needs edit or comment access.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "noteId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "The note's id, as slates.get gives it."
+            },
+            "remove": {
+              "type": "boolean",
+              "default": false,
+              "description": "Take one of your dots back from the note."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId",
+            "noteId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Vote on a note",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "votes.clear",
+      "id": "votes.clear",
+      "title": "Clear the vote",
+      "summary": "Remove the dot vote and all its dots from a slate (the timer stays). Needs edit access.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": true,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/v1/slates/{shareId}/votes",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "votes.clear({shareId}): Clear the vote",
+      "toolset": "facilitation",
+      "types": [],
+      "dts": "declare namespace slatebox.votes {\n  /** Clear the vote. Remove the dot vote and all its dots from a slate (the timer stays). Needs edit access. @scope slates:write @destructive @idempotent */\n  function clear(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<({\n    shareId: string;\n    /** The vote on this slate, or null when there is none. */\n    round: {\n      id: string;\n      /** open: people are voting and the tallies are hidden. revealed: voting is closed and the tallies show. */\n      status: \"open\" | \"revealed\";\n      /** Dots each person has (an agent votes from its person's). */\n      budget: number;\n      /** The most dots one person puts on one note. */\n      perNote: number;\n      /** The rules, as the voting bar says them. */\n      rules: string[];\n      startedBy?: string;\n      startedAt?: string;\n      revealedAt?: string | null;\n      /** Your dots left. */\n      left: number;\n      /** Your dots, by note. */\n      mine: Array<{\n        noteId: string;\n        dots: number;\n        [key: string]: unknown;\n      }>;\n      /** How many people have voted. */\n      voters: number;\n      /** How many dots are on the slate. */\n      dots: number;\n      /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */\n      results?: Array<{\n        noteId: string;\n        dots: number;\n        text: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    /** The slate's shared timer, or null when none is set. */\n    timer: {\n      state: \"running\" | \"paused\" | \"done\";\n      /** What it was set to. */\n      seconds: number;\n      /** Seconds left. */\n      left: number;\n      /** When it ends, while running. */\n      endsAt: string | null;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "clear_votes",
+        "title": "Clear a dot vote",
+        "description": "Remove a dot vote and its dots from a slate.\n\nClear the vote. Remove the dot vote and all its dots from a slate (the timer stays). Needs edit access.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Clear a dot vote",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "votes.get",
+      "id": "votes.get",
+      "title": "Votes",
+      "summary": "The dot vote and timer on a slate: the rules, your own dots and dots left, and how many people have voted. Tallies stay hidden until someone who can edit reveals them; then results lists dots per note, most first, never who voted.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/slates/{shareId}/votes",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "votes.get({shareId}): Votes",
+      "toolset": "facilitation",
+      "types": [],
+      "dts": "declare namespace slatebox.votes {\n  /** Votes. The dot vote and timer on a slate: the rules, your own dots and dots left, and how many people have voted. Tallies stay hidden until someone who can edit reveals them; then results lists dots per note, most first, never who voted. @scope slates:read */\n  function get(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<{\n    shareId: string;\n    /** The vote on this slate, or null when there is none. */\n    round: {\n      id: string;\n      /** open: people are voting and the tallies are hidden. revealed: voting is closed and the tallies show. */\n      status: \"open\" | \"revealed\";\n      /** Dots each person has (an agent votes from its person's). */\n      budget: number;\n      /** The most dots one person puts on one note. */\n      perNote: number;\n      /** The rules, as the voting bar says them. */\n      rules: string[];\n      startedBy?: string;\n      startedAt?: string;\n      revealedAt?: string | null;\n      /** Your dots left. */\n      left: number;\n      /** Your dots, by note. */\n      mine: Array<{\n        noteId: string;\n        dots: number;\n        [key: string]: unknown;\n      }>;\n      /** How many people have voted. */\n      voters: number;\n      /** How many dots are on the slate. */\n      dots: number;\n      /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */\n      results?: Array<{\n        noteId: string;\n        dots: number;\n        text: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    /** The slate's shared timer, or null when none is set. */\n    timer: {\n      state: \"running\" | \"paused\" | \"done\";\n      /** What it was set to. */\n      seconds: number;\n      /** Seconds left. */\n      left: number;\n      /** When it ends, while running. */\n      endsAt: string | null;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_votes",
+        "title": "Read a dot vote",
+        "description": "Read the dot vote and timer on a slate: your dots left, how many have voted, and after the reveal the dots per note.\n\nVotes. The dot vote and timer on a slate: the rules, your own dots and dots left, and how many people have voted. Tallies stay hidden until someone who can edit reveals them; then results lists dots per note, most first, never who voted.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Read a dot vote",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "votes.reveal",
+      "id": "votes.reveal",
+      "title": "Reveal votes",
+      "summary": "Close the dot vote and show everyone the tallies: dots per note, never who voted. Revealing again changes nothing. Needs edit access.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/votes/reveal",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "votes.reveal({shareId}): Reveal votes",
+      "toolset": "facilitation",
+      "types": [],
+      "dts": "declare namespace slatebox.votes {\n  /** Reveal votes. Close the dot vote and show everyone the tallies: dots per note, never who voted. Revealing again changes nothing. Needs edit access. @scope slates:write @idempotent */\n  function reveal(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<({\n    shareId: string;\n    /** The vote on this slate, or null when there is none. */\n    round: {\n      id: string;\n      /** open: people are voting and the tallies are hidden. revealed: voting is closed and the tallies show. */\n      status: \"open\" | \"revealed\";\n      /** Dots each person has (an agent votes from its person's). */\n      budget: number;\n      /** The most dots one person puts on one note. */\n      perNote: number;\n      /** The rules, as the voting bar says them. */\n      rules: string[];\n      startedBy?: string;\n      startedAt?: string;\n      revealedAt?: string | null;\n      /** Your dots left. */\n      left: number;\n      /** Your dots, by note. */\n      mine: Array<{\n        noteId: string;\n        dots: number;\n        [key: string]: unknown;\n      }>;\n      /** How many people have voted. */\n      voters: number;\n      /** How many dots are on the slate. */\n      dots: number;\n      /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */\n      results?: Array<{\n        noteId: string;\n        dots: number;\n        text: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    /** The slate's shared timer, or null when none is set. */\n    timer: {\n      state: \"running\" | \"paused\" | \"done\";\n      /** What it was set to. */\n      seconds: number;\n      /** Seconds left. */\n      left: number;\n      /** When it ends, while running. */\n      endsAt: string | null;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "reveal_votes",
+        "title": "Reveal a dot vote",
+        "description": "Close a dot vote and show everyone how many dots each note got.\n\nReveal votes. Close the dot vote and show everyone the tallies: dots per note, never who voted. Revealing again changes nothing. Needs edit access.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Reveal a dot vote",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "votes.start",
+      "id": "votes.start",
+      "title": "Start a vote",
+      "summary": "Start a dot vote on a slate: each person gets budget dots (default 3) and puts at most perNote (default 1) on one note. Any vote before it, and its dots, go. seconds also starts the shared timer. Needs edit access.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/votes/start",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "budget",
+          "perNote",
+          "seconds"
+        ]
+      },
+      "index": "votes.start({shareId,budget?,perNote?,seconds?}): Start a vote",
+      "toolset": "facilitation",
+      "types": [],
+      "dts": "declare namespace slatebox.votes {\n  /** Start a vote. Start a dot vote on a slate: each person gets budget dots (default 3) and puts at most perNote (default 1) on one note. Any vote before it, and its dots, go. seconds also starts the shared timer. Needs edit access. @scope slates:write */\n  function start(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** Dots each person has. (1 to 20) */\n    budget?: number;\n    /** The most dots one person puts on one note (at most budget). (1 to 20) */\n    perNote?: number;\n    /** The timer, in seconds (300 is 5 minutes). (10 to 7200) */\n    seconds?: number;\n  }): Promise<({\n    shareId: string;\n    /** The vote on this slate, or null when there is none. */\n    round: {\n      id: string;\n      /** open: people are voting and the tallies are hidden. revealed: voting is closed and the tallies show. */\n      status: \"open\" | \"revealed\";\n      /** Dots each person has (an agent votes from its person's). */\n      budget: number;\n      /** The most dots one person puts on one note. */\n      perNote: number;\n      /** The rules, as the voting bar says them. */\n      rules: string[];\n      startedBy?: string;\n      startedAt?: string;\n      revealedAt?: string | null;\n      /** Your dots left. */\n      left: number;\n      /** Your dots, by note. */\n      mine: Array<{\n        noteId: string;\n        dots: number;\n        [key: string]: unknown;\n      }>;\n      /** How many people have voted. */\n      voters: number;\n      /** How many dots are on the slate. */\n      dots: number;\n      /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */\n      results?: Array<{\n        noteId: string;\n        dots: number;\n        text: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    /** The slate's shared timer, or null when none is set. */\n    timer: {\n      state: \"running\" | \"paused\" | \"done\";\n      /** What it was set to. */\n      seconds: number;\n      /** Seconds left. */\n      left: number;\n      /** When it ends, while running. */\n      endsAt: string | null;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "start_vote",
+        "title": "Start a dot vote",
+        "description": "Start a dot vote on a slate: everyone gets a few dots to put on the notes they like most, with the tallies hidden until the reveal. Can start a shared timer too.\n\nStart a vote. Start a dot vote on a slate: each person gets budget dots (default 3) and puts at most perNote (default 1) on one note. Any vote before it, and its dots, go. seconds also starts the shared timer. Needs edit access.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "budget": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "description": "Dots each person has."
+            },
+            "perNote": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "description": "The most dots one person puts on one note (at most budget)."
+            },
+            "seconds": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 7200,
+              "description": "The timer, in seconds (300 is 5 minutes)."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Start a dot vote",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "votes.summarize",
+      "id": "votes.summarize",
+      "title": "Summarize votes",
+      "summary": "After the reveal, ask the Slatebox agent to add a decision note naming the winners and the next step. It runs as an agent task you can follow (agentTasks.list) and spends agent requests: your allowance first, then your credits. Needs edit access.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/votes/summarize",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "votes.summarize({shareId}): Summarize votes",
+      "toolset": "facilitation",
+      "types": [],
+      "dts": "declare namespace slatebox.votes {\n  /** Summarize votes. After the reveal, ask the Slatebox agent to add a decision note naming the winners and the next step. It runs as an agent task you can follow (agentTasks.list) and spends agent requests: your allowance first, then your credits. Needs edit access. @scope slates:write */\n  function summarize(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<({\n    shareId: string;\n    /** The Slatebox agent's task (agentTasks.list). */\n    taskId: string;\n    /** The task's state when asked. */\n    status: string;\n    /** What the agent was asked. */\n    text: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "summarize_votes",
+        "title": "Summarize a dot vote",
+        "description": "After a dot vote is revealed, have the Slatebox agent add a decision note with the winners and the next step.\n\nSummarize votes. After the reveal, ask the Slatebox agent to add a decision note naming the winners and the next step. It runs as an agent task you can follow (agentTasks.list) and spends agent requests: your allowance first, then your credits. Needs edit access.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Summarize a dot vote",
+          "readOnlyHint": false,
+          "destructiveHint": false,
           "idempotentHint": false,
           "openWorldHint": false
         }

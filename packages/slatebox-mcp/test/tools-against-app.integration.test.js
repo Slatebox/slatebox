@@ -54,6 +54,8 @@ const { projectWorld, fakeCollection } = await import(new URL("../../scripts/pro
 const { createProjectOrganizer } = await import(new URL("server/projects/organize.mjs", app));
 // Send feedback: the real feedback service over in-memory stores (scripts/feedback-test-stores.mjs), as on Slatebox Cloud.
 const { makeFeedback } = await import(new URL("../../scripts/feedback-test-stores.mjs", app));
+// Dot voting and the shared timer: the real store over an in-memory collection (its rules: scripts/voting.test.mjs).
+const { createVoting } = await import(new URL("server/voting/core.mjs", app));
 // smartComponents.draft (2026-11-30): the drafting is a stand-in (no model); the builder slate is the library's own.
 const { createComponentDrafts } = await import(new URL("server/library/component-draft.mjs", app));
 const { parseComponentDraft } = await import(new URL("server/methods/workshop-component-draft.mjs", app));
@@ -208,6 +210,7 @@ async function instance(t) {
     newId: () => `org${++organizeId}`,
   });
   const registry = createAppRegistry({ deps: {
+    voting: createVoting({ collection: memoryDriverCollection(), newId: () => "round1" }),
     feedback: feedbackWorld.service,
     projects: projectsWorld.core,
     projectOrganizer,
@@ -691,6 +694,21 @@ return slatebox.agentTasks.update({ shareId: "canvas", taskId: ${JSON.stringify(
   assert.deepEqual(handedOff, ["slatebox"]);
   const notYours = await exec(`return slatebox.agentTasks.update({ shareId: "canvas", taskId: ${JSON.stringify(asked.task.id)}, action: "claim" })`);
   assert.deepEqual([notYours.error.status, notYours.error.code], [409, "task_assigned"]);
+
+  // Dot voting and the shared timer (votes.*, timer.set): start a vote with a timer, put a dot on a note, read it
+  // (the tallies hidden), reveal it, ask the Slatebox agent for the summary (an agent task), pause the timer, and
+  // clear the vote (held: it removes the dots).
+  const voted = await ok(`await slatebox.votes.start({ shareId: "canvas", budget: 2, seconds: 300 })
+await slatebox.votes.cast({ shareId: "canvas", noteId: "a" })
+const open = await slatebox.votes.get({ shareId: "canvas" })
+const shown = await slatebox.votes.reveal({ shareId: "canvas" })
+const asked = await slatebox.votes.summarize({ shareId: "canvas" })
+const timer = await slatebox.timer.set({ shareId: "canvas", action: "pause" })
+return { left: open.round.left, hidden: open.round.results === undefined, results: shown.round.results, asked: asked.status, timer: timer.timer.state }`);
+  assert.deepEqual(voted, { left: 1, hidden: true, results: [{ noteId: "a", dots: 1, text: "Plan" }], asked: "submitted", timer: "paused" });
+  assert.deepEqual(handedOff, ["slatebox", "slatebox"], "the summary starts the Slatebox agent");
+  const clearedVote = await confirmed(`return slatebox.votes.clear({ shareId: "canvas" })`, ["removes"]);
+  assert.deepEqual([clearedVote.round, clearedVote.timer.state], [null, "paused"]);
 
   // Agent suggestions need the app's suggestion store, which this app runs without (its agents save,
   // as a self-hosted app before suggestions did): the call is refused in the API's words.

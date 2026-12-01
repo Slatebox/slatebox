@@ -18,6 +18,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Zapier and Make: the server side](zapier.md) (how Zapier and Make sign in, and the API they call)
   - [Security architecture on a slate](security-architecture.md) (typed notes and lines, trust boundaries, STRIDE, the threat model, CRA Annex VII and FDA templates)
   - [Install registration](install-registration.md) (opt-in: what the installer sends, the Cloud endpoint, removal, retention)
+  - [Dot voting and the shared timer](voting.md) (Vote and timer on the canvas, the rules agents vote by too, hidden until the reveal, `votes.*` and `set_timer`)
   - [Send feedback](feedback.md) (the button in every Slatebox, Ask Slatebox and `send_feedback`, Admin › Feedback, what a self-hosted install sends and how to turn it off)
   - [Embeds](embeds.md) (a live slate in Notion, Confluence, Jira and any web page: oEmbed, discovery, what embeds, owner steps)
   - [The slate in the conversation](mcp-apps.md) (show_slate's MCP Apps view, its view tokens and its security)

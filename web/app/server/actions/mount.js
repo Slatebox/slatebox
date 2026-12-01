@@ -81,6 +81,7 @@ import { attestations, mountAttestationRoutes } from '../attestations/meteor'
 import { feedbackService } from '../feedback/meteor'
 import { slateVersions } from '../slate-versions/meteor'
 import { growthPrompts } from '../growth/meteor'
+import { voting } from '../voting/meteor'
 
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
 // show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
@@ -340,6 +341,8 @@ deps.feedback = feedbackService
 deps.slateVersions = slateVersions
 // growth.prompt (server/growth): a next-step offer shown or chosen, counted in the paid funnel on Slatebox Cloud only
 deps.growthPrompts = growthPrompts
+// votes.* and timer.set (server/voting): dot voting and the shared timer on a slate
+deps.voting = voting
 
 export const limiter = createRateLimiter({ collection: RateWindows.rawCollection() })
 // Longer allowances per person (an hour, a day: Import from Miro), in the same collection.

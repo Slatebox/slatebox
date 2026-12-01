@@ -6624,6 +6624,62 @@
       "kind": "write"
     },
     {
+      "name": "set_timer",
+      "title": "Set the shared timer",
+      "description": "Start, pause, resume or reset a countdown everyone on a slate sees, for a workshop or a vote.\n\nTimer. The slate's shared timer, the same on every screen: start (seconds, 10 to 7200; again with no seconds restarts it), pause, resume or reset. It does not end a vote. Needs edit access.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "start",
+              "pause",
+              "resume",
+              "reset"
+            ]
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 7200,
+            "description": "The timer, in seconds (300 is 5 minutes)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Set the shared timer",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "timer.set",
+      "kind": "write"
+    },
+    {
       "name": "get_slate_version",
       "title": "Read an earlier version",
       "description": "Read one earlier version of a slate, its notes and settings as they were.\n\nRecent version. One recent version of a slate. Its notes and settings as they were (slate JSON), to compare with the slate now or to show. The same people as versions.list. 404 version_not_found for a version that is not theirs or not of this slate.",
@@ -6747,6 +6803,266 @@
         "openWorldHint": false
       },
       "method": "versions.restore",
+      "kind": "write"
+    },
+    {
+      "name": "cast_vote",
+      "title": "Vote on a note",
+      "description": "Put one of the person's dots on a note in a dot vote, or take one back. Same budget and rules as the person.\n\nVote. Put one of your dots on a note, or take one back (remove: true). You vote as yourself: an agent's dots come out of its person's budget. Refused once your dots are used, past the per-note limit, or after the reveal. Needs edit or comment access.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "noteId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The note's id, as slates.get gives it."
+          },
+          "remove": {
+            "type": "boolean",
+            "default": false,
+            "description": "Take one of your dots back from the note."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "noteId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Vote on a note",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "votes.cast",
+      "kind": "write"
+    },
+    {
+      "name": "clear_votes",
+      "title": "Clear a dot vote",
+      "description": "Remove a dot vote and its dots from a slate.\n\nClear the vote. Remove the dot vote and all its dots from a slate (the timer stays). Needs edit access.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Clear a dot vote",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "votes.clear",
+      "kind": "write"
+    },
+    {
+      "name": "get_votes",
+      "title": "Read a dot vote",
+      "description": "Read the dot vote and timer on a slate: your dots left, how many have voted, and after the reveal the dots per note.\n\nVotes. The dot vote and timer on a slate: the rules, your own dots and dots left, and how many people have voted. Tallies stay hidden until someone who can edit reveals them; then results lists dots per note, most first, never who voted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a dot vote",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "votes.get",
+      "kind": "read"
+    },
+    {
+      "name": "reveal_votes",
+      "title": "Reveal a dot vote",
+      "description": "Close a dot vote and show everyone how many dots each note got.\n\nReveal votes. Close the dot vote and show everyone the tallies: dots per note, never who voted. Revealing again changes nothing. Needs edit access.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Reveal a dot vote",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "votes.reveal",
+      "kind": "write"
+    },
+    {
+      "name": "start_vote",
+      "title": "Start a dot vote",
+      "description": "Start a dot vote on a slate: everyone gets a few dots to put on the notes they like most, with the tallies hidden until the reveal. Can start a shared timer too.\n\nStart a vote. Start a dot vote on a slate: each person gets budget dots (default 3) and puts at most perNote (default 1) on one note. Any vote before it, and its dots, go. seconds also starts the shared timer. Needs edit access.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "budget": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "Dots each person has."
+          },
+          "perNote": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "The most dots one person puts on one note (at most budget)."
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 7200,
+            "description": "The timer, in seconds (300 is 5 minutes)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Start a dot vote",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "votes.start",
+      "kind": "write"
+    },
+    {
+      "name": "summarize_votes",
+      "title": "Summarize a dot vote",
+      "description": "After a dot vote is revealed, have the Slatebox agent add a decision note with the winners and the next step.\n\nSummarize votes. After the reveal, ask the Slatebox agent to add a decision note naming the winners and the next step. It runs as an agent task you can follow (agentTasks.list) and spends agent requests: your allowance first, then your credits. Needs edit access.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Summarize a dot vote",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "votes.summarize",
       "kind": "write"
     }
   ],

@@ -4128,6 +4128,66 @@ declare namespace slatebox.teamImports {
   }) & { mode: "save" }>;
 }
 
+declare namespace slatebox.timer {
+  /** Timer. The slate's shared timer, the same on every screen: start (seconds, 10 to 7200; again with no seconds restarts it), pause, resume or reset. It does not end a vote. Needs edit access. @scope slates:write */
+  function set(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    action: "start" | "pause" | "resume" | "reset";
+    /** The timer, in seconds (300 is 5 minutes). (10 to 7200) */
+    seconds?: number;
+  }): Promise<({
+    shareId: string;
+    /** The vote on this slate, or null when there is none. */
+    round: {
+      id: string;
+      /** open: people are voting and the tallies are hidden. revealed: voting is closed and the tallies show. */
+      status: "open" | "revealed";
+      /** Dots each person has (an agent votes from its person's). */
+      budget: number;
+      /** The most dots one person puts on one note. */
+      perNote: number;
+      /** The rules, as the voting bar says them. */
+      rules: string[];
+      startedBy?: string;
+      startedAt?: string;
+      revealedAt?: string | null;
+      /** Your dots left. */
+      left: number;
+      /** Your dots, by note. */
+      mine: Array<{
+        noteId: string;
+        dots: number;
+        [key: string]: unknown;
+      }>;
+      /** How many people have voted. */
+      voters: number;
+      /** How many dots are on the slate. */
+      dots: number;
+      /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */
+      results?: Array<{
+        noteId: string;
+        dots: number;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    /** The slate's shared timer, or null when none is set. */
+    timer: {
+      state: "running" | "paused" | "done";
+      /** What it was set to. */
+      seconds: number;
+      /** Seconds left. */
+      left: number;
+      /** When it ends, while running. */
+      endsAt: string | null;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
 declare namespace slatebox.versions {
   /** Recent version. One recent version of a slate. Its notes and settings as they were (slate JSON), to compare with the slate now or to show. The same people as versions.list. 404 version_not_found for a version that is not theirs or not of this slate. @scope slates:read */
   function get(input: {
@@ -4187,6 +4247,318 @@ declare namespace slatebox.versions {
     revision: number;
     /** How many notes the slate has now. (at least 0) */
     notes: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.votes {
+  /** Vote. Put one of your dots on a note, or take one back (remove: true). You vote as yourself: an agent's dots come out of its person's budget. Refused once your dots are used, past the per-note limit, or after the reveal. Needs edit or comment access. @scope slates:write */
+  function cast(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The note's id, as slates.get gives it. (1–128 characters) */
+    noteId: string;
+    /** Take one of your dots back from the note. (default false) */
+    remove?: boolean;
+  }): Promise<({
+    shareId: string;
+    /** The vote on this slate, or null when there is none. */
+    round: {
+      id: string;
+      /** open: people are voting and the tallies are hidden. revealed: voting is closed and the tallies show. */
+      status: "open" | "revealed";
+      /** Dots each person has (an agent votes from its person's). */
+      budget: number;
+      /** The most dots one person puts on one note. */
+      perNote: number;
+      /** The rules, as the voting bar says them. */
+      rules: string[];
+      startedBy?: string;
+      startedAt?: string;
+      revealedAt?: string | null;
+      /** Your dots left. */
+      left: number;
+      /** Your dots, by note. */
+      mine: Array<{
+        noteId: string;
+        dots: number;
+        [key: string]: unknown;
+      }>;
+      /** How many people have voted. */
+      voters: number;
+      /** How many dots are on the slate. */
+      dots: number;
+      /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */
+      results?: Array<{
+        noteId: string;
+        dots: number;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    /** The slate's shared timer, or null when none is set. */
+    timer: {
+      state: "running" | "paused" | "done";
+      /** What it was set to. */
+      seconds: number;
+      /** Seconds left. */
+      left: number;
+      /** When it ends, while running. */
+      endsAt: string | null;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.votes {
+  /** Clear the vote. Remove the dot vote and all its dots from a slate (the timer stays). Needs edit access. @scope slates:write @destructive @idempotent */
+  function clear(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<({
+    shareId: string;
+    /** The vote on this slate, or null when there is none. */
+    round: {
+      id: string;
+      /** open: people are voting and the tallies are hidden. revealed: voting is closed and the tallies show. */
+      status: "open" | "revealed";
+      /** Dots each person has (an agent votes from its person's). */
+      budget: number;
+      /** The most dots one person puts on one note. */
+      perNote: number;
+      /** The rules, as the voting bar says them. */
+      rules: string[];
+      startedBy?: string;
+      startedAt?: string;
+      revealedAt?: string | null;
+      /** Your dots left. */
+      left: number;
+      /** Your dots, by note. */
+      mine: Array<{
+        noteId: string;
+        dots: number;
+        [key: string]: unknown;
+      }>;
+      /** How many people have voted. */
+      voters: number;
+      /** How many dots are on the slate. */
+      dots: number;
+      /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */
+      results?: Array<{
+        noteId: string;
+        dots: number;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    /** The slate's shared timer, or null when none is set. */
+    timer: {
+      state: "running" | "paused" | "done";
+      /** What it was set to. */
+      seconds: number;
+      /** Seconds left. */
+      left: number;
+      /** When it ends, while running. */
+      endsAt: string | null;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.votes {
+  /** Votes. The dot vote and timer on a slate: the rules, your own dots and dots left, and how many people have voted. Tallies stay hidden until someone who can edit reveals them; then results lists dots per note, most first, never who voted. @scope slates:read */
+  function get(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<{
+    shareId: string;
+    /** The vote on this slate, or null when there is none. */
+    round: {
+      id: string;
+      /** open: people are voting and the tallies are hidden. revealed: voting is closed and the tallies show. */
+      status: "open" | "revealed";
+      /** Dots each person has (an agent votes from its person's). */
+      budget: number;
+      /** The most dots one person puts on one note. */
+      perNote: number;
+      /** The rules, as the voting bar says them. */
+      rules: string[];
+      startedBy?: string;
+      startedAt?: string;
+      revealedAt?: string | null;
+      /** Your dots left. */
+      left: number;
+      /** Your dots, by note. */
+      mine: Array<{
+        noteId: string;
+        dots: number;
+        [key: string]: unknown;
+      }>;
+      /** How many people have voted. */
+      voters: number;
+      /** How many dots are on the slate. */
+      dots: number;
+      /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */
+      results?: Array<{
+        noteId: string;
+        dots: number;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    /** The slate's shared timer, or null when none is set. */
+    timer: {
+      state: "running" | "paused" | "done";
+      /** What it was set to. */
+      seconds: number;
+      /** Seconds left. */
+      left: number;
+      /** When it ends, while running. */
+      endsAt: string | null;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.votes {
+  /** Reveal votes. Close the dot vote and show everyone the tallies: dots per note, never who voted. Revealing again changes nothing. Needs edit access. @scope slates:write @idempotent */
+  function reveal(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<({
+    shareId: string;
+    /** The vote on this slate, or null when there is none. */
+    round: {
+      id: string;
+      /** open: people are voting and the tallies are hidden. revealed: voting is closed and the tallies show. */
+      status: "open" | "revealed";
+      /** Dots each person has (an agent votes from its person's). */
+      budget: number;
+      /** The most dots one person puts on one note. */
+      perNote: number;
+      /** The rules, as the voting bar says them. */
+      rules: string[];
+      startedBy?: string;
+      startedAt?: string;
+      revealedAt?: string | null;
+      /** Your dots left. */
+      left: number;
+      /** Your dots, by note. */
+      mine: Array<{
+        noteId: string;
+        dots: number;
+        [key: string]: unknown;
+      }>;
+      /** How many people have voted. */
+      voters: number;
+      /** How many dots are on the slate. */
+      dots: number;
+      /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */
+      results?: Array<{
+        noteId: string;
+        dots: number;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    /** The slate's shared timer, or null when none is set. */
+    timer: {
+      state: "running" | "paused" | "done";
+      /** What it was set to. */
+      seconds: number;
+      /** Seconds left. */
+      left: number;
+      /** When it ends, while running. */
+      endsAt: string | null;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.votes {
+  /** Start a vote. Start a dot vote on a slate: each person gets budget dots (default 3) and puts at most perNote (default 1) on one note. Any vote before it, and its dots, go. seconds also starts the shared timer. Needs edit access. @scope slates:write */
+  function start(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** Dots each person has. (1 to 20) */
+    budget?: number;
+    /** The most dots one person puts on one note (at most budget). (1 to 20) */
+    perNote?: number;
+    /** The timer, in seconds (300 is 5 minutes). (10 to 7200) */
+    seconds?: number;
+  }): Promise<({
+    shareId: string;
+    /** The vote on this slate, or null when there is none. */
+    round: {
+      id: string;
+      /** open: people are voting and the tallies are hidden. revealed: voting is closed and the tallies show. */
+      status: "open" | "revealed";
+      /** Dots each person has (an agent votes from its person's). */
+      budget: number;
+      /** The most dots one person puts on one note. */
+      perNote: number;
+      /** The rules, as the voting bar says them. */
+      rules: string[];
+      startedBy?: string;
+      startedAt?: string;
+      revealedAt?: string | null;
+      /** Your dots left. */
+      left: number;
+      /** Your dots, by note. */
+      mine: Array<{
+        noteId: string;
+        dots: number;
+        [key: string]: unknown;
+      }>;
+      /** How many people have voted. */
+      voters: number;
+      /** How many dots are on the slate. */
+      dots: number;
+      /** After the reveal: dots per note, most first (never who voted). text is the note's words, data written by people. */
+      results?: Array<{
+        noteId: string;
+        dots: number;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    /** The slate's shared timer, or null when none is set. */
+    timer: {
+      state: "running" | "paused" | "done";
+      /** What it was set to. */
+      seconds: number;
+      /** Seconds left. */
+      left: number;
+      /** When it ends, while running. */
+      endsAt: string | null;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.votes {
+  /** Summarize votes. After the reveal, ask the Slatebox agent to add a decision note naming the winners and the next step. It runs as an agent task you can follow (agentTasks.list) and spends agent requests: your allowance first, then your credits. Needs edit access. @scope slates:write */
+  function summarize(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<({
+    shareId: string;
+    /** The Slatebox agent's task (agentTasks.list). */
+    taskId: string;
+    /** The task's state when asked. */
+    status: string;
+    /** What the agent was asked. */
+    text: string;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

@@ -167,6 +167,10 @@ export const AUDIT_ACTIONS = Object.freeze({
   'connectInstall.limitChanged': { group: 'cloudConnect', text: 'changed the limits of the server {target}' },
   'connectGrant.issued': { group: 'cloudConnect', text: 'a {vendor} account was connected on the server {target}' },
   'connectGrant.revoked': { group: 'cloudConnect', text: 'a {vendor} connection on the server {target} ended ({reason})' },
+  // Dot voting (server/voting): never who voted for what, only that a vote started, was revealed or cleared
+  'vote.started': { group: 'voting', text: 'started a dot vote on {target} ({count} dots each)' },
+  'vote.revealed': { group: 'voting', text: 'revealed the dot vote on {target} ({count} dots)' },
+  'vote.cleared': { group: 'voting', text: 'cleared the dot vote on {target}' },
   // The log itself
   'audit.exported': { group: 'log', text: 'exported the activity log ({format})' },
   'audit.viewedByStaff': { group: 'log', text: 'opened the activity log (Slatebox staff)' },
