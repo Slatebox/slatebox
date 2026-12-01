@@ -111,7 +111,7 @@
     "lodash.uniq": "^4.5.0",
     "lodash.uniqby": "^4.7.0",
     "lru-cache": "^7.18.3",
-    "markdown-it": "^14.3.3",
+    "markdown-it": "^15.0.3",
     "meteor-node-stubs": "^1.2.32",
     "multer": "^2.5.0",
     "node-fetch": "^3.3.2",
