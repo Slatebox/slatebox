@@ -52,7 +52,19 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: react-router-dom
         update-types: [version-update:semver-major]
+      # @babel/runtime stays on 7, the line Meteor's Babel 7 compiler (babel-compiler 7.x) emits
+      # imports for. Version 8 removes @babel/runtime/regenerator and helpers that compiler still
+      # uses (regeneratorRuntime, classPrivateFieldGet, classPrivateMethodGet, objectSpread, ...),
+      # so the bundle would import files that are not there (2026-12-01, PR #53). Minor and patch
+      # updates within 7 still come through the app group.
+      - dependency-name: "@babel/runtime"
+        update-types: [version-update:semver-major]
     groups:
+      # react and react-dom move together: a react-dom major alone cannot run (its peer is the
+      # same react major; PR #55, 2026-12-01). A React major is migration work of its own.
+      react-major:
+        patterns: [react, react-dom]
+        update-types: [major]
       app-minor-and-patch:
         applies-to: version-updates
         update-types: [minor, patch]
