@@ -9,7 +9,6 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import TextField from '@mui/material/TextField'
-import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import EmptyState from '../components/EmptyState'
 import CONSTANTS from '../../api/common/constants'
@@ -58,10 +57,8 @@ export default function LinkGate() {
     return <AppPage><Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress aria-label="Opening the link" /></Box></AppPage>
   }
   return (
-    <AppPage>
-      <Box component="form" onSubmit={enter} data-link-gate="" sx={{ maxWidth: 420, mx: 'auto', py: { xs: 5, md: 8 }, display: 'grid', gap: 2 }}>
-        <Typography component="h1" sx={{ fontWeight: 750, fontSize: { xs: 24, md: 28 }, letterSpacing: '-.02em' }}>This slate needs a password</Typography>
-        <Typography color="text.secondary">Enter the password the person who shared the link gave you.</Typography>
+    <AppPage title="This slate needs a password" subtitle="Enter the password the person who shared the link gave you.">
+      <Box component="form" onSubmit={enter} data-link-gate="" sx={{ maxWidth: 420, display: 'grid', gap: 2 }}>
         <TextField type="password" label="Password" value={password} autoFocus onChange={(e) => setPassword(e.target.value)}
           error={Boolean(error)} helperText={error || ' '} slotProps={{ htmlInput: { maxLength: 128, autoComplete: 'off', 'data-gate-password': '' } }} />
         <Button type="submit" variant="contained" disableElevation size="large" disabled={!password || busy}>Open slate</Button>

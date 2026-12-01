@@ -42,6 +42,9 @@ const LAYOUT = {
   Projects: ['pages/Projects.jsx'],
   Project: ['pages/Project.jsx', 'components/DisplaySlates.jsx'],
   ProjectLink: ['pages/ProjectLink.jsx'],
+  // sharing safety: a protected link's gate and the trash
+  LinkGate: ['pages/LinkGate.jsx'],
+  Trash: ['pages/Trash.jsx'],
   // outside the app's frame (client/main.jsx): pads 24px as the main area does, then AppPage
   TeamMoveJoin: ['pages/TeamMoveJoin.jsx'],
 }
