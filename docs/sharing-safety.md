@@ -15,11 +15,15 @@ through `slatebox exec`). An agent can do what its person can, and nothing more.
 Open **Share**, choose **Unlisted**, and make the link. Under **Link safety**:
 
 - **Set password** (6 to 128 characters). **Remove password** takes it off. A new password signs out
-  everyone who entered the old one.
-- **Link works until** a day, then **Set end date**. The link stops at the end of that day.
-  **Remove end date** takes it off. A link that has ended can be given a new date.
+  everyone who entered the old one. Setting the same password again changes nothing.
+- **Link works until** a day (up to two years from today), then **Set end date**. The link stops at the end
+  of that day. **Remove end date** takes it off. A link that has ended can be given a new date.
 
-Only an unlisted link has these. Making the slate public removes them; making it private removes the link.
+When a link ends, or its sharing changes so someone may no longer open the slate, a canvas they already have
+open stops too: its live updates end with the link, and its comments, chat and transcripts stop arriving.
+
+Only an unlisted link has these. Making the slate public removes them; making it private removes the link. Either way the stored password
+hash is deleted.
 Changing what the link lets people do (view, comment, edit) keeps them.
 
 Who can set them: the slate's owner, or the owner or a manager of the project the slate is in (the same
@@ -27,8 +31,10 @@ people who can change its sharing).
 
 What visitors see: someone who opens a protected link meets a page that asks for the password, or says the
 link has ended. Nothing of the slate is on that page: not its name, its owner or its notes. To enter the
-password a visitor needs an account, so a visitor without one becomes a guest first. Tries are limited (five
-a minute per browser, ten an hour per account).
+password a visitor needs an account, so a visitor without one becomes a guest first. Tries are limited: five
+a minute per browser, ten an hour per account, thirty an hour per network address, and twenty wrong passwords
+an hour per link from everyone together. After that the link takes no more tries until the hour is over;
+people who already entered the password keep the slate.
 
 Who still opens the slate without the password: its owner, people the sharing names, a team admin, and the
 people of its project. They open it as they would by its own address.
@@ -50,11 +56,13 @@ In an exec script the call is held for the person to agree (it can open a link w
 
 **Delete** (the slate menu, My slates, the canvas header, `delete_slate`, deleting a project) moves a slate to
 the trash. It closes for everyone, and no list, link or search finds it. Its sharing, comments and messages
-wait with it. Open **Trash** in the side menu:
+wait with it. Its address stays its own: opening it takes its owner to the Trash page, turns anyone else
+away, and never makes a new slate there. Open **Trash** in the side menu:
 
 - **Restore** puts it back, in its project if that is still there, otherwise among its owner's slates. A
   vanity address another slate took meanwhile stays with that slate.
-- **Delete for good** deletes it now, with its sharing, comments and messages. This cannot be undone.
+- **Delete for good** deletes it now, with its sharing, comments, chat, transcripts and versions. This cannot
+  be undone.
 
 After 30 days a slate in the trash is deleted for good (an hourly job). Deleting an account or a team empties
 its trash at once. Removing a member from a team deletes their slates at once, as before.
@@ -87,7 +95,13 @@ from your project gives it back to them.
 - `server/trash/core.mjs` and `meteor.js`: the trash. A deleted slate moves from `slates` to `slateTrash`
   whole; what used to go at once (pictures, suggestions, sharing, comments, messages, what enterprise code kept)
   goes when it is deleted for good. The picture sweep reads `slateTrash`, so a picture on a slate in the trash
-  is kept. A new slate never takes the id of one in the trash.
+  is kept. A slate in the trash keeps its ids: `trash.lookup` answers `slates.get` for its address, a first
+  save under its id or share id is refused (`trash.holds`), and a restore is refused (409 `share_id_taken`)
+  if another slate has its share id. Deleting for good claims the row first (`purgingAt`, a 10-minute lease),
+  so two servers never delete one slate twice, and a restore refuses a row being deleted (409 `being_deleted`).
+- `server/link-protection/live-recheck.mjs`: a slate's subscriptions ask the rule again when its
+  `sharingRevision` changes and when a link ends, and stop when the answer is no. The relay's room token
+  ends no later than a protected link's end date (`linkEnd` in `slate-open-role.mjs`).
 - Activity log: `sharing.linkProtected`, `slate.deleted` (to the trash), `slate.restored`, `slate.purged`.
 - Tests: `scripts/link-protection.test.mjs` and `scripts/slate-trash.test.mjs` (in `npm run test:slate-operations`).
 

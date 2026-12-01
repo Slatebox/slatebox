@@ -3,6 +3,8 @@
 import { Meteor } from 'meteor/meteor'
 import { Match } from 'meteor/check'
 import { canEditSlate, canReadSlate, findSlate } from './common/slate-access'
+// a slate's subscriptions stop when its sharing no longer lets this person read it (link end dates too)
+import { keepSlateReadable } from './link-protection/live-recheck-meteor'
 import { PLAN_FIELDS } from './metering/migrations.mjs'
 import { runFields, runsSince } from '../imports/api/common/slate-operation-runs.mjs'
 import CONSTANTS from '../imports/api/common/constants'
@@ -86,6 +88,7 @@ Meteor.publish(
       this.ready()
       return null
     }
+    await keepSlateReadable(this, slate)
     return SlateOperationRuns.find(runsSince(shareId, since), { fields: runFields(canEdit) })
   }
 )
@@ -175,9 +178,11 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
     msearch.userId = this.userId
   } else if (opts.types.includes(CONSTANTS.messageTypes.chat)) {
     // Chat is scoped to one canvas; without a slate nothing is published.
-    if (!opts.slateShareId || !await canReadSlate(this.userId, await findSlate({ shareId: opts.slateShareId }))) {
+    const slate = opts.slateShareId ? await findSlate({ shareId: opts.slateShareId }) : null
+    if (!slate || !await canReadSlate(this.userId, slate)) {
       return this.ready()
     }
+    await keepSlateReadable(this, slate)
     msearch.slateShareId = opts.slateShareId
   } else {
     msearch.userId = this.userId
@@ -188,7 +193,9 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
 // Comments of one slate (optionally one note), for anyone who can read that slate.
 Meteor.publish(CONSTANTS.publications.comments, async function (filter) {
   if (!Match.test(filter, Match.ObjectIncluding({ slateId: String, nodeId: Match.Maybe(String) }))) return this.ready()
-  if (!await canReadSlate(this.userId, await findSlate({ slateId: filter.slateId }))) return this.ready()
+  const slate = await findSlate({ slateId: filter.slateId })
+  if (!await canReadSlate(this.userId, slate)) return this.ready()
+  await keepSlateReadable(this, slate)
   const query = { slateId: filter.slateId }
   if (filter.nodeId) query.nodeId = filter.nodeId
   return Comments.find(query, { sort: { timestamp: -1 } })
@@ -262,6 +269,7 @@ Meteor.publish(CONSTANTS.publications.orgUsersForGuest, async function (opts) {
   const slate = await findSlate({ slateId: opts.slateId })
   // An unlisted slate behind a link password or end date: only for whoever it is open to.
   if (slate?.orgId && (slate.options?.isPublic || (slate.options?.isUnlisted && await canReadSlate(this.userId, slate)))) {
+    await keepSlateReadable(this, slate)
     return Meteor.users.find(
       { orgId: slate.orgId },
       { fields: { 'profile.firstName': 1, 'profile.lastName': 1, isAnonymous: 1 } }
@@ -321,7 +329,9 @@ Meteor.publish(
 
 Meteor.publish(CONSTANTS.publications.transcripts, async function (opts) {
   const slateShareId = opts?.slateShareId
-  if (this.userId && typeof slateShareId === 'string' && await canReadSlate(this.userId, await findSlate({ shareId: slateShareId }))) {
+  const slate = this.userId && typeof slateShareId === 'string' ? await findSlate({ shareId: slateShareId }) : null
+  if (slate && await canReadSlate(this.userId, slate)) {
+    await keepSlateReadable(this, slate)
     return Transcripts.find({ slateShareId }, { sort: { timestamp: -1 } })
   }
   this.ready()

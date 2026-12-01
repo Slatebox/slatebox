@@ -1046,6 +1046,17 @@ export default function Canvas() {
       accessLevel.current = {}
       // A slate is made on a computer or tablet: on a phone an unknown id is not saved as a new slate, it
       // gets the same note as /new (PhoneViewGate).
+      // A slate in the trash keeps its address: whoever may restore it is sent to the Trash page.
+      if (getSlate?.inTrash) {
+        history('/trash', { replace: true })
+        await confirmService.show({
+          theme,
+          title: 'This slate is in the trash',
+          message: `${getSlate.name || 'This slate'} was deleted. Restore it here to open it again.`,
+          actionItems: [{ label: 'OK', return: true }],
+        })
+        return
+      }
       if (getSlate?.exists === false && phoneViewRef.current) {
         history('/new', { replace: true })
         return

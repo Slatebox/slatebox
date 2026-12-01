@@ -46,9 +46,12 @@ Meteor.methods({
   },
 })
 
-// Guessing a password is slow: five tries a minute per connection, ten an hour per account.
+// Guessing a password is slow: five tries a minute per connection, ten an hour per account, thirty
+// an hour per network address; and each link takes LINK_TRIES_PER_HOUR wrong ones from everyone
+// together (core.mjs), however many accounts and connections they come from.
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slateAccess.unlockLink, connectionId: () => true }, 5, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slateAccess.unlockLink, userId: (id) => Boolean(id) }, 10, 3600000)
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slateAccess.unlockLink, clientAddress: () => true }, 30, 3600000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slateAccess.linkGate, connectionId: () => true }, 30, 60000)
 
 Meteor.startup(async () => {

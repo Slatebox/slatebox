@@ -14,7 +14,11 @@ import {
   openGuardedRows,
   readProtectInput,
 } from '../web/app/server/link-protection/guard.mjs'
-import { createLinkProtection, unlockId } from '../web/app/server/link-protection/core.mjs'
+import { createLinkProtection, LINK_TRIES_PER_HOUR, unlockId } from '../web/app/server/link-protection/core.mjs'
+import { nextLinkEnd, RECHECK_MAX_DELAY_MS, watchSlateAccess } from '../web/app/server/link-protection/live-recheck.mjs'
+import { relayAccess } from '../web/app/server/common/relay-access.mjs'
+import { relayParams } from '../web/app/server/common/collaborator-details.mjs'
+import { readRoomToken } from '../web/app/server/common/relay-token.mjs'
 import { openSlateRole } from '../web/app/server/common/slate-open-role.mjs'
 import { configureGeneralLink } from '../web/app/server/methods/general-slate-link.mjs'
 import { canEditNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
@@ -237,7 +241,9 @@ test('boot binding: invites.protect and the trash are bound into exec with idemp
 
 test('every door of the slate rule reads protected links through openGuardedRows', async () => {
   const read = (path) => readFile(new URL(`../web/app/server/${path}`, import.meta.url), 'utf8')
-  assert.match(await read('common/slate-open-role.mjs'), /await openGuardedRows\(await listGrants\(/)
+  const openRole = await read('common/slate-open-role.mjs')
+  assert.match(openRole, /const listed = user\?\._id && slate\.userId === user\._id \? \[\] : await listGrants\(/)
+  assert.match(openRole, /const grants = await openGuardedRows\(listed, /)
   assert.match(await read('methods/native-slate-save.mjs'), /await openGuardedRows\(await access\.find\(/)
   const access = await read('common/slate-access.js')
   assert.match(access, /openGuardedRows\(await SlateAccess\.find\(/)
@@ -249,4 +255,122 @@ test('every door of the slate rule reads protected links through openGuardedRows
   // The guest admission and the team-names publication follow canReadSlate for unlisted slates.
   assert.match(await read('methods/organizations.js'), /slate\.options\.isUnlisted && !slate\.options\.isPublic && !await canReadSlate\(/)
   assert.match(await read('publications.js'), /slate\.options\?\.isUnlisted && await canReadSlate\(this\.userId, slate\)/)
+})
+
+// Review fixes (2026-11-30): a per-link cap on wrong passwords, the same-password retry, the
+// Share dialog forgetting the hash, and access that ends while a slate is open.
+
+test('wrong passwords are capped per link: new accounts and new connections do not start the count again', async () => {
+  const w = world()
+  await w.protection.protect({ kind: 'person', userId: 'ana' }, { shareId: 'share1', password: 'open sesame' })
+  // every try from a different guest account (what LinkGate makes on demand)
+  for (let i = 0; i < LINK_TRIES_PER_HOUR; i += 1) {
+    await assert.rejects(w.protection.unlock('KEY12345', { _id: `guest${i}` }, `guess${i}xx`), (error) => error.code === 'wrong_password')
+  }
+  // the link's hour is used up: refused before any hashing, the right password too, from anyone
+  await assert.rejects(w.protection.unlock('KEY12345', { _id: 'fresh-guest' }, 'guess-more'), (error) => error.status === 429 && error.code === 'too_many_tries')
+  await assert.rejects(w.protection.unlock('share1', { _id: 'another' }, 'open sesame'), (error) => error.status === 429)
+  assert.equal(await w.unlocks.findOne({ userId: 'another' }), null)
+  // whoever entered it before keeps the slate
+  // the next hour starts the count again
+  w.later(3600000)
+  assert.deepEqual(await w.protection.unlock('KEY12345', { _id: 'another' }, 'open sesame'), { unlocked: true })
+  // a right password gives its try back: a full room entering it never uses up the hour
+  for (let i = 0; i < LINK_TRIES_PER_HOUR + 5; i += 1) assert.deepEqual(await w.protection.unlock('KEY12345', { _id: `room${i}` }, 'open sesame'), { unlocked: true })
+  assert.equal((await w.secrets.findOne({ _id: 's1' })).tries, 0)
+  // the per-address rule stands beside the per-connection and per-account ones
+  const meteor = await readFile(new URL('../web/app/server/link-protection/meteor.js', import.meta.url), 'utf8')
+  assert.match(meteor, /unlockLink, clientAddress: \(\) => true \}, 30, 3600000\)/)
+})
+
+test('a retry with the same password keeps its stamp: nobody who entered it is asked again', async () => {
+  const w = world()
+  const first = await w.registry.run(w.person('ana'), 'invites.protect', { shareId: 'share1', password: 'open sesame' })
+  assert.equal(body(first).passwordProtected, true)
+  const stamp = (await w.grants.findOne({ _id: 's1' })).guard.stamp
+  await w.protection.unlock('KEY12345', { _id: 'gus' }, 'open sesame')
+  await w.protection.protect({ kind: 'person', userId: 'ana' }, { shareId: 'share1', password: 'open sesame' })
+  assert.equal((await w.grants.findOne({ _id: 's1' })).guard.stamp, stamp)
+  assert.equal((await openSlateRole(w.stores, 'KEY12345', { _id: 'gus' })).accessLevel, 'EDIT')
+  // a different password is a new one
+  await w.protection.protect({ kind: 'person', userId: 'ana' }, { shareId: 'share1', password: 'other secret' })
+  assert.notEqual((await w.grants.findOne({ _id: 's1' })).guard.stamp, stamp)
+  assert.equal(await openSlateRole(w.stores, 'KEY12345', { _id: 'gus' }), null)
+})
+
+test('the Share dialog making a protected link private or public forgets its hash', async () => {
+  const meteor = await readFile(new URL('../web/app/server/methods/slateAccess.js', import.meta.url), 'utf8')
+  assert.match(meteor, /await change\(\{ board, boards, grants, owner, session, secrets: SlateLinkSecrets\.rawCollection\(\) \}\)/)
+  const w = world()
+  await w.protection.protect({ kind: 'person', userId: 'ana' }, { shareId: 'share1', password: 'open sesame' })
+  const context = async () => ({ board: await w.slates.findOne({ _id: 's1' }), boards: w.slates, grants: w.grants, secrets: w.secrets, owner: { _id: 's1', userId: 'ana' }, session: {} })
+  await configureGeneralLink(await context(), { type: 'private', permission: 'READ', generateKey: () => 'NEWKEY01' })
+  assert.equal(w.secrets.docs().length, 0)
+})
+
+test('an end date ends the live room too: the relay token never outlives the link', async () => {
+  const w = world()
+  const end = T0 + 5 * 60000
+  await w.protection.protect({ kind: 'person', userId: 'ana' }, { shareId: 'share1', expiresAt: new Date(end).toISOString() })
+  assert.equal(nextLinkEnd(w.grants.docs(), T0), end)
+  assert.equal(nextLinkEnd(w.grants.docs(), end), null)
+  const stores = { ...w.stores, access: w.grants, guestViews: memoryCollection() }
+  const access = await relayAccess(stores, { user: { _id: 'gus' }, routeKey: 'KEY12345', readOnly: true })
+  assert.equal(access.code, 'ok')
+  assert.equal(access.until, end)
+  const settings = { slateboxAPI: { publicKey: 'pk-test', secretKey: 'sk-test' } }
+  const params = relayParams({ settings, access, now: new Date(T0), legacy: false })
+  assert.equal(params.exp, Math.floor(end / 1000))
+  assert.equal(readRoomToken(params.token).exp, Math.floor(end / 1000))
+  // no protected end: the usual 15 minutes; the end passed: no token at all
+  assert.equal(relayParams({ settings, access: { ...access, until: undefined }, now: new Date(T0), legacy: false }).exp, Math.floor(T0 / 1000) + 15 * 60)
+  assert.equal(relayParams({ settings, access, now: new Date(end), legacy: false }), null)
+  // the owner's own token is not cut short
+  assert.equal((await relayAccess(stores, { user: { _id: 'ana' }, shareId: 'share1', readOnly: true })).until, undefined)
+})
+
+test('an open subscription stops when the sharing changes so this person may not read, or the link ends', async () => {
+  let now = T0
+  const timers = []
+  let changed = null
+  let allowed = true
+  let stopped = 0
+  let observed = 0
+  const stopFns = []
+  const watcher = await watchSlateAccess({
+    observe: async (onChange) => { changed = onChange; return { stop: () => { observed += 1 } } },
+    nextEnd: async () => T0 + 60000,
+    mayRead: async () => allowed,
+    stop: () => { stopped += 1; for (const fn of stopFns) fn() },
+    onStop: (fn) => stopFns.push(fn),
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length },
+    clearTimer: () => {},
+    now: () => now,
+  })
+  assert.equal(timers.at(-1).ms, 60050, 'a moment after the link ends')
+  // a sharing change that still lets them read: kept, timer armed again
+  changed()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(stopped, 0)
+  // the end date comes: the rule now says no, the subscription stops and the observer goes
+  now = T0 + 60050
+  allowed = false
+  timers.at(-1).fn()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(stopped, 1)
+  assert.equal(observed, 1)
+  await watcher.check()
+  assert.equal(stopped, 1, 'once')
+  // a far end date is waited for a day at a time
+  const far = []
+  await watchSlateAccess({ observe: async () => ({ stop() {} }), nextEnd: async () => T0 + 400 * DAY, mayRead: async () => true, stop() {}, onStop() {},
+    setTimer: (fn, ms) => far.push(ms), clearTimer() {}, now: () => T0 })
+  assert.equal(far[0], RECHECK_MAX_DELAY_MS)
+  // the slate's subscriptions ask again: comments, chat, agent runs, transcripts, the names beside comments
+  const pubs = await readFile(new URL('../web/app/server/publications.js', import.meta.url), 'utf8')
+  assert.equal(pubs.match(/await keepSlateReadable\(this, slate\)/g).length, 5)
+  const wiring = await readFile(new URL('../web/app/server/link-protection/live-recheck-meteor.js', import.meta.url), 'utf8')
+  assert.match(wiring, /Slates\.find\(\{ _id: slateId \}, \{ fields: \{ sharingRevision: 1 \} \}\)/)
+  assert.match(wiring, /observeChangesAsync\(\{ changed: onChange, removed: onChange \}\)/)
+  assert.match(wiring, /mayRead: async \(\) => canReadSlate\(sub\.userId, await findSlate\(\{ slateId \}\)\)/)
 })

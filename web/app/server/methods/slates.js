@@ -153,6 +153,8 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(request) {
     isTeamAdmin: userId => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]),
     projectRoleOf: slateProjectRoleOf,
     isLinkUnlocked,
+    // a first save never takes the id or the share id of a slate in the trash
+    isTrashed: trash.holds,
     // /new?projectId=: the first save puts the slate in that project, for an editor of it
     placeSlate: (user, projectId) => checkPlacement({ access: projectAccess }, user, projectId),
     denied: () => new Meteor.Error('save-denied', 'You do not have permission to save this slate.'),
@@ -192,6 +194,10 @@ export async function getSlatesForUser(opts, user) {
       if (accessLevel !== 'EDIT' && slate.options) delete slate.options.styleOriginal
       return { isMU: user?.isMasterUser, accessLevel, slateBase: slate }
     } else if (user && !/^[a-zA-Z0-9]{8}$/.test(opts.shareId)) {
+      // A slate in the trash keeps its address: never a new slate there. Whoever may restore it
+      // is told where it is; anyone else is turned away as from any slate they may not open.
+      const trashed = await trash.lookup({ userId: user._id, kind: 'user' }, opts.shareId)
+      if (trashed) return trashed.mayRestore ? { inTrash: true, shareId: trashed.entry.shareId, name: trashed.entry.name } : null
       // Retired 8-character invitations must never become new boards on reload.
       // The native creator opens a freshly generated 10-character share ID.
       const newId = await attempt(true)

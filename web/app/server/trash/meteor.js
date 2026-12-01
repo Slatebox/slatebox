@@ -11,18 +11,33 @@ import {
   Projects,
   SlateAccess,
   SlatePresentations,
+  SlateSnapshots,
   Slates,
+  Transcripts,
 } from '../../imports/api/common/models'
 import { slateProjectRoleOf } from '../projects/access-meteor'
 import { releaseUploadsOfDocs } from '../upload-removal'
 import { removeSuggestionsOfSlateIds } from '../agents/suggestions-removal'
 import { SlateLinkSecrets, SlateLinkUnlocks } from '../link-protection/meteor'
 import { audit } from '../audit/recorder.mjs'
-import { createTrash } from './core.mjs'
+import { createTrash, purgeSelectors } from './core.mjs'
 
 // One row per deleted slate, with the slate as it was ({ slate }): read by nothing that lists or
 // opens slates. The upload sweep reads it, so a picture on a slate in the trash is kept.
 export const SlateTrash = new Mongo.Collection('slateTrash')
+
+// The collections purgeSelectors names (core.mjs).
+const PURGED = {
+  slateLinkSecrets: SlateLinkSecrets,
+  slateLinkUnlocks: SlateLinkUnlocks,
+  slateAccess: SlateAccess,
+  messages: Messages,
+  comments: Comments,
+  agentTasks: AgentTasks,
+  slateSnapshots: SlateSnapshots,
+  transcripts: Transcripts,
+  slatePresentations: SlatePresentations,
+}
 
 const target = (row) => ({ type: 'slate', id: row.shareId || row._id, name: row.name || 'Untitled slate' })
 
@@ -55,15 +70,8 @@ export const trash = createTrash({
     await releaseUploadsOfDocs([row.slate])
     // what agents suggested on it, and what enterprise code kept of it (removal-hooks.mjs)
     await removeSuggestionsOfSlateIds([row._id])
-    await SlateLinkSecrets.removeAsync({ slateId: row._id })
-    await SlateLinkUnlocks.removeAsync({ slateId: row._id })
-    await SlateAccess.removeAsync({ slateId: row._id })
-    await Messages.removeAsync({ slateId: row._id })
-    await Comments.removeAsync({ slateId: row._id })
-    await AgentTasks.removeAsync({ slateId: row._id })
-    if (row.slate?.creative?.model?.kind === 'workshop' && row.shareId) {
-      await SlatePresentations.removeAsync({ slateShareId: row.shareId, userId: row.userId, workshop: { $exists: true } })
-    }
+    // its sharing, chat (by the slate's id and by its share id), comments, transcripts and versions
+    for (const { collection, selector } of purgeSelectors(row)) await PURGED[collection].removeAsync(selector)
   },
 })
 
@@ -92,6 +100,8 @@ Meteor.startup(async () => {
   await SlateTrash.rawCollection().createIndex({ projectId: 1 })
   await SlateTrash.rawCollection().createIndex({ purgeAt: 1 })
   await SlateTrash.rawCollection().createIndex({ shareId: 1 })
+  // an address opened by a slate's url name finds it in the trash (trash.lookup)
+  await SlateTrash.rawCollection().createIndex({ 'slate.options.url_name': 1 }, { sparse: true })
   Meteor.setTimeout(sweepSoon, 5 * 60 * 1000)
   Meteor.setInterval(sweepSoon, 60 * 60 * 1000)
 })

@@ -51,7 +51,7 @@ export default function Trash() {
     const sure = await confirmService.show({
       theme,
       title: `Delete ${row.name} for good?`,
-      message: 'Its notes, sharing and comments are deleted. This cannot be undone.',
+      message: 'Its notes, sharing, comments, chat and versions are deleted. This cannot be undone.',
       actionItems: [{ key: 'delete', label: 'Delete for good', return: true }, { key: 'keep', label: 'Keep it', return: false }],
     })
     if (!sure) return
@@ -92,8 +92,8 @@ export default function Trash() {
                   Deleted {day(row.deletedAt)} · deleted for good on {day(row.purgeAt)}{row.yours ? '' : ' · in a project you own'}
                 </Typography>
               </Box>
-              <Button variant="contained" disableElevation disabled={Boolean(busy)} onClick={() => restore(row)}>Restore</Button>
-              <Button variant="outlined" color="error" disabled={Boolean(busy)} onClick={() => purge(row)}>Delete for good</Button>
+              <Button variant="contained" disableElevation disabled={Boolean(busy)} onClick={() => restore(row)} aria-label={`Restore ${row.name}`}>Restore</Button>
+              <Button variant="outlined" color="error" disabled={Boolean(busy)} onClick={() => purge(row)} aria-label={`Delete ${row.name} for good`}>Delete for good</Button>
             </Box>
           ))}
         </Box>

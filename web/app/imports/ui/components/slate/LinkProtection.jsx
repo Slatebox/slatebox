@@ -26,6 +26,8 @@ export default function LinkProtection({ shareId, grant, busy }) {
   useEffect(() => { setDay(dateField(guard?.expiresAt)) }, [guard?.expiresAt ? new Date(guard.expiresAt).getTime() : null])
   const ended = Boolean(guard?.expiresAt && new Date(guard.expiresAt).getTime() <= Date.now())
   const today = dateField(new Date())
+  // The furthest end date the server takes: two years from today (EXPIRY_MAX_MS, guard.mjs).
+  const latest = dateField(new Date(Date.now() + 2 * 365 * 86400000))
   async function save(change, done) {
     setSaving(true)
     setNote('')
@@ -45,7 +47,7 @@ export default function LinkProtection({ shareId, grant, busy }) {
     <Typography variant="subtitle2" component="h3">Link safety</Typography>
     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
       <TextField size="small" type="password" label={guard?.password ? 'New password' : 'Password'} value={password}
-        onChange={event => setPassword(event.target.value)}
+        onChange={event => setPassword(event.target.value)} helperText="At least 6 characters"
         slotProps={{ htmlInput: { minLength: 6, maxLength: 128, autoComplete: 'new-password', 'data-link-password': '' } }} />
       <Button variant="outlined" disabled={off || password.length < 6} onClick={async () => {
         if (await save({ password }, 'Password set. People with the link enter it first.')) setPassword('')
@@ -54,8 +56,9 @@ export default function LinkProtection({ shareId, grant, busy }) {
     </Box>
     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
       <TextField size="small" type="date" label="Link works until" value={day} onChange={event => setDay(event.target.value)}
-        slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: today, 'data-link-ends': '' } }} />
-      <Button variant="outlined" disabled={off || !day || day < today} onClick={() => save({ expiresAt: endOfDay(day) }, `The link stops working after ${day}.`)}>Set end date</Button>
+        helperText="Up to two years from today"
+        slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: today, max: latest, 'data-link-ends': '' } }} />
+      <Button variant="outlined" disabled={off || !day || day < today || day > latest} onClick={() => save({ expiresAt: endOfDay(day) }, `The link stops working after ${day}.`)}>Set end date</Button>
       {guard?.expiresAt && <Button disabled={off} onClick={() => save({ expiresAt: null }, 'End date removed.')}>Remove end date</Button>}
     </Box>
     <Typography variant="body2" color="text.secondary">

@@ -9,12 +9,43 @@
 //
 // A slate in the trash is out of the slates collection, so no door of the app opens it, lists it
 // or finds it by its link; its sharing, comments and messages wait with it and come back on restore.
+// Its ids stay its own while it waits: opening its address finds it in the trash (lookup) instead
+// of making a new slate there, a first save under its id or share id is refused (holds), and a
+// restore never makes a second slate with the same share id.
+// Deleting for good claims the row first (purgingAt, a lease of PURGE_LEASE_MS), so two servers
+// never delete the same slate twice and a restore never brings back a slate half deleted.
 // Who may: the rule of Delete (slates.delete): the slate's owner, or the owner of its project.
 const problem = (status, code, message) => Object.assign(new Error(message), { status, code })
 
 export const TRASH_DAYS = 30
 const DAY = 86400000
+// How long one server's claim on a row it is deleting for good holds; a server that stopped
+// half way leaves it to the next sweep after this.
+export const PURGE_LEASE_MS = 10 * 60 * 1000
 const SHARE_ID = /^[A-Za-z0-9_-]{1,80}$/
+
+/**
+ * What goes with a slate deleted for good, as { collection, selector } (server/trash/meteor.js
+ * removes each). Chat and transcripts are keyed by the share id, the rest by the slate's id.
+ */
+export function purgeSelectors(row) {
+  const out = [
+    { collection: 'slateLinkSecrets', selector: { slateId: row._id } },
+    { collection: 'slateLinkUnlocks', selector: { slateId: row._id } },
+    { collection: 'slateAccess', selector: { slateId: row._id } },
+    { collection: 'messages', selector: { slateId: row._id } },
+    { collection: 'comments', selector: { slateId: row._id } },
+    { collection: 'agentTasks', selector: { slateId: row._id } },
+    { collection: 'slateSnapshots', selector: { slateId: row._id } },
+  ]
+  if (typeof row.shareId === 'string' && row.shareId) {
+    out.push({ collection: 'messages', selector: { slateShareId: row.shareId } })
+    out.push({ collection: 'transcripts', selector: { slateShareId: row.shareId } })
+    if (row.slate?.creative?.model?.kind === 'workshop')
+      out.push({ collection: 'slatePresentations', selector: { slateShareId: row.shareId, userId: row.userId, workshop: { $exists: true } } })
+  }
+  return out
+}
 
 // What a list of the trash shows of a row: never the slate's content.
 export const trashEntry = (row) => ({
@@ -87,7 +118,7 @@ export function createTrash({
     if (!principal?.userId) return { slates: [] }
     const projects = await ownedProjectIds(principal.userId)
     const rows = await trash.find(
-      { $or: [{ userId: principal.userId }, ...(projects.length ? [{ projectId: { $in: projects } }] : [])] },
+      { $or: [{ userId: principal.userId }, ...(projects.length ? [{ projectId: { $in: projects } }] : [])], purgingAt: { $exists: false } },
       { projection: { slate: 0 }, sort: { trashedAt: -1 }, limit: Math.min(Math.max(limit, 1), 200) }
     ).toArray()
     const out = []
@@ -113,37 +144,74 @@ export function createTrash({
       }
       if (await slates.findOne({ _id: back._id }, { projection: { _id: 1 }, session }))
         throw problem(409, 'already_restored', 'This slate is back already.')
+      // Its share id is its address, and chat, sign-offs and presentations find it by it: never two.
+      if (back.shareId && await slates.findOne({ shareId: back.shareId }, { projection: { _id: 1 }, session }))
+        throw problem(409, 'share_id_taken', 'Another slate has this slate\'s address now, so it cannot come back.')
+      // Only a row no server is deleting for good comes back (purgeRow claims it first).
+      const taken = await trash.deleteOne({ _id: row._id, purgingAt: { $exists: false } }, { session })
+      if (!taken?.deletedCount) throw problem(409, 'being_deleted', 'This slate is being deleted for good, so it cannot come back.')
       await slates.insertOne(back, { session })
-      await trash.deleteOne({ _id: row._id }, { session })
     })
     await onRestored(row, principal)
     return { shareId: row.shareId, restored: true, projectId }
   }
 
-  /** Deletes a slate in the trash for good, with its sharing, comments and messages. */
+  /**
+   * Deletes a slate in the trash for good, with its sharing, comments and messages. The row is
+   * claimed first: answers false, and deletes nothing, when another server holds it or a restore
+   * took it.
+   */
   async function purgeRow(row, principal = null) {
+    const at = new Date(now())
+    const claim = await trash.updateOne(
+      { _id: row._id, $or: [{ purgingAt: { $exists: false } }, { purgingAt: { $lt: new Date(at.getTime() - PURGE_LEASE_MS) } }] },
+      { $set: { purgingAt: at } }
+    )
+    if (!claim?.matchedCount) return false
     await onPurge(row, principal)
-    await trash.deleteOne({ _id: row._id })
+    await trash.deleteOne({ _id: row._id, purgingAt: at })
+    return true
   }
 
   async function purge(principal, shareId) {
     const row = await rowFor(principal, shareId)
+    // Claimed by another server already: it is being deleted for good all the same.
     await purgeRow(row, principal)
     return { shareId: row.shareId, purged: true }
   }
 
-  /** Rows whose 30 days are over (the hourly sweep), or every row of one account (when it is deleted). */
-  const due = (limit = 50) => trash.find({ purgeAt: { $lte: new Date(now()) } }, { limit }).toArray()
-  const ofOwner = (userId) => trash.find({ userId }).toArray()
-
-  async function sweep(limit = 50) {
-    let purged = 0
-    for (const row of await due(limit)) {
-      await purgeRow(row)
-      purged += 1
-    }
-    return purged
+  /**
+   * A slate's address (share id, id or url name) as the trash knows it: null when no slate in the
+   * trash has it, else { inTrash, mayRestore, entry } (mayRestore: this person may restore it).
+   */
+  async function lookup(principal, key) {
+    if (typeof key !== 'string' || !SHARE_ID.test(key)) return null
+    const row = await trash.findOne({ $or: [{ shareId: key }, { _id: key }, { 'slate.options.url_name': key }] }, { projection: { slate: 0 } })
+    if (!row) return null
+    return { inTrash: true, mayRestore: await mayManage(principal, row), entry: trashEntry(row) }
   }
 
-  return { put, list, restore, purge, purgeRow, sweep, due, ofOwner, mayManage }
+  /** Whether a slate in the trash has this id or this share id: a new slate may take neither. */
+  async function holds({ id = null, shareId = null } = {}) {
+    const or = [...(typeof id === 'string' && id ? [{ _id: id }] : []), ...(typeof shareId === 'string' && shareId ? [{ shareId }] : [])]
+    if (!or.length) return false
+    return Boolean(await trash.findOne({ $or: or }, { projection: { _id: 1 } }))
+  }
+
+  /** Rows whose 30 days are over (the hourly sweep), or every row of one account (when it is deleted). */
+  const due = (limit = 50) => trash.find({
+    purgeAt: { $lte: new Date(now()) },
+    $or: [{ purgingAt: { $exists: false } }, { purgingAt: { $lt: new Date(now() - PURGE_LEASE_MS) } }],
+  }, { limit }).toArray()
+  const ofOwner = (userId) => trash.find({ userId }).toArray()
+
+  // The sweep answers how many rows it looked at (a full batch: there may be more), and deletes
+  // only those it claims.
+  async function sweep(limit = 50) {
+    const rows = await due(limit)
+    for (const row of rows) await purgeRow(row)
+    return rows.length
+  }
+
+  return { put, list, restore, purge, purgeRow, sweep, due, ofOwner, mayManage, lookup, holds }
 }

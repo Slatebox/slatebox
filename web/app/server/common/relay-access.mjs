@@ -33,7 +33,7 @@ const isKey = (value) => typeof value === 'string' && value.length > 0 && value.
  * invitation's role, as it does for the save. visitor: the canvas's visitor id (a guest's
  * admission). readOnly: the caller asks for read only (a slate's picture never edits).
  * projectKey: a drive link's key the canvas was opened with (?p=<key>).
- * Returns { code, role?, room?, slateId? }.
+ * Returns { code, role?, room?, slateId?, until? } (until: when a protected link ends, ms).
  */
 export async function relayAccess(stores, { user, shareId, routeKey, visitor, readOnly = false, projectKey = null } = {}) {
   const key = isKey(routeKey) ? routeKey : isKey(shareId) ? shareId : null
@@ -54,5 +54,6 @@ export async function relayAccess(stores, { user, shareId, routeKey, visitor, re
       isKey(routeKey) ? routeKey : slate.shareId, { projectKey })
     if (editable && !(hasWorkshop(slate) && !user?._id)) role = 'write'
   }
-  return { code: RELAY_CODES.ok, role, room, slateId: slate._id }
+  // A protected link's end date: the room token ends no later (relayParams).
+  return { code: RELAY_CODES.ok, role, room, slateId: slate._id, ...(opened.linkEnd && { until: opened.linkEnd }) }
 }

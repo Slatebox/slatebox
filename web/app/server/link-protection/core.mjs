@@ -26,6 +26,11 @@ import {
 const problem = (status, code, message) => Object.assign(new Error(message), { status, code })
 const KEY = /^[A-Za-z0-9_-]{1,80}$/
 
+// Wrong passwords one link takes in an hour, from everyone together: past this every try is
+// refused before any hashing, so new accounts and new connections do not start the count again.
+export const LINK_TRIES_PER_HOUR = 20
+const HOUR = 3600000
+
 export const unlockId = (grantId, userId) =>
   createHash('sha256').update(JSON.stringify(['link-unlock', grantId, userId])).digest('hex')
 
@@ -67,17 +72,27 @@ export function createLinkProtection({ slates, grants, secrets, unlocks, project
       const link = await unlistedLinkOf(board, session)
       if (!link?.accessKey) throw problem(409, 'no_invite', 'This slate has no invitation link. Turn one on first (create_slate_invite).')
       const role = linkRoleOf(link)
-      const guard = nextGuard(link.guard || null, { role, change })
+      // The password the link has already (a retry of the same request): its stamp stays, so no
+      // one who entered it is asked again.
+      let effective = change
+      if (change.password && link.guard?.password) {
+        const stored = await secrets.findOne({ _id: link._id }, { session })
+        if (stored && stored.stamp === link.guard.stamp && await checkLinkPassword(stored, change.password)) {
+          const { password: _same, ...rest } = change
+          effective = rest
+        }
+      }
+      const guard = nextGuard(link.guard || null, { role, change: effective })
       if (guard) {
         await grants.updateOne({ _id: link._id }, { $set: { guard, slateAccessPermissionId: 'NONE' } }, { session })
-        if (secret) await secrets.replaceOne({ _id: link._id }, { _id: link._id, slateId: board._id, ...secret, stamp: guard.stamp, at: new Date(now()) }, { upsert: true, session })
+        if (secret && effective.password) await secrets.replaceOne({ _id: link._id }, { _id: link._id, slateId: board._id, ...secret, stamp: guard.stamp, at: new Date(now()) }, { upsert: true, session })
         else if (!guard.password) await secrets.deleteMany({ _id: link._id }, { session })
       } else {
         await grants.updateOne({ _id: link._id }, { $set: { slateAccessPermissionId: role }, $unset: { guard: '' } }, { session })
         await secrets.deleteMany({ _id: link._id }, { session })
       }
       // A new password, or none: whoever entered the old one enters again.
-      if (change.password !== undefined) await unlocks.deleteMany({ grantId: link._id }, { session })
+      if (effective.password !== undefined) await unlocks.deleteMany({ grantId: link._id }, { session })
       result = { shareId, inviteId: link.inviteId || null, ...protectionOf({ ...link, guard }) }
     })
     return result
@@ -96,6 +111,15 @@ export function createLinkProtection({ slates, grants, secrets, unlocks, project
     if (!board || sharingVisibility(board) !== 'unlisted') return null
     const rows = await grants.find({ ...generalGrantSelector(board._id), type: 'unlisted' }).limit(2).toArray()
     return rows.length === 1 && isGuarded(rows[0]) ? rows[0] : null
+  }
+
+  // Takes one of this hour's tries on the link's secret row; false when none are left.
+  async function countTry(grantId, hour) {
+    const same = await secrets.updateOne({ _id: grantId, triesHour: hour, tries: { $lt: LINK_TRIES_PER_HOUR } }, { $inc: { tries: 1 } })
+    if (same?.matchedCount) return true
+    // A new hour starts the count again (a row with no count yet, or one from an earlier hour).
+    const fresh = await secrets.updateOne({ _id: grantId, $or: [{ triesHour: { $exists: false } }, { triesHour: { $lt: hour } }] }, { $set: { triesHour: hour, tries: 1 } })
+    return Boolean(fresh?.matchedCount)
   }
 
   async function isUnlocked(grant, user) {
@@ -118,9 +142,15 @@ export function createLinkProtection({ slates, grants, secrets, unlocks, project
     const why = linkGate(link, { now: now(), unlocked: false })
     if (why === 'expired') throw problem(410, 'link_expired', 'This link has ended. Ask whoever shared it for a new one.')
     if (!link.guard.password) return { unlocked: true }
+    // A try is counted before the hash is checked (a hash costs the server time), and given back
+    // when the password is right: only wrong ones use up the link's hour.
+    const hour = Math.floor(now() / HOUR)
+    const counted = await countTry(link._id, hour)
+    if (!counted) throw problem(429, 'too_many_tries', 'Too many wrong passwords on this link. Try again in an hour.')
     const secret = await secrets.findOne({ _id: link._id })
     if (!secret || secret.stamp !== link.guard.stamp || !await checkLinkPassword(secret, password))
       throw problem(403, 'wrong_password', 'That password is not right.')
+    await secrets.updateOne({ _id: link._id, triesHour: hour }, { $inc: { tries: -1 } })
     await unlocks.replaceOne(
       { _id: unlockId(link._id, user._id) },
       { _id: unlockId(link._id, user._id), grantId: link._id, slateId: link.slateId, userId: user._id, stamp: link.guard.stamp, at: new Date(now()) },

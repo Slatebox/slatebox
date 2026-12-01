@@ -9,6 +9,7 @@ import { Meteor } from 'meteor/meteor'
 import { audit } from '../audit/recorder.mjs'
 import { slateProjectRoleOf } from '../projects/access-meteor'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
+import { SlateLinkSecrets } from '../link-protection/meteor'
 
 const method = {}
 
@@ -71,7 +72,8 @@ async function changeSharing(slateId, userId, change) {
       session, includeResultMetadata: false, projection: { orgId: 1, options: 1 },
     })
     if (!board) throw new Meteor.Error('unavailable', 'Only the owner can change sharing.')
-    await change({ board, boards, grants, owner, session })
+    // A link made public or private loses its protection, and its password hash goes with it.
+    await change({ board, boards, grants, owner, session, secrets: SlateLinkSecrets.rawCollection() })
   }))
 }
 
