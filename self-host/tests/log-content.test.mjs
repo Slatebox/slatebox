@@ -145,7 +145,12 @@ test('a session of edits, chat, a workshop and account mail leaves no content or
       // A workshop of its own, and a question in its conversation, answered by the AI.
       await ada.page.goto(`${box.url}/workshops`)
       await ada.page.waitForURL(/\/canvas\/[a-zA-Z0-9]{10}$/, { timeout: 90_000 })
-      const panel = ada.page.getByRole('complementary', { name: 'Conversation with Slatebox' })
+      // The workshop's conversation is the one Ask Slatebox panel every slate has (ConversationPanel's
+      // title); it opens the way a person opens it when it is not open already.
+      const panel = ada.page.getByRole('complementary', { name: 'Ask Slatebox' })
+      const toggle = ada.page.getByRole('button', { name: 'Ask Slatebox' })
+      await Promise.race([panel.waitFor({ timeout: 90_000 }), toggle.waitFor({ timeout: 90_000 })]).catch(() => {})
+      if (!await panel.isVisible()) await toggle.click()
       await panel.waitFor({ timeout: 90_000 })
       const question = panel.getByLabel('Message Slatebox')
       await question.fill(content.laneChat)

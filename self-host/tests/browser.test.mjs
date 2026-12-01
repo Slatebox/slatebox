@@ -128,9 +128,13 @@ test('the instance offers no plans, quotas or cloud links it cannot provide', as
     await member.page.getByRole('button', { name: 'Download PNG' }).waitFor({ timeout: 30_000 })
     assert.equal(await member.page.locator('[aria-label="copy png slatebox cloud link"], [aria-label="copy svg slatebox cloud link"]').count(), 0)
 
-    // The hosted pricing page does not exist here.
-    await member.page.goto(box.url + '/plans')
-    await member.page.waitForURL(url => url.pathname !== '/plans', { timeout: 60_000 })
+    // The hosted pricing page does not exist here: /plans is an address the app has no page for, so
+    // it shows the designed not-found page (4b3958f4), and a self-hosted server never sends it to
+    // slatebox.com (78d7d336 redirects marketing addresses on Cloud only).
+    const plans = await member.page.goto(box.url + '/plans')
+    assert.equal(new URL(member.page.url()).origin, box.url, 'not sent to the hosted site')
+    assert.ok(plans, 'the app answered /plans')
+    await member.page.locator('#not-found-title').waitFor({ timeout: 60_000 })
     await member.page.waitForLoadState('networkidle', { timeout: 30_000 }).catch(() => {})
     assert.doesNotMatch(await member.page.locator('body').innerText(), /Pricing|Go Pro|\$6/)
   } finally {
