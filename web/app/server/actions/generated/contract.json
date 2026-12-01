@@ -23,6 +23,7 @@
     "recipes:read",
     "recipes:write",
     "recipes:run",
+    "recipes:grant",
     "live:read",
     "live:write"
   ],
