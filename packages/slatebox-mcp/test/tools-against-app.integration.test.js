@@ -30,6 +30,7 @@ const { createWorkshopOperations } = await import(new URL("server/workshop-opera
 // Every engine catalogue entry is a built-in library component (server/library/builtins.mjs).
 const { catalog: builtinCatalog } = await import("slateboxjs/catalog");
 const { createSlateReader } = await import(new URL("server/slate-read.mjs", app));
+const { createOembed } = await import(new URL("server/oembed/core.mjs", app));
 const { createPrivateSlateOperation } = await import(new URL("server/create-slate-api.mjs", app));
 const { createSlateSaveCore } = await import(new URL("server/slate-save-core.mjs", app));
 const requireApp = createRequire(new URL("package.json", app));
@@ -299,6 +300,14 @@ async function instance(t) {
     },
     readSlate: createSlateReader({ listComments: async () => [], findPresentation: async () => null,
       appOrigin: () => "http://127.0.0.1", embedOrigin: () => "http://127.0.0.1" }),
+    // embeds.get (oEmbed): the open rule and the /present rule have their own tests (scripts/oembed.test.mjs); here, the
+    // route. A public slate opens to nobody signed in; the probe's canvas slate has a published deck.
+    oembed: createOembed({
+      origin: () => "http://127.0.0.1",
+      openSlate: async (key) => { const slate = await slates.findOne({ shareId: key }); return slate?.options?.isPublic ? { slate, accessLevel: "READ" } : null; },
+      findSlateShareId: async (key) => (await slates.findOne({ shareId: key }))?.shareId ?? null,
+      publishedPresentation: async (shareId) => (shareId === "canvas" ? { name: "Probe deck" } : null),
+    }),
     saveCore,
     applyWorkshopOperations: createWorkshopOperations(stores),
     createPrivateSlate: createPrivateSlateOperation({ ...stores, users: collection([{ _id: "owner", orgId: null }]),
@@ -860,6 +869,13 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   // the Slatebox team.
   const sentFeedback = await confirmed(`return slatebox.feedback.send({ text: "The person asked for PDF export", kind: "idea" })`, ["widens_access"]);
   assert.deepEqual([sentFeedback.to, sentFeedback.received], ["slatebox", true]);
+
+  // Embed code (oEmbed): a published deck's link embeds its player; the private slate itself, which the agent may open,
+  // says why it does not, with its code and details.
+  const embedded = await ok(`return slatebox.embeds.get({ url: "http://127.0.0.1/present/canvas", maxwidth: 480 })`);
+  assert.deepEqual([embedded.type, embedded.kind, embedded.embed_url, embedded.width, embedded.height], ["rich", "presentation", "http://127.0.0.1/present/canvas", 480, 270]);
+  const privateEmbed = await exec(`return slatebox.embeds.get({ url: "http://127.0.0.1/canvas/canvas" })`);
+  assert.deepEqual([privateEmbed.error?.status, privateEmbed.error?.code, privateEmbed.error?.details], [403, "not_embeddable", { shareId: "canvas", kind: "slate" }]);
 
   assert.deepEqual([...called].sort(), [...defaultGenerated().methods.keys()].sort(), "every client method was called");
 });

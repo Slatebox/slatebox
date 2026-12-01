@@ -124,11 +124,13 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // Restated (agent parity 2, 2026-11-30): nine more: refine_smart_component (a board changed in words),
 // update_slate_settings, list_slate_versions, get_slate_version, restore_slate_version, and start, move, end and
 // get_live_presentation (it was 105).
-test("the app's server card comes from the action registry: 114 tools, 6 prompts, as generated", async () => {
+// Restated (embeds, 2026-11-30): one more, get_embed (embeds.get: oEmbed, the live slate in a frame for a public or
+// unlisted link or a published presentation; it was 114).
+test("the app's server card comes from the action registry: 115 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 114);
+  assert.equal(card.tools.length, 115);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);
