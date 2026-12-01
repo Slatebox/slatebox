@@ -15,7 +15,7 @@
 //   companions count toward the recipe limit and pause and resume with Living architecture
 //   the schedule floor holds across a recipe's schedules together
 //   the switch says it gives a standing permission
-//   the "Maintained by" panel reads the recipes recipes.notesOn answers
+//   the "Kept up to date" panel reads the recipes recipes.notesOn answers
 // Modules are imported whole (import * as), so the file loads on the older build and each test fails
 // on its own.
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/recipe-living-architecture-review.test.mjs
@@ -390,7 +390,7 @@ test('the switch says it gives a standing permission to open and update the pull
   assert.match(text, /take the permission back/)
 })
 
-test('the "Maintained by" panel reads the recipes recipes.notesOn answers', async () => {
+test('the "Kept up to date" panel reads the recipes recipes.notesOn answers', async () => {
   const graph = { nodes: [{ key: 'web', text: 'web' }, { key: 'api', text: 'api' }], edges: [], sha: 'abc1234' }
   const w = createRecipeWorld({ recipes: [{ manifest: testGraph.manifest, run: testGraph.run }], vendors: { github: { tree: async () => graph } } })
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Platform' })
@@ -406,8 +406,12 @@ test('the "Maintained by" panel reads the recipes recipes.notesOn answers', asyn
   await w.drain()
   const answer = await w.service.notesOn(ana, w.projects.slates.get(mapId).shareId)
   assert.equal(typeof model.maintainedFrom, 'function')
-  const summary = model.maintainedSummary(model.maintainedFrom(answer))
-  assert.equal(summary.length, 1)
-  assert.match(summary[0].line, /^Maintained by Test cartographer · runs for Ana: \d+ notes$/)
+  // the world's clock, not the wall's: "last run" is counted from the run
+  const rows = model.maintainedRows(model.maintainedFrom(answer), Date.parse(answer.recipes[0].lastRunAt))
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].title, 'Test cartographer')
+  assert.match(rows[0].meta, /^\d+ notes · last run just now · runs for Ana$/)
+  assert.equal(rows[0].openPath, `/projects/${drive}?tab=recipes&recipe=${recipe.instanceId}`)
+  assert.equal(model.maintainedPill(model.maintainedFrom(answer)), 'Kept up to date by Test cartographer')
   assert.doesNotMatch(read('enterprise/client/recipes/MaintainedNotes.jsx'), /a\?\.instances/)
 })

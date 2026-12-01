@@ -16,7 +16,7 @@ import React, { useState } from 'react'
 import PropTypes from 'prop-types'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTheme } from '@mui/material/styles'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -422,6 +422,16 @@ export default function ProjectRecipes({ projectId, project, role }) {
     const sub = Meteor.subscribe('recipes.forProject', projectId)
     return { ready: sub.ready(), instances: RecipeInstances.find({ projectId }, { sort: { created: 1 } }).fetch() }
   }, [projectId])
+  // ?recipe=<instanceId> (Open recipe on a slate's "Kept up to date" panel): that recipe's details, once.
+  const wanted = new URLSearchParams(useLocation().search).get('recipe')
+  const openedFromLink = React.useRef(null)
+  React.useEffect(() => {
+    if (!ready || !wanted || openedFromLink.current === wanted) return
+    const instance = instances.find((i) => i._id === wanted)
+    if (!instance) return
+    openedFromLink.current = wanted
+    setOpen({ instance, tab: 'runs' })
+  }, [ready, wanted, instances])
   if (state === 'loading') return <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress aria-label="Finding recipes" /></Box>
   if (state === 'off-admin') return <RecipesOffSwitch />
   if (state !== 'on') return null

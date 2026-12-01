@@ -17,6 +17,7 @@ import RecipesAdmin from './recipes/RecipesAdmin'
 import TeamRecipes from './recipes/TeamRecipes'
 import ProfileRecipes from './recipes/ProfileRecipes'
 import CanvasRecipes from './recipes/CanvasRecipes'
+import SelectionRecipeNotice from './recipes/SelectionRecipeNotice'
 import InstallWizard from './recipes/install/InstallWizard'
 import ChatRecipeCard from './recipes/ChatRecipeCard'
 import MakeRecipeMenuItem from './recipes/MakeRecipeMenuItem'
@@ -46,6 +47,7 @@ export function register(api, context) {
   api.fill('project.recipes', ProjectRecipes)
   api.fill('project.addRecipe', AddRecipeButton)
   api.fill('canvas.recipes', CanvasRecipes)
+  api.fill('note.recipes', SelectionRecipeNotice)
   api.fill('admin.recipes', RecipesAdmin)
   api.fill('team.recipes', TeamRecipes)
   api.fill('profile.recipes', ProfileRecipes)

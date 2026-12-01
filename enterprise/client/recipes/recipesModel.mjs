@@ -599,33 +599,134 @@ export function deliveryRow(d, now = Date.now()) {
   }
 }
 
-/**
- * The slate's agent panel: one line per recipe keeping notes on this slate.
- * @param {Array<{instanceId, agentName, ownerName, noteIds: string[], personNoteIds?: string[]}>} instances recipes.notesOn's answer
- */
 /** The recipes keeping notes on a slate, from recipes.notesOn's answer ({ recipes: [...] }). */
 export function maintainedFrom(answer) {
   return Array.isArray(answer?.recipes) ? answer.recipes : []
 }
 
-export function maintainedSummary(instances) {
-  return (Array.isArray(instances) ? instances : []).filter((i) => (i.noteIds || []).length).map((i) => ({
-    instanceId: i.instanceId,
-    agent: runsFor(i.agentName, i.ownerName),
-    count: i.noteIds.length,
-    line: `Maintained by ${runsFor(i.agentName, i.ownerName)}: ${plural(i.noteIds.length, 'note')}`,
-    noteIds: i.noteIds,
-  }))
+// What a recipe does on the slate, in one short phrase: "Redraws this map from acme/api on every merge".
+const DOES = Object.freeze({
+  'github-architecture': (from) => `Redraws this map from ${from || 'GitHub'}`,
+  'github-mermaid-sync': (from) => `Keeps this diagram in step with ${from || 'GitHub'}`,
+  'github-pr-impact': (from) => `Shows what pull requests change in ${from || 'GitHub'}`,
+  'linear-roadmap': () => 'Updates this roadmap from Linear',
+  'linear-cycle-board': () => 'Updates this cycle board from Linear',
+  'linear-release-map': () => 'Updates this release map from Linear',
+  'slack-decision-log': () => 'Adds decisions from Slack',
+  'slack-timeline': () => 'Updates this timeline from Slack',
+  'slack-concepts': () => 'Updates this glossary from Slack',
+  'slack-digest': () => 'Writes a digest from Slack',
+  'google-sheet-board': () => 'Updates this board from Google Sheets',
+  'google-design-doc': () => 'Updates these notes from a Google Doc',
+  'project-index': () => 'Lists this project’s slates',
+  'webhook-render': () => 'Redraws these notes from its webhook',
+})
+// What starts it, as the end of that phrase.
+const WHEN_EVENT = Object.freeze({
+  'github.push': 'on every merge',
+  'github.pull_request': 'on every pull request',
+  'github.release': 'on every release',
+  'linear.issue': 'as issues change',
+  'linear.cycle': 'as cycles change',
+  'linear.project': 'as projects change',
+  'google.file_changed': 'when the file changes',
+  'google.watch': 'when the file changes',
+  'slack.message': 'as the channels talk',
+})
+const lowerFirst = (text) => (text ? text[0].toLowerCase() + text.slice(1) : '')
+
+/** "on every merge", "every day at 03:00", "when its webhook is called", or '' (only by hand). */
+export function recipeWhenWords(trigger) {
+  if (!trigger?.kind) return ''
+  if (trigger.kind === 'vendor') return WHEN_EVENT[trigger.event] || ''
+  if (trigger.kind === 'schedule') return lowerFirst(cronWords(trigger.cron))
+  if (trigger.kind === 'inbound') return 'when its webhook is called'
+  if (trigger.kind === 'slate_saved') return 'when someone edits the slate'
+  if (trigger.kind === 'recipe_event') return 'after another recipe changes the slate'
+  return ''
 }
 
-/** The selected notes a recipe keeps up to date, by recipe ("Kept up to date by GitHub architect"). */
-export function selectedMaintained(instances, selectedIds) {
+/** "Redraws this map from acme/api on every merge": what a recipe keeping notes here does, in one phrase. */
+export function recipeDoesLine(recipe) {
+  const repo = recipe?.source?.repo ? String(recipe.source.repo) : ''
+  const from = repo && recipe.source.more > 0 ? `${repo} and ${plural(recipe.source.more, 'more repository', 'more repositories')}` : repo
+  const integration = recipe?.integration && INTEGRATION_WORDS[recipe.integration]
+  const does = DOES[recipe?.recipeId]?.(from) || (from || integration ? `Updates these notes from ${from || integration}` : 'Updates these notes')
+  const when = recipeWhenWords(recipe?.trigger)
+  return when ? `${does} ${when}` : does
+}
+
+/**
+ * The slate's "Kept up to date" panel: one row per recipe keeping notes here, from recipes.notesOn's
+ * answer. Each row: the recipe's agent name and its integration (for its logo), what it does in one
+ * phrase, how many notes it keeps, its last run, and where Open recipe goes (its project's Recipes
+ * tab, only for people who can open the project).
+ */
+export function maintainedRows(instances, now = Date.now()) {
+  return (Array.isArray(instances) ? instances : []).filter((i) => (i.noteIds || []).length).map((i) => {
+    const paused = i.state && i.state !== 'active' ? stateChip(i.state).label : ''
+    const meta = [plural(i.noteIds.length, 'note'), i.lastRunAt ? `last run ${ago(i.lastRunAt, now)}` : 'no runs yet', paused, firstName(i.ownerName) && `runs for ${firstName(i.ownerName)}`].filter(Boolean)
+    return {
+      instanceId: i.instanceId,
+      title: i.agentName || i.name || 'Recipe',
+      integration: i.integration ?? null,
+      does: recipeDoesLine(i),
+      meta: meta.join(' · '),
+      noteIds: i.noteIds,
+      openPath: i.projectId ? `/projects/${encodeURIComponent(i.projectId)}?tab=recipes&recipe=${encodeURIComponent(i.instanceId)}` : null,
+    }
+  })
+}
+
+/** The pill on the slate: "Kept up to date by GitHub architect", or "by 2 recipes". */
+export function maintainedPill(instances) {
+  const rows = maintainedRows(instances)
+  if (!rows.length) return ''
+  return `Kept up to date by ${rows.length === 1 ? rows[0].title : `${rows.length} recipes`}`
+}
+
+// The one line that tells Stop updating from Lock (More › Locked), and how editing a note counts.
+export const STOP_VS_LOCK = 'Locking a note (More › Locked) keeps it as it is for everyone, people included.'
+export const EDITING_STOPS = 'Editing a note’s words or style also stops its updates.'
+export const PANEL_HINT = 'To keep a note as it is, select it and choose Stop updating.'
+
+/**
+ * The selection's notice in the note bar, when selected notes are kept up to date by a recipe:
+ *   { noteIds, agents, title, explain, button, buttonLabel } or null.
+ * noteIds: the selected notes any recipe keeps (Stop updating takes these; other selected notes are untouched).
+ */
+export function selectionNotice(instances, selectedIds) {
   const picked = new Set(selectedIds || [])
-  return (Array.isArray(instances) ? instances : []).map((i) => ({
-    instanceId: i.instanceId,
-    agentName: i.agentName,
-    noteIds: (i.noteIds || []).filter((id) => picked.has(id)),
-  })).filter((i) => i.noteIds.length).map((i) => ({ ...i, line: `Kept up to date by ${i.agentName}` }))
+  const kept = (Array.isArray(instances) ? instances : []).map((i) => ({ agent: i.agentName || i.name || 'a recipe', noteIds: (i.noteIds || []).filter((id) => picked.has(id)) }))
+    .filter((i) => i.noteIds.length)
+  if (!kept.length) return null
+  const noteIds = [...new Set(kept.flatMap((i) => i.noteIds))]
+  const agents = [...new Set(kept.map((i) => i.agent))]
+  const one = noteIds.length === 1
+  const who = agents.length === 1 ? agents[0] : `${agents.length} recipes`
+  return {
+    noteIds,
+    agents,
+    title: one ? 'This note updates automatically' : `These ${noteIds.length} notes update automatically`,
+    explain: `${who} ${agents.length === 1 ? 'changes' : 'change'} ${one ? 'it' : 'them'} when the source changes. Stop updating keeps ${one ? 'it' : 'them'} as ${one ? 'it is' : 'they are'} now, yours to edit.`,
+    button: 'Stop updating',
+    buttonLabel: one ? 'Stop updating this note' : `Stop updating these ${noteIds.length} notes`,
+  }
+}
+
+/** After Stop updating (done: how many it took), and after its Undo. */
+export function stoppedWords({ agents = [], done = 0, failed = 0 } = {}) {
+  const who = agents.length === 1 ? agents[0] : 'The recipes'
+  const notes = done === 1 ? 'this note' : `these ${done} notes`
+  const base = done ? `${who} won’t change ${notes} again.` : ''
+  const miss = failed ? `${plural(failed, 'note')} couldn’t be changed. Try again.` : ''
+  return [base, miss].filter(Boolean).join(' ')
+}
+export function resumedWords({ agents = [], done = 0, kept = 0 } = {}) {
+  const who = agents.length === 1 ? agents[0] : 'The recipes'
+  const base = done ? `${who} ${agents.length === 1 ? 'updates' : 'update'} ${done === 1 ? 'this note' : `these ${done} notes`} again.` : ''
+  const stays = kept ? `${plural(kept, 'note')} changed since, so ${kept === 1 ? 'it stays' : 'they stay'} yours.` : ''
+  return [base, stays].filter(Boolean).join(' ')
 }
 
 /** The first run's preview, in one line: "Makes 3 slates · 42 notes, 18 connectors · about 12k tokens". */

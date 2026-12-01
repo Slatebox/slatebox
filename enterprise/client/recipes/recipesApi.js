@@ -54,8 +54,10 @@ const recipesApi = {
   decideWrite: (input) => call('recipes.decideWrite', input),
   /** @param {{shareId: string}} input @returns {Promise<{instances: Array<{instanceId, agentName, ownerName, colorIndex, noteIds: string[]}>}>} */
   notesOn: (input) => call('recipes.notesOn', input),
-  /** @param {{shareId: string, noteIds: string[]}} input  "Make it mine": the recipe stops changing these notes */
+  /** @param {{shareId: string, noteId: string}} input  Stop updating: the recipe never changes this note again */
   makeMine: (input) => call('recipes.makeMine', input),
+  /** @param {{shareId: string, noteId: string}} input  the Undo of Stop updating: the recipe keeps the note up to date again */
+  keepUpdating: (input) => call('recipes.keepUpdating', input),
   /** @param {{instanceId: string}} input  a manager takes the recipe over; its permissions are cleared */
   transfer: (input) => call('recipes.transfer', input),
   /** @param {{instanceId: string, kind: string, scope: object, expiresAt?: string|null}} input */

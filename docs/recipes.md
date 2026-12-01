@@ -458,7 +458,15 @@ slow down ends the run early with what it has, to carry on at the next look.
   longer reads at fit-to-screen (an older layout) is laid out again once, its own notes only, when
   a run has room for the moves in its budget.
 - A note a person rewords, restyles, relinks or deletes becomes theirs: the recipe never changes or
-  deletes it again. "Make it mine" does the same on purpose; locking a note pins it.
+  deletes it again. **Stop updating** does the same on purpose: select notes a recipe keeps and the
+  note bar says "These notes update automatically", with Stop updating and then Undo
+  (`recipes.makeMine` and its undo `recipes.keepUpdating`: `POST` and `DELETE
+  /api/v1/slates/{shareId}/recipe-notes/{noteId}/mine`, the `recipes_make_mine` and
+  `recipes_keep_updating` tools). Undo works while nobody has changed the note since. Locking a note
+  (More › Locked) is different: it keeps the note as it is for everyone, people included.
+- The slate's "Kept up to date by …" pill lists each recipe keeping notes there: what it does
+  ("Redraws this map from acme/api on every merge"), how many notes, its last run, Show notes and
+  Open recipe (its project's Recipes tab, `?tab=recipes&recipe=<instanceId>`).
 - Notes people add are invisible to the recipe.
 - When the source drops something a person made theirs, the recipe leaves a comment on it instead
   of deleting it.

@@ -107,6 +107,35 @@ test('in auto mode a run saves in place, keeps people\'s edits and positions, an
   assert.ok(!kept.recipes[0].noteIds.includes(dbId))
   await w.service.makeMine(ana, shareId, apiId)
   assert.ok(!(await w.service.notesOn(ana, shareId)).recipes[0].noteIds.includes(apiId))
+  // Stop updating holds: the source renames api, the note stays as it was
+  graph.nodes = [{ key: 'api', text: 'api-edge' }, { key: 'db', text: 'database' }, { key: 'cache', text: 'cache' }]
+  w.advance(60_000)
+  await w.service.runNow(ana, id)
+  await w.drain()
+  assert.equal(w.slates.notesOf(mapId).find((n) => n.id === apiId).text, 'api-gateway', 'a note someone stopped updating stays as it is')
+  // its Undo (recipes.keepUpdating): the recipe keeps the note again and the next change reaches it
+  assert.deepEqual(await w.service.keepUpdating(ana, shareId, apiId), { noteId: apiId, owner: 'recipe' })
+  assert.ok((await w.service.notesOn(ana, shareId)).recipes[0].noteIds.includes(apiId))
+  await assert.rejects(w.service.keepUpdating(ana, shareId, apiId), { status: 404, code: 'not_found' }, 'already the recipe\'s')
+  await assert.rejects(w.service.keepUpdating(ana, shareId, dbId), { status: 409, code: 'changed_by_person' }, 'a note a person reworded stays theirs')
+  graph.nodes = [{ key: 'api', text: 'api-edge-2' }, { key: 'db', text: 'database' }, { key: 'cache', text: 'cache' }]
+  w.advance(60_000)
+  await w.service.runNow(ana, id)
+  await w.drain()
+  assert.equal(w.slates.notesOf(mapId).find((n) => n.id === apiId).text, 'api-edge-2')
+  // what the slate's panel shows of each recipe: its source, trigger, last run and project (for Open recipe)
+  const row = (await w.service.notesOn(ana, shareId)).recipes[0]
+  assert.equal(row.recipeId, 'test-graph')
+  assert.deepEqual(row.source, { repo: 'acme/api', more: 0 })
+  assert.equal(row.projectId, drive)
+  assert.equal(row.state, 'active')
+  assert.ok(row.trigger && row.trigger.kind !== 'manual')
+  assert.match(row.lastRunAt, /^\d{4}-\d\d-\d\dT/)
+  assert.equal('config' in row, false, 'never its settings')
+  // notes only: the lines it keeps are not counted as notes ("12 notes" for 7 notes and 5 lines)
+  const kinds = await w.store.notes.find({ instanceId: id, owner: 'recipe', kind: 'connector' }).toArray()
+  assert.ok(kinds.length > 0, 'it keeps lines too')
+  for (const line of kinds) assert.ok(!row.noteIds.includes(line.noteId), line.noteId)
 })
 
 test('a slate that changes mid-run is read again once; the status slate says what happened', async () => {

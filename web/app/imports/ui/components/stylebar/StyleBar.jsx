@@ -8,6 +8,7 @@ import LineBar from './LineBar'
 import CardBar from './CardBar'
 import BoardBar from './BoardBar'
 import BoardGear from './BoardGear'
+import EnterpriseSlot from '../../common/EnterpriseSlot'
 import './bar.css'
 
 /**
@@ -222,6 +223,11 @@ export default function StyleBar({
           {what === 'path' && (
             <BoardBar title={workshop.model.title} path={`${stepName(selectedPath.from)} to ${stepName(selectedPath.to)}`} mode={mode} barRef={barRef}
               onChangeBoard={onChangeBoard} />
+          )}
+          {/* Notes a recipe keeps up to date: "These notes update automatically" and Stop updating, over the bar
+              (under it when the bar is near the top of the canvas); enterprise code, nothing elsewhere. */}
+          {(what === 'note' || what === 'card') && at && !frame?.moving && (
+            <EnterpriseSlot name="note.recipes" slate={slate} noteIds={frame?.ids ?? []} editable={editable} placement={at.top < 160 ? 'below' : 'above'} />
           )}
           {what === 'card' && cardModel.controls.length > 0 && (
             <CardBar bar={cardModel} mode={mode} layer={layerRef.current} barRef={barRef} noteRect={noteRect}

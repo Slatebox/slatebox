@@ -1,77 +1,80 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// On a slate (slot canvas.recipes): which notes recipes keep up to date. The notes are real notes on
-// the canvas, never an overlay; this is the small panel beside the agents that says so:
-//   "Maintained by GitHub architect · runs for Ana: 42 notes" with Select them (the engine's own
-//   selection), and, when selected notes are kept by a recipe, "Kept up to date by GitHub architect"
-//   with Make it mine (the recipe never changes those notes again). Locking a note keeps it too.
-import React, { useEffect, useState } from 'react'
+// On a slate (slot canvas.recipes): which recipes keep notes here up to date. The notes are real notes on
+// the canvas, never an overlay; this is the small pill beside the agents that says so ("Kept up to date by
+// 2 recipes") and, opened, one row per recipe: its agent and logo, what it does in one phrase ("Redraws
+// this map from acme/api on every merge"), how many notes it keeps and its last run, with Show notes
+// (the engine's own selection) and Open recipe (its project's Recipes tab). Stopping a recipe updating a
+// note is not here: it is offered where the note is, in the note bar when such notes are selected
+// (SelectionRecipeNotice), with Undo.
+import React, { useEffect, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
+import { Link } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
-import recipesApi from './recipesApi'
-import { maintainedFrom, maintainedSummary, recipeErrorWords, selectedMaintained } from './recipesModel.mjs'
+import AutorenewIcon from '@mui/icons-material/Autorenew'
+import VendorLogo from '/imports/ui/components/VendorLogo.jsx'
+import { EDITING_STOPS, PANEL_HINT, maintainedPill, maintainedRows } from './recipesModel.mjs'
+import { useMaintained } from './useMaintained'
 
-const REFRESH_MS = 120000
-
-export default function MaintainedNotes({ slate, canEdit, readSelection }) {
+export default function MaintainedNotes({ slate }) {
   const shareId = slate?.shareId
-  const [instances, setInstances] = useState([])
+  const { recipes } = useMaintained(shareId)
   const [open, setOpen] = useState(false)
-  const [picked, setPicked] = useState([])
-  const [note, setNote] = useState('')
-  const load = () => recipesApi.notesOn({ shareId }).then((a) => setInstances(maintainedFrom(a)), () => setInstances([]))
+  const pillRef = useRef(null)
+  const panelRef = useRef(null)
+  // Escape closes the panel and gives focus back to the pill; opening moves focus into it.
   useEffect(() => {
-    if (!shareId) return undefined
-    load()
-    const timer = setInterval(load, REFRESH_MS)
-    return () => clearInterval(timer)
-  }, [shareId]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!open || !readSelection) return undefined
-    const read = () => setPicked(readSelection() || [])
-    read()
-    const timer = setInterval(read, 700)
-    return () => clearInterval(timer)
-  }, [open, readSelection])
-  const summary = maintainedSummary(instances)
-  if (!summary.length) return null
-  const kept = selectedMaintained(instances, picked)
-  function selectThem(noteIds) {
+    if (!open) return undefined
+    panelRef.current?.querySelector('button, a')?.focus()
+    const key = (e) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      pillRef.current?.focus()
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [open])
+  const rows = maintainedRows(recipes)
+  if (!rows.length) return null
+  function showNotes(noteIds) {
     const v2 = slate?.v2
     const nodes = noteIds.map((id) => v2?.getNode?.(id)).filter(Boolean)
     if (nodes.length && v2?.selectNodes) v2.selectNodes(nodes, false)
     else if (nodes.length && slate?.selectNodes) slate.selectNodes(nodes, false)
   }
-  async function makeMine(entry) {
-    setNote('')
-    try { await recipesApi.makeMine({ shareId, noteIds: entry.noteIds }); setNote('Those notes are yours now.'); load() } catch (e) { setNote(recipeErrorWords(e)) }
-  }
   return (
-    <Box data-maintained-notes="" sx={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 184px)', zIndex: 1200, display: { xs: 'none', md: 'block' } }}>
-      <Button size="small" variant="outlined" aria-expanded={open} onClick={() => setOpen(!open)} sx={{ bgcolor: 'background.paper' }}>
-        Kept up to date by {summary.length === 1 ? summary[0].agent.split(' · ')[0] : `${summary.length} recipes`}
+    <Box data-maintained-notes="" sx={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 184px)', zIndex: 1200 }}>
+      <Button ref={pillRef} size="small" variant="outlined" aria-expanded={open} aria-controls="maintained-notes-panel" startIcon={<AutorenewIcon aria-hidden />}
+        onClick={() => setOpen(!open)} sx={{ bgcolor: 'background.paper', '&:hover': { bgcolor: 'background.paper' } }}>
+        {maintainedPill(recipes)}
       </Button>
       {open && (
-        <Paper elevation={3} sx={{ position: 'absolute', bottom: 40, left: 0, width: 340, p: 1.5, display: 'grid', gap: 1 }}>
-          {summary.map((s) => (
-            <Box key={s.instanceId} sx={{ display: 'grid', gap: 0.5 }}>
-              <Typography variant="body2">{s.line}</Typography>
-              <Button size="small" sx={{ justifySelf: 'start' }} onClick={() => selectThem(s.noteIds)}>Select them</Button>
-            </Box>
-          ))}
-          {kept.map((k) => (
-            <Box key={k.instanceId} sx={{ borderTop: 1, borderColor: 'divider', pt: 1, display: 'grid', gap: 0.5 }}>
-              <Typography variant="body2" fontWeight={650}>{k.line}</Typography>
-              <Typography variant="caption" color="text.secondary">{k.noteIds.length === 1 ? 'The selected note' : `${k.noteIds.length} selected notes`} change when the source changes. Lock a note to keep it as it is.</Typography>
-              {canEdit && <Button size="small" sx={{ justifySelf: 'start' }} onClick={() => makeMine(k)}>Make it mine</Button>}
-            </Box>
-          ))}
-          {!kept.length && <Typography variant="caption" color="text.secondary">Edit one of these notes, or select it and choose Make it mine, and the recipe leaves it as you made it.</Typography>}
-          {note && <Typography role="status" variant="body2">{note}</Typography>}
+        <Paper ref={panelRef} id="maintained-notes-panel" role="region" aria-labelledby="maintained-notes-title" elevation={3}
+          sx={{ position: 'absolute', bottom: 40, left: 0, width: 'min(360px, calc(100vw - 32px))', maxHeight: 'min(70vh, 520px)', overflowY: 'auto', p: 1.5, display: 'grid', gap: 1.25 }}>
+          <Typography id="maintained-notes-title" component="h2" variant="subtitle2" fontWeight={700}>Recipes keeping this slate up to date</Typography>
+          <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1.25 }}>
+            {rows.map((r) => (
+              <Box component="li" key={r.instanceId} data-maintained-recipe={r.instanceId}
+                sx={{ display: 'grid', gridTemplateColumns: '32px 1fr', columnGap: 1.25, rowGap: 0.25, alignItems: 'start', '& + &': { borderTop: 1, borderColor: 'divider', pt: 1.25 } }}>
+                <Box sx={{ gridRow: 'span 3', pt: 0.25 }}>
+                  <VendorLogo vendor={r.integration} size={32} mark={18} radius="8px" decorative
+                    fallback={<Box component="span" aria-hidden sx={{ width: 32, height: 32, borderRadius: '8px', display: 'grid', placeItems: 'center', bgcolor: 'action.hover' }}><AutorenewIcon fontSize="small" /></Box>} />
+                </Box>
+                <Typography component="h3" variant="body2" fontWeight={700}>{r.title}</Typography>
+                <Typography variant="body2">{r.does}</Typography>
+                <Typography variant="caption" color="text.secondary">{r.meta}</Typography>
+                <Box sx={{ gridColumn: 2, display: 'flex', gap: 1, flexWrap: 'wrap', mt: 0.5 }}>
+                  <Button size="small" variant="outlined" onClick={() => showNotes(r.noteIds)} aria-label={`Show the notes ${r.title} keeps`}>Show notes</Button>
+                  {r.openPath && <Button size="small" component={Link} to={r.openPath} aria-label={`Open ${r.title} in its project`}>Open recipe</Button>}
+                </Box>
+              </Box>
+            ))}
+          </Box>
+          <Typography variant="caption" color="text.secondary" sx={{ borderTop: 1, borderColor: 'divider', pt: 1 }}>{PANEL_HINT} {EDITING_STOPS}</Typography>
         </Paper>
       )}
     </Box>
@@ -80,6 +83,4 @@ export default function MaintainedNotes({ slate, canEdit, readSelection }) {
 
 MaintainedNotes.propTypes = {
   slate: PropTypes.object,
-  canEdit: PropTypes.bool,
-  readSelection: PropTypes.func,
 }

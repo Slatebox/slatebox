@@ -23,7 +23,7 @@ import { nextDueFor, RECIPE_LIMITS } from './queue.mjs'
 import { docOf } from './store.mjs'
 import { newSecret, ROTATION_OVERLAP_MS } from './webhooks/sign.mjs'
 import { hostOf } from './webhooks/outbound.mjs'
-import { makeMine } from './ownership.mjs'
+import { canGiveBack, giveBack, makeMine } from './ownership.mjs'
 import { targetLine } from './permissions.mjs'
 import { pointerOf } from './webhooks/inbound.mjs'
 import { compileSpec } from './recipe-for.mjs'
@@ -625,7 +625,8 @@ export function createRecipeService(deps) {
       const rows = await notes.find({ slateId: slate.slateId, owner: 'recipe', gone: false }, { limit: 5000 }).toArray()
       const byInstance = new Map()
       for (const row of rows) {
-        if (row.pending) continue
+        // notes only: the lines between them are kept too, but "12 notes" for 7 notes and 5 lines misleads
+        if (row.pending || row.kind === 'connector') continue
         if (!byInstance.has(row.instanceId)) byInstance.set(row.instanceId, [])
         byInstance.get(row.instanceId).push(row.noteId)
       }
@@ -636,12 +637,25 @@ export function createRecipeService(deps) {
         const manifest = manifestFor(instance)
         const agentName = manifest?.agentName || instance.recipeId
         const ownerName = await firstName(instance.ownerId).catch(() => null)
-        out.push({ instanceId, name: instance.name, agentName, ownerName, runsFor: runsFor(agentName, ownerName), colorIndex: instance.colorIndex ?? 0, noteIds })
+        // what the slate's panel says of it: where it reads from (a repository's name, never its settings),
+        // what starts it, its last run, and whether this person can open its project's Recipes tab
+        const config = instance.config || {}
+        const repos = Array.isArray(config.repos) ? config.repos : config.repo ? [config.repo] : []
+        const trigger = (instance.triggers || manifest?.triggers || []).find((t) => t && t.kind !== 'manual' && (t.default !== false)) || null
+        const canOpen = rank(await roleIn(principal, instance.projectId).catch(() => null)) >= rank('viewer')
+        out.push({
+          instanceId, name: instance.name, agentName, ownerName, runsFor: runsFor(agentName, ownerName), colorIndex: instance.colorIndex ?? 0, noteIds,
+          recipeId: instance.recipeId, integration: manifest?.integration ?? null, state: instance.state,
+          source: repos.length ? { repo: String(repos[0]), more: repos.length - 1 } : null,
+          trigger: trigger ? { kind: trigger.kind, ...(trigger.event && { event: trigger.event }), ...(trigger.cron && { cron: trigger.cron }) } : null,
+          lastRunAt: instance.lastRun?.at ? new Date(instance.lastRun.at).toISOString() : null,
+          ...(canOpen && { projectId: instance.projectId }),
+        })
       }
       return { recipes: out, askAuto: await askAutoOn(principal, slate.slateId) }
     },
 
-    /** "Make it mine": a note a recipe keeps becomes the person's (the recipe never changes it again). */
+    /** Stop updating (recipes.makeMine): a note a recipe keeps becomes the person's (the recipe never changes it again). */
     async makeMine(principal, shareId, noteId) {
       const slate = await slateIdFor(principal, shareId)
       if (!slate?.canEdit) refuse(403, 'forbidden', 'Only people who can edit this slate can take a note over.')
@@ -649,6 +663,18 @@ export function createRecipeService(deps) {
       if (!rows.length) refuse(404, 'not_found', 'No recipe keeps that note.')
       for (const row of rows) await notes.updateOne({ _id: row._id }, { $set: makeMine(row, new Date(clock())) })
       return { noteId, owner: 'person' }
+    },
+
+    /** Keep updating (the Undo of Stop updating): a note taken on purpose, and not changed since, goes back to its recipe. */
+    async keepUpdating(principal, shareId, noteId) {
+      const slate = await slateIdFor(principal, shareId)
+      if (!slate?.canEdit) refuse(403, 'forbidden', 'Only people who can edit this slate can hand a note back to its recipe.')
+      const rows = await notes.find({ slateId: slate.slateId, noteId, owner: 'person', gone: { $ne: true } }).toArray()
+      if (!rows.length) refuse(404, 'not_found', 'No recipe stopped updating that note.')
+      const back = rows.filter(canGiveBack)
+      if (!back.length) refuse(409, 'changed_by_person', 'Someone changed that note since, so it stays theirs. The recipe leaves it alone.')
+      for (const row of back) await notes.updateOne({ _id: row._id }, { $set: giveBack(row, new Date(clock())) })
+      return { noteId, owner: 'recipe' }
     },
 
     // ---------- webhooks ----------

@@ -1,6 +1,6 @@
 // The recipes UI (design E): the project's Recipes tab, the install wizard (pick, connect, choose,
 // preview, turn on: enterprise/client/recipes/install), the run history, webhooks (secret shown once, test, delivery log), standing permissions
-// (off by default, exact scope), the switches, and the "Maintained by" panel on a slate. The words
+// (off by default, exact scope), the switches, and the "Kept up to date" panel on a slate. The words
 // and rules are pure (enterprise/client/recipes/recipesModel.mjs); the wiring is checked in source.
 // Living architecture ready (2026-11-30): a fresh draft's switches show their defaults, the schedule
 // is the recipe's own, a server without a GitHub App sends an admin to set it up and tells everyone
@@ -11,11 +11,12 @@ import { readFileSync, readdirSync } from 'node:fs'
 import {
   COMMON_EVENTS, CRON_PRESETS, RECIPES_OFF_COPY, ago, canPause, canResume, configFields, cronWords, defaultConfig,
   deliveryRow, formatDuration, formatTokens, groupCatalog, hookEvents, hookUrlProblem, inboundCurlSample,
-  interceptPoints, lastRunLine, maintainedSummary, nextRunLine, outputsLine,
-  permissionRows, previewSummary, recipeErrorWords, recipesAvailability, runRow, runsFor, selectedMaintained, stateChip, triggerWords,
+  interceptPoints, lastRunLine, maintainedPill, maintainedRows, nextRunLine, outputsLine, recipeDoesLine, recipeWhenWords, resumedWords, selectionNotice, stoppedWords,
+  permissionRows, previewSummary, recipeErrorWords, recipesAvailability, runRow, runsFor, stateChip, STOP_VS_LOCK, EDITING_STOPS, PANEL_HINT, triggerWords,
   until, validateConfig, validateCron, writePermissionText,
 } from '../enterprise/client/recipes/recipesModel.mjs'
 import * as living from '../enterprise/client/recipes/recipesModel.mjs'
+import { createMaintainedStore, eachNote } from '../enterprise/client/recipes/maintainedStore.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const ent = (path) => read('enterprise/client/' + path)
@@ -276,15 +277,128 @@ test('the delivery log rows', () => {
     { id: 'e1', event: 'run.finished', attempt: 2, state: 'Waiting to retry', code: 503, duration: '120 ms', when: '1 min ago' })
 })
 
-test('the slate panel: maintained notes per recipe, and the selected ones a recipe keeps', () => {
-  const on = [
-    { instanceId: 'i1', agentName: 'GitHub architect', ownerName: 'Ana Souza', noteIds: ['ga_1', 'ga_2', 'ga_3'] },
-    { instanceId: 'i2', agentName: 'Decision log', ownerName: 'Bo', noteIds: [] },
+// Owner feedback 2026-11-30: the panel said "Maintained by … · runs for Tim: 175 notes", "Select them" and a
+// mystery "Make it mine" under a broken sentence. Now: one row per recipe (what it does, notes, last run, Show
+// notes, Open recipe), and Stop updating only where the notes are, in the note bar, with Undo.
+const KEPT = [
+  { instanceId: 'i1', recipeId: 'github-architecture', agentName: 'GitHub architect', ownerName: 'Tim Heckel', integration: 'github', state: 'active',
+    source: { repo: 'Slatebox/slatebox', more: 0 }, trigger: { kind: 'vendor', event: 'github.push' }, lastRunAt: new Date(NOW - 2 * 3600e3).toISOString(),
+    projectId: 'p1', noteIds: ['ga_1', 'ga_2', 'ga_3'] },
+  { instanceId: 'i2', recipeId: 'github-mermaid-sync', agentName: 'Diagram keeper', ownerName: 'Tim', integration: 'github', state: 'paused',
+    source: { repo: 'acme/api', more: 2 }, trigger: { kind: 'vendor', event: 'github.push' }, lastRunAt: null, noteIds: ['dk_1'] },
+  { instanceId: 'i3', agentName: 'Decision keeper', ownerName: 'Bo', noteIds: [] },
+]
+
+test('the slate panel: one row per recipe keeping notes here, in plain words', () => {
+  const rows = maintainedRows(KEPT, NOW)
+  assert.deepEqual(rows.map((r) => r.title), ['GitHub architect', 'Diagram keeper'], 'a recipe keeping no notes here is not listed')
+  assert.equal(rows[0].does, 'Redraws this map from Slatebox/slatebox on every merge')
+  assert.equal(rows[0].meta, '3 notes · last run 2 h ago · runs for Tim')
+  assert.equal(rows[0].integration, 'github')
+  assert.equal(rows[0].openPath, '/projects/p1?tab=recipes&recipe=i1')
+  assert.deepEqual(rows[0].noteIds, ['ga_1', 'ga_2', 'ga_3'])
+  assert.equal(rows[1].does, 'Keeps this diagram in step with acme/api and 2 more repositories on every merge')
+  assert.equal(rows[1].meta, '1 note · no runs yet · Paused · runs for Tim')
+  assert.equal(rows[1].openPath, null, 'no Open recipe for someone outside its project')
+  assert.equal(maintainedPill(KEPT), 'Kept up to date by 2 recipes')
+  assert.equal(maintainedPill(KEPT.slice(0, 1)), 'Kept up to date by GitHub architect')
+  assert.equal(maintainedPill([]), '')
+  assert.deepEqual(maintainedRows(null), [])
+})
+
+test('what a recipe does, in one phrase, for every trigger kind', () => {
+  assert.equal(recipeWhenWords({ kind: 'schedule', cron: '0 3 * * *' }), 'every day at 03:00')
+  assert.equal(recipeWhenWords({ kind: 'vendor', event: 'github.pull_request' }), 'on every pull request')
+  assert.equal(recipeWhenWords({ kind: 'inbound' }), 'when its webhook is called')
+  assert.equal(recipeWhenWords({ kind: 'manual' }), '')
+  assert.equal(recipeWhenWords(null), '')
+  assert.equal(recipeDoesLine({ recipeId: 'linear-roadmap', integration: 'linear', trigger: { kind: 'vendor', event: 'linear.project' } }), 'Updates this roadmap from Linear as projects change')
+  assert.equal(recipeDoesLine({ recipeId: 'custom', integration: 'slack', trigger: { kind: 'schedule', cron: '0 9 * * *' } }), 'Updates these notes from Slack every day at 09:00')
+  assert.equal(recipeDoesLine({ recipeId: 'custom', integration: null, trigger: null }), 'Updates these notes')
+  assert.equal(recipeDoesLine({ recipeId: 'webhook-render', trigger: { kind: 'inbound' } }), 'Redraws these notes from its webhook when its webhook is called')
+})
+
+test('the note bar notice: only for selected notes a recipe keeps, with the words that explain it', () => {
+  assert.equal(selectionNotice(KEPT, ['mine_1']), null, 'a person’s own note: no notice')
+  assert.equal(selectionNotice(KEPT, []), null)
+  const one = selectionNotice(KEPT, ['dk_1', 'mine_1'])
+  assert.deepEqual(one.noteIds, ['dk_1'], 'Stop updating takes only the kept notes')
+  assert.equal(one.title, 'This note updates automatically')
+  assert.equal(one.explain, 'Diagram keeper changes it when the source changes. Stop updating keeps it as it is now, yours to edit.')
+  assert.equal(one.button, 'Stop updating')
+  assert.equal(one.buttonLabel, 'Stop updating this note')
+  const many = selectionNotice(KEPT, ['ga_1', 'ga_2', 'dk_1'])
+  assert.equal(many.title, 'These 3 notes update automatically')
+  assert.equal(many.explain, '2 recipes change them when the source changes. Stop updating keeps them as they are now, yours to edit.')
+  assert.equal(many.buttonLabel, 'Stop updating these 3 notes')
+  assert.deepEqual(many.agents, ['GitHub architect', 'Diagram keeper'])
+  assert.equal(STOP_VS_LOCK, 'Locking a note (More › Locked) keeps it as it is for everyone, people included.')
+})
+
+test('after Stop updating, and after its Undo', () => {
+  assert.equal(stoppedWords({ agents: ['GitHub architect'], done: 3 }), 'GitHub architect won’t change these 3 notes again.')
+  assert.equal(stoppedWords({ agents: ['Diagram keeper'], done: 1 }), 'Diagram keeper won’t change this note again.')
+  assert.equal(stoppedWords({ agents: ['A', 'B'], done: 2, failed: 1 }), 'The recipes won’t change these 2 notes again. 1 note couldn’t be changed. Try again.')
+  assert.equal(resumedWords({ agents: ['GitHub architect'], done: 3 }), 'GitHub architect updates these 3 notes again.')
+  assert.equal(resumedWords({ agents: ['GitHub architect'], done: 1, kept: 1 }), 'GitHub architect updates this note again. 1 note changed since, so it stays yours.')
+  assert.equal(resumedWords({ agents: ['A'], done: 0, kept: 2 }), '2 notes changed since, so they stay yours.')
+})
+
+test('the slate panel copy: plain words, no "Make it mine", no "Maintained by", no broken sentences', () => {
+  const words = [
+    ...maintainedRows(KEPT, NOW).flatMap((r) => [r.title, r.does, r.meta]), maintainedPill(KEPT),
+    ...Object.values(selectionNotice(KEPT, ['ga_1', 'dk_1'])).filter((v) => typeof v === 'string'),
+    ...Object.values(selectionNotice(KEPT, ['ga_1'])).filter((v) => typeof v === 'string'),
+    STOP_VS_LOCK, EDITING_STOPS, PANEL_HINT, stoppedWords({ agents: ['X'], done: 2 }), resumedWords({ agents: ['X'], done: 2, kept: 1 }),
   ]
-  assert.deepEqual(maintainedSummary(on).map((s) => s.line), ['Maintained by GitHub architect · runs for Ana: 3 notes'])
-  assert.deepEqual(selectedMaintained(on, ['ga_2', 'mine_1']), [{ instanceId: 'i1', agentName: 'GitHub architect', noteIds: ['ga_2'], line: 'Kept up to date by GitHub architect' }])
-  assert.deepEqual(selectedMaintained(on, ['mine_1']), [])
-  assert.deepEqual(maintainedSummary(null), [])
+  for (const w of words) {
+    assert.doesNotMatch(w, /Make it mine|Maintained by|Select them|\bAI\b|colour|behaviour|\bnote change\b|notes changes\b|undefined|null|NaN|\s{2}/, w)
+    assert.doesNotMatch(w, /^[a-z]/, `${w} starts with a capital`)
+  }
+  for (const f of ['MaintainedNotes.jsx', 'SelectionRecipeNotice.jsx', 'StoppedUndo.jsx']) {
+    const src = ent('recipes/' + f).replace(/\/\/.*$/gm, '')
+    assert.doesNotMatch(src, /Make it mine|Maintained by|Select them|\bAI\b/, f)
+  }
+})
+
+test('one shared answer per slate; Stop updating drops the notes at once and keeps its Undo', async () => {
+  let asked = 0
+  const store = createMaintainedStore({ fetch: async () => { asked += 1; return { recipes: KEPT } }, refreshMs: 0 })
+  const releaseA = store.use('s1')
+  const releaseB = store.use('s1')
+  await new Promise((r) => setTimeout(r, 0))
+  assert.equal(asked, 1, 'the panel and the note bar share one answer')
+  assert.equal(store.get().recipes.length, 3)
+  store.dropNotes(['ga_1'])
+  assert.deepEqual(store.get().recipes[0].noteIds, ['ga_2', 'ga_3'])
+  store.setStopped({ agents: ['GitHub architect'], noteIds: ['ga_1'], done: 1 })
+  assert.equal(store.get().stopped.done, 1)
+  store.use('s2')
+  assert.equal(store.get().stopped, null, 'another slate forgets the last Undo')
+  releaseA(); releaseB()
+  const r = await eachNote(['a', 'b', 'c'], async (id) => {
+    if (id === 'b') throw Object.assign(new Error('x'), { error: 'changed_by_person' })
+    if (id === 'c') throw new Error('down')
+  })
+  assert.deepEqual(r, { done: ['a'], failed: ['c'], refused: ['b'] })
+})
+
+test('Stop updating lives in the note bar (slot note.recipes), not in the panel', () => {
+  const bar = read('web/app/imports/ui/components/stylebar/StyleBar.jsx')
+  assert.match(bar, /<EnterpriseSlot name="note\.recipes" slate=\{slate\} noteIds=\{frame\?\.ids \?\? \[\]\} editable=\{editable\}/)
+  assert.match(ent('index.jsx'), /api\.fill\('note\.recipes', SelectionRecipeNotice\)/)
+  const notice = ent('recipes/SelectionRecipeNotice.jsx')
+  assert.match(notice, /stopUpdating\(shareId, notice\.noteIds, notice\.agents\)/)
+  assert.match(notice, /aria-label=\{notice\.buttonLabel\}/)
+  assert.match(notice, /STOP_VS_LOCK/)
+  const hook = ent('recipes/useMaintained.js')
+  assert.match(hook, /recipesApi\.makeMine\(\{ shareId, noteId \}\)/, 'one note per call: the action takes noteId')
+  assert.match(hook, /recipesApi\.keepUpdating\(\{ shareId, noteId \}\)/)
+  assert.match(ent('recipes/StoppedUndo.jsx'), />Undo</)
+  assert.match(ent('recipes/CanvasRecipes.jsx'), /<StoppedUndo slate=\{props\.slate\} \/>/)
+  const panel = ent('recipes/MaintainedNotes.jsx')
+  assert.doesNotMatch(panel, /makeMine|Stop updating<\/Button>/, 'the panel takes no notes over')
+  assert.match(ent('recipes/ProjectRecipes.jsx'), /get\('recipe'\)/, 'Open recipe opens that recipe')
 })
 
 test('the first run’s preview in one line', () => {
@@ -320,7 +434,7 @@ test('enterprise fills the recipe slots, outside the invited-agents switch', () 
 test('the UI calls the recipes.* actions by id; grant and revoke stay browser-only', () => {
   const api = ent('recipes/recipesApi.js')
   for (const id of ['catalog', 'list', 'get', 'create', 'update', 'preview', 'activate', 'run', 'pause', 'resume', 'delete', 'runs', 'undoRun',
-    'notesOn', 'transfer', 'grant', 'revoke', 'hooks.list', 'hooks.add', 'hooks.remove', 'hooks.rotate', 'hooks.test', 'deliveries', 'admin.setEnabled']) {
+    'notesOn', 'makeMine', 'keepUpdating', 'transfer', 'grant', 'revoke', 'hooks.list', 'hooks.add', 'hooks.remove', 'hooks.rotate', 'hooks.test', 'deliveries', 'admin.setEnabled']) {
     assert.match(api, new RegExp(`call\\('recipes\\.${id.replace('.', '\\.')}'`), id)
   }
   assert.match(api, /enterpriseSlots\.lockIfRefused\(error\)/)
@@ -385,18 +499,19 @@ test('switches: project pause for managers, the owner’s pause, the team toggle
 test('the slate panel selects with the engine and never draws over the canvas', () => {
   const panel = ent('recipes/MaintainedNotes.jsx')
   assert.match(panel, /v2\.selectNodes\(nodes, false\)/)
-  assert.match(panel, /Make it mine/)
-  assert.match(panel, /recipesApi\.makeMine\(\{ shareId, noteIds: entry\.noteIds \}\)/)
+  assert.match(panel, />Show notes</)
+  assert.match(panel, />Open recipe</)
+  assert.match(panel, /aria-expanded=\{open\} aria-controls="maintained-notes-panel"/)
   assert.doesNotMatch(panel.replace(/\/\/.*$/gm, ""), /<svg|getBoundingClientRect|overlay/i, "no drawing of its own over the canvas")
 })
 
 test('recipe copy says agent not AI, US spelling, sentence case buttons', () => {
   for (const f of ['recipesModel.mjs', 'install/InstallWizard.jsx', 'install/wizardModel.mjs', ...readdirSync(new URL('../enterprise/client/recipes/install/steps/', import.meta.url)).map((n) => `install/steps/${n}`), 'ConfigForm.jsx', 'ProjectRecipes.jsx', 'RecipeHooks.jsx', 'RecipeRuns.jsx',
-    'RecipePermissions.jsx', 'RecipesAdmin.jsx', 'TeamRecipes.jsx', 'ProfileRecipes.jsx', 'MaintainedNotes.jsx']) {
+    'RecipePermissions.jsx', 'RecipesAdmin.jsx', 'TeamRecipes.jsx', 'ProfileRecipes.jsx', 'MaintainedNotes.jsx', 'SelectionRecipeNotice.jsx', 'StoppedUndo.jsx']) {
     const src = ent('recipes/' + f)
     assert.doesNotMatch(src, /\bAI\b/, f)
     assert.doesNotMatch(src, /colour|organis|behaviour|licence|favourite/i, f)
-    assert.doesNotMatch(src, />(Run Now|Add A Recipe|Turn On|Send Test|New Secret|Undo This Run|Make It Mine|Select Them)</, f)
+    assert.doesNotMatch(src, />(Run Now|Add A Recipe|Turn On|Send Test|New Secret|Undo This Run|Make It Mine|Select Them|Show Notes|Open Recipe|Stop Updating)</, f)
   }
 })
 
