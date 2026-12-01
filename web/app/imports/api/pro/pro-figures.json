@@ -15,10 +15,10 @@
     }
   },
   "freeAgent": {
-    "guestPerDay": 5,
-    "unconfirmedPerDay": 8,
+    "guestPerDay": 10,
+    "unconfirmedPerDay": 13,
     "memberPerDay": 15,
-    "sentence": "Free on Slatebox Cloud every day, with no Pro: 15 agent requests once you confirm your email, 8 once you save your work, 5 as a guest. Past them, Slatebox Pro, a balance or your own key."
+    "sentence": "Free on Slatebox Cloud every day, with no Pro: 15 agent requests once you confirm your email, 13 once you save your work, 10 as a guest. Past them, Slatebox Pro, a balance or your own key."
   },
   "business": {
     "monthCentsPerSeat": 800,

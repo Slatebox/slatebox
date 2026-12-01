@@ -147,14 +147,14 @@
       "start.interview": 36,
       "start.build": 3
     },
-    "//agentAllowance": "Slatebox Cloud only, with the meter: the free agent allowance, agent requests a day (UTC day) on Slatebox's own models for everyone without Pro credits: asking the agent on a slate, drawing on the canvas, board drafts and their conversations, custom shapes (never voice, images, presentations or Slatebox Live). guestPerDay: a guest; unconfirmedPerDay: saved, email not confirmed; memberPerDay: a confirmed member. guestPerAddressPerDay: all guests and unconfirmed members behind one network address together; memberPerAddressPerDay: all confirmed members behind one. guestMicrosPerAddressPerDay: the most all guests and unconfirmed members behind one network address may cost a day, in micro-dollars (1000000 is $1). personMicrosPerDay: the most one person's free agent requests may cost a day ($0.60, a backstop: each request sets aside only its share). guestCloudMicrosPerDay: the most all guests and unconfirmed members may cost a day ($7), inside cloudMicrosPerDay, the most all free agent requests may cost a day ($20). 0 turns a part off. Past it the meter applies as always (Pro, a balance, an own key). Admin, AI control, Free agent allowance wins over this. See server/metering/agent-allowance.mjs.",
+    "//agentAllowance": "Slatebox Cloud only, with the meter: the free agent allowance, agent requests a day (UTC day) on Slatebox's own models for everyone without Pro credits: asking the agent on a slate, drawing on the canvas, board drafts and their conversations, custom shapes (never voice, images, presentations or Slatebox Live). guestPerDay: a guest; unconfirmedPerDay: saved, email not confirmed; memberPerDay: a confirmed member. guestPerAddressPerDay: all guests and unconfirmed members behind one network address together; memberPerAddressPerDay: all confirmed members behind one. guestMicrosPerAddressPerDay: the most all guests and unconfirmed members behind one network address may cost a day, in micro-dollars (2000000 is $2). personMicrosPerDay: the most one person's free agent requests may cost a day ($0.60, a backstop: each request sets aside only its share). guestCloudMicrosPerDay: the most all guests and unconfirmed members may cost a day ($7), inside cloudMicrosPerDay, the most all free agent requests may cost a day ($20). 0 turns a part off. Past it the meter applies as always (Pro, a balance, an own key). Admin, AI control, Free agent allowance wins over this. See server/metering/agent-allowance.mjs.",
     "agentAllowance": {
-      "guestPerDay": 5,
-      "unconfirmedPerDay": 8,
+      "guestPerDay": 10,
+      "unconfirmedPerDay": 13,
       "memberPerDay": 15,
-      "guestPerAddressPerDay": 20,
+      "guestPerAddressPerDay": 40,
       "memberPerAddressPerDay": 75,
-      "guestMicrosPerAddressPerDay": 1000000,
+      "guestMicrosPerAddressPerDay": 2000000,
       "personMicrosPerDay": 600000,
       "guestCloudMicrosPerDay": 7000000,
       "cloudMicrosPerDay": 20000000

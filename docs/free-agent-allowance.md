@@ -2,7 +2,8 @@
 
 On Slatebox Cloud everyone who has no Pro credits, guests included, gets a few agent requests a day for
 free. Slatebox pays for them on its own models. Past them, people keep going with Slatebox Pro, a balance,
-or their own key, as before. (Owner decision, 2026-11-30: "yes free agent allowance for everyone".)
+or their own key, as before. (Owner decision, 2026-11-30: "yes free agent allowance for everyone". Raised 2026-12-01: a guest 10
+a day, 13 once saved, four guests' worth per network address.)
 
 A self-hosted Slatebox has no meter, so none of this applies there: the agent runs on the administrator's
 or the person's own AI with no limits.
@@ -11,11 +12,11 @@ or the person's own AI with no limits.
 
 | Who | Agent requests a day (UTC) | Setting |
 |---|---|---|
-| A guest (no saved account yet) | 5 | `guestPerDay` |
-| A member who saved their work but has not confirmed their email | 8 | `unconfirmedPerDay` |
+| A guest (no saved account yet) | 10 | `guestPerDay` |
+| A member who saved their work but has not confirmed their email | 13 | `unconfirmedPerDay` |
 | A member with a confirmed email | 15 | `memberPerDay` |
 
-The count is one per person per day, whatever the account becomes during the day. A guest who used their 5
+The count is one per person per day, whatever the account becomes during the day. A guest who used their 10
 and saves their work gets 3 more at once, so the request they saved their work for runs. A member who
 confirms their email gets the rest of their 15. The count starts again at midnight UTC.
 
@@ -39,9 +40,9 @@ Each is kept with one conditional database update, so requests at the same momen
 
 | Cap | Default | Setting |
 |---|---|---|
-| All guests and unconfirmed members behind one network address, a day | 20 | `guestPerAddressPerDay` |
+| All guests and unconfirmed members behind one network address, a day | 40 | `guestPerAddressPerDay` |
 | All confirmed members behind one network address, a day | 75 | `memberPerAddressPerDay` |
-| What all guests and unconfirmed members behind one network address may cost Slatebox a day | $1 | `guestMicrosPerAddressPerDay` (micro-dollars) |
+| What all guests and unconfirmed members behind one network address may cost Slatebox a day | $2 | `guestMicrosPerAddressPerDay` (micro-dollars) |
 | What one person's free agent requests may cost Slatebox a day (a backstop) | $0.60 | `personMicrosPerDay` (micro-dollars) |
 | What all guests and unconfirmed members on Cloud may cost a day, inside the next cap | $7 | `guestCloudMicrosPerDay` (micro-dollars) |
 | What all free agent requests on Cloud may cost a day | $20 | `cloudMicrosPerDay` (micro-dollars) |
@@ -64,9 +65,9 @@ Each is kept with one conditional database update, so requests at the same momen
 ## What people see
 
 - Past the allowance, the refusal says what was free and the way on, for example:
-  - a guest: "You've used today's 5 free agent requests. Save your work to get 3 more today, or come back
+  - a guest: "You've used today's 10 free agent requests. Save your work to get 3 more today, or come back
     tomorrow."
-  - saved, not confirmed: "You've used today's 8 free agent requests. Confirm your email to get 7 more
+  - saved, not confirmed: "You've used today's 13 free agent requests. Confirm your email to get 2 more
     today. Past those, keep going with Slatebox Pro, $5 a month, or a balance, or your own key."
   - a member: "You've used today's 15 free agent requests. They come back tomorrow, or keep going now with
     Slatebox Pro, $5 a month, or a balance, or your own key."
@@ -105,9 +106,9 @@ Deploy settings (`settings.json`, checked at start; a wrong value stops the serv
 ```json
 "metering": {
   "agentAllowance": {
-    "guestPerDay": 5, "unconfirmedPerDay": 8, "memberPerDay": 15,
-    "guestPerAddressPerDay": 20, "memberPerAddressPerDay": 75,
-    "guestMicrosPerAddressPerDay": 1000000, "personMicrosPerDay": 600000,
+    "guestPerDay": 10, "unconfirmedPerDay": 13, "memberPerDay": 15,
+    "guestPerAddressPerDay": 40, "memberPerAddressPerDay": 75,
+    "guestMicrosPerAddressPerDay": 2000000, "personMicrosPerDay": 600000,
     "guestCloudMicrosPerDay": 7000000, "cloudMicrosPerDay": 20000000
   }
 }

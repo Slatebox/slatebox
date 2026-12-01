@@ -45,8 +45,8 @@ test.afterEach(() => installMeter(null))
 // ---------- the defaults and settings ----------
 test('the defaults live in one place, in the meter\'s own units, and settings.example.json says the same', () => {
   assert.deepEqual({ ...DEFAULT_AGENT_ALLOWANCE }, {
-    guestPerDay: 5, unconfirmedPerDay: 8, memberPerDay: 15, guestPerAddressPerDay: 20, memberPerAddressPerDay: 75,
-    guestMicrosPerAddressPerDay: 1_000_000, personMicrosPerDay: 600_000, guestCloudMicrosPerDay: 7_000_000, cloudMicrosPerDay: 20_000_000,
+    guestPerDay: 10, unconfirmedPerDay: 13, memberPerDay: 15, guestPerAddressPerDay: 40, memberPerAddressPerDay: 75,
+    guestMicrosPerAddressPerDay: 2_000_000, personMicrosPerDay: 600_000, guestCloudMicrosPerDay: 7_000_000, cloudMicrosPerDay: 20_000_000,
   })
   assert.equal(DEFAULT_METERING.agentAllowance, DEFAULT_AGENT_ALLOWANCE)
   assert.deepEqual(resolveMetering().agentAllowance, { ...DEFAULT_AGENT_ALLOWANCE })
@@ -66,7 +66,7 @@ test('the defaults live in one place, in the meter\'s own units, and settings.ex
   // the site and the docs state these from the app's figures (scripts/pro-figures.mjs freeAgent)
   const proFigures = JSON.parse(read('web/app/imports/api/pro/pro-figures.json'))
   assert.deepEqual([proFigures.freeAgent.guestPerDay, proFigures.freeAgent.unconfirmedPerDay, proFigures.freeAgent.memberPerDay], [d.guestPerDay, d.unconfirmedPerDay, d.memberPerDay])
-  assert.match(proFigures.freeAgent.sentence, /^Free on Slatebox Cloud every day, with no Pro: 15 agent requests once you confirm your email, 8 once you save your work, 5 as a guest\./)
+  assert.match(proFigures.freeAgent.sentence, /^Free on Slatebox Cloud every day, with no Pro: 15 agent requests once you confirm your email, 13 once you save your work, 10 as a guest\./)
   const example = JSON.parse(read('web/app/settings.example.json'))
   assert.deepEqual(example.metering.agentAllowance, { ...DEFAULT_AGENT_ALLOWANCE })
   assert.match(example.metering['//agentAllowance'], /Slatebox Cloud only/)
@@ -76,7 +76,7 @@ test('the defaults live in one place, in the meter\'s own units, and settings.ex
 test('settings: the operator sets them (checked at start), an administrator\'s stored value wins, a wrong stored value is left out, 0 turns a part off', () => {
   assert.equal(resolveMetering({ deploy: { agentAllowance: { guestPerDay: 3 } } }).agentAllowance.guestPerDay, 3)
   assert.equal(resolveMetering({ deploy: { agentAllowance: { guestPerDay: 3 } }, stored: { agentAllowance: { guestPerDay: 7 } } }).agentAllowance.guestPerDay, 7)
-  assert.equal(resolveMetering({ stored: { agentAllowance: { guestPerDay: 'lots', memberPerDay: 9 } } }).agentAllowance.guestPerDay, 5)
+  assert.equal(resolveMetering({ stored: { agentAllowance: { guestPerDay: 'lots', memberPerDay: 9 } } }).agentAllowance.guestPerDay, DEFAULT_AGENT_ALLOWANCE.guestPerDay)
   assert.equal(resolveMetering({ stored: { agentAllowance: { guestPerDay: 'lots', memberPerDay: 9 } } }).agentAllowance.memberPerDay, 9)
   assert.equal(resolveAgentAllowance({ deploy: { '//': 'note', memberPerDay: 0 } }).memberPerDay, 0)
   for (const bad of [{ guestPerDay: -1 }, { guestPerDay: 1.5 }, { freeForever: 3 }, { cloudMicrosPerDay: 1e12 }, [], 'five']) {
@@ -90,7 +90,7 @@ test('settings: the operator sets them (checked at start), an administrator\'s s
 // ---------- who gets it, for what ----------
 test('who: a guest, a saved account whose email is not confirmed, and a member without Pro; never Pro, and an own key first', () => {
   assert.deepEqual([agentTier({ anonymous: true }), agentTier({ emailVerified: false }), agentTier({ emailVerified: true })], ['guest', 'unconfirmed', 'member'])
-  const tiers = [[guestPerson, 'guest', 5], [unconfirmed, 'unconfirmed', 8], [member, 'member', 15]]
+  const tiers = [[guestPerson, 'guest', 10], [unconfirmed, 'unconfirmed', 13], [member, 'member', 15]]
   for (const [person, tier, perDay] of tiers) {
     const d = decide(person)
     assert.deepEqual([d.ok, d.route, d.allowance.agent, d.allowance.tier, d.allowance.perDay, d.allowance.left], [true, 'allowance', true, tier, perDay, perDay], tier)
@@ -155,26 +155,26 @@ test('daily reset: the count is by UTC day, so the last second of one day and th
   assert.equal(dayKey(Date.parse('2026-11-30T19:00:00-05:00')), '2026-12-01')
 })
 
-test('a guest: 5 a day; saving their work gives 3 more at once (the request they saved for runs); confirming gives 7 more', async () => {
+test('a guest: 10 a day; saving their work gives 3 more at once (the request they saved for runs); confirming gives 2 more', async () => {
   const person = { ...guestPerson }
   const w = await meterWorld({ person, settings: cloud(), address: ADDRESS })
-  for (let i = 0; i < 5; i++) assert.equal(await ask('workshop'), 'allowance')
-  await assert.rejects(ask('workshop'), error => error.error === 'guest' && error.reason === "You've used today's 5 free agent requests. Save your work to get 3 more today, or come back tomorrow.")
+  for (let i = 0; i < 10; i++) assert.equal(await ask('workshop'), 'allowance')
+  await assert.rejects(ask('workshop'), error => error.error === 'guest' && error.reason === "You've used today's 10 free agent requests. Save your work to get 3 more today, or come back tomorrow.")
   // the guest saves their work: the same account, now a member whose email is not confirmed
   Object.assign(person, { anonymous: false })
   for (let i = 0; i < 3; i++) assert.equal(await ask('workshop'), 'allowance', `after saving ${i + 1}`)
   await assert.rejects(ask('workshop'), error => error.error === 'pro'
-    && error.reason === "You've used today's 8 free agent requests. Confirm your email to get 7 more today. Past those, keep going with Slatebox Pro, $5 a month, or a balance, or your own key.")
+    && error.reason === "You've used today's 13 free agent requests. Confirm your email to get 2 more today. Past those, keep going with Slatebox Pro, $5 a month, or a balance, or your own key.")
   // confirmed
   Object.assign(person, { emailVerified: true })
-  for (let i = 0; i < 7; i++) assert.equal(await ask('workshop'), 'allowance', `after confirming ${i + 1}`)
+  for (let i = 0; i < 2; i++) assert.equal(await ask('workshop'), 'allowance', `after confirming ${i + 1}`)
   await assert.rejects(ask('workshop'), error => error.error === 'pro' && /^You've used today's 15 free agent requests\./.test(error.reason))
   assert.equal(dayRow(w)[AGENT_FIELD], 15, 'one count for the day, whatever the account became')
   const today = counter(w, `global:${dayKey(NOW)}`)
-  assert.deepEqual([today['agentUsesBy.guest'], today['agentUsesBy.unconfirmed'], today['agentUsesBy.member']], [5, 3, 7])
+  assert.deepEqual([today['agentUsesBy.guest'], today['agentUsesBy.unconfirmed'], today['agentUsesBy.member']], [10, 3, 2])
   // guests and unconfirmed members share the place's guest count; a confirmed member counts on the members' one
-  assert.equal(counter(w, `address:agent-guest:${ADDRESS}:${dayKey(NOW)}`)[AGENT_FIELD], 8)
-  assert.equal(counter(w, `address:agent:${ADDRESS}:${dayKey(NOW)}`)[AGENT_FIELD], 7)
+  assert.equal(counter(w, `address:agent-guest:${ADDRESS}:${dayKey(NOW)}`)[AGENT_FIELD], 13)
+  assert.equal(counter(w, `address:agent:${ADDRESS}:${dayKey(NOW)}`)[AGENT_FIELD], 2)
 })
 
 test('a guest or an unconfirmed member whose network address is not known gets none (accounts like theirs cost nothing to make); a confirmed member does', async () => {
@@ -513,8 +513,8 @@ test('messages per state: what was free, what is left, then the way on; "agent",
   assert.equal(agentLeftWords(1), 'You have 1 free agent request left today.')
   assert.equal(agentLeftWords(0), 'You have no free agent requests left today. They come back tomorrow.')
   const own = cloud(), noOwn = cloud({ ownKeys: false })
-  assert.equal(agentUsedUpWords('guest', 5, own), "You've used today's 5 free agent requests. Save your work to get 3 more today, or come back tomorrow.")
-  assert.equal(agentUsedUpWords('unconfirmed', 8, noOwn), "You've used today's 8 free agent requests. Confirm your email to get 7 more today. Past those, keep going with Slatebox Pro, $5 a month, or a balance.")
+  assert.equal(agentUsedUpWords('guest', 10, own), "You've used today's 10 free agent requests. Save your work to get 3 more today, or come back tomorrow.")
+  assert.equal(agentUsedUpWords('unconfirmed', 13, noOwn), "You've used today's 13 free agent requests. Confirm your email to get 2 more today. Past those, keep going with Slatebox Pro, $5 a month, or a balance.")
   assert.equal(agentUsedUpWords('member', 15, noOwn), "You've used today's 15 free agent requests. They come back tomorrow, or keep going now with Slatebox Pro, $5 a month, or a balance.")
   assert.equal(agentUsedUpWords('member', 15, own), "You've used today's 15 free agent requests. They come back tomorrow, or keep going now with Slatebox Pro, $5 a month, or a balance, or your own key.")
   // with nothing more for saving or confirming, the words never promise more
@@ -537,12 +537,12 @@ test('messages per state: what was free, what is left, then the way on; "agent",
   // at the shared budget's smaller-drafts stage, the "N more" is that stage's
   const level = budget.smallerAiAt
   const g = agentPerDay('guest', own, level), u = agentPerDay('unconfirmed', own, level), m = agentPerDay('member', own, level)
-  assert.ok(g < 5 && u < 8 && m < 15)
+  assert.ok(g < 10 && u < 13 && m < 15)
   assert.equal(agentUsedUpWords('guest', g, own, level), `You've used today's ${g} free agent ${g === 1 ? 'request' : 'requests'}. ${u - g > 0 ? `Save your work to get ${u - g} more today, or come back tomorrow.` : 'They come back tomorrow. Save your work to keep your slate.'}`)
   assert.ok(agentUsedUpWords('unconfirmed', u, own, level).includes(m - u > 0 ? `Confirm your email to get ${m - u} more today.` : 'They come back tomorrow'))
   assert.ok(!agentUsedUpWords('guest', g, own, level).includes('get 3 more'))
   assert.equal(decide(member, { usage: { agentToday: { uses: m } }, global: { monthFreeMicros: budget.monthlyMicros * budget.smallerAiAt / 100 } }).message.startsWith(`You've used today's ${m} free agent requests.`), true)
-  assert.equal(agentAllowanceSummary({ person: { ...guestPerson }, usage: { agentToday: { uses: 5 } }, settings: own }).words, agentUsedUpWords('guest', 5, own))
+  assert.equal(agentAllowanceSummary({ person: { ...guestPerson }, usage: { agentToday: { uses: 10 } }, settings: own }).words, agentUsedUpWords('guest', 10, own))
   assert.equal(agentAllowanceSummary({ person: { ...member, freeStopped: true }, settings: own }).left, 0)
   assert.equal(agentAllowanceSummary({ person: { ...withPro }, settings: own }), null)
   // the low-water notice in a slate's conversation
@@ -604,7 +604,7 @@ test('the methods: a person\'s (or guest\'s) own allowance today, and the admin\
   for (const name of ['meter.agentAllowance', 'meter.agentAllowanceAdmin', 'meter.setAgentAllowance']) assert.ok(constants.includes(`'${name}'`), name)
   // the admin form: only what changed, dollars to micro-dollars, wrong input in words
   const form = agentAllowanceForm(DEFAULT_AGENT_ALLOWANCE)
-  assert.deepEqual([form.guestPerDay, form.guestMicrosPerAddressPerDay, form.personMicrosPerDay, form.guestCloudMicrosPerDay, form.cloudMicrosPerDay], ['5', '1', '0.6', '7', '20'])
+  assert.deepEqual([form.guestPerDay, form.guestMicrosPerAddressPerDay, form.personMicrosPerDay, form.guestCloudMicrosPerDay, form.cloudMicrosPerDay], ['10', '2', '0.6', '7', '20'])
   assert.deepEqual(agentAllowanceInput({ ...form, guestPerDay: '3', cloudMicrosPerDay: '25' }, DEFAULT_AGENT_ALLOWANCE), { guestPerDay: 3, cloudMicrosPerDay: 25_000_000 })
   assert.throws(() => agentAllowanceInput({ guestPerDay: 'many' }, DEFAULT_AGENT_ALLOWANCE), /enter a number/)
   assert.throws(() => agentAllowanceInput({ guestPerDay: '2.5' }, DEFAULT_AGENT_ALLOWANCE), /whole number/)

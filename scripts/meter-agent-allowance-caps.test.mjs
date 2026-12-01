@@ -4,7 +4,7 @@
 //    board cards in Ask Slatebox, out of sight: the notice is pinned above the message box and a refusal
 //    is scrolled into view;
 // 2. meter.agentAllowance counted only the person's own uses: after an address used its 20 guest
-//    requests, a new guest was told "5 left" and then refused. The count is now the smallest every bound
+//    requests, a new guest was told "5 left" and then refused (the defaults then; 40 and 10 since 2026-12-01). The count is now the smallest every bound
 //    leaves (the person's, the address's, the guests' part of Cloud's day, Cloud's day), and an address
 //    bound says it is the network's;
 // 3. openai.welcome answered a refusal like a reply (it posted the words in the chat and returned
@@ -30,7 +30,7 @@ const NEED = 30_000
 const summary = (person, over = {}) => agentAllowanceSummary({ person, settings: cloud(), needMicros: NEED, cloudDay: { micros: 0, guestMicros: 0 }, ...over })
 const NETWORK_USED_UP = 'Free agent requests from this network are used up for today. They come back tomorrow.'
 
-test('a new guest on an address whose 20 guest requests are used up is told so, not "5 left"', () => {
+test('a new guest on an address whose 40 guest requests are used up is told so, not "10 left"', () => {
   const s = summary(guest, { place: { uses: DEFAULT_AGENT_ALLOWANCE.guestPerAddressPerDay, micros: 0 } })
   assert.equal(s.left, 0)
   assert.equal(s.reason, 'address')
@@ -38,21 +38,21 @@ test('a new guest on an address whose 20 guest requests are used up is told so, 
   assert.equal(s.words, NETWORK_USED_UP)
   assert.doesNotMatch(s.words, /\d+ free agent requests? left/)
   // an unconfirmed member shares the guests' count there
-  assert.equal(summary(unconfirmed, { place: { uses: 20, micros: 0 } }).reason, 'address')
+  assert.equal(summary(unconfirmed, { place: { uses: 40, micros: 0 } }).reason, 'address')
   // a confirmed member has their own count per address (75)
-  assert.equal(summary(member, { place: { uses: 20, micros: 0 } }).left, 15)
+  assert.equal(summary(member, { place: { uses: 40, micros: 0 } }).left, 15)
   assert.equal(summary(member, { place: { uses: 75, micros: 0 } }).reason, 'address')
 })
 
 test('the count is the smallest every bound leaves, and an address bound says it is the network\'s', () => {
-  // the address has 1 left, the guest 5: 1, on this network
-  const one = summary(guest, { place: { uses: 19, micros: 0 } })
+  // the address has 1 left, the guest 10: 1, on this network
+  const one = summary(guest, { place: { uses: 39, micros: 0 } })
   assert.deepEqual([one.left, one.low, one.network], [1, true, true])
   assert.equal(one.words, 'You have 1 free agent request left today on this network.')
   // the guest's own count is the smaller one: their own words, no network
-  const own = summary(guest, { usage: { agentToday: { uses: 3 } }, place: { uses: 10, micros: 0 } })
+  const own = summary(guest, { usage: { agentToday: { uses: 8 } }, place: { uses: 10, micros: 0 } })
   assert.deepEqual([own.left, own.network, own.words], [2, undefined, 'You have 2 free agent requests left today.'])
-  // the address's spend for guests ($1 a day) counts too, in requests at a draft's cost
+  // the address's spend for guests ($2 a day) counts too, in requests at a draft's cost
   const spent = summary(guest, { place: { uses: 2, micros: DEFAULT_AGENT_ALLOWANCE.guestMicrosPerAddressPerDay - 2 * NEED } })
   assert.deepEqual([spent.left, spent.network], [2, true])
   assert.equal(summary(guest, { place: { uses: 2, micros: DEFAULT_AGENT_ALLOWANCE.guestMicrosPerAddressPerDay } }).reason, 'address')
@@ -68,9 +68,9 @@ test('the count is the smallest every bound leaves, and an address bound says it
   assert.equal(summary(guest, { noAddress: true }).reason, 'no-address')
   assert.equal(summary(member, { noAddress: true }).left, 15)
   // the person's own uses come first, as the refusal says them
-  assert.equal(summary(guest, { usage: { agentToday: { uses: 5 } }, place: { uses: 20, micros: 0 } }).words, agentUsedUpWords('guest', 5, cloud()))
+  assert.equal(summary(guest, { usage: { agentToday: { uses: 10 } }, place: { uses: 40, micros: 0 } }).words, agentUsedUpWords('guest', 10, cloud()))
   // nothing known about the address or Cloud's day: the person's own count, as before
-  assert.deepEqual(agentAllowanceSummary({ person: guest, settings: cloud() }), { tier: 'guest', perDay: 5, left: 5, low: false, words: 'You have 5 free agent requests left today.' })
+  assert.deepEqual(agentAllowanceSummary({ person: guest, settings: cloud() }), { tier: 'guest', perDay: 10, left: 10, low: false, words: 'You have 10 free agent requests left today.' })
   assert.deepEqual(agentLeft({ person: 4, address: 2 }), { left: 2, network: true })
   assert.deepEqual(agentLeft({ person: 2, address: 4 }), { left: 2, network: false })
   assert.deepEqual(agentLeft({ person: 2 }), { left: 2, network: false })

@@ -49,20 +49,21 @@ export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop'
 // (checked at start) and an administrator in Admin → AI control → Free agent allowance (stored in the
 // meter's settings document, which wins). Uses are whole agent requests; amounts are micro-dollars.
 export const DEFAULT_AGENT_ALLOWANCE = Object.freeze({
-  // a guest (no saved account): enough for a first slate and a couple of changes
-  guestPerDay: 5,
+  // a guest (no saved account): enough for a first slate and a few rounds of changes (owner, 2026-12-01: 10)
+  guestPerDay: 10,
   // a member who saved their work and has not confirmed their email yet: saving gives a few more at
   // once, so the request a guest saved their work for runs
-  unconfirmedPerDay: 8,
+  unconfirmedPerDay: 13,
   // a member with a confirmed email
   memberPerDay: 15,
-  // all guests and unconfirmed members behind one network address together, a day (a household, an office)
-  guestPerAddressPerDay: 20,
+  // all guests and unconfirmed members behind one network address together, a day (a household, an office:
+  // four guests' worth)
+  guestPerAddressPerDay: 40,
   // all confirmed members behind one network address together, a day (five people's worth)
   memberPerAddressPerDay: 75,
-  // the most all guests and unconfirmed members behind one network address may cost Slatebox a day: $1
-  // (20 requests at about $0.05)
-  guestMicrosPerAddressPerDay: 1_000_000,
+  // the most all guests and unconfirmed members behind one network address may cost Slatebox a day: $2
+  // (40 requests at about $0.05)
+  guestMicrosPerAddressPerDay: 2_000_000,
   // the most one person's free agent requests may cost Slatebox a day: $0.60, a backstop that fits a
   // member's 15 drafts at their usual cost (catalogue estimate $0.03) with room to spare
   personMicrosPerDay: 600_000,
