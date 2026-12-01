@@ -272,14 +272,15 @@ test('outside Slatebox: no permission, an approval card; a granted scope, the ch
   assert.equal(card.state, 'waiting')
   const statusId = await slateByRole(w, id, 'status')
   assert.match(w.slates.notesOf(statusId).map((n) => n.text).join('\n'), /Waiting for your approval: Comment on pull requests, acme\/api #7/)
-  // only the person, signed in, approves; a token cannot
-  await assert.rejects(w.service.decideWrite(w.agent('ana'), card._id, 'approve'), { code: 'session_required' })
+  // the person approves; their agent too, only with recipes:grant (owner decision 2026-11-30; recipe-agent-power.test.mjs)
+  await assert.rejects(w.service.decideWrite(w.agent('ana'), card._id, 'approve'), { status: 403, code: 'insufficient_scope' })
+  assert.equal((await w.store.cards.findOne({ _id: card._id })).state, 'waiting', 'still waiting')
   const done = await w.service.decideWrite(ana, card._id, 'approve')
   assert.equal(done.state, 'done')
   assert.equal(w.performed.length, 1)
   assert.ok(w.audits.some((a) => a.action === 'recipe.outside_write'))
   // a standing permission: the next run makes it directly
-  await assert.rejects(w.service.grant(w.agent('ana'), id, { kind: 'github.pr_comment', scope: { repos: ['acme/api'] } }), { code: 'session_required' })
+  await assert.rejects(w.service.grant(w.agent('ana'), id, { kind: 'github.pr_comment', scope: { repos: ['acme/api'] } }), { status: 403, code: 'insufficient_scope' })
   await assert.rejects(w.service.grant(ana, id, { kind: 'github.pull_request', scope: {} }), { code: 'not_offered' })
   const granted = await w.service.grant(ana, id, { kind: 'github.pr_comment', scope: { repos: ['acme/api'] } })
   assert.equal(granted.describe, 'Comment on pull requests in acme/api')

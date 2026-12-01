@@ -229,7 +229,8 @@ test('Turn on keeps its own copy of the spec; the first run suggests; a change i
   assert.equal(updated.recipe.specHash, specHash(changed))
   assert.match(updated.recipe.card[1].text, /labeled Urgent/)
   await assert.rejects(w.service.update(ana, id, { spec: { ...changed, read: [] } }), { code: 'bad_spec' })
-  await assert.rejects(w.service.update(w.agent('ana'), id, { applyMode: 'auto' }), { code: /keep_first_run|session_required/ })
+  // auto from an agent needs recipes:grant as well (owner decision 2026-11-30)
+  await assert.rejects(w.service.update(w.agent('ana'), id, { applyMode: 'auto' }), { code: /keep_first_run|insufficient_scope/ })
   // a built-in never takes a spec
   await assert.rejects(w.service.create(ana, drive, { recipeId: 'test-graph', spec: triage(), config: { repo: 'acme/api' } }), { code: 'invalid_request' })
 })

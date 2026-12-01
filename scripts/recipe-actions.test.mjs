@@ -1,6 +1,6 @@
 // recipes.* in the action registry (enterprise/server/recipes/actions.mjs): every one is accepted
 // by the app's registry, the scopes recipes need are exactly what these actions check, the
-// permission and admin ones are people-only Meteor methods, literal routes come before
+// admin ones and the team's switch are people-only Meteor methods, literal routes come before
 // /recipes/{instanceId}, and the service's refusals reach callers with their codes.
 // Run with: node --import ./scripts/enterprise-resolve.mjs --test scripts/recipe-actions.test.mjs
 import test from 'node:test'
@@ -32,18 +32,28 @@ test('every recipes action is accepted, with the scopes recipes add', () => {
   assert.deepEqual(registry.neededScopes().filter((s) => s.startsWith('recipes:')), ENTERPRISE_ONLY_SCOPES.filter((s) => s.startsWith('recipes:')))
 })
 
-test('permissions outside Slatebox, approvals and the server switch: people only, in the app', () => {
+test('the server\'s and the team\'s switches: people only, in the app; permissions outside Slatebox reach the person\'s agent behind recipes:grant', () => {
   const registry = build()
   // Restated (agent parity 2, 2026-11-30): recipes.pauseMine and recipes.team.get reach agents (below); a team's
   // switch (recipes.team.set) stays a team admin's own, in the app, like every team-wide setting.
-  for (const id of ['recipes.grant', 'recipes.revoke', 'recipes.decideWrite', 'recipes.admin.setEnabled', 'recipes.admin.status', 'recipes.admin.pauseAll', 'recipes.team.set']) {
+  for (const id of ['recipes.admin.setEnabled', 'recipes.admin.status', 'recipes.admin.pauseAll', 'recipes.team.set']) {
     const action = registry.get(id)
     assert.deepEqual(action.principals, ['person'], id)
     assert.equal(action.mounts.http, null, id)
     assert.ok(isNeverBound(id), id)
   }
+  // Restated (owner decision 2026-11-30): an agent acting for its person may do what the person could in the app,
+  // outside Slatebox too. A standing permission and an approval need recipes:grant; taking one back, recipes:write.
+  // The guardrails are tested in recipe-agent-power.test.mjs.
+  for (const [id, scope] of [['recipes.grant', 'recipes:grant'], ['recipes.revoke', 'recipes:write'], ['recipes.decideWrite', 'recipes:grant']]) {
+    const action = registry.get(id)
+    assert.deepEqual(action.principals, ['person', 'agent'], id)
+    assert.ok(action.mounts.http, id)
+    assert.equal(action.scope, scope, id)
+    assert.equal(isNeverBound(id), false, id)
+  }
   const bound = boundActions(registry).map((a) => a.id).filter((id) => id.startsWith('recipes.'))
-  assert.ok(bound.includes('recipes.run') && bound.includes('recipes.hooks.add') && !bound.includes('recipes.grant'))
+  assert.ok(bound.includes('recipes.run') && bound.includes('recipes.hooks.add') && bound.includes('recipes.grant') && !bound.includes('recipes.team.set'))
   for (const action of boundActions(registry)) if (action.kind === 'write') assert.ok(['optional', 'required'].includes(action.idempotency), action.id)
 })
 
@@ -67,7 +77,7 @@ test('literal routes come before /recipes/{instanceId}', () => {
   assert.ok(paths.indexOf('GET /recipes/picker-options') < paths.indexOf('GET /recipes/{instanceId}'))
 })
 
-test('a token runs a recipe through the registry; refusals keep their codes; grant needs a person', async () => {
+test('a token runs a recipe through the registry; refusals keep their codes; grant needs recipes:grant', async () => {
   const w = createRecipeWorld({ recipes: [{ manifest: testGraph.manifest, run: testGraph.run }], vendors: { github: { tree: async () => ({ sha: 's', nodes: [{ key: 'a', text: 'a' }], edges: [] }) } } })
   const drive = w.projects.addDrive({ ownerId: 'ana' })
   const registry = build(() => w.service)
@@ -79,7 +89,10 @@ test('a token runs a recipe through the registry; refusals keep their codes; gra
   assert.equal(ran.body.state, 'queued')
   await assert.rejects(registry.run(token, 'recipes.run', { instanceId, data: { nodes: 'no' } }), { status: 400, code: 'bad_payload' })
   await assert.rejects(registry.run({ ...token, scopes: ['recipes:read'] }, 'recipes.run', { instanceId }), { status: 403, code: 'insufficient_scope' })
-  await assert.rejects(registry.run(token, 'recipes.grant', { instanceId, kind: 'github.pr_comment', scope: { repos: ['acme/api'] } }), { status: 403, code: 'session_required' })
+  // Restated (owner decision 2026-11-30): a token grants as its person would, when it holds recipes:grant
+  await assert.rejects(registry.run(token, 'recipes.grant', { instanceId, kind: 'github.pr_comment', scope: { repos: ['acme/api'] } }), { status: 403, code: 'insufficient_scope', details: { requiredScope: 'recipes:grant' } })
+  const granted = await registry.run({ ...token, scopes: [...token.scopes, 'recipes:grant'] }, 'recipes.grant', { instanceId, kind: 'github.pr_comment', scope: { repos: ['acme/api'] } })
+  assert.equal(granted.body.describe, 'Comment on pull requests in acme/api')
   const listed = await registry.run(token, 'recipes.list', { projectId: drive })
   assert.equal(listed.body.recipes[0].runsFor, 'Test cartographer · runs for Ana')
 })

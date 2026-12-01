@@ -4,8 +4,8 @@
 // Standing permissions: the changes outside Slatebox a recipe may make without asking each time
 // (a check on pushes, a pull request on slatebox/… branches, a Slack post). Each row says exactly
 // what and where, is off until the person turns it on, and is recorded in the activity log. Without
-// one, the recipe puts an approval card on its status slate instead. Only a signed-in person grants:
-// never a token, exec or MCP (recipes.grant is in NEVER_BOUND).
+// one, the recipe puts an approval card on its status slate instead. The person grants here; their
+// agent may too, through a token or connection that holds recipes:grant (recipes.grant, service.mjs).
 import React, { useState } from 'react'
 import PropTypes from 'prop-types'
 import Box from '@mui/material/Box'

@@ -174,20 +174,22 @@ test('an item turned down is no longer its team\'s; a reviewer\'s change is chec
   await assert.rejects(lib.library.get(person('ben'), { itemId: other.itemId }), { status: 404 })
 })
 
-test('only its own person banks a recipe; an agent adds one but never turns on one built from words', async () => {
+test('only its own person banks a recipe; an agent adds one, and turns on one that posts outside only with recipes:grant', async () => {
   const lib = library()
   const made = await lib.w.service.create(person('ana'), lib.anaDrive, { recipeId: 'custom', spec: triage(), config: { team: [TEAM], channel: [CHANNEL] } })
   lib.w.projects.share(lib.anaDrive, 'cy', 'viewer')
   await assert.rejects(lib.library.saveDraft(person('cy'), { kind: 'recipe', instanceId: made.recipe.instanceId }), { status: 403 })
   await assert.rejects(lib.w.service.copyTo(person('cy'), made.recipe.instanceId, lib.cyDrive), { status: 403 })
-  await assert.rejects(lib.w.service.activate(lib.w.agent('ana'), made.recipe.instanceId), { code: 'session_required' })
+  // Restated (owner decision 2026-11-30): its person's agent turns it on with recipes:grant, as the person would
+  await assert.rejects(lib.w.service.activate(lib.w.agent('ana'), made.recipe.instanceId), { code: 'insufficient_scope' })
   await lib.w.service.activate(person('ana'), made.recipe.instanceId)
 })
 
 // Agent parity 2 (2026-11-30): an agent turns on a recipe it built from its person's words when every part stays inside
-// Slatebox (reads, keeps slates, posts nothing): the parts that only read. Posting outside, or a spec from the library
-// (someone else's words), still waits for the person; and only the recipe's own person's agent.
-test('an agent turns on a recipe built from words that posts nothing outside Slatebox; one that posts, or from the library, waits for its person', async () => {
+// Slatebox (reads, keeps slates, posts nothing), with recipes:write. Restated by owner decision the same day: posting
+// outside, or a spec from the library (someone else's words), the agent turns on too when its token holds recipes:grant
+// (the person chose it); without it, it is told the permission it lacks. Only the recipe's own person's agent.
+test('an agent turns on a recipe built from words that posts nothing outside Slatebox; one that posts, or from the library, needs recipes:grant', async () => {
   const lib = library()
   const inside = { ...urgent(), name: 'Urgent issues, kept on a board' }
   assert.equal(inside.write, undefined, 'it posts nothing outside Slatebox')
@@ -196,12 +198,15 @@ test('an agent turns on a recipe built from words that posts nothing outside Sla
   assert.equal(on.recipe.state, 'active')
   const posts = await lib.w.service.create(lib.w.agent('ana'), lib.anaDrive, { recipeId: 'custom', spec: triage(), config: { team: [TEAM], channel: [CHANNEL] } })
   assert.ok(triage().write?.length, 'the triage recipe posts to Slack')
-  await assert.rejects(lib.w.service.activate(lib.w.agent('ana'), posts.recipe.instanceId), { status: 403, code: 'session_required' })
+  await assert.rejects(lib.w.service.activate(lib.w.agent('ana'), posts.recipe.instanceId), { status: 403, code: 'insufficient_scope', details: { requiredScope: 'recipes:grant' } })
   const fromLibrary = await lib.w.service.create(lib.w.agent('ana'), lib.anaDrive, { recipeId: 'custom', spec: inside, config: { team: [TEAM] }, libraryItemId: 'item1', libraryVersion: 1 })
-  await assert.rejects(lib.w.service.activate(lib.w.agent('ana'), fromLibrary.recipe.instanceId), { status: 403, code: 'session_required' })
-  // another person's agent never turns on ana's
+  await assert.rejects(lib.w.service.activate(lib.w.agent('ana'), fromLibrary.recipe.instanceId), { status: 403, code: 'insufficient_scope' })
+  const granting = lib.w.agent('ana', ['recipes:read', 'recipes:write', 'recipes:run', 'recipes:grant'])
+  assert.equal((await lib.w.service.activate(granting, posts.recipe.instanceId)).recipe.state, 'active')
+  assert.equal((await lib.w.service.activate(granting, fromLibrary.recipe.instanceId)).recipe.state, 'active')
+  // another person's agent never turns on ana's, whatever its scopes
   const other = await lib.w.service.create(lib.w.agent('ana'), lib.anaDrive, { recipeId: 'custom', spec: inside, config: { team: [TEAM] } })
-  await assert.rejects(lib.w.service.activate(lib.w.agent('ben'), other.recipe.instanceId), (error) => error.status === 403 || error.status === 404)
+  await assert.rejects(lib.w.service.activate(lib.w.agent('ben', ['recipes:read', 'recipes:write', 'recipes:run', 'recipes:grant']), other.recipe.instanceId), (error) => error.status === 403 || error.status === 404)
 })
 
 test('an update taken from the library records the version it follows', async () => {

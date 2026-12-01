@@ -37,8 +37,10 @@ test('a server serves its own exec client: every bound action, enterprise ones t
   assert.deepEqual(names, buildClientManifest(registry).methods.map((method) => method.name))
   for (const id of ['recipes.draft', 'recipes.create', 'recipes.update', 'recipes.activate', 'recipes.pause', 'recipes.run', 'recipes.hooks.add', 'integrations.list', 'smartComponents.draft'])
     assert.ok(names.includes(id), id)
-  // recipes.pauseMine reaches agents since agent parity 2; a team's switch (recipes.team.set) never does
-  for (const never of ['apiTokens.create', 'exec.run', 'recipes.grant', 'recipes.decideWrite', 'recipes.team.set'])
+  // recipes.pauseMine reaches agents since agent parity 2, and a person's permissions outside Slatebox since
+  // 2026-11-30 (recipes.grant, recipes.decideWrite, behind recipes:grant); a team's switch (recipes.team.set) never does
+  for (const id of ['recipes.grant', 'recipes.revoke', 'recipes.decideWrite']) assert.ok(names.includes(id), id)
+  for (const never of ['apiTokens.create', 'exec.run', 'recipes.team.set', 'recipes.admin.setEnabled'])
     assert.equal(names.includes(never), false, never)
   assert.ok(answer.body.typed.some((tool) => tool.method === 'recipes.create'), 'a typed tool for each')
   // the package takes every one of them: the server's routes pass its checks

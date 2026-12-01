@@ -42,7 +42,9 @@ for (const [edition, { settings, access }] of Object.entries(editions)) {
     for (const id of ['recipes.pauseMine', 'recipes.team.get', 'smartComponents.refine', 'slates.updateSettings', 'versions.list', 'versions.get', 'versions.restore',
       'presentations.live.start', 'presentations.live.move', 'presentations.live.end', 'presentations.live.get'])
       assert.ok(bound.includes(id) && methods.has(id), `${id} is bound into the exec client`)
-    // and what stays a person's own never is
-    for (const id of ['recipes.team.set', 'recipes.grant', 'recipes.decideWrite']) assert.equal(methods.has(id), false, `${id} stays a person's`)
+    // a person's permissions outside Slatebox are their agent's too since 2026-11-30 (behind recipes:grant)
+    for (const id of ['recipes.grant', 'recipes.revoke', 'recipes.decideWrite']) assert.ok(bound.includes(id) && methods.has(id), `${id} is bound into the exec client`)
+    // and what stays a team admin's or an administrator's never is
+    for (const id of ['recipes.team.set', 'recipes.admin.setEnabled', 'recipes.admin.pauseAll']) assert.equal(methods.has(id), false, `${id} stays a person's`)
   })
 }

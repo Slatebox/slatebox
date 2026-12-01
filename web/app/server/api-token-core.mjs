@@ -20,15 +20,17 @@ import { createHash, randomBytes } from 'node:crypto'
 export const API_TOKEN_SCOPES = [
   'slates:read', 'slates:write', 'slates:add-photo', 'slates:share', 'slates:delete', 'ai:settings', 'ai:admin', 'ai:admin:read', 'team:export', 'team:import', 'team:move', 'library:review', 'profile:read', 'profile:write', 'audit:read',
   'projects:read', 'projects:write', 'projects:share',
-  // recipes (enterprise/server/recipes): read a project's recipes, change them, run them
-  'recipes:read', 'recipes:write', 'recipes:run',
+  // recipes (enterprise/server/recipes): read a project's recipes, change them, run them; and recipes:grant, what
+  // reaches outside Slatebox as the person would in the app (turn on one that posts outside or came from the
+  // library, give a recipe a standing permission, approve its waiting changes, let its updates apply on their own)
+  'recipes:read', 'recipes:write', 'recipes:run', 'recipes:grant',
   // Slatebox Live (enterprise/server/live): the person's listening status, minutes and calls; bring a past Zoom meeting in
   'live:read', 'live:write',
 ]
 // The scopes only enterprise actions check (recipes.*, enterprise/server/recipes/actions.mjs): a
 // registry built without enterprise code needs none of them (scripts/recipe-actions.test.mjs checks
 // the enterprise registry needs every one).
-export const ENTERPRISE_ONLY_SCOPES = Object.freeze(['recipes:read', 'recipes:write', 'recipes:run', 'live:read', 'live:write'])
+export const ENTERPRISE_ONLY_SCOPES = Object.freeze(['recipes:read', 'recipes:write', 'recipes:run', 'recipes:grant', 'live:read', 'live:write'])
 export const ACTIVE_TOKEN_LIMIT = 10
 
 export function hashApiToken(token) {

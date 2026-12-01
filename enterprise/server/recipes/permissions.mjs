@@ -2,13 +2,14 @@
 // Not MIT: see enterprise/README.md.
 //
 // Changes outside Slatebox (a pull request in someone's GitHub, a post in their Slack): never made
-// without a person's say.
-//   standing permission   a signed-in person grants one per recipe, per kind, with an exact scope
-//                         ("pull requests in acme/api, branches slatebox/…, only docs/architecture/*.mmd"),
-//                         optionally until a date. Only in the app: never a token, a script or MCP
-//                         (recipes.grant is DDP-only and NEVER_BOUND). Granted and revoked in the log.
-//   no permission         the change waits as an action card on the recipe's status slate; a person
-//                         approving it makes it once.
+// without the say of the person the recipe runs for, given by them or by their agent for them.
+//   standing permission   the person a recipe runs for grants one per recipe, per kind, with an exact
+//                         scope ("pull requests in acme/api, branches slatebox/…, only docs/architecture/*.mmd"),
+//                         optionally until a date: in the app, or through their agent whose token holds
+//                         recipes:grant (service.mjs mayReachOutside). Granted and revoked in the log, with
+//                         the agent named when it was one.
+//   no permission         the change waits as an action card on the recipe's status slate; the person
+//                         (or their agent with recipes:grant) approving it makes it once.
 //   hard limits           no permission lifts these: never merge, never delete, never push to a
 //                         default or protected branch, a pull request only from slatebox/ branches,
 //                         a Slack post only in a channel the permission names.
@@ -108,7 +109,7 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     return manifest?.writes?.find((w) => w.kind === kind) || null
   }
 
-  /** A standing permission. Only a person signed in to the app calls this (recipes.grant). */
+  /** A standing permission. The service calls this for the recipe's person or their agent (recipes.grant). */
   async function grant(userId, instance, kind, scope, expiresAt = null) {
     if (instance.ownerId !== userId) throw new PermissionRefused(403, 'not_owner', 'Only the person a recipe runs for can let it change things outside Slatebox.')
     if (!WRITE_KINDS.includes(kind)) throw new PermissionRefused(400, 'unknown_kind', 'That is not a change a recipe can make.')

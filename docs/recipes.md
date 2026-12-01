@@ -188,11 +188,13 @@ these.
 
 The MCP tools are `recipes_draft`, `recipes_preview`, `recipes_create`, `recipes_copy_to`, and in the
 library `save_library_draft` (`kind: "recipe"`: kept private), `library_set_audience`,
-`use_library_item` (a recipe with `projectId`) and `submit_to_library`. An agent may draft, try,
-save and add a recipe, and turn on a built-in one; a recipe built from words is turned on only by its
-person, signed in (403 `session_required` for a token). A recipe on only suggests, and only the
-person lets it apply on its own or post without asking. What a draft leaves out of what was asked
-(the slate chat, say) is said on its card (`leftOut`).
+`use_library_item` (a recipe with `projectId`) and `submit_to_library`. An agent acting for its
+person may do with recipes what that person could in the app (see [From an agent](#from-an-agent-a-script-or-the-cli)):
+draft, try, save, add and turn on a recipe; one built from words that posts outside Slatebox, or one
+from the library, needs `recipes:grant` on its token as well (403 `insufficient_scope` without it). A
+recipe on only suggests until its person, or their agent with `recipes:grant`, lets it apply on its
+own or post without asking. What a draft leaves out of what was asked (the slate chat, say) is said on
+its card (`leftOut`).
 
 ## The built-in recipes
 
@@ -234,8 +236,9 @@ the Service map, Modules and API surface first, then the module slates of the mo
 files. Turning it on yourself, signed in, gives each one the permission its words name: pull requests
 from `slatebox/architecture` only, changing only `docs/architecture/**`, so Slatebox opens and
 updates that pull request on its own; take it back in the Diagrams as code's Settings and each update
-waits as an approval card instead. Turned on by an agent, a resume or a take-over, no permission is
-given. When another Diagrams as code already uses `slatebox/architecture` in that repository, the new
+waits as an approval card instead. Turned on with `recipes.activate`, a resume or a take-over, no
+permission is given (an agent with `recipes:grant` gives it with `recipes.grant`, as you would in
+Settings). When another Diagrams as code already uses `slatebox/architecture` in that repository, the new
 one gets its own branch (`slatebox/architecture-<tag>`); two never share a branch. It starts once you
 keep Living architecture's first diagrams (or once a first build too large for suggestions is saved),
 so it never writes a file with nothing in it; a slate with no notes is never written. The files are a
@@ -508,8 +511,9 @@ and the project index say the schedule as it is set ("Runs on every push to the 
 ## Changes outside Slatebox
 
 A recipe never changes anything outside Slatebox on its own. Each kind is a separate permission the
-owner grants on the recipe, in the app only (never a token, a script or MCP), showing exactly what
-and where:
+owner grants on the recipe, showing exactly what and where: in the app, or through their agent
+(`recipes.grant`, a token with `recipes:grant`; see below). The change is always made through the
+owner's own connected account, and the limits below hold whoever granted it:
 
 | Kind | Example scope | Limits no permission lifts |
 |---|---|---|
@@ -521,8 +525,8 @@ and where:
 | `linear.update_project` | Change a project's target date when its card moves on the live roadmap, for the WEB team | Only a project's target date, never another field; only the granted and picked teams; never create, delete or archive. Needs date changes allowed when Linear was connected (Integrations › Linear) |
 
 Without a permission, the change becomes an approval card on the recipe's status slate; approving it
-runs it once. Every change made is recorded as `recipe.outside_write`. Taking a permission back stops
-the recipe until it is resumed.
+(the owner, or their agent with `recipes.decideWrite`) runs it once. Every change made is recorded as
+`recipe.outside_write`. Taking a permission back stops the recipe until it is resumed.
 
 ## Turning recipes on, and every switch
 
@@ -555,7 +559,30 @@ opens a metered action for its owner.
 ## From an agent, a script or the CLI
 
 The `recipes.*` actions are on `/api/v1` and over DDP (scopes `recipes:read`, `recipes:write`,
-`recipes:run`). The main ones:
+`recipes:run`, `recipes:grant`). An agent acting for its person (their token, or an app they
+connected) may do with recipes everything that person could do in the app (owner decision
+2026-11-30). What reaches outside Slatebox needs `recipes:grant`, which the person picks when they
+make the token or allow the app (**Let my recipes change things outside Slatebox, and approve their
+changes**): turning on a recipe built from words that posts outside Slatebox or came from the
+library, `recipes.grant`, `recipes.decideWrite`, and `recipes.update` with `applyMode: "auto"`.
+Without it the call answers 403 `insufficient_scope` with `details.requiredScope`. The guardrails:
+
+- **Never past the person.** Only the recipe's own person's agent: their recipes, their role in the
+  project, their own connected accounts, the recipe's own offer and every hard limit above.
+- **The switches win.** The server's and the team's recipes switches (Team settings, a team admin's)
+  refuse an agent's grant, approval and turn-on with 409 `recipes_off`; "pause all my recipes" and a
+  project's pause refuse an approval with 409 `recipes_paused`. The switches themselves
+  (`recipes.team.set`, `recipes.admin.*`) stay in the app, never a token's.
+- **In the activity log.** Each step is recorded as the agent's, for its person ("Claude, for Ana"),
+  with the door it came through (`api`, `mcp`, `exec`).
+- **Pausable and undoable.** The person (or any agent of theirs, with `recipes:write`) pauses,
+  revokes (`recipes.revoke`, which pauses the recipe) or switches auto apply back; a changed spec ends
+  every standing permission.
+- **Connected apps.** An app connected over OAuth gets `recipes:grant` only when it asked for it and
+  the person allowed it; an automation service's sign-in (Zapier, Make) and a recipe's own run never
+  reach outside Slatebox.
+
+The main ones:
 
 | Action | HTTP |
 |---|---|
@@ -569,6 +596,9 @@ The `recipes.*` actions are on `/api/v1` and over DDP (scopes `recipes:read`, `r
 | `recipes.saveNow` | `POST /recipes/{instanceId}/save-now` (`{ shareId? }`: a synced slate to its repository now; counted with Run now) |
 | `recipes.syncedOn` | `GET /slates/{shareId}/recipe-sync` (the repository, file and commit a slate is synced with) |
 | `recipes.pause`, `recipes.resume` | `POST /recipes/{instanceId}/pause`, `/resume` |
+| `recipes.grant` | `POST /recipes/{instanceId}/permissions` (`{ kind, scope, expiresAt? }`, `recipes:grant`) |
+| `recipes.revoke` | `DELETE /recipe-permissions/{grantId}` (the recipe pauses until resumed) |
+| `recipes.decideWrite` | `POST /recipe-cards/{cardId}/decision` (`{ decision: "approve" \| "decline" }`, `recipes:grant`) |
 | `recipes.runs` | `GET /recipes/{instanceId}/runs` |
 | `recipes.undoRun` | `POST /recipe-runs/{runId}/undo` |
 | `recipes.hooks.*` | `/recipes/hooks…` (see [webhooks.md](webhooks.md)) |

@@ -512,7 +512,7 @@ export function createLibraryCore(deps) {
     if (!input.projectId) throw fail(400, 'invalid_request', 'Pick the project it keeps up to date (projectId).', { field: 'projectId' })
     const spec = version.content?.spec
     if (mode === 'preview') return { shareId: null, itemId: item._id, version: version.n, name: item.title, card: version.content?.card || [] }
-    // An agent may add it as a draft; only its person turns on a recipe built from words (recipes.activate).
+    // An agent may add it as a draft; its person turns it on, or their agent whose token holds recipes:grant (recipes.activate).
     let made
     try {
       made = await hooks.install(principal, { itemId: item._id, version: version.n, spec, projectId: input.projectId, title: input.name || item.title })

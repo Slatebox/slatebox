@@ -2,13 +2,18 @@
 // Not MIT: see enterprise/README.md.
 //
 // recipes.* as registry actions: each a Meteor method the app's Recipes tab calls, and (all but the
-// permission and admin ones) an /api/v1 route, an exec call and an MCP tool, with the same checks
-// (service.mjs). Scopes: recipes:read, recipes:write, recipes:run.
-// Never a token's, a script's or MCP's: recipes.grant and recipes.revoke (a standing permission to
-// change things outside Slatebox), recipes.decideWrite (approving one such change) and
-// recipes.admin.* (the install switch) and recipes.team.set (a team admin's switch for every project of the
-// team, like every team-wide setting): DDP only, people only, and NEVER_BOUND. recipes.pauseMine (stop or
-// restart everything that runs for you) and recipes.team.get (whether your team allows recipes) reach agents.
+// admin ones and the team's switch) an /api/v1 route, an exec call and an MCP tool, with the same checks
+// (service.mjs). Scopes: recipes:read, recipes:write, recipes:run, recipes:grant.
+// An agent acting for its person may do with recipes what that person could in the app (owner decision
+// 2026-11-30): with recipes:grant it also reaches outside Slatebox as the person would: recipes.grant (a
+// standing permission, within the person's own connected accounts), recipes.decideWrite (approving a
+// waiting change), turning on a recipe that posts outside or came from the library (recipes.activate) and
+// letting one apply its updates on its own (recipes.update applyMode auto). Never more than the person's own
+// rights; the team's and the server's switches still win; the activity log names the agent and its person.
+// Taking a permission back (recipes.revoke) narrows, so recipes:write is enough.
+// Never a token's, a script's or MCP's: recipes.admin.* (the install switch) and recipes.team.set (a team
+// admin's switch for every project of the team, like every team-wide setting): DDP only, people only, and
+// NEVER_BOUND. recipes.pauseMine and recipes.team.get (whether your team allows recipes) reach agents.
 // Literal routes come before /recipes/{instanceId} (Express matches in order).
 import { defineAction } from '/server/actions/registry.mjs'
 import { cardIdInput, draftOutput, empty, grantIdInput, hookIdInput, hookOutput, instanceIdInput, obj, open, projectIdInput, recipeOutput, runIdInput, runOutput, setupOutput, shareIdInput, specInput, triggerInput } from './schemas.mjs'
@@ -18,6 +23,8 @@ const RUNS = 'each run is recorded by the runner as recipe.run, coalesced per re
 const recipesBase = { toolset: 'recipes', principals: ['person', 'agent'] }
 const write = { kind: 'write', idempotency: 'optional', changesNoSlate: true }
 const people = { toolset: 'recipes', principals: ['person'], mounts: { ddp: true } }
+// What reaches outside Slatebox, when an agent asks: the handler checks it for those inputs (service.mjs mayReachOutside).
+const OUTSIDE = 'recipes:grant'
 
 /** The actions, over a getter for the running recipes service (set at server start). */
 export function recipeActions(service) {
@@ -222,8 +229,9 @@ export function recipeActions(service) {
       ...write,
       id: 'recipes.update',
       title: 'Change a recipe',
-      description: 'Change a recipe that runs for you: its config, triggers, name, applyMode (auto saves its updates directly on the slates it made, once you kept its first run\'s suggestions; suggest shows them for people to keep; auto is for you, signed in, only), or, for a recipe built from words, its spec (a change recipes.draft made, once you confirmed it).',
+      description: 'Change a recipe that runs for you: its config, triggers, name, applyMode (auto saves its updates directly on the slates it made, once you kept its first run\'s suggestions; suggest shows them for people to keep; auto from a token needs recipes:grant as well), or, for a recipe built from words, its spec (a change recipes.draft made, once you confirmed it). A changed spec ends the recipe\'s standing permissions.',
       scope: 'recipes:write',
+      alsoScopes: [OUTSIDE],
       mounts: { ddp: true, http: { method: 'PATCH', path: '/recipes/{instanceId}', operationId: 'updateRecipe' } },
       tool: { name: 'recipes_update', title: 'Change a recipe', description: 'Change a recipe that runs for you: what it reads, when it runs, its name, or whether its updates apply without asking.' },
       input: obj({ instanceId: instanceIdInput, spec: specInput, config: { type: 'object' }, triggers: { type: 'array', maxItems: 8, items: triggerInput }, name: { type: 'string', maxLength: 120 }, applyMode: { type: 'string', enum: ['suggest', 'auto'] }, libraryVersion: { type: 'integer', minimum: 1, description: 'With spec: the library version that spec is (an update taken from the library item it was added from).' } }, ['instanceId']),
@@ -257,10 +265,11 @@ export function recipeActions(service) {
       ...write,
       id: 'recipes.activate',
       title: 'Turn a recipe on',
-      description: 'Turn on a recipe that runs for you; its first run is queued at once. Its first run suggests (ghost notes people keep or discard); keep them to let later runs apply automatically.',
+      description: 'Turn on a recipe that runs for you; its first run is queued at once. Its first run suggests (ghost notes people keep or discard); keep them to let later runs apply automatically. A recipe built from words that posts outside Slatebox, or one from the library, needs recipes:grant as well from a token. Each change outside Slatebox still waits for approval (recipes.decideWrite) unless the recipe holds a permission for it (recipes.grant).',
       scope: 'recipes:write',
+      alsoScopes: [OUTSIDE],
       mounts: { ddp: true, http: { method: 'POST', path: '/recipes/{instanceId}/activate', operationId: 'activateRecipe' } },
-      tool: { name: 'recipes_activate', title: 'Turn a recipe on', description: 'Turn a recipe on. Its first run starts now and suggests its slates for you to keep.' },
+      tool: { name: 'recipes_activate', title: 'Turn a recipe on', description: 'Turn a recipe on. Its first run starts now and suggests its slates for you to keep. Anything it would post outside Slatebox waits for approval unless you let it.' },
       input: obj({ instanceId: instanceIdInput }, ['instanceId']),
       output: open({ recipe: recipeOutput, runId: { type: 'string' } }),
       audit: { inside: SERVICE },
@@ -450,40 +459,46 @@ export function recipeActions(service) {
       audit: { inside: SERVICE },
       handler: call((s, p, i) => s.copyTo(p, i.instanceId, i.projectId)),
     }),
-    // People only, in the app: never a token, a script or MCP (NEVER_BOUND).
+    // Outside Slatebox, as the person would in the app: a person, or their agent with recipes:grant (revoking narrows: recipes:write).
     defineAction({
-      ...people,
+      ...recipesBase,
       ...write,
       id: 'recipes.grant',
       title: 'Let a recipe change something outside Slatebox',
-      description: 'A standing permission: this recipe may make this kind of change, inside this scope, without asking each time (until expiresAt, when given). Signed-in people only.',
-      scope: 'recipes:write',
+      description: 'A standing permission: this recipe, which runs for you, may make this kind of change, inside this scope, without asking each time (until expiresAt, when given). It is made through your own connected account, and the hard limits stay (never merge, delete or push to a default or protected branch; a Slack post only in the channels named). One per kind: a new one replaces the last. Take it back with recipes.revoke. The kinds and scopes a built-in offers are in recipes.catalog (writes); a recipe built from words offers what its spec posts (write).',
+      scope: OUTSIDE,
       openWorld: true,
+      mounts: { ddp: true, http: { method: 'POST', path: '/recipes/{instanceId}/permissions', operationId: 'grantRecipePermission' } },
+      tool: { name: 'recipes_grant', title: 'Let a recipe change something outside Slatebox', description: 'Let a recipe that runs for you make one kind of change outside Slatebox, such as a Slack post or a pull request, within a scope, without asking each time.', annotations: { destructiveHint: true } },
       input: obj({ instanceId: instanceIdInput, kind: { type: 'string', enum: ['github.check_run', 'github.pr_comment', 'github.pull_request', 'slack.post', 'google.write_sheet'] }, scope: { type: 'object' }, expiresAt: { type: 'string', maxLength: 40 } }, ['instanceId', 'kind', 'scope']),
       output: open({ grantId: { type: 'string' }, kind: { type: 'string' }, describe: { type: 'string' } }),
       audit: { inside: SERVICE },
       handler: call((s, p, i) => s.grant(p, i.instanceId, i)),
     }),
     defineAction({
-      ...people,
+      ...recipesBase,
       ...write,
       id: 'recipes.revoke',
       title: 'Take back a recipe\'s permission',
-      description: 'Take back a standing permission. The recipe pauses until you resume it.',
+      description: 'Take back a standing permission (its grantId, from recipes.get permissions). The recipe pauses until you resume it.',
       scope: 'recipes:write',
+      mounts: { ddp: true, http: { method: 'DELETE', path: '/recipe-permissions/{grantId}', operationId: 'revokeRecipePermission' } },
+      tool: { name: 'recipes_revoke', title: 'Take back a recipe\'s permission', description: 'Take back a permission a recipe has to change something outside Slatebox. The recipe pauses until it is resumed.' },
       input: obj({ grantId: grantIdInput }, ['grantId']),
       output: open({ revoked: { type: 'boolean' } }),
       audit: { inside: SERVICE },
       handler: call((s, p, i) => s.revoke(p, i.grantId)),
     }),
     defineAction({
-      ...people,
+      ...recipesBase,
       ...write,
       id: 'recipes.decideWrite',
       title: 'Approve or decline a change outside Slatebox',
-      description: 'Answer a change a recipe proposed outside Slatebox: approve makes it once, now (checked again against its limits); decline closes it. The person the recipe runs for, signed in.',
-      scope: 'recipes:write',
+      description: 'Answer a change a recipe that runs for you proposed outside Slatebox (a waiting card, cardId from recipes.get waiting): approve makes it once, now, through your own connected account (checked again against its limits and every switch); decline closes it.',
+      scope: OUTSIDE,
       openWorld: true,
+      mounts: { ddp: true, http: { method: 'POST', path: '/recipe-cards/{cardId}/decision', operationId: 'decideRecipeWrite' } },
+      tool: { name: 'recipes_decide_write', title: 'Approve or decline a change outside Slatebox', description: 'Approve or decline a change a recipe is waiting to make outside Slatebox, such as a Slack post or a pull request. Approving makes it now.', annotations: { destructiveHint: true } },
       input: obj({ cardId: cardIdInput, decision: { type: 'string', enum: ['approve', 'decline'] } }, ['cardId', 'decision']),
       output: open({ state: { type: 'string' }, ref: { type: ['string', 'null'] } }),
       audit: { inside: 'the permissions record recipe.outside_write for a change made (enterprise/server/recipes/permissions.mjs)' },

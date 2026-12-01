@@ -9,12 +9,19 @@
 //   create                                                 editors (the recipe runs for them)
 //   change its config, triggers, auto apply; turn it on;
 //   grant or revoke permissions; approve outside changes   the person it runs for
+// An agent acting for its person (their token, or an app they connected) may do all of the person's part,
+// as the person could in the app (owner decision 2026-11-30); what reaches outside Slatebox (a standing
+// permission, approving a waiting change, turning on a recipe built from words that posts outside or came
+// from the library, auto apply) also needs recipes:grant on its token, which the person chose when they made
+// it or allowed the app (mayReachOutside). Never more than the person's own rights, every switch below still
+// wins, and the activity log names the agent and the person it acted for.
 //   pause, resume, delete, webhooks                        the person it runs for, or a manager
 //   take over                                              a manager (the recipe then runs for them)
 // The switches, widest first: the server's settings.recipes.off, the install switch (Admin ›
 // Recipes; on by default on Slatebox Cloud, off on a self-hosted install until an admin turns it
 // on), the team's switch, the owner's "pause all my recipes", the project's pause, the instance's.
 import { validate } from '/server/actions/schema.mjs'
+import { lacksScopeText } from '/server/actions/registry.mjs'
 import { isValidCron, isValidTimeZone, shortestGapAcross, shortestGapMinutes } from '../../common/recipes/cron.mjs'
 import { countProblem, defaultTriggers, MIN_SCHEDULE_MINUTES, publicManifest } from '../../common/recipes/manifest.mjs'
 import { eventsFor } from '../../common/recipes/events.mjs'
@@ -50,6 +57,22 @@ const NOT_FOUND = 'That recipe is not there any more.'
 // The automation service a principal signed in through (a connected app limited to its own actions,
 // principal.firstParty: 'zapier'), or null for a person or a personal token.
 const appOf = (principal) => (principal?.kind === 'agent' && Array.isArray(principal.onlyActions) && typeof principal.firstParty === 'string' ? principal.firstParty : null)
+
+/** The scope an agent's token needs to reach outside Slatebox through its person's recipes. */
+export const OUTSIDE_SCOPE = 'recipes:grant'
+// An agent acting for its person: their personal token, or an app they connected (OAuth). Not an automation
+// service's sign-in limited to its own actions (appOf), nor a recipe's own run (builtin).
+const actsForPerson = (principal) => principal?.kind === 'agent' && Boolean(principal.userId) && !appOf(principal) && !principal.builtin
+/** Whether a principal may reach outside Slatebox through recipes as the person would in the app: the person
+ * signed in, or an agent acting for them whose token or connection holds recipes:grant. */
+export const mayReachOutside = (principal) => principal?.kind === 'person' || (actsForPerson(principal) && Boolean(principal.scopes?.includes(OUTSIDE_SCOPE)))
+// Refused in the words that fit the caller: a token without recipes:grant is told which permission it lacks
+// (a connected app signs the person in again for it); anyone else signs in.
+function needOutside(principal, doing) {
+  if (mayReachOutside(principal)) return
+  if (actsForPerson(principal)) refuse(403, 'insufficient_scope', lacksScopeText(principal, OUTSIDE_SCOPE, ` to ${doing}`), { requiredScope: OUTSIDE_SCOPE })
+  refuse(403, 'session_required', `Only you, signed in to Slatebox, can ${doing}.`)
+}
 
 /** A manifest's triggers as an instance keeps them, checked: kinds the recipe takes, a valid cron at most every 15 minutes, a known time zone. */
 export function checkTriggers(manifest, triggers) {
@@ -370,8 +393,8 @@ export function createRecipeService(deps) {
           set.firstRunKept = true
         }
         if (applyMode === 'auto' && !instance.firstRunKept) refuse(409, 'keep_first_run', 'Keep the first run\'s suggestions first; then its updates can apply automatically.')
-        // Auto stays with people: an agent may keep a recipe suggesting, never switch it to apply on its own.
-        if (applyMode === 'auto' && principal.kind !== 'person') refuse(403, 'session_required', 'Only you, signed in to Slatebox, can let a recipe apply its updates on its own.')
+        // Auto: the person, or their agent with recipes:grant (its updates then save without anyone keeping them).
+        if (applyMode === 'auto') needOutside(principal, 'let a recipe apply its updates on its own')
         set.applyMode = applyMode
       }
       if (instance.state === 'active' && set.triggers) set.nextDueAt = nextDueFor(set.triggers, clock())
@@ -483,7 +506,8 @@ export function createRecipeService(deps) {
     async turnOnInstalled(principal, instanceId, { applyAuto = true } = {}) {
       const { instance } = await instanceFor(principal, instanceId)
       ownerOnly(principal, instance, 'turn it on')
-      if (principal.kind !== 'person') refuse(403, 'session_required', 'Only you, signed in to Slatebox, can turn on a recipe from its setup.')
+      // The wizard is the app's (install.mjs takes people only); its Turn on may apply updates on their own.
+      needOutside(principal, 'turn on a recipe from its setup')
       await requireOn(instance.orgId)
       if (instance.state !== 'draft') refuse(409, 'already_on', 'This recipe is already on.')
       const auto = Boolean(applyAuto)
@@ -773,8 +797,14 @@ export function createRecipeService(deps) {
 
     // ---------- permissions outside Slatebox ----------
     async grant(principal, instanceId, { kind, scope, expiresAt = null }) {
-      if (principal.kind !== 'person') refuse(403, 'session_required', 'Only you, signed in to Slatebox, can let a recipe change things outside it.')
+      needOutside(principal, 'let a recipe change things outside it')
       const { instance } = await instanceFor(principal, instanceId)
+      // An agent's grant obeys every switch, as a run does: recipes off here or for the team (a team admin's
+      // policy) wins over what the person's agent may do. (A person may still set one up while they are off.)
+      if (principal.kind !== 'person') {
+        ownerOnly(principal, instance, 'let it change things outside Slatebox')
+        await requireOn(instance.orgId)
+      }
       // a recipe built from words opens pull requests only from its own branch
       if (instance.spec && kind === 'github.pull_request' && scope?.branchPrefix !== specBranch(instance.spec, instance._id)) refuse(400, 'bad_scope', `This recipe opens pull requests only from ${specBranch(instance.spec, instance._id)}.`)
       const doc = await permissions.grant(principal.userId, instance, kind, scope, expiresAt)
@@ -782,12 +812,13 @@ export function createRecipeService(deps) {
     },
 
     async revoke(principal, grantId) {
-      if (principal.kind !== 'person') refuse(403, 'session_required', 'Only you, signed in to Slatebox, can change a recipe\'s permissions.')
+      // Taking a permission back only narrows: the person, or any agent acting for them (recipes:write).
+      if (principal.kind !== 'person' && !actsForPerson(principal)) refuse(403, 'session_required', 'Only you, signed in to Slatebox, can change a recipe\'s permissions.')
       return permissions.revoke(principal.userId, grantId)
     },
 
     async decideWrite(principal, cardId, decision) {
-      if (principal.kind !== 'person') refuse(403, 'session_required', 'Only you, signed in to Slatebox, can approve a change outside it.')
+      needOutside(principal, decision === 'approve' ? 'approve a change outside it' : 'answer a change outside it')
       if (decision === 'approve') {
         // An approval makes the change now, so it obeys what a run obeys: every switch, the
         // recipe still on (or paused by a person), and its owner still an editor of the project.
@@ -947,11 +978,12 @@ export function createRecipeService(deps) {
   async function activateWith(principal, instanceId, how = {}) {
     const { instance } = await instanceFor(principal, instanceId)
     ownerOnly(principal, instance, 'turn it on')
-    // A recipe built from words is turned on by its person, never an agent alone, when it posts anything outside Slatebox
-    // or was taken from the library (someone else's words). One the agent built from its person's words whose parts all
-    // stay inside Slatebox (it reads and keeps slates, posts nothing) the agent may turn on, as the person would.
-    if (instance.recipeId === 'custom' && principal.kind !== 'person' && ((instance.spec?.write || []).length || instance.libraryItemId))
-      refuse(403, 'session_required', 'Only you, signed in to Slatebox, can turn on a recipe built from words that posts outside Slatebox or came from the library.')
+    // A recipe built from words that posts outside Slatebox, or was taken from the library (someone else's words): the
+    // person, or their agent with recipes:grant (owner decision 2026-11-30). One whose parts all stay inside Slatebox
+    // (it reads and keeps slates, posts nothing) any agent of its person turns on with recipes:write, as the person would.
+    // Either way each post outside still waits for approval unless the recipe holds a permission for it.
+    if (instance.recipeId === 'custom' && ((instance.spec?.write || []).length || instance.libraryItemId))
+      needOutside(principal, 'turn on a recipe built from words that posts outside Slatebox or came from the library')
     await requireOn(instance.orgId)
     if (!['draft', 'paused', 'needs_sign_in', 'blocked_limit', 'failed'].includes(instance.state)) refuse(409, 'already_on', 'This recipe is already on.')
     const entry = recipeFor(instance)
@@ -976,7 +1008,7 @@ export function createRecipeService(deps) {
   // The wizard's Turn on, with Living architecture keeping its diagrams in the repo: each of its Diagrams
   // as code gets the pull-request permission the switch names, from its person (one already given stays).
   async function grantCompanions(principal, archId) {
-    if (principal?.kind !== 'person') return
+    if (!mayReachOutside(principal)) return
     for (const companion of await instances.find({ companionOf: archId }).toArray()) {
       if (companion.ownerId !== principal.userId || !companion.config?.repo) continue
       const live = await permissions.liveGrants(companion._id).catch(() => [])
@@ -1056,7 +1088,7 @@ export function createRecipeService(deps) {
           // The switch's own words name this permission. Only the person it runs for, signed in to
           // Slatebox, gives it, and only by turning the switch on (an agent turning it on, a resume or a
           // take-over leaves each pull request to wait for approval).
-          if (grant && principal?.kind === 'person' && principal.userId === arch.ownerId) {
+          if (grant && mayReachOutside(principal) && principal.userId === arch.ownerId) {
             await permissions.grant(principal.userId, companion, 'github.pull_request', companionScope(repo, config)).catch(() => null)
           }
         }

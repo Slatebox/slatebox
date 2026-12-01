@@ -88,8 +88,11 @@ test("signed webhook paths keep their raw body; everything else is parsed as bef
   assert.equal(isRawBodyPath(undefined), false);
 });
 
-test("permissions to change things outside Slatebox, their approval and the server switch are never a script's", () => {
-  for (const id of ["recipes.grant", "recipes.revoke", "recipes.decideWrite", "recipes.admin.setEnabled", "recipes.admin.status"]) assert.equal(isNeverBound(id), true, id);
+test("the server's and the team's recipes switches are never a script's; a person's own permissions outside Slatebox are their agent's (recipes:grant)", () => {
+  // Restated (owner decision 2026-11-30): recipes.grant, recipes.revoke and recipes.decideWrite are bound, behind
+  // recipes:grant (revoke: recipes:write); the guardrails are in recipe-agent-power.test.mjs.
+  for (const id of ["recipes.admin.setEnabled", "recipes.admin.status", "recipes.admin.pauseAll", "recipes.team.set"]) assert.equal(isNeverBound(id), true, id);
+  for (const id of ["recipes.grant", "recipes.revoke", "recipes.decideWrite"]) assert.equal(isNeverBound(id), false, id);
   for (const id of ["recipes.run", "recipes.list", "recipes.hooks.add"]) assert.equal(isNeverBound(id), false, id);
 });
 
