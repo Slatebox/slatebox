@@ -152,7 +152,8 @@ test('a session of edits, chat, a workshop and account mail leaves no content or
       await Promise.race([panel.waitFor({ timeout: 90_000 }), toggle.waitFor({ timeout: 90_000 })]).catch(() => {})
       if (!await panel.isVisible()) await toggle.click()
       await panel.waitFor({ timeout: 90_000 })
-      const question = panel.getByLabel('Message Slatebox')
+      // The box, not the form around it (both are named "Message Slatebox"); a workshop's box has no @ picker.
+      const question = panel.getByRole('textbox', { name: 'Message Slatebox' })
       await question.fill(content.laneChat)
       await question.press('Enter')
       await waitFor(async () => (await panel.innerText()).includes(content.reply), { timeout: 60, what: 'the answer in the workshop conversation' })
