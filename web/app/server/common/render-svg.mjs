@@ -26,7 +26,10 @@ process.stdin.on('end', async () => {
     if (meta.format !== 'svg') throw new Error('not an svg')
     let pipeline = input
     if (opts.resize) pipeline = pipeline.resize(opts.resize)
-    const png = await pipeline.png({ compressionLevel: opts.compressionLevel }).toBuffer()
+    // A JPEG (an export's PDF page) is flattened on the page's color: nothing for the app to decode.
+    const png = opts.jpeg
+      ? await pipeline.flatten({ background: opts.background || '#ffffff' }).jpeg({ quality: opts.jpeg, mozjpeg: false }).toBuffer()
+      : await pipeline.png({ compressionLevel: opts.compressionLevel }).toBuffer()
     const head = Buffer.from(JSON.stringify({ width: meta.width, height: meta.height }) + '\\n')
     process.stdout.write(Buffer.concat([head, png]), () => process.exit(0))
   } catch (error) {
@@ -61,13 +64,27 @@ function sharpHome() {
 
 let running = 0
 const waiting = []
-function slot() {
+// A caller may wait at most waitMs for a turn (an export inside its time budget); then it is busy.
+function slot(waitMs = Infinity) {
   if (running < MAX_RUNNING) {
     running += 1
     return Promise.resolve()
   }
-  if (waiting.length >= MAX_WAITING) return Promise.reject(new SvgRenderError('busy', 'Too many images are being drawn right now. Try again shortly.'))
-  return new Promise((resolve) => waiting.push(resolve))
+  if (waiting.length >= MAX_WAITING || !(waitMs > 0)) return Promise.reject(new SvgRenderError('busy', 'Too many images are being drawn right now. Try again shortly.'))
+  return new Promise((resolve, reject) => {
+    let timer = null
+    const turn = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    waiting.push(turn)
+    if (Number.isFinite(waitMs))
+      timer = setTimeout(() => {
+        const at = waiting.indexOf(turn)
+        if (at >= 0) waiting.splice(at, 1)
+        reject(new SvgRenderError('busy', 'Too many images are being drawn right now. Try again shortly.'))
+      }, waitMs)
+  })
 }
 function release() {
   const next = waiting.shift()
@@ -122,7 +139,8 @@ function renderInChild(svg, opts, timeoutMs) {
 }
 
 // A PNG of an SVG, with its drawn width and height. Refuses with an SvgRenderError whose code is
-// 'too-large', 'busy', 'timeout' or 'invalid'.
+// 'too-large', 'busy', 'timeout' or 'invalid'. jpeg: a quality (1-100) draws a JPEG instead, flat on
+// background (the bytes still come back as png). waitMs: how long to wait for a turn at most.
 export async function renderSvgToPng(svg, {
   density = 72,
   resize = null,
@@ -130,12 +148,16 @@ export async function renderSvgToPng(svg, {
   timeoutMs = 10000,
   maxInputBytes = 5 * 1024 * 1024,
   limitInputPixels = 40e6,
+  jpeg = null,
+  background = null,
+  waitMs = Infinity,
 } = {}) {
   const size = Buffer.isBuffer(svg) ? svg.length : Buffer.byteLength(String(svg))
   if (size > maxInputBytes) throw new SvgRenderError('too-large', 'That image is too large to draw.')
-  await slot()
+  await slot(waitMs)
   try {
-    return await renderInChild(svg, { density, resize, compressionLevel, limitInputPixels }, timeoutMs)
+    const quality = Number.isInteger(jpeg) && jpeg >= 1 && jpeg <= 100 ? jpeg : null
+    return await renderInChild(svg, { density, resize, compressionLevel, limitInputPixels, ...(quality && { jpeg: quality, background }) }, timeoutMs)
   } finally {
     release()
   }

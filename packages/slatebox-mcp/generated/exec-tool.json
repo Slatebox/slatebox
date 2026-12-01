@@ -1235,6 +1235,110 @@
       "kind": "read"
     },
     {
+      "name": "export_presentation",
+      "title": "Export a presentation as PDF",
+      "description": "Export a slate's presentation (its slides) as a PDF with one page per step, to send to people without Slatebox. Returns a download link good for 15 minutes.\n\nExport deck. Export your latest presentation of a slate as a PDF, one 16:9 page per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "pdf"
+            ],
+            "default": "pdf"
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Export a presentation as PDF",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "exports.presentation",
+      "kind": "read"
+    },
+    {
+      "name": "export_slate",
+      "title": "Export a slate as PDF, PNG or SVG",
+      "description": "Export a slate as a PDF (one page or tiled, Letter or A4), a PNG (1x, 2x or 4x) or an SVG, to send to people without Slatebox or to print. Returns a download link good for 15 minutes.\n\nExport slate. Export a slate you can open as a PDF, PNG or SVG file to send or print. pdf (layout fit: the whole slate on one page; tiled: true size over as many pages as it needs, up to 48; paper letter or a4, turned to the slate's shape), png (scale 1, 2 or 4; a slate too large for it is drawn at the largest that fits) or svg. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the picture. The file draws each note's box, shape, colors and words and each line; a note's picture is left out (warnings says so). One export at a time; at most 10 files waiting at once (429).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "png",
+              "svg"
+            ],
+            "default": "pdf"
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "fit",
+              "tiled"
+            ],
+            "default": "fit",
+            "description": "pdf: fit (one page) or tiled (true size, several pages)."
+          },
+          "paper": {
+            "type": "string",
+            "enum": [
+              "letter",
+              "a4"
+            ],
+            "default": "letter",
+            "description": "pdf: letter or a4."
+          },
+          "scale": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              4
+            ],
+            "default": 2,
+            "description": "png: 1, 2 or 4 pixels per canvas pixel."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Export a slate as PDF, PNG or SVG",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "exports.slate",
+      "kind": "read"
+    },
+    {
       "name": "send_feedback",
       "title": "Send feedback",
       "description": "Send the person's idea, problem or question to the Slatebox team (on a self-hosted server, to its admin). Waits for the person to agree first. Text only.\n\nSend feedback. Send an idea, a problem or a question to the people who make Slatebox, in the person's own words. On Slatebox Cloud it goes to the Slatebox team. On a self-hosted server an agent sends it to that server's admin (to: \"admin\", the default there); only the person, in the app, can send it to the Slatebox team from there. It waits for the person to agree before it is sent. contactOk: true only if the person said the team may reply by email (their account's address unless email is given). An agent sends text only: no picture and nothing from a slate unless the person wrote it in.",

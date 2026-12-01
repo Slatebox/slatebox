@@ -46,6 +46,7 @@ import { mountHttp } from './http.mjs'
 import { createSlateViews, viewParentActive } from '../mcp/slate-view.mjs'
 import { mountDdp } from './ddp.mjs'
 import { mountMermaidFiles } from './mermaid-file.mjs'
+import { createExportFiles, exportParentActive, mountExportFiles } from './export-files.mjs'
 import { createMeteorExec, ensureExecCollections } from '../exec/meteor'
 import { gatedRegistry } from '../exec/system.mjs'
 import { aiSettings } from '../methods/ai/ai-settings'
@@ -86,6 +87,17 @@ import { voting } from '../voting/meteor'
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
 // show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
 const McpSlateViews = new Mongo.Collection('mcpSlateViews')
+// An agent's export (exports.slate, exports.presentation), kept 15 minutes for its download address.
+// Every download checks again that the token that asked still stands and its person may still read the slate.
+const ExportFiles = new Mongo.Collection('exportFiles')
+const exportFiles = createExportFiles({
+  collection: ExportFiles.rawCollection(),
+  parentActive: exportParentActive({ tokenActive: viewParentActive({ apiTokens: SlateApiTokens, users: Meteor.users }), users: Meteor.users }),
+  canRead: async (userId, shareId) => {
+    const { authorized } = await apiTokenService.authorizeTokenForSlate({ _id: null, userId, name: null }, shareId, false)
+    return Boolean(authorized)
+  },
+})
 const RateWindows = new Mongo.Collection('apiRateWindows')
 
 const appOrigin = () => Meteor.settings.public.baseUrl || Meteor.absoluteUrl()
@@ -108,6 +120,7 @@ export const deps = {
       parentActive: viewParentActive({ apiTokens: SlateApiTokens, users: Meteor.users }),
     }),
     authorizeTokenForSlate: apiTokenService.authorizeTokenForSlate,
+    exportFiles,
     readSlate: createSlateReader({
       listComments: (slateId) =>
         Comments.rawCollection().find({ slateId }, { projection: { nodeId: 1, resolved: 1 } }).toArray(),
@@ -147,10 +160,14 @@ export const deps = {
     // presentations.live.*: the live session on the slate, through the core the person's Present to
     // everyone here calls (methods/live-presentation.mjs), under the same rule (resolvePresentationSlate).
     liveSessions: { boards: Slates.rawCollection(), resolve: resolvePresentationSlate },
-    publishedPresentation: (shareId) => SlatePresentations.findOneAsync({ slateShareId: shareId, isPublished: true }),
+    // withSteps (exports.presentation): the newest one with at least one step, as the browser picks.
+    publishedPresentation: (shareId, { withSteps = false } = {}) => SlatePresentations.findOneAsync(
+      { slateShareId: shareId, isPublished: true, ...(withSteps && { 'viewpoints.0': { $exists: true } }) },
+      withSteps ? { sort: { version: -1 } } : {}
+    ),
     // presentations.get and presentations.setStyle: the caller's latest deck of a slate.
-    latestPresentation: (shareId, userId) => SlatePresentations.findOneAsync(
-      { slateShareId: shareId, userId, viewpoints: { $type: 'array' } },
+    latestPresentation: (shareId, userId, { withSteps = false } = {}) => SlatePresentations.findOneAsync(
+      { slateShareId: shareId, userId, viewpoints: { $type: 'array' }, ...(withSteps && { 'viewpoints.0': { $exists: true } }) },
       { sort: { version: -1 } }
     ),
     savePresentation: (id, set) => SlatePresentations.updateAsync({ _id: id }, { $set: set }),
@@ -347,6 +364,8 @@ deps.voting = voting
 export const limiter = createRateLimiter({ collection: RateWindows.rawCollection() })
 // Longer allowances per person (an hour, a day: Import from Miro), in the same collection.
 export const quota = createWindowQuota({ collection: RateWindows.rawCollection() })
+// exports.slate and exports.presentation: so many an hour per person, in the same windows.
+deps.exportQuota = quota
 export const registry = createAppRegistry({ deps, idempotency, limiter, extraActions: enterpriseHost.actions })
 // apiTokens.list and apiTokens.create: the scopes a token may hold here, the ones some action checks
 // (no recipes:* or live:* on a server without the enterprise code)
@@ -391,6 +410,8 @@ export function mountActions(app) {
   })
   // A public slate's Mermaid as plain text: /slates/<id>.mmd and .md.
   mountMermaidFiles(app, registry, { forwardedCount })
+  // An agent's export file: /exports/<ticket>/<file name>, for 15 minutes.
+  mountExportFiles(app, exportFiles)
   // The one-time addresses a team export downloads from and an import uploads to.
   mountTeamExport(app, express)
   // The one-time address an activity log export downloads from (audit.export).
@@ -409,5 +430,7 @@ export function mountActions(app) {
 
 Meteor.startup(async () => {
   await RateWindows.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+  await ExportFiles.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+  await ExportFiles.rawCollection().createIndex({ userId: 1 })
   await ensureIdempotencyIndexes(IdempotencyRecords.rawCollection())
 })

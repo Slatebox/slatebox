@@ -13,6 +13,7 @@ import slatesRevokeInvite from './slate-invite-revoke.mjs'
 import slatesUpdateSettings from './slate-update-settings.mjs'
 import slatesCopy from './slate-copy.mjs'
 import slatesExportMermaid from './slate-mermaid-export.mjs'
+import slatesExport from './slate-export.mjs'
 import slatesImportMermaid from './slate-mermaid-import.mjs'
 import securityActions from './slate-security.mjs'
 import slatesImportDiagram from './slate-diagram-import.mjs'
@@ -94,6 +95,7 @@ export const actions = [
   slatesUpdateSettings,
   slatesCopy,
   slatesExportMermaid,
+  slatesExport,
   slatesImportMermaid,
   ...securityActions,
   slatesImportDiagram,

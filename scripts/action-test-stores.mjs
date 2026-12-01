@@ -30,6 +30,10 @@ export function memoryDriverCollection() {
       const found = [...docs.values()].find((doc) => matches(doc, selector));
       return found ? structuredClone(found) : null;
     },
+    find(selector) {
+      const found = [...docs.values()].filter((doc) => matches(doc, selector)).map((doc) => structuredClone(doc));
+      return { toArray: async () => found };
+    },
     async updateOne(selector, update) {
       const found = [...docs.values()].find((doc) => matches(doc, selector));
       if (!found) return { matchedCount: 0 };

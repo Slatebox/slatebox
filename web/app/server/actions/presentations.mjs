@@ -15,6 +15,10 @@ import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
 import { showAgent } from './slate-operations.mjs'
 import { playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { drawnSlate } from './slate-view.mjs'
+import { slateViewModel } from '../mcp/slate-view.mjs'
+import { exportDeckFile } from '../common/slate-export.mjs'
+import { deliverExport, EXPORT_TOOLSET, exportFileOutput, exportProblem, runExport } from './slate-export.mjs'
 
 const hex = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }
 
@@ -108,11 +112,14 @@ async function deckOf(deps, shareId, principal) {
 
 // The deck a reader plays: their own latest, else the slate's published presentation when it was made
 // by someone who may edit the slate (the deck the web's Present link plays to everyone who opens it).
-export async function playedDeckOf(deps, shareId, principal, slate) {
-  const own = await deps.latestPresentation?.(shareId, principal.userId)
-  if (own) return own
-  const published = await deps.publishedPresentation?.(shareId)
-  if (published && Array.isArray(published.viewpoints)) {
+// withSteps (an export): only decks with at least one step count, the newest first, the way the
+// browser's Download presentation PDF picks.
+export async function playedDeckOf(deps, shareId, principal, slate, { withSteps = false } = {}) {
+  const plays = (row) => Boolean(row) && (!withSteps || (Array.isArray(row.viewpoints) && row.viewpoints.length > 0))
+  const own = await deps.latestPresentation?.(shareId, principal.userId, ...(withSteps ? [{ withSteps }] : []))
+  if (plays(own)) return own
+  const published = await deps.publishedPresentation?.(shareId, ...(withSteps ? [{ withSteps }] : []))
+  if (published && Array.isArray(published.viewpoints) && plays(published)) {
     const author = published.userId
     if (author && slate?.userId === author) return published
     const access = author && deps.resolveSlateForUser ? await deps.resolveSlateForUser(shareId, author) : null
@@ -319,4 +326,51 @@ async function asAgentWearing(principal, slate, ctx) {
   }
 }
 
-export default [presentationsCreate, presentationsGet, presentationsSetStyle]
+// export_presentation: the deck as a PDF, a 16:9 page per step framing what the step's camera frames
+// (a style's title cards and captions are notes on the slate, so they are on their pages), the same
+// pages a person downloads from Export. Kept for 15 minutes under a download address, like export_slate.
+export const presentationsExport = defineAction({
+  id: 'exports.presentation',
+  title: 'Export deck',
+  description:
+    'Export your latest presentation of a slate as a PDF, one 16:9 page per step. With none of your own, the slate\'s published one is exported. Each page frames what its step shows, title cards included. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file\'s name, size and pages. Nothing is added to the pages.',
+  toolset: EXPORT_TOOLSET,
+  kind: 'read',
+  scope: 'slates:read',
+  principals: ['agent'],
+  mounts: { http: { method: 'GET', path: '/slates/{shareId}/presentation/export', operationId: 'exportPresentation' } },
+  input: {
+    type: 'object',
+    properties: { shareId: shareIdInput, format: { type: 'string', enum: ['pdf'], default: 'pdf' } },
+    required: ['shareId'],
+    additionalProperties: false,
+  },
+  output: exportFileOutput,
+  load: loadSlate(false),
+  tool: {
+    name: 'export_presentation',
+    title: 'Export a presentation as PDF',
+    description: 'Export a slate\'s presentation (its slides) as a PDF with one page per step, to send to people without Slatebox. Returns a download link good for 15 minutes.',
+  },
+  async handler(principal, input, { deps, resource: slate }) {
+    // The deck the browser's Download presentation PDF takes: the newest one with steps.
+    const row = await playedDeckOf(deps, input.shareId, principal, slate, { withSteps: true })
+    const { steps } = deckSummary(row, slate)
+    const made = await runExport(principal, deps, (deadline) =>
+      exportDeckFile(slateViewModel(drawnSlate(slate)), steps, {
+        name: row.name || slate.options?.name,
+        shareId: slate.shareId,
+        date: Number.isFinite(slate.lastSaved) ? new Date(slate.lastSaved) : null,
+        deadline,
+        ...(deps.renderSvgToPng && { render: deps.renderSvgToPng }),
+      })
+    )
+    try {
+      return await deliverExport(principal, deps, slate, made, 'pdf')
+    } catch (error) {
+      throw exportProblem(error)
+    }
+  },
+})
+
+export default [presentationsCreate, presentationsGet, presentationsSetStyle, presentationsExport]

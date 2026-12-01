@@ -994,6 +994,76 @@ declare namespace slatebox.embeds {
   }>;
 }
 
+declare namespace slatebox.exports {
+  /** Export deck. Export your latest presentation of a slate as a PDF, one 16:9 page per step. With none of your own, the slate's published one is exported. Each page frames what its step shows, title cards included. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the pages. @scope slates:read */
+  function presentation(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** (default "pdf") */
+    format?: "pdf";
+  }): Promise<{
+    shareId: string;
+    name?: string;
+    format: "pdf" | "png" | "svg";
+    mimeType: string;
+    fileName: string;
+    /** The file's size in bytes. (at least 0) */
+    size: number;
+    /** (at least 1) */
+    pages: number;
+    /** A PNG's or SVG's width in pixels; a PDF's first page in points. */
+    width?: number;
+    height?: number;
+    /** png: the scale drawn (a slate too large for the scale asked is drawn at the largest that fits; warnings says so). */
+    scale?: number;
+    /** Download the file here (GET, no token): good for 15 minutes while the token that asked still stands and its person may still read the slate. Anyone with the address may download the file until then. */
+    url: string;
+    /** When the address stops working, ms since the epoch. */
+    expiresAt: number;
+    /** What the file leaves out or changes (a note's picture, notes past the first 1,500, tiles drawn smaller than true size). */
+    warnings: string[];
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.exports {
+  /** Export slate. Export a slate you can open as a PDF, PNG or SVG file to send or print. pdf (layout fit: the whole slate on one page; tiled: true size over as many pages as it needs, up to 48; paper letter or a4, turned to the slate's shape), png (scale 1, 2 or 4; a slate too large for it is drawn at the largest that fits) or svg. Returns a download address good for 15 minutes (url: GET it, no token) while you may still read the slate, the file's name, size and pages. Nothing is added to the picture. The file draws each note's box, shape, colors and words and each line; a note's picture is left out (warnings says so). One export at a time; at most 10 files waiting at once (429). @scope slates:read */
+  function slate(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** (default "pdf") */
+    format?: "pdf" | "png" | "svg";
+    /** pdf: fit (one page) or tiled (true size, several pages). (default "fit") */
+    layout?: "fit" | "tiled";
+    /** pdf: letter or a4. (default "letter") */
+    paper?: "letter" | "a4";
+    /** png: 1, 2 or 4 pixels per canvas pixel. (default 2) */
+    scale?: 1 | 2 | 4;
+  }): Promise<{
+    shareId: string;
+    name?: string;
+    format: "pdf" | "png" | "svg";
+    mimeType: string;
+    fileName: string;
+    /** The file's size in bytes. (at least 0) */
+    size: number;
+    /** (at least 1) */
+    pages: number;
+    /** A PNG's or SVG's width in pixels; a PDF's first page in points. */
+    width?: number;
+    height?: number;
+    /** png: the scale drawn (a slate too large for the scale asked is drawn at the largest that fits; warnings says so). */
+    scale?: number;
+    /** Download the file here (GET, no token): good for 15 minutes while the token that asked still stands and its person may still read the slate. Anyone with the address may download the file until then. */
+    url: string;
+    /** When the address stops working, ms since the epoch. */
+    expiresAt: number;
+    /** What the file leaves out or changes (a note's picture, notes past the first 1,500, tiles drawn smaller than true size). */
+    warnings: string[];
+    [key: string]: unknown;
+  }>;
+}
+
 declare namespace slatebox.feedback {
   /** Send feedback. Send an idea, a problem or a question to the people who make Slatebox, in the person's own words. On Slatebox Cloud it goes to the Slatebox team. On a self-hosted server an agent sends it to that server's admin (to: "admin", the default there); only the person, in the app, can send it to the Slatebox team from there. It waits for the person to agree before it is sent. contactOk: true only if the person said the team may reply by email (their account's address unless email is given). An agent sends text only: no picture and nothing from a slate unless the person wrote it in. @openWorld @confirm */
   function send(input: {

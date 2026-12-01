@@ -26,6 +26,7 @@ const { memoryDriverCollection } = await import(new URL("../../scripts/action-te
 // The exec store's in-memory collection (it supports $push), from builder A's exec test world.
 const { memoryCollection } = await import(new URL("../../scripts/exec-test-world.mjs", app));
 const { createSlateViews } = await import(new URL("server/mcp/slate-view.mjs", app));
+const { createExportFiles } = await import(new URL("server/actions/export-files.mjs", app));
 const { createWorkshopOperations } = await import(new URL("server/workshop-operation-api.mjs", app));
 // Every engine catalogue entry is a built-in library component (server/library/builtins.mjs).
 const { catalog: builtinCatalog } = await import("slateboxjs/catalog");
@@ -353,6 +354,9 @@ async function instance(t) {
     // show_slate's view tokens (slates.view): the store and its route have their own tests
     // (scripts/mcp-apps.test.mjs). Here: the route and the call.
     slateViews: createSlateViews({ collection: memoryCollection() }),
+    // Export (exports.slate, exports.presentation): the file is kept for its download address. The
+    // pages, the picture and the route have their own tests (scripts/slate-export.test.mjs).
+    exportFiles: createExportFiles({ collection: memoryDriverCollection() }),
     // Who calls (the app's deps.loadUser): the shape library is per person and team.
     loadUser: async (id) => (id === "owner" ? { _id: "owner", orgId: null } : null),
     // Custom shapes: drawing (a model) and the library have their own tests
@@ -646,6 +650,16 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   assert.ok(restyled.steps.length <= deck.steps.length + 1);
   assert.deepEqual([restyled.steps[0].layout, restyled.steps.at(-1).layout], [deck.steps[0].layout, deck.steps.at(-1).layout]);
   assert.deepEqual(restyles, [["deck1", { id: "neon" }]]);
+  // Export (new): a slate as a PDF, PNG or SVG and its presentation as a PDF, each at a download address.
+  const pdf = await ok(`return slatebox.exports.slate({ shareId: "canvas", format: "pdf", layout: "tiled", paper: "a4" })`);
+  assert.equal(pdf.mimeType, "application/pdf");
+  assert.match(pdf.url, /^http:\/\/127\.0\.0\.1\/exports\/[A-Za-z0-9_-]{43}\/[a-z0-9_]+_canvas\.pdf$/);
+  assert.ok(pdf.pages >= 1 && pdf.size > 0);
+  const png = await ok(`return slatebox.exports.slate({ shareId: "canvas", format: "png", scale: 1 })`);
+  assert.deepEqual([png.mimeType, png.scale], ["image/png", 1]);
+  const deckPdf = await ok(`return slatebox.exports.presentation({ shareId: "canvas" })`);
+  assert.deepEqual([deckPdf.mimeType, deckPdf.width, deckPdf.height], ["application/pdf", 960, 540]);
+  assert.equal(deckPdf.pages, restyled.steps.length);
   // Parity: list, copy and delete slates; read, add, resolve and remove comments. A removal is held.
   const listed = await ok(`return slatebox.slates.list({})`);
   assert.ok(listed.slates.some((slate) => slate.shareId === "canvas" && slate.owner === "you"));

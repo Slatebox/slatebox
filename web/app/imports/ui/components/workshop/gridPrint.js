@@ -3,11 +3,12 @@
 // only: the tray, the headers and the cell guides (data-export-never) never print.
 //   Print: a hidden frame holds one SVG per page at the page's size in inches (@page size … margin 0), then the
 //   browser's print dialog, which also offers "Save as PDF". Vector, so text stays sharp.
-//   Download PDF: pdf-lib, loaded only now; each page a 300 dpi picture on a page sized in points (Letter 612 × 792,
+//   Download PDF: pdf-lib (api/common/export-pdf.mjs, the one PDF path), loaded only now; each page a 300 dpi picture on a page sized in points (Letter 612 × 792,
 //   A4 595.28 × 841.89), named after the sheet.
 // Before either, what would print badly is asked about (gridPrintProblems): "Page 2 needs a heading. Print anyway?"
 
 import { withNativeInk } from '../../common/canvasTheme.mjs'
+import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
 
 /** The slate's note for a board part (`column-page-1`, `card-tile-3`), on a slate of one board or many (`b2:…`, `…--2`). */
 function noteFor(engine, name) {
@@ -77,18 +78,14 @@ export async function printGrid({ engine, workshop, pageIds, ask }) {
 /** A file name from the sheet's title. */
 export const pdfName = title => (String(title || 'Printable page').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Printable page') + '.pdf'
 
-/** The PDF of the pages, as bytes: each page a 300 dpi picture filling a page sized in points. */
-export async function gridPdfBytes(engine, job) {
-  const { PDFDocument } = await import('pdf-lib')
-  const pdf = await PDFDocument.create()
+/** The PDF of the pages, as bytes: each page a 300 dpi picture filling a page sized in points (export-pdf.mjs). */
+export async function gridPdfBytes(engine, job, { title = '', date = new Date() } = {}) {
+  const pictures = []
   for (const page of job.pages) {
     const png = await withNativeInk(() => engine.png({ nodes: page.nodes, frame: page.frame, scale: 300 / 96, asBinary: true, noBackground: true }))
-    const image = await pdf.embedPng(new Uint8Array(await png.arrayBuffer()))
-    const [pw, ph] = page.size.pt
-    const sheet = pdf.addPage([pw, ph])
-    sheet.drawImage(image, { x: 0, y: 0, width: pw, height: ph })
+    pictures.push({ size: page.size.pt, png: new Uint8Array(await png.arrayBuffer()) })
   }
-  return pdf.save()
+  return picturesToPdf(pictures, { title, date })
 }
 
 /** Save the pages as a PDF named after the sheet. Resolves with the bytes. */
@@ -96,7 +93,7 @@ export async function downloadGridPdf({ engine, workshop, pageIds, ask }) {
   const job = await gridPrintJob(engine, workshop, pageIds)
   if (!job) throw new Error('This sheet is not on the canvas yet.')
   if (!confirmPrint(job.problems, ask)) return null
-  const bytes = await gridPdfBytes(engine, job)
+  const bytes = await gridPdfBytes(engine, job, { title: workshop.title })
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
   const link = document.createElement('a')
   link.href = url

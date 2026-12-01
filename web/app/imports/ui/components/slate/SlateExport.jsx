@@ -1,7 +1,9 @@
-// The slate's export panel: Mermaid, PNG and SVG downloads (and cloud links where the host has an
-// image store). Google Drive and Docs are the Google integration's (enterprise code, free): the
+// The slate's export panel: Mermaid, PNG (1x, 2x or 4x), SVG and PDF downloads (the slate on one
+// page or tiled, on Letter or A4, and the presentation a page per step: slatePdf.js), and cloud
+// links where the host has an image store. Every download is free and adds nothing to the picture.
+// Google Drive and Docs are the Google integration's (enterprise code, free): the
 // slate.export.google slot, empty where enterprise code does not run.
-import React from 'react'
+import React, { useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import PropTypes from 'prop-types'
 import Grid from '@mui/material/Grid2'
@@ -10,17 +12,42 @@ import { useAtomValue, useAtom, useSetAtom } from 'jotai'
 import Tooltip from '@mui/material/Tooltip'
 import IconButton from '@mui/material/IconButton'
 import FileCopyIcon from '@mui/icons-material/FileCopy'
+import ToggleButton from '@mui/material/ToggleButton'
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
+import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../../api/common/constants'
 import { currentSlate, globalMessage, mermaidDialog, slateOutputOpen } from '../../jotai/atoms'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import noteDownload from '../../../api/client/noteDownload'
+import { exportFileName, SMALLER_TILES_NOTE } from '../../../api/common/export-layout.mjs'
+import { contentBounds, deckPdfBytes, drawableScale, drawnDataUrl, presentationSteps, saveFile, slatePdfBytes } from './slatePdf'
 
 // A cloud link stores the image in the hosted service's S3 bucket. A
 // self-hosted instance offers it only when its operator configured one.
 const cloudLinks = Meteor.settings.public.env !== 'selfhost' || Meteor.settings.public.cloudLinks === true
 
-export default function SlateExport({ onExport }) {
+// Letter where people print on it (the US, Canada, Mexico), A4 everywhere else.
+const defaultPaper = () => (/-(US|CA|MX)$/i.test(globalThis.navigator?.language || 'en-US') ? 'letter' : 'a4')
+
+function Choice({ label, value, onChange, options }) {
+  return <ToggleButtonGroup size="small" exclusive fullWidth value={value} aria-label={label}
+    onChange={(_, next) => next !== null && onChange(next)}>
+    {options.map(([id, text]) => <ToggleButton key={id} value={id}>{text}</ToggleButton>)}
+  </ToggleButtonGroup>
+}
+Choice.propTypes = { label: PropTypes.string.isRequired, value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired, onChange: PropTypes.func.isRequired, options: PropTypes.array.isRequired }
+
+// The size word a PNG's file name and message carry: the scale drawn, not the one asked.
+const scaleWord = (s) => (Number.isInteger(s) ? `${s}x` : 'a smaller size')
+
+export default function SlateExport({ onExport, slate: canvasSlate }) {
   const slate = useAtomValue(currentSlate)
+  const [pngScale, setPngScale] = useState(2)
+  const [layout, setLayout] = useState('fit')
+  const [paper, setPaper] = useState(defaultPaper)
+  // While a download is being made, every download waits (and says how far it is).
+  const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState('')
   const [message, setMessage] = useAtom(globalMessage)
   const openMermaid = useSetAtom(mermaidDialog)
   const setSlateOutput = useSetAtom(slateOutputOpen)
@@ -34,8 +61,36 @@ export default function SlateExport({ onExport }) {
     })
   }
 
-  SlateExport.propTypes = {
-    onExport: PropTypes.func.isRequired,
+  const engine = () => canvasSlate?.v2 ?? canvasSlate
+  // The slate as saved ({ options, nodes }): the engine hands it back as JSON text.
+  const slateJSONOf = (e) => {
+    const json = e?.exportJSON?.()
+    return typeof json === 'string' ? JSON.parse(json) : json ?? null
+  }
+  const fileName = (ext, suffix) => exportFileName(slate?.options?.name, slate?.shareId, ext, suffix)
+
+  // A PDF made here, in the browser: the slate (fitted or tiled), or its presentation.
+  const downloadPdf = async (kind) => {
+    if (busy || !engine()) return
+    setBusy(true)
+    setProgress('Making the PDF…')
+    const onPage = (n, total) => setProgress(`Making page ${n} of ${total}…`)
+    try {
+      const title = slate?.options?.name || 'Slate'
+      const made = kind === 'deck'
+        ? await deckPdfBytes(engine(), await presentationSteps({ shareId: slate?.shareId, slateJSON: slateJSONOf(engine()), call: (...args) => Meteor.callAsync(...args) }), { title, onPage })
+        : await slatePdfBytes(engine(), { layout, paper, title, onPage })
+      saveFile(made.bytes, fileName('pdf', kind === 'deck' ? 'presentation' : ''), 'application/pdf')
+      noteDownload(slate?.shareId, 'pdf')
+      const saved = made.pages === 1 ? 'Saved the PDF (1 page).' : `Saved the PDF (${made.pages} pages).`
+      if (made.trueSize === false) msg(SMALLER_TILES_NOTE, saved)
+      else msg(saved)
+    } catch (error) {
+      msg(error?.message || 'The PDF could not be made.')
+    } finally {
+      setBusy(false)
+      setProgress('')
+    }
   }
 
   const handlePngSelection = async (index) => {
@@ -58,17 +113,39 @@ export default function SlateExport({ onExport }) {
       }
       case 0:
       default: {
-        // The picture comes back as a data URL; save it under the slate's name.
-        onExport('png', {}, (dataUrl) => {
-          if (typeof dataUrl !== 'string' || !dataUrl) return
-          const dl = document.createElement('a')
-          dl.href = dataUrl
-          dl.download = `${(slate?.options.name || 'slate')
-            .replace(/[^a-z0-9]/gi, '_')
-            .toLowerCase()}_${slate?.shareId}.png`
-          dl.click()
-          noteDownload(slate?.shareId, 'png')
-        })
+        // The picture comes back as a data URL; save it under the slate's name and the size drawn. A
+        // scale too large for the browser to draw this slate at is brought down to one it can, and said.
+        if (busy) return
+        const bounds = engine() ? contentBounds(engine()) : null
+        const scale = drawableScale(bounds, pngScale)
+        setBusy(true)
+        setProgress('Making the PNG…')
+        let done = false
+        const finish = () => {
+          if (done) return false
+          done = true
+          setBusy(false)
+          setProgress('')
+          return true
+        }
+        const failed = () => finish() && msg('The PNG could not be made.')
+        try {
+          Promise.resolve(onExport('png', { scale }, (dataUrl) => {
+            finish()
+            if (!drawnDataUrl(dataUrl)) {
+              msg('The PNG could not be drawn at this size. Try a smaller size.')
+              return
+            }
+            const dl = document.createElement('a')
+            dl.href = dataUrl
+            dl.download = fileName('png', Number.isInteger(scale) && scale > 1 ? `${scale}x` : '')
+            dl.click()
+            noteDownload(slate?.shareId, 'png')
+            if (scale < pngScale) msg(`This slate is too large for ${pngScale}x here. Saved it at ${scaleWord(scale)}.`)
+          })).then(failed, failed)
+        } catch {
+          failed()
+        }
         break
       }
     }
@@ -95,6 +172,7 @@ export default function SlateExport({ onExport }) {
       }
       case 0:
       default: {
+        if (busy) return
         onExport('svg', {}, (opts) => {
           const svgBlob = new Blob([opts.svg], {
             type: 'image/svg+xml;charset=utf-8',
@@ -102,9 +180,7 @@ export default function SlateExport({ onExport }) {
           const svgUrl = URL.createObjectURL(svgBlob)
           const dl = document.createElement('a')
           dl.href = svgUrl
-          dl.download = `${(slate?.options.name || 'slate')
-            .replace(/[^a-z0-9]/gi, '_')
-            .toLowerCase()}_${slate?.shareId}.svg`
+          dl.download = fileName('svg')
           dl.click()
           noteDownload(slate?.shareId, 'svg')
         })
@@ -119,6 +195,8 @@ export default function SlateExport({ onExport }) {
       alignItems="flex-start"
       justifyContent="space-between"
       spacing={2}
+      aria-busy={busy}
+      data-export-panel=""
     >
       <Grid size={12}>
         <Button
@@ -133,6 +211,10 @@ export default function SlateExport({ onExport }) {
           Mermaid: export or import
         </Button>
       </Grid>
+      <Grid size={12}>
+        <Typography variant="caption" component="div">PNG size</Typography>
+        <Choice label="PNG size" value={pngScale} onChange={setPngScale} options={[[1, '1x'], [2, '2x'], [4, '4x']]} />
+      </Grid>
       {cloudLinks && <Grid size={2}>
         <Tooltip title="Copy PNG Slatebox Cloud Link">
           <IconButton
@@ -142,6 +224,7 @@ export default function SlateExport({ onExport }) {
             }}
             id="sbCreatePNGCloudLink"
             edge="end"
+            disabled={busy}
           >
             <FileCopyIcon />
           </IconButton>
@@ -152,6 +235,8 @@ export default function SlateExport({ onExport }) {
           variant="outlined"
           color="secondary"
           fullWidth
+          disabled={busy}
+          data-export-png=""
           onClick={(e) => handlePngSelection(0)}
         >
           Download PNG
@@ -165,6 +250,7 @@ export default function SlateExport({ onExport }) {
               handleSvgSelection(1)
             }}
             edge="end"
+            disabled={busy}
           >
             <FileCopyIcon />
           </IconButton>
@@ -175,12 +261,40 @@ export default function SlateExport({ onExport }) {
           variant="outlined"
           color="secondary"
           fullWidth
+          disabled={busy}
+          data-export-svg=""
           onClick={(e) => handleSvgSelection(0)}
         >
           Download SVG
         </Button>
       </Grid>
+      <Grid size={12}>
+        <Typography variant="caption" component="div">PDF</Typography>
+        <Choice label="PDF pages" value={layout} onChange={setLayout} options={[['fit', 'One page'], ['tiled', 'Tiled, true size']]} />
+      </Grid>
+      <Grid size={12}>
+        <Typography variant="caption" component="div">Paper</Typography>
+        <Choice label="Paper" value={paper} onChange={setPaper} options={[['letter', 'Letter'], ['a4', 'A4']]} />
+      </Grid>
+      <Grid size={12}>
+        <Button variant="outlined" color="secondary" fullWidth disabled={busy} data-export-pdf="" onClick={() => downloadPdf('slate')}>
+          Download PDF
+        </Button>
+      </Grid>
+      <Grid size={12}>
+        <Button variant="outlined" color="secondary" fullWidth disabled={busy} data-export-deck-pdf="" onClick={() => downloadPdf('deck')}>
+          Download presentation PDF
+        </Button>
+      </Grid>
+      <Grid size={12}>
+        <Typography variant="body2" role="status" aria-live="polite" data-export-progress="">{progress}</Typography>
+      </Grid>
       <EnterpriseSlot name="slate.export.google" onExport={onExport} />
     </Grid>
   )
+}
+
+SlateExport.propTypes = {
+  onExport: PropTypes.func.isRequired,
+  slate: PropTypes.object,
 }

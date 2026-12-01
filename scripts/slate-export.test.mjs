@@ -1,0 +1,740 @@
+// Export (gap W1.3, 2026-11-30): a slate as a PDF (one fitted page, or tiled at true size, on Letter
+// or A4), a PNG at 1x, 2x or 4x, or an SVG, and a presentation as a PDF with a 16:9 page per step.
+// People download them from Export in the slate menu (slate/SlateExport.jsx, slate/slatePdf.js);
+// agents get the same pages through the one action contract: exports.slate (export_slate,
+// GET /api/v1/slates/{shareId}/export, slatebox.exports.slate in exec) and exports.presentation
+// (export_presentation). The page sums are one module (api/common/export-layout.mjs), the PDF path is
+// one module (api/common/export-pdf.mjs, the grid sheet's too). Every export is free on every plan and
+// carries no footer and no mark (owner, 2026-11-30: no "made with" on downloads).
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { beforeEach, test } from 'node:test'
+import express from 'express'
+import { mountHttp } from '../web/app/server/actions/http.mjs'
+import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { buildContract } from '../web/app/server/actions/contract.mjs'
+import { buildClientManifest, renderExecTool, TOOL_ONLY_TOOLSETS } from '../web/app/server/actions/client-render.mjs'
+import { boundActions, checkBinding } from '../web/app/server/actions/exec-binding.mjs'
+import { resolveRef } from '../web/app/server/actions/schema.mjs'
+import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mjs'
+import { principalFromToken, principalFromVisitor } from '../web/app/server/actions/principal.mjs'
+import { createApiTokenService } from '../web/app/server/api-token-core.mjs'
+import { createExportFiles, EXPORT_FILE_TTL_MS, exportParentActive, hashTicket, MAX_LIVE_FILES, mountExportFiles } from '../web/app/server/actions/export-files.mjs'
+import { runExport } from '../web/app/server/actions/slate-export.mjs'
+import { playedDeckOf } from '../web/app/server/actions/presentations.mjs'
+import { slateViewModel, viewParentActive } from '../web/app/server/mcp/slate-view.mjs'
+import { SvgRenderError } from '../web/app/server/common/render-svg.mjs'
+import { pictureBounds, slateSvg, wrapWords } from '../web/app/server/common/slate-export-svg.mjs'
+import { createExportLane, drawableScale, exportDeckFile, exportSlateFile, ExportError, MAX_FILE_BYTES, MAX_PICTURE_PIXELS, PDF_PIXEL_BUDGET, withinPixelBudget } from '../web/app/server/common/slate-export.mjs'
+import { picturesToPdf } from '../web/app/imports/api/common/export-pdf.mjs'
+import {
+  DECK_PAGE, deckFrame, exportFileName, fitPage, MARGIN_PT, MAX_TILES, PAPERS, pageSize, slatePages, SMALLER_TILES_NOTE, tilePages,
+} from '../web/app/imports/api/common/export-layout.mjs'
+import { memoryDriverCollection, memoryMeteorCollection } from './action-test-stores.mjs'
+
+const webApp = createRequire(new URL('../web/app/package.json', import.meta.url))
+const { PDFDocument } = webApp('pdf-lib')
+const sharp = webApp('sharp')
+const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
+const close = (a, b, eps = 0.01) => Math.abs(a - b) <= eps
+
+const note = (id, text, x, y, extra = {}) => ({
+  options: { id, text, xPos: x, yPos: y, width: 200, height: 100, vectorPath: 'rectangle', ...extra },
+  relationships: { associations: [] },
+})
+const slateRow = () => ({
+  _id: 'slate-1', shareId: 'Plan1', userId: 'owner', revision: 3, lastSaved: Date.UTC(2026, 10, 30),
+  options: { name: 'Launch plan', isPrivate: true, containerStyle: { backgroundColor: '#fdfcf8' } },
+  nodes: [
+    { ...note('a', 'Plan the <launch> & ship', 0, 0, { backgroundColor: '#e2f0d9', borderColor: '#38761d' }), relationships: { associations: [{ id: 'a->b', parentId: 'a', childId: 'b', label: 'then' }] } },
+    note('b', 'Ship it', 400, 0, { vectorPath: 'ellipse' }),
+    note('c', 'Tell people', 400, 300, { vectorPath: 'diamond' }),
+    note('pic', 'Photo', 0, 300, { image: 'https://files.example/p.png' }),
+  ],
+})
+
+// ─── The page sums ─────────────────────────────────────────────────────
+
+test('one fitted page: the whole slate, as large as the half-inch margins allow, centered, turned to its shape', () => {
+  const wide = { x: -40, y: -40, width: 2000, height: 500 }
+  const page = fitPage(wide, { paper: 'letter' })
+  assert.deepEqual(page.size, [792, 612], 'a wide slate turns the page to landscape')
+  assert.ok(close(page.place.width, 792 - 2 * MARGIN_PT))
+  assert.ok(close(page.place.x, MARGIN_PT) && close(page.place.y, (612 - page.place.height) / 2))
+  assert.deepEqual(page.frame, wide)
+  assert.deepEqual(fitPage({ x: 0, y: 0, width: 300, height: 900 }, { paper: 'a4' }).size, [...PAPERS.a4])
+  assert.deepEqual(pageSize('a4', 'landscape'), [841.89, 595.28])
+  assert.throws(() => fitPage(null), RangeError)
+})
+
+test('tiled: true size (96 canvas px to the inch) in reading order; the fewer pages wins; never more than 48', () => {
+  const box = { x: 0, y: 0, width: 1500, height: 900 }
+  const { pages, rows, cols, trueSize } = tilePages(box, { paper: 'letter' })
+  assert.equal(trueSize, true)
+  // Letter landscape holds 720 × 540 pt = 960 × 720 canvas px: 2 × 2 pages (portrait would be 3 × 1... and taller).
+  assert.equal(pages.length, rows * cols)
+  assert.ok(pages.every((p) => close(p.place.width / p.frame.width, 0.75)), 'a canvas px is three quarters of a point')
+  assert.deepEqual(pages.map((p) => [p.row, p.col]), [...Array(rows)].flatMap((_, r) => [...Array(cols)].map((__, c) => [r, c])))
+  assert.ok(pages.every((p, i) => i === 0 || p.frame.x !== pages[i - 1].frame.x || p.frame.y !== pages[i - 1].frame.y))
+  // The tiles cover the slate.
+  const last = pages.at(-1).frame
+  assert.ok(last.x + last.width >= box.width && last.y + last.height >= box.height)
+  const huge = tilePages({ x: 0, y: 0, width: 40000, height: 30000 }, { paper: 'a4' })
+  assert.ok(huge.pages.length <= MAX_TILES && huge.trueSize === false, 'a vast slate is drawn smaller rather than on hundreds of pages')
+  // Restated (review, 2026-11-30): slatePages says whether tiles are true size ({ pages, trueSize }).
+  assert.equal(slatePages(box, { layout: 'fit' }).pages.length, 1)
+  assert.equal(slatePages(box, { layout: 'tiled' }).pages.length, pages.length)
+  assert.equal(slatePages(box, { layout: 'tiled' }).trueSize, true)
+  assert.equal(slatePages({ x: 0, y: 0, width: 40000, height: 30000 }, { layout: 'tiled', paper: 'a4' }).trueSize, false)
+})
+
+test('a presentation page is 16:9 and frames the step\'s box at its fill, or the whole slate', () => {
+  const frame = deckFrame({ x: 100, y: 100, width: 400, height: 100 }, 0.8)
+  assert.ok(close(frame.width / frame.height, DECK_PAGE[0] / DECK_PAGE[1]))
+  assert.ok(close(frame.width, 500) && close(frame.x + frame.width / 2, 300) && close(frame.y + frame.height / 2, 150))
+  const whole = deckFrame(null, 0.86, { x: 0, y: 0, width: 900, height: 900 })
+  assert.ok(close(whole.height, 900 / 0.86))
+  assert.equal(deckFrame(null, 1, null), null)
+})
+
+test('a file is named after the slate and its address', () => {
+  assert.equal(exportFileName('Q1 plan: hiring!', 'Ab_1', 'pdf'), 'q1_plan_hiring_Ab_1.pdf')
+  assert.equal(exportFileName('', 'x', 'png', '4x'), 'slate_4x_x.png')
+  assert.equal(exportFileName('../../etc/passwd', 'a/b', 'svg'), 'etc_passwd_ab.svg')
+})
+
+// ─── The picture (agents) ──────────────────────────────────────────────
+
+test('the SVG draws every note and line, words as paths, people\'s text never as markup, nothing added', () => {
+  const picture = slateViewModel(slateRow())
+  const svg = slateSvg(picture)
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="-40 -40 680 480" width="680" height="480"/)
+  assert.match(svg, /<rect x="0" y="0" width="200" height="100" rx="2" fill="#e2f0d9" stroke="#38761d"/)
+  assert.match(svg, /<ellipse /)
+  assert.match(svg, /<polygon points="500,300 600,350 500,400 400,350"/)
+  assert.match(svg, /<path d="M200,50 C300,50 300,50 400,50"/, 'the line between a and b')
+  // One path per line of words (Plan the <launch> / & ship, Ship it, Tell people, Photo) and the label.
+  assert.ok((svg.match(/<path d="M[\d.-]+ [\d.-]+/g) || []).length >= 5, 'the words are paths in the bundled face')
+  assert.doesNotMatch(svg, /<text/, 'no word is left to a font the renderer lacks')
+  assert.doesNotMatch(svg, /<launch>|<script|Made with|Slatebox<\//i)
+  assert.match(svg, /<title>Launch plan<\/title>/)
+  const hidden = slateSvg(picture, { hide: ['c', 'pic'] })
+  assert.doesNotMatch(hidden, /<polygon points="500,300/)
+  assert.deepEqual(pictureBounds(picture, new Set(['c', 'pic'])), { x: -40, y: -40, width: 680, height: 180 })
+  assert.equal(pictureBounds({ nodes: [] }), null)
+})
+
+test('words wrap to the note and a cut line ends with …', () => {
+  const width = (t) => t.length * 10
+  assert.deepEqual(wrapWords('one two three four', 85, 5, width), ['one two', 'three', 'four'])
+  assert.deepEqual(wrapWords('one two three four', 85, 2, width), ['one two', 'thre…'])
+  assert.deepEqual(wrapWords('abcdefghijkl', 50, 5, width), ['abcde', 'fghij', 'kl'])
+})
+
+const png1 = async () => new Uint8Array(await sharp({ create: { width: 4, height: 3, channels: 3, background: '#336699' } }).png().toBuffer())
+
+test('the PDF path: pages sized in points, each picture where the page sums put it, the same bytes for the same pictures', async () => {
+  const pictures = [
+    { size: [612, 792], png: await png1(), place: { x: 36, y: 100, width: 540, height: 405 } },
+    { size: [960, 540], png: await png1() },
+  ]
+  const date = new Date(Date.UTC(2026, 10, 30))
+  const a = await picturesToPdf(pictures, { title: 'Launch plan', date })
+  const b = await picturesToPdf(pictures, { title: 'Launch plan', date })
+  assert.deepEqual(Buffer.from(a), Buffer.from(b), 'deterministic')
+  const doc = await PDFDocument.load(a, { updateMetadata: false })
+  assert.deepEqual(doc.getPages().map((p) => [p.getWidth(), p.getHeight()]), [[612, 792], [960, 540]])
+  assert.equal(doc.getTitle(), 'Launch plan')
+  assert.equal(doc.getProducer(), 'Slatebox')
+  assert.doesNotMatch(Buffer.from(a).toString('latin1'), /Made with|pdf-lib \(https/)
+})
+
+test('agents\' files: PNG at 1x, 2x and 4x; PDF fitted and tiled on Letter and A4; SVG; the same bytes every time', async () => {
+  const picture = slateViewModel(slateRow())
+  const bounds = pictureBounds(picture)
+  const opts = { name: 'Launch plan', shareId: 'Plan1', date: new Date(Date.UTC(2026, 10, 30)) }
+  for (const scale of [1, 2, 4]) {
+    const made = await exportSlateFile(picture, { ...opts, format: 'png', scale })
+    const meta = await sharp(Buffer.from(made.bytes)).metadata()
+    assert.deepEqual([meta.format, meta.width, meta.height], ['png', bounds.width * scale, bounds.height * scale], `${scale}x`)
+    assert.equal(made.fileName, scale === 1 ? 'launch_plan_Plan1.png' : `launch_plan_${scale}x_Plan1.png`)
+    assert.equal(made.mimeType, 'image/png')
+  }
+  assert.match(String((await exportSlateFile(picture, { ...opts, format: 'png' })).warnings), /1 note holds a picture/)
+  const fit = await exportSlateFile(picture, { ...opts, format: 'pdf', layout: 'fit', paper: 'letter' })
+  assert.equal(fit.pages, 1)
+  assert.deepEqual([fit.width, fit.height], [792, 612])
+  const again = await exportSlateFile(picture, { ...opts, format: 'pdf', layout: 'fit', paper: 'letter' })
+  assert.deepEqual(Buffer.from(fit.bytes), Buffer.from(again.bytes), 'the same slate gives the same PDF')
+  const tiled = await exportSlateFile({ ...picture, nodes: [...picture.nodes, { ...picture.nodes[1], id: 'far', x: 2400, y: 1500 }] }, { ...opts, format: 'pdf', layout: 'tiled', paper: 'a4' })
+  const doc = await PDFDocument.load(tiled.bytes)
+  assert.ok(doc.getPageCount() > 1 && doc.getPageCount() === tiled.pages)
+  assert.ok(doc.getPages().every((p) => close(Math.min(p.getWidth(), p.getHeight()), 595.28) && close(Math.max(p.getWidth(), p.getHeight()), 841.89)))
+  const svg = await exportSlateFile(picture, { ...opts, format: 'svg' })
+  assert.match(new TextDecoder().decode(svg.bytes), /^<svg /)
+  await assert.rejects(exportSlateFile({ nodes: [], lines: [] }, { format: 'pdf' }), (e) => e instanceof ExportError && e.status === 422 && e.code === 'empty')
+})
+
+test('a slate too large for 4x is drawn at the largest scale that fits and says so, like the browser; a page is never cut', async () => {
+  const vast = { name: 'Vast', nodes: [{ ...slateViewModel(slateRow()).nodes[0], w: 4000, h: 3000 }], lines: [] }
+  const bounds = pictureBounds(vast)
+  assert.equal(drawableScale(bounds, 4), 1)
+  assert.equal(drawableScale(bounds, 1), 1)
+  assert.ok(drawableScale({ x: 0, y: 0, width: 20000, height: 20000 }, 2) < 1)
+  let asked = null
+  const render = async (svg) => {
+    asked = /width="(?<w>[\d.]+)" height="(?<h>[\d.]+)"/.exec(svg).groups
+    return { png: await png1(), width: +asked.w, height: +asked.h }
+  }
+  const made = await exportSlateFile(vast, { format: 'png', scale: 4, render })
+  assert.equal(made.scale, 1)
+  assert.deepEqual([+asked.w, +asked.h], [bounds.width, bounds.height])
+  assert.match(made.warnings.join(' '), /too large for 4x: it is drawn at 1x/)
+  assert.ok(bounds.width * bounds.height <= MAX_PICTURE_PIXELS)
+})
+
+test('a presentation\'s PDF: one 16:9 page per step, a step\'s hidden notes left off its page', async () => {
+  const picture = slateViewModel(slateRow())
+  let drawn = []
+  const render = async (svg, o) => {
+    drawn.push(svg)
+    const { width, height } = /width="(?<width>[\d.]+)" height="(?<height>[\d.]+)"/.exec(svg).groups
+    return { png: await sharp({ create: { width: Math.round(+width), height: Math.round(+height), channels: 3, background: '#fff' } }).png().toBuffer(), width: +width, height: +height, o }
+  }
+  const steps = [
+    { box: { x: 0, y: 0, width: 200, height: 100 }, fill: 0.8, hide: ['c'] },
+    { box: null, fill: 0.86, hide: [] },
+  ]
+  const made = await exportDeckFile(picture, steps, { name: 'Launch plan', shareId: 'Plan1', render })
+  assert.equal(made.pages, 2)
+  assert.equal(made.fileName, 'launch_plan_presentation_Plan1.pdf')
+  assert.deepEqual([made.width, made.height], DECK_PAGE)
+  assert.doesNotMatch(drawn[0], /<polygon points="500,300/, 'the hidden note is not on step 1')
+  assert.match(drawn[1], /<polygon points="500,300/)
+  const doc = await PDFDocument.load(made.bytes)
+  assert.deepEqual(doc.getPages().map((p) => [p.getWidth(), p.getHeight()]), [DECK_PAGE, DECK_PAGE].map((s) => [...s]))
+})
+
+// ─── Through the one action contract ───────────────────────────────────
+
+let world
+
+function makeWorld() {
+  const users = memoryMeteorCollection('user')
+  users.docs.push({ _id: 'owner' }, { _id: 'reader' }, { _id: 'stranger' })
+  const tokens = memoryMeteorCollection('token')
+  const grants = memoryMeteorCollection('grant')
+  const slates = [slateRow()]
+  grants.docs.push({ slateId: 'slate-1', type: 'private', userId: 'reader', slateAccessPermissionId: 'READ' })
+  const byShareId = (shareId) => slates.find((s) => s.shareId === shareId) ?? null
+  const service = createApiTokenService({
+    apiTokens: tokens,
+    users,
+    slates: { findOneAsync: async ({ shareId }) => byShareId(shareId) },
+    slateAccess: grants,
+    now: () => 5000,
+  })
+  const clock = 10_000
+  const fileRows = memoryDriverCollection()
+  // Wired the way mount.js wires it: the token still stands, and its person may still read the slate.
+  const exportFiles = createExportFiles({
+    collection: fileRows,
+    now: () => clock,
+    parentActive: exportParentActive({ tokenActive: viewParentActive({ apiTokens: tokens, users }), users }),
+    canRead: async (userId, shareId) => (await service.authorizeTokenForSlate({ _id: null, userId, name: null }, shareId, false)).authorized,
+  })
+  const decks = new Map()
+  const deps = {
+    apiTokens: service,
+    authorizeTokenForSlate: service.authorizeTokenForSlate,
+    appOrigin: () => 'https://app.example',
+    exportFiles,
+    loadUser: (userId) => users.findOneAsync({ _id: userId }),
+    latestPresentation: async (shareId, userId) => decks.get(`${shareId}:${userId}`) ?? null,
+    publishedPresentation: async () => null,
+    exportLane: createExportLane(),
+  }
+  const registry = createAppRegistry({ deps, now: () => 3000, idempotency: createIdempotencyStore({ collection: memoryDriverCollection(), now: () => 3000 }) })
+  const mint = (scopes = ['slates:read'], userId = 'owner') => service.createApiToken({ userId, name: 'Agent', scopes })
+  return { registry, service, mint, fileRows, decks, exportFiles, users, tokens, grants, slates, deps }
+}
+
+beforeEach(() => {
+  world = makeWorld()
+})
+
+const localPath = (url) => new URL(url).pathname
+
+test('export_slate: a token that may read the slate gets a download address; the file is the PDF, an attachment no browser runs', async (t) => {
+  const call = await serveAllWith(t, world.registry)
+  const { token } = await world.mint()
+  const res = await call('/api/v1/slates/Plan1/export?format=pdf&layout=fit&paper=a4', token)
+  assert.equal(res.status, 200, JSON.stringify(res.body))
+  assert.equal(res.body.format, 'pdf')
+  assert.equal(res.body.fileName, 'launch_plan_Plan1.pdf')
+  assert.equal(res.body.pages, 1)
+  assert.match(res.body.url, /^https:\/\/app\.example\/exports\/[A-Za-z0-9_-]{43}\/launch_plan_Plan1\.pdf$/)
+  assert.equal(res.body.expiresAt, 10_000 + EXPORT_FILE_TTL_MS)
+  // The store keeps the ticket's hash, never the address.
+  const ticket = localPath(res.body.url).split('/')[2]
+  assert.ok(world.fileRows.docs.has(hashTicket(ticket)) && !JSON.stringify([...world.fileRows.docs.keys()]).includes(ticket))
+  const file = await call(localPath(res.body.url))
+  assert.equal(file.status, 200)
+  assert.equal(file.body.subarray(0, 5).toString(), '%PDF-')
+  assert.equal(file.body.length, res.body.size)
+  assert.equal(file.headers.get('content-type'), 'application/pdf')
+  assert.equal(file.headers.get('content-disposition'), 'attachment; filename="launch_plan_Plan1.pdf"')
+  assert.equal(file.headers.get('x-content-type-options'), 'nosniff')
+  assert.match(file.headers.get('content-security-policy'), /sandbox/)
+  assert.equal(file.headers.get('cache-control'), 'no-store')
+  // Another file name on the same ticket, or a made-up ticket: not found.
+  assert.equal((await call(localPath(res.body.url).replace('.pdf', '.png'))).status, 404)
+  assert.equal((await call('/exports/' + 'A'.repeat(43) + '/launch_plan_Plan1.pdf')).status, 404)
+  const png = await call('/api/v1/slates/Plan1/export?format=png&scale=4', token)
+  assert.equal(png.status, 200)
+  assert.equal(png.body.width, 680 * 4)
+  assert.match(png.body.warnings.join(' '), /picture/)
+})
+
+test('the download address works for 15 minutes, then is gone', async () => {
+  let now = 0
+  const rows = memoryDriverCollection()
+  const files = createExportFiles({ collection: rows, now: () => now })
+  const { ticket } = await files.put({ userId: 'owner', shareId: 'Plan1', fileName: 'a_Plan1.pdf', mimeType: 'application/pdf', bytes: new Uint8Array([1, 2, 3]) })
+  now = EXPORT_FILE_TTL_MS - 1
+  assert.deepEqual([...(await files.get(ticket, 'a_Plan1.pdf')).bytes], [1, 2, 3])
+  now = EXPORT_FILE_TTL_MS
+  assert.equal(await files.get(ticket, 'a_Plan1.pdf'), null)
+  await assert.rejects(files.put({ userId: 'owner', shareId: 'Plan1', fileName: '../x.pdf', mimeType: 'application/pdf', bytes: new Uint8Array(1) }))
+})
+
+test('export_presentation: the caller\'s latest deck as a 16:9 PDF; no deck is a clear not-found', async (t) => {
+  const call = await serveAllWith(t, world.registry)
+  const { token } = await world.mint()
+  const none = await call('/api/v1/slates/Plan1/presentation/export', token)
+  assert.equal(none.status, 404)
+  assert.match(none.body.error.message, /no presentation yet/)
+  world.decks.set('Plan1:owner', { _id: 'p1', name: 'Launch deck', viewpoints: [{ nodeIds: ['a'], narrative: 'Plan' }, { nodeIds: ['b', 'c'], narrative: 'Ship' }] })
+  const res = await call('/api/v1/slates/Plan1/presentation/export', token)
+  assert.equal(res.status, 200, JSON.stringify(res.body))
+  assert.equal(res.body.fileName, 'launch_deck_presentation_Plan1.pdf')
+  assert.equal(res.body.pages, 2)
+  assert.deepEqual([res.body.width, res.body.height], DECK_PAGE)
+  const file = await call(localPath(res.body.url))
+  const doc = await PDFDocument.load(file.body)
+  assert.equal(doc.getPageCount(), 2)
+})
+
+for (const [id, path] of [['exports.slate', '/api/v1/slates/Plan1/export'], ['exports.presentation', '/api/v1/slates/Plan1/presentation/export']]) {
+  test(`${id}: permission denied — no read of the slate, no slates:read scope, no token`, async (t) => {
+    const call = await serveAllWith(t, world.registry)
+    // An account the slate is not shared with learns nothing about it.
+    const stranger = await world.mint(['slates:read'], 'stranger')
+    const denied = await call(path, stranger.token)
+    assert.ok([403, 404].includes(denied.status), `${denied.status}`)
+    assert.match(denied.body.error.message, /Slate not found or unavailable/)
+    // A token without slates:read.
+    const writeOnly = await world.mint(['projects:read'], 'owner')
+    const scoped = await call(path, writeOnly.token)
+    assert.equal(scoped.status, 403)
+    assert.equal(scoped.body.error.code, 'insufficient_scope')
+    // No token at all.
+    assert.equal((await call(path)).status, 401)
+    await assert.rejects(world.registry.run(principalFromVisitor('203.0.113.9'), id, { shareId: 'Plan1' }), (e) => e.status === 401 || e.status === 403)
+    // Nothing was kept for any refusal.
+    assert.equal(world.fileRows.docs.size, 0)
+  })
+}
+
+test('a reader the slate is shared with may export it: export is free for every reader, never gated', async (t) => {
+  const call = await serveAllWith(t, world.registry)
+  const reader = await world.mint(['slates:read'], 'reader')
+  const res = await call('/api/v1/slates/Plan1/export?format=svg', reader.token)
+  assert.equal(res.status, 200, JSON.stringify(res.body))
+  // No plan, credit or entitlement check anywhere on the export path; no footer or mark either.
+  for (const path of ['server/actions/slate-export.mjs', 'server/common/slate-export.mjs', 'server/common/slate-export-svg.mjs', 'server/actions/export-files.mjs',
+    'imports/api/common/export-layout.mjs', 'imports/api/common/export-pdf.mjs', 'imports/ui/components/slate/slatePdf.js', 'imports/ui/components/slate/SlateExport.jsx']) {
+    const source = app(path).replace(/\/\/.*$/gm, '')
+    assert.doesNotMatch(source, /isPro|proPlan|entitle|meter|credits?\b|upgrade|MadeWith|made with/i, path)
+  }
+})
+
+// ─── The contract: a route, a typed tool, an exec method; bound at boot ─
+
+test('both exports are reads with a GET route, a typed MCP tool and an exec method, tool-only (not lines of exec\'s description)', () => {
+  const registry = world.registry
+  const contract = buildContract(registry)
+  const manifest = buildClientManifest(registry)
+  const tools = renderExecTool(manifest)
+  for (const [id, path, tool] of [['exports.slate', '/slates/{shareId}/export', 'export_slate'], ['exports.presentation', '/slates/{shareId}/presentation/export', 'export_presentation']]) {
+    const action = registry.get(id)
+    assert.equal(action.kind, 'read')
+    assert.equal(action.toolset, 'exports')
+    assert.deepEqual(action.mounts.http, { method: 'GET', path, operationId: action.mounts.http.operationId })
+    assert.equal(action.scope, 'slates:read')
+    assert.ok(JSON.stringify(contract).includes(path))
+    assert.equal(action.tool.name, tool)
+    assert.ok(manifest.methods.some((m) => m.name === id), `${id} is a client method`)
+    assert.ok(tools.typed.some((t) => t.name === tool && t.method === id && t.annotations.readOnlyHint === true), `${tool} is a typed tool`)
+    assert.doesNotMatch(tools.exec.description, new RegExp(id.replace('.', '\\.') + '\\('), `${id} is not a line of exec's description`)
+  }
+  assert.ok(TOOL_ONLY_TOOLSETS.includes('exports'))
+})
+
+test('boot binding: every bound action binds (writes declare idempotency), the exports among them', () => {
+  const registry = createAppRegistry()
+  const resolve = (schema) => resolveRef(schema, registry.components ?? {})
+  const bound = checkBinding(registry, resolve).map((a) => a.id)
+  for (const id of ['exports.slate', 'exports.presentation']) assert.ok(bound.includes(id), `${id} is bound`)
+  for (const action of boundActions(registry).filter((a) => a.kind === 'write'))
+    assert.ok(['optional', 'required'].includes(action.idempotency), `${action.id} declares idempotency`)
+})
+
+// ─── The browser's side ────────────────────────────────────────────────
+
+test('people: Export has PNG at 1x, 2x and 4x, a PDF of the slate (one page or tiled, Letter or A4) and of the presentation', () => {
+  const panel = app('imports/ui/components/slate/SlateExport.jsx')
+  assert.match(panel, /options=\{\[\[1, '1x'\], \[2, '2x'\], \[4, '4x'\]\]\}/)
+  assert.match(panel, /onExport\('png', \{ scale \}, /)
+  assert.match(panel, /\['fit', 'One page'\], \['tiled', 'Tiled, true size'\]/)
+  assert.match(panel, /\['letter', 'Letter'\], \['a4', 'A4'\]/)
+  assert.match(panel, />\s*Download PDF\s*</)
+  assert.match(panel, />\s*Download presentation PDF\s*</)
+  assert.match(panel, /noteDownload\(slate\?\.shareId, 'pdf'\)/)
+  const pdf = app('imports/ui/components/slate/slatePdf.js')
+  // The engine's own picture, framed per page, in the slate's own ink; the one PDF path; the shared page sums.
+  assert.match(pdf, /withNativeInk\(\(\) => engine\.png\(\{ frame, scale, asBinary: true/)
+  assert.match(pdf, /picturesToPdf\(pictures/)
+  assert.match(pdf, /slatePages\(bounds, \{ layout, paper \}\)/)
+  assert.match(pdf, /deckFrame\(step\.box, step\.fill, bounds\)/)
+  // The grid sheet's PDF takes the same path.
+  const grid = app('imports/ui/components/workshop/gridPrint.js')
+  assert.match(grid, /return picturesToPdf\(pictures, \{ title, date \}\)/)
+  assert.doesNotMatch(grid, /PDFDocument/)
+})
+
+test('people: the browser\'s slate PDF frames the engine\'s picture per page (a stand-in engine)', async () => {
+  const { slatePdfBytes, deckPdfBytes, drawableScale } = await import('../web/app/imports/ui/components/slate/slatePdf.js')
+  const asked = []
+  const tiny = await png1()
+  const engine = {
+    svg: () => '<svg viewBox="-40 -40 2000 600" width="2000" height="600"></svg>',
+    png: async (opts) => { asked.push(opts); return new Blob([tiny]) },
+    nodes: { allNodes: [{ id: 'a' }, { id: 'b' }] },
+  }
+  const fit = await slatePdfBytes(engine, { layout: 'fit', paper: 'letter', title: 'T' })
+  assert.equal(fit.pages, 1)
+  assert.deepEqual(asked[0].frame, { x: -40, y: -40, width: 2000, height: 600 })
+  const tiled = await slatePdfBytes(engine, { layout: 'tiled', paper: 'a4' })
+  assert.equal(tiled.pages, tilePages({ x: -40, y: -40, width: 2000, height: 600 }, { paper: 'a4' }).pages.length)
+  asked.length = 0
+  const deck = await deckPdfBytes(engine, [{ box: { x: 0, y: 0, width: 100, height: 100 }, fill: 0.5, hide: ['b'] }])
+  assert.equal(deck.pages, 1)
+  assert.deepEqual(asked[0].nodes.map((n) => n.id), ['a'])
+  assert.equal((await PDFDocument.load(deck.bytes)).getPage(0).getWidth(), DECK_PAGE[0])
+  await assert.rejects(deckPdfBytes(engine, []), /no presentation yet/)
+  assert.equal(drawableScale({ x: 0, y: 0, width: 5000, height: 100 }, 4), 2)
+  assert.equal(drawableScale({ x: 0, y: 0, width: 100, height: 100 }, 4), 4)
+})
+
+// The registry's routes and the download route, mounted the way the app mounts them.
+async function serveAllWith(t, registry) {
+  const server = express()
+  mountHttp(server, registry, { express, authenticate: async (req) => principalFromToken(await world.service.authenticateApiRequest(req)) })
+  mountExportFiles(server, world.exportFiles)
+  const listening = server.listen(0, '127.0.0.1')
+  await new Promise((resolve) => listening.once('listening', resolve))
+  t.after(() => new Promise((resolve) => listening.close(resolve)))
+  const base = `http://127.0.0.1:${listening.address().port}`
+  return async (path, token) => {
+    const response = await fetch(base + path, { headers: token ? { authorization: `Bearer ${token}` } : {} })
+    const type = response.headers.get('content-type') || ''
+    return { status: response.status, headers: response.headers, body: type.includes('json') ? await response.json() : Buffer.from(await response.arrayBuffer()) }
+  }
+}
+
+// ─── Review fixes (2026-11-30) ─────────────────────────────────────────
+
+// A download address only works while the access that made it stands (permission parity with show_slate).
+const exportAndFetch = async (call, token, path = '/api/v1/slates/Plan1/export?format=svg') => {
+  const res = await call(path, token)
+  assert.equal(res.status, 200, JSON.stringify(res.body))
+  const file = localPath(res.body.url)
+  assert.equal((await call(file)).status, 200, 'the link works at first')
+  return file
+}
+
+test('download link: revoking the token that asked turns a live link off (404)', async (t) => {
+  const call = await serveAllWith(t, world.registry)
+  const minted = await world.mint()
+  const file = await exportAndFetch(call, minted.token)
+  await world.service.revokeApiToken('owner', minted.id)
+  assert.equal((await call(file)).status, 404)
+})
+
+test('download link: a turned-off account, or one signed out of single sign-on, turns its links off (404)', async (t) => {
+  const call = await serveAllWith(t, world.registry)
+  const { token } = await world.mint()
+  const file = await exportAndFetch(call, token)
+  const owner = world.users.docs.find((u) => u._id === 'owner')
+  owner.isDisabled = true
+  assert.equal((await call(file)).status, 404)
+  delete owner.isDisabled
+  assert.equal((await call(file)).status, 200)
+  owner.services = { sso: { revokedAt: new Date(1) } }
+  assert.equal((await call(file)).status, 404)
+})
+
+test('download link: a slate moved to the trash leaks nothing through a live link (404)', async (t) => {
+  const call = await serveAllWith(t, world.registry)
+  const { token } = await world.mint()
+  const file = await exportAndFetch(call, token)
+  world.slates.splice(0, 1)
+  assert.equal((await call(file)).status, 404)
+  // And a new export of it is refused like any slate the caller cannot open.
+  const again = await call('/api/v1/slates/Plan1/export', token)
+  assert.ok([403, 404].includes(again.status))
+})
+
+test('download link: taking the slate\'s share away from a reader turns their live link off (404)', async (t) => {
+  const call = await serveAllWith(t, world.registry)
+  const { token } = await world.mint(['slates:read'], 'reader')
+  const file = await exportAndFetch(call, token)
+  world.grants.docs.splice(world.grants.docs.findIndex((g) => g.userId === 'reader'), 1)
+  assert.equal((await call(file)).status, 404)
+})
+
+test('download link: a stored file with no record of who made it fails closed', async () => {
+  const rows = memoryDriverCollection()
+  const files = createExportFiles({ collection: rows, now: () => 0 })
+  const { ticket } = await files.put({ userId: 'owner', tokenId: 't1', shareId: 'Plan1', fileName: 'a_Plan1.pdf', mimeType: 'application/pdf', bytes: new Uint8Array(3) })
+  assert.ok(await files.get(ticket, 'a_Plan1.pdf'))
+  const row = rows.docs.get(hashTicket(ticket))
+  delete row.tokenId
+  assert.equal(await files.get(ticket, 'a_Plan1.pdf'), null)
+})
+
+test('stored files: at most 10 waiting per person, and 48 MB in all; the next is 429 with when to retry', async (t) => {
+  const call = await serveAllWith(t, world.registry)
+  const { token } = await world.mint()
+  for (let i = 0; i < MAX_LIVE_FILES; i += 1) assert.equal((await call('/api/v1/slates/Plan1/export?format=svg', token)).status, 200)
+  const over = await call('/api/v1/slates/Plan1/export?format=svg', token)
+  assert.equal(over.status, 429)
+  assert.equal(over.body.error.code, 'too_many_exports')
+  assert.ok(Number(over.headers.get('retry-after')) > 0 || over.body.error.retryAfter > 0)
+  assert.equal(world.fileRows.docs.size, MAX_LIVE_FILES)
+  // Another person is not held back by it.
+  const reader = await world.mint(['slates:read'], 'reader')
+  assert.equal((await call('/api/v1/slates/Plan1/export?format=svg', reader.token)).status, 200)
+  // Bytes: a file that would take a person past the total is refused too.
+  let now = 0
+  const files = createExportFiles({ collection: memoryDriverCollection(), now: () => now, maxBytes: 10 })
+  await files.put({ userId: 'u', tokenId: 't', shareId: 'S', fileName: 'a_S.pdf', mimeType: 'application/pdf', bytes: new Uint8Array(8) })
+  await assert.rejects(files.put({ userId: 'u', tokenId: 't', shareId: 'S', fileName: 'b_S.pdf', mimeType: 'application/pdf', bytes: new Uint8Array(8) }), (e) => e.status === 429)
+  now = EXPORT_FILE_TTL_MS
+  await files.put({ userId: 'u', tokenId: 't', shareId: 'S', fileName: 'b_S.pdf', mimeType: 'application/pdf', bytes: new Uint8Array(8) })
+})
+
+test('the hour\'s allowance of exports per person is counted where the app counts its others (429 past it)', async () => {
+  const keys = []
+  const deps = { exportQuota: { take: async (key, windows) => (keys.push([key, windows]), { allowed: false, retryAfter: 120 }) }, exportLane: createExportLane() }
+  let drew = false
+  await assert.rejects(runExport({ userId: 'owner', tokenId: 't' }, deps, async () => { drew = true }), (e) => e.status === 429 && e.code === 'rate_limited' && e.retryAfter === 120)
+  assert.equal(drew, false, 'nothing is drawn past the allowance')
+  assert.equal(keys[0][0], 'export:owner')
+})
+
+test('one export at a time per person (429), and exports never take every turn of the shared renderer', async () => {
+  const lane = createExportLane({ maxRunning: 1, maxWaiting: 0 })
+  let release
+  const first = lane.run('owner', () => new Promise((resolve) => { release = resolve }))
+  await assert.rejects(lane.run('owner', async () => 1), (e) => e instanceof ExportError && e.status === 429 && e.code === 'export_running')
+  await assert.rejects(lane.run('reader', async () => 1), (e) => e instanceof ExportError && e.status === 503 && e.code === 'busy')
+  release('done')
+  assert.equal(await first, 'done')
+  assert.equal(await lane.run('owner', async () => 2), 2)
+  assert.equal(lane.running, 0)
+  // A waiting export waits inside its budget, then gives up.
+  const slowLane = createExportLane({ maxRunning: 1, maxWaiting: 2 })
+  let hold
+  const busy = slowLane.run('a', () => new Promise((resolve) => { hold = resolve }))
+  await assert.rejects(slowLane.run('b', async () => 1, { budgetMs: 30 }), (e) => e.status === 503 && e.code === 'too_slow')
+  hold()
+  await busy
+  assert.equal(slowLane.running, 0)
+})
+
+test('one time budget per export: a slow renderer stops a tiled PDF when the budget is spent, not page by page for minutes', async () => {
+  const picture = slateViewModel(slateRow())
+  const far = { ...picture, nodes: [...picture.nodes, { ...picture.nodes[1], id: 'far', x: 6000, y: 4000 }] }
+  let calls = 0
+  let clock = 0
+  const asked = []
+  const render = async (_svg, opts) => {
+    calls += 1
+    asked.push(opts)
+    clock += 400 // each page takes 400 ms
+    return { png: await png1() }
+  }
+  await assert.rejects(
+    exportSlateFile(far, { format: 'pdf', layout: 'tiled', render, now: () => clock, deadline: 1000 }),
+    (e) => e instanceof ExportError && e.status === 503 && e.code === 'too_slow'
+  )
+  assert.ok(calls <= 3, `stopped after ${calls} pages`)
+  assert.ok(asked.every((o) => o.timeoutMs <= 1000 && o.waitMs <= 1000), 'no page may run or wait past the budget')
+})
+
+test('the renderer busy or timing out midway through tiles: 503, and no more pages are drawn', async () => {
+  const picture = slateViewModel(slateRow())
+  const far = { ...picture, nodes: [...picture.nodes, { ...picture.nodes[1], id: 'far', x: 6000, y: 4000 }] }
+  for (const code of ['busy', 'timeout']) {
+    let calls = 0
+    const render = async () => {
+      calls += 1
+      if (calls === 2) throw new SvgRenderError(code, 'no')
+      return { png: await png1() }
+    }
+    await assert.rejects(exportSlateFile(far, { format: 'pdf', layout: 'tiled', render }), (e) => e.status === 503 && e.code === 'busy')
+    assert.equal(calls, 2, code)
+  }
+})
+
+test('past 12 MB a PDF stops at once (413), before drawing the rest of its pages', async () => {
+  const picture = slateViewModel(slateRow())
+  const far = { ...picture, nodes: [...picture.nodes, { ...picture.nodes[1], id: 'far', x: 6000, y: 4000 }] }
+  let calls = 0
+  const big = new Uint8Array(Math.ceil(MAX_FILE_BYTES / 2) + 1)
+  big.set([0xff, 0xd8, 0xff])
+  const render = async () => { calls += 1; return { png: big } }
+  await assert.rejects(exportSlateFile(far, { format: 'pdf', layout: 'tiled', render }), (e) => e.status === 413 && e.code === 'too_large' && e.details.drawn === 2)
+  assert.equal(calls, 2)
+  // A single picture past 12 MB (a PNG) is 413 too.
+  const huge = async () => ({ png: new Uint8Array(MAX_FILE_BYTES + 1), width: 1, height: 1 })
+  await assert.rejects(exportSlateFile(picture, { format: 'png', scale: 1, render: huge }), (e) => e.status === 413)
+})
+
+test('a tile draws only the notes and lines that cross it; a PDF\'s pages stay inside one pixel budget, as JPEGs', async () => {
+  const picture = slateViewModel(slateRow())
+  const svg = slateSvg(picture, { frame: { x: 380, y: 280, width: 260, height: 160 } })
+  assert.match(svg, /<polygon points="500,300 600,350 500,400 400,350"/, 'the note on the tile')
+  assert.doesNotMatch(svg, /<rect x="0" y="0" width="200" height="100" rx="2" fill="#e2f0d9"/, 'a note off the tile is not drawn')
+  assert.doesNotMatch(svg, /<path d="M200,50 C300,50/, 'a line off the tile is not drawn')
+  // The whole slate still draws all of it.
+  assert.match(slateSvg(picture), /fill="#e2f0d9"/)
+  const pages = tilePages({ x: 0, y: 0, width: 40000, height: 30000 }, { paper: 'letter' }).pages
+  const total = (ps) => ps.reduce((sum, p) => sum + p.frame.width * p.pixelScale * p.frame.height * p.pixelScale, 0)
+  assert.ok(total(pages) > PDF_PIXEL_BUDGET)
+  assert.ok(total(withinPixelBudget(pages)) <= PDF_PIXEL_BUDGET * 1.0001)
+  const small = [fitPage({ x: 0, y: 0, width: 600, height: 400 })]
+  assert.equal(withinPixelBudget(small), small)
+  // The real renderer hands PDF pages back as JPEGs, which the PDF takes as they are (DCTDecode).
+  const made = await exportSlateFile(picture, { format: 'pdf', layout: 'fit' })
+  assert.match(Buffer.from(made.bytes).toString('latin1'), /\/DCTDecode/)
+})
+
+test('tiles drawn smaller than true size say so (warnings, and the dialog\'s note)', async () => {
+  const picture = slateViewModel(slateRow())
+  const vast = { ...picture, nodes: [...picture.nodes, { ...picture.nodes[1], id: 'far', x: 40000, y: 30000 }] }
+  const render = async () => ({ png: await png1() })
+  const made = await exportSlateFile(vast, { format: 'pdf', layout: 'tiled', render })
+  assert.ok(made.pages <= MAX_TILES)
+  assert.ok(made.warnings.includes(SMALLER_TILES_NOTE))
+  assert.equal(SMALLER_TILES_NOTE, 'Too large for 48 pages at true size: saved smaller.')
+  const fits = await exportSlateFile(picture, { format: 'pdf', layout: 'tiled', render })
+  assert.ok(!fits.warnings.includes(SMALLER_TILES_NOTE))
+})
+
+test('a PNG\'s file name carries the scale drawn, never the scale asked', async () => {
+  const vast = { name: 'Vast', nodes: [{ ...slateViewModel(slateRow()).nodes[0], w: 4000, h: 3000 }], lines: [] }
+  const render = async () => ({ png: await png1(), width: 1, height: 1 })
+  const made = await exportSlateFile(vast, { format: 'png', scale: 4, name: 'Launch plan', shareId: 'Plan1', render })
+  assert.equal(made.scale, 1)
+  assert.equal(made.fileName, 'launch_plan_Plan1.png')
+  const mid = { name: 'Mid', nodes: [{ ...vast.nodes[0], w: 2500, h: 1490 }], lines: [] }
+  const two = await exportSlateFile(mid, { format: 'png', scale: 4, name: 'Launch plan', shareId: 'Plan1', render })
+  assert.equal(two.scale, 2)
+  assert.equal(two.fileName, 'launch_plan_2x_Plan1.png')
+  const tiny = await exportSlateFile({ name: 'T', nodes: [{ ...vast.nodes[0], w: 40000, h: 40000 }], lines: [] }, { format: 'png', scale: 2, shareId: 'Plan1', render })
+  assert.ok(tiny.scale < 1)
+  assert.equal(tiny.fileName, 'slate_Plan1.png')
+})
+
+test('a name with no ASCII letters falls back to "slate" and the download address still takes it', async () => {
+  assert.equal(exportFileName('日本語の計画', 'Plan1', 'pdf'), 'slate_Plan1.pdf')
+  assert.equal(exportFileName('🚀🚀', '', 'png', '2x'), 'slate_2x.png')
+  const files = createExportFiles({ collection: memoryDriverCollection(), now: () => 0 })
+  const { ticket } = await files.put({ userId: 'owner', tokenId: 't', shareId: 'Plan1', fileName: exportFileName('日本語', 'Plan1', 'pdf'), mimeType: 'application/pdf', bytes: new Uint8Array(2) })
+  assert.ok(await files.get(ticket, 'slate_Plan1.pdf'))
+})
+
+test('the browser and the server pick the same deck: the newest with steps, never an empty newest one', async (t) => {
+  const steps = [{ nodeIds: ['a'], narrative: 'Plan' }]
+  const empty = { _id: 'new', name: 'Empty', viewpoints: [], version: 3 }
+  const older = { _id: 'old', name: 'Older deck', viewpoints: steps, version: 2 }
+  const deps = {
+    latestPresentation: async (_s, _u, opts) => (opts?.withSteps ? older : empty),
+    publishedPresentation: async () => null,
+  }
+  assert.equal((await playedDeckOf(deps, 'Plan1', { userId: 'owner' }, { userId: 'owner' }, { withSteps: true }))._id, 'old')
+  assert.equal((await playedDeckOf(deps, 'Plan1', { userId: 'owner' }, { userId: 'owner' }))._id, 'new', 'presentations.get still reads the latest')
+  // A store that ignores withSteps still never hands an empty deck to the export.
+  const naive = { latestPresentation: async () => empty, publishedPresentation: async () => ({ ...older, _id: 'pub', userId: 'owner', isPublished: true }) }
+  assert.equal((await playedDeckOf(naive, 'Plan1', { userId: 'owner' }, { userId: 'owner' }, { withSteps: true }))._id, 'pub')
+  // Through the action: an empty newest deck exports the one with steps, not a 422.
+  world.deps.latestPresentation = async (shareId, userId, opts) => (opts?.withSteps ? { ...older, name: 'Launch deck' } : empty)
+  const call = await serveAllWith(t, world.registry)
+  const { token } = await world.mint()
+  const res = await call('/api/v1/slates/Plan1/presentation/export', token)
+  assert.equal(res.status, 200, JSON.stringify(res.body))
+  assert.equal(res.body.pages, 1)
+})
+
+test('people: the browser caps a PNG by its area too, and an empty picture is said, never saved', async () => {
+  const { drawableScale: browserScale, drawnDataUrl, MAX_PNG_PIXELS } = await import('../web/app/imports/ui/components/slate/slatePdf.js')
+  // 3000 × 3000 at 4x is 12000 px a side (under 16k) but 144 million pixels: 2x (36 million) it is.
+  assert.equal(browserScale({ x: 0, y: 0, width: 3000, height: 3000 }, 4), 2)
+  const s = browserScale({ x: 0, y: 0, width: 12000, height: 12000 }, 1)
+  assert.ok(s < 1 && 12000 * s * 12000 * s <= MAX_PNG_PIXELS)
+  assert.equal(drawnDataUrl('data:,'), null)
+  assert.equal(drawnDataUrl(''), null)
+  assert.equal(drawnDataUrl(undefined), null)
+  assert.ok(drawnDataUrl('data:image/png;base64,' + 'A'.repeat(64)))
+  const panel = app('imports/ui/components/slate/SlateExport.jsx')
+  assert.match(panel, /if \(!drawnDataUrl\(dataUrl\)\) \{\s*msg\('The PNG could not be drawn at this size\. Try a smaller size\.'\)/)
+  assert.match(panel, /dl\.download = fileName\('png', Number\.isInteger\(scale\) && scale > 1 \? `\$\{scale\}x` : ''\)/, 'named for the scale drawn')
+  assert.match(panel, /Saved it at \$\{scaleWord\(scale\)\}/)
+  // The engine's promise reaches the dialog, so a failed picture ends the wait.
+  assert.match(app('imports/ui/pages/Canvas.jsx'), /return withNativeInk\(\(\) => s\[type\]\(opts, cb\)\)/)
+})
+
+test('people: the dialog labels Paper, says how far a PDF is, and holds every download while one is made', () => {
+  const panel = app('imports/ui/components/slate/SlateExport.jsx')
+  assert.match(panel, /<Typography variant="caption" component="div">Paper<\/Typography>/)
+  assert.match(panel, /aria-busy=\{busy\}/)
+  assert.match(panel, /setProgress\(`Making page \$\{n\} of \$\{total\}…`\)/)
+  assert.match(panel, /role="status" aria-live="polite"/)
+  for (const marker of ['data-export-png', 'data-export-svg', 'data-export-pdf', 'data-export-deck-pdf'])
+    assert.match(panel, new RegExp(`disabled=\\{busy\\}[^>]*${marker}|${marker}[^>]*disabled=\\{busy\\}`), marker)
+  assert.equal((panel.match(/disabled=\{busy\}/g) || []).length, 6, 'PNG, SVG, both cloud links and both PDFs')
+  assert.match(panel, /if \(made\.trueSize === false\) msg\(SMALLER_TILES_NOTE, saved\)/)
+  // propTypes once, at module level.
+  assert.match(panel, /\n\}\n\nSlateExport\.propTypes = \{/)
+  assert.equal((panel.match(/SlateExport\.propTypes/g) || []).length, 1)
+})
+
+test('people: a tiled browser PDF reports its pages as it goes and whether it is true size (a stand-in engine)', async () => {
+  const { slatePdfBytes } = await import('../web/app/imports/ui/components/slate/slatePdf.js')
+  const tiny = await png1()
+  const engine = {
+    svg: () => '<svg viewBox="0 0 40000 30000" width="40000" height="30000"></svg>',
+    png: async () => new Blob([tiny]),
+  }
+  const seen = []
+  const made = await slatePdfBytes(engine, { layout: 'tiled', paper: 'a4', onPage: (n, total) => seen.push([n, total]) })
+  assert.equal(made.trueSize, false)
+  assert.equal(seen.length, made.pages)
+  assert.deepEqual(seen[0], [1, made.pages])
+  const empty = { ...engine, png: async () => new Blob([]) }
+  await assert.rejects(slatePdfBytes(empty, { layout: 'fit' }), /could not be drawn/)
+})

@@ -1,0 +1,241 @@
+// A slate as an SVG document, on the server, for the agents' export (exports.slate,
+// exports.presentation). It draws the picture show_slate's view draws (server/mcp/slate-view.mjs
+// slateViewModel: each note's box, shape, colors and words, each line between two notes with its
+// label and arrows) the way that view draws it (server/mcp/slate-viewer-html.mjs), as text: the
+// words as paths in a bundled face (presentationCard.mjs), since the PNG renderer has no web fonts
+// and fetches nothing. A person's own pictures are not fetched: a note with one draws its box.
+// Nothing is added: no footer, no mark.
+import { ogCardMeasure, ogCardText } from '../methods/presentationCard.mjs'
+import { boxesMeet, validBox } from '../../imports/api/common/export-layout.mjs'
+
+export const POLYGONS = Object.freeze({
+  star: [[0.5, 0], [0.618, 0.382], [1, 0.382], [0.691, 0.618], [0.809, 1], [0.5, 0.764], [0.191, 1], [0.309, 0.618], [0, 0.382], [0.382, 0.382]],
+  triangle: [[0.5, 0], [1, 1], [0, 1]],
+  pentagon: [[0.5, 0], [0.976, 0.381], [0.794, 1], [0.206, 1], [0.024, 0.381]],
+  hexagon: [[0.25, 0], [0.75, 0], [1, 0.5], [0.75, 1], [0.25, 1], [0, 0.5]],
+  octagon: [[0.293, 0], [0.707, 0], [1, 0.293], [1, 0.707], [0.707, 1], [0.293, 1], [0, 0.707], [0, 0.293]],
+  trapezium: [[0.2, 0], [0.8, 0], [1, 1], [0, 1]],
+  parallelogram: [[0.2, 0], [1, 0], [0.8, 1], [0, 1]],
+  rarrow: [[0, 0.25], [0.7, 0.25], [0.7, 0], [1, 0.5], [0.7, 1], [0.7, 0.75], [0, 0.75]],
+  larrow: [[1, 0.25], [0.3, 0.25], [0.3, 0], [0, 0.5], [0.3, 1], [0.3, 0.75], [1, 0.75]],
+  diamond: [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]],
+})
+
+const PAD = 40
+const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const r = (n) => Math.round(n * 100) / 100
+const f = (n) => r(n).toString()
+const attrs = (pairs) => Object.entries(pairs).filter(([, v]) => v !== null && v !== undefined && v !== false).map(([k, v]) => ` ${k}="${esc(v)}"`).join('')
+
+// How far past its box a note's border or a line's label and arrow may reach, in canvas units.
+const NOTE_SLACK = 24
+const LINE_SLACK = 160
+
+/** A note's bounds as turned on the canvas. */
+function turnedBounds(node) {
+  if (!node.rotate) return { x: node.x, y: node.y, width: node.w, height: node.h }
+  const angle = (node.rotate * Math.PI) / 180
+  const cx = node.x + node.w / 2
+  const cy = node.y + node.h / 2
+  const halfW = (Math.abs(node.w * Math.cos(angle)) + Math.abs(node.h * Math.sin(angle))) / 2
+  const halfH = (Math.abs(node.w * Math.sin(angle)) + Math.abs(node.h * Math.cos(angle))) / 2
+  return { x: cx - halfW, y: cy - halfH, width: halfW * 2, height: halfH * 2 }
+}
+
+/** The notes' bounds with the canvas's 40 px margin (what Download SVG frames), or null with no notes. */
+export function pictureBounds(picture, hide = null) {
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const node of picture?.nodes || []) {
+    if (hide?.has(node.id)) continue
+    const angle = ((node.rotate || 0) * Math.PI) / 180
+    const cx = node.x + node.w / 2
+    const cy = node.y + node.h / 2
+    for (const [px, py] of [[node.x, node.y], [node.x + node.w, node.y], [node.x + node.w, node.y + node.h], [node.x, node.y + node.h]]) {
+      const dx = px - cx
+      const dy = py - cy
+      const rx = cx + dx * Math.cos(angle) - dy * Math.sin(angle)
+      const ry = cy + dx * Math.sin(angle) + dy * Math.cos(angle)
+      minX = Math.min(minX, rx)
+      minY = Math.min(minY, ry)
+      maxX = Math.max(maxX, rx)
+      maxY = Math.max(maxY, ry)
+    }
+  }
+  if (!Number.isFinite(minX)) return null
+  return { x: minX - PAD, y: minY - PAD, width: maxX - minX + 2 * PAD, height: maxY - minY + 2 * PAD }
+}
+
+function shapeFor(node) {
+  const { x, y, w, h } = node
+  const paint = { fill: node.fill || '#ffffff', stroke: node.stroke || '#9aa3ae', 'stroke-width': node.strokeWidth === null || node.strokeWidth === undefined ? 1 : node.strokeWidth }
+  if (node.dash === 'dashed') paint['stroke-dasharray'] = '8 5'
+  if (node.dash === 'dotted') paint['stroke-dasharray'] = '2 4'
+  if (node.shape === 'ellipse' || node.shape === 'circle') return `<ellipse${attrs({ cx: f(x + w / 2), cy: f(y + h / 2), rx: f(w / 2), ry: f(h / 2), ...paint })}/>`
+  const points = POLYGONS[node.shape]
+  if (points) return `<polygon${attrs({ points: points.map(([px, py]) => `${f(x + px * w)},${f(y + py * h)}`).join(' '), ...paint })}/>`
+  const rx = node.shape === 'roundedrectangle' ? Math.min(12, w / 4, h / 4) : node.shape === 'stickynote' ? 3 : 2
+  return `<rect${attrs({ x: f(x), y: f(y), width: f(w), height: f(h), rx: f(rx), ...paint })}/>`
+}
+
+const weightOf = (node) => (node.bold ? 'bold' : 'normal')
+function measure(text, size, family, weight) {
+  const width = ogCardMeasure({ text, size, family, weight })
+  return width > 0 ? width : String(text).length * size * 0.56
+}
+
+/** The words in lines that fit the width, at most maxLines (the last ends with … when cut). */
+export function wrapWords(text, maxWidth, maxLines, width) {
+  const out = []
+  for (const paragraph of String(text || '').split(/\r?\n/)) {
+    if (out.length >= maxLines) break
+    const words = paragraph.split(/\s+/).filter(Boolean)
+    if (!words.length) {
+      out.push('')
+      continue
+    }
+    let line = ''
+    for (let word of words) {
+      if (out.length >= maxLines) break
+      while (width(word) > maxWidth && word.length > 1) {
+        if (line) {
+          out.push(line)
+          line = ''
+          if (out.length >= maxLines) break
+        }
+        let cut = word.length - 1
+        while (cut > 1 && width(word.slice(0, cut)) > maxWidth) cut -= 1
+        out.push(word.slice(0, cut))
+        word = word.slice(cut)
+        if (out.length >= maxLines) break
+      }
+      if (out.length >= maxLines) break
+      const next = line ? `${line} ${word}` : word
+      if (line && width(next) > maxWidth) {
+        out.push(line)
+        line = word
+      } else line = next
+    }
+    if (line && out.length < maxLines) out.push(line)
+  }
+  while (out.length && out[out.length - 1] === '') out.pop()
+  const all = String(text || '').replace(/\s+/g, ' ').trim()
+  const shown = out.join(' ').replace(/\s+/g, ' ').trim()
+  if (out.length && shown.length < all.length) out[out.length - 1] = out[out.length - 1].replace(/.?$/, '…')
+  return out
+}
+
+function textFor(node) {
+  if (!node.text) return ''
+  const size = Number.isFinite(node.fontSize) ? node.fontSize : 16
+  const lineHeight = size * 1.25
+  const pad = 8
+  const family = node.fontFamily || 'Roboto'
+  const weight = weightOf(node)
+  const width = (t) => measure(t, size, family, weight)
+  const lines = wrapWords(node.text, Math.max(1, node.w - pad * 2), Math.max(1, Math.floor((node.h - pad) / lineHeight)), width)
+  if (!lines.length) return ''
+  const block = lines.length * lineHeight
+  const top = node.alignY === 'top' ? node.y + pad : node.alignY === 'bottom' ? node.y + node.h - pad - block : node.y + (node.h - block) / 2
+  const fill = node.color || '#1f2328'
+  return lines.map((line, i) => {
+    const w = width(line)
+    const x = node.alignX === 'left' ? node.x + pad : node.alignX === 'right' ? node.x + node.w - pad - w : node.x + (node.w - w) / 2
+    // The baseline: a line's top plus about four fifths of the size.
+    return ogCardText({ text: line, x: r(x), y: r(top + i * lineHeight + size * 0.8), size, family, weight, fill })
+  }).join('')
+}
+
+function edgePoint(box, toward) {
+  const cx = box.x + box.w / 2
+  const cy = box.y + box.h / 2
+  const dx = toward.x - cx
+  const dy = toward.y - cy
+  if (!dx && !dy) return { x: cx, y: cy }
+  const sx = dx ? box.w / 2 / Math.abs(dx) : Infinity
+  const sy = dy ? box.h / 2 / Math.abs(dy) : Infinity
+  const s = Math.min(sx, sy)
+  return { x: cx + dx * s, y: cy + dy * s }
+}
+
+function arrow(at, from, color, width) {
+  const angle = Math.atan2(at.y - from.y, at.x - from.x)
+  const len = 8 + width * 2
+  const spread = 0.45
+  const p1 = { x: at.x - len * Math.cos(angle - spread), y: at.y - len * Math.sin(angle - spread) }
+  const p2 = { x: at.x - len * Math.cos(angle + spread), y: at.y - len * Math.sin(angle + spread) }
+  return `<polygon${attrs({ points: [at, p1, p2].map((p) => `${f(p.x)},${f(p.y)}`).join(' '), fill: color })}/>`
+}
+
+function lineFor(line, byId, background) {
+  const a = byId.get(line.from)
+  const b = byId.get(line.to)
+  if (!a || !b) return ''
+  const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 }
+  const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
+  const start = edgePoint(a, cb)
+  const end = edgePoint(b, ca)
+  const color = line.color || '#6b7280'
+  const width = line.width === null || line.width === undefined ? 2 : line.width
+  let d
+  let c1 = start
+  let c2 = end
+  if (line.straight) d = `M${f(start.x)},${f(start.y)} L${f(end.x)},${f(end.y)}`
+  else {
+    const horizontal = Math.abs(cb.x - ca.x) >= Math.abs(cb.y - ca.y)
+    c1 = horizontal ? { x: (start.x + end.x) / 2, y: start.y } : { x: start.x, y: (start.y + end.y) / 2 }
+    c2 = horizontal ? { x: (start.x + end.x) / 2, y: end.y } : { x: end.x, y: (start.y + end.y) / 2 }
+    d = `M${f(start.x)},${f(start.y)} C${f(c1.x)},${f(c1.y)} ${f(c2.x)},${f(c2.y)} ${f(end.x)},${f(end.y)}`
+  }
+  const dash = line.dash === 'dashed' ? '8 6' : line.dash === 'dotted' ? '2 5' : null
+  let out = `<path${attrs({ d, fill: 'none', stroke: color, 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-dasharray': dash })}/>`
+  if (line.arrowEnd) out += arrow(end, c2, color, width)
+  if (line.arrowStart) out += arrow(start, c1, color, width)
+  if (line.label) {
+    const size = 12
+    const w = measure(line.label, size, 'Roboto', 'normal')
+    // The label sits on the line: a patch of the canvas behind it keeps it readable.
+    out += `<rect${attrs({ x: f((start.x + end.x) / 2 - w / 2 - 3), y: f((start.y + end.y) / 2 - 4 - size), width: f(w + 6), height: f(size + 4), rx: 2, fill: background })}/>`
+    out += ogCardText({ text: line.label, x: r((start.x + end.x) / 2 - w / 2), y: r((start.y + end.y) / 2 - 4), size, family: 'Roboto', weight: 'normal', fill: '#374151' })
+  }
+  return `<g${attrs({ opacity: line.opacity ?? null })}>${out}</g>`
+}
+
+/**
+ * The picture as an SVG document.
+ * @param picture slateViewModel(drawnSlate(slate))
+ * @param {{frame?: {x,y,width,height}, width?: number, height?: number, hide?: Iterable<string>}} [opts]
+ *   frame: the part of the slate drawn (default: every note, with a margin); width/height: the
+ *   document's size in px (default the frame's); hide: notes left out (a presentation step's).
+ */
+export function slateSvg(picture, { frame = null, width = null, height = null, hide = null } = {}) {
+  const hidden = new Set(hide || [])
+  const box = validBox(frame) ? frame : pictureBounds(picture, hidden) || { x: 0, y: 0, width: 400, height: 300 }
+  const w = Number.isFinite(width) && width > 0 ? width : box.width
+  const h = Number.isFinite(height) && height > 0 ? height : box.height
+  const nodes = (picture?.nodes || []).filter((node) => !hidden.has(node.id))
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const background = picture?.background || '#ffffff'
+  // Only what crosses the frame is drawn (a tile of a large slate holds a few of its notes): a note
+  // by its turned bounds, a line by the box around its two notes, with room for borders and labels.
+  const onPage = (b, slack) => !validBox(frame) || boxesMeet(b, box, slack)
+  const lines = (picture?.lines || []).filter((line) => {
+    const a = byId.get(line.from)
+    const b = byId.get(line.to)
+    if (!a || !b) return false
+    const x = Math.min(a.x, b.x)
+    const y = Math.min(a.y, b.y)
+    return onPage({ x, y, width: Math.max(a.x + a.w, b.x + b.w) - x, height: Math.max(a.y + a.h, b.y + b.h) - y }, LINE_SLACK)
+  }).map((line) => lineFor(line, byId, background)).join('')
+  const notes = nodes.filter((node) => onPage(turnedBounds(node), NOTE_SLACK)).map((node) => {
+    const cx = node.x + node.w / 2
+    const cy = node.y + node.h / 2
+    return `<g${attrs({ transform: node.rotate ? `rotate(${f(node.rotate)} ${f(cx)} ${f(cy)})` : null, opacity: node.opacity ?? null })}>${shapeFor(node)}${textFor(node)}</g>`
+  }).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg"${attrs({ viewBox: `${f(box.x)} ${f(box.y)} ${f(box.width)} ${f(box.height)}`, width: f(w), height: f(h), preserveAspectRatio: 'xMidYMid meet' })}>` +
+    `<title>${esc(picture?.name || 'Slate')}</title>` +
+    `<rect${attrs({ x: f(box.x), y: f(box.y), width: f(box.width), height: f(box.height), fill: background })}/>` +
+    `<g>${lines}</g><g>${notes}</g></svg>`
+}

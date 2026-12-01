@@ -1676,9 +1676,10 @@ export default function Canvas() {
             onExport={(type, opts, cb) => {
               const s = slate.current
               // A copy holds the slate's own colours, not the ink lifted for the dark canvas. The SVG export is
-              // the engine's (v2), which hands back the SVG text; the dialog reads it as { svg }.
-              if (type === 'svg') withNativeInk(() => (s.v2 ?? s).svg(opts, (svg) => cb?.(typeof svg === 'string' ? { svg } : svg)))
-              else withNativeInk(() => s[type](opts, cb))
+              // the engine's (v2), which hands back the SVG text; the dialog reads it as { svg }. The engine's
+              // promise goes back to the dialog, so a picture that fails is said, not waited on.
+              if (type === 'svg') return withNativeInk(() => (s.v2 ?? s).svg(opts, (svg) => cb?.(typeof svg === 'string' ? { svg } : svg)))
+              return withNativeInk(() => s[type](opts, cb))
             }}
             getOrientation={() => slate.current.getOrientation()}
             slate={slate.current}

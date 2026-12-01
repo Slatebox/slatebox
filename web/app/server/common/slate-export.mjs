@@ -1,0 +1,250 @@
+// The files the agents' export makes (exports.slate, exports.presentation): a slate as PNG (1x, 2x
+// or 4x), SVG or PDF (one fitted page, or tiled at true size, on Letter or A4), and a presentation as
+// a PDF of 16:9 pages, one per step. The pages are the browser's (api/common/export-layout.mjs), the
+// PDF is bound the same way (api/common/export-pdf.mjs), the pictures are drawn from the slate as
+// saved (slate-export-svg.mjs) in the time-boxed renderer (render-svg.mjs). Free on every plan; no
+// footer and no mark of ours on any of them.
+import { renderSvgToPng, SvgRenderError } from './render-svg.mjs'
+import { picturesToPdf } from '../../imports/api/common/export-pdf.mjs'
+import { deckFrame, deckPage, exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
+import { pictureBounds, slateSvg } from './slate-export-svg.mjs'
+
+// One picture is at most this many pixels (a 4x PNG of a large slate is refused, not cut).
+export const MAX_PICTURE_PIXELS = 36e6
+// One file is at most this large: it is kept for 15 minutes for its download address.
+export const MAX_FILE_BYTES = 12 * 1024 * 1024
+// A PDF's pages together are at most this many pixels: past it every page is drawn a little less
+// sharp (a 48-page tiled PDF at 200 dpi would be some 140 million pixels to draw and keep).
+export const PDF_PIXEL_BUDGET = 60e6
+// A PDF page's picture is a JPEG of this quality: the server binds it as it comes (export-pdf.mjs).
+export const PAGE_JPEG_QUALITY = 85
+// One export, from its turn to its file, takes at most this long; one page at most PAGE_TIMEOUT_MS.
+export const EXPORT_BUDGET_MS = 60 * 1000
+const PAGE_TIMEOUT_MS = 20 * 1000
+export const FORMATS = Object.freeze(['pdf', 'png', 'svg'])
+export const MIME = Object.freeze({ pdf: 'application/pdf', png: 'image/png', svg: 'image/svg+xml' })
+
+export class ExportError extends Error {
+  constructor(status, code, message, details = undefined) {
+    super(message)
+    this.name = 'ExportError'
+    this.status = status
+    this.code = code
+    if (details) this.details = details
+  }
+}
+
+/** A renderer refusal as an ExportError: too large is the caller's to change, busy and slow are retried. */
+export function renderProblem(error) {
+  if (error instanceof ExportError) return error
+  if (error instanceof SvgRenderError) {
+    if (error.code === 'too-large') return new ExportError(413, 'too_large', 'That export is too large to draw. Try a smaller scale, or One page instead of tiles.')
+    if (error.code === 'busy' || error.code === 'timeout') return new ExportError(503, 'busy', 'The export could not be drawn right now. Try again shortly.')
+    if (error.code === 'unavailable') return new ExportError(503, 'unavailable', 'This server cannot draw exports.')
+  }
+  return new ExportError(500, 'export_failed', 'The export could not be made.')
+}
+
+function warningsOf(picture, hide = null) {
+  const out = []
+  if (picture?.truncated) out.push(`Only the first ${picture.nodes.length} notes are drawn.`)
+  const pictures = (picture?.nodes || []).filter((node) => node.picture && !hide?.has(node.id)).length
+  if (pictures) out.push(`${pictures === 1 ? '1 note holds' : `${pictures} notes hold`} a picture: the export draws its note without the picture. Download from the slate in Slatebox to keep pictures.`)
+  return out
+}
+
+const tooSlow = () => new ExportError(503, 'too_slow', 'That export took too long to draw. Try One page or a smaller scale, or try again shortly.')
+
+/**
+ * Draws one part of the slate, inside the export's time budget: the page waits for a turn and
+ * draws in what is left of it (PAGE_TIMEOUT_MS at most), never longer. jpeg: a quality (a PDF page).
+ */
+async function drawPicture(picture, frame, scale, { hide = null, render = renderSvgToPng, deadline = Infinity, now = Date.now, jpeg = null } = {}) {
+  const width = Math.max(1, Math.round(frame.width * scale))
+  const height = Math.max(1, Math.round(frame.height * scale))
+  if (width * height > MAX_PICTURE_PIXELS)
+    throw new ExportError(413, 'too_large', `At this size the picture would be ${width} × ${height} pixels, more than the export draws. Try a smaller scale.`, { width, height, maxPixels: MAX_PICTURE_PIXELS })
+  const left = deadline - now()
+  if (!(left > 0)) throw tooSlow()
+  const svg = slateSvg(picture, { frame, width, height, hide })
+  const out = await render(svg, {
+    density: 72,
+    timeoutMs: Math.min(PAGE_TIMEOUT_MS, left),
+    waitMs: left,
+    maxInputBytes: 8 * 1024 * 1024,
+    limitInputPixels: MAX_PICTURE_PIXELS * 1.2,
+    ...(jpeg && { jpeg, background: picture?.background || '#ffffff' }),
+  })
+  if (!(deadline - now() > 0)) throw tooSlow()
+  return { png: new Uint8Array(out.png), width: out.width ?? width, height: out.height ?? height }
+}
+
+/** The asked scale, or the largest smaller one (4, 2, 1, then less) whose picture the export draws. */
+export function drawableScale(bounds, scale) {
+  const fits = (s) => Math.round(bounds.width * s) * Math.round(bounds.height * s) <= MAX_PICTURE_PIXELS
+  for (const s of [scale, 4, 2, 1].filter((v) => v <= scale)) if (fits(s)) return s
+  return Math.floor(Math.sqrt(MAX_PICTURE_PIXELS / (bounds.width * bounds.height)) * 100) / 100
+}
+
+/** The file name's size word for the scale actually drawn: '' at 1x (or a size between), '2x', '4x'. */
+export const scaleSuffix = (s) => (Number.isInteger(s) && s > 1 ? `${s}x` : '')
+
+/** Pages whose pictures together stay inside PDF_PIXEL_BUDGET: each drawn a little less sharp if not. */
+export function withinPixelBudget(pages, budget = PDF_PIXEL_BUDGET) {
+  const total = pages.reduce((sum, page) => sum + page.frame.width * page.pixelScale * page.frame.height * page.pixelScale, 0)
+  if (total <= budget) return pages
+  const k = Math.sqrt(budget / total)
+  return pages.map((page) => ({ ...page, pixelScale: page.pixelScale * k }))
+}
+
+function sized(bytes) {
+  if (bytes.length > MAX_FILE_BYTES)
+    throw new ExportError(413, 'too_large', 'That export is larger than 12 MB. Try a smaller scale, or One page instead of tiles.', { bytes: bytes.length, maxBytes: MAX_FILE_BYTES })
+  return bytes
+}
+
+/** PDF pages drawn one by one; past MAX_FILE_BYTES it stops at once rather than drawing the rest. */
+async function drawPages(picture, pages, opts) {
+  const pictures = []
+  let bytes = 0
+  for (const page of pages) {
+    const { png } = await drawPicture(picture, page.frame, page.pixelScale, { ...opts, jpeg: PAGE_JPEG_QUALITY })
+    bytes += png.length
+    if (bytes > MAX_FILE_BYTES)
+      throw new ExportError(413, 'too_large', 'That export is larger than 12 MB. Try One page instead of tiles.', { bytes, maxBytes: MAX_FILE_BYTES, pages: pages.length, drawn: pictures.length + 1 })
+    pictures.push({ size: page.size, place: page.place, png })
+  }
+  return pictures
+}
+
+/**
+ * A slate's file. picture: slateViewModel(drawnSlate(slate)). deadline: when the export's time is up
+ * (ms since the epoch; EXPORT_BUDGET_MS from its turn).
+ * → { bytes, mimeType, fileName, pages, width, height, scale?, warnings }
+ */
+export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layout = 'fit', paper = 'letter', name = '', shareId = '', date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
+  if (!FORMATS.includes(format)) throw new ExportError(400, 'invalid_request', 'format is pdf, png or svg.')
+  const bounds = pictureBounds(picture)
+  if (!bounds) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
+  const warnings = warningsOf(picture)
+  const draw = { render, deadline, now }
+  try {
+    if (format === 'svg') {
+      const bytes = sized(new TextEncoder().encode(slateSvg(picture, { frame: bounds })))
+      return { bytes, mimeType: MIME.svg, fileName: exportFileName(name, shareId, 'svg'), pages: 1, width: Math.round(bounds.width), height: Math.round(bounds.height), warnings }
+    }
+    if (format === 'png') {
+      const asked = PNG_SCALES.includes(scale) ? scale : 2
+      // Like the browser's Download PNG: a size too large to draw comes down to the largest that fits, and says so.
+      const s = drawableScale(bounds, asked)
+      if (s < asked) warnings.push(`This slate is too large for ${asked}x: it is drawn at ${Number.isInteger(s) ? `${s}x` : 'the largest size that fits'}.`)
+      const out = await drawPicture(picture, bounds, s, draw)
+      // The file is named for the size drawn, never the size asked.
+      return { bytes: sized(out.png), mimeType: MIME.png, fileName: exportFileName(name, shareId, 'png', scaleSuffix(s)), pages: 1, width: out.width, height: out.height, scale: s, warnings }
+    }
+    const { pages, trueSize } = slatePages(bounds, { layout, paper })
+    if (!trueSize) warnings.push(SMALLER_TILES_NOTE)
+    const pictures = await drawPages(picture, withinPixelBudget(pages), draw)
+    const bytes = sized(await picturesToPdf(pictures, { title: name || 'Slate', date }))
+    return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings }
+  } catch (error) {
+    throw renderProblem(error)
+  }
+}
+
+/**
+ * A presentation's PDF: one 16:9 page per step. steps: [{ box, fill, hide }] (deckSummary's).
+ * → { bytes, mimeType, fileName, pages, width, height, warnings }
+ */
+export async function exportDeckFile(picture, steps, { name = '', shareId = '', date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
+  const bounds = pictureBounds(picture)
+  if (!bounds) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
+  try {
+    const pages = []
+    const hides = []
+    for (const step of steps) {
+      const frame = deckFrame(step.box, step.fill, bounds)
+      if (!frame) continue
+      pages.push(deckPage(frame))
+      hides.push(new Set(step.hide || []))
+    }
+    if (!pages.length) throw new ExportError(422, 'empty', 'This presentation has no steps to export.')
+    const budgeted = withinPixelBudget(pages)
+    const pictures = []
+    let bytes = 0
+    for (const [i, page] of budgeted.entries()) {
+      const { png } = await drawPicture(picture, page.frame, page.pixelScale, { render, deadline, now, hide: hides[i], jpeg: PAGE_JPEG_QUALITY })
+      bytes += png.length
+      if (bytes > MAX_FILE_BYTES)
+        throw new ExportError(413, 'too_large', 'That presentation is larger than 12 MB as a PDF.', { bytes, maxBytes: MAX_FILE_BYTES, pages: pages.length, drawn: i + 1 })
+      pictures.push({ size: page.size, place: page.place, png })
+    }
+    const pdf = sized(await picturesToPdf(pictures, { title: name || 'Presentation', date }))
+    const [width, height] = pictures[0].size
+    return { bytes: pdf, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf', 'presentation'), pages: pictures.length, width, height, warnings: warningsOf(picture) }
+  } catch (error) {
+    throw renderProblem(error)
+  }
+}
+
+/**
+ * Who is exporting right now, in this server: one export at a time per person (a second is told to
+ * wait, 429), and at most maxRunning exports at once for everyone, so exports never take every turn
+ * of the shared renderer (show_slate, share cards) at once. A waiting export waits inside its budget.
+ */
+export function createExportLane({ maxRunning = 1, maxWaiting = 4, now = Date.now } = {}) {
+  const people = new Set()
+  let running = 0
+  const waiting = []
+  const release = () => {
+    const next = waiting.shift()
+    if (next) next.go()
+    else running -= 1
+  }
+  const turn = (deadline) => {
+    if (running < maxRunning) {
+      running += 1
+      return Promise.resolve()
+    }
+    const left = deadline - now()
+    if (waiting.length >= maxWaiting || !(left > 0)) return Promise.reject(new ExportError(503, 'busy', 'Too many exports are being made right now. Try again shortly.'))
+    return new Promise((resolve, reject) => {
+      const entry = {
+        go: () => {
+          clearTimeout(entry.timer)
+          resolve()
+        },
+      }
+      entry.timer = setTimeout(() => {
+        const at = waiting.indexOf(entry)
+        if (at >= 0) waiting.splice(at, 1)
+        reject(tooSlow())
+      }, left)
+      waiting.push(entry)
+    })
+  }
+  return {
+    get running() {
+      return running
+    },
+    /** fn(deadline) for key (the person), inside one budget from now. */
+    async run(key, fn, { budgetMs = EXPORT_BUDGET_MS } = {}) {
+      if (people.has(key)) throw new ExportError(429, 'export_running', 'You have an export being made. Wait for it to finish, then try again.')
+      people.add(key)
+      try {
+        const deadline = now() + budgetMs
+        await turn(deadline)
+        try {
+          return await fn(deadline)
+        } finally {
+          release()
+        }
+      } finally {
+        people.delete(key)
+      }
+    },
+  }
+}
+
+/** This server's lane (the actions' default). */
+export const exportLane = createExportLane()

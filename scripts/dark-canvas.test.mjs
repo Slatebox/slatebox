@@ -200,7 +200,7 @@ test('every copy of the live drawing is made inside withNativeInk', () => {
   assert.match(canvas, /withNativeInk\(\(\) => \(s\.v2 \?\? s\)\.svg\(opts, /)
   assert.match(canvas, /withNativeInk\(\(\) => s\[type\]\(opts, cb\)\)/)
   // Download PNG saves the picture (it used to ask for one and drop it).
-  assert.match(ui('components/slate/SlateExport.jsx'), /onExport\('png', \{\}, \(dataUrl\) => \{/)
+  assert.match(ui('components/slate/SlateExport.jsx'), /onExport\('png', \{ scale \}, \(dataUrl\) => \{/)
   assert.match(canvas, /withNativeInk\(\(\) => slate\.current\.png\(\{ base64: true \}/)
   assert.match(canvas, /withNativeInk\(\(\) => window\.slate\.pngSync\(/)
   const bar = ui('components/stylebar/NoteBar.jsx')
