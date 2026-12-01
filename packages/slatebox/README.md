@@ -93,12 +93,13 @@ sign-on is free.
 | Kubernetes | `npx slatebox install k8s --route ingress --domain boards.example.com --tls-issuer ClusterIssuer/letsencrypt`. Uses kubectl and your current context (a context whose name looks like production must be named with `--k8s-context`). One StatefulSet with a volume, a Service, an optional Ingress or Gateway API HTTPRoute, a Secret, and a backups sidecar. |
 | Files only | `npx slatebox install export --format compose\|manifests\|helm --out ./slatebox-deploy` for GitOps. Nothing is applied. |
 
-## AI is yours to choose
+## Your agents, your models
 
-Slatebox is not tied to any AI provider, and the installer never picks one
-for you. Answer "none for now", or give any mix: OpenAI, Anthropic, DeepInfra,
-OpenRouter, Groq, Together, Mistral, or any OpenAI-compatible endpoint you run
-(Ollama, vLLM, LM Studio, a company gateway) with its model.
+The Slatebox agent is not tied to any model provider, and the installer never
+picks one for you. Answer "none for now", or give any mix: OpenAI, Anthropic,
+DeepInfra, OpenRouter, Groq, Together, Mistral, or any OpenAI-compatible
+endpoint you run (Ollama, vLLM, LM Studio, a company gateway) with its model.
+Agent features turn on once a model is connected.
 
 ```sh
 npx slatebox install --ai none

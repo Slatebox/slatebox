@@ -1,6 +1,6 @@
-# Slatebox exec: MCP server and CLI
+# slatebox-mcp: Slatebox MCP server and CLI
 
-**Slatebox is a free, open-source (MIT) team canvas for people and agents.** Diagrams, flowcharts, mind maps, whiteboards and brainstorms, retro boards, Gantt plans and presentations that compose themselves: you, your team and any agent you invite over MCP work on them together, live. Free and collaborative since 2009. Open source since 2012. An open-source alternative to whiteboard tools such as Miro. The canvas is free. On Slatebox Cloud, everyone gets a few free agent requests a day; past them, agent features come with Slatebox Pro, or use your own AI key and spend no Slatebox credits; on a self-hosted Slatebox, the administrator's keys or your own turn them on.
+**Slatebox is a free, open-source (MIT) team canvas for people and agents.** Diagrams, flowcharts, mind maps, whiteboards and brainstorms, retro boards, Gantt plans and presentations that compose themselves: you, your team and any agent you invite over MCP work on them together, live. Free and collaborative since 2009. Open source since 2012. An open-source alternative to whiteboard tools such as Miro. The canvas is free. On Slatebox Cloud, everyone gets a few free agent requests a day; past them, agent features come with Slatebox Pro, or use your own model key and spend no Slatebox credits; on a self-hosted Slatebox, the administrator's keys or your own turn them on.
 
 *Not affiliated with or endorsed by Miro. Miro is a trademark of its owner.*
 
@@ -20,6 +20,10 @@ Every call a script makes is checked as if you made it yourself: token permissio
 The typed tools are generated from the same client: each one is an `exec` script of exactly one call (`get_slate({shareId})` runs `return await slatebox.slates.get(...)`), so it meets exactly the checks a script meets, and a held change is confirmed the same way (call the tool again with `confirm` and the `idempotencyKey`). `exec` is always listed. To list only `exec` and `describe`, start the server with `--typed-tools off` or set `SLATEBOX_MCP_TYPED_TOOLS=off`; the hosted `/mcp` endpoint reads the same variable.
 
 The hosted server also answers at `/mcp/apps` (for example `https://app.slatebox.com/mcp/apps`), the address the Claude and ChatGPT directories list: the same sign-in and checks, with 26 typed slate tools only (no `exec` or `describe`) and results that carry only what the caller acts on next.
+
+## Use it from Codex or the Slatebox plugin
+
+For drawing slates from a chat, without scripts, use the [Slatebox plugin](https://github.com/Slatebox/slatebox-plugin) for Claude, ChatGPT and Codex. It connects to the hosted directory server at `https://app.slatebox.com/mcp/apps` (26 typed slate tools, OAuth sign-in) and adds skills for mind maps, flowcharts, project plans, smart boards and presentations. In Codex, `codex plugin marketplace add Slatebox/slatebox-plugin`, `codex plugin add slatebox@slatebox`, then `codex mcp login slatebox` to sign in. Use this package, or `https://app.slatebox.com/mcp`, when the agent should also run `exec` scripts.
 
 ## Where your script runs: no sandbox
 
