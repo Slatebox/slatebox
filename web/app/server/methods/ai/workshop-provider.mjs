@@ -32,8 +32,11 @@ export function localWorkshopRequest(config, { prompts, system, functions, funct
       messages: [{ role: 'system', content: system }, ...prompts],
       tools: toDeepInfraTools(functions),
       tool_choice: toolChoiceFor(config, functionCall),
-      ...(maxTokens && { max_tokens: maxTokens }),
-      ...(Number.isFinite(temperature) && { temperature }),
+      // a reasoning model (the model's reasoningEffort, AI control): its effort, its answer cap as max_completion_tokens,
+      // and no temperature (reasoning models take only their own)
+      ...(config.reasoningEffort
+        ? { reasoning_effort: config.reasoningEffort, ...(maxTokens && { max_completion_tokens: maxTokens }) }
+        : { ...(maxTokens && { max_tokens: maxTokens }), ...(Number.isFinite(temperature) && { temperature }) }),
       stream: false,
     }),
   }

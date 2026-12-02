@@ -53,18 +53,27 @@ function sdkMessages(prompts) {
 
 // headers and queryParams: an administrator's provider's extra headers and where its key goes
 // when it is not a bearer key (connection-request.mjs); never set for the built-in types.
+/** An OpenAI-style request body with a reasoning model's effort put in (and no max_tokens or temperature beside it). */
+function withReasoning(args, body) {
+  if (typeof body.reasoning_effort !== 'string') return args
+  const { max_tokens: ignored, temperature: unused, ...rest } = args
+  return { ...rest, reasoning_effort: body.reasoning_effort, ...(body.max_completion_tokens && { max_completion_tokens: body.max_completion_tokens }) }
+}
+
 async function sdkChatRequest({ provider, endpoint, apiKey, body, functions, signal, local, fetcher, headers, queryParams }) {
   const anthropic = provider === 'anthropic'
   // the Anthropic SDK falls back to the server's ANTHROPIC_API_KEY when no key is given: a
   // request that brought no key of its own must not be paid with the platform's
   if (anthropic && !apiKey) throw new Error('No Anthropic key was given for this request.')
+  // a reasoning model's effort (AI control): sent as reasoning_effort, its cap as max_completion_tokens, no temperature
+  const reasoning = !anthropic && typeof body.reasoning_effort === 'string' ? body.reasoning_effort : null
   const baseURL = endpoint.replace(anthropic ? /\/messages$/ : /\/chat\/completions$/, '')
   const fetch = local ? (url, init) => (fetcher || globalThis.fetch)(url, { ...init, redirect: 'error' }) : fetcher
   const model = anthropic
     ? createAnthropic({ apiKey, baseURL, fetch, headers: { 'anthropic-beta': 'output-128k-2025-02-19' } })(body.model)
     : createOpenAICompatible({ name: provider, baseURL, apiKey: apiKey || undefined, fetch,
       ...(headers && Object.keys(headers).length && { headers }), ...(queryParams && Object.keys(queryParams).length && { queryParams }),
-      transformRequestBody: body.user ? args => ({ ...args, user: body.user }) : undefined })(body.model)
+      transformRequestBody: body.user || reasoning ? args => withReasoning({ ...args, ...(body.user && { user: body.user }) }, body) : undefined })(body.model)
   const tools = Object.fromEntries((functions || []).map(def => [def.name,
     tool({ description: def.description, inputSchema: jsonSchema(def.parameters) })]))
   const chosen = body.tool_choice?.function?.name || body.tool_choice?.name || body.function_call?.name
@@ -78,7 +87,7 @@ async function sdkChatRequest({ provider, endpoint, apiKey, body, functions, sig
   const response = await generateText({
     model, instructions: instructions || undefined, messages: sdkMessages(body.messages),
     tools, toolChoice,
-    maxOutputTokens: body.max_tokens, temperature: body.temperature, abortSignal: signal,
+    maxOutputTokens: reasoning ? undefined : body.max_tokens, temperature: reasoning ? undefined : body.temperature, abortSignal: signal,
     experimental_download: async files => files.map(() => null),
     maxRetries: 0, include: { responseBody: true },
   })
@@ -86,3 +95,4 @@ async function sdkChatRequest({ provider, endpoint, apiKey, body, functions, sig
 }
 
 exports.sdkChatRequest = sdkChatRequest
+exports.withReasoning = withReasoning

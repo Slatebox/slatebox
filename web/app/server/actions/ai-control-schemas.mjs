@@ -58,6 +58,7 @@ export const modelInput = {
     label: { type: ['string', 'null'], maxLength: 80, description: 'The name shown, for example Muse Ember.' },
     capabilities: caps('What the model can do. A part of Slatebox refuses a model whose flags miss what it needs.'),
     maxOutput: { type: ['integer', 'null'], minimum: 1 },
+    reasoningEffort: { type: ['string', 'null'], enum: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', null], description: 'A reasoning model\'s effort, sent as reasoning_effort (chat models of OpenAI-style providers). Leave it out for the provider\'s default.' },
     prices: {
       type: ['object', 'null'],
       properties: {

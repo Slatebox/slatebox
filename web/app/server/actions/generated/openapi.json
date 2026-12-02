@@ -1661,6 +1661,22 @@
                           ],
                           "minimum": 1
                         },
+                        "reasoningEffort": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "minimal",
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max",
+                            null
+                          ],
+                          "description": "A reasoning model's effort, sent as reasoning_effort (chat models of OpenAI-style providers). Leave it out for the provider's default."
+                        },
                         "prices": {
                           "type": [
                             "object",

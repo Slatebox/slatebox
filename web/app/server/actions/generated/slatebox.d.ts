@@ -386,6 +386,8 @@ declare namespace slatebox.ai.models {
       };
       /** (at least 1) */
       maxOutput?: number | null;
+      /** A reasoning model's effort, sent as reasoning_effort (chat models of OpenAI-style providers). Leave it out for the provider's default. */
+      reasoningEffort?: "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
       prices?: {
         /** Dollars per million input tokens. (at least 0) */
         inputPerM?: number | null;

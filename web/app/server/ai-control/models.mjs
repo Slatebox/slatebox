@@ -14,6 +14,8 @@ const MAX_IMAGE_PRICE = 10
 // A voice name as providers spell them (Kore, marin, en-US-Chirp3-HD-Kore): letters, digits and . _ -
 export const VOICE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 export const MAX_VOICES = 64
+/** The reasoning efforts a model may be set to (sent as reasoning_effort; none is left out: some models refuse it). */
+export const REASONING_EFFORTS = Object.freeze(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
 const PRICE_FIELDS = ['inputPerM', 'outputPerM', 'imageEach', 'audioInputPerM', 'audioOutputPerM', 'cachedAudioInputPerM', 'perMinute', 'currency']
 
 /** Checks a voice model's voices list: distinct names, at most 64. → the list, or throws ModelError. */
@@ -119,9 +121,16 @@ export function normalizeModel(input, { providers = {} } = {}) {
     }
     if (listens) prices = { perMinute, currency: 'USD' }
   }
+  // how hard a reasoning model thinks (OpenAI's reasoning_effort), on a chat model of an OpenAI-style provider only
+  let reasoningEffort = null
+  if (input.reasoningEffort !== undefined && input.reasoningEffort !== null && input.reasoningEffort !== '') {
+    if (!REASONING_EFFORTS.includes(input.reasoningEffort)) throw new ModelError(`reasoningEffort is one of ${REASONING_EFFORTS.join(', ')}.`)
+    if (provider.protocol !== 'openai-chat' && provider.protocol !== undefined) throw new ModelError('Only a chat model of an OpenAI-style provider takes a reasoning effort.')
+    reasoningEffort = input.reasoningEffort
+  }
   const status = input.status === undefined ? 'enabled' : input.status
   if (!['enabled', 'disabled'].includes(status)) throw new ModelError('status is enabled or disabled.')
-  return { provider: provider._id, model, label, capabilities, maxOutput, prices, status, ...(realtime && { voices, transcriptionModel }) }
+  return { provider: provider._id, model, label, capabilities, maxOutput, prices, status, ...(reasoningEffort && { reasoningEffort }), ...(realtime && { voices, transcriptionModel }) }
 }
 
 /**

@@ -72,6 +72,7 @@ function routeOf(snapshot, model, provider) {
     model: model.model, modelId: model._id ?? modelId(provider._id, model.model), label: model.label || model.model,
     protocol: provider.protocol, baseUrl: provider.baseUrl, toolChoice: provider.toolChoice || preset?.toolChoice || 'auto',
     capabilities: { ...(model.capabilities || {}) }, prices: model.prices ?? null, maxOutput: model.maxOutput ?? null,
+    ...(model.reasoningEffort && { reasoningEffort: model.reasoningEffort }),
     keyFingerprint: snapshot?.keys?.[provider._id]?.keyFingerprint ?? null,
     ...(model.voices && { voices: [...model.voices] }), ...(model.transcriptionModel && { transcriptionModel: model.transcriptionModel }),
     // a listening provider's stream takes its key as the provider says (Deepgram: Authorization: Token …)

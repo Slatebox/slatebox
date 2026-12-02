@@ -63,6 +63,7 @@ export function connectionRequest(connection) {
     apiKey: custom && auth.style !== 'bearer' ? undefined : connection.apiKey,
     toolChoice: connection.toolChoice || type?.toolChoice || (connection.type === 'openai-compatible' || custom ? 'auto' : 'named'),
     maxTokens: connection.maxTokens || DEFAULT_MAX_TOKENS,
+    ...(connection.reasoningEffort && { reasoningEffort: connection.reasoningEffort }),
     ...(Object.keys(headers).length && { headers }),
     ...(Object.keys(query).length && { queryParams: query }),
   }
