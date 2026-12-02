@@ -80,8 +80,10 @@ test('exec and describe run slatebox-mcp in this process: help, a listing, and i
 test('the package names one command, slatebox, and depends on exactly one slatebox-mcp', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.deepEqual(manifest.bin, { slatebox: 'bin/slatebox.mjs' })
-  // Restated (0.3.0, the wizard in the terminal): the 0.3 line.
-  assert.match(manifest.version, /^0\.3\.\d+$/)
+  // A plain 0.x.y version. Not pinned to one minor: the ship script's --release bumps the version, and
+  // the tag's Publish workflow runs this test, so a pinned minor failed the 0.4.0 publish (2026-12-02).
+  // A minor release must never need an edit here.
+  assert.match(manifest.version, /^0\.\d+\.\d+$/)
   const source = readFileSync(new URL('../src/cli.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /npx(\.cmd)?['"`, ]+\[?['"]--yes['"], ['"]--package/, 'slate commands are never fetched with npx')
 })
