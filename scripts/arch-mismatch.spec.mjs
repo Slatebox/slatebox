@@ -46,7 +46,8 @@ test('a page fetched through the worker with another User-Agent opens /projects,
   expect(await page.evaluate(() => navigator.userAgent)).toBe(PAGE_UA)
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true)
   expect(await page.evaluate(() => window.__meteor_runtime_config__.isModern)).toBe(true)
-  await opens('/projects', page.locator('#own-projects, [aria-label="Finding your projects"]').first())
+  // The page's own heading, drawn by the lazy Projects page in every state (loading, none yet, a list).
+  await opens('/projects', page.getByRole('heading', { name: 'Projects', level: 1, exact: true }))
 
   await page.goto(ORIGIN + '/library')
   await opens('/library', page.getByRole('heading', { name: 'Library', level: 1 }))
