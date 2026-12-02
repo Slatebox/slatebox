@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-02
+
+### Added
+
+- **architecture:** the architect agent writes the spec's names and parts, checked against the code (arch redesign S7) ([d9dc5368](https://github.com/Slatebox/slatebox/commit/d9dc536832ed05d087745edbe8692389d5e0761e))
+
 ## [0.6.4] - 2026-12-02
 
 ### Added
@@ -267,7 +273,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.4...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.5...HEAD
+[0.6.5]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.4...slatebox-mcp%400.6.5
 [0.6.4]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.3...slatebox-mcp%400.6.4
 [0.6.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.2...slatebox-mcp%400.6.3
 [0.6.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.1...slatebox-mcp%400.6.2
