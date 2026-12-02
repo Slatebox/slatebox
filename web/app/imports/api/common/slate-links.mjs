@@ -130,10 +130,14 @@ export function trailLabel(entry) {
   return name || level || 'Slate'
 }
 
-/** Whether a key press asks to open the selected linked note (Enter, Cmd/Ctrl+Enter) or go up (Alt+↑). */
-export function trailKey(event) {
+/**
+ * Whether a key press asks to open the selected linked note or go up (Alt+↑). Opening is Cmd/Ctrl+Enter,
+ * and plain Enter too on a slate the person only views: where they edit, plain Enter types in the note
+ * (the engine's Enter, as on every note).
+ */
+export function trailKey(event, { canEdit = false } = {}) {
   if (!event || event.defaultPrevented) return null
   if (event.altKey && !event.metaKey && !event.ctrlKey && event.key === 'ArrowUp') return 'up'
-  if (event.key === 'Enter' && !event.altKey && !event.shiftKey) return 'open'
+  if (event.key === 'Enter' && !event.altKey && !event.shiftKey && (!canEdit || event.metaKey || event.ctrlKey)) return 'open'
   return null
 }

@@ -1,9 +1,10 @@
 // Nested slates (2026-12-02): a note that links to another slate opens it in place, the trail bar goes back.
 // One guest builds three slates, top (L1) › middle (L2) › bottom (L3), with linked notes and parents, and a
 // second guest's slate that the first may not open. Then, in a fresh page: L1 → L2 by the badge, L2 → L3 by
-// Enter on the selected note, Alt+↑ twice back to L1, the browser's Back; a cold open of L3 shows the whole
-// trail; Cmd/Ctrl-click opens a new tab; the other guest's slate shows "Not shared with you"; at phone width
-// the trail collapses and a tapped linked note opens a sheet with Open; reduced motion; no page errors.
+// Cmd/Ctrl+Enter on the selected note (plain Enter types in it: the guest edits), Alt+↑ twice back to L1,
+// the browser's Back; a cold open of L3 shows the whole trail; Cmd/Ctrl-click opens a new tab; the other
+// guest's slate shows "Not shared with you"; at phone width the trail collapses and a tapped linked note
+// (not a "… ›" drill line, which opens on one tap) opens a sheet with Open; reduced motion; no page errors.
 //
 // Against a deployed app (fresh guests, marked as probes; the user agent stays the browser's own):
 //   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test nested-slates.spec.mjs
@@ -65,6 +66,7 @@ test('linked slates open in place, the trail goes back, and what you may not ope
   await addLinkedNote(page, l1, { id: 'n-l1-secret', text: 'Partner system ›', x: 500, y: 100, link: at(secret) })
   await addLinkedNote(page, l2, { id: 'n-l2-child', text: 'App server\n4 components ›', x: 100, y: 100, link: at(l3) })
   await addLinkedNote(page, l2, { id: 'n-l2-up', text: 'Up: System context: Shop ›', x: -400, y: 0, link: at(l1) })
+  await addLinkedNote(page, l2, { id: 'n-l2-plain', text: 'Checkout notes', x: 100, y: 400, link: at(l3) })
   await addLinkedNote(page, l3, { id: 'n-l3-note', text: 'Checkout', x: 100, y: 100 })
   for (const [child, parent] of [[l2, l1], [l3, l2]]) {
     await page.evaluate((a) => window.Meteor.callAsync('slates.setParent', a), { shareId: child, parent })
@@ -94,14 +96,23 @@ test('linked slates open in place, the trail goes back, and what you may not ope
   await page.waitForFunction(() => document.querySelectorAll('svg [data-node-id]').length > 0, null, { timeout: 90000 })
   await expect(trail(page).locator('[aria-current="page"]')).toBeVisible()
   await expect(trail(page).getByRole('button', { name: /^Back to / })).toBeVisible()
-  // the "Up:" row is a parent, not a slate inside this one
+  // the "Up:" row is a parent, not a slate inside this one (the two notes inside open the same slate)
   await expect(trail(page).getByRole('button', { name: 'Linked slates (1) ▾' })).toBeVisible()
 
-  // L2 → L3: select the note (only that note), Enter
+  // L2 → L3: select the note by its name (only that note; its "… ›" line would open it on the click).
+  // The guest edits here, so plain Enter types in the note and stays; Cmd/Ctrl+Enter opens the slate.
   const box = await note(page, 'n-l2-child').boundingBox()
-  await page.mouse.click(box.x + 30, box.y + box.height - 20)
+  await page.mouse.click(box.x + 30, box.y + 20)
   await page.waitForTimeout(400)
+  expect(page.url()).toBe(at(l2))
   await page.keyboard.press('Enter')
+  await page.waitForTimeout(600)
+  expect(page.url()).toBe(at(l2))
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  await page.mouse.click(box.x + 30, box.y + 20)
+  await page.waitForTimeout(400)
+  await page.keyboard.press('ControlOrMeta+Enter')
   await page.waitForURL(at(l3), { timeout: 30000 })
   await expect(trail(page).locator('li')).toHaveCount(3, { timeout: 20000 })
 
@@ -134,7 +145,7 @@ test('linked slates open in place, the trail goes back, and what you may not ope
   await cold.setViewportSize({ width: 390, height: 844 })
   await openCanvas(cold, l2)
   await expect(trail(cold).getByRole('button', { name: 'Slate trail and linked slates' })).toBeVisible({ timeout: 20000 })
-  const phoneBox = await note(cold, 'n-l2-child').boundingBox()
+  const phoneBox = await note(cold, 'n-l2-plain').boundingBox()
   await cold.mouse.click(phoneBox.x + 20, phoneBox.y + 20)
   const open = cold.getByRole('button', { name: 'Open', exact: true })
   await expect(open).toBeVisible({ timeout: 10000 })

@@ -102,6 +102,11 @@ test('trailKey: Enter opens, Alt+↑ goes up, nothing else', () => {
   assert.equal(trailKey({ key: 'ArrowUp' }), null)
   assert.equal(trailKey({ key: 'Backspace' }), null)
   assert.equal(trailKey({ key: 'Enter', defaultPrevented: true }), null)
+  // where the person edits, plain Enter types in the note (the engine's); Cmd/Ctrl+Enter opens
+  assert.equal(trailKey({ key: 'Enter' }, { canEdit: true }), null)
+  assert.equal(trailKey({ key: 'Enter', metaKey: true }, { canEdit: true }), 'open')
+  assert.equal(trailKey({ key: 'Enter', ctrlKey: true }, { canEdit: true }), 'open')
+  assert.equal(trailKey({ key: 'ArrowUp', altKey: true }, { canEdit: true }), 'up')
 })
 
 // slates.trail: the walk up options.up, as the caller sees each slate

@@ -372,6 +372,9 @@ export default function Canvas() {
   // link to another slate of this install opens it in place (openSlateRef, set below once rendered).
   const openSlateRef = React.useRef(null)
   const slateNamesRef = React.useRef(new Map())
+  // Whether linked slates open in place here (not in an embed, a creative slate or an overlay): when
+  // off, the engine follows a link as before (a new tab), so an embedded slate never turns into the app.
+  const trailOnRef = React.useRef(false)
   // The line tool is drawing (see LineToolStatus).
   const [drawingLine, setDrawingLine] = React.useState(false)
   // The Pen (InkTools): what the engine says is on ({tool, color, size}), null when off; and a phone's "+ Add" → Draw.
@@ -899,7 +902,7 @@ export default function Canvas() {
       // A note's link to another slate opens it here, in this tab (SlateTrail.jsx); web links as before.
       onFollowLink: (link, event, node) => {
         const to = slateLinkOf(link, linkOrigins(window.location.origin))
-        if (!to || !openSlateRef.current) return false
+        if (!to || !openSlateRef.current || !trailOnRef.current) return false
         openSlateRef.current(to.shareId, { event, noteId: node?.options?.id ?? null, fromEngine: true })
         return true
       },
@@ -1512,6 +1515,7 @@ export default function Canvas() {
   useNoteOnDoubleClick(boardLoaded && !creativeKind && !asEmbed ? slate.current : null, containerId)
   // Nested-slate navigation: the trail above this slate and the slates it links to (SlateTrail.jsx).
   const trailOn = Boolean(boardLoaded && !creativeKind && !asEmbed && !overlayKind && slate.current?.v2)
+  trailOnRef.current = trailOn
   const slateTrail = useSlateTrail({ shareId: trailOn ? (slate.current.shareId ?? id) : null, v2: trailOn ? slate.current.v2 : null })
   const [linkSheet, setLinkSheet] = React.useState(null)
   const [trailSpoken, setTrailSpoken] = React.useState('')
@@ -1536,7 +1540,8 @@ export default function Canvas() {
     }
     const canvas = canvasRef.current
     const note = noteId && canvas?.querySelector(`[data-node-id="${CSS.escape(noteId)}"]`)
-    if (canvas && note && !reducedMotion() && canvas.animate) {
+    // The dive only toward a slate this person may open: one that will not open leaves no canvas faded out.
+    if (canvas && note && slateTrail.status.get(shareId)?.state === 'open' && !reducedMotion() && canvas.animate) {
       const c = canvas.getBoundingClientRect()
       const n = note.getBoundingClientRect()
       canvas.style.transformOrigin = `${n.left + n.width / 2 - c.left}px ${n.top + n.height / 2 - c.top}px`
@@ -1567,17 +1572,19 @@ export default function Canvas() {
     if (here?.name) setTrailSpoken(`Opened ${trailLabel(here)}, ${t.length - 1} ${t.length - 1 === 1 ? 'level' : 'levels'} in.`)
     document.querySelector('[data-trail-current]')?.focus?.({ preventScroll: true })
   }, [trailOn, slateTrail.trail, slateTrail.dir])
-  // Enter (or Cmd/Ctrl+Enter) on a selected note that links to a slate opens it; Alt+↑ goes up the trail.
-  // Never while a field or a note's words are being typed in.
+  // On a selected note that links to a slate, Enter opens it on a slate you only view; where you edit,
+  // Enter types in the note as on every note (the engine) and Cmd/Ctrl+Enter opens it. Alt+↑ goes up the
+  // trail. Only while the canvas has the keyboard: never in a field, a dialog, a menu or a note's words.
   React.useEffect(() => {
     if (!trailOn) return undefined
     const onKey = (event) => {
-      const what = trailKey(event)
+      const v2 = slate.current?.v2
+      const what = trailKey(event, { canEdit: !v2?.isReadOnly?.() })
       if (!what) return
       const active = document.activeElement
       if (active && (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName))) return
-      if (active?.closest?.('[data-slate-trail], [role="menu"], .node-link-badge')) return
-      const v2 = slate.current?.v2
+      if (active?.closest?.('[data-slate-trail], [role="menu"], [role="dialog"], .node-link-badge')) return
+      if (active && active !== document.body && !canvasRef.current?.contains(active)) return
       if (what === 'up') {
         const t = slateTrail.trail
         if (t.length < 2) return
@@ -1601,7 +1608,13 @@ export default function Canvas() {
   }, [trailOn, selectionFrame, slateTrail.trail, slateTrail.origins])
   // A click or tap on a note's "… ›" line that links to another slate opens it here (Living architecture's
   // Up: and N components ›), before the engine selects the note and its group (useDrillLinks).
-  useDrillLinks(boardLoaded && !creativeKind && !asEmbed ? slate.current : null, containerId, history)
+  // It opens them the canvas's one way (openSlateRef: the trail steps in, the canvas arrives).
+  const openDrillPath = React.useCallback((path) => {
+    const shareId = String(path).match(/^\/canvas\/([A-Za-z0-9_-]+)\/?$/)?.[1]
+    if (shareId && openSlateRef.current) openSlateRef.current(shareId)
+    else history(path)
+  }, [history])
+  useDrillLinks(boardLoaded && !creativeKind && !asEmbed ? slate.current : null, containerId, openDrillPath)
   // The fit keeps the diagram clear of the chips docked over the canvas (a recipe's, Listen to a call).
   useFitClear(boardLoaded && !creativeKind && !asEmbed ? slate.current?.v2 : null, canvasRef.current)
   // Heard while the chat is open, minimised or not: the drop that may bring it back comes after it went down.
