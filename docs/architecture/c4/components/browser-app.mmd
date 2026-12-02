@@ -1,0 +1,53 @@
+%% slatebox:c4a1159282 rev:3 hash:5fde182b973c908b
+flowchart LR
+  subgraph ga_53ynn4ypeisi[" "]
+    ga_6jb6ffnq43nd["Components: Browser app"]
+    ga_6n7av7y7zmqf["System context: Slatebox ›"]
+    ga_7qi2wow6xl4l["Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Gear by Max Hancock, Lightning Bolt by Robin Locksley, Server by YOSHA, Speedometer by Rizalwale, code by BlockSurvey, padlock by HideMaru, website by Selot Lo."]
+    ga_eraiw43ak3b5["Not drawn: more links between these parts; single-import links."]
+    ga_ishftbkfeffv["As of Slatebox/slatebox @ 2e062d9"]
+    ga_lah3nxml4m5r["Browser app: It is what people use in the browser. Each part links to its folder on GitHub."]
+    ga_qzd4nyyqt3cm["Up: Containers: Slatebox ›"]
+  end
+  ga_7raef7lcg7iv["App server<br>[Meteor on Node]<br>10 components ›"]
+  ga_dt4nsc42i5oy["Work tools"]
+  ga_j3j2qfd6trlp["Stripe"]
+  subgraph ga_nimkdlxuwktn["Browser app [Meteor client]"]
+    ga_2phce4lcsqt6[/"Shared API and Client"/]
+    ga_34t4iuny4cop["Billing and Plans"]
+    ga_5dwn6bsryfd4["Enterprise and Admin"]
+    ga_5snj3gk4rruq["Recipes and Library"]
+    ga_mvnidxlryrw3["Components and AI Agents"]
+    ga_n2gnetnukxdz["App Shell and Pages"]
+    ga_nex727uwxzvl["Canvas and Editing"]
+    ga_nyj6sa2dcnal["Accounts and Teams"]
+    ga_wtpkhx4aa547["Collaboration and Live"]
+  end
+  ga_qkdv433onqxk["Video calls"]
+  ga_sdgyot4mqbhf["Other outside services"]
+  ga_34t4iuny4cop -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
+  ga_34t4iuny4cop -->|"charges and meters [HTTPS]"| ga_j3j2qfd6trlp
+  ga_5dwn6bsryfd4 -->|"uses"| ga_2phce4lcsqt6
+  ga_5dwn6bsryfd4 -->|"uses"| ga_n2gnetnukxdz
+  ga_7raef7lcg7iv -->|"uses"| ga_2phce4lcsqt6
+  ga_mvnidxlryrw3 -->|"uses"| ga_2phce4lcsqt6
+  ga_n2gnetnukxdz -->|"uses"| ga_2phce4lcsqt6
+  ga_n2gnetnukxdz -->|"uses"| ga_7raef7lcg7iv
+  ga_n2gnetnukxdz <-->|"uses"| ga_mvnidxlryrw3
+  ga_n2gnetnukxdz <-->|"uses"| ga_nex727uwxzvl
+  ga_n2gnetnukxdz -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
+  ga_nex727uwxzvl -->|"uses"| ga_2phce4lcsqt6
+  ga_nimkdlxuwktn -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
+  ga_wtpkhx4aa547 -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
+  click ga_2phce4lcsqt6 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common" _blank
+  click ga_34t4iuny4cop "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components/billing" _blank
+  click ga_6n7av7y7zmqf "https://app.slatebox.com/canvas/37dca0bc1c" _blank
+  click ga_7qi2wow6xl4l "https://thenounproject.com" _blank
+  click ga_7raef7lcg7iv "https://app.slatebox.com/canvas/376a4b7f2e" _blank
+  click ga_ishftbkfeffv "https://github.com/Slatebox/slatebox/commit/2e062d9d399001b9fb8e94daa91507fd56935f1f" _blank
+  click ga_mvnidxlryrw3 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components" _blank
+  click ga_n2gnetnukxdz "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank
+  click ga_nex727uwxzvl "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components" _blank
+  click ga_nyj6sa2dcnal "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank
+  click ga_qzd4nyyqt3cm "https://app.slatebox.com/canvas/04a0a3993e" _blank
+  click ga_wtpkhx4aa547 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components" _blank

@@ -1,0 +1,62 @@
+%% slatebox:376a4b7f2e rev:3 hash:a53f8dbdcf2707f4
+flowchart LR
+  ga_2bvxn4gkzayh["Live collaboration service"]
+  subgraph ga_53ynn4ypeisi[" "]
+    ga_6jb6ffnq43nd["Components: App server"]
+    ga_6n7av7y7zmqf["System context: Slatebox ›"]
+    ga_7qi2wow6xl4l["Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Gear by Max Hancock, Lightning Bolt by Robin Locksley, Network by Noun Project, Package by zahrotul fuadah, Server by YOSHA, Speedometer by Rizalwale, code by BlockSurvey, padlock by HideMaru, website by Selot Lo."]
+    ga_eraiw43ak3b5["Not drawn: more links between these parts; single-import links; also used: MongoDB."]
+    ga_ishftbkfeffv["As of Slatebox/slatebox @ 2e062d9"]
+    ga_lah3nxml4m5r["App server: It serves the app, its methods and its API. Each part links to its folder on GitHub."]
+    ga_qzd4nyyqt3cm["Up: Containers: Slatebox ›"]
+  end
+  subgraph ga_543y6tekcjko["App server [Meteor on Node]"]
+    ga_5ae54xmkw7ye["Enterprise Platform and Integrations"]
+    ga_dfz526xkxquy["Live Voice and Metering"]
+    ga_etlczwefh77u("Boards Library and Content")
+    ga_hwfpbortj3dw[/"Shared API Code"/]
+    ga_intxbbb2poqb["AI Agents and Control"]
+    ga_oqp5c77knq3y["Recipes and Templates"]
+    ga_rlcfioert2a4["Audit Security and Licensing"]
+    ga_sapxdgd2sdxk["Accounts and Identity"]
+    ga_wdveqj5iejtf["Diagrams and Architecture"]
+    ga_wyv5vl6vh2pi[/"Core Server and Methods"/]
+  end
+  ga_dt4nsc42i5oy["Work tools"]
+  ga_eqresjlaffil["Model providers"]
+  ga_grdjte5oa7ao["Request router<br>[caddy]"]
+  ga_j3j2qfd6trlp["Stripe"]
+  ga_kl7cqwgxwwzy["Automation connectors<br>[n8n-nodes-slatebox, zapier-slatebox]<br>5 components ›"]
+  ga_qkdv433onqxk["Video calls"]
+  ga_rhv4wnbz5f5f["Browser app<br>[Meteor client]<br>9 components ›"]
+  ga_sdgyot4mqbhf["Other outside services"]
+  ga_543y6tekcjko -->|"routes requests to [HTTPS]"| ga_2bvxn4gkzayh
+  ga_etlczwefh77u -->|"uses"| ga_hwfpbortj3dw
+  ga_grdjte5oa7ao -->|"routes requests to [HTTPS]"| ga_543y6tekcjko
+  ga_intxbbb2poqb -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
+  ga_kl7cqwgxwwzy -->|"calls the API [HTTPS]"| ga_543y6tekcjko
+  ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_543y6tekcjko
+  ga_rhv4wnbz5f5f -->|"uses"| ga_hwfpbortj3dw
+  ga_sapxdgd2sdxk -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
+  ga_sapxdgd2sdxk -->|"stores files and serves assets [HTTPS]"| ga_sdgyot4mqbhf
+  ga_wyv5vl6vh2pi -->|"uses"| ga_dfz526xkxquy
+  ga_wyv5vl6vh2pi -->|"uses"| ga_hwfpbortj3dw
+  ga_wyv5vl6vh2pi -->|"uses"| ga_intxbbb2poqb
+  ga_wyv5vl6vh2pi -->|"charges and meters [HTTPS]"| ga_j3j2qfd6trlp
+  ga_wyv5vl6vh2pi -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
+  ga_wyv5vl6vh2pi -->|"uses"| ga_rlcfioert2a4
+  click ga_5ae54xmkw7ye "https://github.com/Slatebox/slatebox/tree/main/enterprise/server" _blank
+  click ga_6n7av7y7zmqf "https://app.slatebox.com/canvas/37dca0bc1c" _blank
+  click ga_7qi2wow6xl4l "https://thenounproject.com" _blank
+  click ga_etlczwefh77u "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
+  click ga_hwfpbortj3dw "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common" _blank
+  click ga_intxbbb2poqb "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
+  click ga_ishftbkfeffv "https://github.com/Slatebox/slatebox/commit/2e062d9d399001b9fb8e94daa91507fd56935f1f" _blank
+  click ga_kl7cqwgxwwzy "https://app.slatebox.com/canvas/eb6e22081c" _blank
+  click ga_oqp5c77knq3y "https://github.com/Slatebox/slatebox/tree/main/enterprise" _blank
+  click ga_qzd4nyyqt3cm "https://app.slatebox.com/canvas/04a0a3993e" _blank
+  click ga_rhv4wnbz5f5f "https://app.slatebox.com/canvas/c4a1159282" _blank
+  click ga_rlcfioert2a4 "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
+  click ga_sapxdgd2sdxk "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
+  click ga_wdveqj5iejtf "https://github.com/Slatebox/slatebox/tree/main/web/app/imports" _blank
+  click ga_wyv5vl6vh2pi "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank

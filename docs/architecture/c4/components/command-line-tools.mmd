@@ -1,0 +1,48 @@
+%% slatebox:b6a1db0d4f rev:2 hash:641605ff6dfc40ec
+flowchart LR
+  ga_346fqiazr2tn["Admins"]
+  subgraph ga_53ynn4ypeisi[" "]
+    ga_6jb6ffnq43nd["Components: Command-line tools"]
+    ga_6n7av7y7zmqf["System context: Slatebox ›"]
+    ga_7qi2wow6xl4l["Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, Server by YOSHA, code by BlockSurvey, group by Icons8, website by Selot Lo."]
+    ga_eraiw43ak3b5["Not drawn: single-import links."]
+    ga_ishftbkfeffv["As of Slatebox/slatebox @ 2e062d9"]
+    ga_lah3nxml4m5r["Command-line tools: People install and run these command-line tools. Each part links to its folder on GitHub."]
+    ga_qzd4nyyqt3cm["Up: Containers: Slatebox ›"]
+  end
+  ga_eqresjlaffil["Model providers"]
+  ga_fqdnwzaceawh[/"Outside agent server<br>[slatebox-mcp]"/]
+  subgraph ga_juo37t3pz32k["Command-line tools [create-slatebox, slatebox]"]
+    ga_4b7r3dibbibx("Core CLI Logic")
+    ga_74ea6h6unwbu["AI Settings Adapter"]
+    ga_llur4cahp5lt("Updater")
+    ga_nru6wp33mp23("Config Rendering")
+    ga_tt2w2lp3yamp("Command Entry Points")
+    ga_w3eo7ndjgp23["Terminal Interface"]
+    ga_wq5mxorkmc3x("Deployment Targets")
+  end
+  ga_sdgyot4mqbhf["Other outside services"]
+  ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_juo37t3pz32k
+  ga_4b7r3dibbibx -->|"uses"| ga_74ea6h6unwbu
+  ga_4b7r3dibbibx -->|"uses"| ga_fqdnwzaceawh
+  ga_4b7r3dibbibx <-->|"uses"| ga_w3eo7ndjgp23
+  ga_4b7r3dibbibx <-->|"uses"| ga_wq5mxorkmc3x
+  ga_74ea6h6unwbu -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
+  ga_llur4cahp5lt -->|"uses"| ga_4b7r3dibbibx
+  ga_llur4cahp5lt -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
+  ga_llur4cahp5lt -->|"uses"| ga_wq5mxorkmc3x
+  ga_nru6wp33mp23 -->|"uses"| ga_4b7r3dibbibx
+  ga_tt2w2lp3yamp -->|"uses"| ga_4b7r3dibbibx
+  ga_wq5mxorkmc3x -->|"uses"| ga_nru6wp33mp23
+  ga_wq5mxorkmc3x -->|"stores files and serves assets [HTTPS]"| ga_sdgyot4mqbhf
+  click ga_4b7r3dibbibx "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src" _blank
+  click ga_6n7av7y7zmqf "https://app.slatebox.com/canvas/37dca0bc1c" _blank
+  click ga_74ea6h6unwbu "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/ai" _blank
+  click ga_7qi2wow6xl4l "https://thenounproject.com" _blank
+  click ga_ishftbkfeffv "https://github.com/Slatebox/slatebox/commit/2e062d9d399001b9fb8e94daa91507fd56935f1f" _blank
+  click ga_llur4cahp5lt "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/updater" _blank
+  click ga_nru6wp33mp23 "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/render" _blank
+  click ga_qzd4nyyqt3cm "https://app.slatebox.com/canvas/04a0a3993e" _blank
+  click ga_tt2w2lp3yamp "https://github.com/Slatebox/slatebox/tree/main/packages" _blank
+  click ga_w3eo7ndjgp23 "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/ui" _blank
+  click ga_wq5mxorkmc3x "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/targets" _blank
