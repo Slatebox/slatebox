@@ -319,6 +319,17 @@ export default async function run(ctx) {
     lines.push(`- \`${doc.file}\`: the architecture in words, from the same spec as the diagrams`)
     cursor.docs[doc.file] = hash
   }
+  // Files Living architecture kept here and no longer draws (config.retired): taken out once, in the
+  // same pull request (a push, Run now or the first run)
+  cursor.removed = { ...(cursor.removed || {}) }
+  for (const file of only ? [] : config.retired || []) {
+    if (cursor.removed[file] || usedPaths.has(file)) continue
+    usedPaths.add(file)
+    files.push({ path: file, remove: true })
+    lines.push(`- \`${file}\`: taken out; Living architecture no longer draws it`)
+    cursor.removed[file] = true
+    delete cursor.files[file]
+  }
   ctx.setCursor(cursor)
 
   const writes = []

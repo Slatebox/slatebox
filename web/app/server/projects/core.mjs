@@ -595,6 +595,21 @@ export function createProjectsCore({
     }
   }
 
+  // A slate its owner deletes from a project (a recipe's, as the account it runs for: a slate it no
+  // longer keeps): the Slates page's delete (to the trash, restorable for 30 days). Only the slate's
+  // owner, while an editor of its drive; anyone else does not learn it exists.
+  async function deleteOwnSlate(principal, shareId) {
+    const who = await caller(principal)
+    registered(who)
+    const slate = typeof shareId === 'string' && shareId ? await slates.findOne({ shareId }, { projection: { _id: 1, shareId: 1, userId: 1, orgId: 1, projectId: 1, options: 1, 'creative.model.kind': 1 } }) : null
+    if (!slate || slate.userId !== who.user._id) throw problem(404, 'not_found', 'Slate not found or unavailable.')
+    const drive = slate.projectId ? await access.driveOf(slate.projectId) : null
+    const role = drive ? await access.roleFor(who.user, drive._id, { token: who.token }) : null
+    if (slate.projectId && !atLeast(role, 'editor')) throw problem(404, 'not_found', 'Slate not found or unavailable.')
+    const out = await deleteOwnedSlate(slate)
+    return { deleted: Boolean(out?.deleted ?? true) }
+  }
+
   async function moveSlate(principal, shareId, toProjectId) {
     const who = await caller(principal)
     registered(who)
@@ -917,6 +932,7 @@ export function createProjectsCore({
     listSlates,
     moveSlate,
     moveSlates,
+    deleteOwnSlate,
     getAccess,
     share,
     resolveLink,

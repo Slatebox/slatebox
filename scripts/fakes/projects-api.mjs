@@ -5,7 +5,7 @@
 //   ensureFolder(userId, parentId, name)  createSlate(userId, projectId, { name, source })
 //   moveSlate(userId, shareId, projectId)  isRecipesPaused(projectId)  setRecipesPaused(userId, projectId, paused)
 //   onDeleted(fn)  ensureManagedFolder(userId, parentId, { key, name, instanceId, known })  folders(projectId)
-//   removeEmptyFolder(userId, folderId)
+//   removeEmptyFolder(userId, folderId)  removeSlate(userId, shareId)
 // Test helpers (not part of A.6): addDrive, share, unshare, deleteDrive, slates (the made slates).
 const RANK = { none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 }
 
@@ -14,6 +14,7 @@ export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
   const roles = new Map() // `${userId}:${driveId}` → role
   const slates = new Map()
   const deleted = []
+  const trash = []
   let n = 0
   const refuse = (status, code, message) => Object.assign(new Error(message), { status, code })
   const driveOf = (projectId) => {
@@ -86,6 +87,14 @@ export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
       if (!slate) throw refuse(404, 'not_found', 'No such slate.')
       slate.projectId = projectId
     },
+    // a slate its owner deletes (to the trash): only its owner, while an editor of its project
+    async removeSlate(userId, shareId) {
+      const slate = [...slates.values()].find((s) => s.shareId === shareId)
+      if (!slate || slate.userId !== userId || !(await atLeast(userId, slate.projectId, 'editor'))) return false
+      slates.delete(slate._id)
+      trash.push({ ...slate })
+      return true
+    },
     async isRecipesPaused(projectId) {
       return Boolean(driveOf(projectId)?.recipesPaused)
     },
@@ -101,6 +110,7 @@ export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
     api,
     slates,
     projects,
+    trash,
     addDrive({ ownerId, orgId = null, name = 'Drive' }) {
       const id = `p${++n}`
       projects.set(id, { _id: id, ownerId, orgId, rootId: id, parentId: null, depth: 0, name, description: '', color: null, recipesPaused: false, sharingRevision: 0 })

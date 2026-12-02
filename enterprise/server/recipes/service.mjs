@@ -1122,8 +1122,11 @@ export function createRecipeService(deps) {
         const slateUrl = (key) => (key === `sys:${repo}` ? slateOf(`arch-context/${repo}`) : slateOf(`arch-components/${key}`))
         const documents = followed.length ? documentsFor({ spec, folder, text: spec ? renderSpecMd(spec, { slateUrl }).slice(0, 60000) : null }) : []
         const set = {}
-        if (JSON.stringify(followed) !== JSON.stringify(companion.config?.followed || []) || JSON.stringify(documents) !== JSON.stringify(companion.config?.documents || [])) {
-          set.config = { ...companion.config, followed, documents }
+        // the files it kept and no longer follows (an earlier version's module graphs): its next pull request takes them out
+        const was = (companion.config?.followed || []).map((f) => f.file).filter(Boolean)
+        const retired = [...new Set([...(companion.config?.retired || []), ...was])].filter((file) => !followed.some((f) => f.file === file) && file.startsWith(folder)).slice(-100)
+        if (JSON.stringify(followed) !== JSON.stringify(companion.config?.followed || []) || JSON.stringify(documents) !== JSON.stringify(companion.config?.documents || []) || JSON.stringify(retired) !== JSON.stringify(companion.config?.retired || [])) {
+          set.config = { ...companion.config, followed, documents, ...(retired.length && { retired }) }
           set.watchSlates = watchSlatesFor(entry.manifest, set.config)
         }
         if (companion.state === 'draft' && companionReady(arch, followed)) {

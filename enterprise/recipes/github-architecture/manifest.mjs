@@ -88,10 +88,14 @@ export const manifest = Object.freeze({
   // the architect's requests are charged as 'architecture': the free agent allowance first (metering.mjs recipeFeature)
   aiFeature: 'architecture',
   // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
-  install: { projectName: 'Living architecture', picks: ['repos'], options: ['keepInRepo', 'labels'], defaults: { keepInRepo: true }, pickDefaults: { repos: 'all-if-at-most-max' }, access: 'Slatebox reads your code and its history. It writes only to one branch, slatebox/architecture, and only to docs/architecture/, if you keep the diagrams in the repo.', updates: 'Update on every push and nightly' },
+  install: { projectName: 'Living architecture', picks: ['repos'], options: ['keepInRepo', 'labels'], defaults: { keepInRepo: true }, pickDefaults: { repos: 'all-if-at-most-max' }, access: 'Reads code structure, READMEs and deploy files; sends names, never code, to the agent. It writes only to one branch, slatebox/architecture, and only to docs/architecture/, if you keep the diagrams in the repo.', updates: 'Update on every push and nightly' },
   // settings an earlier version had, dropped from a saved config before it is checked (the views no
   // longer draw module graphs)
   retiredConfig: Object.freeze(['groupingDepth', 'colorByOwner', 'showExternal']),
+  // slates an earlier version made and this one no longer draws (the module graph and its drill-downs):
+  // the runner deletes them on the first run after the upgrade, with the folders made for them, once
+  // empty (owner 2026-12-01: greenfield, no archive)
+  retiredRoles: Object.freeze(['modules', 'drill']),
   idPrefix: 'ga',
 })
 

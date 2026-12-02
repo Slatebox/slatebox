@@ -176,7 +176,11 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
     if (rest === '/git/trees' && method === 'POST') {
       const base = repo.commits.get(`${body.base_tree}`.replace(/^tree-/, ''))
       const files = new Map(base.files)
-      for (const entry of body.tree) files.set(entry.path, entry.content)
+      // as GitHub: an entry with sha null takes the file out
+      for (const entry of body.tree) {
+        if (entry.sha === null && entry.content === undefined) files.delete(entry.path)
+        else files.set(entry.path, entry.content)
+      }
       const id = `t${ids++}`
       repo.trees.set(id, files)
       return json(201, { sha: id })

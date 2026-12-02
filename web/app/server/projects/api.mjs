@@ -13,6 +13,7 @@
 //   removeEmptyFolder(userId, folderId) -> boolean         deletes it only while it is empty (a manager may)
 //   createSlate(userId, projectId, { name, source }) -> { slateId, shareId, revision }
 //   moveSlate(userId, shareId, projectId) -> void
+//   removeSlate(userId, shareId) -> boolean             a slate the account owns, to the trash (Delete)
 //   isRecipesPaused(projectId) -> boolean                 the drive's switch (folders read the drive)
 //   setRecipesPaused(userId, projectId, paused) -> void   manager or above
 //   onDeleted(fn(projectId)) -> void                      a drive was deleted
@@ -72,6 +73,13 @@ export function createProjectsApi(core, { hooks = null } = {}) {
     createSlate: (userId, projectId, options = {}) => live().createSlate(asAgent(userId), projectId, options),
     async moveSlate(userId, shareId, projectId) {
       await live().moveSlate(asAgent(userId), shareId, projectId)
+    },
+    async removeSlate(userId, shareId) {
+      try {
+        return (await live().deleteOwnSlate(asAgent(userId), shareId)).deleted
+      } catch {
+        return false
+      }
     },
     async isRecipesPaused(projectId) {
       const drive = await live().access.driveOf(projectId)

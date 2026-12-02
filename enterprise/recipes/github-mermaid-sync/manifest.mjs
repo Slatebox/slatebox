@@ -75,6 +75,9 @@ export const manifest = Object.freeze({
           properties: { shareId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' }, role: { type: 'string', enum: FOLLOWED_ROLES }, file: PATH },
         },
       },
+      // Files Living architecture kept here and no longer draws (an earlier version's module graphs):
+      // the next pull request takes them out. Slatebox keeps this list (service.mjs refreshCompanions).
+      retired: { type: 'array', maxItems: 100, 'x-slatebox-picker': 'server', items: PATH },
       // Living architecture's documents beside its diagrams (SPEC.md, the architecture in words), kept
       // by Slatebox like followed; written one way into the pull request when they change.
       documents: {

@@ -206,5 +206,7 @@ export default async function run(ctx) {
   const summary = models.length
     ? `${models.map((m) => `${m.repo} @ ${shortSha(m.sha)}`).join(', ')}: ${slates.filter((s) => s.role === 'arch-components').length} container views, ${models.reduce((n, m) => n + m.services.length, 0)} services, ${models.reduce((n, m) => n + m.endpoints.length, 0)} endpoints.`
     : 'No repository read yet.'
-  return { desired: { slates, ...(partial && { partial }) }, writes, summary, stats }
+  // the service map of an earlier version, drawn now only across two or more repositories: with one, it goes
+  const drop = models.length <= 1 ? ['service-map'] : []
+  return { desired: { slates, drop, ...(partial && { partial }) }, writes, summary, stats }
 }

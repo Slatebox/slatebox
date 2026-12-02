@@ -299,6 +299,38 @@ export function createRunner(deps) {
     }
   }
 
+  // Slates the recipe no longer keeps: a role its manifest retired (manifest.retiredRoles: Living
+  // architecture's module graph and drill-downs, owner 2026-12-01: deleted on upgrade, no archive) or a
+  // role key the run names (desired.drop: its service map with one repository). Each is deleted as its
+  // owner would delete it (the Slates page's Delete: to the trash), forgotten, and the folders the recipe
+  // made for them go too once empty (deepest first; never a folder this run still uses).
+  async function retireSlates(instance, manifest, desired, say) {
+    const retired = new Set(manifest.retiredRoles || [])
+    const drop = new Set(Array.isArray(desired.drop) ? desired.drop : [])
+    const keep = new Set(desired.slates.map(roleKeyOf))
+    const gone = Object.entries(instance.slateMap || {}).filter(([roleKey]) => roleKey !== STATUS_ROLE && !keep.has(roleKey) && (retired.has(roleKey.split('/')[0]) || drop.has(roleKey)))
+    if (!gone.length || !projects.removeSlate) return
+    let deleted = 0
+    let forgot = 0
+    for (const [roleKey, slateId] of gone) {
+      const read = await slates.read(slateId).catch(() => null)
+      if (read?.shareId && !(await projects.removeSlate(instance.ownerId, read.shareId).catch(() => false))) continue
+      if (read?.shareId) deleted += 1
+      forgot += 1
+      delete instance.slateMap[roleKey]
+      if (instance.placedIn) delete instance.placedIn[roleKey]
+    }
+    if (forgot) await store.instances.updateOne({ _id: instance._id }, { $set: { slateMap: { ...instance.slateMap }, placedIn: { ...(instance.placedIn || {}) } } })
+    if (deleted) say('info', 'slates_retired', `Deleted ${deleted} ${deleted === 1 ? 'slate' : 'slates'} the recipe no longer draws (they wait in the trash for 30 days).`)
+    // its own folders no slate of this run is in, once empty
+    folderLists.delete(instance)
+    const folders = await foldersOf(instance)
+    const inUse = new Set(Object.values(instance.placedIn || {}))
+    const own = folders.filter((f) => f.managedBy?.instanceId === instance._id && !inUse.has(f._id)).sort((a, b) => (b.depth || 0) - (a.depth || 0))
+    for (const f of own) if (projects.removeEmptyFolder) await projects.removeEmptyFolder(instance.ownerId, f._id).catch(() => false)
+    folderLists.delete(instance)
+  }
+
   // The slate a desired entry lands on: a mapped slate (desired.slateId), the instance's own, else a
   // new one in the project (its folder).
   async function slateFor(instance, desired, { create }) {
@@ -751,6 +783,7 @@ export function createRunner(deps) {
       }
     }
     await settlePlaces(instance, say, (instance.config?.repos || []).map((r) => String(r).split('/').pop()).join(', '))
+    await retireSlates(instance, manifest, desired, say)
     // The owner kept the first run's suggestions: "Apply future updates automatically" is offered.
     if (keptAny && !instance.firstRunKept) {
       await setInstance(instance._id, { firstRunKept: true })

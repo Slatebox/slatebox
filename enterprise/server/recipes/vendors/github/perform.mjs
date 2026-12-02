@@ -45,7 +45,9 @@ export function checkHardLimits(write, grant = null) {
     const files = write.body?.files
     if (!Array.isArray(files) || !files.length || files.length > LIMITS.files) return refused('bad_files')
     for (const f of files) {
-      if (badPath(f?.path) || typeof f.content !== 'string' || f.content.length > LIMITS.fileBytes) return refused('bad_files')
+      // a file is written ({ path, content }) or taken out ({ path, remove: true }: one the recipe made and no longer keeps)
+      const removing = f?.remove === true && f.content === undefined
+      if (badPath(f?.path) || (!removing && (typeof f.content !== 'string' || f.content.length > LIMITS.fileBytes))) return refused('bad_files')
       if (grant?.scope?.paths && !matchAny(grant.scope.paths, f.path)) return refused('path_outside_grant')
     }
   }
@@ -112,7 +114,7 @@ async function pullRequest(client, write, { onlyOurs = false } = {}) {
   const differ = []
   for (const f of write.body.files) {
     const now = await client.contents(repo, f.path, parent)
-    if (now !== f.content) differ.push(f)
+    if (f.remove ? now !== null && now !== undefined : now !== f.content) differ.push(f)
   }
   // A person's commit on the open pull request's branch is never written over: a file they changed
   // there is held (left as they made it) until that pull request is merged or closed. The merge
@@ -125,7 +127,7 @@ async function pullRequest(client, write, { onlyOurs = false } = {}) {
   let commitSha = parent
   if (changed.length) {
     const baseTree = (await client.commit(repo, parent)).tree.sha
-    const tree = await client.createTree(repo, { base_tree: baseTree, tree: changed.map((f) => ({ path: f.path, mode: '100644', type: 'blob', content: f.content })) })
+    const tree = await client.createTree(repo, { base_tree: baseTree, tree: changed.map((f) => (f.remove ? { path: f.path, mode: '100644', type: 'blob', sha: null } : { path: f.path, mode: '100644', type: 'blob', content: f.content })) })
     const commit = await client.createCommit(repo, { message: `${clip(write.body.message || 'Update architecture diagrams', 200)}${trailer}`, tree: tree.sha, parents: [parent] })
     commitSha = commit.sha
     if (existing) await client.updateRef(repo, branch, commitSha)
