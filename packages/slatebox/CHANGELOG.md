@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.3.9] - 2026-12-02
+
+### Fixed
+
+- **installer:** print next commands the way the installer was run ([d9bfbd32](https://github.com/Slatebox/slatebox/commit/d9bfbd327125f8e413f4c752b99d3a276e71dd61))
+
 ## [0.3.8] - 2026-12-01
 
 ### Changed
@@ -285,7 +291,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.8...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.9...HEAD
+[0.3.9]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.8...slatebox%400.3.9
 [0.3.8]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.7...slatebox%400.3.8
 [0.3.7]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.6...slatebox%400.3.7
 [0.3.6]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.5...slatebox%400.3.6
