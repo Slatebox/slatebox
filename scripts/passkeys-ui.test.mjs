@@ -20,7 +20,10 @@ test('the sign-in page: the email field offers passkeys in autofill, and a "Sign
   assert.match(login, /<PasskeySignIn onSignedIn=\{passkeySignedIn\} onError=\{passkeyFailed\} \/>/)
   // Inside the part of the page "SSO only" leaves out.
   assert.ok(login.indexOf('{sso.only ? null : <>') < login.indexOf('<PasskeySignIn'), 'hidden under SSO only')
-  assert.match(login, /const passkeySignedIn = \(\) => \{\s*rememberSignedIn\(globalThis\.localStorage\)\s*history\(destination\)/)
+  // A passkey sign-in lands where a password one does (remembered, sent on to the destination), then hands
+  // over the guest's slates (guest-handover): passkeySignedIn goes through the same signedIn step.
+  assert.match(login, /const passkeySignedIn = \(\) => signedIn\(guestSession\)/)
+  assert.match(login, /const signedIn = async \(token\) => \{\s*rememberSignedIn\(globalThis\.localStorage\)\s*history\(destination\)/)
   const signIn = ui('passkeys/PasskeySignIn.jsx')
   assert.match(signIn, /if \(!await passkeysAvailable\(\) \|\| !mounted\.current\) return/)
   assert.match(signIn, /if \(!await autofillAvailable\(\) \|\| !mounted\.current\) return/)
