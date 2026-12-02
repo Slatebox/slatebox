@@ -90,7 +90,8 @@ test('the server says what may be offered beside its answer (pay.also), never to
 test('only the refusing turn carries the buttons, and "Run it now" drops the sheet’s own retry', () => {
   const workshop = read('imports/ui/components/workshop/WorkshopConversation.jsx')
   // The refusal marks its own turn; a later turn ("Which board?", "what can it do?") is never replaced by the refusal.
-  assert.match(workshop, /append\(\{ role: 'user', content: message \}, \{ role: 'assistant', content: err\.reason, \.\.\.\(pays && \{ pay: true \}\) \}\)/)
+  // the refused request's own turn (the agent's own example keeps its mark: growth tick 26, userTurn)
+  assert.match(workshop, /append\(userTurn\(message\), \{ role: 'assistant', content: err\.reason, \.\.\.\(pays && \{ pay: true \}\) \}\)/)
   assert.match(workshop, /\.\.\.\(pay === true && \{ pay: true \}\)/)
   // On a phone the starters make way for the refusing message's buttons.
   assert.match(workshop, /starters=\{!hold && ownButtons\(history\.at\(-1\), payRefusal\) && isPhone\(\) \? null : /)

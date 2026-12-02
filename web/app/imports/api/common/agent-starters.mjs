@@ -77,19 +77,28 @@ export const exampleRequest = (topic) => `Make this an example for ${topic}: add
 const example = (topic) => starter('fill', exampleRequest(topic))
 // The boards whose example request was measured to come back as a preview (growth tick 15, on test, one try each:
 // team board 7 s, hiring plan 8 s, retro 6 s, pros and cons 3 s, triage 4 s, now next later 5 s, break down a problem 10 s).
-export const EXAMPLE_BOARDS = Object.freeze(['builtin-team-board', 'builtin-hiring-plan', 'builtin-retro', 'builtin-pros-cons',
+// The hiring plan left them in growth tick 26: its "four made-up cards" came back as four engineers all called "… Example",
+// all starting the same week, for "hiring two".
+export const EXAMPLE_BOARDS = Object.freeze(['builtin-team-board', 'builtin-retro', 'builtin-pros-cons',
   'builtin-triage', 'builtin-now-next-later', 'builtin-break-down-problem'])
 export const BOARD_CASES = Object.freeze({
   // A launch plan keeps the tasks it came with (see KEEPS_TASKS): its case renames them, never adds.
   'builtin-launch-plan': starter('fill', 'Make this plan about launching a mobile app: rename each task to fit'),
   'builtin-customer-go-live': starter('fill', 'Make this plan about a customer with 50 seats going live: rename each task to fit'),
-  'builtin-hiring-plan': example('hiring two engineers'),
-  'builtin-goals-owners': starter('fill', 'Add three goals with an owner for each'),
+  // real job titles across its teams (tick 26, prod: "Frontend Engineer", "Product Manager", "Customer Success Manager", 4 s)
+  'builtin-hiring-plan': starter('fill', 'Make this an example for a startup growing its team this year: add three made-up hires where they fit, each with a real job title'),
+  // Growth tick 26 (2026-12-02, prod): "Add three goals with an owner for each" came back as questions, or (tick 25) as
+  // "Growth goal / Platform goal / Sales goal". A case and measurable targets, one per team: 3 of 3 previews of real goals
+  // ("Increase free-trial conversion by 15%", "Sales: $500k qualified pipeline per quarter") in 8 to 14 s.
+  'builtin-goals-owners': starter('fill', 'Make this an example for a small software company: add three made-up goals where they fit, each a measurable target, and give one each to Growth, Platform and Sales'),
   'builtin-now-next-later': example('a small product team'),
-  'builtin-must-should-could': starter('fill', 'Fill this in with ten features for a first version'),
-  'builtin-sales-pipeline': starter('fill', 'Add five example deals'),
+  // a product to write features for (tick 26: "a first version" gave "User accounts", "Payments", "Search")
+  'builtin-must-should-could': starter('fill', 'Fill this in with ten features for the first version of a meal-planning app'),
+  // a case and an amount for each deal (tick 26: "Add five example deals" gave "Vertex", "Nimbus" with no amount yet)
+  'builtin-sales-pipeline': starter('fill', 'Make this an example for a design agency: add five made-up client deals where they fit, each for an amount like $18k'),
   'builtin-budget': starter('fill', 'Fill this in for a team offsite'),
-  'builtin-reorg-sandbox': starter('fill', 'Fill this in for a team of twelve'),
+  // tick 26 (prod): "Fill this in for a team of twelve" came back as questions; made-up people came back as a preview in 24 s
+  'builtin-reorg-sandbox': starter('fill', 'Make this an example for a team of twelve: add two made-up people where they fit'),
   'builtin-team-board': example('a team of five'),
   'builtin-retro': example('a two-week sprint'),
   'builtin-pros-cons': example('moving our team to a four-day week'),
@@ -100,7 +109,9 @@ export const BOARD_CASES = Object.freeze({
   // its own "Fill this in" only renamed the board's title (growth tick 18); a rename of its cards fills the tree in
   'builtin-discovery-tree': starter('fill', 'Make this tree about why customers leave during a free trial: rename each card to fit'),
   'builtin-break-down-problem': example('why customers leave during a free trial'),
-  'builtin-decision-path': starter('fill', 'Fill this in for choosing a billing system'),
+  // a map renamed to its case, like the discovery tree (tick 26, prod: "Fill this in …" only set the title and the question;
+  // "about choosing a billing system" gave "Provider A" and "Provider B"; this one 4.8 s, all four steps)
+  'builtin-decision-path': starter('fill', 'Make this map about choosing how a small online shop takes payments: rename each step to fit'),
   'builtin-sort-evidence': starter('fill', 'Fill this in with evidence on why free trials stall'),
 })
 // Growth tick 18 (2026-12-01): the first three real guests after the auto-run shipped copied impact × effort, incident
@@ -110,7 +121,7 @@ export const BOARD_CASES = Object.freeze({
 // 5 s, decision path 5 s; on prod the incident review's rename 4 s (all seven cards). The budget, reorg sandbox, sort the
 // Then on prod (marked guests, after the ship): the reorg sandbox's own request 15 s, and the discovery tree renamed to its
 // case 4 s (all nine cards). The budget and sort the evidence answered in words with no change, so they keep the choices only.
-export const AUTO_BOARDS = Object.freeze([...EXAMPLE_BOARDS, 'builtin-launch-plan', 'builtin-customer-go-live', 'builtin-goals-owners',
+export const AUTO_BOARDS = Object.freeze([...EXAMPLE_BOARDS, 'builtin-hiring-plan', 'builtin-launch-plan', 'builtin-customer-go-live', 'builtin-goals-owners',
   'builtin-must-should-could', 'builtin-sales-pipeline', 'builtin-impact-effort', 'builtin-decision-path', 'builtin-incident-review',
   'builtin-reorg-sandbox', 'builtin-discovery-tree'])
 

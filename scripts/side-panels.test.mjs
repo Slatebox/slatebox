@@ -42,7 +42,8 @@ test('the canvas keeps a covered Ask Slatebox mounted, out of sight, and the set
   const canvas = read('pages/Canvas.jsx')
   assert.match(canvas, /sidePanels\(was, panelsBefore\.current, askKeptNow\.current\)/)
   // Minimised under a carried note on a narrow screen (sheet-drag.mjs), it is out of sight and still mounted too.
-  assert.match(canvas, /canShowConversation && \(nativeChatOpen \|\| askKept\) && <div style=\{\{ display: nativeChatOpen && !minimised \? 'contents' : 'none' \}\}>/)
+  // (also kept, out of sight, when closed with a preview waiting: growth tick 26, conversationMounted)
+  assert.match(canvas, /canShowConversation && \(nativeChatOpen \|\| askKept \|\| conversationMounted\) && <div style=\{\{ display: nativeChatOpen && !minimised \? 'contents' : 'none' \}\}>/)
   // Leaving the slate closes Export or Embed with the panels.
   assert.match(canvas, /setSlateDrawerOpen\(false\); setSlateOutput\(null\)/)
   const drawer = read('components/SlateDrawer.jsx')

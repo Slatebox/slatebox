@@ -64,7 +64,7 @@ test('slates that already lead to the agent keep what they have; full-page board
 test('starters fit the slate: a board\'s own case, a plan\'s risks, a deck or a drawing by what it is about', () => {
   const ids = (list) => list.map((item) => item.id)
   const hiring = agentStarters({ origin: 'library-board', itemId: 'builtin-hiring-plan', title: 'Hiring plan' })
-  assert.deepEqual(hiring.map((item) => item.text), ['Make this an example for hiring two engineers: add four made-up cards where they fit', 'Add three risks to this plan', 'What should I add to this board?'])
+  assert.deepEqual(hiring.map((item) => item.text), ['Make this an example for a startup growing its team this year: add three made-up hires where they fit, each with a real job title', 'Add three risks to this plan', 'What should I add to this board?'])
   // a retro is not a plan: no risks
   assert.deepEqual(ids(agentStarters({ origin: 'library-board', itemId: 'builtin-retro', title: 'Retro' })), ['fill', 'what-to-add'])
   // a community board we have no case for: an example card in each lane
@@ -271,7 +271,8 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
 // allowance has a request left: a preview, nothing saved until kept.
 test('the example request: the measured boards ask for made-up cards, and the board hands it to the agent', () => {
   assert.equal(exampleRequest('a team of five'), 'Make this an example for a team of five: add four made-up cards where they fit')
-  assert.equal(EXAMPLE_BOARDS.length, 7)
+  // the hiring plan left them in growth tick 26 (its own words now, below)
+  assert.equal(EXAMPLE_BOARDS.length, 6)
   for (const itemId of EXAMPLE_BOARDS) {
     const preset = catalogPreset(itemId.replace(/^builtin-/, ''), undefined, samples)
     const model = validateWorkshop(preset)
@@ -282,9 +283,10 @@ test('the example request: the measured boards ask for made-up cards, and the bo
     assert.match(first.text, /^Make this an example for [a-z0-9 -]+: add four made-up cards where they fit$/, itemId)
     assert.equal(boardReads(model, first.text), 'not-understood', itemId)
   }
-  // boards not measured keep their own words (the budget's reader wants a cost; the incident review keeps its cards)
+  // boards not measured with it keep their own words (the budget's reader wants a cost; the incident review keeps its cards;
+  // growth tick 26 gave Goals & owners, the Sales pipeline, the reorg sandbox and the hiring plan a case of their own)
   for (const itemId of Object.keys(BOARD_CASES).filter((id) => !EXAMPLE_BOARDS.includes(id))) {
-    assert.doesNotMatch(BOARD_CASES[itemId].text, /^Make this an example for /, itemId)
+    assert.doesNotMatch(BOARD_CASES[itemId].text, /^Make this an example for [^:]+: add four made-up cards where they fit$/, itemId)
   }
 })
 
@@ -322,7 +324,7 @@ test('the page: the agent\'s own run asks the allowance first, is marked once pe
 // and goals & owners, none in EXAMPLE_BOARDS, so nothing ran. Each board in AUTO_BOARDS had its own first request measured
 // to come back as a preview with Keep and Discard; the agent now runs that one, with every other guard as before.
 test('the agent runs by itself on each board whose own first request was measured to preview, and on no other', () => {
-  assert.deepEqual(AUTO_BOARDS, [...EXAMPLE_BOARDS, 'builtin-launch-plan', 'builtin-customer-go-live', 'builtin-goals-owners',
+  assert.deepEqual(AUTO_BOARDS, [...EXAMPLE_BOARDS, 'builtin-hiring-plan', 'builtin-launch-plan', 'builtin-customer-go-live', 'builtin-goals-owners',
     'builtin-must-should-could', 'builtin-sales-pipeline', 'builtin-impact-effort', 'builtin-decision-path', 'builtin-incident-review',
     'builtin-reorg-sandbox', 'builtin-discovery-tree'])
   for (const itemId of AUTO_BOARDS) {
@@ -404,4 +406,85 @@ test('the example\'s preview: said as the agent\'s, asked beside Keep, and count
     assert.ok(STARTER_STEPS.includes(step), step)
     assert.doesNotMatch(STARTER_STEP_LABELS[step], /\bAI\b/)
   }
+})
+
+// Growth tick 26 (2026-12-02): the agent's own example request showed as a "You" turn though the guest typed nothing, and
+// closing Ask Slatebox hid Keep while the dashed preview stayed on the board. (ChatTurn and PreviewBar are rendered in
+// scripts/preview-bar-render.test.mjs.)
+test('the example\'s request is the agent\'s turn, and its Keep and Discard stay over the canvas with Ask Slatebox closed', () => {
+  const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
+  // marked as the agent's when its words are the example's, in every turn the request makes (answers, refusals, drawings)
+  assert.match(workshop, /const byAgent = starterAsk\.current\?\.text === said\n\s*const userTurn = content => \(\{ role: 'user', content, \.\.\.\(byAgent && \{ example: true \}\) \}\)/)
+  const submit = workshop.slice(workshop.indexOf('async function submit('), workshop.indexOf('// Leaving a proposal that is still being prepared'))
+  assert.doesNotMatch(submit, /\{ role: 'user', content: (?:said|message) \}/)
+  assert.ok((submit.match(/userTurn\((?:said|message)\)/g) || []).length >= 7)
+  assert.match(workshop, /const drawingAsk = drawing => \(\{ role: 'user', content: drawing\.message, \.\.\.\(drawing\.example && \{ example: true \}\) \}\)/)
+  assert.doesNotMatch(workshop, /\{ role: 'user', content: drawing\.message \}/)
+  // kept across reloads (local storage), and drawn as the agent's
+  assert.match(workshop, /\.\.\.\(role === 'user' && example === true && \{ example: true \}\),/)
+  assert.match(workshop, /<ChatTurn who=\{turn\.example \? 'example' : 'you'\} key=\{index\}>/)
+  assert.match(workshop, /<ChatTurn who=\{drawing\.example \? 'example' : 'you'\} as="div">/)
+  // what the agent is sent stays words only (role and content)
+  assert.match(workshop, /const spoken = turns => turns\.map\(\(\{ role, content \}\) => \(\{ role, content \}\)\)/)
+  // the bar: only while a preview or drawing waits and the conversation is out of sight, with the conversation's own buttons
+  assert.match(workshop, /const bar = canvasBar && hold && \(drawing \|\| preview\) \? createPortal\(<PreviewBar reason=\{previewBarReason\(hold\.reason, keepAsk\(null\), \(drawing \?\? preview\)\?\.example\)\} actions=\{hold\.actions\}/)
+  assert.equal((workshop.match(/return <>\{bar\}<ConversationPanel/g) || []).length, 2)
+  const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
+  // closed with a preview waiting: still mounted (out of sight), so the preview and its Keep stay; held until opened again
+  assert.match(canvas, /const previewWaiting = Boolean\(workshopSlate && \(drawingPreview \|\| boards\.some\(board => board\.preview\)\)\)/)
+  assert.match(canvas, /const holdConversation = heldForPreview \|\| \(!nativeChatOpen && previewWaiting\)/)
+  assert.match(canvas, /if \(nativeChatOpen\) setHeldForPreview\(false\); else if \(previewWaiting\) setHeldForPreview\(true\)/)
+  assert.match(canvas, /React\.useEffect\(\(\) => \{ setHeldForPreview\(false\) \}, \[id\]\)/)
+  assert.match(canvas, /\{canShowConversation && \(nativeChatOpen \|\| askKept \|\| conversationMounted\) && <div style=\{\{ display: nativeChatOpen && !minimised \? 'contents' : 'none' \}\}>/)
+  assert.match(canvas, /canvasBar=\{!conversationVisible \? canvasBody\.current : null\} onOpen=\{\(\) => setNativeChatOpen\(true\)\}/)
+  // the workshop strip's own "Review proposal" line gives way to the bar (one notice, not two)
+  assert.equal((canvas.match(/conversationOpen=\{conversationVisible \|\| conversationMounted\}/g) || []).length, 2)
+  // never kept by itself
+  assert.doesNotMatch(read('web/app/imports/ui/components/workshop/PreviewBar.jsx'), /keepChanges|keepDrawing|save\(/)
+})
+
+// Growth tick 26 (2026-12-02, prod, fresh marked guests): Goals & owners' "Add three goals with an owner for each" came back
+// as questions ("the names and owner assignments aren't specified") or, in tick 25, as "Growth goal / Platform goal / Sales
+// goal". The board's owners are Growth, Platform and Sales; Sales has no objective yet. Weak results on other boards in the
+// same survey: Sales pipeline's deals with no amount, the decision path renamed only its question, the reorg sandbox asked
+// questions. Each request below names a case and asks for real names, measured on prod.
+test('the example requests ask for concrete, believable content', () => {
+  const goals = BOARD_CASES['builtin-goals-owners'].text
+  assert.match(goals, /^Make this an example for a small software company: /)
+  assert.match(goals, /each a measurable target/)
+  // each of the board's own teams named, so each goal is given to one (the lane chat's "Give CARD to TEAM")
+  assert.match(goals, /give one each to Growth, Platform and Sales$/)
+  const model = validateWorkshop(catalogPreset('goals-owners', undefined, samples))
+  assert.deepEqual(model.nest.owners.map(owner => owner.label), ['Growth', 'Platform', 'Sales'])
+  assert.match(BOARD_CASES['builtin-sales-pipeline'].text, /client deals .* each for an amount/)
+  assert.match(BOARD_CASES['builtin-hiring-plan'].text, /each with a real job title$/)
+  for (const itemId of AUTO_BOARDS) {
+    const text = BOARD_CASES[itemId].text
+    // a case to write for, never a bare "fill this in" or "an owner for each"
+    assert.doesNotMatch(text, /^Fill this in for a team of twelve$|^Add five example deals$|^Fill this in for choosing a billing system$|with an owner for each$/, itemId)
+  }
+})
+
+// Growth tick 26: the agent was never told how to give a goal to a team or price a deal, though each board's reader takes
+// both, so Goals & owners got goals no team owned and the Sales pipeline deals with "no amount yet". The lane chat's
+// formats now name a board's own fields, and each named sentence is read by that board.
+test('the lane chat names a board\'s own fields: a team for a goal, an amount for a deal, each read by the board', async () => {
+  const { boardEditFormats, laneSystemValues } = await import('../web/app/server/methods/lane-chat.mjs')
+  const goals = validateWorkshop(catalogPreset('goals-owners', undefined, samples))
+  const pipeline = validateWorkshop(catalogPreset('sales-pipeline', undefined, samples))
+  assert.deepEqual(boardEditFormats(goals), ['Give CARD to TEAM (TEAM is one of Growth, Platform, Sales)'])
+  assert.deepEqual(boardEditFormats(pipeline), ['Add deal NAME for $AMOUNT to LANE', 'Price CARD at $AMOUNT'])
+  for (const id of ['team-board', 'retro', 'impact-effort']) assert.deepEqual(boardEditFormats(validateWorkshop(catalogPreset(id, undefined, samples))), [], id)
+  assert.deepEqual(boardEditFormats(undefined), [])
+  assert.match(laneSystemValues(goals).editFormats, /; Give CARD to TEAM \(TEAM is one of Growth, Platform, Sales\)$/)
+  assert.match(laneSystemValues(pipeline).editFormats, /; Add deal NAME for \$AMOUNT to LANE; Price CARD at \$AMOUNT$/)
+  // a board without fields of its own: the formats as before (the prompt fixture's)
+  assert.doesNotMatch(laneSystemValues().editFormats, /Give CARD|\$AMOUNT/)
+  // the board reads each one, as the agent's commands are read (prepareLaneReply: one after another)
+  let next = goals
+  for (const command of ['Add card Sign 30 paying SMB customers to Goals', 'Give Sign 30 paying SMB customers to Sales']) next = proposeLaneReply(next, command, null, { by: 'Ada' }).workshop
+  assert.equal(next.cards.find(card => card.label === 'Sign 30 paying SMB customers').owner, 'sales')
+  next = pipeline
+  for (const command of ['Add deal Juniper Studio for $18k to Lead', 'Add card Maple and Moon to Lead', 'Price Maple and Moon at $22k']) next = proposeLaneReply(next, command, null, { by: 'Ada' }).workshop
+  assert.deepEqual(next.cards.filter(card => /Juniper|Maple/.test(card.label)).map(card => [card.label, card.amount]), [['Juniper Studio', 18000], ['Maple and Moon', 22000]])
 })

@@ -38,19 +38,27 @@ function AgentMark({ agent }) {
 }
 
 /**
- * A turn. `who` is 'you', 'slatebox' or 'agent' (an invited agent answering "@its name": `agent`
+ * A turn. `who` is 'you', 'slatebox', 'example' or 'agent' (an invited agent answering "@its name": `agent`
  * is { name, color, iconUrl? }, and its turn carries its name, colour and mark); `as` is the element
  * (a list item in a conversation list); `after` sits under the bubble (a button, cards the turn
- * answered with).
+ * answered with). 'example' is a request the agent sent by itself (the example it runs on a guest's first
+ * library board): on the left, beside Slatebox's mark, headed "Example", never as words the person typed
+ * (growth tick 26: it showed as a "You" turn though the guest typed nothing).
  */
+export const EXAMPLE_LABEL = 'Example'
+// What a screen reader hears first: whose turn it is.
+const SAID_BY = { you: 'You: ', example: 'Slatebox example: ' }
+const whoSaid = (who, agent) => SAID_BY[who] ?? (who === 'agent' && agent?.name ? `${agent.name}: ` : 'Slatebox: ')
 export default function ChatTurn({ who, children, after = null, as = 'li', agent = null, ...rest }) {
   const you = who === 'you'
+  const example = who === 'example'
   const asAgent = who === 'agent' && agent?.name
   return <Box component={as} data-chat-turn={who} {...(asAgent && { 'data-chat-agent': agent.name })} {...rest} sx={{ display: 'flex', flexDirection: 'column', alignItems: you ? 'flex-end' : 'stretch', my: SPACE.text, listStyle: 'none' }}>
     <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', justifyContent: you ? 'flex-end' : 'flex-start', width: '100%' }}>
       {!you && (asAgent ? <AgentMark agent={agent} /> : <Spark />)}
       <Box sx={asAgent ? { ...bubble(false), borderLeft: `3px solid ${agent.color}` } : bubble(you)}>
-        <Box component="span" sx={visuallyHidden}>{you ? 'You: ' : asAgent ? `${agent.name}: ` : 'Slatebox: '}</Box>
+        <Box component="span" sx={visuallyHidden}>{whoSaid(who, agent)}</Box>
+        {example && <Typography variant="caption" component="span" aria-hidden="true" data-chat-example="" sx={{ display: 'block', fontWeight: 700, color: 'primary.main', lineHeight: 1.4 }}>{EXAMPLE_LABEL}</Typography>}
         {asAgent && <Typography variant="caption" component="span" aria-hidden="true" sx={{ display: 'block', fontWeight: 700, color: agent.color, lineHeight: 1.4 }}>{agent.name}</Typography>}
         {typeof children === 'string'
           ? <Typography variant="body2" component="span" sx={{ whiteSpace: 'pre-wrap', display: 'block', lineHeight: 1.5 }}>{children}</Typography>

@@ -1502,6 +1502,15 @@ export default function Canvas() {
   // Closing the chat (its ×, the header, the bar under a narrow canvas) leaves the board's focus,
   // unless a preview still waits for Keep or Discard. The settings covering it are not a close.
   React.useEffect(() => { if (!nativeChatOpen && !askKept) for (const board of boardsRef.current) board.leaveFocus?.() }, [nativeChatOpen, askKept, boards.some(board => board.focusLocked)])
+  // Closed by the person with a preview waiting (a board's proposal, or a drawing's draft): the conversation stays mounted,
+  // out of sight, so its dashed outlines stay on the canvas with Keep and Discard over it (WorkshopConversation's
+  // PreviewBar; growth tick 26: closing it hid Keep while the preview stayed). Held until it is opened again.
+  const previewWaiting = Boolean(workshopSlate && (drawingPreview || boards.some(board => board.preview)))
+  const [heldForPreview, setHeldForPreview] = React.useState(false)
+  const holdConversation = heldForPreview || (!nativeChatOpen && previewWaiting)
+  React.useEffect(() => { if (nativeChatOpen) setHeldForPreview(false); else if (previewWaiting) setHeldForPreview(true) }, [nativeChatOpen, previewWaiting])
+  React.useEffect(() => { setHeldForPreview(false) }, [id])
+  const conversationMounted = Boolean(canShowConversation && workshopSlate && (nativeChatOpen || askKept || holdConversation))
   // Another slate: nothing is kept from this one.
   React.useEffect(() => { askKeptNow.current = false; setAskKept(false); setSlateOutput(null) }, [id])
   // A phone keeps the view to the slate itself: no call controls either.
@@ -1645,7 +1654,7 @@ export default function Canvas() {
             {boardLoaded && showTools && !commentOnly && slate.current?.v2 &&
               <InkTools engine={slate.current.v2} current={inkTool} phone={phone} open={drawAsked} onClosed={() => setDrawAsked(false)} />}
             {workshopSlate && workshop.active && !phone &&
-              <WorkshopStatus board={boards.find(board => board.error || board.saving || board.failure) ?? current} conversationOpen={conversationVisible} onReview={() => setNativeChatOpen(true)} viewing={phoneView} />}
+              <WorkshopStatus board={boards.find(board => board.error || board.saving || board.failure) ?? current} conversationOpen={conversationVisible || conversationMounted} onReview={() => setNativeChatOpen(true)} viewing={phoneView} />}
             {/* A grid sheet's Print / Export PDF: this page or all pages, as its notes are drawn (gridPrint.js). */}
             {workshopSlate && !asEmbed && !phone && boards.filter(board => board.model?.kind === 'grid').slice(0, 1).map(board =>
               <GridPrintButton key={board.boardId} board={board} engine={slate.current?.v2} />)}
@@ -1656,7 +1665,7 @@ export default function Canvas() {
           {workshopSlate && !asEmbed && phone && boards.filter(board => board.model?.kind === 'grid').slice(0, 1).map(board =>
             <GridPrintButton key={board.boardId} docked board={board} engine={slate.current?.v2} />)}
           {workshopSlate && workshop.active && phone &&
-            <WorkshopStatus docked board={boards.find(board => board.error || board.saving || board.failure) ?? current} conversationOpen={conversationVisible} onReview={() => setNativeChatOpen(true)} viewing={phoneView} />}
+            <WorkshopStatus docked board={boards.find(board => board.error || board.saving || board.failure) ?? current} conversationOpen={conversationVisible || conversationMounted} onReview={() => setNativeChatOpen(true)} viewing={phoneView} />}
           {workshopSlate && current.ready && <WorkshopOutcomes workshop={current.visible} />}
           {/* A shaped note that became a card, or a card that is its shape again: said once, to the
               person who moved it. Screen readers already hear the engine's own sentence, which names the
@@ -1672,7 +1681,7 @@ export default function Canvas() {
             onClose={(_, reason) => { if (reason !== 'clickaway') setMediaNotice(null) }} autoHideDuration={5000}
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />
         </div>
-        {canShowConversation && (nativeChatOpen || askKept) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}>{workshopSlate
+        {canShowConversation && (nativeChatOpen || askKept || conversationMounted) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}>{workshopSlate
           ? <React.Suspense fallback={null}><WorkshopConversation key={id} shareId={id} board={current} boards={boards} onChangeBoard={changeBoard} library={libraryRequest}
               firstRun={nativeBoard?.options?.firstRun ?? null} creationBrief={nativeBoard?.options?.firstRun ? nativeBoard.options.creationBrief ?? null : null}
               onKept={kept => {
@@ -1683,6 +1692,7 @@ export default function Canvas() {
                 if (how && how.options?.text !== kept.note.text) updateNode([{ type: 'onNodeTextChanged', data: { text: kept.note.text } }], [how])
                 if (kept?.boardId) setRevealing(kept.boardId)
               }} onClose={()=>setNativeChatOpen(false)} onPreview={setDrawingPreview}
+              canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)}
               readNodes={()=>JSON.stringify(JSON.parse(slate.current.exportJSON()).nodes)} /></React.Suspense>
           : <React.Suspense fallback={null}><NativeCanvasConversation key={id} shareId={id} board={nativeBoard} library={libraryRequest}
               about={<AskAboutNote send={(ids, pkg) => updateNode([pkg], ids.map((nid) => slate.current?.v2?.getNode(nid)))} />}

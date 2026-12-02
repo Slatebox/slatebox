@@ -25,7 +25,18 @@ export const laneTool = () => ({ ...laneChangeTool, description: promptText('too
 
 // The lane chat's instructions (workshop.lane.system): the command formats are the reader's own.
 // A grid sheet's are its own (grid-chat.mjs gridEditFormats): a page, a grid, tiles in cells, pages, rules and print.
-export const laneSystemValues = (board) => ({ editFormats: (board?.kind === 'grid' ? gridEditFormats : laneEditFormats).join('; ') })
+// A board's own fields, which its reader takes too (nest-chat.mjs, board-chat.mjs) but the plain formats never named: a
+// goal's team on a board of owners, a deal's amount on a pipeline. Growth tick 26 (2026-12-02, prod): asked for goals with
+// owners on Goals & owners and for deals on the Sales pipeline, the agent added goals no team owned and deals with "no
+// amount yet" (or the amount in the deal's name), since it was never told how to say either.
+export function boardEditFormats(board) {
+  const formats = []
+  const owners = (board?.nest?.owners ?? []).map(owner => owner?.label).filter(label => typeof label === 'string' && label.trim())
+  if (owners.length) formats.push('Give CARD to TEAM (TEAM is one of ' + owners.join(', ') + ')')
+  if (board?.kind === 'pipeline') formats.push('Add deal NAME for $AMOUNT to LANE', 'Price CARD at $AMOUNT')
+  return formats
+}
+export const laneSystemValues = (board) => ({ editFormats: (board?.kind === 'grid' ? gridEditFormats : [...laneEditFormats, ...boardEditFormats(board)]).join('; ') })
 export const laneInstructions = (board) => promptText('workshop.lane.system', laneSystemValues(board))
 
 // A component the AI named: kept only when it is a catalogue entry (an unknown id is dropped).

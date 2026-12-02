@@ -2,6 +2,9 @@
 // preview waits, the note above the conversation and the line beside Keep changes say what the agent made and what Keep
 // does, the cards it adds are in sight (Goals & owners drew its new goals past the board's frame, under Ask Slatebox),
 // and Keep or Discard is counted (growth.starter kept / discarded; abandoned when the page goes with it waiting).
+// Growth tick 26: the example's request is the agent's turn ("Example"), never a "You" turn; Goals & owners' example
+// adds real goals (no "Growth goal" placeholders); with Ask Slatebox closed, the dashed preview keeps its own Keep and
+// Discard over the canvas (data-preview-bar).
 //
 // Against a deployed app (a fresh guest per test, marked as a probe with ?probe=1; the user agent stays the browser's own,
 // see SHIP-RUNBOOK "never spoof the whole user agent"). The agent never runs by itself for an automated browser
@@ -41,6 +44,9 @@ async function openBoard(page, slug) {
   await expect(panel(page).getByText('The agent made this example for you. Keep it on your board?')).toBeVisible()
   await expect(panel(page).getByRole('button', { name: 'Keep changes' })).toBeInViewport()
   expect((await panel(page).innerText())).not.toMatch(/\bAI\b/)
+  // the request is the agent's example, never words the guest typed
+  await expect(panel(page).locator('[data-chat-turn="example"]').first()).toContainText('Example')
+  await expect(panel(page).locator('[data-chat-turn="you"]')).toHaveCount(0)
   return errors
 }
 
@@ -59,9 +65,31 @@ test('Goals & owners: the goals the example adds are in sight, and Keep keeps th
   })
   expect(cards.length).toBeGreaterThan(0)
   for (const card of cards) expect(card.shown).toBeGreaterThan(0.8)
+  // real goals, not the owners' names with "goal" after them (tick 25: "Growth goal / Platform goal / Sales goal")
+  const labels = await page.evaluate(() => [...document.querySelectorAll('[data-workshop-proposed]')].map(g => g.textContent))
+  for (const label of labels) expect(label).not.toMatch(/\b(?:Growth|Platform|Sales) goal\b/i)
   await panel(page).getByRole('button', { name: 'Keep changes' }).click()
   await expect(panel(page).getByText('Saved to the board.')).toBeVisible({ timeout: 30000 })
   await expect(note(page)).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+// Ask Slatebox closed with the example waiting: its dashed outlines stay, and so do Keep and Discard, over the canvas.
+test('Impact × effort: closed Ask Slatebox keeps Keep over the canvas, and Keep there keeps it', async ({ page }) => {
+  const errors = await openBoard(page, 'impact-effort')
+  await panel(page).getByRole('button', { name: 'Close conversation' }).click()
+  await expect(panel(page)).toBeHidden()
+  const bar = page.locator('[data-preview-bar]')
+  await expect(bar).toBeVisible()
+  await expect(bar).toContainText('The agent made this example for you. Keep it on your board?')
+  await expect(bar.getByRole('button', { name: 'Keep changes' })).toBeInViewport()
+  expect(await page.locator('[data-workshop-proposed]').count()).toBeGreaterThan(0)
+  await bar.getByRole('button', { name: 'Keep changes' }).click()
+  await expect(bar).toHaveCount(0, { timeout: 30000 })
+  await expect(page.locator('[data-workshop-proposed]')).toHaveCount(0)
+  // back in Ask Slatebox, the conversation says it was saved
+  await page.locator('[data-conversation-toggle]').first().click()
+  await expect(panel(page).getByText('Saved to the board.')).toBeVisible({ timeout: 10000 })
   expect(errors).toEqual([])
 })
 
