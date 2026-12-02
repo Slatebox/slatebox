@@ -13,6 +13,13 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-02
+
+### Added
+
+- **ink:** the Pen — freehand pen, highlighter and eraser on every slate, tidy ink into shapes, agents draw too ([c557a811](https://github.com/Slatebox/slatebox/commit/c557a811a1f61e4484638d53605dd877d5ea68e2))
+- **walkthroughs:** record your voice over a slate's presentation; viewers replay it on their own canvas ([7bf965cd](https://github.com/Slatebox/slatebox/commit/7bf965cd8686a03c5b9f872e14af4cc3974c9b1e))
+
 ## [0.6.3] - 2026-12-01
 
 ### Added
@@ -260,7 +267,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.4...HEAD
+[0.6.4]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.3...slatebox-mcp%400.6.4
 [0.6.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.2...slatebox-mcp%400.6.3
 [0.6.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.1...slatebox-mcp%400.6.2
 [0.6.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.0...slatebox-mcp%400.6.1
