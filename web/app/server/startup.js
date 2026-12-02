@@ -305,7 +305,8 @@ onPageLoad(async (sink) => {
     if (discovery) sink.appendToHead(discovery)
     // A Living architecture slate anyone with its link opens (a public repository's): search engines are
     // asked not to list it unless its owner allowed it (the recipe's publicIndex setting).
-    if (pathType === 'canvas' && !shared && /^[A-Za-z0-9_-]{1,80}$/.test(slateId)) {
+    // Its /present/<id> page too, unless a published deck plays there.
+    if (((pathType === 'canvas' && !shared) || (pathType === 'present' && !presentation)) && /^[A-Za-z0-9_-]{1,80}$/.test(slateId)) {
       const robots = await architectureRobots(slateId).catch(() => '')
       if (robots) sink.appendToHead(robots)
     }

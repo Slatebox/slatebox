@@ -1,7 +1,8 @@
 /* eslint-disable no-underscore-dangle */
 // The Meteor side of Request to join a team (core.mjs) and of a Living architecture slate opened from its
 // GitHub page (imports/api/common/architecture-public.mjs):
-//   joinRequests.request(orgId, { note, via })   a person with an account asks to join
+//   joinRequests.request(orgId, { shareId, note }) a person with an account asks to join, from that team's
+//                                                architecture slate anyone with the link opens
 //   joinRequests.list(orgId)                     the team's open requests, for its owner and admins
 //   joinRequests.decide(requestId, decision)     approve (they join the team) or deny
 //   joinRequests.setOpen(orgId, open)            whether the team takes requests (on unless turned off)
@@ -110,9 +111,14 @@ async function publicArchitecture(shareId) {
 }
 
 Meteor.methods({
+  // Asked only from a slate anyone with the link opens (options.shareId), for that slate's own team: a team
+  // with no such slate never gets requests, and the repository named to its managers is the slate's,
+  // never one the caller typed.
   [CONSTANTS.methods.joinRequests.request]: wrap(async function request(orgId, options = {}) {
     if (!text(orgId)) throw new Meteor.Error('invalid', 'Which team?')
-    const via = typeof options?.via === 'string' ? options.via.slice(0, 120) : null
+    const found = await publicArchitecture(options?.shareId)
+    if (!found?.org || found.org._id !== orgId) throw new Meteor.Error('closed', 'Ask to join from the team’s architecture page.')
+    const via = found.found.repo
     const done = await joinRequests.request(this.userId, orgId, { note: typeof options?.note === 'string' ? options.note : '', via })
     if (via && growthOn()) growth.step({ userId: this.userId, step: 'arch-join-requested', kind: campaignOfRepo(via) }).catch(() => {})
     return done
@@ -166,6 +172,8 @@ DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.joinRequests.li
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.joinRequests.setOpen, connectionId: () => true }, 10, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.architecturePublic.view, connectionId: () => true }, 20, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.architecturePublic.event, connectionId: () => true }, 10, 60000)
+// a funnel count per network address too: a script opening many connections never inflates it
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.architecturePublic.event, clientAddress: () => true }, 60, 3600000)
 
 Meteor.startup(() => {
   const rows = requestsCollection()

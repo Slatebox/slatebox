@@ -8,9 +8,12 @@
 //     Containers, Components, Data, Modules, API surface), never its status slate, What changed or the
 //     service map across repositories;
 //   - a recipe that is on or paused (a draft or a deleted one opens nothing);
-//   - a repository GitHub said is public at the last run (cursor.repos[repo].private === false), unless
-//     the owner chose otherwise in its setting (publicView: 'none' keeps everything with the team; 'all'
-//     opens private repositories too). A repository whose visibility is not known yet stays private.
+//   - a repository GitHub said is public at a recent run (cursor.repos[repo].private === false, checked
+//     within VISIBILITY_MAX_AGE_MS: the nightly run and every push read it again), unless the owner chose
+//     otherwise in its setting (publicView: 'none' keeps everything with the team; 'all' opens private
+//     repositories too). A repository whose visibility is not known, or not checked lately (a paused
+//     recipe, the App's access to it gone, runs failing), stays private: a repository made private
+//     while nothing reads it again never stays open.
 // The app asks here when nobody shared the project with the person (server/projects/project-access.mjs
 // slateProjectRole, through recipes-hooks.mjs publicView): the answer is a viewer's role at most, so
 // nobody edits, comments or runs an agent on the team's slates this way.
@@ -19,6 +22,8 @@ import { PUBLIC_ROLES, publicViewMode, repoOpensByLink } from '/imports/api/comm
 
 export const ARCHITECTURE_RECIPE = 'github-architecture'
 const OPEN_STATES = new Set(['active', 'paused'])
+/** How long what GitHub said of a repository's visibility holds (the nightly run reads it each day). */
+export const VISIBILITY_MAX_AGE_MS = 36 * 3600 * 1000
 
 /** A slateMap key ('arch-context/acme/api', 'arch-components/ctr:acme/api:web') as { role, key }. */
 export function roleKeyParts(roleKey) {
@@ -36,24 +41,31 @@ export function repoOfRoleKey(roleKey) {
   return /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repo || '') ? repo : null
 }
 
-/** What GitHub said of a repository at the last run: true (private), false (public) or null (not known). */
-export function repoIsPrivate(instance, repo) {
-  const seen = instance?.cursor?.repos?.[repo]?.private
-  return typeof seen === 'boolean' ? seen : null
+/**
+ * What GitHub said of a repository at a recent run: true (private), false (public) or null (not known, or
+ * last checked more than VISIBILITY_MAX_AGE_MS ago: treated as private).
+ */
+export function repoIsPrivate(instance, repo, now = Date.now()) {
+  const kept = instance?.cursor?.repos?.[repo]
+  const seen = kept?.private
+  if (typeof seen !== 'boolean') return null
+  const at = Number(kept.visibilityAt)
+  if (!Number.isFinite(at) || at > now + 5 * 60 * 1000 || now - at > VISIBILITY_MAX_AGE_MS) return null
+  return seen
 }
 
 /**
  * Whether one instance opens this slate to anyone with its link.
  * → { repo, role, instanceId, ownerId, indexable } or null.
  */
-export function publicViewOf(instance, slateId) {
+export function publicViewOf(instance, slateId, now = Date.now()) {
   if (!instance || instance.recipeId !== ARCHITECTURE_RECIPE || !OPEN_STATES.has(instance.state)) return null
   if (typeof slateId !== 'string' || !slateId) return null
   const entry = Object.entries(instance.slateMap || {}).find(([, id]) => id === slateId)
   if (!entry) return null
   const repo = repoOfRoleKey(entry[0])
   if (!repo || !(instance.config?.repos || []).includes(repo)) return null
-  if (!repoOpensByLink(publicViewMode(instance.config), repoIsPrivate(instance, repo))) return null
+  if (!repoOpensByLink(publicViewMode(instance.config), repoIsPrivate(instance, repo, now))) return null
   return {
     repo,
     role: roleKeyParts(entry[0]).role,
@@ -68,7 +80,7 @@ export function publicViewOf(instance, slateId) {
  * The app's hook (recipes-hooks.mjs publicView): (board, drive) → publicViewOf(...) or null.
  *   instances   the recipeInstances collection (find(...).toArray())
  */
-export function createPublicView({ instances }) {
+export function createPublicView({ instances, now = () => Date.now() }) {
   return async function publicView(board, drive = null) {
     if (!board?._id || !board.projectId) return null
     const projectIds = [...new Set([drive?._id, board.projectId].filter((id) => typeof id === 'string' && id))]
@@ -77,7 +89,7 @@ export function createPublicView({ instances }) {
       { projection: { _id: 1, recipeId: 1, state: 1, ownerId: 1, slateMap: 1, config: 1, 'cursor.repos': 1 }, limit: 20 },
     ).toArray()
     for (const row of rows) {
-      const found = publicViewOf(row, board._id)
+      const found = publicViewOf(row, board._id, now())
       if (found) return found
     }
     return null

@@ -36,12 +36,14 @@ const quietly = async (fn) => { try { await fn() } catch { /* told nobody: the r
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
 const nameOf = (user) => [user?.profile?.firstName, user?.profile?.lastName].filter((x) => typeof x === 'string' && x.trim()).join(' ').trim().slice(0, 120)
 const emailOf = (user) => (typeof user?.emails?.[0]?.address === 'string' ? user.emails[0].address.slice(0, 254) : '')
+// whether the account proved its address: an unconfirmed one may be anyone's, so managers are told
+const emailVerifiedOf = (user) => user?.emails?.[0]?.verified === true
 
 /** What a person sees of their own request: { status, requestId, createdAt }. */
 const ownView = (row) => (row ? { requestId: row._id, status: row.status, createdAt: row.createdAt } : null)
 
 /** What a team's managers see of one request. */
-export const managerView = (row) => ({ requestId: row._id, userId: row.userId, name: row.name || '', email: row.email || '', via: row.via || null, note: row.note || '', createdAt: row.createdAt })
+export const managerView = (row) => ({ requestId: row._id, userId: row.userId, name: row.name || '', email: row.email || '', emailVerified: row.emailVerified === true, via: row.via || null, note: row.note || '', createdAt: row.createdAt })
 
 /**
  * Whether this person may ask to join this team, and how it stands: 'sign-in' (no account, or a guest),
@@ -91,6 +93,7 @@ export function createJoinRequests({ requests, users, organizations, io, newId, 
       userId,
       name: nameOf(user),
       email: emailOf(user),
+      emailVerified: emailVerifiedOf(user),
       via: typeof via === 'string' && /^[A-Za-z0-9_.\/-]{1,120}$/.test(via) ? via : null,
       note: typeof note === 'string' ? note.replace(/\s+/g, ' ').trim().slice(0, JOIN_LIMITS.noteMax) : '',
       status: 'pending',

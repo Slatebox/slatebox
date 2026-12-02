@@ -7,8 +7,9 @@
 //      the bar; the page asks search engines not to list it.
 //   B  A private repository's slate (SLATEBOX_ARCH_PRIVATE_SLATE, optional) does not open signed out.
 //   C  Request to join with disposable accounts only (no real team is ever asked): an owner makes a team; a
-//      developer asks to join it; a teammate who is not an admin cannot answer; the owner sees the request in
-//      Manage team › Requests to join and approves it; the developer is in the team. Both deleted at the end.
+//      developer cannot ask to join it by its id alone (only from that team's own public architecture slate);
+//      a teammate who is not an admin cannot list requests; the owner sees the empty Requests to join card.
+//      All deleted at the end. Approval itself is covered by scripts/architecture-public.test.mjs.
 //   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com SLATEBOX_ARCH_SLATE=<share id> npx playwright test -c playwright.config.mjs arch-public-viewer.spec.mjs
 // Run it from roscoe (the Mac's Playwright hangs); never against production (C makes accounts).
 import { randomBytes } from 'node:crypto'
@@ -86,6 +87,8 @@ test('A: signed out, a public architecture opens read-only from its GitHub link,
     // the server's answer for this browser: read only
     const opened = await call(page, 'slates.get', { shareId: ARCH })
     expect(opened?.accessLevel).toBe('READ')
+    // the team's own parts stay with the team: no call on the slate
+    expect((await call(page, 'daily.join', { shareId: ARCH })).thrown).toBe(true)
     // a link to another view of the same architecture (a Drill or Up note) opens it, still read-only
     const next = await page.evaluate(() => {
       const anchors = [...document.querySelectorAll('a[href*="/canvas/"]')].map((a) => a.getAttribute('href'))
@@ -114,7 +117,10 @@ test('B: a private repository\'s architecture does not open signed out', async (
   }
 })
 
-test('C: a developer asks to join, a teammate cannot answer, the owner approves in Manage team', async () => {
+test('C: a request to join is refused for a team with no public architecture, and for another team than the slate\'s', async () => {
+  // The approval itself (Manage team › Requests to join › Approve) needs a team that keeps a public
+  // repository's architecture: it is covered by scripts/architecture-public.test.mjs, never run here
+  // against a real team. Here: disposable accounts cannot ask an arbitrary team by its id.
   let owner = null
   let dev = null
   let mate = null
@@ -126,24 +132,20 @@ test('C: a developer asks to join, a teammate cannot answer, the owner approves 
     const orgId = await owner.page.evaluate(() => window.Meteor.user().orgId)
 
     dev = await member('dev')
-    const asked = await call(dev.page, 'joinRequests.request', orgId, { via: 'slatebox/slatebox' })
-    expect(asked.status).toBe('pending')
-    const again = await call(dev.page, 'joinRequests.request', orgId, {})
-    expect(again.requestId).toBe(asked.requestId)
-    // nobody but its managers answers
-    expect((await call(dev.page, 'joinRequests.decide', asked.requestId, 'approve')).thrown).toBe(true)
+    // no slate, a made-up slate, or the public slate of another team: all refused, nothing sent
+    for (const options of [{}, { via: 'slatebox/slatebox' }, { shareId: 'nope-not-a-slate' }, ...(ARCH ? [{ shareId: ARCH }] : [])]) {
+      const asked = await call(dev.page, 'joinRequests.request', orgId, options)
+      expect(asked.thrown, JSON.stringify(options)).toBe(true)
+    }
+    // nobody but its managers lists or answers
     mate = await member('mate')
     expect((await call(mate.page, 'joinRequests.list', orgId)).thrown).toBe(true)
-
-    // the owner's notification, then Manage team
+    expect((await call(dev.page, 'joinRequests.decide', 'nope', 'approve')).thrown).toBe(true)
+    // the owner's card is there, empty
     await owner.page.goto(`${ORIGIN}/team?requests=1`)
     const card = owner.page.locator('[data-team-join-requests]')
     await expect(card).toBeVisible({ timeout: 60000 })
-    const row = card.locator(`[data-join-request="${asked.requestId}"]`)
-    await expect(row).toContainText(dev.email)
-    await row.locator('[data-join-approve]').click()
-    await expect(row).toHaveCount(0, { timeout: 30000 })
-    await dev.page.waitForFunction((id) => window.Meteor.user()?.orgId === id, orgId, { timeout: 30000 })
+    await expect(card.locator('[data-join-request]')).toHaveCount(0)
   } finally {
     await cleanup(dev)
     await cleanup(mate)

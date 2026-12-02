@@ -62,7 +62,7 @@ export default function JoinRequestsCard({ orgId, cardSx, say }) {
             <Box sx={{ flex: 1, minWidth: 200 }}>
               <Typography sx={{ fontWeight: 650 }}>{row.name || row.email}</Typography>
               <Typography variant="body2" color="text.secondary">
-                {[row.name ? row.email : null, row.via ? `from the architecture of ${row.via}` : null, new Date(row.createdAt).toLocaleDateString()].filter(Boolean).join(' · ')}
+                {[row.name ? row.email : null, row.emailVerified ? null : 'email not confirmed', row.via ? `from the architecture of ${row.via}` : null, new Date(row.createdAt).toLocaleDateString()].filter(Boolean).join(' · ')}
               </Typography>
               {row.note && <Typography variant="body2">{row.note}</Typography>}
             </Box>

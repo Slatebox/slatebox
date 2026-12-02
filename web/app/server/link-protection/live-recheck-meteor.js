@@ -7,7 +7,8 @@ import { canReadSlate, findSlate } from '../common/slate-access'
 import { nextLinkEnd, watchSlateAccess } from './live-recheck.mjs'
 
 /** Call from a publication that has just let sub read slate (the record findSlate answers). */
-export async function keepSlateReadable(sub, slate) {
+// architectureLink: the publication let a Living architecture slate's link in (canReadSlate's option).
+export async function keepSlateReadable(sub, slate, { architectureLink = false } = {}) {
   if (!slate?._id) return
   // the owner always reads their own slate (until it is deleted: the publication then has nothing)
   if (sub.userId && slate.userId === sub.userId) return
@@ -16,7 +17,7 @@ export async function keepSlateReadable(sub, slate) {
     observe: (onChange) => Slates.find({ _id: slateId }, { fields: { sharingRevision: 1 } })
       .observeChangesAsync({ changed: onChange, removed: onChange }),
     nextEnd: async () => nextLinkEnd(await SlateAccess.find({ slateId, userId: null }, { fields: { guard: 1, userId: 1 } }).fetchAsync()),
-    mayRead: async () => canReadSlate(sub.userId, await findSlate({ slateId })),
+    mayRead: async () => canReadSlate(sub.userId, await findSlate({ slateId }), { architectureLink }),
     stop: () => sub.stop(),
     onStop: (fn) => sub.onStop(fn),
     setTimer: (fn, ms) => Meteor.setTimeout(fn, ms),

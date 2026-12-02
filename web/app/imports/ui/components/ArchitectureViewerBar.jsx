@@ -14,7 +14,7 @@ import { Link as RouterLink } from '../router'
 import CONSTANTS from '../../api/common/constants'
 import { viewerBarWords } from '../../api/common/architecture-public.mjs'
 import { readRemembered } from '../../api/common/growth.mjs'
-import { archJoinLoginPath, recipeInstallPath } from '../../api/common/login-return.mjs'
+import { archJoinLoginPath, recipeInstallPath, rememberLoginReturn } from '../../api/common/login-return.mjs'
 
 const JOIN_WORDS = {
   pending: 'Request sent. The team’s admins will answer it.',
@@ -51,12 +51,12 @@ export default function ArchitectureViewerBar({ shareId }) {
     return () => { live = false }
   }, [shareId, userId])
 
-  async function requestJoin({ auto = false } = {}) {
+  async function requestJoin() {
     if (!view?.team || busy) return
-    if (!auto) tell('join', shareId)
+    tell('join', shareId)
     setBusy(true)
     try {
-      await Meteor.callAsync(CONSTANTS.methods.joinRequests.request, view.team.id, { via: view.repo })
+      await Meteor.callAsync(CONSTANTS.methods.joinRequests.request, view.team.id, { shareId })
       setView((v) => ({ ...v, join: 'pending' }))
       setNote(JOIN_WORDS.pending)
     } catch (error) {
@@ -66,16 +66,22 @@ export default function ArchitectureViewerBar({ shareId }) {
     }
   }
 
-  // back from signing in to ask (/login?arch=<share id> returns to /canvas/<share id>?join=1)
-  useEffect(() => {
-    if (!view || view.join !== 'open') return
-    if (new URLSearchParams(window.location.search).get('join') === '1') requestJoin({ auto: true })
-  }, [view?.join])
+  // Back from signing in to ask (/login?arch=<share id> returns to /canvas/<share id>?join=1): the bar
+  // says so and waits for the person's own click. A link never sends a request by itself (anyone could
+  // send someone a ?join=1 address).
+  const [backToAsk] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get('join') === '1' } catch { return false }
+  })
 
   if (!view || closed || view.member) return null
   const words = viewerBarWords({ repo: view.repo, teamName: view.team?.name })
   const signedOut = !userId || view.join === 'sign-in'
   const make = recipeInstallPath('github-architecture')
+  // the sign-in (or a new account's email link) comes back here to ask
+  const rememberAsk = () => {
+    tell('join', shareId)
+    try { rememberLoginReturn(localStorage, `/canvas/${shareId}?join=1`, Date.now()) } catch { /* storage blocked */ }
+  }
   return (
     <Box role="region" aria-label="About this architecture" data-arch-viewer-bar=""
       sx={{
@@ -93,7 +99,10 @@ export default function ArchitectureViewerBar({ shareId }) {
       )}
       {words.join && signedOut && (
         <Button size="small" variant="outlined" component={RouterLink} to={archJoinLoginPath(shareId)}
-          onClick={() => tell('join', shareId)} data-arch-join="">{words.join}</Button>
+          onClick={rememberAsk} data-arch-join="">{words.join}</Button>
+      )}
+      {!note && backToAsk && view.join === 'open' && view.team && (
+        <Typography variant="body2" color="text.secondary" role="status" data-arch-join-confirm="">You are signed in. Send your request to {view.team.name}?</Typography>
       )}
       {(note || JOIN_WORDS[view.join]) && (
         <Typography variant="body2" color="text.secondary" role="status" data-arch-join-state={view.join}>{note || JOIN_WORDS[view.join]}</Typography>

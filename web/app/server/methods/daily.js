@@ -22,6 +22,11 @@ async function authorize(shareId) {
   const user = await Meteor.userAsync()
   const grant = huddleGrant(record, user, Boolean(Meteor.settings.deepgram?.secret) || await aiSettings.hasAuxKey('deepgram').catch(() => false))
   if (!grant) throw new Meteor.Error('huddle-forbidden', 'You cannot join a call on this slate.')
+  // A Living architecture slate anyone with the link views (a public repository's) never lets them into
+  // its team's calls: only people the slate is shared with (canReadSlate leaves that link out here).
+  if (!await canReadSlate(user?._id || null, await findSlate({ shareId: grant.shareId }))) {
+    throw new Meteor.Error('huddle-forbidden', 'You cannot join a call on this slate.')
+  }
   if (!Meteor.settings.daily?.apiKey) {
     const reason = Meteor.settings.public.env === 'selfhost'
       ? 'Calls are unavailable. Ask your administrator to configure the Daily provider for this instance.'

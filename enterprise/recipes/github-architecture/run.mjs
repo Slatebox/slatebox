@@ -97,9 +97,11 @@ export default async function run(ctx) {
 
   for (const repo of touched) {
     const head = await github.head(repo)
-    // whether GitHub says the repository is private, kept on every run (a repository made private
-    // closes its architecture to anyone with the link at once: server/recipes/public-view.mjs)
-    if (typeof head.private === 'boolean') cursor.repos[repo] = { ...(cursor.repos[repo] || {}), private: head.private }
+    // whether GitHub says the repository is private, and when it was read, kept on every run (a repository
+    // made private closes its architecture to anyone with the link at its next run; one not read again
+    // within a day and a half closes too: server/recipes/public-view.mjs)
+    const visibility = typeof head.private === 'boolean' ? { private: head.private, visibilityAt: now } : {}
+    cursor.repos[repo] = { ...(cursor.repos[repo] || {}), ...visibility }
     const stored = (await ctx.ledger.get(`facts:${repo}`)) ?? null
     const scan = await factsAt(github, repo, head.sha, { config, stored })
     stats.repos += 1
@@ -165,7 +167,7 @@ export default async function run(ctx) {
       }
     }
 
-    cursor.repos[repo] = { sha: head.sha, at: now, ...(typeof head.private === 'boolean' && { private: head.private }) }
+    cursor.repos[repo] = { sha: head.sha, at: now, ...visibility }
   }
 
   // An inbound deploy stamp ({ env, version }) lands on the Containers view's legend (and the service map's).

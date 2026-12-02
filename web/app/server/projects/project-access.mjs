@@ -77,7 +77,9 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
       return folderIds(projectId, { nested })
     },
     // The role the slate's drive gives this person (null when the slate is in no drive).
-    async slateProjectRole(board, user, { linkKey = null, token = false } = {}) {
+    // publicView: false leaves out a slate its recipe opens to anyone with the link (the doors of a slate's
+    // team-only parts: chat, comments, transcripts, calls, voice), so those stay with the people it is shared with.
+    async slateProjectRole(board, user, { linkKey = null, token = false, publicView: viaLink = true } = {}) {
       if (!board?.projectId) return null
       const drive = await driveOf(board.projectId)
       const role = await roleIn(drive, user, { linkKey, token })
@@ -88,7 +90,7 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
       // Nobody shared the drive with this person: a slate its recipe opens to anyone with the link
       // (Living architecture of a public repository) opens read-only. Never for an API token: an
       // agent reads what its person was given.
-      if (drive && !token && (await publicView(board, drive))) return 'viewer'
+      if (drive && !token && viaLink && (await publicView(board, drive))) return 'viewer'
       return null
     },
     // Whether the slate opens for anyone with its link this way (the viewer bar, the page's robots

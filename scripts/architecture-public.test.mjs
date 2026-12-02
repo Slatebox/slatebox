@@ -16,13 +16,15 @@ import { ARCH_STEPS, SIDE_STEPS, sourceFromLocation } from '../web/app/imports/a
 import { archJoinLoginPath, loginDestination } from '../web/app/imports/api/common/login-return.mjs'
 import { createGrowthFunnel } from '../web/app/server/growth/funnel-core.mjs'
 import { JOIN_LIMITS, createJoinRequests } from '../web/app/server/join-requests/core.mjs'
-import { createPublicView, publicViewOf, repoOfRoleKey } from '../enterprise/server/recipes/public-view.mjs'
+import { VISIBILITY_MAX_AGE_MS, createPublicView, publicViewOf, repoIsPrivate, repoOfRoleKey } from '../enterprise/server/recipes/public-view.mjs'
 import { manifest } from '../enterprise/recipes/github-architecture/manifest.mjs'
 import { validate } from '../web/app/server/actions/schema.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
 const REPO = 'acme/api'
+// what GitHub said of a repository, read at a run a few hours ago
+const SEEN = Date.now() - 3 * 3600 * 1000
 const PRIVATE = 'acme/secret'
 const instance = (over = {}) => ({
   _id: 'ga1',
@@ -31,7 +33,7 @@ const instance = (over = {}) => ({
   ownerId: 'owner',
   projectId: 'drive1',
   config: { repos: [REPO, PRIVATE] },
-  cursor: { repos: { [REPO]: { sha: 'a', private: false }, [PRIVATE]: { sha: 'b', private: true } } },
+  cursor: { repos: { [REPO]: { sha: 'a', private: false, visibilityAt: SEEN }, [PRIVATE]: { sha: 'b', private: true, visibilityAt: SEEN } } },
   slateMap: {
     [`arch-context/${REPO}`]: 'sCtx',
     [`arch-containers/${REPO}`]: 'sCtr',
@@ -65,13 +67,29 @@ test('the setting: off keeps everything with the team; all opens private reposit
   // not yet scanned with this version: no private flag kept
   assert.equal(publicViewOf(instance({ cursor: { repos: { [REPO]: { sha: 'a' } } } }), 'sCtx'), null)
   // a repository made private at the next run closes it
-  assert.equal(publicViewOf(instance({ cursor: { repos: { [REPO]: { sha: 'a', private: true } } } }), 'sCtx'), null)
+  assert.equal(publicViewOf(instance({ cursor: { repos: { [REPO]: { sha: 'a', private: true, visibilityAt: SEEN } } } }), 'sCtx'), null)
   // a draft or deleted recipe, another recipe, a repository no longer in the setup: nothing
   assert.equal(publicViewOf(instance({ state: 'draft' }), 'sCtx'), null)
   assert.equal(publicViewOf(instance({ state: 'deleted' }), 'sCtx'), null)
   assert.equal(publicViewOf(instance({ state: 'paused' }), 'sCtx')?.repo, REPO)
   assert.equal(publicViewOf(instance({ recipeId: 'github-mermaid-sync' }), 'sCtx'), null)
   assert.equal(publicViewOf(instance({ config: { repos: [PRIVATE] } }), 'sCtx'), null)
+})
+
+test('visibility read long ago, or with no time, counts as not known: the architecture closes (fail closed)', () => {
+  const at = Date.parse('2026-12-02T12:00:00Z')
+  const seen = (visibilityAt) => instance({ cursor: { repos: { [REPO]: { sha: 'a', private: false, visibilityAt } } } })
+  assert.equal(publicViewOf(seen(at - 3600 * 1000), 'sCtx', at)?.repo, REPO)
+  assert.equal(publicViewOf(seen(at - VISIBILITY_MAX_AGE_MS + 1000), 'sCtx', at)?.repo, REPO)
+  // the nightly run stopped (paused, the App lost the repository, runs failing): closed after a day and a half
+  assert.equal(publicViewOf(seen(at - VISIBILITY_MAX_AGE_MS - 1000), 'sCtx', at), null)
+  assert.equal(publicViewOf(instance({ state: 'paused', cursor: seen(at - 2 * VISIBILITY_MAX_AGE_MS).cursor }), 'sCtx', at), null)
+  // kept before this version (no time), or a time in the future
+  assert.equal(publicViewOf(seen(undefined), 'sCtx', at), null)
+  assert.equal(publicViewOf(seen(at + 3600 * 1000), 'sCtx', at), null)
+  assert.equal(repoIsPrivate(seen(at - VISIBILITY_MAX_AGE_MS - 1000), REPO, at), null)
+  // the owner's "all" setting does not reopen a stale private repository either
+  assert.equal(publicViewOf(instance({ config: { repos: [PRIVATE], publicView: 'all' }, cursor: { repos: { [PRIVATE]: { private: true, visibilityAt: at - 3 * VISIBILITY_MAX_AGE_MS } } } }), 'sPriv', at), null)
 })
 
 test('the manifest offers the setting, defaulting to public repositories only, and no search listing', () => {
@@ -107,6 +125,10 @@ test('signed out, a public repository\'s view opens read-only; a private one ask
   assert.equal(await access.slateProjectRole(slate('sCtx'), { _id: 'mate' }), 'editor')
   // an API token never reads this way
   assert.equal(await access.slateProjectRole(slate('sCtx'), { _id: 'stranger' }, { token: true }), null)
+  // the doors of the team's own parts (chat, comments, transcripts, calls, voice) leave the link out
+  assert.equal(await access.slateProjectRole(slate('sCtx'), null, { publicView: false }), null)
+  assert.equal(await access.slateProjectRole(slate('sCtx'), { _id: 'stranger' }, { publicView: false }), null)
+  assert.equal(await access.slateProjectRole(slate('sCtx'), { _id: 'mate' }, { publicView: false }), 'editor')
   assert.equal((await access.slatePublicView(slate('sCtx')))?.repo, REPO)
   assert.equal(await access.slatePublicView(slate('sPriv')), null)
 })
@@ -290,13 +312,60 @@ test('wiring: the canvas shows the bar, signed-out guests are admitted only thro
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /<ArchitectureViewerBar shareId=\{id\} \/>/)
   const orgs = read('web/app/server/methods/organizations.js')
-  assert.match(orgs, /slate\.projectId && await canReadSlate\(null, slate\)/)
+  assert.match(orgs, /slate\.projectId && await canReadSlate\(null, slate, \{ architectureLink: true \}\)/)
   const startup = read('web/app/server/startup.js')
   assert.match(startup, /found && !found\.indexable \? '<meta name="robots" content="noindex">'/)
   const team = read('web/app/imports/ui/components/teams/ManageOrganization.jsx')
   assert.match(team, /<JoinRequestsCard /)
   const run = read('enterprise/recipes/github-architecture/run.mjs')
-  assert.match(run, /private: head\.private/)
+  assert.match(run, /private: head\.private, visibilityAt: now/)
   const service = read('enterprise/server/recipes/service.mjs')
   assert.match(service, /architectureSlateUrl\(origin\(\), shareId, \{ repo, isPublic: repoIsPrivate\(arch, repo\) === false \}\)/)
+})
+
+test('a public view reaches the drawing only: chat, comments, transcripts, calls and voice stay with the team', () => {
+  const access = read('web/app/server/common/slate-access.js')
+  // strict unless a door asks: no account and no link option is a refusal
+  assert.match(access, /export async function canReadSlate\(userId, given, \{ architectureLink = false \} = \{\}\)/)
+  assert.match(access, /if \(!architectureLink\) return false/)
+  assert.match(access, /projectRoleFor\(slate, user, \{ publicView: architectureLink \}\)/)
+  assert.match(access, /const projectRoleFor = async \(slate, user, \{ publicView = false \} = \{\}\)/)
+  // only the live edits and agent runs of the drawing opt in
+  const pubs = read('web/app/server/publications.js')
+  const optIns = pubs.match(/canReadSlate\([^)]*\), \{ architectureLink: true \}\)|canReadSlate\(this\.userId, slate, \{ architectureLink: true \}\)/g) || []
+  assert.equal(optIns.length, 2, 'slateOperationRuns and collaboration only')
+  for (const name of ['comments', 'transcripts']) {
+    const at = pubs.indexOf(`CONSTANTS.publications.${name}`)
+    assert.ok(at > 0, name)
+    assert.doesNotMatch(pubs.slice(at, at + 600), /architectureLink/, name)
+  }
+  for (const file of ['web/app/server/permissions.js', 'web/app/server/voice/meteor.js', 'web/app/server/methods/openai.js']) {
+    assert.doesNotMatch(read(file), /architectureLink/, file)
+  }
+  // a team's call: the strict read, after the open rule's grant
+  const daily = read('web/app/server/methods/daily.js')
+  assert.match(daily, /if \(!await canReadSlate\(user\?\._id \|\| null, await findSlate\(\{ shareId: grant\.shareId \}\)\)\) \{\n\s+throw new Meteor\.Error\('huddle-forbidden'/)
+  // search engines: the present page too
+  assert.match(read('web/app/server/startup.js'), /\(pathType === 'present' && !presentation\)/)
+})
+
+test('join: asked only from the team\'s own public architecture slate, never by a link alone; unconfirmed email flagged', async () => {
+  const meteor = read('web/app/server/join-requests/meteor.js')
+  assert.match(meteor, /const found = await publicArchitecture\(options\?\.shareId\)\n\s+if \(!found\?\.org \|\| found\.org\._id !== orgId\) throw/)
+  assert.match(meteor, /const via = found\.found\.repo\n/)
+  assert.doesNotMatch(meteor, /options\.via/)
+  assert.match(meteor, /architecturePublic\.event, clientAddress: \(\) => true \}/)
+  const bar = read('web/app/imports/ui/components/ArchitectureViewerBar.jsx')
+  assert.doesNotMatch(bar, /auto: true|requestJoin\(\{ auto/)
+  assert.doesNotMatch(bar, /useEffect\([^)]*requestJoin/s)
+  assert.match(bar, /joinRequests\.request, view\.team\.id, \{ shareId \}/)
+  assert.match(bar, /rememberLoginReturn\(localStorage, `\/canvas\/\$\{shareId\}\?join=1`/)
+  const w = joinWorld()
+  await w.users.updateOne({ _id: 'dev' }, { $set: { 'emails.0.verified': false } })
+  await w.core.request('dev', 't1')
+  await w.users.insertOne({ _id: 'dev4', orgId: null, emails: [{ address: 'd4@example.test', verified: true }] })
+  await w.core.request('dev4', 't1')
+  const listed = await w.core.list('owner', 't1')
+  assert.deepEqual(listed.requests.map((r) => [r.userId, r.emailVerified]), [['dev', false], ['dev4', true]])
+  assert.match(read('web/app/imports/ui/components/teams/JoinRequestsCard.jsx'), /row\.emailVerified \? null : 'email not confirmed'/)
 })

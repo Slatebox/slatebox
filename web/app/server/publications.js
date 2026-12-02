@@ -85,11 +85,11 @@ Meteor.publish(
     // pass them on through the room). Only an editor is sent the words the person gave the agent.
     const slate = await findSlate({ shareId })
     const canEdit = await canEditSlate(this.userId, slate)
-    if (!canEdit && !await canReadSlate(this.userId, slate)) {
+    if (!canEdit && !await canReadSlate(this.userId, slate, { architectureLink: true })) {
       this.ready()
       return null
     }
-    await keepSlateReadable(this, slate)
+    await keepSlateReadable(this, slate, { architectureLink: true })
     return SlateOperationRuns.find(runsSince(shareId, since), { fields: runFields(canEdit) })
   }
 )
@@ -217,7 +217,8 @@ Meteor.publish(
     if (!Match.test(_slateIds, [String]) || !Match.test(_slateInstanceIds, [String]) || !Match.test(asOfDate, Number) || _slateIds.length > 20) return this.ready()
     const readable = []
     for (const shareId of _slateIds) {
-      if (await canReadSlate(this.userId, await findSlate({ shareId }))) readable.push(shareId)
+      // the drawing's live edits: a Living architecture slate anyone with the link opens too
+      if (await canReadSlate(this.userId, await findSlate({ shareId }), { architectureLink: true })) readable.push(shareId)
     }
     // the date in the table is GREATER THAN or equal to the last saved date
     return Collaboration.find({

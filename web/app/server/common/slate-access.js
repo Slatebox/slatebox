@@ -30,7 +30,8 @@ async function withProjectId(slate) {
   const stored = await Slates.findOneAsync({ _id: slate._id }, { fields: { projectId: 1 } })
   return { ...slate, projectId: stored?.projectId ?? null }
 }
-const projectRoleFor = async (slate, user) => slateProjectRoleOf(await withProjectId(slate), user)
+// publicView: whether a slate its recipe opens to anyone with the link counts (canReadSlate's architectureLink).
+const projectRoleFor = async (slate, user, { publicView = false } = {}) => slateProjectRoleOf(await withProjectId(slate), user, { publicView })
 
 async function viewer(userId) {
   if (!isId(userId)) return null
@@ -46,7 +47,11 @@ const grantsFor = async (slate, user) => openGuardedRows(await SlateAccess.find(
   fields: grantFields,
 }).fetchAsync(), { user, isUnlocked: isLinkUnlocked })
 
-export async function canReadSlate(userId, given) {
+// architectureLink: true only at the doors that serve the drawing itself (the canvas's live edits and
+// agent runs, a guest's admission): a Living architecture slate anyone with the link opens
+// (projects/project-access.mjs slateProjectRole) is read there, and nowhere else. Its team's chat,
+// comments, meeting transcripts, calls and voice stay with the people the slate is shared with.
+export async function canReadSlate(userId, given, { architectureLink = false } = {}) {
   if (!given) return false
   let slate = given
   if (userId && slate.userId === userId) return true
@@ -58,12 +63,13 @@ export async function canReadSlate(userId, given) {
   // Someone with no account reads a private slate only through its project: a slate its recipe opens to
   // anyone with the link (projects/project-access.mjs slateProjectRole, Living architecture).
   } else if (!user) {
+    if (!architectureLink) return false
     slate = await withProjectId(slate)
     if (!slate.projectId) return false
   }
   const isAdmin = Boolean(user && (user.isMasterUser === true || (user.orgId && user.orgId === slate.orgId && await isTeamAdmin(user._id))))
   const grants = await grantsFor(slate, user)
-  return Boolean(resolveSlateRole(slate, user, isAdmin, grants, undefined, await projectRoleFor(slate, user)))
+  return Boolean(resolveSlateRole(slate, user, isAdmin, grants, undefined, await projectRoleFor(slate, user, { publicView: architectureLink })))
 }
 
 // Commenting follows the slate's sharing comment role (owner decision 2026-11-23): COMMENT or EDIT,
