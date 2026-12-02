@@ -177,7 +177,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.16",
-    "@babel/plugin-transform-private-methods": "^7.25.9",
+    "@babel/plugin-transform-private-methods": "^8.0.1",
     "concurrently": "^9.2.5",
     "eslint": "^8.56.0",
     "eslint-config-airbnb": "^19.0.4",
