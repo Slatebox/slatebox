@@ -218,7 +218,9 @@ export function createAISettings({
       else if (unset) state = 'unset'
       else if (route?.error) state = 'error'
       else if (route?.aux) state = 'builtin-aux'
-      const model = state === 'builtin-aux' ? String(route.label || '').replace(/ \(built in\)$/, '')
+      // a built-in service's label carries a note for administrators ("(built in)", "(the key under
+      // Services)"): the page shows the service's name only
+      const model = state === 'builtin-aux' ? String(route.label || '').replace(/ \([^)]*\)$/, '')
         : state === 'server' && route ? route.label || null : null
       const provider = admin && state === 'server' && route ? route.providerLabel || null : null
       effective[s.id] = {

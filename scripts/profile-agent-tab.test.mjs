@@ -42,6 +42,11 @@ test('featureStatus: every state the server sends gets a chip, a model line and 
   assert.equal(featureStatus(cases.unset[0], member).note, 'Connect your own model below to use it now.')
   assert.equal(featureStatus(cases.unset[0], { ...member, canConnect: false }).note, null, 'no hint where own keys cannot be added')
   assert.equal(featureStatus(cases.error[0], member).note, 'Try again in a minute.')
+  // voice needs a voice model, which the connect dialog does not offer: no hint there, and a quiet chip
+  const voice = featureStatus(cases.unset[0], { ...member, talks: true })
+  assert.equal(voice.note, null, 'no promise the page cannot keep')
+  assert.equal(voice.color, 'default', 'nothing for the member to act on: not orange')
+  assert.equal(featureStatus(cases.unset[0], { ...member, talks: true, admin: true }).color, 'warning', 'an administrator can act on it')
 })
 
 test('featureStatus: an administrator gets the provider and a link for an unset feature; self-host says This server', () => {
@@ -60,6 +65,9 @@ test('featureStatus: an administrator gets the provider and a link for an unset 
   // an administrator's own off message is kept; the default one is not repeated beside the chip
   assert.equal(featureStatus({ state: 'off', label: 'Voice is paused this week' }, admin).note, 'Voice is paused this week')
   assert.equal(featureStatus({ state: 'off', label: 'Turned off by your administrator' }, admin).note, null)
+  // a route that could not be read: the administrator gets the reason, a member only the retry line
+  assert.equal(featureStatus({ state: 'error', gap: 'The provider of X is no longer in Admin → AI control.' }, admin).note, 'The provider of X is no longer in Admin → AI control.')
+  assert.equal(featureStatus({ state: 'error', gap: 'The provider of X is no longer in Admin → AI control.' }, { hosted: true }).note, 'Try again in a minute.')
   assert.doesNotMatch(ownKeyNote(false), SELF_HOST_PAYMENT_WORDS)
   assert.match(ownKeyNote(true), /no Slatebox credits/)
 })
@@ -171,7 +179,16 @@ test('the tab: plain title, "Models" label on the same id, status chips and test
 test('Level: an empty state with one contained button; selects only behind showChoosers; a member of a keyless team sees nothing', () => {
   const ai = app('imports/ui/components/profile/AISettings.jsx')
   const level = ai.slice(ai.indexOf('export function Level('), ai.indexOf('export default function AISettings('))
-  assert.equal((level.match(/variant="contained"/g) || []).length, 1, 'one primary action')
+  // one primary action on the page: the person's own Connect a model; the team's is secondary
+  assert.equal((level.match(/variant="contained"/g) || []).length, 0)
+  assert.equal((level.match(/variant=\{level === 'me' \? 'contained' : 'outlined'\}/g) || []).length, 1, 'one primary action')
+  // a saved choice never hides the way to connect a model (the empty state shows whenever there is no connection)
+  assert.match(level, /\{connections\.length === 0 && \(canEdit \? \(/)
+  // an unset choice reads "Automatic" in a field whose label stays above it, never an empty box
+  assert.match(ai, /\{ value: '', label: 'Automatic' \}/)
+  assert.match(level, /slotProps=\{\{ select: \{ displayEmpty: true \}, inputLabel: \{ shrink: true \} \}\}/)
+  // a team admin with no key is told what connecting one does, not that members already use it
+  assert.doesNotMatch(level, /Members use the team\\'s key unless/)
   assert.match(level, /\{canEdit && showChoosers\(choices\.length, use\) && \(/)
   // every TextField select in Level is made by select(), which is only called inside the showChoosers block
   const gated = level.slice(level.indexOf('showChoosers(choices.length, use)'))
@@ -199,7 +216,7 @@ test('self-host copy on the tab names no payments; Cloud copy names no Credits t
 // ---------- the list, rendered ----------
 
 const FEATURES = [['chat', 'Conversation and edits'], ['images', 'Generating images'], ['shape', 'Drawing custom shapes'], ['vision', 'Reading images and diagrams'], ['voice', 'Talking with the agent (voice)']]
-  .map(([id, title]) => ({ id, title, needs: [] }))
+  .map(([id, title]) => ({ id, title, needs: id === 'voice' ? ['voice'] : [] }))
 const fixture = ({ hosted, admin }) => ({
   hosted,
   features: FEATURES,
@@ -232,7 +249,9 @@ test('Models in use renders a row and a chip per feature; a member reads no admi
   assert.doesNotMatch(html, /Admin →|administrator chooses|AI control|No model is set/)
   assert.doesNotMatch(html, /Meta \(Muse\)|data-ai-unset-link/)
   assert.match(html, />Not available yet</)
-  assert.match(html, /Connect your own model below to use it now\./)
+  // the unset feature here is voice, which the connect dialog cannot serve: no hint to connect one's own
+  assert.doesNotMatch(html, /Connect your own model below to use it now\./)
+  assert.match(html, /role="list"/)
   assert.match(html, />Slatebox</)
   assert.match(html, /title="Your own key, no Slatebox credits"/)
 })

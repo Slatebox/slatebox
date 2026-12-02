@@ -14,12 +14,16 @@ import { featureStatus, ownKeyNote, shownParts } from './agent-status.mjs'
 export const LIST = { border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden', '& > * + *': { borderTop: 1, borderColor: 'divider' } }
 
 // One row of "Models in use": the feature, its model (and provider, administrators only), a status chip.
-export function FeatureRow({ title, effective, settings, part = false }) {
-  const status = featureStatus(effective, { hosted: settings.hosted, admin: Boolean(settings.server?.adminPage), canConnect: Boolean(settings.mine) })
+// The columns line up from row to row: the status column has one fixed width (room for "Your key"
+// and "Check model" side by side), and a part is indented by its title only, not the whole row.
+const COLUMNS = { xs: 'minmax(0,1fr) auto', sm: 'minmax(0,1.3fr) minmax(0,1fr) 11rem' }
+
+export function FeatureRow({ title, effective, settings, part = false, talks = false }) {
+  const status = featureStatus(effective, { hosted: settings.hosted, admin: Boolean(settings.server?.adminPage), canConnect: Boolean(settings.mine), talks })
   return (
-    <Box sx={{ py: 1.25, px: SPACE.group, pl: part ? 4 : SPACE.group }}>
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr auto', sm: 'minmax(0,1.3fr) minmax(0,1fr) auto' }, columnGap: SPACE.group, rowGap: SPACE.hair, alignItems: 'center' }}>
-        <Typography variant={part ? 'body2' : 'body1'} sx={{ fontWeight: part ? 400 : 600, gridColumn: { xs: '1 / -1', sm: 'auto' }, minWidth: 0 }}>{title}</Typography>
+    <Box sx={{ py: 1.25, px: SPACE.group }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: COLUMNS, columnGap: SPACE.group, rowGap: SPACE.hair, alignItems: 'center' }}>
+        <Typography variant={part ? 'body2' : 'body1'} sx={{ fontWeight: part ? 400 : 600, gridColumn: { xs: '1 / -1', sm: 'auto' }, minWidth: 0, pl: part ? SPACE.group : 0, color: part ? 'text.secondary' : 'text.primary' }}>{title}</Typography>
         <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: 'anywhere' }} color={status.state === 'unset' || status.state === 'off' || status.state === 'error' ? 'text.secondary' : 'text.primary'}>
           {status.model}
           {status.provider && <Box component="span" sx={{ color: 'text.secondary' }}>{` · ${status.provider}`}</Box>}
@@ -36,7 +40,7 @@ export function FeatureRow({ title, effective, settings, part = false }) {
           {status.warning && <Chip size="small" variant="outlined" color="warning" label={status.warning} />}
         </Box>
       </Box>
-      {status.note && <FinePrint sx={{ mt: SPACE.hair }}>{status.note}</FinePrint>}
+      {status.note && <FinePrint sx={{ mt: SPACE.hair, pl: part ? SPACE.group : 0 }}>{status.note}</FinePrint>}
     </Box>
   )
 }
@@ -54,13 +58,13 @@ function featureOf(part, settings) {
 export default function ModelsInUse({ settings }) {
   const parts = shownParts(settings)
   return (
-    <Box sx={{ ...LIST, mt: SPACE.hair }}>
+    <Box role="list" aria-label="Models in use" sx={{ ...LIST, mt: SPACE.hair }}>
       {settings.features.map((f) => (
-        <Box key={f.id} data-ai-feature={f.id}>
-          <FeatureRow title={f.title} effective={settings.effective[f.id]} settings={settings} />
+        <Box key={f.id} role="listitem" data-ai-feature={f.id}>
+          <FeatureRow title={f.title} effective={settings.effective[f.id]} settings={settings} talks={(f.needs || []).includes('voice')} />
           {parts.filter((p) => featureOf(p, settings) === f.id).map((p) => (
             <Box key={p.id} data-ai-feature={p.id} sx={{ borderTop: 1, borderColor: 'divider' }}>
-              <FeatureRow part title={p.title} effective={settings.effective[p.id]} settings={settings} />
+              <FeatureRow part title={p.title} effective={settings.effective[p.id]} settings={settings} talks={(p.needs || f.needs || []).includes('voice')} />
             </Box>
           ))}
         </Box>

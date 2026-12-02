@@ -149,7 +149,8 @@ function ConnectionDialog({ open, level, initial, onClose, onSaved, hosted }) {
 }
 
 function choicesFor(settings, level) {
-  const out = [{ value: '', label: 'Not set (use the next level)' }, { value: 'builtin', label: settings.hosted ? 'Slatebox\'s model' : 'This server\'s model' }]
+  // '' follows the next level (your team's choice, then this server's model): "Automatic"
+  const out = [{ value: '', label: 'Automatic' }, { value: 'builtin', label: settings.hosted ? 'Slatebox\'s model' : 'This server\'s model' }]
   const add = (scope, list, prefix) => (list || []).forEach((c) => out.push({ value: `${scope}:${c.name}`, label: `${prefix}${c.name}${c.model ? ` (${c.model})` : ''}` }))
   if (level === 'me') add('me', settings.mine?.connections, 'Mine: ')
   add('team', settings.team?.connections, 'Team: ')
@@ -201,7 +202,9 @@ export function Level({ settings, level, title = null, holder, editable, onChang
   if (hideIfEmpty && !canEdit && connections.length === 0 && !anyUse) return null
   const choose = (key) => (e) => update({ use: { [key]: e.target.value || null } }).catch(() => {})
   const select = (key, label, optionLabel = (o) => o.label) => (
-    <TextField key={key} select size="small" fullWidth label={label} value={use[key] || ''} onChange={choose(key)}>
+    // the label stays above the field and an unset choice reads "Automatic" instead of an empty box
+    <TextField key={key} select size="small" fullWidth label={label} value={use[key] || ''} onChange={choose(key)}
+      slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
       {choices.map((o, i) => <MenuItem key={o.value} value={o.value}>{optionLabel(o, i)}</MenuItem>)}
     </TextField>
   )
@@ -209,14 +212,14 @@ export function Level({ settings, level, title = null, holder, editable, onChang
   return (
     <AccountSection title={title} data-ai-level={level}>
       {intro}
-      {connections.length === 0 && !anyUse && (canEdit ? (
+      {connections.length === 0 && (canEdit ? (
         <Box data-ai-empty="" sx={{ border: 1, borderStyle: 'dashed', borderColor: 'divider', borderRadius: 2, py: SPACE.block, px: SPACE.group, display: 'flex', flexDirection: 'column', alignItems: { xs: 'stretch', sm: 'center' }, textAlign: { xs: 'left', sm: 'center' }, gap: SPACE.hair }}>
           <Typography sx={{ fontWeight: 600 }}>No keys connected</Typography>
           <FinePrint>
-            {level === 'team' ? 'Members use the team\'s key unless they connect their own.' : 'Features use the models above until you connect one.'}
+            {level === 'team' ? 'Connect one here and every member of the team can use it.' : 'Features use the models above until you connect one.'}
           </FinePrint>
           <Box sx={{ pt: SPACE.text }}>
-            <Button variant="contained" disableElevation onClick={connect} data-ai-connect="" sx={{ width: { xs: '100%', sm: 'auto' } }}>Connect a model</Button>
+            <Button variant={level === 'me' ? 'contained' : 'outlined'} disableElevation onClick={connect} data-ai-connect="" sx={{ width: { xs: '100%', sm: 'auto' } }}>Connect a model</Button>
           </Box>
         </Box>
       ) : (
@@ -235,14 +238,14 @@ export function Level({ settings, level, title = null, holder, editable, onChang
                 </Box>
                 {canEdit && c.source !== 'file' && (
                   <Box sx={{ display: 'flex', gap: SPACE.hair, flexWrap: 'wrap' }}>
-                    <Button size="small" onClick={() => check(c.name)}>Test</Button>
-                    {!c.legacy && <Button size="small" onClick={() => setDialog({ initial: c })}>Edit</Button>}
-                    <Button size="small" onClick={() => update({ remove: [c.name] }).catch(() => {})}>Remove</Button>
+                    <Button size="small" aria-label={`Test ${c.name}`} onClick={() => check(c.name)}>Test</Button>
+                    {!c.legacy && <Button size="small" aria-label={`Edit ${c.name}`} onClick={() => setDialog({ initial: c })}>Edit</Button>}
+                    <Button size="small" aria-label={`Remove ${c.name}`} onClick={() => update({ remove: [c.name] }).catch(() => {})}>Remove</Button>
                   </Box>
                 )}
               </Box>
               {c.lastError && <Typography variant="body2" color="warning.main" sx={{ mt: SPACE.hair }}>{c.lastError}</Typography>}
-              {checks[c.name] && <Typography variant="body2" sx={{ mt: SPACE.hair }} color={checks[c.name].ok ? 'success.main' : 'text.secondary'}>{checks[c.name].message}</Typography>}
+              {checks[c.name] && <Typography variant="body2" role="status" sx={{ mt: SPACE.hair }} color={checks[c.name].ok ? 'success.main' : 'text.secondary'}>{checks[c.name].message}</Typography>}
             </Box>
           ))}
         </Box>
