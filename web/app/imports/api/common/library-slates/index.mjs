@@ -12,11 +12,13 @@
 // Never hand-written stored notes: each slate is made by the engine's own applier, so it opens as a
 // slate the canvas made. Copy rules: "agent" not "AI", US spelling, plain words, no vendor or real
 // people's names, no ALL-CAPS placeholder words.
+import { PLAN_SLATES } from './plan.mjs'
 import { DECIDE_SLATES } from './decide.mjs'
 import { MEETINGS_SLATES } from './meetings.mjs'
 import { TRACK_SLATES } from './track.mjs'
 
 export const LIBRARY_SLATES = Object.freeze([
+  ...PLAN_SLATES,
   ...DECIDE_SLATES,
   ...MEETINGS_SLATES,
   ...TRACK_SLATES,
