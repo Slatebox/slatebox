@@ -66,7 +66,7 @@ let proSync = null
 export const setProSync = fn => { proSync = fn }
 const users = () => Meteor.users.rawCollection()
 export const proMoveStore = {
-  findUser: userId => users().findOne({ _id: userId }, { projection: { pro: 1 } }),
+  findUser: userId => users().findOne({ _id: userId }, { projection: { orgId: 1, pro: 1 } }),
   async claim(userId, proSubscriptionId, record, { staleBefore }) {
     const result = await users().updateOne({
       _id: userId,

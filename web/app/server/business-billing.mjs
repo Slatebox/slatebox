@@ -461,7 +461,7 @@ export function unusedCredit(invoice) {
  * move is claimed on the person's account first (pro.moveToBusiness), the cancel and the credit
  * have idempotency keys, and a credit already on the team's account is never added twice.
  *
- * deps.proMove: { findUser(userId) → { _id, pro } | null,
+ * deps.proMove: { findUser(userId) → { _id, orgId, pro } | null,
  *                 claim(userId, proSubscriptionId, record, { staleBefore }) → boolean (atomic: only one runs),
  *                 finish(userId, proSubscriptionId, fields) , syncPro(subscriptionId, userId) }
  * → { moved: boolean, reason?, creditCents? }
@@ -485,6 +485,13 @@ export async function moveBuyerPro(deps, sub) {
   }
   let move = record
   if (!resumed) {
+    // the buyer must still be in the team: one who left or was removed before Business came on keeps
+    // their Pro, and its unused time never goes to a team they are not in (a move already started
+    // is finished: its Pro has ended)
+    if (user.orgId !== orgId) {
+      await store.audit({ type: 'pro-move-skipped', reason: 'not-in-team', orgId, userId, subscriptionId: sub.id, proSubscriptionId })
+      return { moved: false, reason: 'not-in-team' }
+    }
     const proSub = await stripe.subscriptions.retrieve(proSubscriptionId)
     if (!proSub || idOf(proSub.customer) !== pro.customerId || !LIVE_STATUSES.has(proSub.status)) {
       await store.audit({ type: 'pro-move-skipped', reason: 'pro-not-live', orgId, userId, subscriptionId: sub.id, proSubscriptionId })

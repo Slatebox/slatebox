@@ -175,7 +175,7 @@ test('A: Pro with no team → name the team → End my Pro → pay → Business 
   }
 })
 
-test('B: "End my Pro" unticked: Pro keeps running, the team pays one seat, the team page says why', async () => {
+test('B: "End my Pro" unticked: Pro keeps running, the team pays its one-seat minimum, the sheet and team page say both are paid', async () => {
   test.skip(onSale !== true, `test.slatebox.com does not sell Business (capabilities.businessCheckout ${onSale}).`)
   const browser = await chromium.launch(launch)
   let member = null
@@ -186,7 +186,8 @@ test('B: "End my Pro" unticked: Pro keeps running, the team pays one seat, the t
     await moveToBusiness(page, `Probe team ${tag()}`)
     await page.locator('[data-business-end-pro-box]').uncheck()
     await expect(page.locator('[data-business-end-pro]')).toHaveAttribute('data-business-end-pro', 'off')
-    await expect(page.locator('[data-business-pro-credit]')).toContainText('does not pay for you while it runs')
+    // the only member: Business's one-member minimum is paid either way, so the sheet says Pro and Business are both paid
+    await expect(page.locator('[data-business-pro-credit]')).toContainText('you pay for both')
     await ready(page).waitFor({ timeout: 60000 })
     await fillCard(page)
     await payAndWelcome(page)
@@ -196,7 +197,7 @@ test('B: "End my Pro" unticked: Pro keeps running, the team pays one seat, the t
     expect(after.pro?.active).toBe(true)
     expect((await call(page, 'meter.summary'))?.proState?.active).toBe(true)
     await page.goto(`${ORIGIN}/team/settings?section=billing`)
-    await expect(page.locator('[data-business-own-pro]')).toContainText('the team does not pay for you while it runs', { timeout: 60000 })
+    await expect(page.locator('[data-business-own-pro]')).toContainText('while you are the only member, you pay for both', { timeout: 60000 })
     expect(page.errors).toEqual([])
   } finally {
     await cleanup(member)

@@ -123,7 +123,7 @@ export default function BusinessPanel() {
   }
 
   // the member's own Pro on a team with Business on
-  const mine = summary?.active ? proMemberNote(offer.pro) : null
+  const mine = summary?.active ? proMemberNote(offer.pro, { alone: Boolean(offer.pro?.active) && offer.members === offer.membersWithYou }) : null
 
   return (
     <Box component="section" aria-labelledby="business-panel-title" data-business-panel={summary?.source || (onSale ? 'on-sale' : 'talk')}

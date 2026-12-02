@@ -32,7 +32,9 @@ export default function BusinessPane({ state, summary = null, onChoose, onTeam, 
   }, [teamId])
   const interval = state.choice?.interval === 'year' ? 'year' : 'month'
   const endPro = state.choice?.endPro !== false
-  const move = proMoveCopy(offer?.pro, { members: (endPro ? offer?.membersWithYou : offer?.members) || 1 })
+  // alone: counting the buyer changes nothing (nobody else is a seat), so the one-member minimum is paid either way
+  const alone = Boolean(offer?.pro?.active) && offer?.members === offer?.membersWithYou
+  const move = proMoveCopy(offer?.pro, { members: (endPro ? offer?.membersWithYou : offer?.members) || 1, alone })
   const members = (move && endPro ? offer?.membersWithYou : offer?.members) || 1
   const price = offer?.prices?.find(p => p.interval === interval) || null
   const choice = businessChoice(price, members)

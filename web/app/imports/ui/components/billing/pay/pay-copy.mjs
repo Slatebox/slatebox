@@ -180,22 +180,33 @@ export const businessFine = interval => `Charged ${interval === 'year' ? 'yearly
 
 // ---------- Pro → Business (server/business-billing.mjs moveBuyerPro) ----------
 
+// Business is paid for at least one member (business-billing.mjs billableMembers)
+const ONE_MEMBER_MINIMUM = 'Business is paid for at least one member'
+
 /**
  * The Business pane's "End my Pro now" choice, for a buyer whose own Pro is live (business.offer's
  * pro). The amount is Stripe's preview of the unused time, never a sum made here.
  * → { label, on, off, today } | null
  */
-export function proMoveCopy(pro, { members = 1 } = {}) {
+export function proMoveCopy(pro, { members = 1, alone = false } = {}) {
   if (!pro?.active) return null
   const amount = Number.isInteger(pro.creditCents) && pro.creditCents > 0 ? moneyIn(pro.creditCents, pro.currency || 'usd') : null
+  // alone: nobody else in the team is a seat, so Business's one-member minimum is paid either way
+  // (business.offer's members equals membersWithYou): keeping Pro then means paying for both
+  let off = pro.cancelAtPeriodEnd
+    ? 'Your Pro runs until it ends, and the team counts you from then.'
+    : 'Your Pro keeps renewing, and the team does not pay for you while it runs.'
+  if (alone) {
+    off = pro.cancelAtPeriodEnd
+      ? `Your Pro runs until it ends. ${ONE_MEMBER_MINIMUM}, so until then you pay for both.`
+      : `Your Pro keeps renewing. ${ONE_MEMBER_MINIMUM}, so while you are the only member, you pay for both.`
+  }
   return {
     label: 'End my Slatebox Pro now',
     on: amount
       ? `Its unused time, ${amount} before tax, comes off the team's next payment, so you never pay twice.`
       : 'You stop paying for Pro, and the team covers you from now on.',
-    off: pro.cancelAtPeriodEnd
-      ? 'Your Pro runs until it ends, and the team counts you from then.'
-      : 'Your Pro keeps renewing, and the team does not pay for you while it runs.',
+    off,
     today: `Today's payment is for ${peopleWord(members)}.`,
   }
 }
@@ -217,9 +228,10 @@ export const businessMoveLabel = ({ holding = false } = {}) => (holding ? 'Move 
  * The team page, for a member of a Business team whose own Pro is live (business.offer's pro): the
  * team does not pay for them while it runs (billableMember). → { text, button } | null
  */
-export function proMemberNote(pro) {
+export function proMemberNote(pro, { alone = false } = {}) {
   if (!pro?.active) return null
   if (pro.cancelAtPeriodEnd) return { text: `Your own Slatebox Pro ends${pro.endsOn ? ` on ${billingDate(pro.endsOn)}` : ''}. The team covers you from then.`, button: null }
+  if (alone) return { text: `You have your own Slatebox Pro. ${ONE_MEMBER_MINIMUM}, so while you are the only member, you pay for both. Stop renewing your Pro and the team covers you once it ends.`, button: 'Stop renewing my Pro' }
   return { text: 'You have your own Slatebox Pro, so the team does not pay for you while it runs. Stop renewing it and the team covers you once it ends.', button: 'Stop renewing my Pro' }
 }
 
