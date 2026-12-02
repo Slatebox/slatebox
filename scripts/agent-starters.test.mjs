@@ -195,7 +195,10 @@ test('where they show: inside Ask Slatebox when it is open, near its button when
 
 test('the words say "agent", never "AI", and promise nothing past the free allowance', () => {
   assert.deepEqual(STARTER_COPY, { heading: 'Try the agent on this slate', body: 'Pick one and the agent does it here. Free to try.', later: 'Not now', close: 'Close',
-    autoHeading: 'The agent is trying this on your board', autoBody: 'Nothing changes until you press Keep changes. Discard puts the board back.' })
+    autoHeading: 'The agent is trying this on your board', autoBody: 'Nothing changes until you press Keep changes. Discard puts the board back.',
+    autoReadyHeading: 'The agent made an example on your board',
+    autoReadyBody: 'It has dashed outlines and is not kept yet. Keep changes adds it to your board. Discard puts the board back.',
+    autoKeep: 'The agent made this example for you. Keep it on your board?' })
   for (const words of Object.values(STARTER_COPY)) assert.doesNotMatch(words, /\bAI\b|\$|\bPro\b|price|month|sign[- ]?up/i, words)
   const page = read('web/app/imports/ui/components/AgentStarters.jsx')
   assert.doesNotMatch(page.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), /['"`>][^'"`<]*\bAI\b/)
@@ -233,13 +236,14 @@ test('both conversations send a picked starter as it stands, on this slate only,
   const native = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
   assert.match(native, /if\(!starterRun \|\| starterRun\.shareId!==shareId \|\| busy \|\| inFlight\.current \|\| draft\) return\n\s*setStarterRun\(null\)\n\s*setView\(null\)\n\s*ask\(starterRun\.text,\{to:'slatebox'\}\)/)
   const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
-  assert.match(workshop, /if \(!starterRun \|\| starterRun\.shareId !== shareId \|\| access === null \|\| busy \|\| running\.current \|\| locked \|\| drawing \|\| boards\.some\(item => item\.preview\)\) return\n\s*setStarterRun\(null\)\n\s*setView\(null\)\n\s*submit\(starterRun\.text\)/)
+  assert.match(workshop, /if \(!starterRun \|\| starterRun\.shareId !== shareId \|\| access === null \|\| busy \|\| running\.current \|\| locked \|\| drawing \|\| boards\.some\(item => item\.preview\)\) return\n\s*setStarterRun\(null\)\n\s*setView\(null\)\n\s*starterAsk\.current = starterRun\.example \? \{ text: starterRun\.text\.trim\(\), kind: starterRun\.example \} : null\n\s*submit\(starterRun\.text\)/)
   assert.match(read('web/app/imports/ui/jotai/atoms.js'), /export const agentStarterRun = atom\(null\)/)
 })
 
 test('growth: "starter shown" and "starter used" are side steps beside the free agent allowance, reported by the page', () => {
   assert.deepEqual([STARTER_SHOWN, STARTER_USED], ['starter-shown', 'starter-used'])
-  assert.deepEqual(STARTER_STEPS, ['starter-shown', 'starter-used'])
+  // and what became of the agent's own example's preview (growth tick 25)
+  assert.deepEqual(STARTER_STEPS, ['starter-shown', 'starter-used', 'preview-kept', 'preview-discarded', 'preview-abandoned'])
   // side steps, apart from the free allowance's own two and never inside the funnel's shares
   // Restated (paid funnel, 2026-11-30): the next-step offers' side steps follow them (growth-prompts.test.mjs): shown,
   // clicked and converted, and (after its review) shown and clicked through an agent's door.
@@ -254,7 +258,7 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
   assert.match(admin, /STARTER_STEPS\.map\(\(k\) => \(/)
   const server = read('web/app/server/growth/meteor.js')
   assert.match(server, /async \[CONSTANTS\.methods\.growth\.starter\]\(input\) \{\n\s*if \(!on\(\) \|\| !this\.userId \|\| !input \|\| typeof input !== 'object'\) return false/)
-  assert.match(server, /const step = \{ shown: 'starter-shown', used: 'starter-used' \}\[input\.step\]/)
+  assert.match(server, /const step = \{ shown: 'starter-shown', used: 'starter-used', kept: 'preview-kept', discarded: 'preview-discarded', abandoned: 'preview-abandoned' \}\[input\.step\]/)
   assert.match(server, /return growth\.step\(\{ userId: this\.userId, step, kind: cleanLabel\(input\.kind\) \}\)/)
   assert.match(server, /DDPRateLimiter\.addRule\(\{ type: 'method', name: CONSTANTS\.methods\.growth\.starter, connectionId: \(\) => true \}, 10, 60000\)/)
   assert.match(read('web/app/imports/api/common/constants.js'), /starter: 'growth\.starter',/)
@@ -304,12 +308,12 @@ test('the page: the agent\'s own run asks the allowance first, is marked once pe
   assert.match(page, /if \(Meteor\.settings\.public\?\.metered !== true\) return null\n\s*try \{ const summary = await Meteor\.callAsync\(CONSTANTS\.methods\.meter\.agentAllowance\)/)
   // decided again with the answer and this browser's mark; then marked, counted as auto-…, and sent through Ask Slatebox
   assert.match(page, /const base = \{ origin, itemId: slate\.libraryOrigin\?\.itemId \?\? null, starters, place, done: Boolean\(read\(STARTER_AUTO_KEY\)\), automated: navigator\.webdriver === true \}/)
-  assert.match(page, /const item = autoStarter\(\{ \.\.\.base, done: Boolean\(read\(STARTER_AUTO_KEY\)\), left \}\)\n\s*if \(!item\) return\n\s*write\(STARTER_AUTO_KEY, shareId\)\n\s*report\('used', autoKind\(item\.id\)\)\n\s*setAuto\(shareId\)\n\s*setRun\(\{ shareId, text: item\.text, nonce: Date\.now\(\) \}\)/)
+  assert.match(page, /const item = autoStarter\(\{ \.\.\.base, done: Boolean\(read\(STARTER_AUTO_KEY\)\), left \}\)\n\s*if \(!item\) return\n\s*write\(STARTER_AUTO_KEY, shareId\)\n\s*report\('used', autoKind\(item\.id\)\)\n\s*setAuto\(shareId\)\n\s*setRun\(\{ shareId, text: item\.text, example: autoKind\(item\.id\), nonce: Date\.now\(\) \}\)/)
   // never opens Ask Slatebox by itself: only setRun (the panel is already open: place 'panel')
   const effect = page.slice(page.indexOf('agentRequestsLeft().then'), page.indexOf('}, [due])'))
   assert.doesNotMatch(effect, /setOpen/)
   // the note: inside Ask Slatebox, kept while the preview waits, gone after Keep or Discard, closable
-  assert.match(page, /if \(here && auto === shareId && away !== shareId && available && place === 'panel' && slot\) \{\n\s*return createPortal\(<Box role="status" aria-label=\{STARTER_COPY\.autoHeading\} data-agent-starters="auto"/)
+  assert.match(page, /if \(here && auto === shareId && away !== shareId && available && place === 'panel' && slot\) \{\n\s*const heading = busy \? STARTER_COPY\.autoReadyHeading : STARTER_COPY\.autoHeading\n\s*return createPortal\(<Box role="status" aria-label=\{heading\} data-agent-starters="auto"/)
   assert.match(page, /if \(busy\) previewed\.current = true\n\s*else if \(previewed\.current\) setAway\(shareId\)/)
   assert.ok(page.indexOf('data-agent-starters="auto"') < page.indexOf('|| busy || place === null) return null'), 'the note is drawn before the guard that hides starters while a preview waits')
 })
@@ -363,4 +367,41 @@ test('the discovery tree is renamed to its case, never added to', () => {
   assert.equal(first.text, 'Make this tree about why customers leave during a free trial: rename each card to fit')
   assert.doesNotMatch(first.text, /^(?:Add|Fill)\b/)
   assert.ok(['not-understood', 'drawing'].includes(boardReads(model, first.text)))
+})
+
+// Growth tick 25 (2026-12-02): 4 of 4 real guests whose board's example the agent ran by itself left with its preview
+// waiting (no Keep, no Discard). On prod at 1366 to 1920 wide Keep changes was in sight, but the only words beside it were
+// "Keep or discard the preview to write again", and on Goals & owners the three goals it added lay under Ask Slatebox.
+// Now the note above the conversation and the line beside Keep say what the agent made and what Keep does, and what
+// became of that preview is counted: kept, discarded, or left waiting when the page went.
+test('the example\'s preview: said as the agent\'s, asked beside Keep, and counted kept, discarded or abandoned', () => {
+  const page = read('web/app/imports/ui/components/AgentStarters.jsx')
+  // the note turns into what the agent made once the preview waits (busy), in the "not kept yet" amber
+  assert.match(page, /\{busy \? STARTER_COPY\.autoReadyBody : STARTER_COPY\.autoBody\}/)
+  // the conversation says when the example's preview shows and how it ended; each counted once, as the page's own side step
+  assert.match(page, /if \(state === 'shown'\) \{ Object\.assign\(example, \{ shareId, kind, waiting: true \}\); return \}/)
+  assert.match(page, /if \(\(state === 'kept' \|\| state === 'discarded'\) && example\.waiting && example\.shareId === shareId\) \{\n\s*example\.waiting = false\n\s*report\(state, kind\)/)
+  // still waiting when the page goes, or the slate is left: abandoned, once
+  assert.match(page, /function exampleLeft\(\) \{\n\s*if \(!example\.waiting\) return\n\s*example\.waiting = false\n\s*report\('abandoned', example\.kind\)/)
+  assert.match(page, /window\.addEventListener\('pagehide', exampleLeft\)\n\s*return \(\) => \{ window\.removeEventListener\('pagehide', exampleLeft\); exampleLeft\(\) \}/)
+  const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
+  // only the example's own answer is marked (its words, as sent), on a preview or a drawing
+  assert.match(workshop, /const example = starterAsk\.current\?\.text === said \? starterAsk\.current\.kind : null\n\s*starterAsk\.current = null\n\s*if \(example && \(proposal\.drawing \|\| proposal\.workshop\)\) examplePreview\(shareId, example, 'shown'\)/)
+  assert.match(workshop, /if \(example && proposal\.drawing\) proposal\.drawing = \{ \.\.\.proposal\.drawing, example \}\n\s*if \(proposal\.drawing\) \{ setDrawing\(proposal\.drawing\)/)
+  assert.match(workshop, /\.\.\.\(example \? \{ example \} : \{\}\),/)
+  // Keep and Discard, of a board change and of a drawing, say how it ended (a preview without one is not counted)
+  assert.equal((workshop.match(/examplePreview\(shareId, preview\.example, 'kept'\)/g) || []).length, 2)
+  assert.equal((workshop.match(/examplePreview\(shareId, drawing\.example, 'kept'\)/g) || []).length, 2)
+  assert.match(workshop, /function discardDrawing\(\) \{\n\s*examplePreview\(shareId, drawing\.example, 'discarded'\)/)
+  assert.match(workshop, /function discard\(\) \{\n\s*const moving = preview\?\.override\n\s*examplePreview\(shareId, preview\?\.example, 'discarded'\)/)
+  // beside Keep changes: the agent's example is asked about, not "write again"
+  assert.match(workshop, /const keepAsk = example => \(example \? STARTER_COPY\.autoKeep : 'Keep or discard the preview to write again\.'\)/)
+  assert.match(workshop, /: keepAsk\(drawing\.example\),/)
+  assert.match(workshop, /: keepAsk\(preview\.example\),/)
+  // never kept by itself: nothing but a press of Keep changes (or "keep it" said aloud, which presses it) keeps it
+  assert.doesNotMatch(page, /keepChanges|keepDrawing/)
+  for (const step of ['preview-kept', 'preview-discarded', 'preview-abandoned']) {
+    assert.ok(STARTER_STEPS.includes(step), step)
+    assert.doesNotMatch(STARTER_STEP_LABELS[step], /\bAI\b/)
+  }
 })

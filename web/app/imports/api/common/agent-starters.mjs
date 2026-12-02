@@ -27,6 +27,11 @@ export const STARTER_COPY = Object.freeze({
   // the one request the agent runs by itself on a guest's first library board (autoStarter)
   autoHeading: 'The agent is trying this on your board',
   autoBody: 'Nothing changes until you press Keep changes. Discard puts the board back.',
+  // Once its preview waits (growth tick 25, 2026-12-02: 4 of 4 real guests left with it waiting): what the agent made,
+  // that it is theirs to keep, and what Keep does, above the conversation and again beside Keep changes.
+  autoReadyHeading: 'The agent made an example on your board',
+  autoReadyBody: 'It has dashed outlines and is not kept yet. Keep changes adds it to your board. Discard puts the board back.',
+  autoKeep: 'The agent made this example for you. Keep it on your board?',
 })
 
 // Growth side steps (imports/api/common/growth.mjs AGENT_STEPS): reported by the page, counted once per account.

@@ -34,6 +34,24 @@ function report(step, kind) {
   if (!growthOn(Meteor.settings) || privacySignal()) return
   Meteor.callAsync(CONSTANTS.methods.growth.starter, { step, kind }).catch(() => {})
 }
+// The preview of the example the agent ran by itself on this page (growth tick 25, 2026-12-02: 4 of 4 real guests left
+// with it waiting): the conversation that sent it says when it shows and when it is kept or discarded (examplePreview);
+// still waiting when the page goes (closed, reloaded, left) counts as abandoned. Each once.
+const example = { shareId: null, kind: null, waiting: false }
+/** The conversation's word on the example's preview: 'shown', 'kept' or 'discarded' (kind: autoKind of the starter). */
+export function examplePreview(shareId, kind, state) {
+  if (!shareId || !kind) return
+  if (state === 'shown') { Object.assign(example, { shareId, kind, waiting: true }); return }
+  if ((state === 'kept' || state === 'discarded') && example.waiting && example.shareId === shareId) {
+    example.waiting = false
+    report(state, kind)
+  }
+}
+function exampleLeft() {
+  if (!example.waiting) return
+  example.waiting = false
+  report('abandoned', example.kind)
+}
 // Free agent requests left today (server/metering/agent-allowance.mjs), or null where the meter does not run or it can't tell.
 async function agentRequestsLeft() {
   if (Meteor.settings.public?.metered !== true) return null
@@ -112,9 +130,14 @@ export default function AgentStarters({ shareId = null, slate = null, available 
       write(STARTER_AUTO_KEY, shareId)
       report('used', autoKind(item.id))
       setAuto(shareId)
-      setRun({ shareId, text: item.text, nonce: Date.now() })
+      setRun({ shareId, text: item.text, example: autoKind(item.id), nonce: Date.now() })
     })
   }, [due])
+  // Its preview still waiting when the page goes, or when this slate is left for another: abandoned.
+  useEffect(() => {
+    window.addEventListener('pagehide', exampleLeft)
+    return () => { window.removeEventListener('pagehide', exampleLeft); exampleLeft() }
+  }, [shareId])
   // Its note goes once the preview it made is kept or discarded.
   const previewed = useRef(false)
   useEffect(() => {
@@ -124,16 +147,18 @@ export default function AgentStarters({ shareId = null, slate = null, available 
   }, [busy, auto])
 
   // What the agent is doing by itself, said above the conversation: never a change nobody asked to keep.
-  // It stays while the preview waits for Keep or Discard (busy), which is when it matters.
+  // It stays while the preview waits for Keep or Discard (busy), which is when it matters: then it says what the agent
+  // made and what Keep does, in the brand's amber (the canvas's "not kept yet" tag) so it reads as the board's question.
   if (here && auto === shareId && away !== shareId && available && place === 'panel' && slot) {
-    return createPortal(<Box role="status" aria-label={STARTER_COPY.autoHeading} data-agent-starters="auto"
-      sx={{ my: 1, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 2 }}>
+    const heading = busy ? STARTER_COPY.autoReadyHeading : STARTER_COPY.autoHeading
+    return createPortal(<Box role="status" aria-label={heading} data-agent-starters="auto" data-ready={busy ? '' : undefined}
+      sx={{ my: 1, p: 1.5, border: 1, borderColor: busy ? '#c99a3c' : 'divider', bgcolor: busy ? '#fdf1d8' : undefined, borderRadius: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
         <AutoAwesome fontSize="small" color="primary" sx={{ mt: .25 }} aria-hidden="true" />
-        <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700 }}>{STARTER_COPY.autoHeading}</Typography>
+        <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700, color: busy ? '#1f3d33' : undefined }}>{heading}</Typography>
         <IconButton size="small" aria-label={STARTER_COPY.close} data-agent-starters-close="" onClick={() => setAway(shareId)} sx={{ mt: -.5, mr: -.5 }}><Close fontSize="small" /></IconButton>
       </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: .25 }}>{STARTER_COPY.autoBody}</Typography>
+      <Typography variant="body2" color={busy ? '#1f3d33' : 'text.secondary'} sx={{ mt: .25 }}>{busy ? STARTER_COPY.autoReadyBody : STARTER_COPY.autoBody}</Typography>
     </Box>, slot)
   }
   // Out of the way on a phone, while Live listens, while the conversation is minimised or a preview waits.

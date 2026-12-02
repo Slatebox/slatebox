@@ -8,7 +8,7 @@ import { nativeSlateFromBrief } from '../web/app/imports/api/common/native-diagr
 import { canvasOfWrites } from '../web/app/server/exec/conversation.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import {
-  PREVIEW_CAPTION, PREVIEW_CAPTION_TEXT, READABLE_ZOOM, besideExisting, previewArtwork, previewCanvasOf, previewCaption, previewShown, previewView,
+  PREVIEW_CAPTION, PREVIEW_CAPTION_TEXT, READABLE_ZOOM, besideExisting, previewArtwork, previewCanvasOf, previewCaption, previewShown, previewView, previewWhole,
 } from '../web/app/imports/api/common/conversation-preview.mjs'
 
 const req = 'pReViEw1234567890'
@@ -204,6 +204,28 @@ test('a proposal whose board cannot be read whole shows what it changes; one tha
   const withLane = { x: 0, y: 1040, width: 260, height: 220 }, tall = { x: 0, y: 700, width: 260, height: 600 }
   assert.deepEqual(previewShown(board, [withLane, change], phone), withLane)
   assert.deepEqual(previewShown(board, [tall, change], phone), change)
+})
+
+// Growth tick 25 (2026-12-02, prod, 1440 and 1920 wide): "Add three goals with an owner for each" on Goals & owners drew
+// its three goals past the right of the board's frame, under Ask Slatebox. The frame was in view, so the view stayed put
+// and the guest saw nothing change. What the proposal changes is part of what is brought into view.
+test('cards a proposal adds past its board\'s frame are brought into view with it', () => {
+  const frame = { x: 0, y: 0, width: 1000, height: 640 }
+  const caption = previewCaption(frame, { change: true })
+  const added = { x: 1010, y: 280, width: 560, height: 70 }
+  const named = { x: 230, y: 160, width: 1340, height: 190 }
+  const whole = previewWhole(frame, caption, [named, added])
+  assert.ok(inside(added, whole) && inside(frame, whole), JSON.stringify(whole))
+  assert.equal(whole.y, caption.options.yPos)
+  // The canvas left of Ask Slatebox at 1440 wide (1096 px), at 100%: the frame alone needs no move; the whole does.
+  const desk = view(-30, -80, 1096, 756, 1)
+  assert.equal(previewView(previewWhole(frame, caption, null), desk), null)
+  const next = previewView(previewShown(whole, [named, added], desk), desk)
+  assert.ok(next && inside(added, next), JSON.stringify(next))
+  assert.ok(1096 / next.width >= READABLE_ZOOM)
+  // A change inside the frame changes nothing about what is shown; no focus, no caption: the frame.
+  assert.deepEqual(previewWhole(frame, caption, { x: 40, y: 40, width: 100, height: 60 }), previewWhole(frame, caption, null))
+  assert.deepEqual(previewWhole(frame, null, null), frame)
 })
 
 test('READABLE_ZOOM keeps a preview note\'s text legible', () => {

@@ -201,6 +201,20 @@ export function draftShownBox(frame, { zoom = 1, above = 0 } = {}) {
 }
 
 /**
+ * The whole of a preview to bring into view: its frame (`bounds`), its caption (previewCaption's note) and what it
+ * changes (`focus`, as for previewShown; its last box is the change alone). A workshop proposal's frame is the board's
+ * own, and the cards it adds can lie past it: growth tick 25 (2026-12-02, prod, 1440 and 1920 wide) found the three goals
+ * "Add three goals with an owner for each" puts on Goals & owners drawn to the right of the board's frame, under Ask
+ * Slatebox, while the frame itself was in view, so the view never moved and the guest saw no change at all.
+ */
+export function previewWhole(bounds, caption, focus = null) {
+  const o = caption?.options
+  const captionBox = o ? { x: o.xPos, y: o.yPos, width: o.width, height: o.height } : null
+  const changes = (Array.isArray(focus) ? focus : [focus]).filter(Boolean).at(-1) ?? null
+  return boundsOf([bounds, captionBox, changes].filter(box => box && [box.x, box.y, box.width, box.height].every(Number.isFinite)))
+}
+
+/**
  * Which box to bring into view for a preview: `whole` (the preview and its caption), unless it
  * cannot be read whole on this canvas (`view` as for previewView) and `focus`, what the preview
  * changes, is known. `focus` is a box, or boxes from the most to the least context: the first that

@@ -110,11 +110,13 @@ Meteor.methods({
     if (!on()) return { counted: [] }
     return growth.visit({ userId: this.userId || null, input, headers: this.connection?.httpHeaders || {} })
   },
-  // Agent starters on a slate (imports/api/common/agent-starters.mjs): shown, or one used. A side step, once per
+  // Agent starters on a slate (imports/api/common/agent-starters.mjs): shown, or one used, then the agent's own
+  // example's preview kept, discarded or abandoned. A side step, once per
   // account, with its kind (the slate's origin, or the starter's id). Counted only for an account the beacon reported.
   async [CONSTANTS.methods.growth.starter](input) {
     if (!on() || !this.userId || !input || typeof input !== 'object') return false
-    const step = { shown: 'starter-shown', used: 'starter-used' }[input.step]
+    // and what became of the agent's own example's preview (kept, discarded, left waiting when the page went)
+    const step = { shown: 'starter-shown', used: 'starter-used', kept: 'preview-kept', discarded: 'preview-discarded', abandoned: 'preview-abandoned' }[input.step]
     if (!STARTER_STEPS.includes(step)) return false
     return growth.step({ userId: this.userId, step, kind: cleanLabel(input.kind) })
   },

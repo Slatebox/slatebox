@@ -26,6 +26,8 @@ import { drawingHeading, previewKeepSentence } from '../../../api/common/convers
 import { ANSWER, previewAnswer, replyAnswer } from '../../../api/common/voice-answers.mjs'
 import { reloadPage } from '../../voice/voiceReload'
 import useAgentLeft from '../billing/useAgentLeft'
+import { examplePreview } from '../AgentStarters'
+import { STARTER_COPY } from '../../../api/common/agent-starters.mjs'
 import { useAtom, useSetAtom } from 'jotai'
 import { agentStarterRun, feedbackOpenAtom } from '../../jotai/atoms'
 import { FEEDBACK_WORDS, KINDS as FEEDBACK_KINDS, feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
@@ -44,6 +46,8 @@ const isPhone = () => typeof window.matchMedia === 'function' && window.matchMed
 const newSlateTurnOf = (lib, id, said) => ({ ...lib.newSlateTurn(lib.catalogEntry(id)), opens: said })
 // A library entry on a slate that holds 8 boards opens on a new slate, with its add message as the
 // new slate's opening message. Below that it is added beside the boards here (boards S4a).
+// Beside Keep changes: the agent's own example is asked about as theirs to keep (growth tick 25); any other preview holds the box.
+const keepAsk = example => (example ? STARTER_COPY.autoKeep : 'Keep or discard the preview to write again.')
 const onNewSlate = say => { window.location.assign('/new#' + new URLSearchParams({ brief: say }).toString()) }
 
 // A slate that was a drawing before it gained its workshop has one conversation: the turns kept
@@ -138,6 +142,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const actor = { by: moverName(Meteor.user()) }
   const running = useRef(false)
   const asked = useRef(0)
+  // The example the agent runs by itself on a guest's first library board (AgentStarters): { text, kind } until its answer.
+  const starterAsk = useRef(null)
   const mounted = useRef(false)
   const input = useRef(null)
   const locked = board.saving
@@ -339,6 +345,11 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (!mounted.current || turn !== asked.current) return undefined
       if (askedAgent.current) checkAgentLeft()
       setRequest('')
+      // The agent's own example: its preview carries its kind, for the words beside Keep and the growth count.
+      const example = starterAsk.current?.text === said ? starterAsk.current.kind : null
+      starterAsk.current = null
+      if (example && (proposal.drawing || proposal.workshop)) examplePreview(shareId, example, 'shown')
+      if (example && proposal.drawing) proposal.drawing = { ...proposal.drawing, example }
       if (proposal.drawing) { setDrawing(proposal.drawing); return spokenDrawing(proposal.drawing) }
       if (proposal.moves || proposal.catalog || proposal.opens || proposal.adds) {
         append({ role: 'user', content: said }, { role: 'assistant', content: proposal.reply, ...(proposal.catalog && { catalog: proposal.catalog }), ...(proposal.opens && { opens: proposal.opens }),
@@ -353,7 +364,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       // A card proposed as an ordinary note (`toCanvas`) is taken off the lanes by the canvas itself on Keep.
       // The preview is the target board's: focus stays on it until Keep or Discard.
       if (proposal.workshop) target.setPreview({ workshop: proposal.workshop, revision: proposal.revision ?? target.revision, summary: proposal.reply,
-        ...(proposal.toCanvas ? { toCanvas: proposal.toCanvas } : {}), ...(proposal.diff ? { diff: proposal.diff } : {}),
+        ...(proposal.toCanvas ? { toCanvas: proposal.toCanvas } : {}), ...(proposal.diff ? { diff: proposal.diff } : {}), ...(example ? { example } : {}),
         // A move the rules refuse, made only if the person says so: "Move anyway" or "Cancel", with the rule (move-anyway.mjs).
         ...(proposal.override ? { override: proposal.override } : {}) })
       // What the agent of a voice session hears: the reply, and the proposal waiting for Keep when there is one.
@@ -400,6 +411,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         const refusal = toCanvas(preview.toCanvas)
         if (refusal) { setError(refusal); return { text: refusal, ok: false } }
         append({ role: 'assistant', content: 'It is a note on the canvas now.' })
+        examplePreview(shareId, preview.example, 'kept')
         setPreview(null)
         return replyAnswer('It is a note on the canvas now.')
       }
@@ -415,6 +427,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       const said = preview.override ? 'Moved ' + preview.override.card + ' to ' + preview.override.lane + ' anyway. The card shows who moved it and when; ' + undoWordsHere() + ' puts it back.'
         : map ? 'Saved to the map.' : 'Saved to the board.'
       append({ role: 'assistant', content: said })
+      examplePreview(shareId, preview.example, 'kept')
       setPreview(null)
       return replyAnswer(said)
     } finally { running.current = false; if (mounted.current) setBusy(false) }
@@ -436,6 +449,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         const said = kept?.replaced ? 'Rebuilt the board from your words' + (drawing.said ? ' · ' + drawing.said.replace(/^Added an? [^·]+· /, '') : '')
           : drawing.beside ? drawing.said : 'Added ' + drawing.title + ' beside the board' + (drawing.rules?.length ? ' · ' + drawing.rules.join(' ') : '')
         append({ role: 'user', content: drawing.message }, { role: 'assistant', content: said })
+        examplePreview(shareId, drawing.example, 'kept')
         onKept?.({ board: true, boardId: kept?.boardId, origin: kept?.origin, nativeConversationRevision: kept?.nativeConversationRevision, ...(kept?.name && { name: kept.name }), ...(kept?.note && { note: kept.note }) })
         setDrawing(null)
         running.current = false
@@ -445,6 +459,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       const count = drawing.labels.length
       const said = (drawing.mode === 'play' ? 'Added a playable route' : count === 1 ? 'Added a note' : 'Added ' + count + ' notes') + ' · ' + drawing.labels.join(', ')
       append({ role: 'user', content: drawing.message }, { role: 'assistant', content: said })
+      examplePreview(shareId, drawing.example, 'kept')
       // The turn is in local storage before the page reloads (after voice, if on, has said so).
       setTimeout(reloadPage, 50)
       return replyAnswer(said.replace(/ · /g, ': '))
@@ -457,6 +472,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   }
 
   function discardDrawing() {
+    examplePreview(shareId, drawing.example, 'discarded')
     append({ role: 'user', content: drawing.message }, { role: 'assistant', content: 'Discarded the preview.' })
     setDrawing(null)
     setError('')
@@ -465,6 +481,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
 
   function discard() {
     const moving = preview?.override
+    examplePreview(shareId, preview?.example, 'discarded')
     setPreview(null)
     setError('')
     const said = moving ? moving.card + ' stays where it was.' : 'Discarded the preview.'
@@ -515,7 +532,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const hold = busy && !preview && !drawing ? { reason: 'Preparing the preview…', actions: <Button size="small" onClick={cancel}>Cancel</Button> }
     : drawing ? {
       reason: busy ? 'Adding the preview to the slate…' : drawingStale ? 'Your drawing changed after this preview. Discard it and ask again.'
-        : 'Keep or discard the preview to write again.',
+        : keepAsk(drawing.example),
       actions: <>
         <Button variant="contained" size="small" disabled={busy || drawingStale} onClick={keepDrawing}>Keep changes</Button>
         <Button size="small" disabled={busy} onClick={discardDrawing}>Discard preview</Button>
@@ -523,7 +540,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     }
     : preview ? {
       reason: stale ? (map ? 'A teammate changed this map. Discard this preview and ask again.' : 'A teammate changed the workshop. Discard this preview and ask again.')
-        : busy || locked ? 'Saving the preview…' : preview.override ? 'Choose Move anyway or Cancel, then write again.' : 'Keep or discard the preview to write again.',
+        : busy || locked ? 'Saving the preview…' : preview.override ? 'Choose Move anyway or Cancel, then write again.'
+        : keepAsk(preview.example),
       actions: preview.override ? <>
         <Button variant="contained" size="small" data-move-anyway="" disabled={locked || busy || stale} onClick={keepChanges}>Move anyway</Button>
         <Button size="small" disabled={busy} onClick={discard}>Cancel</Button>
@@ -563,6 +581,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     if (!starterRun || starterRun.shareId !== shareId || access === null || busy || running.current || locked || drawing || boards.some(item => item.preview)) return
     setStarterRun(null)
     setView(null)
+    starterAsk.current = starterRun.example ? { text: starterRun.text.trim(), kind: starterRun.example } : null
     submit(starterRun.text)
   }, [starterRun?.nonce, access, busy, locked, Boolean(drawing)])
   useEffect(() => {

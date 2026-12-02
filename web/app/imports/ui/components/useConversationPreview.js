@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { compat } from 'slateboxjs'
-import { PREVIEW_CAPTION, boundsOf, draftShownBox, previewArtwork, previewBoardOf, previewCaption, previewShown, previewView } from '../../api/common/conversation-preview.mjs'
+import { PREVIEW_CAPTION, draftShownBox, previewArtwork, previewBoardOf, previewCaption, previewShown, previewView, previewWhole } from '../../api/common/conversation-preview.mjs'
 import { workshopStyle } from '../../api/common/workshop-look.mjs'
 import { drawBoard } from './workshop/boardRender'
 
@@ -99,7 +99,7 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       return { x: view.x, y: cy - height / 2, width: view.width, height, zoom, cx, cy, rect }
     }
     function reveal() {
-      const whole = boundsOf([artwork.bounds, { x: caption.options.xPos, y: caption.options.yPos, width: caption.options.width, height: caption.options.height }])
+      const whole = previewWhole(artwork.bounds, caption, preview.focus)
       const view = current()
       if (!whole || !view) return
       const box = previewShown(whole, preview.focus ?? null, view)

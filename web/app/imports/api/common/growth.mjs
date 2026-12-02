@@ -46,10 +46,15 @@ export const AGENT_STEP_LABELS = Object.freeze({
 })
 // Side steps too: the agent starters a guest sees on a slate that opened filled (imports/api/common/agent-starters.mjs),
 // shown, and one run, reported by the page (growth.starter), each with its kind (the slate's origin, the starter's id).
-export const STARTER_STEPS = Object.freeze(['starter-shown', 'starter-used'])
+// Then what became of the preview of the example the agent ran by itself (growth tick 25): kept, discarded, or still
+// waiting when the page went (closed, reloaded, left).
+export const STARTER_STEPS = Object.freeze(['starter-shown', 'starter-used', 'preview-kept', 'preview-discarded', 'preview-abandoned'])
 export const STARTER_STEP_LABELS = Object.freeze({
   'starter-shown': 'Saw agent starters on a slate',
   'starter-used': 'Ran an agent starter',
+  'preview-kept': "Kept the agent's example",
+  'preview-discarded': "Discarded the agent's example",
+  'preview-abandoned': "Left with the agent's example not kept",
 })
 // Side steps too: the paid funnel's prompts (W1.0, owner 2026-11-30): the moments where Slatebox offers the next step,
 // each shown, clicked and converted, once per account per moment (and offer). No new gate: these are the offers the
