@@ -172,6 +172,9 @@ test('presentations.update renames a presentation for its owner', () => {
   const server = read('server/methods/presentations.js')
   const update = server.slice(server.indexOf('method[CONSTANTS.methods.presentations.update]'))
   assert.match(update, /check\(name, Match\.Maybe\(String\)\)/)
+  // The kept deck Present opens carries its name, so the bar shows the name its owner gave it.
+  const load = server.slice(server.indexOf('async function loadPresentation'), server.indexOf('method[CONSTANTS.methods.presentations.load]'))
+  assert.match(load, /name: existingPresentation\.name \|\| null/)
   // Only the owner's row is found (userId: user._id) before the name is set.
   assert.ok(update.indexOf('userId: user._id') < update.indexOf('updateFields.name = newName'))
 })

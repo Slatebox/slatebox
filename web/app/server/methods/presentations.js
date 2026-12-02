@@ -466,6 +466,8 @@ async function loadPresentation({ slate, selectVersion }) {
   return {
     presentationId: existingPresentation._id,
     version: existingPresentation.version,
+    // Its name, as its owner gave it: the presenter's bar shows it, not "<slate> — automatic".
+    name: existingPresentation.name || null,
     viewpoints: existingPresentation.viewpoints,
     automatic: existingPresentation.automatic === true,
     // Its look: the art direction and style the presenter composes it in.
