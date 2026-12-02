@@ -12460,7 +12460,7 @@
       "index": "trash.purgeAll({}): Empty the trash",
       "toolset": "safety",
       "types": [],
-      "dts": "declare namespace slatebox.trash {\n  /** Empty the trash. Delete every slate in the trash for good. No undo. Only the slates you could delete for good one by one: your own, and those in projects you own. Their sharing, comments, chat and versions go with them. Answers how many were deleted; more: true means call again. @scope slates:delete @destructive */\n  function purgeAll(input: Record<string, unknown>): Promise<({\n    /** How many slates were deleted for good. */\n    purged: number;\n    /** true: it stopped at its limit, and there may be more to delete. */\n    more: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.trash {\n  /** Empty the trash. Delete every slate in the trash for good. No undo. Only the slates you could delete for good one by one: your own, and those in projects you own. Their sharing, comments, chat and versions go with them. Answers how many were deleted; more: true means call again. @scope slates:delete @destructive */\n  function purgeAll(input: Record<string, unknown>): Promise<({\n    /** How many slates were deleted for good. */\n    purged: number;\n    /** How many could not be deleted now (the 30-day sweep deletes them). */\n    failed: number;\n    /** true: it stopped at its limit, and there may be more to delete. */\n    more: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "empty_trash",
         "title": "Empty the trash",

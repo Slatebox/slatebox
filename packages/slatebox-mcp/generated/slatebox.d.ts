@@ -4658,6 +4658,8 @@ declare namespace slatebox.trash {
   function purgeAll(input: Record<string, unknown>): Promise<({
     /** How many slates were deleted for good. */
     purged: number;
+    /** How many could not be deleted now (the 30-day sweep deletes them). */
+    failed: number;
     /** true: it stopped at its limit, and there may be more to delete. */
     more: boolean;
     [key: string]: unknown;

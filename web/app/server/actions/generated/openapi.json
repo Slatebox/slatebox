@@ -34094,6 +34094,10 @@
                       "type": "integer",
                       "description": "How many slates were deleted for good."
                     },
+                    "failed": {
+                      "type": "integer",
+                      "description": "How many could not be deleted now (the 30-day sweep deletes them)."
+                    },
                     "more": {
                       "type": "boolean",
                       "description": "true: it stopped at its limit, and there may be more to delete."
@@ -34101,6 +34105,7 @@
                   },
                   "required": [
                     "purged",
+                    "failed",
                     "more"
                   ]
                 }
