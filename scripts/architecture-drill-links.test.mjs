@@ -189,7 +189,9 @@ test('the sync chip: short, the file and the commit; its details keep the full l
 
 test('the canvas takes drill presses before the engine, and every fit goes clear of the docked chips', () => {
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
-  assert.match(canvas, /useDrillLinks\(boardLoaded && !creativeKind && !asEmbed \? slate\.current : null, containerId, history\)/)
+  // the drill press opens its slate the canvas's one way (openSlateRef: the trail steps in), the router otherwise
+  assert.match(canvas, /useDrillLinks\(boardLoaded && !creativeKind && !asEmbed \? slate\.current : null, containerId, openDrillPath\)/)
+  assert.match(canvas, /const openDrillPath = React\.useCallback\(\(path\) => \{[\s\S]{0,200}openSlateRef\.current\(shareId\)\s+else history\(path\)/)
   assert.match(canvas, /useFitClear\(boardLoaded && !creativeKind && !asEmbed \? slate\.current\?\.v2 : null, canvasRef\.current\)/)
   const hook = read('web/app/imports/ui/common/useDrillLinks.js')
   assert.match(hook, /\['pointerdown', onDown\]/)
