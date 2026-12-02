@@ -18,12 +18,12 @@ import { authorLine, KIND_NAMES, previewLabel, provenanceLine, recipeFace, recip
 
 const TRIGGER_ICONS = { schedule: ScheduleIcon, vendor: BoltIcon, inbound: WebhookIcon }
 
-/** A recipe's face: when it runs (its icon), and what it reads, keeps and posts, in one line. */
+/** A recipe's face: when it repeats (its icon and words), and what it reads, keeps and posts, in one line. */
 export function RecipeFace({ item, height = 168 }) {
   const Icon = TRIGGER_ICONS[item?.preview?.trigger] || AutorenewIcon
   return (
     <Box role="img" aria-label={previewLabel(item)} data-recipe-face="" sx={{ height, display: 'grid', alignContent: 'center', gap: 1, px: 2.5, bgcolor: 'action.hover' }}>
-      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><Icon fontSize="small" aria-hidden /><Typography variant="body2" fontWeight={650}>{recipeTrigger(item)}</Typography></Box>
+      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><Icon fontSize="small" aria-hidden /><Typography variant="body2" fontWeight={650} data-recipe-repeat="">{recipeTrigger(item)}</Typography></Box>
       <Typography variant="body2">{recipeFace(item)}</Typography>
       {Boolean(item?.preview?.integrations?.length) && (
         <Box sx={{ display: 'flex', gap: 0.75 }} data-recipe-vendors="">

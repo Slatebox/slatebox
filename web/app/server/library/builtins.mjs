@@ -111,7 +111,9 @@ export async function seedRecipeBuiltins({ items, versions, events, newId, now =
       continue
     }
     const current = existing.publishedVersion ? await versions.findOne({ itemId: _id, n: existing.publishedVersion }) : null
+    // the card's face too (previewOf: a new field, like when it repeats, reaches items seeded before it)
     const metaChanged = ['title', 'summary', 'category', 'recipePage'].some((field) => (existing[field] ?? null) !== (fields[field] ?? null))
+      || JSON.stringify(existing.preview ?? null) !== JSON.stringify(fields.preview)
     if (current?.contentHash === hash && existing.status === 'published' && !metaChanged) {
       report.unchanged.push(_id)
       continue

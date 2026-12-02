@@ -140,7 +140,7 @@ test('everyone: sent for review (3 a day), the reviewer reads its facts and a dr
   const approved = await library.review.approve(person('admin'), { itemId: saved.itemId })
   assert.equal(approved.status, 'published')
   const listed = await library.list({ kind: 'visitor' }, { kind: 'recipe' })
-  assert.deepEqual(listed.items.map((i) => [i.id, i.audience, i.preview.trigger]), [[saved.itemId, 'public', 'schedule']])
+  assert.deepEqual(listed.items.map((i) => [i.id, i.audience, i.preview.trigger, i.preview.repeat]), [[saved.itemId, 'public', 'schedule', 'Every Monday at 9:00']], 'a person\'s recipe says when it repeats too')
   assert.deepEqual(listed.items[0].preview.integrations.sort(), ['linear', 'slack'])
   // its own author never approves it
   const own = await library.saveDraft(person('admin'), { kind: 'recipe', spec: { ...triage(), name: 'Admin triage' } })
@@ -162,9 +162,20 @@ test('the Slatebox recipes are public items by Slatebox, seeded idempotently; in
   const first = await seedRecipeBuiltins(store)
   assert.equal(first.created.length, RECIPE_TEMPLATES.length)
   const digest = store.items.docs.find((d) => d._id === 'builtin-recipe-slack-digest')
+  // each card says when it repeats (recipeRepeat), never "Built into Slatebox"
+  assert.equal(digest.preview.repeat, 'Every Monday at 7:30')
+  assert.equal(store.items.docs.find((d) => d._id === 'builtin-recipe-github-architecture').preview.repeat, 'On every push')
+  assert.ok(store.items.docs.every((d) => typeof d.preview.repeat === 'string' && d.preview.repeat), 'every built-in says when it repeats')
   assert.deepEqual([digest.kind, digest.origin, digest.status, digest.authorName, digest.recipePage], ['recipe', 'builtin', 'published', 'Slatebox', 'weekly-status-update'])
   const again = await seedRecipeBuiltins(store)
   assert.deepEqual([again.created.length, again.updated.length, again.unchanged.length], [0, 0, RECIPE_TEMPLATES.length])
+  // an item seeded before its card said when it repeats gets the words on the next start (same content)
+  const pr = store.items.docs.find((d) => d._id === 'builtin-recipe-github-pr-impact')
+  delete pr.preview.repeat
+  const refreshed = await seedRecipeBuiltins(store)
+  assert.deepEqual([refreshed.updated, refreshed.unchanged.length], [['builtin-recipe-github-pr-impact'], RECIPE_TEMPLATES.length - 1])
+  assert.equal(store.items.docs.find((d) => d._id === 'builtin-recipe-github-pr-impact').preview.repeat, 'On each pull request')
+  assert.equal(store.versions.docs.filter((v) => v.itemId === 'builtin-recipe-github-pr-impact').length, 1, 'no new version: only its face changed')
   const fewer = await seedRecipeBuiltins({ ...store, templates: RECIPE_TEMPLATES.slice(1) })
   assert.deepEqual(fewer.unpublished, ['builtin-recipe-github-architecture'])
   // a built-in's preset becomes its settings and schedule

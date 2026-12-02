@@ -27,6 +27,25 @@ export const BUILTIN_RECIPE_IDS = Object.freeze([
   'slack-decision-log', 'slack-timeline', 'slack-concepts', 'slack-digest',
   'google-sheet-board', 'google-design-doc', 'webhook-render', 'project-index',
 ])
+// When each built-in runs as it comes: its manifest's default triggers (enterprise/recipes/<id>/manifest.mjs,
+// default: true), in the manifest's order, without their debounce. Here so the library's card can say when a
+// recipe repeats without the enterprise code; scripts/recipe-spec.test.mjs checks it against the manifests.
+export const BUILTIN_RECIPE_TRIGGERS = Object.freeze({
+  'github-architecture': [{ kind: 'vendor', event: 'github.push' }, { kind: 'schedule', cron: '0 3 * * *' }],
+  'github-pr-impact': [{ kind: 'vendor', event: 'github.pull_request' }],
+  'github-mermaid-sync': [{ kind: 'vendor', event: 'github.push' }, { kind: 'slate_saved' }, { kind: 'recipe_event', event: 'architecture.updated' }],
+  'linear-roadmap': [{ kind: 'vendor', event: 'linear.project' }, { kind: 'schedule', cron: '0 3 * * *' }],
+  'linear-cycle-board': [{ kind: 'vendor', event: 'linear.issue' }, { kind: 'vendor', event: 'linear.cycle' }, { kind: 'schedule', cron: '30 3 * * *' }],
+  'linear-release-map': [{ kind: 'vendor', event: 'github.release' }, { kind: 'schedule', cron: '15 4 * * *' }],
+  'slack-decision-log': [{ kind: 'vendor', event: 'slack.message' }, { kind: 'schedule', cron: '0,30 7-19 * * 1-5' }, { kind: 'schedule', cron: '0 18 * * *' }],
+  'slack-timeline': [{ kind: 'vendor', event: 'slack.message' }, { kind: 'schedule', cron: '0,30 7-19 * * 1-5' }, { kind: 'schedule', cron: '30 18 * * *' }],
+  'slack-concepts': [{ kind: 'schedule', cron: '0 8 * * 1' }, { kind: 'vendor', event: 'slack.message' }],
+  'slack-digest': [{ kind: 'schedule', cron: '30 7 * * 1' }],
+  'google-sheet-board': [{ kind: 'vendor', event: 'google.file_changed' }],
+  'google-design-doc': [{ kind: 'vendor', event: 'google.file_changed' }],
+  'webhook-render': [{ kind: 'inbound' }],
+  'project-index': [{ kind: 'schedule', cron: '0 * * * *' }],
+})
 // The preset fields a built-in may carry: how it looks and when it runs, never what it reads.
 export const PRESET_FIELDS = Object.freeze(['format', 'merge', 'component', 'cron', 'sections', 'presentation', 'text', 'style', 'pairsWith'])
 
@@ -229,6 +248,65 @@ export function cronWords(cron) {
   if (weekdays.length === 7) return `Every day ${at}`
   if (weekdays.join() === '1,2,3,4,5') return `Weekdays ${at}`
   return `${weekdays.map((d) => WEEKDAY_NAMES[d]).join(', ')} ${at}`
+}
+
+// ---------- when a recipe repeats, in a few words (its card's header) ----------
+const ONE_WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const REPEAT_EVENTS = {
+  'github.push': 'On every push', 'github.pull_request': 'On each pull request', 'github.release': 'On each release',
+  'linear.issue': 'When Linear issues change', 'linear.project': 'When Linear projects change', 'linear.cycle': 'When a Linear cycle changes',
+  'slack.message': 'As messages arrive', 'google.file_changed': 'When the Google file changes',
+}
+const REPEAT_VENDORS = { github: 'GitHub', linear: 'Linear', slack: 'Slack', google: 'Google' }
+/** A schedule as a repeat: "Every hour", "Every day at 3:00", "Weekdays at 7:30", "Every Monday at 7:30". */
+export function scheduleRepeat(cron) {
+  const read = readCron(cron)
+  if (!read.ok) return 'On a schedule'
+  const { minutes, hours, weekdays } = read
+  if (hours.length === 24 && minutes.length === 1) return cronWords(cron)
+  if (minutes.length > 1 || hours.length > 3) return cronWords(cron)
+  const at = hours.map((h) => clock(h, minutes[0])).join(' and ')
+  if (weekdays.length === 7) return `Every day at ${at}`
+  if (weekdays.join() === '1,2,3,4,5') return `Weekdays at ${at}`
+  if (weekdays.length === 1) return `Every ${ONE_WEEKDAY[weekdays[0]]} at ${at}`
+  return `${weekdays.map((d) => WEEKDAY_NAMES[d]).join(', ')} at ${at}`
+}
+function triggerRepeat(t) {
+  if (t?.kind === 'vendor') return REPEAT_EVENTS[t.event] || null
+  if (t?.kind === 'schedule') return scheduleRepeat(t.cron)
+  if (t?.kind === 'inbound') return 'When its webhook is called'
+  if (t?.kind === 'slate_saved') return 'When its slate is saved'
+  if (t?.kind === 'call_ended') return 'After each call'
+  if (t?.kind === 'manual') return 'When you run it'
+  return null
+}
+/**
+ * When a recipe runs again, in a few words, from its spec alone: a built-in by its preset's schedule or its
+ * manifest's first default trigger (BUILTIN_RECIPE_TRIGGERS), a recipe from words by its "when". Two events
+ * from one vendor first ("linear.issue", "linear.cycle"): "When Linear changes"; an event and its slates'
+ * saves: "On every push or slate save". → string, or null when
+ * nothing says (the card then says it keeps itself up to date).
+ */
+export function recipeRepeat(spec) {
+  if (!spec || typeof spec !== 'object') return null
+  const builtin = spec.engine && spec.engine !== 'custom'
+  const triggers = builtin
+    ? (typeof spec.preset?.cron === 'string' ? [{ kind: 'schedule', cron: spec.preset.cron }] : BUILTIN_RECIPE_TRIGGERS[spec.engine] || [])
+    : (isObj(spec.when) ? [spec.when] : [])
+  const first = triggers[0]
+  if (first?.kind === 'vendor' && typeof first.event === 'string') {
+    const vendor = first.event.split('.')[0]
+    const events = new Set(triggers.filter((t) => t.kind === 'vendor' && String(t.event).startsWith(vendor + '.')).map((t) => t.event))
+    if (events.size > 1 && REPEAT_VENDORS[vendor]) return `When ${REPEAT_VENDORS[vendor]} changes`
+    // an event and its slates' saves both run it (Mermaid sync: either side): "On every push or slate save"
+    const words = REPEAT_EVENTS[first.event]
+    if (words?.startsWith('On ') && triggers.some((t) => t.kind === 'slate_saved')) return `${words} or slate save`
+  }
+  for (const t of triggers) {
+    const words = triggerRepeat(t)
+    if (words) return words
+  }
+  return null
 }
 
 // ---------- the check ----------
@@ -492,7 +570,7 @@ export function describeSpec(spec, labels = {}) {
   }
   const picked = (name) => (Array.isArray(labels[name]) ? labels[name].length > 0 : Boolean(labels[name]))
   if (spec.engine && spec.engine !== 'custom') {
-    lines.push({ key: 'when', label: 'When', text: spec.preset?.cron ? `${cronWords(spec.preset.cron)} (your time zone)` : 'As its built-in recipe runs', slots: [] })
+    lines.push({ key: 'when', label: 'When', text: spec.preset?.cron ? `${cronWords(spec.preset.cron)} (your time zone)` : recipeRepeat(spec) || 'As its built-in recipe runs', slots: [] })
     lines.push({ key: 'reads', label: 'Reads', text: `What you pick when you add it (${spec.engine})`, slots: [] })
     lines.push({ key: 'keeps', label: 'Keeps', text: spec.preset?.component ? capital(boardWords(spec.preset.component)) : 'Its slates in your project', slots: [] })
     lines.push({ key: 'posts', label: 'Posts', text: 'Nothing, unless you allow it when you add it', slots: [] })

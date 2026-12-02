@@ -3,8 +3,9 @@
 // Run: node --test scripts/recipe-spec.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BOARD_COMPONENTS, cronWords, describeSpec, fillTemplate, readCron, RECIPE_SCHEMA, specBranch, specChanges, specHash, specIntegrations, stripRecipe, validateSpec } from '../web/app/imports/api/common/recipe-spec.mjs'
+import { BOARD_COMPONENTS, BUILTIN_RECIPE_IDS, BUILTIN_RECIPE_TRIGGERS, cronWords, recipeRepeat, scheduleRepeat, describeSpec, fillTemplate, readCron, RECIPE_SCHEMA, specBranch, specChanges, specHash, specIntegrations, stripRecipe, validateSpec } from '../web/app/imports/api/common/recipe-spec.mjs'
 import { RECIPE_TEMPLATES, templateForPage } from '../web/app/imports/api/common/recipe-templates.mjs'
+import { CATALOG } from '../enterprise/common/recipes/catalog.mjs'
 
 const triage = () => structuredClone(RECIPE_TEMPLATES.find((t) => t.id === 'web-bugs-triage').spec)
 const problems = (spec) => validateSpec(spec).problems.join(' | ')
@@ -220,4 +221,47 @@ test('a pull request with its diagram: one repository, one .mmd or .md file insi
   s.write[0].mode = 'auto'
   assert.match(problems(s), /asks you first/)
   assert.match(describeSpec(pr(), { repo: ['acme/api'] }).find((l) => l.key === 'posts').text, /^Its diagram as docs\/architecture\/overview\.md in acme\/api, in a pull request from its own slatebox\/ branch that a person merges/)
+})
+
+test('the built-ins\' default triggers here are their manifests\' (the library card says when each repeats)', () => {
+  assert.deepEqual(Object.keys(BUILTIN_RECIPE_TRIGGERS).sort(), [...BUILTIN_RECIPE_IDS].sort())
+  for (const manifest of CATALOG) {
+    const defaults = manifest.triggers.filter((t) => t.default).map(({ kind, event, cron }) => ({ kind, ...(event && { event }), ...(cron && { cron }) }))
+    assert.deepEqual(BUILTIN_RECIPE_TRIGGERS[manifest.id], defaults, manifest.id)
+  }
+})
+
+test('when a recipe repeats, in words from its spec: every built-in, a preset schedule, a recipe from words', () => {
+  const said = Object.fromEntries(RECIPE_TEMPLATES.map((t) => [t.id, recipeRepeat(t.spec)]))
+  assert.deepEqual(said, {
+    'github-architecture': 'On every push',
+    'github-pr-impact': 'On each pull request',
+    'github-mermaid-sync': 'On every push or slate save',
+    'linear-roadmap': 'When Linear projects change',
+    'linear-release-map': 'On each release',
+    'linear-cycle-board': 'When Linear changes',
+    'slack-decision-log': 'As messages arrive',
+    'slack-timeline': 'As messages arrive',
+    'slack-digest': 'Every Monday at 7:30',
+    'webhook-render': 'When its webhook is called',
+    'slack-concepts': 'Every Monday at 8:00',
+    'google-sheet-board': 'When the Google file changes',
+    'google-design-doc': 'When the Google file changes',
+    'project-index': 'Every hour',
+    'weekly-status-words': 'Every Monday at 9:00',
+    'web-bugs-triage': 'Every Monday at 9:00',
+  })
+  // a preset's own schedule wins over the manifest's
+  assert.equal(recipeRepeat({ engine: 'project-index', preset: { cron: '30 7 * * 1-5' } }), 'Weekdays at 7:30')
+  assert.equal(scheduleRepeat('0 18 * * *'), 'Every day at 18:00')
+  assert.equal(scheduleRepeat('0 9 * * 1,4'), 'Mondays, Thursdays at 9:00')
+  assert.equal(scheduleRepeat('nonsense'), 'On a schedule')
+  assert.equal(recipeRepeat({ engine: 'custom', when: { kind: 'vendor', event: 'linear.issue', slot: 'team' } }), 'When Linear issues change')
+  assert.equal(recipeRepeat({ engine: 'custom', when: { kind: 'slate_saved', slot: 'slate' } }), 'When its slate is saved')
+  assert.equal(recipeRepeat({ engine: 'custom', when: { kind: 'call_ended' } }), 'After each call')
+  assert.equal(recipeRepeat({ engine: 'custom', when: { kind: 'manual' } }), 'When you run it', 'a recipe run by hand never claims to repeat')
+  assert.equal(recipeRepeat({ engine: 'custom' }), null, 'nothing says when: the card falls back')
+  assert.equal(recipeRepeat({ engine: 'no-such-recipe' }), null)
+  // the card's "When" line of a built-in says the same, never "As its built-in recipe runs"
+  for (const t of RECIPE_TEMPLATES.filter((t) => t.spec.engine !== 'custom' && !t.spec.preset?.cron)) assert.equal(describeSpec(t.spec)[0].text, said[t.id], t.id)
 })

@@ -36,7 +36,7 @@ export const itemSummary = {
     id: { type: 'string' }, slug: { type: 'string' }, kind: kindInput, origin: { type: 'string', enum: ['builtin', 'user'] },
     title: { type: 'string' }, summary: { type: 'string' }, category: categoryInput, authorName: { type: 'string' },
     publishedAt: { type: 'string' }, counts, provenance: { type: 'object', description: 'branchedFrom or forkedFrom: { itemId, version, title }; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page.' },
-    url: { type: 'string' }, preview: { type: 'object', properties: { kind: kindInput, boardKind: { type: 'string' }, notes: { type: 'integer' }, trigger: { type: ['string', 'null'] }, integrations: { type: 'array', items: { type: 'string' } }, lines: { type: 'array', items: { type: 'string' } } } },
+    url: { type: 'string' }, preview: { type: 'object', properties: { kind: kindInput, boardKind: { type: 'string' }, notes: { type: 'integer' }, trigger: { type: ['string', 'null'] }, repeat: { type: ['string', 'null'], description: 'A recipe: when it runs again, in words ("On every push", "Every Monday at 7:30"), from its spec.' }, integrations: { type: 'array', items: { type: 'string' } }, lines: { type: 'array', items: { type: 'string' } } } },
     audience: audienceInput,
   },
   required: ['id', 'slug', 'kind', 'origin', 'title', 'summary', 'authorName', 'counts', 'url'],

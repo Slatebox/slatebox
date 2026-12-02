@@ -25,6 +25,7 @@ import {
   UNNAMED_AUTHOR, canReadItem, categoryLabel, categoryLockSentence, libraryError, readIntegrationFields, readMessage, readMeta, reviewStateOf, slugify, transition,
   secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES, TEAM_STATUSES,
 } from '../../imports/api/common/library-model.mjs'
+import { recipeRepeat } from '../../imports/api/common/recipe-spec.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotRecipe, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { checkProposal, localRefinement } from './refine.mjs'
 import { personalDataChecks } from './refine-ai.mjs'
@@ -65,8 +66,8 @@ const builtinRefusal = (item) => fail(409, 'builtin', item?.kind === 'component'
 export function previewOf(content) {
   if (!content) return { kind: 'component', notes: 0 }
   if (content.kind === 'integration') return { kind: 'integration', notes: 0, tools: content.probe?.tools?.length ?? 0 }
-  // a recipe's card face: its trigger and the integrations it reads and posts through
-  if (content.kind === 'recipe') return { kind: 'recipe', notes: 0, trigger: content.spec?.when?.kind || (content.spec?.engine ? 'builtin' : null), integrations: content.integrations || [], lines: (content.card || []).map((l) => l.text).slice(0, 4) }
+  // a recipe's card face: its trigger, when it repeats in words, and the integrations it reads and posts through
+  if (content.kind === 'recipe') return { kind: 'recipe', notes: 0, trigger: content.spec?.when?.kind || (content.spec?.engine ? 'builtin' : null), repeat: recipeRepeat(content.spec), integrations: content.integrations || [], lines: (content.card || []).map((l) => l.text).slice(0, 4) }
   if (content.kind === 'component') return { kind: 'component', boardKind: boardKindOf(content.workshop), notes: content.workshop?.cards?.length ?? 0 }
   const board = slateBoards(content.slate)[0]
   return { kind: content.kind, ...(board && { boardKind: boardKindOf(board.model.workshop) }), notes: content.slate?.nodes?.length ?? 0 }

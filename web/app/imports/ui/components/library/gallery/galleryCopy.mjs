@@ -49,8 +49,17 @@ export function recipeFace(item) {
   const posts = postsLine && !postsLine.startsWith('Nothing') ? 'Posts to Slack (asks first)' : ''
   return [(reads.length || vendors.length) && `Reads ${(reads.length ? reads : vendors).join(', ')}`, keeps && `Keeps ${keeps}`, posts].filter(Boolean).join(' · ')
 }
-/** When a recipe runs, as its card's icon says: schedule, event, webhook, saved slate, by hand, or built in. */
-export const recipeTrigger = (item) => ({ schedule: 'On a schedule', vendor: 'When something changes', inbound: 'From a webhook', slate_saved: 'When a slate is saved', manual: 'When you run it', call_ended: 'After a call', builtin: 'Built into Slatebox' })[item?.preview?.trigger] || 'A recipe'
+/**
+ * When a recipe repeats, beside its card's icon: "On every push", "When Linear changes", "Every Monday at 7:30"
+ * (library preview.repeat, from its spec: recipeRepeat). An item saved before the card said so: its card's own
+ * "when" line. Nothing to say: it keeps itself up to date.
+ */
+export function recipeTrigger(item) {
+  const p = item?.preview ?? {}
+  if (typeof p.repeat === 'string' && p.repeat) return p.repeat
+  const when = p.trigger && p.trigger !== 'builtin' && typeof p.lines?.[0] === 'string' ? p.lines[0].replace(/\s*\([^)]*\)$/, '') : ''
+  return when || 'Keeps itself up to date'
+}
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 const times = n => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`)
@@ -104,7 +113,7 @@ export function versionLine(item, _version) {
 /** What a card's picture shows in words, for a screen reader and while it draws. */
 export function previewLabel(item) {
   const p = item?.preview ?? {}
-  if (item?.kind === 'recipe') return `The recipe ${item?.title ?? ''}: ${recipeFace(item)}`.trim()
+  if (item?.kind === 'recipe') return `The recipe ${item?.title ?? ''}: ${recipeTrigger(item)}. ${recipeFace(item)}`.trim()
   const what = item?.kind === 'component' ? 'board' : item?.kind === 'presentation' ? 'presentation' : 'slate'
   return `A picture of the ${what} ${item?.title ?? ''}${p.notes ? `, ${plural(p.notes, item?.kind === 'component' ? 'card' : 'note')}` : ''}`.trim()
 }

@@ -576,10 +576,21 @@ test('build your own recipe: describe first in the wizard, chat and the slate me
   assert.match(routes, /<Route path="\/recipes\/install\/:key" element=\{<InstallRecipe \/>\} \/>/)
   assert.match(routes, /<Route path="\/recipes\/new" element=\{<RecipeNewRedirect \/>\} \/>/, 'older links still land in the wizard')
   // the library's recipe face and its tab
-  const { kindTabsFor, recipeFace } = await import('../web/app/imports/ui/components/library/gallery/galleryCopy.mjs')
+  const { kindTabsFor, previewLabel, recipeFace, recipeTrigger } = await import('../web/app/imports/ui/components/library/gallery/galleryCopy.mjs')
   assert.deepEqual(kindTabsFor().map((t) => t.id), [null, 'component', 'slate', 'presentation'])
   assert.equal(kindTabsFor({ recipes: true }).at(-1).label, 'Recipes')
   assert.equal(recipeFace({ preview: { integrations: ['linear', 'slack'], lines: ['Mondays 9:00', 'Open issues in Linear in Web', 'A Triage board, in lanes by status on a new slate, "Bugs"', 'The link to #eng in Slack. It asks you first'] } }), 'Reads Linear · Keeps a Triage board, in lanes by status · Posts to Slack (asks first)')
+  // the card's header says when the recipe repeats (beside the cycle icon), never "Built into Slatebox"
+  assert.equal(recipeTrigger({ preview: { trigger: 'builtin', repeat: 'On every push' } }), 'On every push')
+  assert.equal(recipeTrigger({ preview: { trigger: 'builtin' } }), 'Keeps itself up to date', 'a built-in seeded before the words: never invented')
+  assert.equal(recipeTrigger({ preview: { trigger: 'schedule', lines: ['Mondays 9:00 (your time zone)', 'x'] } }), 'Mondays 9:00', 'a person\'s recipe saved before the words: its own when line')
+  assert.equal(recipeTrigger({ preview: { trigger: 'vendor', lines: ['When an issue changes in Linear (a Linear team you pick)'] } }), 'When an issue changes in Linear')
+  assert.equal(recipeTrigger({}), 'Keeps itself up to date')
+  assert.equal(previewLabel({ kind: 'recipe', title: 'Living architecture', preview: { trigger: 'builtin', repeat: 'On every push', integrations: ['github'], lines: ['On every push', 'What you pick when you add it (github-architecture)', 'Its slates in your project'] } }), 'The recipe Living architecture: On every push. Reads GitHub · Keeps its slates in your project')
+  const libraryCard = read('web/app/imports/ui/components/library/gallery/LibraryCard.jsx')
+  assert.match(libraryCard, /\|\| AutorenewIcon/, 'the cycle icon stays')
+  assert.match(libraryCard, /data-recipe-repeat="">\{recipeTrigger\(item\)\}/)
+  assert.doesNotMatch(read('web/app/imports/ui/components/library/gallery/galleryCopy.mjs'), /Built into Slatebox/)
   for (const f of ['ChatRecipeCard.jsx', 'MakeRecipeMenuItem.jsx', 'SaveToLibrary.jsx', 'ConnectedRecipes.jsx']) {
     const src = ent('recipes/' + f)
     assert.doesNotMatch(src, /\bAI\b/, f)
