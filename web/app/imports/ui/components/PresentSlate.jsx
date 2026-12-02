@@ -59,6 +59,7 @@ import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, deckRecord, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
 import { hasStyleOriginal, isBakedDeck, ownNotesOf, playsLook, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
 import { layoutOfNodes } from '../../api/common/slate-layout-core.mjs'
+import { stageCopy } from './presentations/stageCopy.mjs'
 import StyleSheet from './presentations/StyleSheet'
 import SpeakerNotes from './presentations/SpeakerNotes'
 import PayNotice from './PayNotice'
@@ -272,7 +273,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     refMethods.current?.handleRestart()
     // A styled deck plays on the live canvas, over a copy of the slate (a slate with boards has none
     // until a kept style arrives: its automatic sequence plays over the slate's drawing).
-    setCurPresentation((prev) => ({ ...prev, presentationName: deck.name || prev.presentationName, viewpoints: deck.viewpoints, ...(deck.look ? { deckLook: deck.look, slateJSON: prev.slateJSON ?? slateCopy(slate) } : {}) }))
+    setCurPresentation((prev) => ({ ...prev, presentationName: deck.name || prev.presentationName, viewpoints: deck.viewpoints, ...(deck.look ? { deckLook: deck.look, slateJSON: prev.slateJSON ?? stageCopy(slate) } : {}) }))
   }
   // Slatebox's plan has arrived. At the start of the local plan it takes its place unseen; past
   // the start the person is never moved: the plan waits for them to use it ("Use it"). A live
@@ -343,7 +344,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           isAnalyzing: false,
           orientData: surface.orient,
           slateSVG: surface.svg,
-          slateJSON: styledOK ? slateCopy(slate) : null,
+          slateJSON: styledOK ? stageCopy(slate) : null,
           presentationData: preziData,
           presentationName: fallback.name,
           deckLook: localLook,

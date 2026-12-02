@@ -16,6 +16,7 @@ import { reconcileViewpoints } from '../web/app/imports/ui/components/presentati
 import { BAKED_DECK_VERSION, playsLook } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { presentingPage, showInstallOffer, OFFER_AFTER_MS } from '../web/app/imports/api/common/install-offer.mjs'
 import { presentationName } from '../web/app/server/methods/presentationDeck.mjs'
+import { stageCopy } from '../web/app/imports/ui/components/presentations/stageCopy.mjs'
 
 const app = fileURLToPath(new URL('../web/app/', import.meta.url))
 const read = (path) => readFileSync(join(app, path), 'utf8')
@@ -128,7 +129,7 @@ test('a kept deck in a worn style plays in that style whether or not the slate h
   const presenter = read('imports/ui/components/PresentSlate.jsx')
   assert.match(presenter, /playsLook\(saved, \{ boards: scenes\.length > 0/)
   // The live canvas gets its copy of the slate when a kept look arrives on a slate with boards.
-  assert.match(presenter, /deckLook: deck\.look, slateJSON: prev\.slateJSON \?\? slateCopy\(slate\)/)
+  assert.match(presenter, /deckLook: deck\.look, slateJSON: prev\.slateJSON \?\? stageCopy\(slate\)/)
 })
 
 test('a kept stage deck plays on its saved dark background, not the slate\'s white one', () => {
@@ -151,6 +152,26 @@ test('boards arriving while the presenter is open never reshuffle a kept deck', 
   // Every kept arrival says so; the automatic one (Slatebox's own pictures) does not.
   assert.equal((presenter.match(/kept: true \}/g) || []).length, 2)
   assert.match(presenter, /keptDeck\.current = Boolean\(deck\.kept\)/)
+})
+
+test('the live stage plays the notes a board draws: a kept deck\'s board steps are never empty', () => {
+  // An engine that leaves a board's notes out of the saved document (isDerivedNode), as slateboxjs does.
+  const engine = {
+    options: { name: 'S' },
+    nodes: { allNodes: [{ id: 'title' }, { id: 'lane-product', derived: true }, { id: 'card-design', derived: true }] },
+    isDerivedNode(node) { return Boolean(node.derived) },
+    exportJSON(nodes) { return JSON.stringify({ nodes: (nodes || this.nodes.allNodes).filter((n) => !this.isDerivedNode(n)).map((n) => n.id) }) },
+  }
+  const facade = { v2: engine, exportJSON: () => engine.exportJSON() }
+  assert.deepEqual(JSON.parse(facade.exportJSON()).nodes, ['title'])
+  assert.deepEqual(JSON.parse(stageCopy(facade)).nodes, ['title', 'lane-product', 'card-design'])
+  // The engine itself is untouched: what is saved still leaves the board's notes out.
+  assert.deepEqual(JSON.parse(facade.exportJSON()).nodes, ['title'])
+  // The presenter and a follower play that copy; saving (wear a style, revert) keeps slateCopy.
+  const presenter = read('imports/ui/components/PresentSlate.jsx')
+  assert.equal((presenter.match(/stageCopy\(slate\)/g) || []).length, 2)
+  assert.match(presenter, /const current = slateCopy\(slate\)/)
+  assert.match(read('imports/ui/components/presentations/FollowPresentation.jsx'), /copy = looks \? stageCopy\(slate\) : null/)
 })
 
 test('the install offer never shows over a presentation', () => {

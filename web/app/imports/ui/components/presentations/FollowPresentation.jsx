@@ -7,6 +7,7 @@ import BasePresent from './BasePresent'
 import prepareSlateSurface from './prepareSlateSurface'
 import { reconcileViewpoints } from './buildFallbackPresentation.mjs'
 import { workshopScenes } from './workshopScenes.mjs'
+import { stageCopy } from './stageCopy.mjs'
 import { currentPresentation } from '../../jotai/atoms'
 import { isBakedDeck, playableDeck } from './presentationBake.mjs'
 import MadeWithSlatebox from '../MadeWithSlatebox'
@@ -43,7 +44,7 @@ export default function FollowPresentation({ slate, deck, step, workshop }) {
       // presenter's does: a worn style is on the slate itself; the player draws nothing of its own.
       const looks = isBakedDeck(deck.deck) || Boolean(deck.direction?.steps)
       let copy = null
-      try { copy = looks ? slate.exportJSON?.() : null } catch { copy = null }
+      copy = looks ? stageCopy(slate) : null
       let styled = null
       if (copy) {
         try { styled = playableDeck({ deck: deck.deck, viewpoints: deck.viewpoints, slateJSON: copy }) } catch { styled = null }
