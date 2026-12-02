@@ -314,7 +314,8 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
       for (const g of groups) {
         const k = `data:${store.key}:${g.key}`
         members.push(k)
-        nodes.push({ key: k, text: `${g.name}\n${plural(g.count, 'collection')}`, tier: 1, ...elementLook({ kind: 'component', name: 'storage', role: 'storage' }), ...(g.link && { link: g.link }) })
+        // a box that links to its part's container says so with "›", as every drill link does (a click on that line opens it)
+        nodes.push({ key: k, text: `${g.name}\n${plural(g.count, 'collection')}${g.link ? ' ›' : ''}`, tier: 1, ...elementLook({ kind: 'component', name: 'storage', role: 'storage' }), ...(g.link && { link: g.link }) })
       }
       frames.push({ key: store.key, text: `${store.name}${store.tech ? ` [${store.tech}]` : ''}`, members })
     }

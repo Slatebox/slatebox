@@ -69,6 +69,8 @@ import initAIConversation from '../../api/common/initAIConversation'
 import { sheetBackAfterDrop, watchNoteDrag } from '../../api/common/sheet-drag.mjs'
 import KeepNativeSlate from '../components/KeepNativeSlate'
 import useCanvasTheme from '../common/useCanvasTheme'
+import useDrillLinks from '../common/useDrillLinks'
+import useFitClear from '../common/useFitClear'
 import { withNativeInk } from '../common/canvasTheme.mjs'
 import { registerCapture } from '../components/feedback/capture.mjs'
 import AgentStarters from '../components/AgentStarters'
@@ -1487,6 +1489,11 @@ export default function Canvas() {
   useMinimapWhenNeeded(boardLoaded && !creativeKind && !asEmbed ? slate.current?.v2 : null, canvasRef.current, boardLoaded && !creativeKind && !asEmbed)
   // A double-click on empty canvas makes the note Add a note makes, open for typing.
   useNoteOnDoubleClick(boardLoaded && !creativeKind && !asEmbed ? slate.current : null, containerId)
+  // A click or tap on a note's "… ›" line that links to another slate opens it here (Living architecture's
+  // Up: and N components ›), before the engine selects the note and its group (useDrillLinks).
+  useDrillLinks(boardLoaded && !creativeKind && !asEmbed ? slate.current : null, containerId, history)
+  // The fit keeps the diagram clear of the chips docked over the canvas (a recipe's, Listen to a call).
+  useFitClear(boardLoaded && !creativeKind && !asEmbed ? slate.current?.v2 : null, canvasRef.current)
   // Heard while the chat is open, minimised or not: the drop that may bring it back comes after it went down.
   const sheetOpen = canShowConversation && nativeChatOpen
   React.useEffect(() => {

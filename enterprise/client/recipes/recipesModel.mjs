@@ -434,6 +434,16 @@ export function syncedLine(s) {
   return `Synced with ${where}${s.commit ? ` @ ${String(s.commit).slice(0, 7)}` : ''}`
 }
 
+/** The slate's sync chip, short ("Synced: checkout.mmd @ 1a2b3c4", or "Synced with 2 files"); syncedLine is in its details. */
+export function syncedChip(synced) {
+  const rows = (Array.isArray(synced) ? synced : []).filter((s) => s?.repo)
+  if (!rows.length) return ''
+  if (rows.length > 1) return `Synced with ${rows.length} files`
+  const [s] = rows
+  const file = String(s.path || '').split('/').filter(Boolean).pop() || s.repo
+  return `Synced: ${file}${s.commit ? ` @ ${String(s.commit).slice(0, 7)}` : ''}`
+}
+
 /** What a synced slate says beside its line: changes waiting in a pull request, or the next save. */
 export function syncedState(s, now = Date.now()) {
   if (!s) return ''

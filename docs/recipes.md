@@ -262,8 +262,10 @@ it after the slate), and the branch (default `slatebox/architecture`). Then:
   lists notes by id, not by position), so it makes no commit. A person's commit on the branch is
   kept: the next commit goes on top, never a force-push. Nothing is ever pushed to the default
   branch or merged by Slatebox.
-- **Save to repo now** on the synced slate (beside "Synced with acme/api
-  docs/architecture/checkout.mmd @ 1a2b3c4") and on the recipe's card exports at once.
+- **Save to repo now** on the synced slate (open the "Synced: checkout.mmd @ 1a2b3c4" chip at the
+  canvas's bottom left for "Synced with acme/api docs/architecture/checkout.mmd @ 1a2b3c4") and on
+  the recipe's card exports at once. The chip sits beside "Kept up to date by …"; a fitted view keeps
+  the diagram clear of both.
 - **After Living architecture** changes a synced slate, the export runs straight after its run.
 - **Merged edits to the file** (a push to the default branch) update the slate in place: new
   notes and lines, changed labels and shapes; nothing moves, and people's own notes stay. Our own

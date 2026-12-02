@@ -7,7 +7,7 @@
 // this map from acme/api on every merge"), how many notes it keeps and its last run, with Show notes
 // (the engine's own selection) and Open recipe (its project's Recipes tab). Stopping a recipe updating a
 // note is not here: it is offered where the note is, in the note bar when such notes are selected
-// (SelectionRecipeNotice), with Undo.
+// (SelectionRecipeNotice), with Undo. It sits in the slate's recipe row (CanvasRecipes), beside the sync chip.
 import React, { useEffect, useRef, useState } from 'react'
 import { Link } from '/imports/ui/router'
 import Box from '@mui/material/Box'
@@ -47,7 +47,7 @@ export default function MaintainedNotes({ slate }) {
     else if (nodes.length && slate?.selectNodes) slate.selectNodes(nodes, false)
   }
   return (
-    <Box data-maintained-notes="" sx={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 184px)', zIndex: 1200 }}>
+    <Box data-maintained-notes="" sx={{ position: 'relative' }}>
       <Button ref={pillRef} size="small" variant="outlined" aria-expanded={open} aria-controls="maintained-notes-panel" startIcon={<AutorenewIcon aria-hidden />}
         onClick={() => setOpen(!open)} sx={{ bgcolor: 'background.paper', '&:hover': { bgcolor: 'background.paper' } }}>
         {maintainedPill(recipes)}

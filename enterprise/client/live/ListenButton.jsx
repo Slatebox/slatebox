@@ -34,6 +34,7 @@ import ZoomBar from './ZoomBar'
 import { readPanel } from './zoom-panel-model.mjs'
 import { GatePopupBody } from './GateAction'
 import ActionItems, { useCallActions } from './ActionItems'
+import useCanvasReserve from '/imports/ui/common/useCanvasReserve'
 
 const PLACE = { position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 136px)', zIndex: 1210 }
 
@@ -82,6 +83,8 @@ function BrowserListen({ slate, canEdit }) {
   const session = useCallListening({ shareId })
   const [dialog, setDialog] = useState(null) // null | { huddle: callObject | null, source?: 'zoom' }
   const [gateOpen, setGateOpen] = useState(false)
+  // The button docked over the canvas: the camera's fit keeps the diagram clear of it.
+  const reserve = useCanvasReserve()
   const anchor = useRef(null)
   const huddleFollow = useRef(null)
   // what the + menu's "Invite Slatebox to a Zoom meeting" may do now (set below, once the view is known)
@@ -145,7 +148,7 @@ function BrowserListen({ slate, canEdit }) {
   asker.current = view.kind === 'button' ? (options) => setDialog({ huddle: null, source: options?.source || null }) : () => setGateOpen(true)
   const huddleOpen = Boolean(dialog?.huddle)
   return (
-    <Box sx={{ ...PLACE, display: { xs: 'none', md: 'grid' }, gap: 0.5, justifyItems: 'start' }} data-live="">
+    <Box ref={reserve} sx={{ ...PLACE, display: { xs: 'none', md: 'grid' }, gap: 0.5, justifyItems: 'start' }} data-live="">
       <Button ref={anchor} size="small" variant="outlined" sx={{ bgcolor: 'background.paper' }} data-live-listen=""
         aria-haspopup="dialog" aria-expanded={view.kind === 'gate' ? gateOpen : Boolean(dialog)}
         onClick={() => (view.kind === 'gate' ? setGateOpen(!gateOpen) : setDialog({ huddle: null }))}>
