@@ -65,13 +65,17 @@ test('A: explanation for k12 architecture reads k12.io and builds a specific dra
   const shareId = await start(page, 'explanation for k12 architecture')
   try {
     await expect(lastAgent(page)).toContainText(/k12\.io/i, { timeout: 30000 })
-    const chip = panel(page).locator('[data-start-talk-chip="k12.io"]')
+    // the server found k12.io before the first turn: its chip is the host and a few words of its own title
+    const chip = panel(page).locator('[data-start-talk-chip^="k12.io"]').first()
     await expect(chip).toBeVisible()
+    expect(await chip.getAttribute('data-start-talk-chip')).toMatch(/^k12\.io(?: \(.+\))?$/)
     await noKanban(page)
     await chip.click()
     await expect(statusLines(page).filter({ hasText: /^Read k12\.io: \d+ pages? \(/ })).toHaveCount(1, { timeout: 40000 })
     await expect(lastAgent(page)).not.toBeEmpty({ timeout: 30000 })
-    const reply = (await panel(page).innerText()).toLowerCase()
+    // what the agent said after reading (the chips carry the title's words too, so they are left out)
+    let reply = (await panel(page).innerText()).toLowerCase()
+    for (const label of await panel(page).locator('[data-start-talk-chip]').allInnerTexts()) reply = reply.split(label.toLowerCase()).join(' ')
     if (terms.length) expect(terms.some(term => reply.includes(term.toLowerCase())), `a term of the site's title (${title}) in the talk`).toBe(true)
     // who it is for: a chip, or the plan already
     const engineers = panel(page).locator('[data-start-talk-chip]').filter({ hasText: /engineer/i }).first()
