@@ -16,10 +16,12 @@ import { PLAN_SLATES } from './plan.mjs'
 import { DECIDE_SLATES } from './decide.mjs'
 import { MEETINGS_SLATES } from './meetings.mjs'
 import { TRACK_SLATES } from './track.mjs'
+import { MAKE_PRINT_SLATES } from './make-print.mjs'
 
 export const LIBRARY_SLATES = Object.freeze([
   ...PLAN_SLATES,
   ...DECIDE_SLATES,
   ...MEETINGS_SLATES,
   ...TRACK_SLATES,
+  ...MAKE_PRINT_SLATES,
 ])
