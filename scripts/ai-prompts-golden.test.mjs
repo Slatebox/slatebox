@@ -6,6 +6,8 @@
 // and its exec sites when the engine's slate keys gained style and its fonts the slate styles' faces (the exec client's
 // typings are generated from the engine contract; no prompt text changed), and again when the plan's operations gained
 // descriptions of every field (count required on add_nodes, the fields by kind: smart-component-freeform; declarations only).
+// Pros and cons weigh (library-clean, 2026-12-02): the engine's edit table gained set_weighing (and lane chat its
+// phrases), so laneChat and the two library review sites were captured again; no other site changed a byte.
 // The interview (S2, 2026-11-26) added three sites of its own (interview:start, interview:startKnown, interview:turn): its
 // prompts were born in the registry, so they were recorded new, and every site before them kept its bytes.
 // For you (S4, 2026-11-26) added four (personal:suggest, personal:suggestDismissed, personal:draft:component,
