@@ -39,6 +39,27 @@ test('this repository\'s views: every level, within its caps, role shapes and ic
   assert.ok(l1.graph.nodes.length <= SPEC_LIMITS.context, `${l1.graph.nodes.length} boxes on L1`)
   const l2Inside = l2.graph.frames.reduce((n, f) => n + f.members.length, 0)
   assert.ok(l2Inside <= SPEC_LIMITS.containers, `${l2Inside} containers on L2`)
+  // owner 2026-12-01: L2 is up to 12 parts, its people, and ONE "Outside services" box linking to System
+  // context, where each outside system is drawn (Slatebox: 10 + 3 + 1 = 14)
+  const kindOf = new Map(spec.elements.map((e) => [e.key, e.kind]))
+  const outsideBoxes = l2.graph.nodes.filter((n) => n.key.startsWith('outside:') || kindOf.get(n.key) === 'external')
+  assert.equal(outsideBoxes.length, SPEC_LIMITS.outsideOnContainers, `outside boxes on L2: ${outsideBoxes.map((n) => n.text).join(', ')}`)
+  const outsideBox = outsideBoxes[0]
+  assert.equal(outsideBox.key, `outside:${repo}`)
+  assert.match(outsideBox.text, /^Outside services\n\d+ on System context ›$/)
+  assert.deepEqual(outsideBox.link, { slate: { role: VIEW_ROLES.context, key: repo } })
+  const people = l2.graph.nodes.filter((n) => kindOf.get(n.key) === 'person').length
+  assert.equal(l2.graph.nodes.length, l2Inside + people + 1, 'L2 is its parts, its people and one outside box')
+  assert.equal(l2.graph.nodes.length, 14, 'Slatebox: 10 parts + 3 people + 1 outside box')
+  // each outside system is still on L1, and L2's legend names them all
+  const l1Outside = l1.graph.nodes.filter((n) => kindOf.get(n.key) === 'external')
+  assert.ok(l1Outside.length >= 2)
+  const named = l2.notes.find((n) => /^Outside services: /.test(n.text))
+  for (const n of l1Outside) assert.ok(named.text.includes(n.text.split('\n')[0]), `${n.text} named in L2's legend`)
+  // lines to outside systems: one per box pair, all to the one box
+  const pairs = l2.graph.edges.map((e) => `${e.from}->${e.to}`)
+  assert.equal(new Set(pairs).size, pairs.length, 'one line per pair')
+  assert.ok(l2.graph.edges.some((e) => e.to === outsideBox.key), 'a line reaches Outside services')
   for (const v of l3) {
     const own = v.graph.frames[0].members.length
     assert.ok(own >= SPEC_LIMITS.componentsMin && own <= SPEC_LIMITS.componentsMax, `${v.name}: ${own} components`)

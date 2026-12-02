@@ -163,11 +163,17 @@ test('a file-only push: the same slates (legend too), no card, no event (so no p
 test('the zoom SDK: one outside-system box, one line, one card', async () => {
   const index = 'packages/api/src/index.ts'
   const { before, after, events, cards } = await pushed({ [index]: FILES[index].replace("import express from 'express'\n", "import express from 'express'\nimport ZoomVideo from '@zoom/videosdk'\n") })
-  for (const role of ['arch-context', 'arch-containers']) {
-    const added = keysOf(after, role).filter((k) => !keysOf(before, role).includes(k))
-    assert.deepEqual(added, ['ext:zoom'], `${role}: one outside-system box`)
-    assert.equal(linesOf(after, role).filter((l) => !linesOf(before, role).includes(l)).length, 1, `${role}: one line`)
-  }
+  // System context draws each outside system: Zoom is one new box and one new line there
+  const added = (role) => keysOf(after, role).filter((k) => !keysOf(before, role).includes(k))
+  const newLines = (role) => linesOf(after, role).filter((l) => !linesOf(before, role).includes(l))
+  assert.deepEqual(added('arch-context'), ['ext:zoom'], 'arch-context: one outside-system box')
+  assert.equal(newLines('arch-context').length, 1, 'arch-context: one line')
+  // Containers folds outside systems into ONE "Outside services" box (owner 2026-12-01): this repository's
+  // first outside system makes that box and its one line, and its legend names Zoom
+  assert.deepEqual(added('arch-containers'), [`outside:${REPO}`], 'arch-containers: the one Outside services box')
+  assert.equal(newLines('arch-containers').length, 1, 'arch-containers: one line')
+  const l2 = slate(after, 'arch-containers')
+  assert.match(l2.notes.find((n) => /^Outside services: /.test(n.text)).text, /\bZoom\b/)
   assert.deepEqual(cards.map((c) => c.label), ['Now uses Zoom'])
   assert.deepEqual(events.map((e) => e.event).sort(), ['architecture.new_flow', 'architecture.updated'])
   assert.equal(events.find((e) => e.event === 'architecture.updated').data.outsideAdded, 1)

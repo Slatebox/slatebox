@@ -6,7 +6,8 @@
 // repository (spec.mjs, rules.mjs), each with its title, a breadcrumb up, a legend, and boxes that
 // drill in.
 //   arch-context     <repo>           System context: the people, the system, outside systems (9 at most)
-//   arch-containers  <repo>           Containers: what runs and ships, in the system's frame (12 at most)
+//   arch-containers  <repo>           Containers: what runs and ships, in the system's frame (12 at most),
+//                                     its outside systems as one "Outside services" box (details on L1)
 //   arch-components  <container key>  Components: one container's parts (5 to 12), in its frame, with the
 //                                     boxes around it that its parts talk to
 //   arch-data        <repo>           Data: each store with its collections, grouped by the part that keeps them
@@ -106,6 +107,32 @@ function viewFlows(spec, level, { parent = null, flowState = {}, stateOut = {}, 
   const now = new Set(r.flows.map((f) => `${f.from}->${f.to}`))
   const flows = [...steady.flows.filter((f) => now.has(`${f.from}->${f.to}`)), ...steady.flows.filter((f) => !now.has(`${f.from}->${f.to}`))].slice(0, FLOW_LIMITS.lines)
   return { ...r, flows }
+}
+
+/**
+ * Containers' outside systems folded into one "Outside services" box (owner 2026-12-01): its key
+ * outside:<repo>; every line to or from an outside system goes to it, one line per container (the
+ * line's words when one system, else "uses N outside services"). → { r, box, text, names }
+ */
+export function foldOutside(spec, r, { el, repo }) {
+  const outside = r.boundary.filter((k) => el.get(k)?.kind === 'external')
+  if (!outside.length) return { r, box: null, text: null, names: [] }
+  const key = `outside:${repo}`
+  const names = outside.map((k) => el.get(k).name)
+  const box = { key, kind: 'external', role: 'external', name: 'Outside services', purpose: `The outside services ${spec.repo} uses.`, tech: '', tags: [] }
+  const into = (k) => (outside.includes(k) ? key : k)
+  const merged = new Map()
+  for (const f of r.flows) {
+    const id = `${into(f.from)}->${into(f.to)}`
+    const at = merged.get(id)
+    if (!at) merged.set(id, { ...f, from: into(f.from), to: into(f.to), systems: new Set(outside.includes(f.to) ? [f.to] : outside.includes(f.from) ? [f.from] : []) })
+    else {
+      at.weight = (at.weight || 0) + (f.weight || 0)
+      for (const k of [f.from, f.to]) if (outside.includes(k)) at.systems.add(k)
+    }
+  }
+  const flows = [...merged.values()].map(({ systems, ...f }) => (systems.size > 1 ? { ...f, label: `uses ${systems.size} outside services`, intent: `uses ${systems.size} outside services` } : f))
+  return { r: { ...r, flows, boundary: [...r.boundary.filter((k) => !outside.includes(k)), key] }, box, text: `Outside services\n${outside.length} on System context ›`, names }
 }
 
 function legendNotes(spec, { legend = null, extra = [], nodes = [] }) {
@@ -235,7 +262,10 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
   // L2: containers in the system's frame (what it ships to developers in a frame of its own), people
   // above, outside systems below
   {
-    const r = viewFlows(spec, 'containers', { flowState, stateOut, viewKey: 'containers' })
+    const viewed = viewFlows(spec, 'containers', { flowState, stateOut, viewKey: 'containers' })
+    // owner 2026-12-01: the outside systems are ONE box here, linking to System context, where each is drawn
+    const fold = foldOutside(spec, viewed, { el, repo })
+    const r = fold.r
     const shipped = r.nodes.filter((k) => ['library', 'api'].includes(elementRole(el.get(k))) || el.get(k)?.tags?.includes('shipped'))
     const inside = r.nodes.filter((k) => !shipped.includes(k))
     const frames = [{ key: `boundary:${repo}`, text: product, members: inside }]
@@ -247,9 +277,10 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
         const link = drillable(k) ? { slate: { role: VIEW_ROLES.components, key: k } } : c.kind === 'store' && hasData ? { slate: { role: VIEW_ROLES.data, key: repo } } : treeUrl(repo, ref, folderOf(c)) ? { url: treeUrl(repo, ref, folderOf(c)) } : null
         return node(c, { tier: l2TierOf(c), ...(link && { link }), text: boxText(c, drillable(k) ? `${plural(components[k].length, 'component')} ›` : c.kind === 'store' && hasData ? 'Collections ›' : null) })
       }),
-      ...r.boundary.filter((k) => el.get(k)?.kind === 'external').map((k) => node(el.get(k), { tier: l2TierOf(el.get(k)) })),
+      ...(fold.box ? [node(fold.box, { tier: l2TierOf(fold.box), text: fold.text, link: { slate: { role: VIEW_ROLES.context, key: repo } } })] : []),
     ], VIEW_LIMITS.perRow, frames, r.flows)
     const extra = [...(spec.legend || [])]
+    if (fold.box) extra.push(`Outside services: ${fold.names.join(', ')}. Each is drawn on System context.`)
     // how much code is newer than the agent's last look, in steps of 5% (so it moves rarely)
     const drift = Math.floor((spec.drift || 0) * 20) * 5
     if (drift >= 5) extra.push(`Accuracy: about ${drift}% of the code in the agent's parts is newer than its last look; it looks again past 15%.`)
