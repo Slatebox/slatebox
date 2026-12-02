@@ -27,10 +27,14 @@ const CAPABILITIES = [
 const COMPONENT_ROLES = Object.freeze({ frontend: 'ui', worker: 'job', database: 'storage' })
 const RELAY = /\b(relay|collab|realtime|websocket|socket|sync)\b/i
 
-/** The role an element is drawn as: its kind's view role, from its own role, tags and name. */
+/**
+ * The role an element is drawn as: its kind's view role, from its own role, tags and name. A part of a
+ * library repository carries the role its library words gave it (drawAs, libraryParts below).
+ */
 export function elementRole(element) {
   const kind = element?.kind
   const own = element?.role
+  if ((kind === 'container' || kind === 'component') && element.drawAs && ROLE_LOOKS[element.drawAs]) return element.drawAs
   if (kind === 'system') return 'system'
   if (kind === 'person') return 'actor'
   if (kind === 'component') {
@@ -54,4 +58,58 @@ export function elementRole(element) {
 export function viewRoleOfService(element, serviceRole) {
   if (!serviceRole || !ROLE_LOOKS[serviceRole]) return null
   return element?.kind === 'container' || element?.kind === 'store' ? CONTAINER_ROLES[serviceRole] || serviceRole : serviceRole
+}
+
+// ─── A library's parts ─────────────────────────────────────────────────────────────────────────
+// A repository that only ships code for other code (no service, no endpoint, no store, no app: a
+// rendering engine, an SDK) has parts that are neither servers nor services (2026-12-02: the engine's
+// Containers view was ten identical racks). Each part is drawn as what it does for the code that uses
+// it, from its name and the folders it owns, first match wins; one that matches nothing is a library
+// module (the folded page). Pure and deterministic: no agent, the same spec draws the same.
+const LIBRARY_WORDS = [
+  ['plugin', /\b(plugins?|extensions?|add ?ons?|hooks?|registry|sdk|facade|compat\w*|entry ?points?|public api)\b/i],
+  ['api', /\b(operations?|commands?|actions?|invoker|contracts?|api|apis|methods?)\b/i],
+  ['export', /\b(exports?|exporters?|exporting|imports?|importers?|print(ing)?|pdf|png|downloads?)\b/i],
+  ['shapes', /\b(shapes?|catalog|icons?|symbols?|stencils?|glyphs?|line ends?|markers?)\b/i],
+  ['layout', /\b(layouts?|grids?|nest(ing)?|arrange\w*|align\w*|geometry|positions?|placement|routing)\b/i],
+  ['relay', /\b(presence|collab\w*|real ?time|multiplayer|sync\w*|cursors|comments?|sharing)\b/i],
+  ['agent', /\b(agents?|ai|assistants?|suggest\w*|copilot|chat)\b/i],
+  ['model', /\b(models?|schemas?|types?|state|data|documents?|nodes?|delta|serializ\w*|relationships?|graph|parser|parsing)\b/i],
+  ['renderer', /\b(render\w*|canvas|draw(ing)?|svg|paint\w*|graphics|scenes?|camera|viewport|display|ink|animations?|fonts?|images?|media)\b/i],
+  ['interaction', /\b(drag\w*|drop|pan|zoom|select\w*|keyboard|keys|mouse|pointer|touch|gestures?|editor|editing|tools?|menus?|input|undo|redo|history)\b/i],
+  ['ui', /\b(boards?|kits?|templates?|workshops?|themes?|styles?|widgets?|views?|pages?|ui|panels?|toolbars?|dialogs?|components)\b/i],
+]
+const libraryText = (element) => {
+  const dirs = (element.owns || []).map((g) => (g.endsWith('/**') ? g.slice(0, -3) : g.split('/').slice(0, -1).join('/')))
+  return ` ${[element.name, ...new Set(dirs)].join(' ')} `.replace(/[/_.-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')
+}
+
+/** The role a part of a library is drawn as, from its name and folders (a library module when none matches). */
+export function libraryRole(element) {
+  const text = libraryText(element || {})
+  return LIBRARY_WORDS.find(([, re]) => re.test(text))?.[0] ?? 'library'
+}
+
+/**
+ * Whether a repository only ships code for other code: its scan found no service and no endpoint
+ * (model: { services, endpoints }), and its spec has no store and no container that runs (each is a
+ * shipped package, or code in a folder with no technology and no deploy unit of its own).
+ */
+export function libraryRepo(spec, model) {
+  if (!spec || !model || (model.services || []).length || (model.endpoints || []).length) return false
+  const parts = (spec.elements || []).filter((e) => e.kind === 'container' || e.kind === 'store')
+  return parts.length > 0 && parts.every((e) => e.kind === 'container' && !e.service && (e.role === 'package' || (e.role === 'service' && !e.tech)))
+}
+
+/**
+ * A library repository's spec with each code part marked with the role it is drawn as (drawAs); a
+ * shipped package keeps its own look. Any other spec is returned as it is.
+ */
+export function libraryParts(spec, model) {
+  if (!libraryRepo(spec, model)) return spec
+  const code = new Set(spec.elements.filter((e) => e.kind === 'container' && e.role === 'service').map((e) => e.key))
+  return {
+    ...spec,
+    elements: spec.elements.map((e) => (code.has(e.key) || (e.kind === 'component' && code.has(e.parent)) ? { ...e, drawAs: libraryRole(e) } : e)),
+  }
 }

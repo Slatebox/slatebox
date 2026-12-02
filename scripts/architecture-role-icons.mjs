@@ -26,6 +26,8 @@ export const PINNED = Object.freeze({
   server: '8391920', gear: '9427', clock: '8131588', bolt: '470571', container: '2804259', inbox: '6861920',
   broadcast: '4376405', database: '6001', speed: '8337835', search: '43719', bucket: '2009206', cloud: '6406473',
   pulse: '1893818', code: '4743032', folder: '8139231', package: '6883494',
+  // a library's parts (2026-12-02): renderer, data model, layout, plugin API, export, interaction, shapes
+  brush: '7199929', hierarchy: '54983', grid: '7231', puzzle: '6447172', export: '4100831', pointer: '16926', polygon: '17101',
 })
 
 async function main() {

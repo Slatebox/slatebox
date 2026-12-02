@@ -14,6 +14,7 @@
 // flows:<repo> (each view's line state, for calm lines), chg:<repo>:<sha>:<what> (the What changed
 // cards). The cursor keeps shas and deploy stamps.
 import { buildModel } from '/imports/api/common/architecture/model.mjs'
+import { libraryParts } from '/imports/api/common/architecture/element-look.mjs'
 import { diffCounts, specDiff } from '/imports/api/common/architecture/spec-diff.mjs'
 import { SPEC_VERSION } from '/imports/api/common/architecture/spec.mjs'
 import { factsAt } from '/imports/api/common/architecture/scan.mjs'
@@ -178,6 +179,7 @@ export default async function run(ctx) {
   // container's components first, so every slate exists before any links to it.
   const models = []
   const slates = []
+  const noApi = []
   for (const repo of config.repos) {
     const m = await ctx.ledger.get(`model:${repo}`)
     if (!m) continue
@@ -195,10 +197,14 @@ export default async function run(ctx) {
         const full = facts ? buildModel({ repo, sha: m.sha, facts: facts.facts, context: facts.context, config }) : null
         if (full) code = { files: [...new Set(full.modules.flatMap((x) => x.files))], fileEdges: full.fileEdges || [] }
       }
-      slates.push(...specViews(spec, { ref: m.branch || m.sha, flowState, stateOut, folders: specFolders(spec), collections: m.evidence?.meteor?.collections || {}, deploys: cursor.deploys, drills, ...code }))
+      // a library's parts drawn as what they do (renderer, data model, layout...), not as servers
+      slates.push(...specViews(libraryParts(spec, m), { ref: m.branch || m.sha, flowState, stateOut, folders: specFolders(spec), collections: m.evidence?.meteor?.collections || {}, deploys: cursor.deploys, drills, ...code }))
       if (JSON.stringify(stateOut) !== JSON.stringify(flowState)) await ctx.ledger.upsert([{ key: `flows:${repo}`, kind: 'flows', data: stateOut }])
     }
-    if (views.api) slates.push({ ...apiSurface(m, { now }), ...(spec && { folder: specFolders(spec).product }) })
+    // the API surface only for a repository with endpoints: a library's would only say it has none
+    // (2026-12-02); one drawn before is deleted to the trash (desired.drop)
+    if (views.api && m.endpoints?.length) slates.push({ ...apiSurface(m, { now }), ...(spec && { folder: specFolders(spec).product }) })
+    else if (views.api) noApi.push(`api/${repo}`)
   }
   // the service map across repositories: only with two or more (one repository's is its Containers view)
   if (views.serviceMap && models.length > 1) slates.push(serviceMap(models, { deploys: cursor.deploys, now }))
@@ -207,6 +213,6 @@ export default async function run(ctx) {
     ? `${models.map((m) => `${m.repo} @ ${shortSha(m.sha)}`).join(', ')}: ${slates.filter((s) => s.role === 'arch-components').length} container views, ${models.reduce((n, m) => n + m.services.length, 0)} services, ${models.reduce((n, m) => n + m.endpoints.length, 0)} endpoints.`
     : 'No repository read yet.'
   // the service map of an earlier version, drawn now only across two or more repositories: with one, it goes
-  const drop = models.length <= 1 ? ['service-map'] : []
+  const drop = [...(models.length <= 1 ? ['service-map'] : []), ...noApi]
   return { desired: { slates, drop, ...(partial && { partial }) }, writes, summary, stats }
 }

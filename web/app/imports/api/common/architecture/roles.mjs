@@ -126,9 +126,18 @@ export const ROLE_LOOKS = Object.freeze({
   storage: { label: 'Storage', shape: { outline: 'bucket' }, colors: look('#f5ede3', '#92400e'), size: { width: 180, height: 130 }, icon: 'bucket', iconAt: { x: 0.5, y: 0.42 } },
   ui: { label: 'Interface', shape: { outline: 'window' }, colors: look('#f0f9ff', '#0369a1'), size: { width: 190, height: 130 }, icon: 'browser', iconAt: { x: 0.5, y: 0.4 } },
   admin: { label: 'Admin', shape: { outline: 'shield' }, colors: look('#fce7f3', '#be185d'), size: { width: 170, height: 140 }, icon: 'gear', iconAt: { x: 0.5, y: 0.33 } },
+  // A library's parts (2026-12-02: a library repository's Containers were all one look): what each
+  // part of the code does for the code that uses it (element-look.mjs libraryRole).
+  renderer: { label: 'Renderer', shape: { outline: 'window' }, colors: look('#f5f3ff', '#7c3aed'), size: { width: 190, height: 130 }, icon: 'brush', iconAt: { x: 0.5, y: 0.4 } },
+  model: { label: 'Data model', shape: { outline: 'card' }, colors: look('#ecfdf5', '#047857'), size: { width: 190, height: 130 }, icon: 'hierarchy', iconAt: { x: 0.5, y: 0.42 } },
+  layout: { label: 'Layout engine', shape: { outline: 'hexagon' }, colors: look('#ecfccb', '#4d7c0f'), size: { width: 190, height: 120 }, icon: 'grid', iconAt: { x: 0.5, y: 0.33 } },
+  plugin: { label: 'Plugin API', shape: { outline: 'pentagon' }, colors: look('#cffafe', '#0e7490'), size: { width: 180, height: 130 }, icon: 'puzzle', iconAt: { x: 0.5, y: 0.4 } },
+  export: { label: 'Export', shape: { outline: 'gateway' }, colors: look('#ffedd5', '#c2410c'), size: { width: 200, height: 110 }, icon: 'export', iconAt: { x: 0.42, y: 0.36 } },
+  interaction: { label: 'Interaction', shape: 'roundedrectangle', colors: look('#e0f2fe', '#0369a1'), size: { width: 180, height: 110 }, icon: 'pointer', iconAt: { x: 0.5, y: 0.33 } },
+  shapes: { label: 'Shapes', shape: { outline: 'octagon' }, colors: look('#fef3c7', '#b45309'), size: { width: 170, height: 120 }, icon: 'polygon', iconAt: { x: 0.5, y: 0.33 } },
 })
-/** The roles of the architecture views (System context, Containers, Components). */
-export const C4_ROLES = Object.freeze(['actor', 'system', 'web-app', 'server', 'relay', 'store', 'proxy', 'job', 'library', 'external', 'auth', 'billing', 'agent', 'integration', 'api', 'storage', 'ui', 'admin'])
+/** The roles of the architecture views (System context, Containers, Components), a library's parts' included. */
+export const C4_ROLES = Object.freeze(['actor', 'system', 'web-app', 'server', 'relay', 'store', 'proxy', 'job', 'library', 'external', 'auth', 'billing', 'agent', 'integration', 'api', 'storage', 'ui', 'admin', 'renderer', 'model', 'layout', 'plugin', 'export', 'interaction', 'shapes'])
 export const ROLES = Object.freeze(Object.keys(ROLE_LOOKS))
 /** The roles of running things (the service map's notes). */
 export const SERVICE_ROLES = Object.freeze(ROLES.filter((r) => ROLE_LOOKS[r].tier !== undefined))

@@ -31,13 +31,15 @@ const TIER = Object.freeze({
   actor: 0,
   proxy: 1, 'web-app': 1, frontend: 1, ui: 1, gateway: 1, cdn: 1,
   system: 1, server: 1, relay: 1, api: 1, library: 1, service: 1, agent: 1, integration: 1, billing: 1, admin: 1, worker: 1,
+  plugin: 1, renderer: 1, model: 1, layout: 1, export: 1, interaction: 1, shapes: 1,
   auth: 2, store: 2, storage: 2, database: 2, cache: 2, search: 2, objectstore: 2, queue: 2, stream: 2, job: 2, scheduler: 2,
   external: 3, observability: 3,
 })
 const tierOf = (el) => TIER[elementRole(el)] ?? 1
 // The Containers view's bands: people; ways in (and what is shipped to developers, beside them); the
 // core; data and support; outside systems.
-const L2_TIER = Object.freeze({ actor: 0, proxy: 1, 'web-app': 1, gateway: 1, cdn: 1, api: 1, library: 1, server: 2, relay: 2, service: 2, worker: 2, store: 3, job: 3, auth: 3, database: 3, cache: 3, search: 3, objectstore: 3, queue: 3, stream: 3, external: 4, observability: 4 })
+// (a library's parts: its ways in, the plugin API and its operations, beside what is shipped; the rest its core)
+const L2_TIER = Object.freeze({ actor: 0, proxy: 1, 'web-app': 1, gateway: 1, cdn: 1, api: 1, library: 1, plugin: 1, server: 2, relay: 2, service: 2, worker: 2, store: 3, job: 3, auth: 3, database: 3, cache: 3, search: 3, objectstore: 3, queue: 3, stream: 3, external: 4, observability: 4 })
 const l2TierOf = (el) => L2_TIER[elementRole(el)] ?? 2
 
 const productOf = (spec) => elementOf(spec, keys.system(spec.repo))?.name || String(spec.repo).split('/').pop()
@@ -451,7 +453,7 @@ function moduleView(spec, part, { ref, folders, files, fileEdges, ctxCrumb, ctrC
   const keyOf = (g) => `mod:${part.key}:${g}`
   const nameOf = (g) => (g === '(top)' ? `${part.name} files` : g === '(more)' ? `+${more.length} more folders` : g)
   const groups = [...new Set(mine.map(boxOf))].sort()
-  const look = elementLook({ kind: 'component', name: part.name, role: elementRole(part) })
+  const look = elementLook({ kind: 'component', name: part.name, role: elementRole(part), drawAs: part.drawAs })
   const nodes = wrapBands(groups.map((g) => {
     const dir = g === '(top)' || g === '(more)' ? root : [root, g].filter(Boolean).join('/')
     const url = treeUrl(repo, ref, dir)
