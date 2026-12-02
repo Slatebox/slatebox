@@ -28,7 +28,10 @@ import { rulesSpec } from '/imports/api/common/architecture/rules.mjs'
 import { fileLike, ownsFile, SPEC_LIMITS } from '/imports/api/common/architecture/spec.mjs'
 import { conceptMaterial, conceptsHash, goodConceptName, MODULE_LIMITS, partConcepts } from './modules.mjs'
 
-export const ARCHITECT_LIMITS = Object.freeze({ calls: 8, containerFiles: 40, folders: 80, sample: 6, readme: 1500, overlap: 0.6, drift: 0.15, maxIn: 12000, maxOut: 2500 })
+// maxOut: the recipe meter's own cap (metering.mjs AI_CALL_LIMITS). A reasoning model spends most of it thinking
+// before it answers: at 2500 muse-ember (its default effort) ran out on 24 of 27 architect calls without an answer
+// (2026-12-02 comparison); a model that does not reason uses only what it needs.
+export const ARCHITECT_LIMITS = Object.freeze({ calls: 8, containerFiles: 40, folders: 80, sample: 6, readme: 1500, overlap: 0.6, drift: 0.15, maxIn: 12000, maxOut: 4000 })
 const NAME = { type: 'string', minLength: 1, maxLength: 40 }
 const PURPOSE = { type: 'string', minLength: 1, maxLength: 200 }
 export const SYSTEM_SCHEMA = Object.freeze({
@@ -352,7 +355,7 @@ export async function architectSpec(ctx, { model, context, config = {}, stored =
 // folders and what they hold, not their files), at most 6 a run (the rest keep the rules' names until a
 // later run), each concept a plain name and a few words of what it does. Ledger row concepts:<repo>
 // { [part key]: { hash, names: { [concept id]: { name, summary } } } }.
-export const CONCEPT_LIMITS = Object.freeze({ calls: 6, maxIn: 4000, maxOut: 1500, summaryChars: 60 })
+export const CONCEPT_LIMITS = Object.freeze({ calls: 6, maxIn: 4000, maxOut: 2000, summaryChars: 60 })
 export const CONCEPTS_SCHEMA = Object.freeze({
   type: 'object',
   additionalProperties: false,
