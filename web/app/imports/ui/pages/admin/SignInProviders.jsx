@@ -130,7 +130,7 @@ export default function SignInProviders() {
       eyebrow={<Link component={RouterLink} to="/admin" underline="hover" variant="body2">Server admin</Link>}
       subtitle="Let people continue with Google, GitHub or Microsoft. A provider's button shows on the sign-in page only once it is set up here.">
       <Box sx={{ display: 'grid', gap: 2.5, py: 2 }}>
-        <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 760 }}>
+        <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 720 }}>
           A provider signs a person in to the account with the same address only when the provider has verified the address;
           otherwise it makes a new account. A guest who signs in keeps their slates. Teams that require single sign-on for
           their domain keep requiring it: their members cannot use these buttons. A self-hosted server can also set these in its
