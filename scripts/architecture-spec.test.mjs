@@ -135,7 +135,9 @@ test('this repository (frozen facts): a valid spec within every cap; App server 
   assert.ok(spec.notDrawn.files > 100, `${spec.notDrawn.files} files not drawn`)
   const owners = spec.elements.filter((e) => e.kind === 'component' || (e.kind === 'container' && !spec.views.components[e.key]))
   for (const f of files.filter((x) => /^(scripts|self-host)\//.test(x) || /^web\/app\/(scripts|public|private)\//.test(x))) assert.ok(!owners.some((o) => ownsFile(o, f)), `${f} is not drawn`)
-  assert.match(spec.legend[0], /^Not drawn: tooling, test support, build files and assets \(\d+ files\)\.$/)
+  // (restated 2026-12-01, redesign S8: the words carry no count, so a tooling file added changes no slate;
+  // the count is spec.notDrawn.files, asserted above)
+  assert.equal(spec.legend[0], 'Not drawn: tooling, test support, build files and assets.')
   // the flows between deploy units, each shown by the code or the compose file
   const upper = spec.flows.filter((f) => el.get(f.from).kind !== 'component' && el.get(f.to).kind !== 'component').map((f) => `${el.get(f.from).name} -> ${el.get(f.to).name}`)
   for (const f of ['Users -> Proxy', 'Proxy -> App server', 'Browser app -> App server', 'App server -> MongoDB', 'Collab relay -> MongoDB', 'Database setup -> MongoDB', 'Outside agents -> MCP server']) assert.ok(upper.includes(f), f)

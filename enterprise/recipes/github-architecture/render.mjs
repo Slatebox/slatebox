@@ -126,24 +126,42 @@ export function changeBoards(rows, { now = Date.now() } = {}) {
   return older.length ? [board, archive] : [board]
 }
 
-/** The change cards a model delta makes (labels in plain words, each linking to its commit). */
+// A part's word on a card, by its kind.
+const KIND_WORD = Object.freeze({ container: 'container', component: 'part', store: 'data store', external: 'outside system', person: 'users', system: 'system' })
+
+/**
+ * The change cards a spec diff makes (spec-diff.mjs specDiff), in plain words, each linking to its
+ * commit: one card per box added, removed, renamed or moved, per line added or dropped and per new
+ * import cycle between parts. A box's own lines and parts go on its card (a new compose service is one
+ * card, a new SDK one card). Merged pull requests get a card only when the architecture changed. An
+ * empty diff makes no card.
+ */
 export function changeRows(repo, sha, delta, { at, before, after, merged = [] }) {
-  const name = (key, model) => model?.modules.find((x) => x.key === key)?.name ?? model?.services.find((x) => x.key === key)?.label ?? key.split(':').pop()
+  if (!delta || delta.empty) return []
+  const el = (spec) => new Map((spec?.elements || []).map((e) => [e.key, e]))
+  const was = el(before)
+  const now = el(after)
+  const name = (key) => now.get(key)?.name ?? was.get(key)?.name ?? key.split(':').pop()
   const link = sha ? commitUrl(repo, sha) : null
   const rows = []
   const add = (id, label) => rows.push({ key: `chg:${repo}:${shortSha(sha)}:${id}`, kind: 'change', data: { label, at, repo, link }, sourceRef: link })
-  for (const r of delta.renamed) add(`ren:${r.from}`, `Renamed module ${name(r.from, before)} → ${name(r.to, after)}`)
-  const renamedFrom = new Set(delta.renamed.map((r) => r.from))
-  const renamedTo = new Set(delta.renamed.map((r) => r.to))
-  for (const x of delta.added.modules) if (!renamedTo.has(x.key)) add(`mod+:${x.key}`, `Added module ${x.name}`)
-  for (const x of delta.removed.modules) if (!renamedFrom.has(x.key)) add(`mod-:${x.key}`, `Removed module ${x.name}`)
-  for (const e of delta.added.moduleEdges) add(`dep+:${e.from}->${e.to}`, `New dependency ${name(e.from, after)} → ${name(e.to, after)}`)
-  for (const e of delta.removed.moduleEdges) add(`dep-:${e.from}->${e.to}`, `Dropped dependency ${name(e.from, before)} → ${name(e.to, before)}`)
-  for (const c of delta.newCycles) add(`cyc:${c.join('|')}`, `Import cycle introduced: ${c.map((k) => name(k, after)).join(' → ')}`)
-  for (const s of delta.added.services) add(`svc+:${s.key}`, `Added service ${s.label}`)
-  for (const s of delta.removed.services) add(`svc-:${s.key}`, `Removed service ${s.label}`)
-  for (const e of delta.added.endpoints) add(`api+:${e.key}`, `New endpoint ${e.method} ${e.path}`)
-  for (const e of delta.removed.endpoints) add(`api-:${e.key}`, `Removed endpoint ${e.method} ${e.path}`)
-  for (const pr of merged) rows.push({ key: `chg:${repo}:pr:${pr.number}`, kind: 'change', data: { label: `Merged #${pr.number}${pr.title ? ` ${pr.title}` : ''}`, at, repo, link: `https://github.com/${repo}/pull/${pr.number}` }, sourceRef: `https://github.com/${repo}/pull/${pr.number}` })
+  const born = new Set(delta.added.elements.map((e) => e.key))
+  const gone = new Set(delta.removed.elements.map((e) => e.key))
+  for (const e of delta.added.elements) {
+    if (e.kind === 'system' || (e.parent && born.has(e.parent))) continue
+    const label = e.kind === 'component' ? `New part of ${name(e.parent)}: ${e.name}` : e.kind === 'external' ? `Now uses ${e.name}` : `New ${KIND_WORD[e.kind] || 'box'}: ${e.name}${e.tech ? ` [${e.tech}]` : ''}`
+    add(`add:${e.key}`, label)
+  }
+  for (const e of delta.removed.elements) {
+    if (e.kind === 'system' || (e.parent && gone.has(e.parent))) continue
+    add(`rem:${e.key}`, e.kind === 'external' ? `No longer uses ${e.name}` : `Removed ${KIND_WORD[e.kind] || 'box'}: ${e.name}`)
+  }
+  for (const r of delta.renamed) add(`ren:${r.key}`, `Renamed ${r.from} → ${r.to}`)
+  for (const m of delta.moved) add(`mov:${m.key}`, `${name(m.key)} moved from ${m.from ? name(m.from) : 'the top'} to ${m.to ? name(m.to) : 'the top'}`)
+  const ends = (f, set) => set.has(f.from) || set.has(f.to)
+  for (const f of delta.added.flows) if (!ends(f, born)) add(`flow+:${f.from}->${f.to}`, `New link: ${name(f.from)} → ${name(f.to)}${f.intent ? ` (${f.intent})` : ''}`)
+  for (const f of delta.removed.flows) if (!ends(f, gone)) add(`flow-:${f.from}->${f.to}`, `Dropped link: ${name(f.from)} → ${name(f.to)}`)
+  for (const c of delta.newCycles) add(`cyc:${c.join('|')}`, `Import cycle between parts: ${[...c, c[0]].map(name).join(' → ')}`)
+  if (rows.length) for (const pr of merged) rows.push({ key: `chg:${repo}:pr:${pr.number}`, kind: 'change', data: { label: `Merged #${pr.number}${pr.title ? ` ${pr.title}` : ''}`, at, repo, link: `https://github.com/${repo}/pull/${pr.number}` }, sourceRef: `https://github.com/${repo}/pull/${pr.number}` })
   return rows
 }

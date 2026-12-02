@@ -214,23 +214,52 @@ export async function architectSpec(ctx, { model, context, config = {}, stored =
     const drawn = { ...(stored?.drawn || {}) }
     for (const e of spec.elements) drawn[e.key] = [...new Set([e.name, ...(drawn[e.key] || [])])].slice(0, 4)
     if (legend.length) spec.legend = [...(spec.legend || []), ...legend]
-    return { spec, partial, calls, state: { ...(state || {}), drawn } }
+    // the parts drawn, with their files' globs: the next run without the agent keeps them (calmRules)
+    const parts = {}
+    for (const [ctrKey, list] of Object.entries(spec.views?.components || {})) parts[ctrKey] = list.map((k) => spec.elements.find((e) => e.key === k)).filter(Boolean).map((e) => ({ key: e.key, name: e.name, purpose: e.purpose, globs: e.owns || [] }))
+    return { spec, partial, calls, state: { ...(state || {}), drawn, parts } }
   }
-  if (config.labels === false || !ctx.ai) return finish(rules, stored && { ...stored, hash: null }, null, 0)
 
   // The agent's last answer still fits: the same structure, or files placed by its folders with little drift.
   const reuse = (row) => {
     const components = {}
+    let drift = 0
     for (const [ctrKey, parts] of Object.entries(row.components || {})) {
       const ctr = rules.elements.find((e) => e.key === ctrKey)
       if (!ctr) return null
       const files = filesOf(ctr, all)
       const placed = placeFiles(parts, files)
       if (placed.problems.length || placed.unplaced > files.length * ARCHITECT_LIMITS.drift) return null
+      drift = Math.max(drift, files.length ? placed.unplaced / files.length : 0)
       components[ctrKey] = parts.map((p, i) => ({ ...p, files: files.filter((f) => placed.owners.get(f) === i) }))
     }
-    return build({ components, names: row.names || {} })
+    const spec = build({ components, names: row.names || {} })
+    // the share of a container's files the agent's last answer did not name (the Containers legend's Accuracy line)
+    if (drift > 0) spec.drift = Math.round(drift * 1000) / 1000
+    return spec
   }
+  // Without the agent: the parts drawn last time, when the files still fit them (new files placed by
+  // their folders, at most 15% of a container's files), so a push that only adds or edits files never
+  // reshapes the parts; else the rules' own parts.
+  const calmRules = () => {
+    if (!stored?.parts || !Object.keys(stored.parts).length) return rules
+    const components = {}
+    for (const [ctrKey, parts] of Object.entries(stored.parts)) {
+      const ctr = rules.elements.find((e) => e.key === ctrKey)
+      if (!ctr) return rules
+      const files = filesOf(ctr, all)
+      // globs of files since deleted are left out (a part with none left is gone, and the rules decide)
+      const live = parts.map((p) => ({ ...p, globs: (p.globs || []).filter((g) => files.some((f) => f === g || matchAny([g], f) || f.startsWith(`${g.replace(/\/\*\*$/, '')}/`))) })).filter((p) => p.globs.length)
+      if (live.length !== parts.length) return rules
+      components[ctrKey] = live
+    }
+    const again = reuse({ components, names: stored.names || {} })
+    if (!again) return rules
+    again.source = stored.source || 'rules'
+    return again
+  }
+  if (config.labels === false || !ctx.ai) return finish(calmRules(), stored && { ...stored, hash: null }, null, 0)
+
   const containerKeys = rules.elements.filter((e) => e.kind === 'container').map((e) => e.key).sort()
   const sameContainers = JSON.stringify(stored?.containers || null) === JSON.stringify(containerKeys)
   if (stored?.hash && (stored.hash === hash || sameContainers)) {
@@ -244,7 +273,7 @@ export async function architectSpec(ctx, { model, context, config = {}, stored =
   // Each run that asks the agent takes one use of the free agent allowance (else credits or an own key).
   if (ctx.ai.claim && !(await ctx.ai.claim())) {
     legend.push('Drawn from the code\'s structure alone: no agent requests are left today. The agent describes it on a later run.')
-    return finish(rules, stored, 'ai_refused', 0)
+    return finish(calmRules(), stored, 'ai_refused', 0)
   }
   let calls = 0
   let partial = null
@@ -260,7 +289,7 @@ export async function architectSpec(ctx, { model, context, config = {}, stored =
   if (!sys) {
     partial = 'ai_refused'
     legend.push('Drawn from the code\'s structure alone: the agent could not answer this time.')
-    return finish(rules, stored, partial, calls)
+    return finish(calmRules(), stored, partial, calls)
   }
   const keysNow = new Set(rules.elements.filter((e) => e.kind !== 'component').map((e) => e.key))
   for (const e of sys.elements || []) if (keysNow.has(e.key) && goodName(e.name)) names[e.key] = { name: words(e.name).join(' '), purpose: cut(e.purpose, 200) }

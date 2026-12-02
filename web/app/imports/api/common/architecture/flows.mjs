@@ -166,8 +166,13 @@ function legendOf(spec, hidden) {
   const cap = hidden.filter((l) => l.why === 'cap')
   const weak = hidden.filter((l) => l.why === 'weak')
   const parts = []
-  if (cap.length) parts.push(`${cap.length} more link${cap.length === 1 ? '' : 's'} not drawn: ${cap.slice(0, 6).map((l) => `${name.get(l.from) ?? l.from} → ${name.get(l.to) ?? l.to}`).join(', ')}${cap.length > 6 ? ', and more' : ''}.`)
-  if (weak.length) parts.push(`${weak.length} weak code link${weak.length === 1 ? '' : 's'} (a single import) not drawn.`)
+  // no counts, and only lines as strong as the views draw, by name: a push that only edits code (one
+  // import more or less) leaves the words as they were (redesign S8, calm pushes)
+  if (cap.length) {
+    const strong = cap.filter((l) => !l.importOnly || (l.weight || 0) >= FLOW_LIMITS.on).map((l) => `${name.get(l.from) ?? l.from} → ${name.get(l.to) ?? l.to}`).sort()
+    parts.push(strong.length ? `More links not drawn: ${strong.slice(0, 6).join(', ')}${cap.length > Math.min(6, strong.length) ? ', and more' : ''}.` : 'More links not drawn.')
+  }
+  if (weak.length) parts.push('Weak code links (a single import) are not drawn.')
   return parts.join(' ')
 }
 

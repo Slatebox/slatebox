@@ -72,7 +72,8 @@ test('a components view: its parts, the boxes around them, and its container\'s 
   const l3a = rollUp(spec, 'components', { parent: 'ctr:a' })
   assert.ok(!pairs(l3a).includes('cmp:a1->cmp:a2'))
   assert.ok(pairs(l3a).includes('cmp:a2->cmp:a1'))
-  assert.match(l3a.legend, /1 weak code link \(a single import\) not drawn\./)
+  // (restated 2026-12-01, redesign S8: no count in the words, so one import more or less changes no note)
+  assert.match(l3a.legend, /Weak code links \(a single import\) are not drawn\./)
 })
 
 test('at most 16 lines a slate: the rest are named in the legend, the view\'s own structure first', () => {
@@ -84,7 +85,8 @@ test('at most 16 lines a slate: the rest are named in the legend, the view\'s ow
   const r = rollUp(spec, 'components', { parent: 'ctr:a' })
   assert.equal(r.flows.length, FLOW_LIMITS.lines)
   assert.ok(r.hidden.length > 0)
-  assert.match(r.legend, /^\d+ more links? not drawn: .+\./)
+  // (restated 2026-12-01, redesign S8: named by name, no count, so the words stay put across pushes)
+  assert.match(r.legend, /^More links not drawn: .+ → .+\./)
   // the heaviest of the view's own lines are kept
   assert.ok(pairs(r).includes('cmp:x13->cmp:x0'))
 })

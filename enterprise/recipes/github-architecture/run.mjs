@@ -13,7 +13,8 @@
 // architect:<repo> (the agent's last answer and its structure), overrides:<repo> (a person's names),
 // flows:<repo> (each view's line state, for calm lines), chg:<repo>:<sha>:<what> (the What changed
 // cards). The cursor keeps shas and deploy stamps.
-import { buildModel, diffModels } from '/imports/api/common/architecture/model.mjs'
+import { buildModel } from '/imports/api/common/architecture/model.mjs'
+import { diffCounts, specDiff } from '/imports/api/common/architecture/spec-diff.mjs'
 import { SPEC_VERSION } from '/imports/api/common/architecture/spec.mjs'
 import { factsAt } from '/imports/api/common/architecture/scan.mjs'
 import { commitUrl, shortSha } from '../_github-code/look.mjs'
@@ -34,11 +35,21 @@ function reposOf(trigger, config) {
   return all
 }
 
-/** The spec of a model: the architect's (architect.mjs), kept in the ledger with its state. */
-async function specOf(ctx, repo, model, context, config, sourceRef) {
+/**
+ * The spec of a model: the architect's (architect.mjs), kept in the ledger with its state, and what
+ * changed since the spec kept before (spec-diff.mjs; null on a first spec). The spec remembers the commit
+ * its architecture last changed at (drawnSha): a push that only edits code keeps it, so no note changes.
+ */
+async function specOf(ctx, repo, model, context, config, sourceRef, beforeModel = null) {
   const stored = (await ctx.ledger.get(`architect:${repo}`)) ?? null
   const overrides = (await ctx.ledger.get(`overrides:${repo}`)) ?? {}
+  const kept = (await ctx.ledger.get(`spec:${repo}`)) ?? null
   const made = await architectSpec(ctx, { model, context, config, stored, overrides })
+  const comparable = kept?.version === SPEC_VERSION ? kept : null
+  const filesOf = (m) => [...new Set((m?.modules || []).flatMap((x) => x.files))].sort()
+  made.diff = comparable ? specDiff(comparable, made.spec, beforeModel ? { files: { before: filesOf(beforeModel), after: filesOf(model) } } : {}) : null
+  made.before = comparable
+  made.spec.drawnSha = made.diff?.empty ? comparable.drawnSha ?? comparable.sha : made.spec.sha
   if (made.calls) ctx.log('info', 'architect', `${repo}: the agent described the architecture in ${made.calls} request${made.calls === 1 ? '' : 's'}${made.partial ? ' (in part)' : ''}`)
   await ctx.ledger.upsert([
     { key: `architect:${repo}`, kind: 'architect', data: made.state },
@@ -101,51 +112,45 @@ export default async function run(ctx) {
       continue
     }
     const model = { ...buildModel({ repo, sha: head.sha, facts: scan.facts, context: scan.context, config }), branch: head.defaultBranch, at: now }
-    const before = (await ctx.ledger.get(`model:${repo}`)) ?? null
-    const delta = diffModels(before, model)
-    // A module renamed in code (the same files under a new folder): its note takes the person's
-    // words and colors from the old one (reconcile reads carryFrom once).
-    model.renamed = before ? delta.renamed : []
+    const beforeModel = (await ctx.ledger.get(`model:${repo}`)) ?? null
     await ctx.ledger.upsert([
       { key: `facts:${repo}`, kind: 'facts', data: { sha: scan.sha, configKey: scan.configKey, facts: scan.facts, context: scan.context }, sourceRef: commitUrl(repo, head.sha) },
       // (file-to-file imports are rebuilt from the facts whenever they are needed: not kept twice)
       { key: `model:${repo}`, kind: 'model', data: { ...model, fileEdges: undefined }, sourceRef: commitUrl(repo, head.sha) },
     ])
     await takeOverrides(ctx, repo)
-    const made = await specOf(ctx, repo, model, scan.context, config, commitUrl(repo, head.sha))
+    const made = await specOf(ctx, repo, model, scan.context, config, commitUrl(repo, head.sha), beforeModel)
     if (made.partial) partial = made.partial
     if (scan.skipped?.length) ctx.log('warn', 'files_skipped', `${scan.skipped.length} files over 1 MB in ${repo} were not read`)
     ctx.log('info', `scan_${scan.mode}`, `${repo} @ ${shortSha(head.sha)}: ${model.modules.length} modules, ${model.services.length} services, ${model.endpoints.length} endpoints`)
 
-    // What changed, when there was a before to compare with (a first scan is not a change).
-    if (before) {
+    // What changed, when there was a spec before to compare with (a first scan is not a change). An
+    // empty diff (a push that only edits code) makes no card, no event and so no pull request.
+    const delta = made.diff
+    if (delta) {
       const merged = []
       for (const c of scan.commits || []) {
         const m = MERGE_LINE.exec(c.message)
         if (m) merged.push({ number: Number(m[1]), title: (m[2] || '').slice(0, 120) })
       }
-      const rows = changeRows(repo, head.sha, delta, { at: now, before, after: model, merged })
+      const rows = changeRows(repo, head.sha, delta, { at: now, before: made.before, after: made.spec, merged })
       if (rows.length) await ctx.ledger.upsert(rows)
-      for (const e of delta.added.moduleEdges.slice(0, 20)) ctx.emit('architecture.new_dependency', { repo, from: e.from, to: e.to })
-      for (const c of delta.newCycles.slice(0, 10)) ctx.emit('architecture.cycle_detected', { repo, modules: c })
-      for (const r of delta.renamed) ctx.emit('architecture.renamed', { repo, from: r.from, to: r.to, overlap: r.overlap })
-      if (!delta.empty)
-        ctx.emit('architecture.updated', {
-          repo,
-          sha: head.sha,
-          // flat: an event's data is names and numbers (enterprise/common/recipes/events.mjs)
-          modulesAdded: delta.added.modules.length, edgesAdded: delta.added.moduleEdges.length, servicesAdded: delta.added.services.length, endpointsAdded: delta.added.endpoints.length,
-          modulesRemoved: delta.removed.modules.length, edgesRemoved: delta.removed.moduleEdges.length, servicesRemoved: delta.removed.services.length, endpointsRemoved: delta.removed.endpoints.length,
-        })
+      const nameOf = (key) => made.spec.elements.find((e) => e.key === key)?.name ?? made.before.elements.find((e) => e.key === key)?.name ?? key
+      // flat: an event's data is names and numbers (enterprise/common/recipes/events.mjs)
+      for (const f of delta.added.flows.slice(0, 20)) ctx.emit('architecture.new_flow', { repo, from: f.from, to: f.to, fromName: nameOf(f.from), toName: nameOf(f.to), intent: f.intent ?? null, protocol: f.protocol ?? null })
+      for (const c of delta.newCycles.slice(0, 10)) ctx.emit('architecture.cycle_detected', { repo, parts: c, names: c.map(nameOf) })
+      for (const r of delta.renamed) ctx.emit('architecture.renamed', { repo, key: r.key, from: r.from, to: r.to })
+      if (!delta.empty) ctx.emit('architecture.updated', { repo, sha: head.sha, ...diffCounts(delta) })
       if (config.checkRun && trigger.event === 'github.push') {
-        const changedModules = delta.added.modules.length + delta.removed.modules.length
+        const counts = diffCounts(delta)
+        const boxes = counts.containersAdded + counts.componentsAdded + counts.outsideAdded + counts.storesAdded + counts.containersRemoved + counts.componentsRemoved + counts.outsideRemoved + counts.storesRemoved
         writes.push({
           kind: 'github.check_run',
           target: { repo, headSha: head.sha },
           body: {
             name: 'Slatebox architecture',
             title: delta.empty ? 'No architectural change' : 'Architecture changed',
-            summary: `${changedModules} module${changedModules === 1 ? '' : 's'} changed, ${delta.added.moduleEdges.length} new dependenc${delta.added.moduleEdges.length === 1 ? 'y' : 'ies'}, ${model.cycles.length} cycle${model.cycles.length === 1 ? '' : 's'}.`,
+            summary: `${boxes} part${boxes === 1 ? '' : 's'} added or removed, ${counts.flowsAdded} new link${counts.flowsAdded === 1 ? '' : 's'}, ${delta.newCycles.length} new import cycle${delta.newCycles.length === 1 ? '' : 's'}.`,
             detailsSlate: { role: 'arch-containers', key: repo },
           },
           key: `check:${repo}:${head.sha}`,

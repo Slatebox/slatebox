@@ -2,7 +2,7 @@
 // Not MIT: see enterprise/README.md.
 //
 // The events a recipe sends to outbound webhooks: the common ones every recipe emits, and the
-// recipe's own (named in its manifest, e.g. architecture.new_dependency). Each event's data is a
+// recipe's own (named in its manifest, e.g. architecture.new_flow). Each event's data is a
 // small object of ids, counts, codes and Slatebox's own addresses, never note text, tokens or a
 // vendor's words: a receiver that needs the content reads it through the API with its own rights.
 // Browser-safe (the webhook form lists the events from here).

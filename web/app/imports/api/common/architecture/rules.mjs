@@ -157,10 +157,17 @@ function containersOf(model, drawn, outEdges, inEdges) {
   }
   // Shipped packages (not the Meteor app): an MCP server, connectors, command-line tools, libraries
   const pkgKinds = new Map()
+  // a package a compose service builds is that service's own container, not one of the shipped libraries
+  const builtDirs = (ev.services || []).filter((s) => s.build).map((s) => ({ dir: joinBuild(s), name: s.name }))
   for (const p of [...(ev.packages || [])].sort((a, b) => (a.dir < b.dir ? -1 : 1))) {
     if (!p.dir || meteorApps.includes(p) || matchAny(TOOLING, `${p.dir}/x.js`)) continue
     const files = drawn.filter((f) => !claimed.has(f) && under(f, p.dir))
     if (!files.length) continue
+    const deployed = builtDirs.find((b) => b.dir && (b.dir === p.dir || under(b.dir, p.dir) || under(p.dir, b.dir)))
+    if (deployed) {
+      list.push({ name: humanize(deployed.name), role: 'service', tech: p.name || '', purpose: `The ${deployed.name} service.`, files: take(files), kind: 'code', tags: [], dir: p.dir })
+      continue
+    }
     const name = `${p.name || p.dir}`
     const kind = /mcp/i.test(name) ? 'mcp' : /^integrations\//.test(p.dir) || /n8n|zapier|plugin|connector/i.test(name) ? 'connector' : p.entries.some((e) => e.kind === 'bin') ? 'cli' : 'library'
     const g = pkgKinds.get(kind) || pkgKinds.set(kind, []).get(kind)
@@ -476,6 +483,35 @@ export function rulesSpec(model, { config = {}, context = {} } = {}) {
     const [a, b] = k.split('\n')
     flow(a, b, 'uses', 'import', Object.assign([{ kind: 'import', ref: p.ref }], { weight: p.n }))
   }
+  // imports of a whole package or folder (import '@acme/ledger', '../ledger/src') name a folder, not a
+  // file, so they are no file edge: the module edges carry them, between the containers that hold the two
+  // modules (most of their files), when no import between those containers' parts already shows it
+  const containerOfKey = (k) => (k && k.startsWith('cmp:') ? elements.find((e) => e.key === k)?.parent ?? null : k)
+  const holder = (mod) => {
+    const n = new Map()
+    for (const f of mod?.files || []) {
+      const c = containerOfKey(fileOwner.get(f))
+      if (c) n.set(c, (n.get(c) || 0) + 1)
+    }
+    return [...n].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1))[0]?.[0] ?? null
+  }
+  const modByKey = new Map((model.modules || []).map((m) => [m.key, m]))
+  const shownPairs = new Set(flows.map((f) => `${containerOfKey(f.from)}\n${containerOfKey(f.to)}`))
+  const byPackage = new Map()
+  for (const e of model.moduleEdges || []) {
+    const a = holder(modByKey.get(e.from))
+    const b = holder(modByKey.get(e.to))
+    if (!a || !b || a === b || shownPairs.has(`${a}\n${b}`)) continue
+    const k = `${a}\n${b}`
+    const ref = `${modByKey.get(e.from).path} -> ${modByKey.get(e.to).path}`
+    const p = byPackage.get(k) || byPackage.set(k, { n: 0, ref }).get(k)
+    p.n += e.weight || 1
+    if (ref < p.ref) p.ref = ref
+  }
+  for (const [k, p] of [...byPackage].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
+    const [a, b] = k.split('\n')
+    flow(a, b, 'uses', 'import', Object.assign([{ kind: 'import', ref: p.ref }], { weight: p.n }))
+  }
 
   // people
   const browser = containers.find((c) => c.side === 'client')
@@ -587,7 +623,8 @@ export function rulesSpec(model, { config = {}, context = {} } = {}) {
     views: { context: contextView, containers: sortStr(containerView).sort((a, b) => elementOrder(elements, a) - elementOrder(elements, b)), components },
     notDrawn: { files: notDrawnFiles.length, globs: notDrawnFiles.length ? globsFor(notDrawnFiles, all) : [], patterns: tooling },
     legend: [
-      ...(notDrawnFiles.length ? [`Not drawn: tooling, test support, build files and assets (${notDrawnFiles.length} files).`] : []),
+      // (no count in the words: a tooling file added changes no slate; notDrawn.files keeps it)
+      ...(notDrawnFiles.length ? ['Not drawn: tooling, test support, build files and assets.'] : []),
       ...((ev.vendors || []).length > vendors.length ? [`Seen once and not drawn: ${listWords((ev.vendors || []).filter((v) => !drawnVendor(v)).map((v) => v.name))}.`] : []),
     ],
   }

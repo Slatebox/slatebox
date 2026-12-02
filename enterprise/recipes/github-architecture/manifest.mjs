@@ -79,7 +79,7 @@ export const manifest = Object.freeze({
       describe: (scope) => `Add a neutral "Slatebox architecture" check to pushes in ${(scope?.repos || []).join(', ')}`,
     },
   ]),
-  events: Object.freeze(['architecture.updated', 'architecture.new_dependency', 'architecture.cycle_detected', 'architecture.renamed']),
+  events: Object.freeze(['architecture.updated', 'architecture.new_flow', 'architecture.cycle_detected', 'architecture.renamed']),
   intercepts: Object.freeze(['graph.ready', 'output.ready']),
   cost: Object.freeze({ class: 'high', tokensPerRun: [0, 64000], vendorCallsPerRun: [2, 200] }),
   // the architect's requests are charged as 'architecture': the free agent allowance first (metering.mjs recipeFeature)

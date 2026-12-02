@@ -73,18 +73,25 @@ function wrapBands(nodes, perRow = VIEW_LIMITS.perRow, frames = [], edges = []) 
   return nodes
 }
 
-/** The folder an element's owned files are in (its first glob's folder), or null. */
+/**
+ * The folder a part's link opens: the deepest folder holding most of it (at least 3/4: a whole folder it
+ * owns counts as 10 files, a single file as 1), so a stray file placed in it moves no link; or null.
+ */
 export function folderOf(el) {
   const owns = el.owns || []
   if (!owns.length) return null
-  const dirs = owns.map((g) => (g.endsWith('/**') ? g.slice(0, -3) : g.split('/').slice(0, -1).join('/')))
-  const parts = dirs.map((d) => d.split('/'))
-  const common = []
-  for (let i = 0; i < Math.min(...parts.map((p) => p.length)); i++) {
-    if (parts.every((p) => p[i] === parts[0][i])) common.push(parts[0][i])
-    else break
+  const weighted = owns.map((g) => (g.endsWith('/**') ? { dir: g.slice(0, -3), w: 10 } : { dir: g.split('/').slice(0, -1).join('/'), w: 1 }))
+  const total = weighted.reduce((n, x) => n + x.w, 0)
+  const cover = new Map()
+  for (const { dir, w } of weighted) {
+    const parts = dir.split('/').filter(Boolean)
+    for (let i = 1; i <= parts.length; i++) {
+      const d = parts.slice(0, i).join('/')
+      cover.set(d, (cover.get(d) || 0) + w)
+    }
   }
-  return common.filter(Boolean).join('/') || null
+  const best = [...cover].filter(([, w]) => w >= total * 0.75).sort((a, b) => b[0].split('/').length - a[0].split('/').length || b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]
+  return best ? best[0] : null
 }
 const treeUrl = (repo, ref, dir) => (ref && dir ? `https://github.com/${repo}/tree/${ref}/${dir.split('/').map(encodeURIComponent).join('/')}` : null)
 
@@ -100,7 +107,10 @@ function viewFlows(spec, level, { parent = null, flowState = {}, stateOut = {}, 
 }
 
 function legendNotes(spec, { legend = null, extra = [], nodes = [] }) {
-  const notes = [{ key: 'synced', text: `Synced from ${spec.repo} @ ${shortSha(spec.sha)}`, ...(spec.sha && { link: { url: commitUrl(spec.repo, spec.sha) } }), anchor: 'legend' }]
+  // the commit the architecture last changed at (spec.drawnSha), not the newest push: a push that only
+  // edits code changes no note (owner 2026-12-01: calm diagrams)
+  const sha = spec.drawnSha ?? spec.sha
+  const notes = [{ key: 'synced', text: `Architecture as of ${spec.repo} @ ${shortSha(sha)}`, ...(sha && { link: { url: commitUrl(spec.repo, sha) } }), anchor: 'legend' }]
   if (legend) notes.push({ key: 'lines', text: legend, anchor: 'legend' })
   for (const [k, text] of extra.entries()) notes.push({ key: `about:${k}`, text, anchor: 'legend' })
   const credit = iconCredits(nodes)
@@ -162,7 +172,8 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
       ...list.map((k) => {
         const c = el.get(k)
         const url = treeUrl(repo, ref, folderOf(c))
-        return node(c, { tier: 10, ...(url && { link: { url } }), text: boxText({ ...c, tech: '' }, plural(c.files, 'file')) })
+        // (no file count: a file added changes no box; SPEC.md lists each part's folders)
+        return node(c, { tier: 10, ...(url && { link: { url } }), text: boxText({ ...c, tech: '' }) })
       }),
       ...[...kept].map((k) => {
         const b = el.get(k)
@@ -229,6 +240,9 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
       ...r.boundary.filter((k) => el.get(k)?.kind === 'external').map((k) => node(el.get(k), { tier: l2TierOf(el.get(k)) })),
     ], VIEW_LIMITS.perRow, frames, r.flows)
     const extra = [...(spec.legend || [])]
+    // how much code is newer than the agent's last look, in steps of 5% (so it moves rarely)
+    const drift = Math.floor((spec.drift || 0) * 20) * 5
+    if (drift >= 5) extra.push(`Accuracy: about ${drift}% of the code in the agent's parts is newer than its last look; it looks again past 15%.`)
     for (const [env, d] of Object.entries(deploys).sort()) extra.push(`Deployed ${d.version} to ${env}${d.service ? ` (${d.service})` : ''} · ${new Date(d.at).toISOString().slice(0, 10)}`)
     out.push({
       role: VIEW_ROLES.containers,

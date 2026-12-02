@@ -4,6 +4,7 @@
 // understand the system, top to bottom (System context, Containers, each container's components,
 // how the parts talk, what is not drawn). Plain words; no code; the same spec gives the same file.
 import { SPEC_LIMITS } from './spec.mjs'
+import { FLOW_LIMITS } from './flows.mjs'
 
 const esc = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
 const list = (items) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`)
@@ -18,7 +19,7 @@ export function renderSpecMd(spec, { slateUrl = () => null } = {}) {
   const linked = (e) => (slateUrl(e.key) ? `[${e.name}](${slateUrl(e.key)})` : e.name)
   out.push(`# ${sys.name} architecture`, '')
   out.push(`${sys.purpose}`, '')
-  out.push(`This file is kept by the Living architecture recipe from ${spec.repo}${spec.sha ? ` at ${String(spec.sha).slice(0, 7)}` : ''}${spec.source === 'rules' ? ', drawn from the code\'s structure alone (no agent)' : ''}. Edits people make on the architecture slates are kept on the next update.`, '')
+  out.push(`This file is kept by the Living architecture recipe from ${spec.repo}${(spec.drawnSha ?? spec.sha) ? ` as of ${String(spec.drawnSha ?? spec.sha).slice(0, 7)}` : ''}${spec.source === 'rules' ? ', drawn from the code\'s structure alone (no agent)' : ''}. Edits people make on the architecture slates are kept on the next update.`, '')
 
   out.push('## System context', '')
   const people = spec.views.context.map((k) => by.get(k)).filter((e) => e?.kind === 'person')
@@ -60,10 +61,13 @@ export function renderSpecMd(spec, { slateUrl = () => null } = {}) {
   for (const f of upper.slice(0, SPEC_LIMITS.containers * 3)) out.push(`- ${esc(name(f.from))} → ${esc(name(f.to))}: ${esc(f.intent)}${f.protocol ? ` (${esc(f.protocol)})` : ''}`)
   if (!upper.length) out.push('- No connections between deploy units were found.')
   out.push('')
-  const parts = spec.flows.filter((f) => by.get(f.from)?.kind === 'component' && by.get(f.to)?.kind === 'component').sort((a, b) => b.weight - a.weight || (a.from < b.from ? -1 : 1)).slice(0, MAX_LINKS)
+  // the links between components the views draw (as many imports as a line needs), by name: a push
+  // that only edits code leaves this file as it was
+  const parts = spec.flows.filter((f) => by.get(f.from)?.kind === 'component' && by.get(f.to)?.kind === 'component' && (f.weight || 0) >= FLOW_LIMITS.on)
+    .sort((a, b) => (name(a.from) + name(a.to) < name(b.from) + name(b.to) ? -1 : 1)).slice(0, MAX_LINKS)
   if (parts.length) {
-    out.push('Busiest links between components:', '')
-    for (const f of parts) out.push(`- ${esc(name(f.from))} → ${esc(name(f.to))} (${f.weight} import${f.weight === 1 ? '' : 's'})`)
+    out.push('Main links between components:', '')
+    for (const f of parts) out.push(`- ${esc(name(f.from))} → ${esc(name(f.to))}`)
     out.push('')
   }
 

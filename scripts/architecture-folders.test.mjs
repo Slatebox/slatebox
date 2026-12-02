@@ -38,11 +38,13 @@ test('the folders mirror the architecture: Architecture › product, and a folde
   assert.equal(other.product[0].key, 'arch', 'one Architecture folder for every product')
 })
 
-// The sample monorepo, with code enough for its libraries to have components (6 areas of 4 files).
+// The sample monorepo, with code enough for its API to have components (6 areas of 4 files). Restated
+// 2026-12-01 (redesign S8): packages/api is built by the compose service api, so its code is the API
+// container's (its own Components view and folder), not the shipped libraries'.
 const BIG = { ...FILES, 'packages/api/src/db.ts': 'export const db = 1\n' }
 for (const area of ['billing', 'accounts', 'boards', 'search', 'files', 'teams'])
   for (let i = 0; i < 4; i += 1) BIG[`packages/api/src/${area}/${area}${i}.ts`] = `import { db } from '../db'\n${i ? `import './${area}0'\n` : ''}export const x${i} = 1\n`
-const L3 = `arch-components/ctr:${REPO}:libraries`
+const L3 = `arch-components/ctr:${REPO}:api`
 
 function githubWorld(clock) {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -95,20 +97,20 @@ test('a first run puts each view in the folder tree, and every drill-in and brea
   const { w, drive, placeOf, folderNamed, slateIdOf } = await installed()
   const arch = folderNamed('Architecture')
   const product = folderNamed('Platform')
-  const libraries = folderNamed('Libraries')
+  const apiFolder = folderNamed('API')
   assert.equal(arch.parentId, drive)
   assert.equal(product.parentId, arch._id)
-  assert.equal(libraries.parentId, product._id)
+  assert.equal(apiFolder.parentId, product._id)
   assert.equal(await placeOf(`arch-context/${REPO}`), product._id)
   assert.equal(await placeOf(`arch-containers/${REPO}`), product._id)
-  assert.equal(await placeOf(L3), libraries._id)
+  assert.equal(await placeOf(L3), apiFolder._id)
   // the first run suggests; kept, the notes are the slates'
   for (const roleKey of [`arch-context/${REPO}`, `arch-containers/${REPO}`, L3]) w.slates.keepAll(await slateIdOf(roleKey))
   const slate = async (roleKey) => w.projects.slates.get(await slateIdOf(roleKey))
   const url = async (roleKey) => `https://app.test/canvas/${(await slate(roleKey)).shareId}`
   // down: the system to its containers, a container to its components
   assert.equal(linkOf(await slate(`arch-context/${REPO}`), 'Platform\n5 containers'), await url(`arch-containers/${REPO}`))
-  assert.equal(linkOf(await slate(`arch-containers/${REPO}`), 'Libraries'), await url(L3))
+  assert.equal(linkOf(await slate(`arch-containers/${REPO}`), 'API\n'), await url(L3))
   // up: each child's breadcrumb, on the first run
   assert.equal(linkOf(await slate(`arch-containers/${REPO}`), 'Up: System context: Platform'), await url(`arch-context/${REPO}`))
   assert.equal(linkOf(await slate(L3), 'System context: Platform'), await url(`arch-context/${REPO}`))
@@ -142,12 +144,12 @@ test('a slate a person moved stays where they put it; the recipe still keeps it'
 
 test('a deleted folder is made again only when a slate goes in it', async () => {
   const { w, drive, placeOf, folderNamed, rerun } = await installed()
-  const libraries = folderNamed('Libraries')
+  const apiFolder = folderNamed('API')
   // a person deletes the folder: its slates move up (as projects.delete does), so the person placed them
-  for (const s of w.projects.slates.values()) if (s.projectId === libraries._id) s.projectId = libraries.parentId
-  w.projects.projects.delete(libraries._id)
+  for (const s of w.projects.slates.values()) if (s.projectId === apiFolder._id) s.projectId = apiFolder.parentId
+  w.projects.projects.delete(apiFolder._id)
   await rerun()
-  assert.equal(folderNamed('Libraries'), undefined, 'nothing had to go in it: not made again')
+  assert.equal(folderNamed('API'), undefined, 'nothing had to go in it: not made again')
   assert.notEqual(await placeOf(L3), drive)
 })
 
@@ -157,30 +159,30 @@ test('a product folder a person moved deep does not stop the run: new slates go 
   const product = folderNamed('Platform')
   // a manager drags the product's folder six levels down (the cap), and the container's folder is gone
   w.projects.projects.get(product._id).depth = 6
-  const libraries = folderNamed('Libraries')
+  const apiFolder = folderNamed('API')
   const state = await instance()
   w.projects.slates.delete(state.slateMap[L3])
-  w.projects.projects.delete(libraries._id)
+  w.projects.projects.delete(apiFolder._id)
   const slateMap = Object.fromEntries(Object.entries(state.slateMap).filter(([k]) => k !== L3))
   const placedIn = Object.fromEntries(Object.entries(state.placedIn || {}).filter(([k]) => k !== L3))
   await w.store.instances.updateOne({ _id: recipe.instanceId }, { $set: { slateMap, placedIn } })
   const done = await rerun()
   assert.equal(done.state, 'done', why(done))
   assert.equal(await placeOf(L3), product._id, 'made in the deepest folder it could reach')
-  assert.equal(folderNamed('Libraries'), undefined)
+  assert.equal(folderNamed('API'), undefined)
 })
 
 test('a slate put back in the recipe\'s own folder (an Auto-organize undone) is the recipe\'s to place again', async () => {
   const { w, drive, slateIdOf, placeOf, rerun, instance, folderNamed } = await installed()
-  const libraries = folderNamed('Libraries')
+  const apiFolder = folderNamed('API')
   const roleKey = L3
   const slate = w.projects.slates.get(await slateIdOf(roleKey))
   await w.projects.api.moveSlate('ana', slate.shareId, drive)
   await rerun()
   assert.equal((await instance()).placedIn[roleKey], null)
   // the undo puts it back where the recipe keeps it
-  await w.projects.api.moveSlate('ana', slate.shareId, libraries._id)
+  await w.projects.api.moveSlate('ana', slate.shareId, apiFolder._id)
   await rerun()
-  assert.equal((await instance()).placedIn[roleKey], libraries._id, 'placed by the recipe again')
-  assert.equal(await placeOf(roleKey), libraries._id)
+  assert.equal((await instance()).placedIn[roleKey], apiFolder._id, 'placed by the recipe again')
+  assert.equal(await placeOf(roleKey), apiFolder._id)
 })

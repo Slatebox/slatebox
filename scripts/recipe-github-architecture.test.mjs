@@ -18,6 +18,14 @@ function world() {
   const root = github.addRepo(REPO, { files: FILES })
   return { github, root, ledger: memoryLedger() }
 }
+// The API's three file imports of the ledger (a folder import is none), as many as a line needs to be
+// drawn (flows.mjs FLOW_LIMITS.on): PUSH_NEW_EDGE with one more in invoices.ts and one in index.ts.
+const INVOICES = 'packages/api/src/routes/invoices.ts'
+const API_INDEX = 'packages/api/src/index.ts'
+const THREE_IMPORTS = Object.freeze({
+  [INVOICES]: PUSH_NEW_EDGE[INVOICES].replace("import { listEntries } from '../../../ledger/src'\n", "import { listEntries } from '../../../ledger/src/index'\nimport { postEntry } from '../../../ledger/src/entries'\n"),
+  [API_INDEX]: FILES[API_INDEX].replace("import { invoices } from './routes/invoices'\n", "import { invoices } from './routes/invoices'\nimport { listEntries } from '../../ledger/src/entries'\n"),
+})
 const slate = (out, role, key) => out.desired.slates.find((s) => s.role === role && (key === undefined || s.key === key))
 const keys = (list) => list.map((x) => x.key).sort()
 
@@ -33,12 +41,14 @@ test('a first run reads the sample monorepo with one tarball call and keeps ever
 
   const l2 = slate(out, 'arch-containers')
   const byName = Object.fromEntries(l2.graph.nodes.map((n) => [n.text.split('\n')[0], n]))
-  assert.deepEqual(Object.keys(byName).sort(), ['API', 'Libraries', 'PostgreSQL', 'Redis', 'Worker'])
+  // (restated 2026-12-01, redesign S8: packages/api and packages/worker are what the compose services build,
+  // so they are those containers' code; the ledger package alone is shipped as a library)
+  assert.deepEqual(Object.keys(byName).sort(), ['API', 'Ledger library', 'PostgreSQL', 'Redis', 'Worker'])
   // each part drawn by its role (roles.mjs): a database a cylinder, never a plain rectangle, each with its icon
   assert.equal(byName.PostgreSQL.shape.name, 'cylinder')
   assert.ok(l2.graph.nodes.every((n) => n.shape !== 'rectangle' && n.icon && n.colors.textYAlign === 'bottom'), 'role shapes and icons')
   assert.match(l2.notes.find((n) => n.key === 'icons').text, /^Icons from Noun Project \(public domain\): /)
-  assert.deepEqual(l2.graph.edges.map((e) => `${e.from.split(':').pop()}->${e.to.split(':').pop()}: ${e.label}`).sort(), ['api->postgresql: reads and writes [SQL]', 'api->redis: reads and writes [Redis]', 'worker->postgresql: reads and writes [SQL]', 'worker->redis: reads and writes [Redis]'])
+  assert.deepEqual(l2.graph.edges.map((e) => `${e.from.split(':').pop()}->${e.to.split(':').pop()}: ${e.label}`).sort(), ['api->postgresql: reads and writes [SQL]', 'api->redis: reads and writes [Redis]', 'worker->ledger-library: uses', 'worker->postgresql: reads and writes [SQL]', 'worker->redis: reads and writes [Redis]'])
   assert.equal(l2.graph.layout, 'c4')
   assert.deepEqual(l2.graph.frames.map((f) => f.text), ['Platform', 'Shipped to developers'])
   // its breadcrumb links up to the System context, whose system box drills down to it
@@ -61,26 +71,33 @@ test('a first run reads the sample monorepo with one tarball call and keeps ever
   assert.ok(!stored.includes('secret@postgres'), 'no connection strings in the ledger')
 })
 
-test('a push adding one import adds exactly one module edge and one change card (1 compare + 1 contents call)', async () => {
+// Restated 2026-12-01 (redesign S8): changes are read from the spec (spec-diff.mjs), not from folder
+// modules: the API's first import of the ledger library is one new line on Containers and one card.
+test('a push adding the API\'s first imports of the ledger library adds one line and one change card (1 compare + 2 contents calls)', async () => {
   const w = world()
   const first = createTestContext({ github: w.github, config: CONFIG, ledger: w.ledger, now: () => NOW })
   const before = await recipe.run(first.ctx)
-  const sha = w.github.commit(REPO, { changes: PUSH_NEW_EDGE, message: 'Read invoices from the ledger' })
+  const three = THREE_IMPORTS
+  const sha = w.github.commit(REPO, { changes: three, message: 'Read invoices from the ledger' })
   w.github.reset()
   const push = { kind: 'vendor', event: 'github.push', repo: REPO, before: w.root, after: sha }
   const { ctx, events } = createTestContext({ github: w.github, config: CONFIG, ledger: w.ledger, cursor: first.state.cursor, trigger: push, now: () => NOW + 60000 })
   const after = await recipe.run(ctx)
   assert.deepEqual(w.github.calls.map((c) => `${c.method} ${c.path}`), [
-    `GET /repos/${REPO}`, `GET /repos/${REPO}/branches/main`, `GET /repos/${REPO}/compare/${w.root}...${sha}`, `GET /repos/${REPO}/contents/packages/api/src/routes/invoices.ts`,
+    `GET /repos/${REPO}`, `GET /repos/${REPO}/branches/main`, `GET /repos/${REPO}/compare/${w.root}...${sha}`, `GET /repos/${REPO}/contents/packages/api/src/index.ts`, `GET /repos/${REPO}/contents/packages/api/src/routes/invoices.ts`,
   ])
-  // one import inside a container draws nothing new: every view says the same (the legend names the new commit)
-  for (const role of ['arch-context', 'arch-containers']) assert.deepEqual(slate(after, role).graph, slate(before, role).graph, role)
+  // the System context is as it was; Containers has one more line, API -> Ledger library, and nothing else moves
+  assert.deepEqual(slate(after, 'arch-context').graph, slate(before, 'arch-context').graph)
+  const lines = (out) => slate(out, 'arch-containers').graph.edges.map((e) => `${e.from}->${e.to}`)
+  assert.deepEqual(lines(after).filter((l) => !lines(before).includes(l)), [`ctr:${REPO}:api->ctr:${REPO}:ledger-library`])
+  assert.deepEqual(slate(after, 'arch-containers').graph.nodes, slate(before, 'arch-containers').graph.nodes)
   const cards = slate(after, 'changes').boards[0].cards
   assert.equal(cards.length, 1)
-  assert.equal(cards[0].label, 'New dependency @acme/api → @acme/ledger')
+  assert.equal(cards[0].label, 'New link: API → Ledger library (uses)')
   assert.equal(cards[0].lane, 'this-week')
   assert.equal(cards[0].link.url, `https://github.com/${REPO}/commit/${sha}`)
-  assert.deepEqual(events.map((e) => e.event).sort(), ['architecture.new_dependency', 'architecture.updated'])
+  assert.deepEqual(events.map((e) => e.event).sort(), ['architecture.new_flow', 'architecture.updated'])
+  assert.deepEqual(events.find((e) => e.event === 'architecture.new_flow').data, { repo: REPO, from: `ctr:${REPO}:api`, to: `ctr:${REPO}:ledger-library`, fromName: 'API', toName: 'Ledger library', intent: 'uses', protocol: 'import' })
 })
 
 test('a schedule run on the same commit reads nothing more and changes nothing', async () => {
@@ -95,7 +112,7 @@ test('a schedule run on the same commit reads nothing more and changes nothing',
   assert.deepEqual(events, [])
 })
 
-test('a module renamed in code is a rename, and an import cycle is flagged', async () => {
+test('a part renamed in code is a rename, and an import cycle is flagged', async () => {
   const w = world()
   const first = createTestContext({ github: w.github, config: CONFIG, ledger: w.ledger, now: () => NOW })
   await recipe.run(first.ctx)
@@ -109,13 +126,13 @@ test('a module renamed in code is a rename, and an import cycle is flagged', asy
   const sha = w.github.commit(REPO, { changes: moved, message: 'Rename ledger to books' })
   const { ctx, events } = createTestContext({ github: w.github, config: CONFIG, ledger: w.ledger, cursor: first.state.cursor, trigger: { kind: 'vendor', event: 'github.push', repo: REPO, after: sha }, now: () => NOW + 60000 })
   const out = await recipe.run(ctx)
-  assert.ok(events.some((e) => e.event === 'architecture.renamed' && e.data.from.endsWith('ledger') && e.data.to.endsWith('books')))
+  assert.ok(events.some((e) => e.event === 'architecture.renamed' && e.data.from === 'Ledger library' && e.data.to === 'Books library'), JSON.stringify(events))
   assert.ok(events.some((e) => e.event === 'architecture.cycle_detected'))
   assert.ok(slate(out, 'arch-containers').graph.nodes.length > 0, 'the views are drawn')
   const labels = slate(out, 'changes').boards[0].cards.map((c) => c.label)
-  assert.ok(labels.includes('Renamed module @acme/ledger → @acme/books'))
-  assert.ok(labels.some((l) => l.startsWith('Import cycle introduced')))
-  assert.ok(!labels.includes('Added module @acme/books'), 'a rename is not an add')
+  assert.ok(labels.includes('Renamed Ledger library → Books library'), JSON.stringify(labels))
+  assert.ok(labels.some((l) => l.startsWith('Import cycle between parts: ')))
+  assert.ok(!labels.some((l) => /^(New|Removed) container: (Books|Ledger) library/.test(l)), 'a rename is not an add')
 })
 
 test('the spec is built once per commit: a run on the same commit asks no agent and draws the same slates', async () => {
@@ -160,12 +177,12 @@ test('with the check permission asked for, a push proposes one neutral check (th
   const first = createTestContext({ github: w.github, config: { ...CONFIG, checkRun: true }, ledger: w.ledger, now: () => NOW })
   const none = await recipe.run(first.ctx)
   assert.deepEqual(none.writes, [], 'no check on a first scan')
-  const sha = w.github.commit(REPO, { changes: PUSH_NEW_EDGE })
+  const sha = w.github.commit(REPO, { changes: THREE_IMPORTS })
   const { ctx } = createTestContext({ github: w.github, config: { ...CONFIG, checkRun: true }, ledger: w.ledger, cursor: first.state.cursor, trigger: { kind: 'vendor', event: 'github.push', repo: REPO, after: sha }, now: () => NOW + 1 })
   const out = await recipe.run(ctx)
   assert.equal(out.writes.length, 1)
   assert.deepEqual({ kind: out.writes[0].kind, target: out.writes[0].target, key: out.writes[0].key }, { kind: 'github.check_run', target: { repo: REPO, headSha: sha }, key: `check:${REPO}:${sha}` })
-  assert.match(out.writes[0].body.summary, /^0 modules changed, 1 new dependency, 0 cycles\.$/)
+  assert.match(out.writes[0].body.summary, /^0 parts added or removed, 1 new link, 0 new import cycles\.$/)
   assert.deepEqual(w.github.writes(), [], 'the recipe itself never writes to GitHub')
 })
 
