@@ -126,6 +126,7 @@ test('a part can ask its model at its own reasoning effort; every other part on 
   // refused: an effort the build does not know, an effort without a model, and one on a provider that takes none
   await assert.rejects(registry.run(asPerson(), 'ai.bindings.set', { changes: [{ surface: 'recipes.architecture', use: 'model', model: 'meta:muse-ember-1.0', reasoningEffort: 'turbo' }] }), (error) => error.status === 400)
   await assert.rejects(w.bindings.set({ actor: w.actor, changes: [{ surface: 'shape', use: 'off', reasoningEffort: 'low' }] }), /Only a part that uses a model takes a reasoning effort/)
-  await w.catalog.addProvider({ actor: w.actor, input: { preset: 'anthropic' }, models: ['claude-test-1'] })
+  await w.catalog.addProvider({ actor: w.actor, input: { preset: 'anthropic' } })
+  await w.catalog.saveModels({ actor: w.actor, models: [{ provider: 'anthropic', model: 'claude-test-1', capabilities: { tools: true } }] })
   await assert.rejects(w.bindings.set({ actor: w.actor, changes: [{ surface: 'shape', use: 'model', model: 'anthropic:claude-test-1', reasoningEffort: 'low' }] }), /takes no reasoning effort/)
 })

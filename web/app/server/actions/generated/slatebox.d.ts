@@ -191,6 +191,8 @@ declare namespace slatebox.ai.bindings {
       model?: string;
       /** A voice part with use model: one of the model's voices. Left out: the provider's own default voice. */
       voice?: string;
+      /** With use model, on a chat model of an OpenAI-style provider: how hard the model thinks for this part only. Left out: the model's own effort. */
+      reasoningEffort?: "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
     }>;
     /** Optional, kept in the change history. (at most 500 characters) */
     note?: string;
