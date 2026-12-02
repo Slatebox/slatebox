@@ -109,12 +109,15 @@ export const slatesPurgeAll = defineAction({
     type: 'object',
     properties: {
       purged: { type: 'integer', description: 'How many slates were deleted for good.' },
+      failed: { type: 'integer', description: 'How many could not be deleted now (the 30-day sweep deletes them).' },
       more: { type: 'boolean', description: 'true: it stopped at its limit, and there may be more to delete.' },
     },
-    required: ['purged', 'more'],
+    required: ['purged', 'failed', 'more'],
   },
   tool: { name: 'empty_trash', title: 'Empty the trash', description: 'Delete every slate in the trash for good (list_trash shows them). This cannot be undone.' },
-  handler: (principal, _input, { deps }) => deps.trash.purgeAll(principal),
+  // A slate whose removals failed is counted, never named in the log.
+  handler: (principal, _input, { deps }) =>
+    deps.trash.purgeAll(principal, { onFailure: (error) => console.log('[trash] a slate could not be deleted for good', { name: error?.name }) }), // eslint-disable-line no-console
 })
 
 export default [slatesListTrash, slatesRestore, slatesPurge, slatesPurgeAll]

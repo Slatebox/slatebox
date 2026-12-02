@@ -89,17 +89,27 @@ export default function Trash() {
     setBusy('all')
     setNote(null)
     let purged = 0
+    let failed = 0
+    let more = false
     try {
       for (let call = 0; call < EMPTY_CALLS; call += 1) {
         // one call after another: each answers whether there is more
         // eslint-disable-next-line no-await-in-loop
         const answer = await Meteor.callAsync('trash.purgeAll', {})
         purged += answer.purged || 0
-        if (!answer.more) break
+        failed += answer.failed || 0
+        more = Boolean(answer.more)
+        // a slate that failed: stop here, and say so
+        if (!more || answer.failed) break
       }
-      setNote({ text: purged ? `${slatesWord(purged)} deleted for good.` : 'Nothing was left to delete.' })
+      const done = purged ? `${slatesWord(purged)} deleted for good.` : 'Nothing was left to delete.'
+      if (failed) setNote({ text: `${done} ${slatesWord(failed)} could not be deleted now; they are deleted for good when their 30 days end.` })
+      else if (more) setNote({ text: `${done} Some are left: select Delete all for good again.` })
+      else setNote({ text: done })
     } catch (error) {
-      setNote({ text: error.reason || (purged ? `${slatesWord(purged)} deleted for good; the rest could not be. Try again.` : 'The trash could not be emptied. Try again.') })
+      // what went before the error is gone all the same: say how many
+      const why = error.reason || 'Try again.'
+      setNote({ text: purged ? `${slatesWord(purged)} deleted for good; the rest could not be. ${why}` : `The trash could not be emptied. ${why}` })
     } finally {
       setBusy(null)
       await load()
@@ -107,8 +117,7 @@ export default function Trash() {
   }
 
   const actions = rows && rows.length > 0 && total > 0 ? (
-    <Button variant="outlined" color="error" disabled={Boolean(busy)} onClick={() => purgeAll()} data-trash-empty=""
-      aria-label={`Delete all ${slatesWord(total)} in the trash for good`}>
+    <Button variant="outlined" color="error" disabled={Boolean(busy)} onClick={() => purgeAll()} data-trash-empty="">
       {busy === 'all' ? 'Deleting…' : `Delete all for good (${total})`}
     </Button>
   ) : null

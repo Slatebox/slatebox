@@ -297,7 +297,7 @@ async function instance(t) {
       list: async () => ({ slates: deletedSlates.map((shareId) => ({ shareId, name: "Probe copy", projectId: null, yours: true, deletedAt: new Date(0).toISOString(), purgeAt: new Date(30 * 86400000).toISOString() })), keptDays: 30 }),
       restore: async (_p, shareId) => { deletedSlates.splice(deletedSlates.indexOf(shareId), 1); return { shareId, restored: true, projectId: null }; },
       purge: async (_p, shareId) => ({ shareId, purged: true }),
-      purgeAll: async () => ({ purged: deletedSlates.length, more: false }),
+      purgeAll: async () => ({ purged: deletedSlates.length, failed: 0, more: false }),
     },
     resolveSlateForUser: async (shareId, userId) => {
       const slate = await slates.findOne({ shareId });

@@ -89,7 +89,7 @@ test('a guest deletes three slates, then Delete all for good empties the trash a
       const again = await window.Meteor.callAsync('trash.purgeAll', {})
       return { listed: list.slates.length, total: list.total, inTrash: found.filter(got => got?.inTrash).length, again }
     }, keys)
-    expect(after).toMatchObject({ listed: 0, total: 0, inTrash: 0, again: { purged: 0, more: false } })
+    expect(after).toMatchObject({ listed: 0, total: 0, inTrash: 0, again: { purged: 0, failed: 0, more: false } })
     expect(errors).toEqual([])
   } finally {
     if (guest) {

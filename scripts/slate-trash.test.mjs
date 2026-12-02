@@ -5,7 +5,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { createTrash, PURGE_LEASE_MS, purgeSelectors, TRASH_DAYS } from '../web/app/server/trash/core.mjs'
+import { createTrash, PURGE_ALL_FAILURES, PURGE_LEASE_MS, purgeSelectors, TRASH_DAYS } from '../web/app/server/trash/core.mjs'
 import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { memoryCollection, runOnce } from './sharing-test-stores.mjs'
@@ -285,15 +285,15 @@ test('empty the trash: deletes for good what you could delete one by one, never 
   assert.equal(body(await w.registry.run(w.agent('eve'), 'trash.list', {})).total, 1)
   assert.equal(body(await w.registry.run(w.agent('cy'), 'trash.list', {})).total, 1, 'a project editor: only her own')
   // an editor of the project empties hers only: Ben's slate in the project stays
-  assert.deepEqual(body(await w.registry.run(w.agent('cy'), 'trash.purgeAll', {})), { purged: 1, more: false })
+  assert.deepEqual(body(await w.registry.run(w.agent('cy'), 'trash.purgeAll', {})), { purged: 1, failed: 0, more: false })
   assert.deepEqual(w.events.purged, ['share6'])
   // Ana: her own and Ben's in the project she owns; never Eve's
-  assert.deepEqual(body(await w.registry.run(w.agent('ana'), 'trash.purgeAll', {})), { purged: 3, more: false })
+  assert.deepEqual(body(await w.registry.run(w.agent('ana'), 'trash.purgeAll', {})), { purged: 3, failed: 0, more: false })
   assert.deepEqual(w.events.purged.slice(1).sort(), ['share1', 'share2', 'share3'], 'each removed and logged once (onPurge)')
   assert.deepEqual(w.trash.docs().map((row) => row.shareId), ['share5'], 'Eve\'s stays in her trash')
   assert.equal(body(await w.registry.run(w.agent('ana'), 'trash.list', {})).total, 0)
   // again: nothing left, nothing removed twice
-  assert.deepEqual(body(await w.registry.run(w.agent('ana'), 'trash.purgeAll', {})), { purged: 0, more: false })
+  assert.deepEqual(body(await w.registry.run(w.agent('ana'), 'trash.purgeAll', {})), { purged: 0, failed: 0, more: false })
   assert.equal(w.events.purged.length, 4)
   // a token without slates:delete may not; nor may a call with fields it does not declare
   await assert.rejects(w.registry.run(w.agent('eve', ['slates:read', 'slates:write']), 'trash.purgeAll', {}), (error) => error.code === 'insufficient_scope')
@@ -327,10 +327,10 @@ test('empty the trash walks in batches, stops at its limit with more: true, and 
   await w.trash.updateOne({ _id: 'x11a' }, { $set: { purgingAt: new Date(T0) } })
   const ana = { userId: 'ana', kind: 'user' }
   assert.equal(await bin.count(ana), 11)
-  assert.deepEqual(await bin.purgeAll(ana, { batch: 3, max: 5 }), { purged: 5, more: true })
-  assert.deepEqual(await bin.purgeAll(ana, { batch: 3, max: 5 }), { purged: 5, more: true })
-  assert.deepEqual(await bin.purgeAll(ana, { batch: 3, max: 5 }), { purged: 1, more: false })
-  assert.deepEqual(await bin.purgeAll(ana, { batch: 3, max: 5 }), { purged: 0, more: false })
+  assert.deepEqual(await bin.purgeAll(ana, { batch: 3, max: 5 }), { purged: 5, failed: 0, more: true })
+  assert.deepEqual(await bin.purgeAll(ana, { batch: 3, max: 5 }), { purged: 5, failed: 0, more: true })
+  assert.deepEqual(await bin.purgeAll(ana, { batch: 3, max: 5 }), { purged: 1, failed: 0, more: false })
+  assert.deepEqual(await bin.purgeAll(ana, { batch: 3, max: 5 }), { purged: 0, failed: 0, more: false })
   assert.equal(purged.length, 11)
   assert.ok(purged.every((id) => id.startsWith('ana')), 'never Eve\'s')
   assert.deepEqual(w.trash.docs().filter((row) => row.userId === 'ana').map((row) => row._id), ['x11a'])
@@ -352,4 +352,33 @@ test('the Trash page: Delete all for good up top with the count, a confirm that 
   const meteor = await readFile(new URL('../web/app/server/trash/meteor.js', import.meta.url), 'utf8')
   assert.match(meteor, /DDPRateLimiter\.addRule\(\{ type: 'method', name: emptyTrash, userId: \(userId\) => Boolean\(userId\) \}, 5, 60000\)/)
   assert.match(meteor, /const emptyTrash = \(name\) => name === 'trash\.purgeAll'/)
+})
+
+test('empty the trash: a slate whose removals fail stops nothing else, is counted, and is left to the sweep', async () => {
+  const w = world()
+  const purged = []
+  const failures = []
+  const bin = createTrash({
+    slates: w.slates, trash: w.trash, withTransaction: runOnce, now: () => T0,
+    onPurge: async (row) => {
+      if (row.shareId === 'bad1' || row.shareId === 'bad2') throw new Error('store down')
+      purged.push(row.shareId)
+    },
+  })
+  for (const id of ['ok1', 'bad1', 'ok2', 'bad2', 'ok3']) await w.slates.insertOne({ _id: `y-${id}`, shareId: id, userId: 'ana', options: { name: id } })
+  for (const doc of w.slates.docs()) if (doc._id.startsWith('y-')) await bin.put(doc)
+  const ana = { userId: 'ana', kind: 'user' }
+  const answer = await bin.purgeAll(ana, { onFailure: (error, row) => failures.push([error.message, row.shareId]) })
+  assert.deepEqual(answer, { purged: 3, failed: 2, more: false }, 'the answer says how many went, and how many did not')
+  assert.deepEqual(purged.sort(), ['ok1', 'ok2', 'ok3'])
+  assert.deepEqual(failures.map(([, id]) => id).sort(), ['bad1', 'bad2'])
+  // the failed rows keep their claim: out of the list and of the next call, until the lease lapses and the sweep takes them
+  assert.deepEqual(w.trash.docs().map((row) => row.shareId).sort(), ['bad1', 'bad2'])
+  assert.ok(w.trash.docs().every((row) => row.purgingAt))
+  assert.deepEqual(await bin.purgeAll(ana), { purged: 0, failed: 0, more: false })
+  // too many failures in one call: it stops (more: true) instead of failing on every row
+  const many = createTrash({ slates: w.slates, trash: w.trash, withTransaction: runOnce, now: () => T0, onPurge: async () => { throw new Error('store down') } })
+  for (let i = 0; i < 8; i += 1) await w.slates.insertOne({ _id: `z${i}`, shareId: `z${i}`, userId: 'bo', options: { name: `z${i}` } })
+  for (const doc of w.slates.docs()) if (/^z\d$/.test(doc._id)) await many.put(doc)
+  assert.deepEqual(await many.purgeAll({ userId: 'bo', kind: 'user' }), { purged: 0, failed: PURGE_ALL_FAILURES, more: true })
 })

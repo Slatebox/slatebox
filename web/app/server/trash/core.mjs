@@ -26,6 +26,8 @@ const SHARE_ID = /^[A-Za-z0-9_-]{1,80}$/
 // Empty the trash (purgeAll): rows read per batch, and slates deleted at most in one call.
 export const PURGE_ALL_BATCH = 50
 export const PURGE_ALL_MAX = 1000
+// ... and how many failed removals end one call (the store is likely down: the rest wait).
+export const PURGE_ALL_FAILURES = 5
 
 /**
  * What goes with a slate deleted for good, as { collection, selector } (server/trash/meteor.js
@@ -204,21 +206,30 @@ export function createTrash({
    * another person's slate they could not. Walks the rows in batches by id, so a row it may not
    * touch is passed once; at most max a call ({ more: true }: call again). A row another server
    * is deleting is left to it. Run again it finds nothing and answers { purged: 0 }.
+   * A slate whose removals fail stops nothing else: it is counted in failed (its claim lapses and
+   * the 30-day sweep deletes it), and the answer still says how many went. After PURGE_ALL_FAILURES
+   * failures the call stops ({ more: true }) instead of failing on every row.
    */
-  async function purgeAll(principal, { max = PURGE_ALL_MAX, batch = PURGE_ALL_BATCH } = {}) {
-    if (!principal?.userId) return { purged: 0, more: false }
+  async function purgeAll(principal, { max = PURGE_ALL_MAX, batch = PURGE_ALL_BATCH, onFailure = () => {} } = {}) {
+    if (!principal?.userId) return { purged: 0, failed: 0, more: false }
     const scope = await scopeOf(principal)
     let purged = 0
+    let failed = 0
     let after = null
     for (;;) {
       const rows = await trash.find(after == null ? scope : { ...scope, _id: { $gt: after } }, { sort: { _id: 1 }, limit: batch }).toArray()
       for (const row of rows) {
-        if (purged >= max) return { purged, more: true }
+        if (purged >= max || failed >= PURGE_ALL_FAILURES) return { purged, failed, more: true }
         after = row._id
         if (!await mayManage(principal, row)) continue
-        if (await purgeRow(row, principal)) purged += 1
+        try {
+          if (await purgeRow(row, principal)) purged += 1
+        } catch (error) {
+          failed += 1
+          onFailure(error, row)
+        }
       }
-      if (rows.length < batch) return { purged, more: false }
+      if (rows.length < batch) return { purged, failed, more: false }
     }
   }
 
