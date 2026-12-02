@@ -15,6 +15,7 @@ import { BUSINESS } from '../../../api/business/catalog.mjs'
 import { usePaySheet, prefetchPaySheet } from '../billing/pay/PaySheetHost'
 import { newAttempt, paymentsHere } from '../billing/pay/pay-env'
 import { billingDate } from '../billing/billing-date.mjs'
+import { proMemberNote, teamCreditLine } from '../billing/pay/pay-copy.mjs'
 
 // Slatebox Business on the team page, as a compact card (status, plan, members, renewal): get it for the team (owner or admin, where the server sells
 // it), see where it stands, stop or keep renewing, and the card and receipts. No amount is written
@@ -62,6 +63,10 @@ export default function BusinessPanel() {
     }
   }
   const portal = () => run(CONSTANTS.methods.business.portal, {}, out => { if (out?.url) window.location.assign(out.url) })
+  // a member of a Business team with their own live Pro: the team covers them once it ends (billableMember)
+  const stopMyPro = () => run(CONSTANTS.methods.pro.renewal, { renew: false, attemptId: newAttempt() }, () => {
+    setNote({ severity: 'success', text: 'Your Pro stops at the end of its period. The team covers you from then.' })
+  })
   const renewal = renew => run(CONSTANTS.methods.business.renewal, { renew, attemptId: newAttempt() }, () => {
     setNote({ severity: 'success', text: renew ? 'Business renews as before.' : 'Business stops at the end of this period. Your team keeps it until then.' })
   })
@@ -85,8 +90,10 @@ export default function BusinessPanel() {
     status = { label: 'Active', tone: 'on' }
     if (summary.endsOn) status = { label: 'Ending', tone: 'warn' }
     if (summary.pastDue) status = { label: 'Payment problem', tone: 'warn' }
+    const credit = manager ? teamCreditLine(offer.credit) : null
+    if (credit) parts.push(credit)
     facts = parts.join(' · ')
-    fine = <>You pay for members who have joined: invitations not yet accepted are not counted. {summary.interval === 'year' ? 'A member who joins is charged at once for the rest of the year; one who leaves becomes a credit on the next payment.' : 'A member who joins or leaves changes the next payment, prorated.'} {pricing}</>
+    fine = <>You pay for members who have joined: invitations not yet accepted are not counted, nor members with their own Slatebox Pro while it runs. {summary.interval === 'year' ? 'A member who joins is charged at once for the rest of the year; one who leaves becomes a credit on the next payment.' : 'A member who joins or leaves changes the next payment, prorated.'} {pricing}</>
     actions = manager ? (
       <>
         <Button variant="outlined" size="small" disabled={busy} onClick={portal}>Card and receipts</Button>
@@ -98,7 +105,7 @@ export default function BusinessPanel() {
   } else if (onSale && manager) {
     status = { label: 'Not active', tone: 'off' }
     facts = 'A shared AI and call pool for the team.'
-    fine = <>{BUSINESS.summary} You pay for the {offer.members} {offer.members === 1 ? 'member who has' : 'members who have'} joined; invitations not yet accepted are not counted until they are. {pricing}</>
+    fine = <>{BUSINESS.summary} You pay for the {offer.members} {offer.members === 1 ? 'member who has' : 'members who have'} joined; invitations not yet accepted are not counted until they are, nor members with their own Slatebox Pro while it runs. {pricing}</>
     actions = (
       <>
         <Button variant="contained" size="small" disableElevation onPointerEnter={prefetchPaySheet} onClick={() => open({ action: 'business', choice: { interval: 'month' } })}>Get Business monthly</Button>
@@ -114,6 +121,9 @@ export default function BusinessPanel() {
     facts = BUSINESS.summary
     fine = <>{pricing} · {talk}</>
   }
+
+  // the member's own Pro on a team with Business on
+  const mine = summary?.active ? proMemberNote(offer.pro) : null
 
   return (
     <Box component="section" aria-labelledby="business-panel-title" data-business-panel={summary?.source || (onSale ? 'on-sale' : 'talk')}
@@ -132,6 +142,12 @@ export default function BusinessPanel() {
         </Box>
         {actions && <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>{actions}</Box>}
       </Box>
+      {mine && (
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', mt: 1.25 }} data-business-own-pro="">
+          <Typography variant="body2" sx={{ flex: '1 1 260px' }}>{mine.text}</Typography>
+          {mine.button && <Button variant="text" size="small" disabled={busy} onClick={stopMyPro}>{mine.button}</Button>}
+        </Box>
+      )}
       {fine && <Typography variant="caption" component="p" sx={{ color: 'text.secondary', mt: 1.25, mb: 0, lineHeight: 1.5 }}>{fine}</Typography>}
       {note && <Alert severity={note.severity} sx={{ mt: 1.5 }}>{note.text}</Alert>}
     </Box>

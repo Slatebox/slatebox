@@ -49,6 +49,15 @@ export function proActive(pro, now = Date.now()) {
 }
 
 /**
+ * Whether a write to users.pro turns live Pro on or off (before: users.pro as it was; fields: what
+ * the write sets). A member with live Pro is no Business seat (business-billing.mjs billableMember),
+ * so their team's seat count is checked again when it flips.
+ */
+export function proActiveFlipped(before, fields, now = Date.now()) {
+  return proActive(before || null, now) !== proActive({ ...(before || {}), ...(fields || {}) }, now)
+}
+
+/**
  * Whether this person skips the shared budget's stages (policy.mjs route's `pro`): live Pro.
  * Paying people are never paused by the shared budget. (A trial, if one is ever made in Stripe by
  * hand, counts once Pro is needed; before that it gets the amount like everyone else.)

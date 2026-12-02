@@ -19,6 +19,7 @@ import TopUpPane from './TopUpPane'
 import CardPane from './CardPane'
 import ManagePane from './ManagePane'
 import BlockedPane from './BlockedPane'
+import TeamStep from './TeamStep'
 import Welcome from './Welcome'
 import ClaimStep from './ClaimStep'
 
@@ -97,8 +98,15 @@ export default function PaySheet({ state, dispatch }) {
     },
   }
   const choose = choice => dispatch({ type: 'change', choice, attemptId: newAttempt() })
-  // Your Pro: open another pane (Get Pro, the card), and read meter.summary again after a change
-  const openPane = action => dispatch({ type: 'open', request: { action, from: action === 'card' ? 'manage' : 'profile' }, attemptId: newAttempt(), choice: action === 'pro' ? { interval: 'month' } : null, inApp: payUi().inApp })
+  // the Business pane's team step made the team: the same choice again, with a new session for the team
+  const teamMade = () => dispatch({ type: 'change', choice: state.choice || { interval: 'month' }, attemptId: newAttempt() })
+  // Your Pro: open another pane (Get Pro, the card, Business for a team), and read meter.summary again after a change
+  const paneChoice = action => {
+    if (action === 'pro') return { interval: 'month' }
+    if (action === 'business') return { interval: summary?.proState?.interval === 'year' ? 'year' : 'month', endPro: true }
+    return null
+  }
+  const openPane = action => dispatch({ type: 'open', request: { action, from: action === 'card' ? 'manage' : 'profile' }, attemptId: newAttempt(), choice: paneChoice(action), inApp: payUi().inApp })
   const refresh = async () => {
     const fresh = await Meteor.callAsync(CONSTANTS.methods.meter.summary).catch(() => null)
     if (fresh) setAllowance(fresh)
@@ -172,9 +180,11 @@ export default function PaySheet({ state, dispatch }) {
     const header = sheetHeader({ ...s.request, balanceCents: (s.request?.wallet === 'team' ? summary?.teamBalanceCents : summary?.balanceCents) || 0 })
     const head = <SheetHeader eyebrow={header.eyebrow} title={header.title} titleId={TITLE_ID} onClose={close} closable={closable} />
     let body = null
-    if (s.stage === 'blocked') body = <BlockedPane blocked={s.blocked} onClose={close} />
+    // a person without a team asked for Business: they name one here (the checkout said business-no-team)
+    if (s.stage === 'blocked' && s.request?.action === 'business' && s.blocked?.code === 'business-no-team') body = <TeamStep summary={summary} onMade={teamMade} onClose={close} />
+    else if (s.stage === 'blocked') body = <BlockedPane blocked={s.blocked} onClose={close} />
     else if (s.request?.action === 'pro') body = <ProPane state={s} summary={summary} onChoose={choose} pay={pay} guest={guest} />
-    else if (s.request?.action === 'business') body = <BusinessPane state={s} onChoose={choose} pay={pay} />
+    else if (s.request?.action === 'business') body = <BusinessPane state={s} summary={summary} onChoose={choose} onTeam={teamMade} onClose={close} pay={pay} />
     else if (s.request?.action === 'topup') body = <TopUpPane state={s} summary={summary} onChoose={choose} pay={pay} />
     else if (s.request?.action === 'card') body = <CardPane state={s} summary={summary} pay={pay} onBack={summary?.proState ? () => openPane('manage') : null} />
     else if (s.request?.action === 'manage') body = <ManagePane state={s} summary={summary} pay={pay} dispatch={dispatch} onOpen={openPane} refresh={refresh} />

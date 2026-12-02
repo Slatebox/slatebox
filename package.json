@@ -57,6 +57,7 @@
     "eval:smart-components": "node scripts/evals/smart-components/live.mjs",
     "test:stripe-catalog": "node --test scripts/stripe-catalog.test.mjs",
     "test:pro-instant-pay:live": "node --test --test-concurrency=1 scripts/pro-instant-pay.live.test.mjs",
+    "test:pro-to-business": "node --import ./scripts/enterprise-resolve.mjs --test scripts/business-upgrade.test.mjs scripts/stripe-business-test-prices.test.mjs scripts/upgrade-moments.test.mjs",
     "test:pro": "node --test scripts/cloud-lock.test.mjs scripts/business-billing.test.mjs scripts/business-pool.test.mjs scripts/pro-now-and-credits.test.mjs scripts/pro-billing.test.mjs scripts/pro-instant-pay.test.mjs scripts/meter-pro.test.mjs scripts/stripe-catalog.test.mjs scripts/inline-pay.test.mjs scripts/refusal-pay.test.mjs",
     "test:team-export": "node --test scripts/team-export.test.mjs scripts/team-isolation.test.mjs scripts/team-move.test.mjs",
     "test:security": "node --test scripts/security-architecture.test.mjs scripts/router-browser-build.test.mjs",

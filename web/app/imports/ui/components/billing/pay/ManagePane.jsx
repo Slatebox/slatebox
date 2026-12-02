@@ -10,6 +10,7 @@ import { Fine, PayAlert, SheetBody, SheetFooter, sheetTone } from './SheetParts'
 import { bankKind, manageOutcome, manageView, receiptRows, runBankStep } from './manage-view.mjs'
 import { confirmWithBank } from './StripeCheckout'
 import { newAttempt } from './pay-env'
+import { businessMoveLabel } from './pay-copy.mjs'
 import ContactLinkText from '../ContactLinkText'
 
 // Your Pro (design §5.1 Manage, mock-sheet.html#manage): one list, no tabs. The status, "Confirm
@@ -246,13 +247,21 @@ export default function ManagePane({ state, summary = null, pay, dispatch, onOpe
         </Box>
         {portalProblem && <PayAlert>{portalProblem}</PayAlert>}
       </SheetBody>
-      {view.portal.show && (
+      {(view.portal.show || pro?.active) && (
         <SheetFooter>
-          <Fine>
-            Something not here?{' '}
-            <Button variant="text" size="small" disabled={busy} onClick={portal} sx={{ fontSize: 'inherit', p: 0, minWidth: 0, verticalAlign: 'baseline', textDecoration: 'underline' }}>Open the billing page</Button>
-          </Fine>
-          {view.portal.note && <Fine>{view.portal.note}</Fine>}
+          {pro?.active && (
+            <Fine>
+              For a team?{' '}
+              <Button variant="text" size="small" disabled={busy} onClick={() => onOpen('business')} data-move-business="" sx={{ fontSize: 'inherit', p: 0, minWidth: 0, verticalAlign: 'baseline', textDecoration: 'underline' }}>{businessMoveLabel({ holding: true })}</Button>
+            </Fine>
+          )}
+          {view.portal.show && (
+            <Fine>
+              Something not here?{' '}
+              <Button variant="text" size="small" disabled={busy} onClick={portal} sx={{ fontSize: 'inherit', p: 0, minWidth: 0, verticalAlign: 'baseline', textDecoration: 'underline' }}>Open the billing page</Button>
+            </Fine>
+          )}
+          {view.portal.show && view.portal.note && <Fine>{view.portal.note}</Fine>}
         </SheetFooter>
       )}
     </>

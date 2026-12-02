@@ -15,7 +15,7 @@
 // Payments run only on Slatebox Cloud by its signed Cloud key (server/cloud-lock.mjs): the Meteor
 // glue never builds a Stripe client elsewhere, so nothing here runs on a self-hosted server.
 import { randomUUID } from 'node:crypto'
-import { HELD_STATUSES, PRO_GRACE_MS, chargePaidAnInvoice, refundTargetOfInvoice } from './pro-billing.mjs'
+import { HELD_STATUSES, PRO_GRACE_MS, chargePaidAnInvoice, proActive, refundTargetOfInvoice } from './pro-billing.mjs'
 import { SHEET_INTEGRATION, attemptPart, checkUi, checkoutMinute, sessionAnswer, sessionUi } from './pay-attempt.mjs'
 import { businessActive } from '../imports/api/business/membership.mjs'
 import { BUSINESS_PRICES } from '../imports/api/business/catalog.mjs'
@@ -102,16 +102,40 @@ export function acceptedMember(user) {
 }
 
 /**
- * The people a team pays for: members who have joined, with an account of their own. Guests are
- * never counted, nor invitations not yet accepted (the team page says so); at least 1.
+ * Whether a member's own Slatebox Pro is being moved into this team's Business (moveBuyerPro): the
+ * buyer chose "End my Pro now" at checkout, and the move for that same Pro subscription has started.
  */
-export function billableMembers(users) {
-  return Math.max(1, (users || []).filter(acceptedMember).length)
+const movingIntoTeam = (user, orgId) => {
+  const move = user?.pro?.moveToBusiness
+  return Boolean(orgId && move && move.orgId === orgId && move.proSubscriptionId && move.proSubscriptionId === user.pro.subscriptionId)
 }
 
-// The Mongo fields acceptedMember reads (methods/business.js countMembers).
+/**
+ * Whether the team pays a seat for this member: one who has joined (acceptedMember), unless their
+ * own Slatebox Pro is live. Their Pro already pays for their agent and calls, and the team's pool
+ * leaves them out while it runs (metering/pool.mjs teamPool), so a seat would buy them nothing:
+ * no double billing. A member whose Pro is being moved into this team is a seat from then on.
+ */
+export function billableMember(user, { orgId = null, now = Date.now() } = {}) {
+  if (!acceptedMember(user)) return false
+  return !proActive(user.pro, now) || movingIntoTeam(user, orgId)
+}
+
+/**
+ * The people a team pays for: members who have joined, with an account of their own, and without
+ * a live Pro of their own (billableMember). Guests are never counted, nor invitations not yet
+ * accepted (the team page says so); at least 1. include: a member counted whatever their Pro (the
+ * buyer at checkout who chose to end their Pro: they are a seat once it ends, moments later).
+ */
+export function billableMembers(users, { orgId = null, now = Date.now(), include = null } = {}) {
+  const counted = (users || []).filter(u => billableMember(u, { orgId, now }) || (include && u?._id === include && acceptedMember(u)))
+  return Math.max(1, counted.length)
+}
+
+// The Mongo fields billableMember reads (methods/business.js countMembers).
 export const MEMBER_FIELDS = Object.freeze({
   isAnonymous: 1, isDisabled: 1, emails: 1, 'services.password.bcrypt': 1, 'services.password.argon2': 1, 'services.resume.loginTokens.when': 1,
+  'pro.status': 1, 'pro.hold': 1, 'pro.currentPeriodEnd': 1, 'pro.subscriptionId': 1, 'pro.moveToBusiness.orgId': 1, 'pro.moveToBusiness.proSubscriptionId': 1,
 })
 
 /** Whether this person may buy or change Business for their team: its owner, or an admin of it. */
@@ -126,16 +150,23 @@ export function businessSource(org, now = Date.now()) {
 }
 
 // The idempotency key: per team, interval, member count, mode and attempt (the sheet's UUID).
-export const businessCheckoutKey = (orgId, interval, members, now, { ui = 'hosted', attemptId } = {}) =>
-  `business:${orgId}:${interval}:${members}:${checkUi(ui)}:${attemptPart(attemptId, now)}`
+// A checkout that also ends the buyer's Pro is keyed apart (its metadata differs).
+export const businessCheckoutKey = (orgId, interval, members, now, { ui = 'hosted', attemptId, endPro = null } = {}) =>
+  `business:${orgId}:${interval}:${members}:${checkUi(ui)}:${attemptPart(attemptId, now)}${endPro ? ':end-pro' : ''}`
 
 /**
  * The Checkout Session for Business: the team's members at the price per member, paid from the
  * first day, tax added by Stripe Tax where applicable. The team (orgId) is in the metadata of the
  * session and of the subscription, so the webhook finds the team without the browser.
+ *
+ * endPro: the buyer's own Pro subscription id (users.pro.subscriptionId, read by the server, never
+ * from the browser), when they chose to end their Pro with this purchase: once Business is on, the
+ * webhook ends that Pro and puts its unused time on the team's account (moveBuyerPro). The team keeps
+ * its own customer: the buyer's personal Pro customer is never the team's, so no team admin ever
+ * sees the buyer's own card or receipts.
  */
-export function businessCheckoutParams({ orgId, userId, email, customerId = null, priceId, members, baseUrl, ui = 'hosted', now = Date.now() }) {
-  const metadata = { product: 'business', orgId, userId }
+export function businessCheckoutParams({ orgId, userId, email, customerId = null, priceId, members, baseUrl, ui = 'hosted', endPro = null, now = Date.now() }) {
+  const metadata = { product: 'business', orgId, userId, ...(endPro && { endPro }) }
   const buyer = customerId ? { customer: customerId, customer_update: { address: 'auto', name: 'auto' } } : { customer_email: email }
   const back = `${baseUrl}/team?business={CHECKOUT_SESSION_ID}`
   return {
@@ -157,10 +188,10 @@ export function businessCheckoutParams({ orgId, userId, email, customerId = null
 }
 
 /** Makes the Business session. → { ui:'elements', clientSecret, sessionId } | { ui:'hosted', url, sessionId } */
-export async function startBusinessCheckout({ stripe }, { orgId, userId, email, customerId = null, price, interval, members, baseUrl, ui = 'hosted', attemptId, inApp, now = Date.now() }) {
+export async function startBusinessCheckout({ stripe }, { orgId, userId, email, customerId = null, price, interval, members, baseUrl, ui = 'hosted', attemptId, inApp, endPro = null, now = Date.now() }) {
   const mode = sessionUi(ui, inApp)
-  const key = businessCheckoutKey(orgId, interval, members, now, { ui: mode, attemptId })
-  const params = businessCheckoutParams({ orgId, userId, email, customerId, priceId: price.id, members, baseUrl, ui: mode, now })
+  const key = businessCheckoutKey(orgId, interval, members, now, { ui: mode, attemptId, endPro })
+  const params = businessCheckoutParams({ orgId, userId, email, customerId, priceId: price.id, members, baseUrl, ui: mode, endPro, now })
   return sessionAnswer(mode, await stripe.checkout.sessions.create(params, { idempotencyKey: key }))
 }
 
@@ -394,6 +425,140 @@ export async function setBusinessRenewal(deps, { org, renew, attemptId = null })
   return { cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end) }
 }
 
+// ---------- Pro → Business: the buyer's own Pro ends, its unused time goes to the team ----------
+
+// A move left half done (a crash between the steps) may be taken over after this long.
+export const MOVE_STALE_MS = 5 * 60_000
+
+/**
+ * What the buyer's live Pro has left, before tax, if it ended now: Stripe's own preview of the
+ * cancellation with proration (never our sums). 0 for a trial, a payment problem or a dispute hold:
+ * nothing unused was paid for. → { creditCents, currency }
+ */
+export async function proCreditPreview({ stripe }, pro) {
+  if (!pro?.subscriptionId || !pro.customerId || pro.hold || pro.status !== 'active') return { creditCents: 0, currency: 'usd' }
+  const invoice = await stripe.invoices.createPreview({
+    customer: pro.customerId,
+    subscription: pro.subscriptionId,
+    subscription_details: { cancel_now: true, proration_behavior: 'create_prorations' },
+  })
+  return { creditCents: unusedCredit(invoice), currency: invoice?.currency || 'usd' }
+}
+
+/** The credit in a cancellation preview: the amount below zero before tax, else 0. */
+export function unusedCredit(invoice) {
+  if (!invoice) return 0
+  const lines = (invoice.lines?.data || []).reduce((sum, line) => sum + (Number.isInteger(line?.amount) ? line.amount : 0), 0)
+  const net = Number.isInteger(invoice.total_excluding_tax) ? invoice.total_excluding_tax : (Number.isInteger(invoice.subtotal) ? invoice.subtotal : lines)
+  return net < 0 ? -net : 0
+}
+
+/**
+ * The buyer chose "End my Pro now" (metadata.endPro) and the team's Business is on: their Pro ends
+ * at once without a refund to the card, and its unused time (Stripe's preview, before tax) becomes a
+ * credit on the TEAM's customer, which comes off the team's next Business payment. The two
+ * customers stay apart. Safe to run again (the webhook retries, the return page's confirm): the
+ * move is claimed on the person's account first (pro.moveToBusiness), the cancel and the credit
+ * have idempotency keys, and a credit already on the team's account is never added twice.
+ *
+ * deps.proMove: { findUser(userId) → { _id, pro } | null,
+ *                 claim(userId, proSubscriptionId, record, { staleBefore }) → boolean (atomic: only one runs),
+ *                 finish(userId, proSubscriptionId, fields) , syncPro(subscriptionId, userId) }
+ * → { moved: boolean, reason?, creditCents? }
+ */
+export async function moveBuyerPro(deps, sub) {
+  const { stripe, store, alert, now, proMove } = deps
+  const proSubscriptionId = sub?.metadata?.endPro
+  const userId = sub?.metadata?.userId
+  const orgId = sub?.metadata?.orgId
+  if (!proMove || !proSubscriptionId || !userId || !orgId) return { moved: false, reason: 'none' }
+  if (!LIVE_STATUSES.has(sub.status)) return { moved: false, reason: 'business-not-on' }
+  const user = await proMove.findUser(userId)
+  const pro = user?.pro
+  const record = pro?.moveToBusiness
+  const resumed = record?.proSubscriptionId === proSubscriptionId && record.businessSubscriptionId === sub.id
+  if (resumed && record.state === 'done') return { moved: false, reason: 'done' }
+  // the Pro named at checkout must still be the person's own
+  if (!pro || pro.subscriptionId !== proSubscriptionId) {
+    await store.audit({ type: 'pro-move-skipped', reason: 'not-current', orgId, userId, subscriptionId: sub.id, proSubscriptionId })
+    return { moved: false, reason: 'not-current' }
+  }
+  let move = record
+  if (!resumed) {
+    const proSub = await stripe.subscriptions.retrieve(proSubscriptionId)
+    if (!proSub || idOf(proSub.customer) !== pro.customerId || !LIVE_STATUSES.has(proSub.status)) {
+      await store.audit({ type: 'pro-move-skipped', reason: 'pro-not-live', orgId, userId, subscriptionId: sub.id, proSubscriptionId })
+      return { moved: false, reason: 'pro-not-live' }
+    }
+    // a pending switch at renewal (pro-manage.mjs) is let go first: the preview and the end are of the subscription as it runs
+    const scheduleId = idOf(proSub.schedule)
+    if (scheduleId) await stripe.subscriptionSchedules.release(scheduleId, {}, { idempotencyKey: `release:${scheduleId}` })
+    const { creditCents, currency } = await proCreditPreview(deps, { ...pro, status: proSub.status })
+    move = { orgId, businessSubscriptionId: sub.id, proSubscriptionId, teamCustomerId: idOf(sub.customer), creditCents, currency, state: 'moving', at: now() }
+  } else {
+    move = { ...record, at: now() }
+  }
+  if (!await proMove.claim(userId, proSubscriptionId, move, { staleBefore: now() - MOVE_STALE_MS })) {
+    // another server is moving it right now: the webhook is retried later and finds it done
+    throw Object.assign(new Error('The Pro move is running elsewhere.'), { retry: true })
+  }
+  try {
+    const current = await stripe.subscriptions.retrieve(proSubscriptionId)
+    if (current?.status !== 'canceled') {
+      await stripe.subscriptions.cancel(proSubscriptionId, { invoice_now: false, prorate: false }, { idempotencyKey: `pro-to-business:${proSubscriptionId}:cancel` })
+    }
+    if (move.creditCents > 0) {
+      const listed = await stripe.customers.listBalanceTransactions(move.teamCustomerId, { limit: 100 })
+      const already = (listed?.data || []).some(t => t?.metadata?.proSubscriptionId === proSubscriptionId)
+      if (!already) {
+        await stripe.customers.createBalanceTransaction(move.teamCustomerId, {
+          amount: -move.creditCents,
+          currency: move.currency,
+          description: 'Unused Slatebox Pro time',
+          metadata: { product: 'business', reason: 'pro-moved-to-business', orgId, userId, proSubscriptionId, businessSubscriptionId: sub.id },
+        }, { idempotencyKey: `pro-to-business:${proSubscriptionId}:credit` })
+      }
+    }
+    await proMove.finish(userId, proSubscriptionId, { state: 'done', doneAt: now() })
+  } catch (error) {
+    // let the next try take over at once (the webhook is retried), and tell a person
+    await proMove.finish(userId, proSubscriptionId, { state: 'moving', at: 0 }).catch(() => {})
+    await alert(`Moving a Slatebox Pro into Business stopped part way: Pro ${proSubscriptionId} (account ${userId}), team ${orgId}, credit ${move.creditCents} ${move.currency}. It is tried again with the next webhook; look at it by hand if this repeats. (${error.message})`)
+    throw error
+  }
+  await store.audit({ type: 'pro-moved-to-business', orgId, userId, subscriptionId: sub.id, proSubscriptionId, creditCents: move.creditCents, currency: move.currency })
+  // users.pro shows the end at once (the Pro webhook does the same, in any order)
+  await Promise.resolve(proMove.syncPro?.(proSubscriptionId, userId)).catch(() => {})
+  return { moved: true, creditCents: move.creditCents }
+}
+
+/**
+ * After a Business subscription was read and written: the buyer's Pro move (once the team holds
+ * this subscription and it is on), then the member count. The webhook and the return page's
+ * confirm both run it.
+ */
+export async function afterBusinessSync(deps, out) {
+  if (!out?.org) return
+  if (out.sub?.metadata?.endPro && LIVE_STATUSES.has(out.sub.status)) {
+    const team = await deps.store.findOrg({ orgId: out.org })
+    if (team?.business?.subscriptionId === out.sub.id) await moveBuyerPro(deps, out.sub)
+  }
+  await matchBusinessMembers(deps, out.org, { sub: out.sub })
+}
+
+/**
+ * When a team's Business ends: any credit still on the team's account (unused Pro time moved in, a
+ * member removed from a yearly plan) is not lost silently. A person is told, to refund it by hand.
+ * → the credit in cents (0 when none)
+ */
+export async function leftoverCredit({ stripe, alert }, { customerId, orgId }) {
+  if (!customerId || !stripe.customers?.retrieve) return 0
+  const customer = await stripe.customers.retrieve(customerId).catch(() => null)
+  const credit = Number.isInteger(customer?.balance) && customer.balance < 0 ? -customer.balance : 0
+  if (credit > 0) await alert(`Slatebox Business ended for team ${orgId}, and its account still holds a credit of ${credit} ${customer.currency || 'usd'} (${customerId}). Refund it by hand.`)
+  return credit
+}
+
 const subscriptionOfInvoice = invoice => idOf(invoice?.subscription) ?? idOf(invoice?.parent?.subscription_details?.subscription)
 
 // Whether an invoice says by itself that it is Business: the subscription's metadata Stripe copies
@@ -416,7 +581,7 @@ export async function handleBusinessEvent(event, deps) {
   if (type === 'checkout.session.completed' || type === 'checkout.session.async_payment_succeeded') {
     if (object.mode !== 'subscription' || !object.subscription || object.metadata?.product !== 'business') return { handled: false }
     const out = await syncBusinessSubscription(deps, idOf(object.subscription), { orgId: object.metadata?.orgId || object.client_reference_id })
-    if (out.org) await matchBusinessMembers(deps, out.org, { sub: out.sub })
+    await afterBusinessSync(deps, out)
     return { handled: true }
   }
   if (type === 'charge.refunded' || type === 'charge.dispute.created' || type === 'charge.dispute.closed') {
@@ -448,7 +613,8 @@ export async function handleBusinessEvent(event, deps) {
   }
   if (!isBusinessSubscription(sub, deps.priceIds)) return { handled: false, sub, fetchedAt }
   const out = await syncBusinessSubscription(deps, subscriptionId, { sub, fetchedAt })
-  if (out.org) await matchBusinessMembers(deps, out.org, { sub })
+  await afterBusinessSync(deps, out)
+  if (out.org && type === 'customer.subscription.deleted') await leftoverCredit(deps, { customerId: idOf(sub.customer), orgId: out.org })
   return { handled: true }
 }
 

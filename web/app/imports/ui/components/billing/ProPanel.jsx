@@ -10,14 +10,16 @@ import { AccountActions, AccountNote, AccountSection, FinePrint, SPACE } from '.
 import { prefetchPaySheet, usePaySheet } from './pay/PaySheetHost'
 import { proStatusText } from './billing-date.mjs'
 import { proPriceWords, proPricesInWords } from '../../../api/pro/prices.mjs'
+import { businessMoveLabel } from './pay/pay-copy.mjs'
 
 const noop = () => {}
 
 // Profile → Credits → Slatebox Pro: one optional personal subscription on Slatebox Cloud, monthly
 // or yearly, that includes AI and calls each month (summary.credits: the meter's own numbers in
 // plain words). Get it, and manage it (card, monthly or yearly, stop renewing, receipts), in the
-// in-app pay sheet (billing/pay), and see when it renews or ends. For a team, Slatebox Business:
-// talk to us (an email) for now.
+// in-app pay sheet (billing/pay), and see when it renews or ends. For a team, Slatebox Business in
+// the same sheet: one path from here, a team named in the sheet if there is none yet, and live Pro
+// ended with the purchase so its unused time comes off the team's next payment (BusinessPane).
 export default function ProPanel({ summary, onChange = noop }) {
   const { open } = usePaySheet()
   const pro = summary.proState
@@ -32,6 +34,8 @@ export default function ProPanel({ summary, onChange = noop }) {
 
   // the pay sheet: month or year chosen here is chosen there; Your Pro, or the card when its last payment failed
   const getPro = interval => open({ action: 'pro', choice: { interval } })
+  // Business for a team, on the same interval as the person's Pro; their live Pro ends with it unless they untick it
+  const getBusiness = () => open({ action: 'business', choice: { interval: pro?.interval === 'year' ? 'year' : 'month', endPro: true } })
   const manage = () => open({ action: pro?.pastDue ? 'card' : 'manage' })
 
   // the same date the pay sheet's Your Pro shows (billing-date.mjs)
@@ -67,11 +71,16 @@ export default function ProPanel({ summary, onChange = noop }) {
           {pro && <Button variant={holding ? 'contained' : 'outlined'} onPointerEnter={prefetchPaySheet} onClick={manage}>{manageLabel}</Button>}
         </AccountActions>
       )}
-      {/* Slatebox Business: a team's owner or admin gets it on the team page; amounts on the pricing page */}
+      {/* Slatebox Business: one path from here into the sheet (team step, end Pro, pay); amounts on the pricing page */}
       <FinePrint sx={{ mt: SPACE.text }}>
-        For a team: {BUSINESS.name}, paid per member, with a shared AI and call pool. Get it on your team page.{' '}
+        For a team: {BUSINESS.name}, paid per member, with a shared agent and call pool.{holding ? ' Your Pro ends with it, and its unused time comes off the team\'s next payment.' : ''}{' '}
         <Link href={PRICING_URL} target="_blank" rel="noopener noreferrer">See pricing</Link>
       </FinePrint>
+      {summary.proAvailable && (
+        <AccountActions>
+          <Button variant="outlined" onPointerEnter={prefetchPaySheet} onClick={getBusiness} data-move-business="">{businessMoveLabel({ holding })}</Button>
+        </AccountActions>
+      )}
     </AccountSection>
   )
 }

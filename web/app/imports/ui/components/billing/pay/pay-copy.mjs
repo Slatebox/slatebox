@@ -176,4 +176,52 @@ export const BUSINESS_BRINGS = Object.freeze([
 ])
 
 /** The fine print under the Business Pay button. */
-export const businessFine = interval => `Charged ${interval === 'year' ? 'yearly' : 'monthly'} for each member of the team. Adding or removing a member changes the next payment, prorated. Stop any time from the team page.`
+export const businessFine = interval => `Charged ${interval === 'year' ? 'yearly' : 'monthly'} for each member of the team. Members with their own Slatebox Pro are not counted while it runs. Adding or removing a member changes the next payment, prorated. Stop any time from the team page.`
+
+// ---------- Pro → Business (server/business-billing.mjs moveBuyerPro) ----------
+
+/**
+ * The Business pane's "End my Pro now" choice, for a buyer whose own Pro is live (business.offer's
+ * pro). The amount is Stripe's preview of the unused time, never a sum made here.
+ * → { label, on, off, today } | null
+ */
+export function proMoveCopy(pro, { members = 1 } = {}) {
+  if (!pro?.active) return null
+  const amount = Number.isInteger(pro.creditCents) && pro.creditCents > 0 ? moneyIn(pro.creditCents, pro.currency || 'usd') : null
+  return {
+    label: 'End my Slatebox Pro now',
+    on: amount
+      ? `Its unused time, ${amount} before tax, comes off the team's next payment, so you never pay twice.`
+      : 'You stop paying for Pro, and the team covers you from now on.',
+    off: pro.cancelAtPeriodEnd
+      ? 'Your Pro runs until it ends, and the team counts you from then.'
+      : 'Your Pro keeps renewing, and the team does not pay for you while it runs.',
+    today: `Today's payment is for ${peopleWord(members)}.`,
+  }
+}
+
+/** The team step in the Business pane, for a person without a team yet. */
+export const TEAM_STEP = Object.freeze({
+  title: 'First, name your team',
+  lead: 'Slatebox Business is for a team. Make yours here: you are its owner, and you invite people from the team page.',
+  label: 'Team name',
+  button: 'Make the team',
+  empty: 'Give the team a name.',
+  verify: 'Confirm your email address before you make a team.',
+})
+
+/** The way into Business from Slatebox Pro (Profile, Your Pro): one path, whatever the person has. */
+export const businessMoveLabel = ({ holding = false } = {}) => (holding ? 'Move to Business for a team' : 'Get Business for a team')
+
+/**
+ * The team page, for a member of a Business team whose own Pro is live (business.offer's pro): the
+ * team does not pay for them while it runs (billableMember). → { text, button } | null
+ */
+export function proMemberNote(pro) {
+  if (!pro?.active) return null
+  if (pro.cancelAtPeriodEnd) return { text: `Your own Slatebox Pro ends${pro.endsOn ? ` on ${billingDate(pro.endsOn)}` : ''}. The team covers you from then.`, button: null }
+  return { text: 'You have your own Slatebox Pro, so the team does not pay for you while it runs. Stop renewing it and the team covers you once it ends.', button: 'Stop renewing my Pro' }
+}
+
+/** The team page: credit on the team's account toward its next payment (unused Pro time, members removed). */
+export const teamCreditLine = credit => (credit?.cents > 0 ? `Credit on the next payment: ${moneyIn(credit.cents, credit.currency || 'usd')}` : null)

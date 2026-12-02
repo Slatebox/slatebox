@@ -9,14 +9,14 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { Audit, LibraryItems, LoginLinks, PersonalTiles, Slates } from '../../imports/api/common/models'
 import { verificationMailAvailable } from '../instance/meteor'
 import { PRO_LOOKUP_KEYS, PRO_PRICES } from '../../imports/api/pro/catalog.mjs'
-import { HELD_STATUSES, PRO_COPY, checkProPrice, handleBillingEvent, proOnSale, startProCheckout, syncSubscription } from '../pro-billing.mjs'
+import { HELD_STATUSES, PRO_COPY, checkProPrice, handleBillingEvent, proActiveFlipped, proOnSale, startProCheckout, syncSubscription } from '../pro-billing.mjs'
 import { actionSecret, applyDefaultCard, cardOf, cardSessionKey, cardSessionParams, handleSetupEvent, invoiceRows, previewSwitch, setRenewal, switchInterval } from '../pro-manage.mjs'
 import { sessionAnswer } from '../pay-attempt.mjs'
 import { canSetFirstPassword, claimAnswer, claimGuestPurchase, mergeGuestPurchase, MERGE_LINK_DAYS } from '../pro-claim.mjs'
 import { asMethodError, inAppOn, stripeClient } from './wallet'
 import { alert, meterOn, meterSettings, setProCardReader } from '../metering/meteor'
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
-import { handleBusiness } from './business'
+import { handleBusiness, membersChanged, setProSync } from './business'
 import { requireCloudLicense } from '../cloud-lock-meteor'
 import { growthStep } from '../growth/meteor'
 import { emailLogoUrl } from '../email/setup'
@@ -32,14 +32,20 @@ export const billingStore = {
       || (customerId && await users.findOne({ 'pro.customerId': customerId }, fields))
       || null
   },
-  // Every field from one fresh read of Stripe; a write from an older read is dropped.
+  // Every field from one fresh read of Stripe; a write from an older read is dropped. When live Pro
+  // turns on or off, the person's team counts its Business seats again (a member with live Pro is
+  // no seat: business-billing.mjs billableMember).
   async writePro(userId, fields, fetchedAt) {
     const set = Object.fromEntries(Object.entries(fields).map(([k, v]) => [`pro.${k}`, v]))
-    const result = await Meteor.users.rawCollection().updateOne(
+    const result = await Meteor.users.rawCollection().findOneAndUpdate(
       { _id: userId, $or: [{ 'pro.fetchedAt': { $lt: fetchedAt } }, { 'pro.fetchedAt': null }] },
       { $set: set },
+      { projection: { orgId: 1, pro: 1 }, returnDocument: 'before', includeResultMetadata: false },
     )
-    return result.modifiedCount === 1
+    // older drivers wrap the document in { value }
+    const before = result && Object.hasOwn(result, 'ok') && Object.hasOwn(result, 'value') ? result.value : result
+    if (before?.orgId && proActiveFlipped(before.pro, fields)) membersChanged(before.orgId)
+    return Boolean(before)
   },
   async setProCustomer(userId, customerId) {
     const result = await Meteor.users.rawCollection().updateOne(
@@ -207,6 +213,9 @@ export async function proCardFor(user) {
 }
 
 setProCardReader(proCardFor)
+
+// Business's Pro move (business-billing.mjs moveBuyerPro) shows the ended Pro on the account at once.
+setProSync((subscriptionId, userId) => syncSubscription(billingDeps(), subscriptionId, { userId }))
 
 // Card changes finishing in the webhook (stripeHooks.js, after Pro and top-ups).
 export const handleSetup = event => handleSetupEvent(event, { ...billingDeps(), onCard: forgetCard })

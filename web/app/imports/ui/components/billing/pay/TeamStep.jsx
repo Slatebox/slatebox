@@ -1,0 +1,63 @@
+import React, { useState } from 'react'
+import { Meteor } from 'meteor/meteor'
+import { useTracker } from 'meteor/react-meteor-data'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
+import CONSTANTS from '../../../../api/common/constants'
+import { PayAlert, SheetBody, SheetFooter } from './SheetParts'
+import { TEAM_STEP } from './pay-copy.mjs'
+
+// The Business pane's first step for a person without a team (a Pro subscriber on their own, the
+// site's "Get Slatebox Business"): name the team here, in the sheet, then pay. organizations.create
+// makes the caller its owner and admin; onMade goes on to the Business choice. Like the team page, a
+// team is made only by someone whose email is confirmed, or who already pays for Pro with it.
+export default function TeamStep({ summary = null, onMade, onClose }) {
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState(null)
+  const verified = useTracker(() => Meteor.user()?.emails?.[0]?.verified === true, [])
+  const allowed = verified || Boolean(summary?.proState?.active)
+
+  const make = async e => {
+    e?.preventDefault()
+    if (!name.trim()) { setProblem(TEAM_STEP.empty); return }
+    setBusy(true)
+    setProblem(null)
+    try {
+      await Meteor.callAsync(CONSTANTS.methods.organizations.create, { name: name.trim() })
+      onMade()
+    } catch (err) {
+      setProblem(err?.reason || 'The team could not be made. Try again.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Box component="form" onSubmit={make} data-business-team-step="" sx={{ display: 'contents' }}>
+      <SheetBody>
+        <Typography component="h3" sx={{ fontWeight: 700, fontSize: 16, mb: 0.75 }}>{TEAM_STEP.title}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>{TEAM_STEP.lead}</Typography>
+        {allowed ? (
+          <TextField
+            label={TEAM_STEP.label}
+            value={name}
+            onChange={e => setName(e.target.value)}
+            disabled={busy}
+            fullWidth
+            autoComplete="organization"
+            inputProps={{ maxLength: 120, 'data-business-team-name': '' }}
+          />
+        ) : <Typography variant="body2">{TEAM_STEP.verify}</Typography>}
+        {problem && <Box sx={{ mt: 1.5 }}><PayAlert>{problem}</PayAlert></Box>}
+      </SheetBody>
+      <SheetFooter>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <Button variant="text" onClick={onClose} disabled={busy}>Close</Button>
+          {allowed && <Button type="submit" variant="contained" disabled={busy} data-business-team-make="">{TEAM_STEP.button}</Button>}
+        </Box>
+      </SheetFooter>
+    </Box>
+  )
+}

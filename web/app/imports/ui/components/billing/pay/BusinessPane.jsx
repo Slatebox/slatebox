@@ -1,25 +1,39 @@
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
+import { useTracker } from 'meteor/react-meteor-data'
 import Box from '@mui/material/Box'
+import Checkbox from '@mui/material/Checkbox'
+import FormControlLabel from '@mui/material/FormControlLabel'
 import Link from '@mui/material/Link'
 import CONSTANTS from '../../../../api/common/constants'
 import { PRICING_URL } from '../../../../api/common/contact.mjs'
 import ChoiceGroup from './ChoiceGroup'
 import PayArea from './PayArea'
 import { CheckList, SheetBody } from './SheetParts'
-import { BUSINESS_BRINGS, businessChoice, businessFine, moneyIn } from './pay-copy.mjs'
+import TeamStep from './TeamStep'
+import { BUSINESS_BRINGS, businessChoice, businessFine, moneyIn, proMoveCopy } from './pay-copy.mjs'
 
 // Get Slatebox Business for the team: month or year at the amounts the server read from Stripe
 // (business.offer), times the team's members, then pay. No amount is written in the app.
-export default function BusinessPane({ state, onChoose, pay }) {
+// One path from Slatebox Pro: a person without a team names one first (TeamStep), and a buyer whose
+// own Pro is live chooses to end it with this purchase (on by default): its unused time comes off the
+// team's next payment (server/business-billing.mjs moveBuyerPro), so nobody pays twice.
+export default function BusinessPane({ state, summary = null, onChoose, onTeam, onClose, pay }) {
   const [offer, setOffer] = useState(null)
+  // read again once the person has a team (the team step just made it)
+  const teamId = useTracker(() => Meteor.user()?.orgId || null, [])
   useEffect(() => {
     let live = true
-    Meteor.callAsync(CONSTANTS.methods.business.offer).then(o => { if (live) setOffer(o) }).catch(() => { if (live) setOffer({ onSale: false, prices: [], members: 1 }) })
+    Meteor.callAsync(CONSTANTS.methods.business.offer).then(o => { if (live) setOffer(o) }).catch(err => {
+      if (!live) return
+      setOffer(err?.error === 'business-no-team' ? { noTeam: true, onSale: false, prices: [], members: 1 } : { onSale: false, prices: [], members: 1 })
+    })
     return () => { live = false }
-  }, [])
+  }, [teamId])
   const interval = state.choice?.interval === 'year' ? 'year' : 'month'
-  const members = offer?.members || 1
+  const endPro = state.choice?.endPro !== false
+  const move = proMoveCopy(offer?.pro, { members: (endPro ? offer?.membersWithYou : offer?.members) || 1 })
+  const members = (move && endPro ? offer?.membersWithYou : offer?.members) || 1
   const price = offer?.prices?.find(p => p.interval === interval) || null
   const choice = businessChoice(price, members)
   const busy = state.stage === 'confirming'
@@ -33,7 +47,7 @@ export default function BusinessPane({ state, onChoose, pay }) {
           value={interval}
           disabled={busy}
           columns={2}
-          onChange={v => onChoose({ interval: v })}
+          onChange={v => onChoose({ ...state.choice, interval: v })}
           options={offer.prices.map(p => {
             const c = businessChoice(p, members)
             return {
@@ -49,12 +63,26 @@ export default function BusinessPane({ state, onChoose, pay }) {
           })}
         />
       )}
+      {move && (
+        <Box sx={{ mb: 2 }} data-business-end-pro={endPro ? 'on' : 'off'}>
+          <FormControlLabel
+            control={<Checkbox checked={endPro} disabled={busy} onChange={e => onChoose({ ...state.choice, interval, endPro: e.target.checked })} inputProps={{ 'data-business-end-pro-box': '' }} />}
+            label={<Box component="b" sx={{ fontSize: 14 }}>{move.label}</Box>}
+          />
+          <Box sx={{ fontSize: 13, color: 'text.secondary', ml: 4 }} data-business-pro-credit={offer?.pro?.creditCents ?? ''}>
+            {endPro ? move.on : move.off} {move.today}
+          </Box>
+        </Box>
+      )}
       <CheckList rows={BUSINESS_BRINGS} />
       <Box sx={{ fontSize: 13, color: 'text.secondary', mb: 2 }}>
         Everyone in your team is included. {pricing}
       </Box>
     </>
   )
+
+  // no team yet: name one here, then the choice (the session is asked for again)
+  if (offer?.noTeam) return <TeamStep summary={summary} onMade={onTeam} onClose={onClose} />
 
   // the server read no usable price (not on sale here): nothing to pay; the team page says Talk to us
   if (offer && !offer.onSale) {

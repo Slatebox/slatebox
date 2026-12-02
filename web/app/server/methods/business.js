@@ -11,9 +11,10 @@ import { Audit, Organizations } from '../../imports/api/common/models'
 import { BUSINESS_CONTACT_URL } from '../../imports/api/business/catalog.mjs'
 import { PRICING_URL } from '../../imports/api/common/contact.mjs'
 import {
-  BUSINESS_COPY, BUSINESS_INTERVALS, MEMBER_FIELDS, alertOnce, billableMembers, billedThroughStripe, signInRecounter, businessOnSale, businessPriceIds, businessSource, businessSummary, checkBusinessPrice,
-  handleBusinessEvent, matchBusinessMembers, mayManageBusiness, offerOfPrice, pricingPageDiffers, setBusinessRenewal, startBusinessCheckout, syncBusinessSubscription,
+  BUSINESS_COPY, BUSINESS_INTERVALS, MEMBER_FIELDS, afterBusinessSync, alertOnce, billableMembers, billedThroughStripe, signInRecounter, businessOnSale, businessPriceIds, businessSource, businessSummary, checkBusinessPrice,
+  handleBusinessEvent, matchBusinessMembers, mayManageBusiness, offerOfPrice, pricingPageDiffers, proCreditPreview, setBusinessRenewal, startBusinessCheckout, syncBusinessSubscription,
 } from '../business-billing.mjs'
+import { HELD_STATUSES, proActive } from '../pro-billing.mjs'
 import { asMethodError, inAppOn, stripeClient } from './wallet'
 import { alert, meterOn } from '../metering/meteor'
 import { paymentsOn, requireCloudLicense } from '../cloud-lock-meteor'
@@ -49,16 +50,44 @@ export const businessStore = {
     const before = result && Object.hasOwn(result, 'ok') && Object.hasOwn(result, 'value') ? result.value : result
     return { written: Boolean(before), previous: before?.business ?? null }
   },
-  // members who have joined: invitations not yet accepted are not billed (acceptedMember)
-  async countMembers(orgId) {
+  // members who have joined: invitations not yet accepted are not billed, nor members with live Pro
+  // of their own (billableMember). include: a member counted whatever their Pro (the buyer ending it)
+  async countMembers(orgId, { include = null } = {}) {
     const members = await Meteor.users.rawCollection().find({ orgId }, { projection: MEMBER_FIELDS }).toArray()
-    return billableMembers(members)
+    return billableMembers(members, { orgId, include })
   },
   audit: entry => Audit.insertAsync({ ...entry, created: Date.now() }),
 }
 
+// The buyer's Pro, moved into the team's Business (business-billing.mjs moveBuyerPro): claimed on the
+// person's account (users.pro.moveToBusiness) so one server does it, and shown on the account through
+// Pro's own sync (methods/pro.js hands it over: setProSync).
+let proSync = null
+export const setProSync = fn => { proSync = fn }
+const users = () => Meteor.users.rawCollection()
+export const proMoveStore = {
+  findUser: userId => users().findOne({ _id: userId }, { projection: { pro: 1 } }),
+  async claim(userId, proSubscriptionId, record, { staleBefore }) {
+    const result = await users().updateOne({
+      _id: userId,
+      'pro.subscriptionId': proSubscriptionId,
+      $or: [
+        { 'pro.moveToBusiness': null },
+        { 'pro.moveToBusiness.proSubscriptionId': { $ne: proSubscriptionId } },
+        { 'pro.moveToBusiness.proSubscriptionId': proSubscriptionId, 'pro.moveToBusiness.state': 'moving', 'pro.moveToBusiness.at': { $lt: staleBefore } },
+      ],
+    }, { $set: { 'pro.moveToBusiness': record } })
+    return result.modifiedCount === 1
+  },
+  finish: (userId, proSubscriptionId, fields) => users().updateOne(
+    { _id: userId, 'pro.moveToBusiness.proSubscriptionId': proSubscriptionId },
+    { $set: Object.fromEntries(Object.entries(fields).map(([k, v]) => [`pro.moveToBusiness.${k}`, v])) },
+  ),
+  syncPro: (subscriptionId, userId) => proSync?.(subscriptionId, userId),
+}
+
 export const businessDeps = () => ({
-  stripe: stripeClient(), store: businessStore, alert, now: () => Date.now(), priceIds: businessPriceIds(Meteor.settings),
+  stripe: stripeClient(), store: businessStore, alert, now: () => Date.now(), priceIds: businessPriceIds(Meteor.settings), proMove: proMoveStore,
 })
 
 // Payments run only on Slatebox Cloud by its Cloud key, with a Stripe key (cloud-lock.mjs), and the meter on.
@@ -167,12 +196,32 @@ const readSession = async (stripe, sessionId) => {
 Meteor.methods({
   // The team page and the sheet: whether Business is sold here, the amounts Stripe has for it, the
   // team's members and where the team stands. → { onSale, manager, members, prices, summary, contactUrl, pricingUrl }
+  //
+  // Also, for the caller: membersWithYou (the count if the caller's own Pro ends with this purchase),
+  // pro (the caller's live Pro: { active, interval, cancelAtPeriodEnd, endsOn, creditCents, currency },
+  // creditCents only for an owner or admin about to buy, from Stripe's preview), and credit (what the
+  // team's account holds toward its next payment, for an owner or admin, Business bought here).
   async [CONSTANTS.methods.business.offer]() {
     requireCloudLicense()
-    const { org, manager } = await teamMember()
-    const base = { onSale: false, manager, members: await businessStore.countMembers(org._id), prices: [], summary: businessSummary(org), contactUrl: BUSINESS_CONTACT_URL, pricingUrl: PRICING_URL }
+    const { user, org, manager } = await teamMember()
+    const summary = businessSummary(org)
+    const live = proActive(user.pro)
+    const base = {
+      onSale: false, manager, members: await businessStore.countMembers(org._id), membersWithYou: await businessStore.countMembers(org._id, { include: user._id }),
+      prices: [], summary, contactUrl: BUSINESS_CONTACT_URL, pricingUrl: PRICING_URL,
+      pro: live ? { active: true, interval: user.pro.interval ?? null, cancelAtPeriodEnd: Boolean(user.pro.cancelAtPeriodEnd), endsOn: Number.isFinite(user.pro.currentPeriodEnd) ? new Date(user.pro.currentPeriodEnd).toISOString() : null, creditCents: null, currency: null } : null,
+      credit: null,
+    }
     if (!cloudReady() || !businessOnSale(Meteor.settings)) return base
     const stripe = stripeClient()
+    if (manager && summary?.source === 'stripe' && org.business?.customerId) {
+      const customer = await stripe.customers.retrieve(org.business.customerId).catch(() => null)
+      if (Number.isInteger(customer?.balance) && customer.balance < 0) base.credit = { cents: -customer.balance, currency: customer.currency || 'usd' }
+    }
+    if (live && manager && businessSource(org) === 'none') {
+      const preview = await proCreditPreview({ stripe }, user.pro).catch(() => null)
+      if (preview) Object.assign(base.pro, preview)
+    }
     try {
       const prices = []
       for (const interval of BUSINESS_INTERVALS) prices.push(offerOfPrice(await businessPrice(stripe, interval), interval))
@@ -184,10 +233,13 @@ Meteor.methods({
   },
 
   // ui 'elements' → { ui, clientSecret, sessionId }; 'hosted' → { ui, url, sessionId }. attemptId: the sheet's UUID v4.
-  async [CONSTANTS.methods.business.checkout]({ interval, ui = 'hosted', attemptId } = {}) {
+  // endPro: the caller's own live Pro ends once Business is on, its unused time credited to the team
+  // (business-billing.mjs moveBuyerPro). The Pro is the caller's own, read here: never an id from the browser.
+  async [CONSTANTS.methods.business.checkout]({ interval, ui = 'hosted', attemptId, endPro = false } = {}) {
     check(interval, Match.OneOf('month', 'year'))
     check(ui, Match.OneOf('elements', 'hosted'))
     check(attemptId, Match.Maybe(String))
+    check(endPro, Boolean)
     requireCloudLicense()
     if (!cloudReady()) throw new Meteor.Error('business-unavailable', BUSINESS_COPY.unavailable)
     if (!businessOnSale(Meteor.settings)) throw new Meteor.Error('business-not-on-sale', BUSINESS_COPY.notOnSale)
@@ -197,10 +249,11 @@ Meteor.methods({
     if (source === 'contract') throw new Meteor.Error('business-contract', BUSINESS_COPY.contract)
     const stripe = stripeClient()
     const price = await businessPrice(stripe, interval)
+    const ending = endPro && proActive(user.pro) && HELD_STATUSES.has(user.pro.status) ? user.pro.subscriptionId : null
     return managed(async () => startBusinessCheckout({ stripe }, {
       orgId: org._id, userId: user._id, email: user.emails?.[0]?.address, customerId: org.business?.customerId ?? null,
-      price, interval, members: await businessStore.countMembers(org._id),
-      baseUrl: Meteor.settings.public.baseUrl, ui, attemptId, inApp: inAppOn(), now: Date.now(),
+      price, interval, members: await businessStore.countMembers(org._id, { include: ending ? user._id : null }),
+      baseUrl: Meteor.settings.public.baseUrl, ui, attemptId, inApp: inAppOn(), endPro: ending, now: Date.now(),
     }))
   },
 
@@ -215,7 +268,9 @@ Meteor.methods({
     if (session.metadata?.product !== 'business' || session.metadata?.orgId !== org._id) throw new Meteor.Error('invalid', BUSINESS_COPY.notYours)
     if (session.status !== 'complete' || !session.subscription) return { status: 'pending' }
     const subscriptionId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id
-    await syncBusinessSubscription(deps, subscriptionId, { orgId: org._id })
+    const out = await syncBusinessSubscription(deps, subscriptionId, { orgId: org._id })
+    // the buyer's Pro move and the seat count, as the webhook does (either may come first; both are safe to repeat)
+    await afterBusinessSync(deps, out).catch(error => console.error('Business confirm: Pro move or seat count failed', org._id, error.message)) // eslint-disable-line no-console
     const fresh = await Organizations.findOneAsync({ _id: org._id }, { fields: { business: 1 } })
     return { status: businessSummary(fresh)?.active && fresh.business.source === 'stripe' ? 'active' : 'pending' }
   },
