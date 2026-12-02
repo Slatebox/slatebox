@@ -437,7 +437,7 @@ function dataGroupsOf(spec, stores, collections) {
 /**
  * One part's modules (L4): the code concepts inside it (modules.mjs partConcepts), at most 12 boxes, each
  * named in plain words with what it holds on its second line (the collections it defines, the method
- * areas it serves, the routes it answers, the outside services it calls) and drawn as its role (storage,
+ * areas it serves, the routes it answers, the outside services it calls) and drawn as its role (data model,
  * API, interface, integration...), linking to its folder on GitHub, never to a file diagram. The imports
  * between them as lines (at most 16, the strongest), each named by what the one used is: "reads and
  * writes" data, "calls" an API, "shows" an interface, else "uses". Breadcrumb: System context ›
@@ -462,7 +462,7 @@ function moduleView(spec, part, { ref, folders, files, fileEdges, facts, vendors
     if (a && b && a !== b) weight.set(`${a.id}\n${b.id}`, (weight.get(`${a.id}\n${b.id}`) || 0) + 1)
   }
   const byId = new Map(concepts.map((c) => [c.id, c]))
-  const verb = (c) => (c.role === 'storage' ? 'reads and writes' : c.role === 'api' ? 'calls' : c.role === 'ui' ? 'shows' : 'uses')
+  const verb = (c) => (c.role === 'model' || c.role === 'storage' ? 'reads and writes' : c.role === 'api' ? 'calls' : c.role === 'ui' ? 'shows' : 'uses')
   const lines = [...weight].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1))
   const edges = viewEdges(lines.slice(0, FLOW_LIMITS.lines).map(([k]) => {
     const [from, to] = k.split('\n')

@@ -14,7 +14,7 @@
 //   detail    what each concept holds, from the facts: the collections it defines, the method areas it
 //             serves, the routes it answers, the outside services it calls; no file counts (a file added
 //             changes no box)
-//   look      a role shape and icon from what it holds (collections: storage, methods and routes: API,
+//   look      a role shape and icon from what it holds (collections: data model, methods and routes: API,
 //             screens: interface, outside services: integration, else its name's capability)
 // Which parts get one (deeperParts): every part the person asked for (architecture.drill), and, on
 // their own, the largest parts with at least 12 files and 3 concepts, at most 24 a run across repositories.
@@ -143,9 +143,13 @@ export function signalsOf(group, facts = {}, vendors = []) {
   return { collections: sortStr(collections), methods: sortStr(methods), routes: sortStr(routes), outside: sortStr(outside), ui: group.files.length ? ui / group.files.length : 0 }
 }
 
-/** The role a concept is drawn as, from what it holds, else from its name (element-look.mjs capabilities). */
+/**
+ * The role a concept is drawn as, from what it holds, else from its name (element-look.mjs capabilities).
+ * Code that defines collections is the part's data model (a card), never storage: the bucket is for
+ * files and media (a name that says so still draws one), and a view of buckets read as many databases.
+ */
 export function conceptRole(name, signals) {
-  if (signals.collections.length && signals.collections.length >= signals.methods.length) return 'storage'
+  if (signals.collections.length && signals.collections.length >= signals.methods.length) return 'model'
   if (signals.methods.length || signals.routes.length) return 'api'
   if (signals.outside.length) return 'integration'
   if (signals.ui >= 0.6) return 'ui'

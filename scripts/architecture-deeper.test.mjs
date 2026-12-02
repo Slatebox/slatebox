@@ -103,7 +103,9 @@ test('a flat part is split by the word its files share; each concept says what i
   const { concepts } = partConcepts(part, { files: list, facts, vendors: [{ name: 'Stripe', files: ['srv/billing/stripe-checkout.mjs'] }] })
   const by = Object.fromEntries(concepts.map((c) => [c.name, c]))
   assert.deepEqual(Object.keys(by).sort(), ['Core', 'Invoice', 'Methods', 'Stripe'])
-  assert.equal(by.Invoice.role, 'storage')
+  // code that defines collections is the part's data model, not a storage bucket (2026-12-02 review:
+  // the Modules views read as rows of databases)
+  assert.equal(by.Invoice.role, 'model')
   assert.equal(by.Invoice.detail, 'data: invoices, receipts')
   assert.equal(by.Methods.role, 'api')
   assert.equal(by.Methods.detail, 'methods: pro.*, team.*')

@@ -38,10 +38,12 @@ const inc = (map, key, n = 1) => map.set(key, (map.get(key) || 0) + n)
 const under = (file, dir) => !dir || file === dir || file.startsWith(`${dir}/`)
 
 // ─── Names in plain words ──────────────────────────────────────────────────────────────────────
-const WORDS = { ai: 'agent', api: 'API', apis: 'APIs', mcp: 'MCP', sso: 'SSO', oauth: 'OAuth', scim: 'SCIM', ui: 'UI', seo: 'SEO', db: 'database', oembed: 'oEmbed', pwa: 'PWA', ddp: 'DDP', cli: 'CLI', pr: 'PR', id: 'ID', ids: 'IDs', url: 'URL', http: 'HTTP', sdk: 'SDK', n8n: 'n8n', js: 'JS', json: 'JSON', csv: 'CSV', pdf: 'PDF', svg: 'SVG' }
+const WORDS = { ai: 'agent', api: 'API', apis: 'APIs', mcp: 'MCP', sso: 'SSO', oauth: 'OAuth', scim: 'SCIM', ui: 'UI', seo: 'SEO', db: 'database', oembed: 'oEmbed', pwa: 'PWA', ddp: 'DDP', cli: 'CLI', pr: 'PR', id: 'ID', ids: 'IDs', url: 'URL', http: 'HTTP', sdk: 'SDK', n8n: 'n8n', js: 'JS', json: 'JSON', csv: 'CSV', pdf: 'PDF', svg: 'SVG', selfhost: 'self-host', selfhosted: 'self-hosted' }
 /** A folder or package name in plain words: "ai-control" -> "Agent control". */
 export function humanize(name) {
   const words = String(name || '').replace(/^@[\w-]+\//, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[\s\-_./]+/).filter(Boolean).map((w) => WORDS[w.toLowerCase()] ?? w.toLowerCase())
+  // (self-host is one word in Slatebox's copy: "self-host-setup" -> "Self-host setup", not "Self host setup")
+  for (let i = words.length - 2; i >= 0; i -= 1) if (words[i] === 'self' && /^host(?:ed|ing)?$/.test(words[i + 1])) words.splice(i, 2, `self-${words[i + 1]}`)
   if (!words.length) return 'Code'
   const first = words[0]
   words[0] = first === first.toLowerCase() ? first[0].toUpperCase() + first.slice(1) : first
