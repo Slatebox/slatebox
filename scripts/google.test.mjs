@@ -168,7 +168,8 @@ test('connect: the one-time code is exchanged and sealed in the vault; the Googl
   const row = world.integrations.rows[0]
   assert.equal(row.kind, 'google')
   assert.equal(row.address, GOOGLE_ADDRESS)
-  assert.deepEqual(row.tools.map((t) => [t.name, t.policy]), [['list_slate_files', 'allow'], ['read_drive_file', 'allow']])
+  // the two lookups and the save (2026-12-02), all allowed: the save is a change, so it still waits on a card
+  assert.deepEqual(row.tools.map((t) => [t.name, t.policy, t.group]), [['list_slate_files', 'allow', 'lookup'], ['read_drive_file', 'allow', 'lookup'], ['save_slate_to_drive', 'allow', 'change']])
   // the vault row is sealed: no plaintext token in it
   const sealed = [...world.credentials.rows.values()]
   assert.equal(sealed.length, 1)
@@ -571,7 +572,7 @@ test('the planner proposing nothing for a known save still makes the card (its d
   const world = makeWorld({ writes: [] })
   const { integrationId } = await world.google.connect(world.ada, { code: 'good-code' })
   const agent = await world.connectors.integrationInvite(world.ada, { shareId: 'shareA', integrationId })
-  await asked(world, agent.connectionId, '@Google Drive please export this slate to my Drive')
+  await asked(world, agent.connectionId, 'please export this slate to my Drive')
   const [card] = cardsOf(world)
   assert.equal(card?.tool, 'save_slate_to_drive')
   await world.connectors.approve(world.ada, { cardId: card._id })
