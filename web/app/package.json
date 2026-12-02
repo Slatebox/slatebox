@@ -136,7 +136,7 @@
     "string-similarity": "^4.0.4",
     "stripe": "23.1.0",
     "svg-path-bounds": "^1.0.2",
-    "svg-pathdata": "^7.1.0",
+    "svg-pathdata": "^9.0.0",
     "svg-text-to-path": "^2.0.3",
     "svgo": "^3.3.5",
     "tinycolor2": "^1.6.0",
