@@ -65,7 +65,7 @@
     "@hpcc-js/wasm": "^2.36.0",
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@mui/icons-material": "^6.1.4",
+    "@mui/icons-material": "^9.6.0",
     "@mui/material": "^6.1.4",
     "@node-saml/node-saml": "^5.2.0",
     "@simplewebauthn/browser": "^14.0.0",
