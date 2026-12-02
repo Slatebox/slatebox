@@ -258,13 +258,19 @@ const REPEAT_EVENTS = {
   'slack.message': 'As messages arrive', 'google.file_changed': 'When the Google file changes',
 }
 const REPEAT_VENDORS = { github: 'GitHub', linear: 'Linear', slack: 'Slack', google: 'Google' }
-/** A schedule as a repeat: "Every hour", "Every day at 3:00", "Weekdays at 7:30", "Every Monday at 7:30". */
+/**
+ * A schedule as a repeat: "Every hour", "Every day at 3:00", "Weekdays at 7:30", "Every Monday at 7:30". A schedule
+ * limited to days of the month or to months is said only as "On a schedule" (never "Every day" for a monthly run).
+ */
 export function scheduleRepeat(cron) {
   const read = readCron(cron)
   if (!read.ok) return 'On a schedule'
+  const [, , dayField, monthField] = String(cron).trim().split(/\s+/)
+  if (dayField !== '*' || monthField !== '*') return 'On a schedule'
   const { minutes, hours, weekdays } = read
-  if (hours.length === 24 && minutes.length === 1) return cronWords(cron)
-  if (minutes.length > 1 || hours.length > 3) return cronWords(cron)
+  const days = weekdays.length === 7 ? '' : weekdays.join() === '1,2,3,4,5' ? ' on weekdays' : ` on ${weekdays.map((d) => WEEKDAY_NAMES[d]).join(', ')}`
+  if (hours.length === 24 && minutes.length === 1) return `${minutes[0] ? `Every hour at :${String(minutes[0]).padStart(2, '0')}` : 'Every hour'}${days}`
+  if (minutes.length > 1 || hours.length > 3) return `${minutes.length * hours.length} times a day${days}`
   const at = hours.map((h) => clock(h, minutes[0])).join(' and ')
   if (weekdays.length === 7) return `Every day at ${at}`
   if (weekdays.join() === '1,2,3,4,5') return `Weekdays at ${at}`
@@ -280,6 +286,20 @@ function triggerRepeat(t) {
   if (t?.kind === 'manual') return 'When you run it'
   return null
 }
+// A built-in's triggers as installing it sets them (enterprise/server/recipes/library.mjs presetCreate): its preset's
+// schedule takes the place of the manifest's schedules, its events stay; a preset schedule on a built-in that never
+// runs on one is ignored. Kept in the manifest's order, so "On every push" still leads where a push comes first.
+function builtinTriggers(spec) {
+  const defaults = BUILTIN_RECIPE_TRIGGERS[spec.engine] || []
+  const cron = spec.preset?.cron
+  if (typeof cron !== 'string' || !defaults.some((t) => t.kind === 'schedule')) return defaults
+  const out = []
+  for (const t of defaults) {
+    if (t.kind !== 'schedule') out.push(t)
+    else if (!out.some((o) => o.kind === 'schedule')) out.push({ kind: 'schedule', cron })
+  }
+  return out
+}
 /**
  * When a recipe runs again, in a few words, from its spec alone: a built-in by its preset's schedule or its
  * manifest's first default trigger (BUILTIN_RECIPE_TRIGGERS), a recipe from words by its "when". Two events
@@ -290,9 +310,7 @@ function triggerRepeat(t) {
 export function recipeRepeat(spec) {
   if (!spec || typeof spec !== 'object') return null
   const builtin = spec.engine && spec.engine !== 'custom'
-  const triggers = builtin
-    ? (typeof spec.preset?.cron === 'string' ? [{ kind: 'schedule', cron: spec.preset.cron }] : BUILTIN_RECIPE_TRIGGERS[spec.engine] || [])
-    : (isObj(spec.when) ? [spec.when] : [])
+  const triggers = builtin ? builtinTriggers(spec) : (isObj(spec.when) ? [spec.when] : [])
   const first = triggers[0]
   if (first?.kind === 'vendor' && typeof first.event === 'string') {
     const vendor = first.event.split('.')[0]
@@ -570,7 +588,7 @@ export function describeSpec(spec, labels = {}) {
   }
   const picked = (name) => (Array.isArray(labels[name]) ? labels[name].length > 0 : Boolean(labels[name]))
   if (spec.engine && spec.engine !== 'custom') {
-    lines.push({ key: 'when', label: 'When', text: spec.preset?.cron ? `${cronWords(spec.preset.cron)} (your time zone)` : recipeRepeat(spec) || 'As its built-in recipe runs', slots: [] })
+    lines.push({ key: 'when', label: 'When', text: spec.preset?.cron && (BUILTIN_RECIPE_TRIGGERS[spec.engine] || []).some((t) => t.kind === 'schedule') ? `${cronWords(spec.preset.cron)} (your time zone)` : recipeRepeat(spec) || 'As its built-in recipe runs', slots: [] })
     lines.push({ key: 'reads', label: 'Reads', text: `What you pick when you add it (${spec.engine})`, slots: [] })
     lines.push({ key: 'keeps', label: 'Keeps', text: spec.preset?.component ? capital(boardWords(spec.preset.component)) : 'Its slates in your project', slots: [] })
     lines.push({ key: 'posts', label: 'Posts', text: 'Nothing, unless you allow it when you add it', slots: [] })

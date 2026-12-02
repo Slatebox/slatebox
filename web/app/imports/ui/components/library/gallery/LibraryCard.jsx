@@ -11,12 +11,14 @@ import ScheduleIcon from '@mui/icons-material/Schedule'
 import BoltIcon from '@mui/icons-material/Bolt'
 import WebhookIcon from '@mui/icons-material/Webhook'
 import AutorenewIcon from '@mui/icons-material/Autorenew'
+import TouchAppIcon from '@mui/icons-material/TouchApp'
 import { categoryLabel } from '../../../../api/common/library-model.mjs'
 import VendorLogo from '../../VendorLogo.jsx'
 import LibraryStill from './LibraryStill'
 import { authorLine, KIND_NAMES, previewLabel, provenanceLine, recipeFace, recipeTrigger, usesLine } from './galleryCopy.mjs'
 
-const TRIGGER_ICONS = { schedule: ScheduleIcon, vendor: BoltIcon, inbound: WebhookIcon }
+// manual: a recipe run by hand never shows the cycle (repeat) icon
+const TRIGGER_ICONS = { schedule: ScheduleIcon, vendor: BoltIcon, inbound: WebhookIcon, manual: TouchAppIcon }
 
 /** A recipe's face: when it repeats (its icon and words), and what it reads, keeps and posts, in one line. */
 export function RecipeFace({ item, height = 168 }) {

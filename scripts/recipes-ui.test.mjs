@@ -589,6 +589,7 @@ test('build your own recipe: describe first in the wizard, chat and the slate me
   assert.equal(previewLabel({ kind: 'recipe', title: 'Living architecture', preview: { trigger: 'builtin', repeat: 'On every push', integrations: ['github'], lines: ['On every push', 'What you pick when you add it (github-architecture)', 'Its slates in your project'] } }), 'The recipe Living architecture: On every push. Reads GitHub · Keeps its slates in your project')
   const libraryCard = read('web/app/imports/ui/components/library/gallery/LibraryCard.jsx')
   assert.match(libraryCard, /\|\| AutorenewIcon/, 'the cycle icon stays')
+  assert.match(libraryCard, /manual: TouchAppIcon/, 'a recipe run by hand never shows the repeat icon')
   assert.match(libraryCard, /data-recipe-repeat="">\{recipeTrigger\(item\)\}/)
   assert.doesNotMatch(read('web/app/imports/ui/components/library/gallery/galleryCopy.mjs'), /Built into Slatebox/)
   for (const f of ['ChatRecipeCard.jsx', 'MakeRecipeMenuItem.jsx', 'SaveToLibrary.jsx', 'ConnectedRecipes.jsx']) {

@@ -256,6 +256,18 @@ test('when a recipe repeats, in words from its spec: every built-in, a preset sc
   assert.equal(scheduleRepeat('0 18 * * *'), 'Every day at 18:00')
   assert.equal(scheduleRepeat('0 9 * * 1,4'), 'Mondays, Thursdays at 9:00')
   assert.equal(scheduleRepeat('nonsense'), 'On a schedule')
+  // never more than the schedule says: a monthly run is not "Every day", a weekday run is not every day
+  assert.equal(scheduleRepeat('0 9 1 * *'), 'On a schedule')
+  assert.equal(scheduleRepeat('0 9 * 6 *'), 'On a schedule')
+  assert.equal(scheduleRepeat('0 * * * 1-5'), 'Every hour on weekdays')
+  assert.equal(scheduleRepeat('0,30 7-19 * * 1-5'), '26 times a day on weekdays')
+  assert.equal(scheduleRepeat('*/15 * * * *'), '96 times a day')
+  // a built-in shared from an install carries its schedule as preset.cron (presetOf), yet installing it keeps its
+  // events (presetCreate): the card still says the push, and a preset schedule a built-in never runs on is ignored
+  assert.equal(recipeRepeat({ engine: 'github-architecture', preset: { cron: '0 3 * * *' } }), 'On every push')
+  assert.equal(recipeRepeat({ engine: 'slack-concepts', preset: { cron: '0 9 * * 5' } }), 'Every Friday at 9:00')
+  assert.equal(recipeRepeat({ engine: 'google-sheet-board', preset: { cron: '0 9 * * 1' } }), 'When the Google file changes')
+  assert.equal(describeSpec({ engine: 'google-sheet-board', preset: { cron: '0 9 * * 1' } })[0].text, 'When the Google file changes', 'its When line never shows a schedule it does not run on')
   assert.equal(recipeRepeat({ engine: 'custom', when: { kind: 'vendor', event: 'linear.issue', slot: 'team' } }), 'When Linear issues change')
   assert.equal(recipeRepeat({ engine: 'custom', when: { kind: 'slate_saved', slot: 'slate' } }), 'When its slate is saved')
   assert.equal(recipeRepeat({ engine: 'custom', when: { kind: 'call_ended' } }), 'After each call')
