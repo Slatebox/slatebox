@@ -40,6 +40,8 @@ export function matches(doc, selector = {}) {
           if (op === '$options') return true
           if (op === '$lt') return have != null && have < arg
           if (op === '$gt') return have != null && have > arg
+          if (op === '$gte') return have != null && have >= arg
+          if (op === '$lte') return have != null && have <= arg
           throw new Error(`fake mongo: ${op} is not supported`)
         })
       }
@@ -61,8 +63,8 @@ export function fakeCollection(initial = []) {
   return {
     rows,
     docs: () => [...rows.values()].map((doc) => structuredClone(doc)),
-    async findOne(selector = {}) {
-      const found = all(selector)[0]
+    async findOne(selector = {}, { sort } = {}) {
+      const found = sort ? (await this.find(selector, { sort, limit: 1 }).toArray())[0] : all(selector)[0]
       return found ? structuredClone(found) : null
     },
     find(selector = {}, { sort, limit } = {}) {

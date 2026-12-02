@@ -17,6 +17,7 @@ import { storedFileBase } from './common/fileStore'
 import { onCreateUser } from './common/accounts'
 import { ensureLibraryIndexes, migrateCommunitySlates, retireLibraryReplaced, seedLibraryBuiltins, seedLibrarySecurity, seedLibraryShowcase, seedLibrarySlatePack } from './library/meteor'
 import { SlateEvents, slateSaveCore } from './slate-save'
+import { projectAccess } from './projects/access-meteor'
 import { wearStyledDecks } from './migrations/slate-style-001.mjs'
 import { normalizeSlateCreated } from './migrations/slate-created-001.mjs'
 import './bootstrap/all'
@@ -302,6 +303,12 @@ onPageLoad(async (sink) => {
     // presentation anyone with this link opens. Nothing on a private slate's page.
     const discovery = await oembed.discoveryHead(urlPath, pathType === 'present' ? { deck: presentation } : {}).catch(() => '')
     if (discovery) sink.appendToHead(discovery)
+    // A Living architecture slate anyone with its link opens (a public repository's): search engines are
+    // asked not to list it unless its owner allowed it (the recipe's publicIndex setting).
+    if (pathType === 'canvas' && !shared && /^[A-Za-z0-9_-]{1,80}$/.test(slateId)) {
+      const robots = await architectureRobots(slateId).catch(() => '')
+      if (robots) sink.appendToHead(robots)
+    }
     if (!presentation) {
       appendDefaults(sink)
     }
@@ -312,6 +319,15 @@ onPageLoad(async (sink) => {
     if (marketingHead) sink.appendToHead(marketingHead)
   }
 })
+
+// '<meta name="robots" content="noindex">' for a slate its Living architecture opens to anyone with the
+// link and its owner did not let search engines list; '' for every other slate.
+async function architectureRobots(shareId) {
+  const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, projectId: 1 } })
+  if (!slate?.projectId) return ''
+  const found = await projectAccess.slatePublicView(slate)
+  return found && !found.indexable ? '<meta name="robots" content="noindex">' : ''
+}
 
 // The one-time move of community slates, templates and featured presentations into the library.
 async function runLibraryMigration() {

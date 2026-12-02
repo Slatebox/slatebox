@@ -46,6 +46,17 @@ export const manifest = Object.freeze({
       },
       labels: { type: 'boolean', default: true, title: 'Describe the architecture with the agent', description: 'Plain names and a purpose for each part, from file names and folder notes (never code). Off: parts are named by their folders, and the recipe uses no tokens.' },
       checkRun: { type: 'boolean', default: false, title: 'Add a check to each push', description: 'Needs the "Add a check" permission.' },
+      // who opens the architecture's slates by their link (server/recipes/public-view.mjs); the
+      // default follows each repository's visibility on GitHub
+      publicView: {
+        type: 'string',
+        enum: ['public-repos', 'all', 'none'],
+        default: 'public-repos',
+        title: 'Anyone with the link can view the architecture',
+        description: 'Read-only, signed in or not: they can click through, drill in and present, never edit. The status slate and What changed stay with your team.',
+        'x-slatebox-labels': { 'public-repos': 'On for public repositories, off for private ones', all: 'On for every repository, private ones too', none: 'Off: only people the project is shared with' },
+      },
+      publicIndex: { type: 'boolean', default: false, title: 'Let search engines list the architecture', description: 'Only for a slate anyone with the link can view. Off: search engines are asked not to list it.' },
       keepInRepo: {
         type: 'boolean',
         default: false,

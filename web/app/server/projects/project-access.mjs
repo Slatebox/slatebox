@@ -5,6 +5,8 @@
 //   projectAccess  the 'projectAccess' collection (a drive's grants)
 //   users          Meteor.users (orgId)
 //   isTeamAdmin(userId) -> boolean   the team admin claim (AuthManager)
+//   publicView(board, drive) -> object|null   whether a slate opens read-only for anyone with its link
+//                     (Living architecture of a public repository: recipes-hooks.mjs); optional
 //
 // The answer feeds resolveSlateRole's projectRole (methods/slate-role.mjs) at every door.
 import { resolveProjectRole } from './project-role.mjs'
@@ -13,7 +15,7 @@ const isId = (value) => typeof value === 'string' && value.length > 0 && value.l
 const GRANT_FIELDS = { projectId: 1, kind: 1, userId: 1, orgId: 1, role: 1, accessKey: 1 }
 const DRIVE_FIELDS = { _id: 1, ownerId: 1, orgId: 1, rootId: 1, parentId: 1, recipesPaused: 1, sharingRevision: 1 }
 
-export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false }) {
+export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false, publicView = async () => null }) {
   async function driveOf(projectId) {
     if (!isId(projectId)) return null
     const found = await projects.findOne({ _id: projectId }, { projection: DRIVE_FIELDS })
@@ -77,11 +79,24 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     // The role the slate's drive gives this person (null when the slate is in no drive).
     async slateProjectRole(board, user, { linkKey = null, token = false } = {}) {
       if (!board?.projectId) return null
-      const role = await roleIn(await driveOf(board.projectId), user, { linkKey, token })
+      const drive = await driveOf(board.projectId)
+      const role = await roleIn(drive, user, { linkKey, token })
       // Someone with no account opens through a drive link as a viewer at most: editing and
       // commenting need an account (a guest's save is refused on any private slate).
       if (!user?._id && role) return 'viewer'
-      return role
+      if (role) return role
+      // Nobody shared the drive with this person: a slate its recipe opens to anyone with the link
+      // (Living architecture of a public repository) opens read-only. Never for an API token: an
+      // agent reads what its person was given.
+      if (drive && !token && (await publicView(board, drive))) return 'viewer'
+      return null
+    },
+    // Whether the slate opens for anyone with its link this way (the viewer bar, the page's robots
+    // meta): the recipe's answer, or null.
+    async slatePublicView(board) {
+      if (!board?._id || !board.projectId) return null
+      const drive = await driveOf(board.projectId)
+      return drive ? publicView(board, drive) : null
     },
     // The drives this person sees in their sidebar: their own, those shared with them by name or
     // through their team, and, for a team admin, every drive of the team.

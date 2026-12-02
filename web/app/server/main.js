@@ -86,6 +86,8 @@ import './metering/meteor'
 import './admin/meteor'
 // The growth funnel (Slatebox Cloud only): the browser's visit reports and the admin Growth page
 import './growth/meteor'
+// Request to join a team, and the viewer bar of a Living architecture slate opened from GitHub
+import './join-requests/meteor'
 import './installs/meteor' // Admin › Installs: self-host adoption from npm and GitHub's public counts (Cloud)
 import './installs/registrations-meteor' // opted-in install registrations (Cloud) and Admin › Registration (self-host)
 import './feedback/meteor' // Send feedback: Admin › Feedback, Cloud's intake for self-hosted installs, the self-host switch

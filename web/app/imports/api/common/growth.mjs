@@ -134,8 +134,19 @@ export const START_STEP_LABELS = Object.freeze({
   'start-fallback': 'Start conversation could not go on',
 })
 
+// Side steps too: Living architecture's slates opened from their GitHub pages (ref=github-arch,
+// imports/api/common/architecture-public.mjs): viewed, "Make one for your repo" and "Request to join" clicked,
+// and a request to join sent. A visitor with no account is counted by the day only (anonymousStep).
+export const ARCH_STEPS = Object.freeze(['arch-view', 'arch-make', 'arch-join', 'arch-join-requested'])
+export const ARCH_STEP_LABELS = Object.freeze({
+  'arch-view': 'Opened an architecture from GitHub',
+  'arch-make': 'Clicked Make one for your repo',
+  'arch-join': 'Clicked Request to join a team',
+  'arch-join-requested': 'Asked to join a team',
+})
+
 /** Every side step beside the funnel. */
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

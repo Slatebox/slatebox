@@ -231,13 +231,15 @@ async function admitSlateGuest(slateId, viewer, visitor) {
         'options.name': 1,
         'options.isUnlisted': 1,
         'options.isPublic': 1,
+        projectId: 1,
       },
     }
   )
-  if (
-    !slate ||
-    (!viewer && !slate.options.isUnlisted && !slate.options.isPublic)
-  )
+  if (!slate) return { allow: false }
+  // Someone with no account, on a slate that is not public or unlisted: only one its project opens to anyone
+  // with the link (Living architecture of a public repository, read-only).
+  if (!viewer && !slate.options.isUnlisted && !slate.options.isPublic &&
+    !(slate.projectId && await canReadSlate(null, slate)))
     return { allow: false }
   // An unlisted slate whose link has a password or an end date admits only whoever it is open to
   // (server/link-protection): nobody at its gate learns whose slate it is.

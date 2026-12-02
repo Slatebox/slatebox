@@ -567,6 +567,18 @@ const CONSTANTS = {
       delete: 'organizations.delete',
       get: 'organizations.get',
     },
+    // Request to join a team (server/join-requests): ask, and its owner and admins answer in Manage team
+    joinRequests: {
+      request: 'joinRequests.request',
+      list: 'joinRequests.list',
+      decide: 'joinRequests.decide',
+      setOpen: 'joinRequests.setOpen',
+    },
+    // A Living architecture slate opened from its GitHub page (server/join-requests/architecture.js)
+    architecturePublic: {
+      view: 'architecturePublic.view',
+      event: 'architecturePublic.event',
+    },
     comments: {
       toggleResolve: 'messages.toggleResolve',
       remove: 'messages.remove',

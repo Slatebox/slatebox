@@ -25,7 +25,7 @@
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
 import {
-  AGENT_STEPS, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
+  AGENT_STEPS, ARCH_STEPS, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
   cleanLabel, dayOf, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, weekOf,
 } from '../../imports/api/common/growth.mjs'
 
@@ -205,7 +205,8 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     }
     if (await markOnce(person, step)) {
       // an agent starter says which (the slate's origin, the starter's id): a clean label, else none
-      const label = STARTER_STEPS.includes(step) && kind ? cleanLabel(kind) : null
+      // (and an architecture step, which repository: its campaign label)
+      const label = (STARTER_STEPS.includes(step) || ARCH_STEPS.includes(step)) && kind ? cleanLabel(kind) : null
       await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
       if (CONVERSION_OFFER[step]) await convert(person, CONVERSION_OFFER[step])
       counted = true
@@ -335,6 +336,19 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     return (await reachPrompt(person, promptStep('clicked', via), promptKind(moment, offer))) || shown
   }
 
+  /**
+   * An architecture step (ARCH_STEPS) by a visitor with no account: counted by the day under the source and campaign
+   * their browser remembers (sb-growth), never per person (there is none). kind: which repository (a clean label).
+   * → whether it was counted.
+   */
+  async function anonymousStep({ step: name, kind = null, source = null, campaign = null, probe = false, headers = {} }) {
+    if (!on() || !ARCH_STEPS.includes(name) || privacySignalFromHeaders(headers)) return false
+    const marked = probe === true || probeFromHeaders(headers)
+    const admitted = admit(cleanLabel(source) || DIRECT, cleanLabel(campaign ?? '') || null)
+    await bump({ step: name, kind: cleanLabel(kind ?? '') || null, source: admitted.source, campaign: admitted.campaign, probe: marked })
+    return true
+  }
+
   /** After a payment or a new key: read this account's state again at its next report. */
   function recheck(userId) {
     checked.delete(userId)
@@ -351,6 +365,7 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
   return {
     visit: safely(visit, { counted: [] }),
     step: safely(step, false),
+    anonymousStep: safely(anonymousStep, false),
     prompt: safely(prompt, false),
     forget: safely(forget, false),
     recheck,

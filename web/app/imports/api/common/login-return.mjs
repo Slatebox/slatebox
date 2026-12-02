@@ -36,13 +36,20 @@ export function recipeInstallPath(key, { i = null, project = null, words = null 
   return `/recipes/install/${key}${query ? `?${query}` : ''}`
 }
 const LIFETIME_MS = 30 * 60 * 1000
+// A Living architecture slate opened from GitHub whose viewer asked to join its team (?arch=<share id>):
+// back to the slate, where the request is sent (imports/ui/components/ArchitectureViewerBar.jsx).
+const ARCH_SLATE = /^[A-Za-z0-9_-]{1,80}$/
+const ARCH_JOIN = /^\/canvas\/[A-Za-z0-9_-]{1,80}\?join=1$/
+/** The sign-in page's address for asking to join the team of an architecture slate. */
+export const archJoinLoginPath = (shareId) => (ARCH_SLATE.test(String(shareId || '')) ? `/login?arch=${shareId}` : '/login')
 
 const allowed = (path) =>
   (typeof path === 'string' && (/^\/workshops\?room=[a-f0-9]{10}$/.test(path) || /^\/oauth\/consent\?request=[0-9a-f]{32}$/.test(path) ||
     /^\/device(\?code=[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4})?$/.test(path) ||
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
-    /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path)))
+    /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
+    ARCH_JOIN.test(path)))
 
 /**
  * The sign-in page's query that comes back to a place (only a recipe being set up), for a link to
@@ -75,6 +82,9 @@ export function loginDestination(query) {
   // the sign-in links Build it in Slatebox made before the wizard (?recipe=new&words=…&from=<library item>):
   // that item's wizard, else built from those words
   if (query.get('recipe') === 'new') return recipeInstallPath(INSTALL_KEY.test(query.get('from') || '') ? query.get('from') : 'new', { words: INSTALL_KEY.test(query.get('from') || '') ? null : query.get('words') || null })
+  // an architecture slate whose team the person asked to join: back to it, to send the request
+  const arch = query.get('arch')
+  if (ARCH_SLATE.test(arch || '')) return `/canvas/${arch}?join=1`
   // the phone app's Delete account (and its Profile row): Profile, where Delete My Account is. The
   // app's browser starts signed out, and a fresh visit to /profile itself starts a guest instead.
   if (query.get('to') === 'profile') return '/profile'

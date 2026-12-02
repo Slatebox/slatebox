@@ -74,6 +74,7 @@ import useFitClear from '../common/useFitClear'
 import { withNativeInk } from '../common/canvasTheme.mjs'
 import { registerCapture } from '../components/feedback/capture.mjs'
 import AgentStarters from '../components/AgentStarters'
+import ArchitectureViewerBar from '../components/ArchitectureViewerBar'
 // Ask Slatebox loads when the page is idle (or when it opens first): a page that never opens it never waits for it.
 const loadNativeConversation = () => import('../components/NativeCanvasConversation')
 const NativeCanvasConversation = React.lazy(loadNativeConversation)
@@ -1917,6 +1918,8 @@ export default function Canvas() {
       {/* A guest's slate that opened filled (a library copy, an example): two or three agent requests that fit it, once. */}
       {!asEmbed && !overlayKind && <AgentStarters shareId={id} slate={nativeBoard} available={canShowConversation}
         open={nativeChatOpen} minimised={minimised} busy={proposing} />}
+      {/* A Living architecture slate opened by its link from GitHub: whose it is, make your own, ask to join. */}
+      {!asEmbed && !overlayKind && <ArchitectureViewerBar shareId={id} />}
       <NeuralThinking />
       {/* Undo and Redo of this person's own steps (the drawing's and their board changes), on every screen. */}
       {showTools && slate.current && <React.Suspense fallback={null}><UndoRedoControls key={id} slate={slate.current} narrow={phone} /></React.Suspense>}

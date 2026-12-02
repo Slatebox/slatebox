@@ -7,12 +7,15 @@ import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { ProjectAccess, Projects } from '../../imports/api/common/models'
 import { createProjectAccess } from './project-access.mjs'
+import { recipeHooks } from '../recipes-hooks.mjs'
 
 export const projectAccess = createProjectAccess({
   projects: Projects.rawCollection(),
   projectAccess: ProjectAccess.rawCollection(),
   users: Meteor.users.rawCollection(),
   isTeamAdmin: (userId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]),
+  // a Living architecture slate of a public repository opens read-only for anyone with its link
+  publicView: (board, drive) => recipeHooks.publicView(board, drive),
 })
 
 // The slate rule's projectRole input (methods/slate-role.mjs resolveSlateRole).

@@ -46,15 +46,21 @@ const grantsFor = async (slate, user) => openGuardedRows(await SlateAccess.find(
   fields: grantFields,
 }).fetchAsync(), { user, isUnlocked: isLinkUnlocked })
 
-export async function canReadSlate(userId, slate) {
-  if (!slate) return false
+export async function canReadSlate(userId, given) {
+  if (!given) return false
+  let slate = given
   if (userId && slate.userId === userId) return true
   if (slate.options?.isPublic) return true
   const user = await viewer(userId)
   if (slate.options?.isUnlisted) {
     const links = await SlateAccess.find({ slateId: slate._id, type: 'unlisted', userId: null }, { fields: { _id: 1, guard: 1 } }).fetchAsync()
     if (!links.some(isGuarded)) return true
-  } else if (!user) return false
+  // Someone with no account reads a private slate only through its project: a slate its recipe opens to
+  // anyone with the link (projects/project-access.mjs slateProjectRole, Living architecture).
+  } else if (!user) {
+    slate = await withProjectId(slate)
+    if (!slate.projectId) return false
+  }
   const isAdmin = Boolean(user && (user.isMasterUser === true || (user.orgId && user.orgId === slate.orgId && await isTeamAdmin(user._id))))
   const grants = await grantsFor(slate, user)
   return Boolean(resolveSlateRole(slate, user, isAdmin, grants, undefined, await projectRoleFor(slate, user)))

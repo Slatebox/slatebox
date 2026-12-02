@@ -4,7 +4,9 @@
 // run for them there stop and its managers are told. And a slate was saved (the save core's onWrite,
 // server/slate-save.js), so a recipe that keeps that slate in step with a file (a sync map) exports
 // it after its quiet time. Where no enterprise code runs, nothing listens.
-let hooks = { ownerLostAccess: async () => null, slateSaved: async () => 0 }
+// And whether a slate opens for anyone with its link (Living architecture of a public repository:
+// enterprise/server/recipes/public-view.mjs): the project-access rule asks when nobody shared the project.
+let hooks = { ownerLostAccess: async () => null, slateSaved: async () => 0, publicView: async () => null }
 // Synced work cards (enterprise/server/synced-cards) hear of every save too: a card moved on a board
 // whose cards are bound to issues outside Slatebox is sent there a few seconds later.
 let syncedCardsSaved = async () => false
@@ -20,6 +22,18 @@ export function setSyncedCardsHook(fn) {
 /** A person lost access: to one project (projectId), or to whatever they can no longer edit (null). */
 export const recipeHooks = Object.freeze({
   ownerLostAccess: (userId, projectId = null) => hooks.ownerLostAccess(userId, projectId).catch?.((error) => console.warn('[recipes] ownerLostAccess failed', error?.message)),
+  /**
+   * Whether this slate (in this drive) opens read-only for anyone with its link: { repo, ownerId, indexable, … }
+   * or null. Never throws: a failure is a no.
+   */
+  publicView: async (board, drive = null) => {
+    try {
+      return (await hooks.publicView(board, drive)) || null
+    } catch (error) {
+      console.warn('[recipes] publicView failed', error?.message)
+      return null
+    }
+  },
   /** A slate was saved: { shareId, actor }. Never awaited by a save, never fails one. */
   slateSaved: (save) => {
     try {

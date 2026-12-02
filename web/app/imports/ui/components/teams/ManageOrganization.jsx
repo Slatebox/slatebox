@@ -41,6 +41,7 @@ import { globalMessage } from '../../jotai/atoms'
 import BusinessPanel from './BusinessPanel'
 import ConnectedServersCard from './connect/ConnectedServersCard'
 import InvitePeopleDialog from './InvitePeopleDialog'
+import JoinRequestsCard from './JoinRequestsCard'
 import { AppPageHeader, PAGE_SPACE } from '../../common/AppPage'
 import { AdvancedPermissionsDialog, ChangeEmailDialog, RemoveMemberDialog } from './MemberDialogs'
 import {
@@ -353,6 +354,9 @@ export default function ManageOrganization() {
       <BusinessPanel />
 
       {isCloudEdition(Meteor.settings) && <ConnectedServersCard />}
+
+      {/* people who asked to join from the team's architecture on GitHub: its owner and admins answer */}
+      {org?._id && (viewer.isAdmin || viewer.canAdd) && <JoinRequestsCard orgId={org._id} cardSx={(theme) => ({ ...teamCard(theme), overflow: 'hidden' })} say={say} />}
 
       <Box component="section" aria-labelledby="team-people-title" sx={(theme) => ({ ...teamCard(theme), overflow: 'hidden' })}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', px: { xs: 1.75, sm: 2 }, pt: 1.75, pb: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>

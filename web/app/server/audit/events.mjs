@@ -43,6 +43,9 @@ export const AUDIT_ACTIONS = Object.freeze({
   // Members
   'member.invited': { group: 'members', text: 'invited {count} people to the team' },
   'member.joined': { group: 'members', text: 'joined the team' },
+  'member.joinRequested': { group: 'members', text: 'asked to join the team' },
+  'member.joinApproved': { group: 'members', text: 'let {target} join the team' },
+  'member.joinDenied': { group: 'members', text: 'said no to the request of {target} to join the team' },
   'member.roleChanged': { group: 'members', text: 'changed what {target} may do: {role}' },
   'member.removed': { group: 'members', text: 'removed {target} from the team, with {count} slates' },
   'account.deleted': { group: 'members', text: 'deleted their account' },

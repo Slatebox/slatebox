@@ -36,6 +36,8 @@ import { pointerOf } from './webhooks/inbound.mjs'
 import { compileSpec } from './recipe-for.mjs'
 import { describeSpec, specBranch, specHash, specIntegrations, stripRecipe } from '/imports/api/common/recipe-spec.mjs'
 import { renderSpecMd } from '/imports/api/common/architecture/spec-md.mjs'
+import { architectureSlateUrl } from '/imports/api/common/architecture-public.mjs'
+import { repoIsPrivate } from './public-view.mjs'
 import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionBranch, companionId, companionReady, companionRepos, companionScope, companionFiles, documentsFor, followedFor, pageHide, pagesFor } from './companions.mjs'
 
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
@@ -1115,9 +1117,10 @@ export function createRecipeService(deps) {
         // SPEC.md: the architecture in words, linking to its System context slate
         // (each element links to the slate that draws it: the system to its System context, a container
         // to its Components; none without the app's address)
+        // (the address carries ref=github-arch, and the repository when it is public, for the growth funnel)
         const slateOf = (roleKey) => {
           const shareId = shareIdOf.get((arch.slateMap || {})[roleKey])
-          return shareId && origin() ? `${origin()}/canvas/${shareId}` : null
+          return shareId && origin() ? architectureSlateUrl(origin(), shareId, { repo, isPublic: repoIsPrivate(arch, repo) === false }) : null
         }
         const slateUrl = (key) => (key === `sys:${repo}` ? slateOf(`arch-context/${repo}`) : slateOf(`arch-components/${key}`))
         const documents = followed.length ? documentsFor({ spec, folder, text: spec ? renderSpecMd(spec, { slateUrl }).slice(0, 60000) : null }) : []
