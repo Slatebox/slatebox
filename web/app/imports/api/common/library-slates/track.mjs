@@ -58,10 +58,14 @@ function drawing() {
       style: { backgroundColor: color, borderColor: color, borderWidth: 0, groupId: holder },
     })
   }
-  const connect = (from, to, style = {}) => ops.push({
-    kind: 'connect_nodes', from: { ids: [from] }, to: { ids: [to] },
-    style: { lineColor: '#475569', lineWidth: 3, lineType: 'straight', showChildArrow: true, ...style },
-  })
+  // ends: { fromEnd, toEnd } pins a line's ends to sides, so a line between two notes in a row runs level.
+  const connect = (from, to, style = {}, ends) => {
+    ops.push({
+      kind: 'connect_nodes', from: { ids: [from] }, to: { ids: [to] },
+      style: { lineColor: '#475569', lineWidth: 3, lineType: 'straight', showChildArrow: true, ...style },
+    })
+    if (ends) ops.push({ kind: 'update_connections', from: { ids: [from] }, to: { ids: [to] }, changes: ends })
+  }
   const plans = (message) => {
     const out = []
     for (let k = 0; k < ops.length; k += OPS) out.push({ message, operations: ops.slice(k, k + OPS) })
@@ -93,7 +97,8 @@ function legendRow(d, { id, y, statuses, howTo, width }) {
     d.note(`${id}-${key}`, { x, y, width: 150, height: 44, text: s.word, style: { backgroundColor: s.fill, borderColor: s.ink, borderWidth: 2, fontSize: 18, foregroundColor: s.ink } })
     x += 166
   }
-  d.note(`${id}-how`, { x: x + 14, y: y - 8, width: width - x - 14, height: 60, shape: 'rectangle', text: howTo, style: { backgroundColor: '#f8fafc', borderColor: '#cbd5e1', borderWidth: 1, fontSize: 15, foregroundColor: '#334155', textXAlign: 'left', textYAlign: 'middle' } })
+  // A sticky note: the board's cards take after it (the entry's cardsLike), so they read as sticky notes too.
+  d.note(`${id}-how`, { x: x + 14, y: y - 8, width: width - x - 14, height: 60, shape: 'rectangle', text: howTo, style: { backgroundColor: '#fef9c3', borderColor: '#ca8a04', borderWidth: 1, fontSize: 16, foregroundColor: INK, textXAlign: 'left', textYAlign: 'middle' } })
 }
 
 // A progress bar on a note: a gray track and a fill as long as the share done, both grouped with the note.
@@ -272,11 +277,11 @@ export function releaseDrawing() {
     }
     d.note(`${id}-chip`, { x: x + 35, y: 500, width: stageWidth - 70, height: 36, text: s.word, style: { backgroundColor: s.fill, borderColor: s.ink, borderWidth: 2, fontSize: 16, foregroundColor: s.ink } })
     d.note(`${id}-checks`, {
-      x, y: 556, width: stageWidth, height: 128, shape: 'rectangle',
+      x, y: 556, width: stageWidth, height: 172, shape: 'rectangle',
       text: `${stage.checks.join('\n')}\nOwner: ${stage.owner}`,
-      style: { backgroundColor: '#ffffff', borderColor: stage.color, borderWidth: 1, fontSize: 16, textXAlign: 'left', textYAlign: 'top', effect: 'dropShadow' },
+      style: { backgroundColor: '#ffffff', borderColor: stage.color, borderWidth: 1, fontSize: 15, textXAlign: 'left', textYAlign: 'top', effect: 'dropShadow' },
     })
-    if (k > 0) d.connect(`rel-${RELEASE_STAGES[k - 1].key}`, id, { lineColor: '#334155', lineWidth: 4 })
+    if (k > 0) d.connect(`rel-${RELEASE_STAGES[k - 1].key}`, id, { lineColor: '#334155', lineWidth: 4 }, { fromEnd: 'right', toEnd: 'left' })
   })
   const top = d.bounds()
   const boardY = top.y + top.height + 60
@@ -305,6 +310,8 @@ export const TRACK_SLATES = Object.freeze([
     synonyms: ['okr', 'okrs', 'objectives', 'key results', 'goals', 'quarterly goals', 'status', 'health check', 'dashboard', 'progress', 'scorecard', 'kpi'],
     plans: () => okrDrawing().plans,
     board: () => okrDrawing().board,
+    cardsLike: 'okr-key-how',
+    textPadding: 10,
   },
   {
     slug: 'release-readiness-tracker',
@@ -315,5 +322,7 @@ export const TRACK_SLATES = Object.freeze([
     synonyms: ['release', 'release checklist', 'launch readiness', 'go no-go', 'rollout', 'canary', 'deploy', 'ship', 'blockers', 'release plan', 'readiness'],
     plans: () => releaseDrawing().plans,
     board: () => releaseDrawing().board,
+    cardsLike: 'rel-key-how',
+    textPadding: 10,
   },
 ])

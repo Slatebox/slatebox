@@ -144,9 +144,9 @@ const MONTHS = [
   { text: 'September', color: '#3b82f6' },
 ]
 const MILESTONES = [
-  { key: 'beta', week: 4.5, text: 'beta opens · july 31', width: 200 },
-  { key: 'launch', week: 8.6, text: 'launch · august 29', width: 160 },
-  { key: 'review', week: 12.4, text: 'review · sept 29', width: 150, left: true },
+  { key: 'beta', week: 4.5, text: 'Beta opens · July 31', width: 200 },
+  { key: 'launch', week: 8.6, text: 'Launch · August 29', width: 160 },
+  { key: 'review', week: 12.4, text: 'Review · Sept. 29', width: 150, left: true },
 ]
 
 export function roadmapDrawing() {
@@ -239,18 +239,18 @@ export const KICKOFF_TEAM = Object.freeze([
   { key: 'support', text: 'Support\nsupport lead\nconsulted weekly', color: '#b45309', tint: '#fffbeb' },
 ])
 export const KICKOFF_MILESTONES = Object.freeze([
-  { key: 'kickoff', text: 'Kickoff\nmarch 2' },
-  { key: 'designs', text: 'Designs agreed\nmarch 20' },
-  { key: 'pilot', text: 'First customers try it\napril 17' },
-  { key: 'everyone', text: 'Open to everyone\nmay 15' },
-  { key: 'review', text: 'Review the results\njune 12' },
+  { key: 'kickoff', text: 'Kickoff\nMarch 2' },
+  { key: 'designs', text: 'Designs agreed\nMarch 20' },
+  { key: 'pilot', text: 'First customers try it\nApril 17' },
+  { key: 'everyone', text: 'Open to everyone\nMay 15' },
+  { key: 'review', text: 'Review the results\nJune 12' },
 ])
 
 export function kickoffDrawing() {
   const d = drawing()
   titleBand(d, {
     id: 'ko-title', title: 'Project kickoff: customer self-service portal', width: KICKOFF_WIDTH, color: '#134e4a', ledeColor: '#99f6e4',
-    lede: 'the one page we agree on before work starts · kickoff on monday, march 2',
+    lede: 'the one page we agree on before work starts · kickoff on Monday, March 2',
   })
   const top = 164
   section(d, {
@@ -287,7 +287,7 @@ export function kickoffDrawing() {
   })
   section(d, {
     id: 'ko-ways', x: colX(2), y: mid, width: COL, height: MID_ROW, title: 'How we work', icon: 'gear', color: '#0369a1', tint: '#eff8ff', fontSize: 20,
-    body: '• check-in every tuesday at 10, 20 minutes\n• decisions written on this slate the same day\n• demo to support every other friday\n• questions in the project channel, answered within a day',
+    body: '• check-in every Tuesday at 10, 20 minutes\n• decisions written on this slate the same day\n• demo to support every other Friday\n• questions in the project channel, answered within a day',
   })
 
   const low = mid + MID_ROW + GAP

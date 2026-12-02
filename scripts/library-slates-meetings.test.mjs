@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import { MEETINGS_SLATES, fitLines, oneOnOneDrawing, weeklySyncDrawing } from '../web/app/imports/api/common/library-slates/meetings.mjs'
+import { MEETINGS_SLATES, SYNC_BOARD_ROOM, fitLines, oneOnOneDrawing, weeklySyncDrawing } from '../web/app/imports/api/common/library-slates/meetings.mjs'
 import { LIBRARY_SLATES } from '../web/app/imports/api/common/library-slates/index.mjs'
 import { librarySlateContent, seedLibrarySlates, SLATE_PACK_PREFIX } from '../web/app/server/library/slate-pack.mjs'
 import { checkSize } from '../web/app/server/library/snapshot.mjs'
@@ -101,7 +101,7 @@ test('no line crosses a note other than its two ends (and what an end holds)', (
   }
 })
 
-test('the weekly sync carries a Team board for its action items, under its notes and clear of them', () => {
+test('the weekly sync carries a Team board for its action items, under the agenda and clear of every note', () => {
   const entry = MEETINGS_SLATES.find((e) => e.slug === 'weekly-team-sync')
   const { slate } = contentOf(entry)
   assert.equal(slate.nativeCanvasDrawing, true)
@@ -111,9 +111,15 @@ test('the weekly sync carries a Team board for its action items, under its notes
   assert.deepEqual(workshop.lanes.map((l) => l.id), ['todo', 'doing', 'done'])
   assert.ok(workshop.cards.length >= 3 && workshop.cards.every((c) => workshop.lanes.some((l) => l.id === c.laneId)))
   const origin = slate.options.workshopOrigin
-  const bottom = Math.max(...slate.nodes.map((n) => boxOf(n).y + boxOf(n).h))
-  assert.ok(origin.y > bottom, 'the board starts under every note')
+  // Every note is above the board or beside it, clear of the room a board keeps (up to five lanes wide).
+  for (const node of slate.nodes) {
+    const b = boxOf(node)
+    assert.ok(b.y + b.h < origin.y || b.x >= SYNC_BOARD_ROOM, `${node.options.id} is clear of the board`)
+  }
+  assert.ok(slate.nodes.some((n) => boxOf(n).x >= SYNC_BOARD_ROOM), 'how to run it sits beside the board')
   assert.equal(origin.x, 0)
+  // The board's cards look like the agenda's sticky notes: that note is the slate's first with words.
+  assert.equal(slate.nodes.find((n) => String(n.options.text || '').trim()).options.id, 'sync-checkin-note-1')
   // The 1:1 holds no board.
   const one = contentOf(MEETINGS_SLATES.find((e) => e.slug === 'one-on-one-check-in')).slate
   assert.equal(one.creative, undefined)

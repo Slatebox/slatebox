@@ -57,7 +57,11 @@ function drawing() {
       style: { backgroundColor: color, borderColor: color, borderWidth: 0, groupId: holder },
     })
   }
-  const connect = (from, to, style = {}) => ops.push({ kind: 'connect_nodes', from: { ids: [from] }, to: { ids: [to] }, style: { lineColor: '#475569', lineWidth: 3, lineType: 'straight', showChildArrow: true, ...style } })
+  // ends: { fromEnd, toEnd } pins a line's ends to sides, so a line between two notes in a row runs level.
+  const connect = (from, to, style = {}, ends) => {
+    ops.push({ kind: 'connect_nodes', from: { ids: [from] }, to: { ids: [to] }, style: { lineColor: '#475569', lineWidth: 3, lineType: 'straight', showChildArrow: true, ...style } })
+    if (ends) ops.push({ kind: 'update_connections', from: { ids: [from] }, to: { ids: [to] }, changes: ends })
+  }
   const plans = (message) => {
     const out = []
     for (let k = 0; k < ops.length; k += OPS) out.push({ message, operations: ops.slice(k, k + OPS) })
@@ -123,22 +127,22 @@ const SYNC_STEPS = [
   },
   {
     key: 'wins', title: 'Updates and wins', minutes: 7, icon: 'broadcast', fill: '#dcfce7', border: '#16a34a', pale: '#f0fdf4',
-    notes: ['the new billing page shipped tuesday with no rollbacks', 'onboarding emails now go out in each customer’s own time zone', 'shout-out: the support team cleared the backlog a week early'],
+    notes: ['the new billing page shipped Tuesday with no rollbacks', 'onboarding emails now go out in each customer’s own time zone', 'shout-out: the support team cleared the backlog a week early'],
   },
   {
     key: 'blockers', title: 'Blockers and asks', minutes: 10, icon: 'bolt', fill: '#fee2e2', border: '#dc2626', pale: '#fef2f2',
-    notes: ['the new terms are still with legal; we need an answer by friday to keep the launch date', 'the search change needs one more reviewer: who can take it today?'],
+    notes: ['the new terms are still with legal; we need an answer by Friday to keep the launch date', 'the search change needs one more reviewer: who can take it today?'],
   },
   {
     key: 'decide', title: 'Decisions and actions', minutes: 5, icon: 'hierarchy', fill: '#ede9fe', border: '#7c3aed', pale: '#f5f3ff',
-    notes: ['decided: release moves to thursday so support is fully staffed', 'every action gets one owner and a date on the board below'],
+    notes: ['decided: release moves to Thursday so support is fully staffed', 'every action gets one owner and a date on the board below'],
   },
 ]
 
 const SYNC_ACTIONS = [
   { label: 'Chase legal for the terms sign-off', lane: 'todo' },
   { label: 'Review the search change', lane: 'doing' },
-  { label: 'Draft thursday’s release notes', lane: 'todo' },
+  { label: 'Draft Thursday’s release notes', lane: 'todo' },
   { label: 'Share the onboarding email results', lane: 'done' },
 ]
 
@@ -151,6 +155,9 @@ export function syncActionsBoard() {
     cards: SYNC_ACTIONS.map((a, k) => ({ id: `action-${k + 1}`, label: a.label, laneId: a.lane, order: String.fromCharCode(86 + k) })),
   }
 }
+
+// The room a board of lanes keeps on a slate (the engine's workshopReserve: up to five lanes wide).
+export const SYNC_BOARD_ROOM = 1220
 
 /** The weekly sync drawn: { plans, bounds, board: { workshop, origin } }. */
 export function weeklySyncDrawing() {
@@ -166,16 +173,19 @@ export function weeklySyncDrawing() {
     const id = `sync-${step.key}`
     d.note(id, { x, y: top, width: stepWidth, height: 150, shape: 'roundedrectangle', text: `${k + 1}. ${step.title}\n${step.minutes} min`, style: { backgroundColor: step.fill, borderColor: step.border, borderWidth: 3, fontSize: 19, textYAlign: 'bottom' } })
     d.icon(id, step.icon, { cy: 0.3, size: 44, color: step.border })
-    if (k > 0) d.connect(`sync-${SYNC_STEPS[k - 1].key}`, id, { lineColor: '#334155' })
+    if (k > 0) d.connect(`sync-${SYNC_STEPS[k - 1].key}`, id, { lineColor: '#334155' }, { fromEnd: 'right', toEnd: 'left' })
     bottom = Math.max(bottom, stickies(d, `${id}-note`, step.notes, { x: x + 6, y: top + 150 + 34, width: stepWidth - 12, fill: step.pale, border: step.border }))
   })
-  // How to run it, under the agenda; the action items board sits under that.
-  const tip = d.note('sync-how', {
-    x: 0, y: bottom + 40, width, shape: 'roundedrectangle',
-    text: 'How to run it: the host keeps time and moves on when a step runs out. Anything that needs more than two minutes goes to a follow-up with the people it needs.\nBefore you close, read the board back: one owner and one date per card. Ask the agent to "summarize this sync for the team" when you are done.',
-    style: { backgroundColor: '#f8fafc', borderColor: '#94a3b8', borderWidth: 1, borderStyle: 'dashed', fontSize: 16, textXAlign: 'left', textYAlign: 'middle' },
+  // The action items board sits under the agenda; how to run it beside the board, clear of the room
+  // a board keeps (SYNC_BOARD_ROOM), so the card's still fills its width.
+  const boardY = bottom + 60
+  const tipX = SYNC_BOARD_ROOM + 40
+  d.note('sync-how', {
+    x: tipX, y: boardY, width: width - tipX, shape: 'roundedrectangle',
+    text: 'How to run it\nThe host keeps time and moves on when a step runs out. Anything that needs more than two minutes goes to a follow-up.\nBefore you close, read the board back: one owner and one date per card.\nAsk the agent to "summarize this sync for the team" when you are done.',
+    style: { backgroundColor: '#f8fafc', borderColor: '#94a3b8', borderWidth: 1, borderStyle: 'dashed', fontSize: 15, textXAlign: 'left', textYAlign: 'top' },
   })
-  return { plans: d.plans('Drew a weekly team sync'), bounds: d.bounds(), board: { workshop: syncActionsBoard(), origin: { x: 0, y: tip.y + tip.height + 60 } } }
+  return { plans: d.plans('Drew a weekly team sync'), bounds: d.bounds(), board: { workshop: syncActionsBoard(), origin: { x: 0, y: boardY } } }
 }
 
 // ---------- 1:1 check-in ----------
@@ -213,7 +223,7 @@ export function oneOnOneDrawing() {
     d.note(id, {
       x: frameX + 40 + col * (cardWidth + gap), y: top + 80 + row * (cardHeight + rowGap), width: cardWidth, height: cardHeight, shape: 'roundedrectangle',
       text: `${topic.title}\n\n${topic.prompts.map((p) => `• ${p}`).join('\n')}`,
-      style: { backgroundColor: topic.fill, borderColor: topic.border, borderWidth: 3, fontSize: 16, textXAlign: 'left', textYAlign: 'bottom' },
+      style: { backgroundColor: topic.fill, borderColor: topic.border, borderWidth: 3, fontSize: 15, textXAlign: 'left', textYAlign: 'bottom' },
     })
     d.icon(id, topic.icon, { cx: 0.14, cy: 0.17, size: 40, color: topic.border })
   })
@@ -251,6 +261,9 @@ export const MEETINGS_SLATES = Object.freeze([
     synonyms: ['standup', 'stand-up', 'team meeting', 'weekly meeting', 'agenda', 'sync', 'status meeting', 'action items', 'team sync'],
     plans: () => weeklySyncDrawing().plans,
     board: () => weeklySyncDrawing().board,
+    // The board's cards look like the agenda's sticky notes; every framed note's words keep off its edge.
+    cardsLike: 'sync-checkin-note-1',
+    textPadding: 10,
   },
   {
     slug: 'one-on-one-check-in',
@@ -260,5 +273,6 @@ export const MEETINGS_SLATES = Object.freeze([
     category: 'meetings',
     synonyms: ['1:1', 'one on one', 'one-on-one', 'manager', 'check-in', 'career', 'feedback', 'coaching', 'direct report'],
     plans: () => oneOnOneDrawing().plans,
+    textPadding: 10,
   },
 ])

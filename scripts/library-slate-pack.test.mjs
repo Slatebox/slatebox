@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import { LIBRARY_SLATES } from '../web/app/imports/api/common/library-slates/index.mjs'
 import { LIBRARY_CATEGORIES } from '../web/app/imports/api/common/library-model.mjs'
 import { catalogSample } from '../web/app/imports/api/common/library.mjs'
-import { librarySlateContent, seedLibrarySlates, slateEntryMeta, SLATE_PACK_PREFIX } from '../web/app/server/library/slate-pack.mjs'
+import { cardsLike, librarySlateContent, padWords, seedLibrarySlates, slateEntryMeta, SLATE_PACK_PREFIX } from '../web/app/server/library/slate-pack.mjs'
 import { SECURITY_PREFIX } from '../web/app/server/library/security-pack.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
 
@@ -88,4 +88,35 @@ test('an entry with board() carries the smart component as the slate\'s first bo
   assert.equal(slate.creative.revision, 0)
   assert.equal(slate.creative.model.kind, 'workshop')
   assert.equal(slate.nodes.length, 1)
+})
+
+test('padWords keeps framed words off the edge they sit against; a note drawn inside another, a centered or a one-line note is left as it is', () => {
+  const n = (id, o) => ({ options: { id, text: 'words', width: 200, height: 100, ...o } })
+  const [left, top, inside, centered, short] = padWords([
+    n('left', { textXAlign: 'left', textYAlign: 'middle' }),
+    n('top', { textXAlign: 'left', textYAlign: 'top' }),
+    n('inside', { textXAlign: 'left', textYAlign: 'top', groupId: 'frame' }),
+    n('centered', { textXAlign: 'center', textYAlign: 'middle' }),
+    n('short', { textXAlign: 'left', textYAlign: 'top', height: 40 }),
+  ], 10)
+  assert.deepEqual(left.options.textInset, { left: 0.05, right: 0.05 })
+  assert.deepEqual(top.options.textInset, { left: 0.05, right: 0.05, top: 0.1 })
+  assert.equal(inside.options.textInset, undefined)
+  assert.equal(centered.options.textInset, undefined)
+  assert.deepEqual(short.options.textInset, { left: 0.05, right: 0.05 })
+})
+
+test('cardsLike moves the named note first; a name that is not a note fails the start', () => {
+  const nodes = ['a', 'b', 'c'].map((id) => ({ options: { id } }))
+  assert.deepEqual(cardsLike(nodes, 'c').map((n) => n.options.id), ['c', 'a', 'b'])
+  assert.throws(() => cardsLike(nodes, 'x', 'slug'), /cardsLike x/)
+})
+
+test('a slate that carries a board gives its cards a note look, never its title band: the first note with words is a readable sticky', () => {
+  for (const item of LIBRARY_SLATES.filter((e) => typeof e.board === 'function')) {
+    const { slate } = librarySlateContent(item, applyPlanToJSON)
+    const first = slate.nodes.find((n) => String(n.options.text || '').trim() && !n.options.image)
+    assert.ok(Number(first.options.fontSize) <= 18, `${item.slug}: cards follow ${first.options.id} (font ${first.options.fontSize})`)
+    assert.ok(!/title|band|kicker|name/.test(first.options.id), `${item.slug}: cards follow ${first.options.id}, not the title`)
+  }
 })

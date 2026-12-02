@@ -8,6 +8,9 @@
 //   spec()  → a drawing spec (security/views.mjs drawSpec: parts, flows, boundaries, frames,
 //             stickies), laid out by the diagram planner; or
 //   plans() → canvas operation plans ([{ message, operations }]) applied in order to an empty slate.
+// Optional: board() → { workshop, origin } (a smart component as the slate's first board),
+// cardsLike (the note id the board's cards look like), textPadding (px a framed note's words keep
+// from its edge, as the engine's textInset; slate-pack.mjs padWords).
 // }
 // Never hand-written stored notes: each slate is made by the engine's own applier, so it opens as a
 // slate the canvas made. Copy rules: "agent" not "AI", US spelling, plain words, no vendor or real

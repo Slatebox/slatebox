@@ -274,7 +274,7 @@ function rfcReviewPlans() {
 
   const ops = [...side, ...header('rfc', {
     kicker: 'Request for comments 027', title: 'A public API for exports', width: RFC_WIDTH, bandWidth: 1280,
-    pills: [['Status: in review', '#fef3c7', '#92400e'], ['Author: exports team', '#e0f2fe', '#075985'], ['Comments close: friday', '#f1f5f9', '#334155']],
+    pills: [['Status: in review', '#fef3c7', '#92400e'], ['Author: exports team', '#e0f2fe', '#075985'], ['Comments close: Friday', '#f1f5f9', '#334155']],
   })]
   // The path: author, draft, review window, four reviewers, the decision gate and its three outcomes.
   const mid = 420
@@ -328,6 +328,8 @@ export const DECIDE_SLATES = Object.freeze([
     category: 'decide',
     synonyms: ['adr', 'architecture decision record', 'decision log', 'options', 'criteria', 'weighted scoring', 'trade-offs', 'choose'],
     plans: decisionRecordPlans,
+    // Every framed note's words keep off its edge (slate-pack.mjs padWords).
+    textPadding: 10,
   },
   {
     slug: 'rfc-review',
@@ -337,6 +339,7 @@ export const DECIDE_SLATES = Object.freeze([
     category: 'decide',
     synonyms: ['rfc', 'request for comments', 'design review', 'proposal', 'review', 'approval', 'sign-off', 'design doc'],
     plans: rfcReviewPlans,
+    textPadding: 10,
     board: () => ({ workshop: rfcBoard(), origin: RFC_BOARD_ORIGIN }),
   },
 ])

@@ -30,6 +30,9 @@ export function librarySlateContent(entry, apply) {
   if (typeof entry.spec === 'function') slate = drawSpec(entry.spec(), start, run).slate
   else if (typeof entry.plans === 'function') slate = entry.plans().reduce((s, plan) => run(s, plan).slate, start)
   else throw new Error(`library slate ${entry.slug}: give it spec() or plans()`)
+  let nodes = entry.textPadding ? padWords(slate.nodes, entry.textPadding) : slate.nodes
+  if (entry.cardsLike) nodes = cardsLike(nodes, entry.cardsLike, entry.slug)
+  slate = { ...slate, nodes }
   const board = typeof entry.board === 'function' ? entry.board() : null
   if (!board) return { kind: 'slate', slate: { options: slate.options, nodes: slate.nodes } }
   const workshop = validateWorkshop(board.workshop)
@@ -41,6 +44,40 @@ export function librarySlateContent(entry, apply) {
       nativeCanvasDrawing: true, creative: { revision: 0, model: { version: 1, kind: 'workshop', workshop } },
     },
   }
+}
+
+/**
+ * A note's words run to within 5 px of its edge when they sit against it (left, right, top or bottom):
+ * entry.textPadding gives each such note (not a note's words drawn inside another, which its holder
+ * already frames) a text inset, so the words keep `pad` more pixels from the frame. The engine's own
+ * textInset (a share of each side), so a copy keeps it and the canvas wraps the words inside it.
+ */
+export function padWords(nodes, pad) {
+  return nodes.map((node) => {
+    const o = node.options || {}
+    const x = o.textXAlign && o.textXAlign !== 'center' && o.textXAlign !== 'middle'
+    // A one-line note (under 60 high) keeps its height: an inset there would shrink its words to fit.
+    const y = o.textYAlign && o.textYAlign !== 'middle' && o.height >= 60
+    const inside = o.groupId && o.groupId !== o.id
+    if (!String(o.text || '').trim() || inside || (!x && !y) || o.textInset || !(o.width > 0) || !(o.height > 0)) return node
+    const share = (side) => Math.round((pad / side) * 1000) / 1000
+    const inset = {
+      ...(x && { left: share(o.width), right: share(o.width) }),
+      ...(y && { [o.textYAlign === 'top' ? 'top' : 'bottom']: share(o.height) }),
+    }
+    return { ...node, options: { ...o, textInset: inset } }
+  })
+}
+
+/**
+ * A board's cards look like the slate's first note with words (boards/still workshopCardLook, the
+ * canvas's too): entry.cardsLike names the note they should follow, moved first in the slate's order
+ * (drawn under the rest, so it must not lie under another note).
+ */
+export function cardsLike(nodes, id, slug = '') {
+  const k = nodes.findIndex((node) => node.options?.id === id)
+  if (k < 0) throw new Error(`library slate ${slug}: cardsLike ${id} is not one of its notes`)
+  return [nodes[k], ...nodes.slice(0, k), ...nodes.slice(k + 1)]
 }
 
 /** An entry's details, checked against the library's limits (a wrong entry fails the start's log, not a person). */
