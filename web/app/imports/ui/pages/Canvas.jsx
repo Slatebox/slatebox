@@ -129,6 +129,7 @@ import LineToolStatus from '../components/stylebar/LineToolStatus'
 import InkTools from '../components/ink/InkTools'
 import AgentPresenceListener from '../components/AgentPresenceListener'
 import CornerPresence from '../components/presence/CornerPresence'
+import CanvasCornerDock from '../components/CanvasCornerDock'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { CreativeStates, livePresentationTicket, NativePresentationStates } from '../../api/client/creativeSlateStates'
 import { presentPeople } from '../../api/common/presence.mjs'
@@ -2063,6 +2064,10 @@ export default function Canvas() {
         <CornerPresence slate={slate.current} localCollaborator={collaborator.current} canEdit={!viewOnly && !commentOnly}
           phoneView={phoneView} embed={Boolean(asEmbed)} chatOpen={Boolean(sheetOpen)} />
       )}
+      {/* The bottom-left corner's one stack above Undo/Redo and who's here: Listen to a call, its bar and
+          Action items, the recipes' chips and the guest save card render into it in a fixed order, never
+          over each other (CanvasCornerDock.jsx). Out of the way, like who's here, while a narrow window shows the chat. */}
+      {slate.current && !asEmbed && <CanvasCornerDock hidden={narrow && Boolean(sheetOpen)} />}
       {/* Outside agents invited onto this slate (enterprise code: Slatebox Cloud and every self-hosted install whose build carries it): they join the corner's agents, and "+ Invite agent" there opens its panel. Empty where the build has no enterprise code. */}
       {slate.current && !asEmbed && (
         <EnterpriseSlot name="canvas.agents" slate={slate.current} canEdit={!viewOnly && !commentOnly}

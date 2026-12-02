@@ -1,0 +1,92 @@
+// The canvas's bottom-left corner has one owner (owner, 2026-12-02: "the messages on the left are
+// obscuring?"): Listen to a call (its bar, badge, Action items), the recipes' chips and the guest save
+// card stack in one dock above Undo/Redo and who's here (CanvasCornerDock.jsx), the Pen stays above
+// it, and the agents' resting pointers, tags and step lists sit above the bottom chrome.
+// Run: node --test scripts/corner-dock.test.mjs
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { chromeFootInset, dockReserve, DOCK_ORDER } from '../web/app/imports/api/common/corner-dock.mjs'
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+
+test('the dock\'s order: the guest card nearest Undo/Redo, then Listen, then the recipe row (Synced chip + Kept up to date)', () => {
+  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['guestSave', 'live', 'recipes'])
+  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 3)
+})
+
+test('dockReserve: from the canvas\'s foot to the dock\'s top, never under the Undo/Redo row', () => {
+  assert.equal(dockReserve({ dockTop: 900 - 67, innerHeight: 900 }), 67)
+  assert.equal(dockReserve({ dockTop: 600, innerHeight: 900 }), 300)
+  assert.equal(dockReserve({ dockTop: 600, innerHeight: 900, canvasBottom: 40 }), 260)
+  assert.equal(dockReserve({ dockTop: null, innerHeight: 900 }), 67, 'hidden')
+  assert.equal(dockReserve({ dockTop: 0, innerHeight: 900 }), 67, 'display none measures 0')
+  assert.equal(dockReserve({ dockTop: 'x', innerHeight: 900 }), 67)
+})
+
+test('chromeFootInset: the highest chrome top in the canvas\'s lower half, plus a margin, at most half the canvas', () => {
+  const canvas = { top: 64, bottom: 864, left: 0, right: 1200 }
+  const undo = { top: 805, bottom: 843, left: 16, right: 90 }
+  const listen = { top: 760, bottom: 797, left: 16, right: 150 }
+  assert.equal(chromeFootInset([], canvas), 0)
+  assert.equal(chromeFootInset([undo], canvas), 864 - 805 + 8)
+  assert.equal(chromeFootInset([undo, listen], canvas), 864 - 760 + 8)
+  // a hidden element (0x0) and chrome in the top half (the header) do not count
+  assert.equal(chromeFootInset([undo, { top: 0, bottom: 0, left: 0, right: 0 }, { top: 70, bottom: 110, left: 0, right: 200 }], canvas), 67)
+  // a dock taller than half the canvas counts up to the middle only
+  assert.equal(chromeFootInset([{ top: 200, bottom: 797, left: 16, right: 396 }], canvas), 400 + 8)
+  assert.equal(chromeFootInset([undo], null), 0)
+})
+
+test('every corner item renders into the dock in its place; none keeps its own fixed offset on the canvas', () => {
+  const items = {
+    'enterprise/client/live/ListenButton.jsx': 'live',
+    'enterprise/client/live/ListeningBar.jsx': 'live',
+    'enterprise/client/recipes/CanvasRecipes.jsx': 'recipes',
+    'web/app/imports/ui/components/GuestSaveNudge.jsx': 'guestSave',
+  }
+  for (const [path, order] of Object.entries(items)) {
+    const source = read(path)
+    assert.match(source, /import \{ CornerDockItem, DOCK_ORDER \} from '[^']*CanvasCornerDock'/, path)
+    assert.match(source, new RegExp(`<CornerDockItem order=\\{DOCK_ORDER\\.${order}\\}`), path)
+    // An item's own box never places itself: its fixed place is only the fallback where no dock shows.
+    for (const line of source.split('\n').filter((l) => /position: 'fixed'/.test(l)))
+      assert.ok(/^(export )?const (DOCK_)?PLACE =|fallback=\{\{ position: 'fixed'/.test(line.trim()), `${path}: ${line.trim()}`)
+    assert.doesNotMatch(source, /sx=\{\{ \.\.\.(DOCK_)?PLACE/, path)
+  }
+  // The recipe row is one dock item (its fixed place only the fallback); its two chips sit in it side by
+  // side, never dock items or fixed panels of their own.
+  assert.match(read('enterprise/client/recipes/CanvasRecipes.jsx'), /<CornerDockItem order=\{DOCK_ORDER\.recipes\} fallback=\{DOCK_PLACE\}>\s*<Box ref=\{dock\} data-recipes-dock=""/)
+  for (const path of ['enterprise/client/recipes/MaintainedNotes.jsx', 'enterprise/client/recipes/SyncedWithRepo.jsx']) {
+    assert.doesNotMatch(read(path), /CornerDockItem|position: 'fixed'/, path)
+  }
+  // The chips the camera's fit keeps clear of register their own boxes, inside the dock
+  assert.match(read('enterprise/client/live/ListenButton.jsx'), /<CornerDockItem order=\{DOCK_ORDER\.live\} fallback=\{PLACE\}>\s*<Box ref=\{reserve\} sx=\{\{ display:/)
+  // ListenButton's bar, badge, Carry on and button: every return path is a dock item
+  assert.equal((read('enterprise/client/live/ListeningBar.jsx').match(/<CornerDockItem /g) || []).length, 3)
+  assert.equal((read('enterprise/client/live/ListenButton.jsx').match(/<CornerDockItem /g) || []).length, 2)
+})
+
+test('the canvas mounts one dock above Undo/Redo and who\'s here; the Pen and the agents\' pointers keep clear of it', () => {
+  const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
+  assert.equal((canvas.match(/<CanvasCornerDock /g) || []).length, 1)
+  assert.match(canvas, /<CanvasCornerDock hidden=\{narrow && Boolean\(sheetOpen\)\} \/>/)
+  const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
+  // just above the Undo/Redo + who's-here row (21px + 38px + 8px), above any board footer, under popovers (1300)
+  assert.match(dock, /bottom: 'calc\(var\(--sb-canvas-bottom, 0px\) \+ var\(--sb-board-footer, 0px\) \+ 67px\)'/)
+  assert.match(dock, /zIndex: 1200/)
+  assert.match(dock, /flexDirection: 'column-reverse'/)
+  assert.match(dock, /data-canvas-chrome=""/)
+  assert.match(dock, /--sb-corner-reserve/)
+  const ink = read('web/app/imports/ui/components/ink/ink.css')
+  assert.match(ink, /top: calc\(\(100% - var\(--sb-corner-reserve, 0px\)\) \/ 2\);/)
+  assert.match(ink, /max-height: calc\(100% - var\(--sb-corner-reserve, 0px\) - 24px\)/)
+  const presence = read('web/app/imports/ui/components/AgentPresenceListener.jsx')
+  assert.match(presence, /export const CANVAS_CHROME = '\[data-canvas-chrome\], \.sb-undo-redo'/)
+  assert.match(presence, /bottom: Math\.max\(panelBottom, chromeFootInset\(chrome, svg\)\)/)
+  assert.match(presence, /window\.addEventListener\(DOCK_RESIZED, redraw\)/)
+  assert.match(read('web/app/imports/ui/components/presence/CornerPresence.jsx'), /data-corner-presence="" data-canvas-chrome=""/)
+  // nothing in the corner uses the old in-between layers any more
+  for (const path of ['enterprise/client/live/ListenButton.jsx', 'enterprise/client/live/ListeningBar.jsx'])
+    assert.doesNotMatch(read(path).replace(/^const PLACE = .*$/m, ''), /zIndex: 12(10|50)/, path)
+})

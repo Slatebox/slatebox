@@ -23,6 +23,8 @@ import Snackbar from '@mui/material/Snackbar'
 import { visibleAgents, agentStepText, agentChecklist, agentOrigin, AGENT_PALETTE, compat } from 'slateboxjs'
 import { AgentPresence, AgentSuggestions } from '../../api/common/models'
 import { clockOffset, onScreenClock } from '../../api/common/agent-clock.mjs'
+import { chromeFootInset } from '../../api/common/corner-dock.mjs'
+import { DOCK_RESIZED } from './CanvasCornerDock'
 import { activityLine, agentsOnRoster, pendingCount, withWaiting } from '../../api/common/agent-roster.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
@@ -88,6 +90,10 @@ export function useAgentSuggestions(shareId) {
 
 // The canvas's edges a panel covers, in screen pixels: Canvas.jsx keeps the visible canvas area's
 // distance from the window's right and bottom edges in --sb-canvas-right and --sb-canvas-bottom.
+// The chrome along its foot (Undo/Redo, who's here, the corner dock: data-canvas-chrome) covers it
+// too, so an agent's pointer, tag and steps resting in a bottom corner sit above it, never under
+// Listen to a call or the dock's cards (owner, 2026-12-02).
+export const CANVAS_CHROME = '[data-canvas-chrome], .sb-undo-redo'
 export function coveredEdges(engine) {
   try {
     const svg = engine?.canvas?.node?.getBoundingClientRect?.()
@@ -95,7 +101,9 @@ export function coveredEdges(engine) {
     const css = getComputedStyle(document.documentElement)
     const right = parseFloat(css.getPropertyValue('--sb-canvas-right')) || 0
     const bottom = parseFloat(css.getPropertyValue('--sb-canvas-bottom')) || 0
-    return { right: Math.max(0, svg.right - (window.innerWidth - right)), bottom: Math.max(0, svg.bottom - (window.innerHeight - bottom)) }
+    const panelBottom = Math.max(0, svg.bottom - (window.innerHeight - bottom))
+    const chrome = [...document.querySelectorAll(CANVAS_CHROME)].map((element) => element.getBoundingClientRect())
+    return { right: Math.max(0, svg.right - (window.innerWidth - right)), bottom: Math.max(panelBottom, chromeFootInset(chrome, svg)) }
   } catch {
     return null
   }
@@ -189,7 +197,11 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
         presence.current.set(latest.current.all)
       })
       .catch((error) => console.warn('Agents on this slate could not be drawn.', error))
+    // The corner dock grew or shrank (a Listening bar, a card): a pointer resting above it moves too.
+    const redraw = () => presence.current?.set(latest.current.all)
+    window.addEventListener(DOCK_RESIZED, redraw)
     return () => {
+      window.removeEventListener(DOCK_RESIZED, redraw)
       gone = true
       presence.current?.destroy()
       presence.current = null

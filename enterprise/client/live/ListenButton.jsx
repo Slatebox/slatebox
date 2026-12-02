@@ -35,7 +35,10 @@ import { readPanel } from './zoom-panel-model.mjs'
 import { GatePopupBody } from './GateAction'
 import ActionItems, { useCallActions } from './ActionItems'
 import useCanvasReserve from '/imports/ui/common/useCanvasReserve'
+import { CornerDockItem, DOCK_ORDER } from '/imports/ui/components/CanvasCornerDock'
 
+// In the canvas's corner dock (CanvasCornerDock.jsx), stacked with the other corner items; this fixed
+// place only where a page shows no dock.
 const PLACE = { position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 136px)', zIndex: 1210 }
 
 /** live.status for this slate, asked again when asked (after a session ends). */
@@ -138,17 +141,20 @@ function BrowserListen({ slate, canEdit }) {
   const view = listenButtonState({ status, cloud, canEdit, serverAdmin, billingHere: paymentsHere() })
   if (session.carry && view.kind === 'button') {
     return (
-      <Paper elevation={3} sx={{ ...PLACE, p: 1.25, maxWidth: 360, display: { xs: 'none', md: 'grid' }, gap: 0.5 }}>
-        <Button variant="contained" size="small" onClick={session.carryOn} sx={{ justifySelf: 'start' }}>{UI_WORDS.carryOn}</Button>
-        <Typography variant="caption" color="text.secondary">{UI_WORDS.carryOnHint}</Typography>
-      </Paper>
+      <CornerDockItem order={DOCK_ORDER.live} fallback={PLACE}>
+        <Paper elevation={3} sx={{ p: 1.25, maxWidth: 360, display: { xs: 'none', md: 'grid' }, gap: 0.5 }}>
+          <Button variant="contained" size="small" onClick={session.carryOn} sx={{ justifySelf: 'start' }}>{UI_WORDS.carryOn}</Button>
+          <Typography variant="caption" color="text.secondary">{UI_WORDS.carryOnHint}</Typography>
+        </Paper>
+      </CornerDockItem>
     )
   }
   if (view.kind === 'hidden') return null
   asker.current = view.kind === 'button' ? (options) => setDialog({ huddle: null, source: options?.source || null }) : () => setGateOpen(true)
   const huddleOpen = Boolean(dialog?.huddle)
   return (
-    <Box ref={reserve} sx={{ ...PLACE, display: { xs: 'none', md: 'grid' }, gap: 0.5, justifyItems: 'start' }} data-live="">
+    <CornerDockItem order={DOCK_ORDER.live} fallback={PLACE}>
+    <Box ref={reserve} sx={{ display: { xs: 'none', md: 'grid' }, gap: 0.5, justifyItems: 'start' }} data-live="">
       <Button ref={anchor} size="small" variant="outlined" sx={{ bgcolor: 'background.paper' }} data-live-listen=""
         aria-haspopup="dialog" aria-expanded={view.kind === 'gate' ? gateOpen : Boolean(dialog)}
         onClick={() => (view.kind === 'gate' ? setGateOpen(!gateOpen) : setDialog({ huddle: null }))}>
@@ -170,5 +176,6 @@ function BrowserListen({ slate, canEdit }) {
           huddle={huddleOpen} minutes={minutesLine(status, { cloud })} starting={state.phase === 'opening'} initialSource={dialog.source || null} />
       )}
     </Box>
+    </CornerDockItem>
   )
 }

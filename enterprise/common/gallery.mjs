@@ -1031,11 +1031,20 @@ export const NATIVE_CARDS = Object.freeze([
     name: 'Google Drive',
     url: NATIVE_ADDRESSES.googledrive,
     job: 'Your Drive files',
-    lands: 'Reads the Drive files you pick for a slate and adds notes that link back to them.',
+    lands: 'Reads the Drive files you pick for a slate and adds notes that link back to them, and saves the slate to your Drive (PDF, picture or slate file) once you approve it.',
     try: 'Summarize the picked files',
     signIn: 'google',
     cost: 'Uses your Google account',
-    recipe: { rounds: 1, calls: 2, intents: [] },
+    recipe: {
+      rounds: 1,
+      calls: 2,
+      intents: [],
+      // Owner, 2026-12-02: "save this slate to my drive". The server draws the file; it waits on a card.
+      tools: { list_slate_files: 'lookup', read_drive_file: 'lookup', save_slate_to_drive: 'change' },
+      writes: [
+        { key: 'save', label: 'Save to Google Drive', tool: ['save_slate_to_drive'], keywords: ['^(save|export|upload|back\\s*up|send|put)\\b'], fields: { title: ['format'] } },
+      ],
+    },
   },
   {
     id: 'slack',

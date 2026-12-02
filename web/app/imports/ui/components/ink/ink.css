@@ -3,7 +3,9 @@
 .sb-ink {
   position: absolute;
   left: 12px;
-  top: 50%;
+  /* Centered in the canvas above the bottom-left stack (Undo/Redo, who's here and the corner dock:
+     --sb-corner-reserve, kept by CanvasCornerDock.jsx), so neither the Pen nor its open tools reach it. */
+  top: calc((100% - var(--sb-corner-reserve, 0px)) / 2);
   transform: translateY(-50%);
   z-index: 6;
   display: flex;
@@ -36,7 +38,7 @@
 .sb-ink__btn:focus-visible, .sb-ink__size:focus-visible, .sb-ink__swatch:focus-visible { outline: 2px solid var(--sb-focus, #1f6feb); outline-offset: 2px; }
 .sb-ink__group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 /* Colors two to a row, so the open bar fits a short canvas; it scrolls when the canvas is shorter still. */
-.sb-ink--open:not(.sb-ink--phone) { max-height: calc(100% - 24px); overflow-y: auto; }
+.sb-ink--open:not(.sb-ink--phone) { max-height: calc(100% - var(--sb-corner-reserve, 0px) - 24px); overflow-y: auto; }
 .sb-ink--open:not(.sb-ink--phone) .sb-ink__colors { display: grid; grid-template-columns: repeat(2, 32px); }
 .sb-ink__swatch { width: 32px; height: 32px; }
 .sb-ink__swatch::before {

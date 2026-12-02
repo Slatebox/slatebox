@@ -140,7 +140,7 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
   const divider = <Box component="span" aria-hidden="true" sx={{ width: '1px', height: 20, bgcolor: colors.border, mx: 0.5, flex: 'none' }} />
   return (
     <>
-      <Box ref={setPill} role="group" aria-label="On this slate" data-corner-presence="" data-presence-only={presenceOnly ? '' : undefined}
+      <Box ref={setPill} role="group" aria-label="On this slate" data-corner-presence="" data-canvas-chrome="" data-presence-only={presenceOnly ? '' : undefined}
         sx={{
           position: 'fixed', zIndex: 1200, ...place, display: hiddenNow ? 'none' : 'inline-flex', alignItems: 'center',
           boxSizing: 'border-box', height: 38, px: '4px', borderRadius: '19px', maxWidth: 'calc(100vw - var(--sb-undo-redo-end, 8px) - 24px)',

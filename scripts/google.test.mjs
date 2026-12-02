@@ -11,7 +11,7 @@ import { startGoogleTestServer, DRIVE_FILE } from './google-test-server.mjs'
 import { createMcpFetch } from '../enterprise/server/mcp-fetch.mjs'
 import { createVault } from '../enterprise/server/credentials.mjs'
 import { createConnectorService, memoryStore } from '../enterprise/server/service.mjs'
-import { createGoogleService, googleSettings, googleConfiguration, GOOGLE_ADDRESS, GOOGLE_SCOPES, DRIVE_TOOLS } from '../enterprise/server/google/google.mjs'
+import { createGoogleService, googleSettings, googleConfiguration, GOOGLE_ADDRESS, GOOGLE_SCOPES, DRIVE_TOOLS, driveConsent } from '../enterprise/server/google/google.mjs'
 import { docRequests, groupsFromCsv, groupsFromDoc, groupsFromText, slateOutline, slideRequests } from '../enterprise/server/google/docs.mjs'
 import { googleActions } from '../enterprise/server/google/actions.mjs'
 import { connectorActions, integrationActions } from '../enterprise/server/actions.mjs'
@@ -67,7 +67,7 @@ const slateFixture = () => ({
   ],
 })
 
-function makeWorld({ enabled = true, settings = null, imageBase = 'https://images.example' } = {}) {
+function makeWorld({ enabled = true, settings = null, imageBase = 'https://images.example', writes = [], renderSlate = undefined } = {}) {
   const slate = slateFixture()
   // lin may edit through the slate's unlisted link only: a signed-in page has that right, a token never.
   const roles = { ada: 'edit', sam: 'edit', vic: 'read', lin: 'edit' }
@@ -91,6 +91,9 @@ function makeWorld({ enabled = true, settings = null, imageBase = 'https://image
   }
   let connectors = null
   const serviceLogs = []
+  const outside = memoryStore()
+  const rendered = []
+  const plan = { writes }
   const googleService = createGoogleService({
     vault, integrations, docLinks: memoryStore(), slateFiles: memoryStore(), fetch, config: () => cfg,
     enabled: async () => state.enabled, access,
@@ -101,6 +104,15 @@ function makeWorld({ enabled = true, settings = null, imageBase = 'https://image
       return { url, remove: async () => void unpublished.push(url) }
     },
     onConnected: (integration) => connectors.resumeIntegration(integration),
+    // The export renderer, faked: a real PDF/PNG/SVG header, and what it was asked to draw.
+    renderSlate: renderSlate === undefined
+      ? async (s, format, { userId }) => {
+        rendered.push({ shareId: s.shareId, format, userId })
+        const head = { pdf: Buffer.from('%PDF-1.7\n'), png: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), svg: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>') }[format]
+        return { bytes: Buffer.concat([head, randomBytes(16)]) }
+      }
+      : renderSlate,
+    appOrigin: () => 'https://app.slatebox.test',
     itemsFromLayout, audit: (entry) => audits.push(entry), log: { warn: (line) => serviceLogs.push(line) },
   })
   const session = {
@@ -108,10 +120,12 @@ function makeWorld({ enabled = true, settings = null, imageBase = 'https://image
     callTool: (address, f, call, o) => googleService.driveSession.callTool(address, f, call, o),
   }
   connectors = createConnectorService({
-    connections, integrations, suggestions: live.suggestions, fetch, session,
+    connections, integrations, outside, suggestions: live.suggestions, fetch, session,
     nativeOn: (address) => (address === GOOGLE_ADDRESS ? googleService.usable() : true),
     forget: (integration) => (integration.address === GOOGLE_ADDRESS ? googleService.forget(integration.ownerId) : null),
-    model: async ({ tool, user }) => (tool.name === 'plan_calls'
+    model: async ({ tool, user, system }) => (tool.name === 'plan_calls' && /You propose the changes/.test(system || '')
+      ? { calls: plan.writes }
+      : tool.name === 'plan_calls'
       ? { calls: [/read_drive_file/.test(user) && /docFile0000001/.test(user) ? { tool: 'read_drive_file', arguments: { fileId: 'docFile0000001' } } : { tool: 'list_slate_files', arguments: {} }], done: true }
       : { groups: [{ label: 'From Drive', notes: [{ key: 'a', text: 'Retry after 24 hours' }] }] }),
     applyOperations: live.applyOperations, access,
@@ -121,7 +135,7 @@ function makeWorld({ enabled = true, settings = null, imageBase = 'https://image
   })
   const person = (userId) => ({ kind: 'person', userId, scopes: ['slates:read', 'slates:write'] })
   const token = (userId) => ({ kind: 'agent', userId, tokenId: 'pat-' + userId, scopes: ['slates:read', 'slates:write'] })
-  return { google: googleService, connectors, vault, credentials, integrations, connections, live, audits, serviceLogs, published, unpublished, state, slate, cfg, ada: person('ada'), sam: person('sam'), vic: person('vic'), lin: person('lin'), token }
+  return { google: googleService, connectors, outside, rendered, plan, vault, credentials, integrations, connections, live, audits, serviceLogs, published, unpublished, state, slate, cfg, ada: person('ada'), sam: person('sam'), vic: person('vic'), lin: person('lin'), token }
 }
 
 // Everything a person, page or log could see must hold no Google token.
@@ -305,7 +319,9 @@ test('the Google Drive agent: invited like any integration, it reads only the fi
   // asked through the connector service: one suggestion, made as the agent
   const asked = await world.connectors.call(world.ada, { connectionId: agent.connectionId, request: 'What does docFile0000001 say?' })
   assert.equal(asked.items, 1)
-  assert.equal(DRIVE_TOOLS.every((tool) => tool.annotations.readOnlyHint), true)
+  // its two lookups only read; its one change (saving this slate to Drive) never destroys anything and waits on a card
+  assert.deepEqual(DRIVE_TOOLS.filter((tool) => tool.annotations.readOnlyHint).map((tool) => tool.name), ['list_slate_files', 'read_drive_file'])
+  assert.deepEqual(DRIVE_TOOLS.filter((tool) => !tool.annotations.readOnlyHint).map((tool) => [tool.name, tool.annotations.destructiveHint]), [['save_slate_to_drive', false]])
   assertNoToken(asked, world.connections.rows, world.audits)
   // disconnecting Google removes the agent and revokes at Google
   const revoked = google.state.revoked.length
@@ -513,4 +529,125 @@ test('Google not set up on this server (no client id and secret): the export pan
   // without a client id and secret the server's configuration says no client
   assert.equal(googleConfiguration({}, { vaultKey: 'k' }).client, false)
   assert.equal(googleConfiguration({ clientId: 'id', clientSecret: 's' }, { vaultKey: 'k' }).client, true)
+})
+
+// ---------- saving the slate to Drive from Ask Slatebox (owner, 2026-12-02) ----------
+// "@Google Drive save this slate to my drive" answered "I don't have a tool available to save this
+// slate to your Drive." The Drive agent now has one change: save_slate_to_drive, drawn on the
+// server, waiting on an approval card, landing in the person's Slatebox folder with a link back.
+
+const asked = async (world, connectionId, request) => world.connectors.call(world.ada, { connectionId, request })
+const cardsOf = (world) => world.outside.rows.filter((row) => row.kind === 'card')
+
+test('"save this slate to my drive": one approval card and nothing sent; approved, the PDF lands in the Slatebox folder with a link back, and the card shows the Drive link', async () => {
+  const world = makeWorld({ writes: [{ tool: 'save_slate_to_drive', arguments: { format: 'pdf' } }] })
+  const { integrationId } = await world.google.connect(world.ada, { code: 'good-code' })
+  const agent = await world.connectors.integrationInvite(world.ada, { shareId: 'shareA', integrationId })
+  const uploads = google.state.uploads.length
+  const answer = await asked(world, agent.connectionId, 'save this slate to my drive')
+  assert.ok(!/don't have a tool/i.test(answer.say || ''), answer.say)
+  const cards = cardsOf(world)
+  assert.equal(cards.length, 1)
+  assert.equal(cards[0].tool, 'save_slate_to_drive')
+  assert.equal(cards[0].state, 'waiting')
+  assert.equal(google.state.uploads.length, uploads, 'nothing reaches Drive before the card is approved')
+  assert.equal(world.rendered.length, 0, 'nothing is drawn before approval either')
+  await world.connectors.approve(world.ada, { cardId: cards[0]._id })
+  const card = world.outside.rows.find((row) => row._id === cards[0]._id)
+  assert.equal(card.state, 'done', card.error || '')
+  assert.equal(google.state.uploads.length, uploads + 1)
+  const file = google.state.uploads.at(-1)
+  assert.equal(file.meta.name, 'Checkout ideas.pdf')
+  assert.equal(file.meta.mimeType, 'application/pdf')
+  assert.equal(file.meta.parents.length, 1, 'in the app-made Slatebox folder')
+  assert.match(file.meta.description, /Checkout ideas on Slatebox: https:\/\/app\.slatebox\.test\/canvas\/shareA$/)
+  assert.deepEqual(world.rendered, [{ shareId: 'shareA', format: 'pdf', userId: 'ada' }], 'drawn on the server, as the inviter, once')
+  assert.equal(card.result.link, `https://drive.google.com/file/d/${file.id}/view`)
+  assert.ok(world.audits.some((a) => a.kind === 'google_save' && a.format === 'pdf'))
+  assertNoToken(world.outside.rows, world.connections.rows, world.audits)
+})
+
+test('the planner proposing nothing for a known save still makes the card (its defaults: a PDF); a PNG or the slate file when asked', async () => {
+  const world = makeWorld({ writes: [] })
+  const { integrationId } = await world.google.connect(world.ada, { code: 'good-code' })
+  const agent = await world.connectors.integrationInvite(world.ada, { shareId: 'shareA', integrationId })
+  await asked(world, agent.connectionId, '@Google Drive please export this slate to my Drive')
+  const [card] = cardsOf(world)
+  assert.equal(card?.tool, 'save_slate_to_drive')
+  await world.connectors.approve(world.ada, { cardId: card._id })
+  assert.equal(google.state.uploads.at(-1).meta.name, 'Checkout ideas.pdf')
+  // the slate file needs no drawing; a PNG is drawn
+  const direct = (args) => world.google.driveSession.callTool(GOOGLE_ADDRESS, null, { name: 'save_slate_to_drive', args }, { ownerId: 'ada', slateId: 'slateA', shareId: 'shareA' })
+  const drawn = world.rendered.length
+  const file = await direct({ format: 'slatebox' })
+  assert.equal(file.isError, undefined, file.content?.[0]?.text)
+  assert.equal(world.rendered.length, drawn)
+  assert.equal(google.state.uploads.at(-1).meta.name, 'Checkout ideas.slatebox')
+  assert.match(google.state.uploads.at(-1).body.toString('utf8'), /"slatebox":1,"name":"Checkout ideas","shareId":"shareA"/)
+  const png = await direct({ format: 'png' })
+  assert.match(png.content[0].text, /^Saved Checkout ideas\.png to your Google Drive \(Slatebox folder\): https:\/\/drive\.google\.com\/file\/d\//)
+  assert.equal(png.structuredContent.format, 'png')
+  assert.equal((await direct({ format: 'docx' })).isError, true)
+})
+
+test('the save is refused when the inviter can no longer open the slate, and says how when the server cannot draw it', async () => {
+  const world = makeWorld({ renderSlate: null })
+  await world.google.connect(world.ada, { code: 'good-code' })
+  await world.google.connect(world.lin, { code: 'good-code' })
+  const uploads = google.state.uploads.length
+  const call = (ownerId, shareId, args) => world.google.driveSession.callTool(GOOGLE_ADDRESS, null, { name: 'save_slate_to_drive', args }, { ownerId, slateId: 'slateA', shareId })
+  for (const [ownerId, shareId] of [['zed', 'shareA'], ['ada', 'other'], ['ada', undefined]]) {
+    const refused = await call(ownerId, shareId, { format: 'slatebox' })
+    assert.equal(refused.isError, true)
+    assert.match(refused.content[0].text, /Slate not found/)
+  }
+  const cannot = await call('ada', 'shareA', { format: 'pdf' })
+  assert.equal(cannot.isError, true)
+  assert.match(cannot.content[0].text, /slate file \(slatebox\)|Export in the slate menu/)
+  assert.equal(google.state.uploads.length, uploads)
+  assert.equal((await call('ada', 'shareA', {})).isError, true, 'the default (a PDF) needs drawing too')
+  assert.equal((await call('ada', 'shareA', { format: 'slatebox' })).isError, undefined)
+})
+
+test('a Drive agent connected before the save existed: it says where to save (never a dead end), then refreshTools gives every working integration and its slates the new tool without connecting again', async () => {
+  const world = makeWorld({ writes: [{ tool: 'save_slate_to_drive', arguments: {} }] })
+  const { integrationId } = await world.google.connect(world.ada, { code: 'good-code' })
+  // as stored before 2026-12-02: the two lookups only
+  const old = driveConsent().filter((tool) => tool.name !== 'save_slate_to_drive')
+  await world.integrations.update(integrationId, { tools: old })
+  const agent = await world.connectors.integrationInvite(world.ada, { shareId: 'shareA', integrationId })
+  const conn = world.connections.rows.find((row) => row._id === agent.connectionId)
+  assert.deepEqual(conn.tools.map((tool) => tool.name), ['list_slate_files', 'read_drive_file'])
+  const before = await asked(world, agent.connectionId, 'save this slate to my drive')
+  assert.match(before.say, /Export in the slate menu/)
+  assert.ok(!/don't have a tool/i.test(before.say))
+  assert.equal(cardsOf(world).length, 0)
+  // not paused: a new tool is not a changed one
+  assert.equal(world.connections.rows.find((row) => row._id === agent.connectionId).status, 'active')
+  // a lookup turned off on this slate stays off after the refresh
+  await world.connections.update(agent.connectionId, { tools: conn.tools.map((tool) => (tool.name === 'read_drive_file' ? { ...tool, policy: 'off' } : tool)) })
+  // one that needs a sign-in waits for its next Connect
+  await world.google.connect(world.sam, { code: 'good-code' })
+  const samRow = world.integrations.rows.find((row) => row.ownerId === 'sam')
+  await world.integrations.update(samRow._id, { tools: old, status: 'needs_sign_in' })
+  assert.equal(await world.google.refreshTools(), 1)
+  assert.equal(await world.google.refreshTools(), 0, 'idempotent')
+  assert.deepEqual(world.integrations.rows.find((row) => row._id === integrationId).tools.map((tool) => tool.name), ['list_slate_files', 'read_drive_file', 'save_slate_to_drive'])
+  assert.deepEqual(world.integrations.rows.find((row) => row._id === samRow._id).tools.map((tool) => tool.name), ['list_slate_files', 'read_drive_file'])
+  const now = world.connections.rows.find((row) => row._id === agent.connectionId)
+  assert.deepEqual(now.tools.map((tool) => [tool.name, tool.policy]), [['list_slate_files', 'allow'], ['read_drive_file', 'off'], ['save_slate_to_drive', 'allow']])
+  await asked(world, agent.connectionId, 'save this slate to my drive')
+  assert.equal(cardsOf(world).length, 1)
+  assert.equal(cardsOf(world)[0].state, 'waiting')
+})
+
+test('asks to save, export or send the slate itself are recognized (and on-slate asks are not): any agent with no tool for one points to Export', async () => {
+  const { asksToSendSlate, changeClauses, sendSlatePointer } = await import('../enterprise/server/tools.mjs')
+  for (const yes of ['save this slate to my drive', '@Google Drive - hey, save this slate to my drive', 'please export the board to Notion', 'send this canvas to Slack', 'can you back up this slate', 'upload my slate to Box'])
+    assert.equal(asksToSendSlate(yes), true, yes)
+  for (const no of ['summarize the picked files', 'put these notes on the slate', 'add a summary to this slate', 'what does this slate say about retries?', 'list my drive files'])
+    assert.equal(asksToSendSlate(no), false, no)
+  assert.deepEqual(changeClauses('save this slate to my drive'), ['save this slate to my drive'])
+  assert.deepEqual(changeClauses('export this slate to my drive'), ['export this slate to my drive'])
+  assert.match(sendSlatePointer('Linear'), /^Linear can't save or send this slate from here\. Use Export in the slate menu/)
 })

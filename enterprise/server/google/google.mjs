@@ -43,11 +43,26 @@ export const DEFAULT_BASES = Object.freeze({
   slides: 'https://slides.googleapis.com',
 })
 
-/** The Drive agent's two fixed tools (read-only lookups), consented to when Google is connected. */
+/**
+ * The Drive agent's three fixed tools, consented to when Google is connected: two read-only lookups,
+ * and one change (owner, 2026-12-02 "google drive can't save my slate"): save this slate to the
+ * person's Drive, which waits on a Keep/Approve card like every change elsewhere.
+ */
+export const DRIVE_SAVE_FORMATS = Object.freeze(['pdf', 'png', 'svg', 'slatebox'])
 export const DRIVE_TOOLS = Object.freeze([
   { name: 'list_slate_files', title: 'List this slate\'s Drive files', description: 'Lists the Google Drive files picked for this slate: their names, kinds and links.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
   { name: 'read_drive_file', title: 'Read a Drive file', description: 'Reads the text of one Google Drive file picked for this slate (a Doc, a sheet as rows, or a text file).', inputSchema: { type: 'object', properties: { fileId: { type: 'string', description: 'The file id, as list_slate_files gives it.' } }, required: ['fileId'] }, annotations: { readOnlyHint: true } },
+  {
+    name: 'save_slate_to_drive', title: 'Save this slate to Google Drive',
+    description: 'Saves this slate to your Google Drive, in its Slatebox folder: a PDF (the default), a PNG or SVG picture, or the slate file (slatebox) to open in Slatebox again. The file links back to the slate. It waits on a card until you approve it.',
+    inputSchema: { type: 'object', properties: { format: { type: 'string', enum: [...DRIVE_SAVE_FORMATS], default: 'pdf', description: 'pdf, png, svg, or slatebox (the slate file).' } }, additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
 ])
+// How each tool counts, whatever its words say: the gallery card's recipe.tools says the same.
+export const DRIVE_TOOL_KINDS = Object.freeze({ list_slate_files: 'lookup', read_drive_file: 'lookup', save_slate_to_drive: 'change' })
+/** The tools as consented to when Google is connected: all allowed (the save still waits on a card). */
+export const driveConsent = () => normalizeTools(DRIVE_TOOLS, DRIVE_TOOL_KINDS).map(({ name, title, description, group, hash, destructive }) => ({ name, title, description, group, hash, policy: 'allow', ...(destructive && { destructive: true }) }))
 
 export class GoogleRefused extends Error {
   constructor(status, code, message) {
@@ -95,6 +110,11 @@ export function createGoogleService({
   access, // { forUser(shareId, userId), forToken(principal, shareId) } -> { slate, canRead, canEdit } | null
   applyOperations, // the registry's slates.applyOperations as an agent (a save is a live suggestion)
   presence = { end: async () => {} },
+  // async (slate, format, { userId }) -> { bytes } : the slate drawn on the server as a PDF, PNG or
+  // SVG (the export renderer, its lane and the person's hourly export allowance). The Drive agent's
+  // save uses it; without it, only the slate file can be saved by the agent.
+  renderSlate = null,
+  appOrigin = () => '', // this server's address: a saved file links back to its slate
   // async ({ buffer, slateId }) -> { url, remove() } (or a bare url): a public https address Docs and
   // Slides fetch a picture from once, at insertion (they keep their own copy); removed right after.
   publishImage = null,
@@ -249,7 +269,7 @@ export function createGoogleService({
       .then((response) => (response.ok ? response.json() : null)).catch(() => null)
     const email = typeof about?.user?.emailAddress === 'string' && /^[^\s@]{1,64}@[^\s@]{1,190}$/.test(about.user.emailAddress) ? about.user.emailAddress : null
     const at = new Date(now())
-    const tools = normalizeTools(DRIVE_TOOLS).map(({ name, title, description, group, hash }) => ({ name, title, description, group, hash, policy: 'allow' }))
+    const tools = driveConsent()
     const existing = await integrationOf(principal.userId)
     let integrationId = existing?._id
     if (existing) await integrations.update(existing._id, { status: 'active', auth: { kind: 'oauth', issuer: GOOGLE_ISSUER }, scopes: granted, tools, changed: null, account: email, updatedAt: at })
@@ -277,9 +297,9 @@ export function createGoogleService({
     return made.id
   }
 
-  async function upload(userId, { name, mimeType, buffer, folderId }) {
+  async function upload(userId, { name, mimeType, buffer, folderId, description = '' }) {
     const boundary = 'sb' + randomBytes(12).toString('hex')
-    const meta = JSON.stringify({ name, mimeType, ...(folderId && { parents: [folderId] }) })
+    const meta = JSON.stringify({ name, mimeType, ...(folderId && { parents: [folderId] }), ...(description && { description }) })
     const body = Buffer.concat([
       Buffer.from(`--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\ncontent-type: ${mimeType}\r\n\r\n`),
       buffer,
@@ -318,12 +338,63 @@ export function createGoogleService({
     await requireOn(principal)
     const kind = FORMATS[format]
     if (!kind) refuse(400, 'invalid_request', 'Choose PNG, PDF, SVG or the slate file.')
-    const buffer = format === 'slatebox' ? Buffer.from(JSON.stringify({ slatebox: 1, name: slate.options?.name || '', shareId: slate.shareId, nodes: slate.nodes || [] })) : decode(format, data)
+    const buffer = format === 'slatebox' ? slateFile(slate) : decode(format, data)
+    return saveBytes(principal.userId, slate, { format, buffer })
+  }
+
+  const slateFile = (slate) => Buffer.from(JSON.stringify({ slatebox: 1, name: slate.options?.name || '', shareId: slate.shareId, nodes: slate.nodes || [] }))
+  // The slate's own address, for a saved file's description (the link back to the slate).
+  function slateLink(slate) {
+    const origin = String((typeof appOrigin === 'function' ? appOrigin() : appOrigin) || '').replace(/\/+$/, '')
+    return /^https?:\/\//.test(origin) && typeof slate.shareId === 'string' ? `${origin}/canvas/${encodeURIComponent(slate.shareId)}` : ''
+  }
+
+  // Bytes into the person's Slatebox folder, named after the slate, described with its link.
+  async function saveBytes(userId, slate, { format, buffer }) {
+    const kind = FORMATS[format]
     if (buffer.length > GOOGLE_LIMITS.uploadBytes) refuse(413, 'too_large', 'That is too large to save to Drive.')
-    const folderId = await folderOf(principal.userId)
-    const file = await upload(principal.userId, { name: fileName(slate, kind.ext), mimeType: kind.mimeType, buffer, folderId })
-    audit({ kind: 'google_save', userId: principal.userId, format, bytes: buffer.length })
+    const folderId = await folderOf(userId)
+    const link = slateLink(slate)
+    const description = link ? `${plainText(slate.options?.name || 'Slate', 80) || 'Slate'} on Slatebox: ${link}` : ''
+    const file = await upload(userId, { name: fileName(slate, kind.ext), mimeType: kind.mimeType, buffer, folderId, description })
+    audit({ kind: 'google_save', userId, format, bytes: buffer.length })
     return { fileId: file.id, name: file.name, webViewLink: safeLink(file.webViewLink)?.url || `https://drive.google.com/file/d/${encodeURIComponent(file.id)}/view` }
+  }
+
+  /**
+   * The Drive agent's save, once its card is approved: the slate drawn on the server (nothing from
+   * a page), as its inviter, into their Slatebox folder. The inviter must still be able to open the
+   * slate. -> an MCP-shaped answer whose url is the Drive file (the card shows it).
+   */
+  async function agentSave(ownerId, shareId, args) {
+    const said = (text, extra = {}) => ({ content: [{ type: 'text', text }], ...extra })
+    const format = args?.format === undefined ? 'pdf' : args.format
+    if (!FORMATS[format]) return said('Choose pdf, png, svg or slatebox.', { isError: true })
+    const found = typeof shareId === 'string' && ownerId ? await access.forUser(shareId, ownerId).catch(() => null) : null
+    if (!found?.slate || !found.canRead) return said('Slate not found or unavailable.', { isError: true })
+    const slate = found.slate
+    let buffer
+    if (format === 'slatebox') buffer = slateFile(slate)
+    else {
+      if (typeof renderSlate !== 'function') return said('This server can\'t draw a slate for Drive. Save the slate file (slatebox) instead, or use Export in the slate menu.', { isError: true })
+      try {
+        const made = await renderSlate(slate, format, { userId: ownerId })
+        buffer = Buffer.isBuffer(made?.bytes) ? made.bytes : made?.bytes ? Buffer.from(made.bytes) : null
+      } catch (error) {
+        const words = typeof error?.message === 'string' && error.message.length <= 300 && !/\n|\bat\s/.test(error.message) ? error.message : 'Slatebox couldn\'t draw the slate just now.'
+        return said(`${words} Try again in a minute.`, { isError: true })
+      }
+      if (!buffer?.length) return said('Slatebox couldn\'t draw the slate just now. Try again in a minute.', { isError: true })
+    }
+    try {
+      const saved = await saveBytes(ownerId, slate, { format, buffer })
+      return said(`Saved ${saved.name} to your Google Drive (Slatebox folder): ${saved.webViewLink}`, { structuredContent: { url: saved.webViewLink, fileId: saved.fileId, name: saved.name, format } })
+    } catch (error) {
+      // Google never got the file (refused, signed out, too large): a plain failure the card shows.
+      // Unreachable mid-upload is left to the caller (it may have been saved anyway).
+      if (error instanceof GoogleRefused && error.code !== 'google_unreachable') return said(error.message, { isError: true })
+      throw error
+    }
   }
 
   const docLinkId = (userId, slateId) => `${userId}:${slateId}`
@@ -565,17 +636,19 @@ export function createGoogleService({
 
   /**
    * The Drive agent's session (the same shape as mcp-session.mjs), for the connector service:
-   * discover lists its two fixed tools; callTool runs one with the person's Google token, on the
-   * files picked for the slate only. Answers are MCP-shaped, so they are quarantined like any agent's.
+   * discover lists its fixed tools; callTool runs one with the person's Google token: the lookups on
+   * the files picked for the slate only, the save on the slate itself (shareId). Answers are
+   * MCP-shaped, so they are quarantined like any agent's.
    */
   const driveSession = {
     async discover() {
       return { serverInfo: { name: 'Google Drive' }, instructions: '', tools: DRIVE_TOOLS.map((tool) => ({ ...tool })) }
     },
-    async callTool(address, _fetch, { name, args, check }, { ownerId, slateId } = {}) {
+    async callTool(address, _fetch, { name, args, check }, { ownerId, slateId, shareId } = {}) {
       // Turned off in /admin/ai (or its client or key gone): stored sign-ins are not used.
       if (!(await usable())) return { isError: true, content: [{ type: 'text', text: 'Google integration is turned off on this server.' }] }
       if (check) check(DRIVE_TOOLS.map((tool) => ({ ...tool })))
+      if (name === 'save_slate_to_drive') return agentSave(ownerId, shareId, args)
       const row = ownerId && slateId ? await slateFiles.findOne({ _id: filesId(ownerId, slateId) }) : null
       const picked = row?.files || []
       if (name === 'list_slate_files') {
@@ -593,10 +666,34 @@ export function createGoogleService({
     },
   }
 
+  /**
+   * Integrations connected before a release changed the Drive agent's fixed tools (2026-12-02: the
+   * save) get the new list, and every slate it is on gets it too (a tool turned off on a slate
+   * stays off there): nobody has to connect Google again. No new Google scope, so no Google screen.
+   * Only working integrations: one that needs a sign-in gets the list when it is connected again.
+   * -> how many were refreshed
+   */
+  async function refreshTools() {
+    const want = driveConsent()
+    const key = (tools) => (tools || []).map((tool) => `${tool.name}:${tool.hash}`).sort().join('|')
+    let refreshed = 0
+    for (const row of await integrations.find({ address: GOOGLE_ADDRESS })) {
+      if (row.status !== 'active' || key(row.tools) === key(want)) continue
+      // A tool its owner turned off on the Integrations page stays off.
+      const off = new Set((row.tools || []).filter((tool) => tool.policy === 'off').map((tool) => tool.name))
+      const tools = want.map((tool) => (off.has(tool.name) ? { ...tool, policy: 'off' } : tool))
+      await integrations.update(row._id, { tools, updatedAt: new Date(now()) })
+      await onConnected({ ...row, tools }).catch(() => {})
+      refreshed++
+    }
+    if (refreshed) audit({ kind: 'google_tools_refreshed', integrations: refreshed })
+    return refreshed
+  }
+
   /** Disconnecting Google forgets what it kept per slate: the files picked for the Drive agent, the last Docs. */
   async function forget(userId) {
     for (const store of [slateFiles, docLinks]) for (const row of await store.find({ userId })) await store.remove(row._id)
   }
 
-  return { usable, forget, status, connect, saveToDrive, exportDoc, lastDoc, exportSlides, importFile, slateFiles: slateFilesList, attachFiles, driveSession, tokenOf }
+  return { usable, forget, refreshTools, status, connect, saveToDrive, exportDoc, lastDoc, exportSlides, importFile, slateFiles: slateFilesList, attachFiles, driveSession, tokenOf }
 }

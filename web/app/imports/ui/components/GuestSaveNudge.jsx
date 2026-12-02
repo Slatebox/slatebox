@@ -9,6 +9,7 @@ import { conversationMinimised, conversationOpen, currentSlate } from '../jotai/
 import CONSTANTS from '../../api/common/constants'
 import { useSaveYourWork } from './AccountMenu'
 import { reportPrompt } from './billing/report-prompt'
+import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import {
   AGENT_KEPT_EVENT, NUDGE_COPY, NUDGE_FIRST_DAY_KEY, NUDGE_FIRST_RUN_MS, SAVE_AFTER_KEEP_MOMENT, agentKeptKey, keptWords, nudgeDue, nudgeSeenKey,
   nudgeWords, opensFilled, returningGuest, slateNoteCount,
@@ -125,8 +126,11 @@ export default function GuestSaveNudge() {
   const afterKeep = why?.shareId === shareId
   const words = afterKeep ? keptWords(why.allowance) : nudgeWords(returningGuest(read(NUDGE_FIRST_DAY_KEY), today()))
   const dismiss = () => setAway(shareId)
-  return <Paper elevation={4} role="region" aria-label={words.title} data-guest-save-nudge={afterKeep ? 'kept' : ''}
-    sx={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250, width: 320, maxWidth: 'calc(100vw - 32px)', p: 2, borderRadius: 2 }}>
+  // On a canvas it sits in the corner dock (CanvasCornerDock.jsx), nearest Undo/Redo, below Listen to a call;
+  // elsewhere in its own fixed place.
+  return <CornerDockItem order={DOCK_ORDER.guestSave} fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+  <Paper elevation={4} role="region" aria-label={words.title} data-guest-save-nudge={afterKeep ? 'kept' : ''}
+    sx={{ width: 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2 }}>
     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
       <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700 }}>{words.title}</Typography>
       <IconButton size="small" aria-label="Close" onClick={dismiss} sx={{ mt: -.5, mr: -.5 }}><Close fontSize="small" /></IconButton>
@@ -138,4 +142,5 @@ export default function GuestSaveNudge() {
       <Button size="small" data-guest-save-nudge-later="" sx={{ textTransform: 'none' }} onClick={dismiss}>{NUDGE_COPY.later}</Button>
     </Box>
   </Paper>
+  </CornerDockItem>
 }

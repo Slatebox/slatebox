@@ -32,6 +32,10 @@ import { setLibraryIntegrations } from '/server/library/integration-hooks.mjs'
 import { setProfileIntegrations } from '/server/profile/integration-hooks.mjs'
 import { setAccountIntegrations } from '/server/integrations/account-removal.mjs'
 import { loadMasterKey } from '/server/metering/vault.mjs'
+import { runExport } from '/server/actions/slate-export.mjs'
+import { drawnSlate } from '/server/actions/slate-view.mjs'
+import { slateViewModel } from '/server/mcp/slate-view.mjs'
+import { exportSlateFile } from '/server/common/slate-export.mjs'
 import { createMcpFetch } from './mcp-fetch.mjs'
 import { callTool, discover } from './mcp-session.mjs'
 import { ConnectorRefused, createConnectorService, meterRefusal, profileIntegration, profileSource } from './service.mjs'
@@ -522,6 +526,23 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
       return { url, remove: () => deleteStoredFile(storedFileKey(url)) }
     },
     onConnected: (integration) => resumeGoogle(integration),
+    // The Drive agent's save (save_slate_to_drive): the slate drawn here, as Export draws it (one
+    // fitted Letter page, PNG at 2x), through the export lane and the person's hourly export allowance.
+    renderSlate: (slate, format, { userId }) =>
+      runExport({ kind: 'person', userId }, { exportQuota: deps.exportQuota, exportLane: deps.exportLane }, (deadline) =>
+        exportSlateFile(slateViewModel(drawnSlate(slate)), {
+          format,
+          scale: 2,
+          layout: 'fit',
+          paper: 'letter',
+          name: slate.options?.name,
+          shareId: slate.shareId,
+          date: Number.isFinite(slate?.lastSaved) ? new Date(slate.lastSaved) : null,
+          deadline,
+          ...(deps.renderSvgToPng && { render: deps.renderSvgToPng }),
+        })
+      ),
+    appOrigin,
     itemsFromLayout,
     audit: (entry) => console.log('[google]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
@@ -778,6 +799,13 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
       return null
     })
     if (retired?.marked) console.log('[connectors]', JSON.stringify({ kind: 'slack_mcp_retired', ...retired }))
+    // Google Drive's fixed tools changed in a release (2026-12-02: save this slate to Drive): working
+    // integrations and the slates they are on get the new list without connecting Google again.
+    const driveRefreshed = await googleService.refreshTools().catch((error) => {
+      console.warn('[connectors] refreshing Google Drive tools failed', error?.message)
+      return 0
+    })
+    if (driveRefreshed) console.log('[connectors]', JSON.stringify({ kind: 'google_tools_refreshed', integrations: driveRefreshed }))
   })
   // Hourly: forget (and revoke) only true orphans: a sign-in never finished (no integration) or tokens
   // with no account record. Linear, Miro, Vanta and compliance-tool sign-ins have no integration row:

@@ -246,10 +246,11 @@ export function capabilitySummary(tools) {
 
 // ---------- when an ask is for a change ----------
 
-// Words a person uses to ask for a change elsewhere ("file the retry bug", "open an issue for this").
+// Words a person uses to ask for a change elsewhere ("file the retry bug", "open an issue for this",
+// "save this slate to my drive").
 // A clause asks for a change only when it starts with one of these (after "please", "can you",
 // "@Linear" and the like): "list the open issues" and "show open bugs" start with a read verb.
-const ASK_VERBS = /^(file|open|create|add|make|post|comment|reply|react|update|change|set|move|mark|assign|label|submit|raise|log|report(?!\s+(on|back|about)\b)|send|write|start|track|edit|rename|close|reopen|merge|delete|remove|archive|resolve|complete|finish|schedule|draft|put|attach|link|tag|push|publish|note down|jot|cancel|leave|drop)\b/i
+const ASK_VERBS = /^(file|open|create|add|make|save|export|upload|back\s*up|post|comment|reply|react|update|change|set|move|mark|assign|label|submit|raise|log|report(?!\s+(on|back|about)\b)|send|write|start|track|edit|rename|close|reopen|merge|delete|remove|archive|resolve|complete|finish|schedule|draft|put|attach|link|tag|push|publish|note down|jot|cancel|leave|drop)\b/i
 // What may come before a clause's verb without changing what it asks.
 const LEAD = /^(?:(?:@[\w.-]+|please|pls|kindly|can you|could you|would you|will you|go ahead and|let'?s|i want you to|i need you to|i'd like you to|now|also|and|then|just|ok(?:ay)?|hey|so)[\s,:]+)+/i
 // "open" and "add" ask for a change only with what they make right after: "open an issue", "add a
@@ -279,6 +280,23 @@ export function changeClauses(request) {
   }
   return out
 }
+
+// "save this slate to my drive", "export the board to Notion", "send this canvas to Slack": the slate
+// itself, out of Slatebox (never "put these notes on the slate", which is made on it).
+const SEND_SLATE = /^(?:save|export|upload|back\s*up|send|share|copy|put|post|push|attach|publish|store)\b.{0,40}?\b(?:this|the|my|our)\s+(?:whole\s+|entire\s+)?(?:slate|canvas|board|diagram)\b/i
+
+/** Whether a request asks for the slate itself to go somewhere else (saved, exported or sent). */
+export function asksToSendSlate(request) {
+  const raw = String(request || '').slice(0, 1000)
+  return raw.split(/[.;!?\n]+|,\s*(?:and\s+|then\s+)?|\s+(?:and then|then|and also|and)\s+/i).some((clause) => {
+    const text = clause.trim().replace(LEAD, '').trim()
+    return SEND_SLATE.test(text) && !ON_SLATE.test(text)
+  })
+}
+
+/** What an agent with no tool for that says instead of a dead end: where saving or sending a slate is done. */
+export const sendSlatePointer = (name) =>
+  `${plainText(name, 40) || 'This agent'} can't save or send this slate from here. Use Export in the slate menu: a PDF, PNG or SVG, or a draw.io, Excalidraw or Mermaid file, to download or save to Google Drive, then share or attach it wherever you need it.`
 
 /**
  * Every clause of a request (after "please", "@Gamma" and the like), whatever its verb. For a

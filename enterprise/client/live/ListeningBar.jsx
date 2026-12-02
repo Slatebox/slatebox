@@ -23,8 +23,10 @@ import { LIMITS } from '../../common/live/protocol.mjs'
 import { UI_WORDS, liveWords } from '../../common/live/words.mjs'
 import CatchUpPrompt from './CatchUpPrompt'
 import { copyText } from './TellTheRoom'
+import { CornerDockItem, DOCK_ORDER } from '/imports/ui/components/CanvasCornerDock'
 
 const HIDDEN = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
+// In the canvas's corner dock (CanvasCornerDock.jsx); this fixed place only where a page shows no dock.
 const PLACE = { position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 136px)', zIndex: 1250 }
 
 function Dot({ paused }) {
@@ -48,7 +50,8 @@ export default function ListeningBar({ bar, cloud, notice, onPause, onResume, on
   )
   if (bar.ended) {
     return (
-      <Paper elevation={4} sx={{ ...PLACE, p: 1.5, maxWidth: 380, display: 'grid', gap: 1 }} role="region" aria-label={UI_WORDS.barLabel}>
+      <CornerDockItem order={DOCK_ORDER.live} fallback={PLACE}>
+      <Paper elevation={4} sx={{ p: 1.5, maxWidth: 380, display: 'grid', gap: 1 }} role="region" aria-label={UI_WORDS.barLabel}>
         <Typography role="status" aria-live="polite" variant="body2">{bar.ended}</Typography>
         {bar.note && <Typography role="status" aria-live="polite" variant="body2">{bar.note}</Typography>}
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
@@ -57,6 +60,7 @@ export default function ListeningBar({ bar, cloud, notice, onPause, onResume, on
         </Box>
         {undoAllDialog}
       </Paper>
+      </CornerDockItem>
     )
   }
   const c = bar.controls
@@ -71,7 +75,8 @@ export default function ListeningBar({ bar, cloud, notice, onPause, onResume, on
     setShared(await copyText(notice))
   }
   return (
-    <Paper elevation={4} sx={{ ...PLACE, p: 1.5, width: 380, maxWidth: 'calc(100vw - 32px)', display: 'grid', gap: 1 }}
+    <CornerDockItem order={DOCK_ORDER.live} fallback={PLACE}>
+    <Paper elevation={4} sx={{ p: 1.5, width: 380, maxWidth: '100%', display: 'grid', gap: 1 }}
       role="region" aria-label={UI_WORDS.barLabel} data-live-bar="">
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
         <Typography variant="subtitle2" component="p" sx={{ display: 'flex', alignItems: 'center' }}>
@@ -124,17 +129,20 @@ export default function ListeningBar({ bar, cloud, notice, onPause, onResume, on
       )}
       {undoAllDialog}
     </Paper>
+    </CornerDockItem>
   )
 }
 
 /** What everyone else with the slate open sees while the agent listens: read-only. */
 export function ListeningBadge({ badge }) {
   return (
-    <Paper elevation={2} sx={{ ...PLACE, px: 1.5, py: 0.75, maxWidth: 380 }} data-live-badge="">
-      <Typography variant="body2" role="status" aria-live="polite" sx={{ display: 'flex', alignItems: 'center' }}>
-        <Dot paused={badge.paused} />{badge.text}
-      </Typography>
-    </Paper>
+    <CornerDockItem order={DOCK_ORDER.live} fallback={PLACE}>
+      <Paper elevation={2} sx={{ px: 1.5, py: 0.75, maxWidth: 380 }} data-live-badge="">
+        <Typography variant="body2" role="status" aria-live="polite" sx={{ display: 'flex', alignItems: 'center' }}>
+          <Dot paused={badge.paused} />{badge.text}
+        </Typography>
+      </Paper>
+    </CornerDockItem>
   )
 }
 

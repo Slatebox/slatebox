@@ -59,7 +59,7 @@ import { checkMcpUrl, McpFetchRefused } from './mcp-fetch.mjs'
 import { SignInNeeded } from './credentials.mjs'
 import { SignInProblem } from './oauth.mjs'
 import { KEY_PATTERN } from './signin.mjs'
-import { asksForChange, capabilitySummary, defaultPolicy, destructiveArgs, normalizeTools, plainText, POLICIES, reconcile } from './tools.mjs'
+import { asksForChange, asksToSendSlate, capabilitySummary, defaultPolicy, destructiveArgs, normalizeTools, plainText, POLICIES, reconcile, sendSlatePointer } from './tools.mjs'
 import { quarantine, safeLink } from './results.mjs'
 import { actsWithoutAsking as actsByChoice, APPROVERS, CARD_LIMITS, cardLabel, cardText, failureOf, fitsOnCard, isApiToken, linkOf, notesContent, previewOf, publicCard } from './outside.mjs'
 import { CONTEXT_LEVELS, packContext } from './context.mjs'
@@ -938,7 +938,8 @@ export function createConnectorService({
     let raw
     try {
       // ownerId and slateId: a native agent (Google Drive) reads only what its owner picked for this slate.
-      raw = await session.callTool(doc.address, fetch, { name: tool, args, check }, { token, ownerId: doc.ownerId, slateId: doc.slateId })
+      // shareId: a native agent's change on the slate itself (Google Drive's save) opens it as its owner.
+      raw = await session.callTool(doc.address, fetch, { name: tool, args, check }, { token, ownerId: doc.ownerId, slateId: doc.slateId, shareId: doc.shareId })
     } catch (error) {
       if (error?.code === 'tools_changed') {
         await pauseEverywhere(doc, error.changes)
@@ -1069,6 +1070,9 @@ export function createConnectorService({
         // Gamma deck") asks for a change too; every other recipe's change still needs asksForChange.
         const anyClause = (recipe?.writes || []).filter((write) => write.clauses === 'any')
         const wantsChange = writable.length > 0 && (asksForChange(text, writable) || Boolean(anyClause.length && matchWrite({ writes: anyClause }, text, new Set(writable.map((tool) => tool.name)))))
+        // "Save this slate to <vendor>" with no tool here that does it: say where that is done (Export),
+        // never a dead end and never a lookup nobody asked for (owner, 2026-12-02).
+        if (!wantsChange && asksToSendSlate(text)) return { groups: [], say: sendSlatePointer(doc.name), entries: [], proposals: [] }
         if (!offered.length && !wantsChange) refuse(409, 'no_tools', writable.length ? `${doc.name} only makes changes. Ask it for one, such as "file an issue for this".` : nothing)
         const offeredNames = new Set(offered.map((tool) => tool.name))
         const entries = []
@@ -1171,6 +1175,13 @@ export function createConnectorService({
             const fixed = known?.write.args || content ? { ...(known?.write.args || {}), ...(content && { [known.write.content]: content.text }) } : null
             const { system, user } = writePlanPrompt({ serverName: doc.name, tools, packed, text: promptOf, calls: content ? 1 : limit, history: said, hint })
             const planned = checkWrites(await model({ feature: 'connectors', tool: planTool(promptOf), system, user, userId: principal.userId, shareId: slate.shareId }), tools, { limit: content ? 1 : limit, fixed })
+            // A known change whose tool needs nothing it was not given ("save this slate to my drive"):
+            // proposed with its defaults when the planner proposed nothing, rather than a dead end.
+            if (known && !content && !planned.calls.length) {
+              const schema = toolOf.get(known.tool)?.inputSchema
+              const args = fitArgs(schema, known.write.args || {})
+              if (!checkArguments(schema, args)) planned.calls.push({ tool: known.tool, args })
+            }
             for (const call of planned.calls) {
               const tool = toolOf.get(call.tool)
               const write = known?.write || (recipe?.writes || []).find((w) => [].concat(w.tool).includes(call.tool)) || null
@@ -1421,7 +1432,7 @@ export function createConnectorService({
           throw new ConnectorRefused(409, 'tools_changed', `${doc.name}'s tools changed since they were allowed. Look at them again before approving.`)
         sent = true
       }
-      raw = await session.callTool(doc.address, fetch, { name: card.tool, args: card.args, check }, { token: reached.token, ownerId: doc.ownerId, slateId: doc.slateId })
+      raw = await session.callTool(doc.address, fetch, { name: card.tool, args: card.args, check }, { token: reached.token, ownerId: doc.ownerId, slateId: doc.slateId, shareId: doc.shareId })
     } catch (error) {
       const known = fromSignIn(error)
       problem = known instanceof ConnectorRefused || known?.name === 'McpProblem' ? known.message : 'The server could not be reached.'

@@ -1,0 +1,108 @@
+// The canvas's bottom-left corner has one owner (owner, 2026-12-02: "the messages on the left are
+// obscuring?"). Listen to a call, its Listening bar and badge, Action items, the recipe row (the Synced
+// chip beside "Kept up to date by N recipes", CanvasRecipes) and the guest save nudge each used to place
+// itself with its own fixed offset above Undo/Redo, so any one that grew ran into the next. Now each
+// renders into this one dock (CornerDockItem), a column that grows upward from just above the Undo/Redo
+// and who's-here row, in a fixed order, so they stack and never overlap.
+//
+// The camera's fit keeps the diagram clear of the dock's chips: the recipe row and Listen to a call
+// register their own boxes (useCanvasReserve -> useFitClear), not the dock's full-width column.
+//
+// The dock also says how much of the canvas's foot it covers (--sb-corner-reserve: from the canvas's
+// bottom edge up to the dock's top), so the Pen stays above it (ink.css) and the agents' pointers,
+// tags and step lists rest above it (AgentPresenceListener coveredEdges).
+//
+// Z-order in the corner (low to high): the canvas SVG (agent pointer, tag, steps) < the Pen 6 <
+// Undo/Redo 1000 < this dock and CornerPresence 1200 < popovers, menus and the Listen gate 1300 < dialogs.
+import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import Box from '@mui/material/Box'
+import { DOCK_ORDER, dockReserve } from '../../api/common/corner-dock.mjs'
+
+export { DOCK_ORDER }
+
+// The dock's element while a canvas shows it (one at a time), for the items to render into.
+let dockElement = null
+const listeners = new Set()
+const setDock = (element) => {
+  if (dockElement === element) return
+  dockElement = element
+  for (const listener of listeners) listener()
+}
+const subscribe = (listener) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+const useDock = () => useSyncExternalStore(subscribe, () => dockElement, () => null)
+
+/** Fired on window when the dock changes size: agent pointers resting in a corner move with it. */
+export const DOCK_RESIZED = 'sb-corner-dock-resized'
+
+/**
+ * The dock: mounted once by the canvas page. Its bottom sits 8px above the Undo/Redo and who's-here
+ * row (21px off the canvas's foot, 38px tall, above any board footer), its items stacked upward.
+ */
+export default function CanvasCornerDock({ hidden = false }) {
+  const ref = useRef(null)
+  // The items render into it for as long as it is mounted (hiding it keeps them, and their state).
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (!node) return undefined
+    setDock(node)
+    return () => {
+      if (dockElement === node) setDock(null)
+    }
+  }, [])
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (!node || typeof document === 'undefined') return undefined
+    const root = document.documentElement
+    const place = () => {
+      const css = getComputedStyle(root)
+      const canvasBottom = parseFloat(css.getPropertyValue('--sb-canvas-bottom')) || 0
+      // Hidden (a narrow window showing the chat): only the Undo/Redo row is reserved.
+      const dockTop = node.offsetParent === null && getComputedStyle(node).display === 'none' ? null : node.getBoundingClientRect().top
+      root.style.setProperty('--sb-corner-reserve', `${dockReserve({ dockTop, innerHeight: window.innerHeight, canvasBottom })}px`)
+      window.dispatchEvent(new Event(DOCK_RESIZED))
+    }
+    place()
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
+    watch?.observe(node)
+    window.addEventListener('resize', place)
+    return () => {
+      watch?.disconnect()
+      window.removeEventListener('resize', place)
+      root.style.removeProperty('--sb-corner-reserve')
+    }
+  }, [hidden])
+  return (
+    <Box ref={ref} data-corner-dock="" data-canvas-chrome=""
+      sx={{
+        position: 'fixed',
+        left: 16,
+        bottom: 'calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px)',
+        zIndex: 1200,
+        display: hidden ? 'none' : 'flex',
+        flexDirection: 'column-reverse',
+        alignItems: 'flex-start',
+        gap: 1,
+        width: 'min(380px, calc(100vw - var(--sb-canvas-right, 0px) - 32px))',
+        // Only the items take presses: the gaps between them are the canvas's.
+        pointerEvents: 'none',
+        '& > [data-corner-dock-item]': { pointerEvents: 'auto', maxWidth: '100%' },
+        '& > [data-corner-dock-item]:empty': { display: 'none' },
+        // An item whose only content is empty (the recipe row before its answers come) takes no gap either.
+        '& > [data-corner-dock-item]:not(:has(> :not(:empty)))': { display: 'none' },
+      }} />
+  )
+}
+
+/**
+ * One item in the dock, at its place in the stack (DOCK_ORDER: lower is nearer Undo/Redo). Where
+ * no canvas shows the dock (another page), it sits where it always did: fallback, a fixed place.
+ */
+export function CornerDockItem({ order, fallback = null, children }) {
+  const dock = useDock()
+  if (dock) return createPortal(<Box data-corner-dock-item="" sx={{ order }}>{children}</Box>, dock)
+  return fallback ? <Box sx={fallback}>{children}</Box> : <>{children}</>
+}

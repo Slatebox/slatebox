@@ -184,7 +184,8 @@ test('the sync chip: short, the file and the commit; its details keep the full l
   assert.match(row, /<Box ref=\{dock\} data-recipes-dock=""/)
   assert.match(row, /<SyncedWithRepo slate=\{props\.slate\} canEdit=\{props\.canEdit\} \/>\s*<MaintainedNotes slate=\{props\.slate\} \/>/)
   assert.doesNotMatch(read('enterprise/client/recipes/MaintainedNotes.jsx'), /position: 'fixed'/)
-  assert.match(read('enterprise/client/live/ListenButton.jsx'), /<Box ref=\{reserve\} sx=\{\{ \.\.\.PLACE/)
+  // Listen to a call's box registers too; where it sits is the corner dock's (CanvasCornerDock), PLACE only its fallback
+  assert.match(read('enterprise/client/live/ListenButton.jsx'), /<CornerDockItem order=\{DOCK_ORDER\.live\} fallback=\{PLACE\}>\s*<Box ref=\{reserve\} sx=\{\{ display:/)
 })
 
 test('the canvas takes drill presses before the engine, and every fit goes clear of the docked chips', () => {
