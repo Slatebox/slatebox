@@ -1469,6 +1469,10 @@ export default function Canvas() {
   }
   // Agent chat works in view mode too (the owner, 2026-12-01): what it proposes is kept through the conversation.
   const canShowConversation = boardLoaded && (workshopSlate ? Boolean(workshop.editable && workshop.ready) : !creativeKind && nativeBoard.canConverse)
+  // A start conversation (firstSlate.open) is its owner's, and only while the switch is on (settings.public.start.textTalk):
+  // anyone else, or with it off, gets Ask Slatebox as usual, with the slate's first note as its brief.
+  const startTalking = nativeBoard?.options?.startTalk?.state === 'talk' && Meteor.settings.public?.start?.textTalk === true &&
+    Boolean(Meteor.userId() && Meteor.userId() === nativeBoard?.userId)
   const phone = useMediaQuery('(max-width:599.95px)')
   // Below 1000px the header is one row and the slate's tools sit in a bar under the canvas.
   const narrow = useMediaQuery('(max-width:999.98px)')
@@ -1701,7 +1705,7 @@ export default function Canvas() {
             onClose={(_, reason) => { if (reason !== 'clickaway') setMediaNotice(null) }} autoHideDuration={5000}
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />
         </div>
-        {canShowConversation && (nativeChatOpen || askKept || conversationMounted) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}>{nativeBoard?.options?.startTalk?.state === 'talk'
+        {canShowConversation && (nativeChatOpen || askKept || conversationMounted) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}>{startTalking
           ? <React.Suspense fallback={null}><StartTalkPanel key={'talk-' + id} shareId={id} startTalk={nativeBoard.options.startTalk}
               onClose={() => setNativeChatOpen(false)}
               // the plan's boards are on the slate now (and the drawing, if any, is asked for after the reload): the page reads it again

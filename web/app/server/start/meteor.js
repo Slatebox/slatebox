@@ -29,6 +29,7 @@ import { TILE_RATE_LIMITS } from '../actions/start-tiles.mjs'
 import { createStartInterview } from './interview-core.mjs'
 import { createPersonalTiles } from './tiles-core.mjs'
 import { createTalkBuild } from './talk-build.mjs'
+import { textTalkOn as textTalkSwitch } from './text-talk.mjs'
 import { createSiteReader } from '../common/site-reader.mjs'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { applyAddComponent } from '../actions/component-add-op.mjs'
@@ -102,7 +103,8 @@ let talkBuild = null
 // The start conversation's slate (slate mode): one the person may edit, opened by firstSlate.open (options.startTalk).
 async function talkOf(user, shareId) {
   const access = await resolvePresentationSlate(shareId, user._id).catch(() => null)
-  if (!access?.canEdit) return null
+  // the talk is its owner's (who typed the words on /new): an editor they invited gets Ask Slatebox as usual
+  if (!access?.canEdit || access.slateBase?.userId !== user._id) return null
   const talk = access.slateBase?.options?.startTalk
   return talk && typeof talk === 'object' && talk.v === 1 ? talk : null
 }
@@ -112,9 +114,8 @@ const setTalk = (shareId, patch) => Slates.updateAsync({ shareId, 'options.start
 // SLATEBOX_SITE_READER=off turns reading off, as a self-host may).
 const siteReader = createSiteReader({ settings: () => (process.env.SLATEBOX_SITE_READER === 'off' ? { enabled: false } : Meteor.settings?.start?.siteReader) })
 
-// The switch for the start conversation: typed words on /new open a slate and a talk with the agent (on: settings.start.textTalk,
-// or SLATEBOX_START_TEXT_TALK=1 on the deployment). Off, /new builds from their words as before. Turning it off is a config change.
-export const textTalkOn = () => ['1', 'true', 'on'].includes(String(process.env.SLATEBOX_START_TEXT_TALK || '').toLowerCase()) || Meteor.settings?.start?.textTalk === true
+// The switch for the start conversation (start/text-talk.mjs): the page reads it here, the server refuses talks while it is off.
+export const textTalkOn = () => textTalkSwitch(process.env, Meteor.settings)
 Meteor.settings.public = Meteor.settings.public || {}
 Meteor.settings.public.start = { ...(Meteor.settings.public.start || {}), textTalk: textTalkOn() }
 const event = (user, step) => growthStep(user._id, step)
@@ -195,6 +196,8 @@ Meteor.methods({
     const user = this.userId ? await loadUser(this.userId) : null
     // the address counts site reads per network (settings.start.siteReader.perAddressPerDay); never one the page sends
     const principal = user ? { ...principalFromUser(user, API_TOKEN_SCOPES), address: this.connection?.clientAddress || null } : null
+    // a talk on a slate (slate mode) only while the switch is on: off, nothing is read and no agent turn is spent
+    if (input?.shareId !== undefined && input?.shareId !== null && !textTalkOn()) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page to use Ask Slatebox.')
     try { return await interview.turn(principal, input) } catch (error) {
       if (input?.shareId && user) growthStep(user._id, 'start-fallback')
       throw said(error)

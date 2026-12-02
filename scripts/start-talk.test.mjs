@@ -11,6 +11,7 @@ import {
 } from '../web/app/imports/api/common/start-interview.mjs'
 import { createStartInterview, siteStatusLine, talkRequest, talkTools } from '../web/app/server/start/interview-core.mjs'
 import { createTalkBuild, drawBriefOf } from '../web/app/server/start/talk-build.mjs'
+import { textTalkOn } from '../web/app/server/start/text-talk.mjs'
 import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
 import { BRIEF_NOTE_ID, firstTextPlan, resolveFirstText, textRoute } from '../web/app/imports/api/common/first-slate.mjs'
 import { starterOrigin } from '../web/app/imports/api/common/agent-starters.mjs'
@@ -243,4 +244,21 @@ test('wiring: the server keeps startTalk, the page shows the panel, starters ret
   assert.match(app('server/methods/first-slate.js'), /startTalk: \{ brief, state: 'talk', v: 1 \}/)
   assert.equal(starterOrigin({ options: { creationBrief: 'x', startTalk: { state: 'talk' } } }, { openNotes: 3 }), null)
   assert.equal(starterOrigin({ options: { creationBrief: 'x', startTalk: { state: 'built' } } }, { openNotes: 3 }), 'filled')
+})
+
+test('the switch is the server\'s: off, no talk slate opens and no talk turn runs; the talk is its owner\'s', () => {
+  assert.equal(textTalkOn({}, {}), false)
+  assert.equal(textTalkOn({ SLATEBOX_START_TEXT_TALK: '1' }, {}), true)
+  assert.equal(textTalkOn({ SLATEBOX_START_TEXT_TALK: 'ON' }, {}), true)
+  assert.equal(textTalkOn({ SLATEBOX_START_TEXT_TALK: '0' }, {}), false)
+  assert.equal(textTalkOn({}, { start: { textTalk: true } }), true)
+  assert.equal(textTalkOn({}, { start: { textTalk: 'yes' } }), false)
+  const open = app('server/methods/first-slate.js')
+  assert.ok(open.indexOf('textTalkOn(process.env, Meteor.settings)') > open.indexOf('CONSTANTS.methods.firstSlate.open'), 'firstSlate.open refuses while the switch is off')
+  const methods = app('server/start/meteor.js')
+  assert.match(methods, /input\?\.shareId !== null && !textTalkOn\(\)\) throw new Meteor\.Error\('turned-off'/)
+  assert.match(methods, /access\.slateBase\?\.userId !== user\._id\) return null/)
+  const canvas = app('imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /Meteor\.settings\.public\?\.start\?\.textTalk === true/)
+  assert.match(canvas, /Meteor\.userId\(\) === nativeBoard\?\.userId/)
 })

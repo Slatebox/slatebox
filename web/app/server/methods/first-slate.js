@@ -9,6 +9,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import { FIRST_SLATE_VERSION, FIRST_TEXT_LIMIT, JOBS, briefNote, firstSlatePlan, firstTextPlan, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
 import { growthStep } from '../growth/meteor.js'
+import { textTalkOn } from '../start/text-talk.mjs'
 import { firstSlateContent } from '../first-slate-board.mjs'
 import { createWorkshopSlate } from './creative-slates'
 import { Slates } from '../../imports/api/common/models'
@@ -54,6 +55,8 @@ Meteor.methods({
       text: Match.Where(value => typeof value === 'string' && value.trim().length > 0 && value.length <= FIRST_TEXT_LIMIT),
       requestId: Match.Where(value => typeof value === 'string' && /^[a-zA-Z0-9]{17}$/.test(value)),
     })
+    // the switch is the server's (start/text-talk.mjs): off, the page builds from their words instead (firstSlate.create)
+    if (!textTalkOn(process.env, Meteor.settings)) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page and try again.')
     const user = await Meteor.userAsync()
     if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to start a slate.')
     // their words as typed: line breaks kept, control characters and markup brackets dropped
