@@ -16,6 +16,7 @@
 // in one pull request a person merges.
 // Pure: the service reads the instances, the project's slates and the specs, and saves.
 import { FOLLOWED_ROLES, MAX_SLATES } from '../../recipes/github-mermaid-sync/manifest.mjs'
+import { noteId } from './reconcile.mjs'
 
 export const ARCHITECTURE = 'github-architecture'
 export const DIAGRAMS_AS_CODE = 'github-mermaid-sync'
@@ -112,6 +113,14 @@ export function documentsFor({ spec = null, folder = COMPANION_FOLDER, text = nu
 
 /** The Markdown pages a companion keeps beside the diagrams (github-mermaid-sync/pages.mjs): one per followed view. */
 export { pagesFor } from '../../recipes/github-mermaid-sync/pages.mjs'
+
+/**
+ * What a page leaves out of its slate's diagram: the slate's title and legend card (reconcile.mjs
+ * card:box, the group its title, "Up", "As of", "Not drawn" and icon credits sit in). On the slate it
+ * names and links the slates around it; on a page the breadcrumb and the words say the same, and as
+ * boxes it doubled a view's width. prefix: Living architecture's idPrefix.
+ */
+export const pageHide = (prefix) => (prefix ? [noteId(prefix, 'card:box')] : [])
 
 /** Every file a companion keeps in its folder: its diagrams, its documents and its pages. */
 export const companionFiles = (config) => [...(config?.followed || []), ...(config?.documents || []), ...(config?.pages || [])].map((f) => f?.file).filter(Boolean)

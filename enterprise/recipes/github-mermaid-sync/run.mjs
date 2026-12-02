@@ -38,6 +38,10 @@ import { graphChanges, mergeGraphs } from './merge.mjs'
 import { renderPage } from './pages.mjs'
 
 const KEEP_PROPOSED = 5
+// A page's first line says Slatebox keeps it (pages.mjs HEAD; the vendor's OURS_MARK)
+const OURS = 'Kept by Slatebox'
+// cursor.docs for a page whose file is a person's: never written over
+const PERSONS = 'person'
 const KEEP_CONFLICTS = 50
 const KEEP_SENT = 2 // graphs of the last proposals: the base for an edit made on top of one of them
 
@@ -262,7 +266,13 @@ export default async function run(ctx) {
     }
 
     // Slate → repo.
-    const out = slateToMermaid(after, { canonical: true, direction: config.direction, shareId: map.shareId, revision, exclude })
+    const made = slateToMermaid(after, { canonical: true, direction: config.direction, shareId: map.shareId, revision, exclude })
+    // The body the last proposal carried goes out with that proposal's header: the slate's revision
+    // moves with every note a recipe keeps on it (this one's "Synced with" too), and a header that
+    // only names a newer revision would be a commit that changes nothing (Run now on an open pull
+    // request, the full run a new file list starts).
+    const same = made.hash === entry.proposed.at(-1) && Number.isInteger(entry.proposedRev)
+    const out = same ? { ...made, mermaid: made.mermaid.replace(/^(%% slatebox:\S+ rev:)\d+/, `$1${entry.proposedRev}`) } : made
     // Against the branch: what the open pull request last carried, else the file on the default branch.
     // Run now and Save to repo now offer the file whenever it differs from the default branch: what
     // was proposed may have waited as an approval card (the vendor commits only what the branch lacks).
@@ -275,7 +285,6 @@ export default async function run(ctx) {
     const empty = Boolean(map.role) && !(ours?.nodes?.length)
     if (empty) ctx.log('info', 'empty_slate', `${name} has no notes yet; ${path} waits until it has`)
     const exporting = !empty && !(only && !only.has(map.shareId)) && out.hash !== branchNow
-    if (map.role && (!only || only.has(map.shareId) || out.hash === branchNow || empty)) pageDiagram.set(map.file || path, empty ? '' : out.mermaid)
     // a file kept again after an earlier pull request took it out
     delete cursor.removed[path]
     if (exporting && trigger.kind !== 'manual' && entry.proposed.length) {
@@ -288,6 +297,8 @@ export default async function run(ctx) {
       const byPerson = onBranch !== null && (header ? header.bodyHash !== header.hash : !entry.proposed.includes(branchHash))
       entry.held = byPerson && branchHash !== fileNow
     } else if (exporting) entry.held = false
+    // its page draws what the file will hold: not while a person's change to the file is held
+    if (map.role && !(exporting && entry.held) && (!only || only.has(map.shareId) || out.hash === branchNow || empty)) pageDiagram.set(map.file || path, empty ? '' : out.mermaid)
     const legend = { key: `legend:${path}`, text: `Synced with ${config.repo} ${path}${entry.commit ? ` @ ${entry.commit.slice(0, 7)}` : ''}`, link: { url: `https://github.com/${config.repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}` }, anchor: 'legend' }
     const notes = [
       ...entry.conflicts.map((c) => ({ key: `conflict:${path}:${c.kind}:${c.id}`, text: c.text, anchor: 'legend' })),
@@ -310,6 +321,7 @@ export default async function run(ctx) {
       const graph = canonicalGraph(after, { exclude })
       lines.push(`- \`${path}\`: ${graphChanges(fileGraph, graph)}`)
       entry.proposed = [...entry.proposed.filter((h) => h !== out.hash), out.hash].slice(-KEEP_PROPOSED)
+      if (!same) entry.proposedRev = Math.max(0, Math.floor(Number(revision) || 0))
       entry.sent = { ...keepSent(entry.sent, entry.proposed.slice(-KEEP_SENT)), [out.hash]: graph }
     }
     const { base, sent, ...small } = entry
@@ -335,6 +347,18 @@ export default async function run(ctx) {
     const text = renderPage(page, pageDiagram.get(page.diagram))
     const hash = textHash(text)
     if (cursor.docs[page.file] === hash) continue
+    // A page Slatebox has not written yet is never put over a person's file (a README.md of their
+    // own in that folder): on the default branch it must be missing or say Slatebox keeps it. Their
+    // file stays; Run now looks again.
+    if (!cursor.docs[page.file] || (cursor.docs[page.file] === PERSONS && trigger.kind === 'manual')) {
+      if (!ref) ref = (await github.head(config.repo)).sha
+      const there = await github.contents(config.repo, page.file, ref)
+      if (there !== null && there !== undefined && !`${there}`.split('\n').slice(0, 3).some((line) => line.includes(OURS))) {
+        if (cursor.docs[page.file] !== PERSONS) ctx.log('info', 'not_ours', `${page.file} is a person's file; Slatebox leaves it as it is and keeps its page out`)
+        cursor.docs[page.file] = PERSONS
+        continue
+      }
+    } else if (cursor.docs[page.file] === PERSONS) continue
     usedPaths.add(page.file)
     files.push({ path: page.file, content: text })
     lines.push(`- \`${page.file}\`: the page for \`${page.diagram.split('/').pop()}\`, browsable on GitHub`)
@@ -345,6 +369,12 @@ export default async function run(ctx) {
   // same pull request (on any run: refreshCompanions also starts a full run when the list grows)
   for (const file of config.retired || []) {
     if (cursor.removed[file] || usedPaths.has(file)) continue
+    // a person's file where a page would have gone was never Slatebox's: it stays
+    if (cursor.docs[file] === PERSONS) {
+      delete cursor.docs[file]
+      cursor.removed[file] = true
+      continue
+    }
     usedPaths.add(file)
     files.push({ path: file, remove: true })
     lines.push(`- \`${file}\`: taken out; Living architecture no longer draws it`)

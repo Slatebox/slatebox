@@ -93,7 +93,7 @@ export const manifest = Object.freeze({
         type: 'array',
         maxItems: MAX_SLATES,
         'x-slatebox-picker': 'server',
-        items: { type: 'object', additionalProperties: false, required: ['file', 'diagram', 'text'], properties: { file: { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{1,300}\\.md$' }, diagram: PATH, text: { type: 'string', maxLength: 20000 } } },
+        items: { type: 'object', additionalProperties: false, required: ['file', 'diagram', 'text'], properties: { file: { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{1,300}\\.md$' }, diagram: PATH, hide: { type: 'array', maxItems: 4, items: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' } }, text: { type: 'string', maxLength: 20000 } } },
       },
     },
   }),

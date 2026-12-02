@@ -16,7 +16,11 @@
 // standing for its diagram (DIAGRAM_LINE); the Diagrams as code run puts the slate's Mermaid there
 // (renderPage), so a page and its .mmd file always draw the same thing.
 
+import { decodeLabel } from '/imports/api/common/mermaid/text.mjs'
+
 export const DIAGRAM_LINE = '<!-- slatebox:diagram -->'
+// Where a page lists its diagram's boxes in words (the API surface: its routes, each group on a line)
+export const LIST_LINE = '<!-- slatebox:list -->'
 const HEAD = (title) => `<!-- Kept by Slatebox (Living architecture) from the slates of "${String(title).replace(/--+/g, '-').slice(0, 100)}". Change the code or the slates, not this file: the next update replaces it. -->`
 
 // Markdown that shows a name as it is: no emphasis, links, tags or table breaks from a part's words.
@@ -56,7 +60,7 @@ const pageFile = (dir, followed) => {
  * DIAGRAM_LINE where the diagram goes. README.md first, then top to bottom. None without a spec or
  * without a System context file (the page every other one hangs from).
  */
-export function pagesFor({ spec = null, followed = [], folder = 'docs/architecture/', slateUrl = () => null, documents = [] }) {
+export function pagesFor({ spec = null, followed = [], folder = 'docs/architecture/', slateUrl = () => null, documents = [], hide = [] }) {
   const dir = folder && !folder.endsWith('/') ? `${folder}/` : folder || ''
   const context = followed.find((f) => f.role === 'arch-context')
   if (!spec || !context) return []
@@ -109,6 +113,8 @@ export function pagesFor({ spec = null, followed = [], folder = 'docs/architectu
     const live = slateUrl(page.followed.shareId)
     if (live) lines.push(`[Open the live slate](${live}): click through, drill in and change it on the canvas.`, '')
     lines.push(DIAGRAM_LINE, '')
+    // the API surface draws its routes as many small boxes: on a page they read better as words too
+    if (page.followed.role === 'api') lines.push(LIST_LINE, '')
 
     const parts = page.parts.map((k) => by.get(k)).filter(Boolean)
     if (parts.length) {
@@ -134,25 +140,165 @@ export function pagesFor({ spec = null, followed = [], folder = 'docs/architectu
       for (const file of words) lines.push('', `The architecture in words: [${md(file.slice(dir.length))}](${relativeLink(page.file, file)}).`)
       lines.push('')
     }
-    out.push({ file: page.file, diagram: page.followed.file, text: `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()}\n` })
+    out.push({ file: page.file, diagram: page.followed.file, ...(hide.length && { hide: hide.slice(0, 4) }), text: `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()}\n` })
   }
   return out
 }
 
-/** A slate's Mermaid as a page shows it: no header line (the .mmd file keeps it), no click links (GitHub switches them off). */
-export function pageMermaid(mermaid) {
-  return String(mermaid ?? '')
+// The lines the canonical writer makes (mermaid/canonical.mjs canonicalBody): a node, a subgraph and
+// its end, a link. Anything else leaves the diagram as it is.
+const ID = '[A-Za-z_][\\w.-]*'
+const SUBGRAPH = new RegExp(`^subgraph (${ID})\\[`)
+const LINK = new RegExp(`^(${ID}) <?[-=.~]+>?(?:\\|".*"\\|)? (${ID})$`)
+const NODE = new RegExp(`^(${ID})[\\[({>]`)
+// Boxes in a row on a page before the next row starts (GitHub draws a diagram as wide as the page,
+// about 850 points: four boxes of a view still read there)
+const ROW = 4
+
+/** A canonical body's shape: each scope (the top, each subgraph) with what sits directly in it, the ids its links touch. Null for a line the canonical writer does not make. */
+function shapeOf(lines) {
+  const root = { id: null, children: [], subgraphs: [] }
+  const scopes = new Map([[null, root]])
+  const stack = [root]
+  const linked = new Set()
+  for (const line of lines) {
+    const t = line.trim()
+    if (!t || /^flowchart\s/.test(t)) continue
+    let m
+    if ((m = SUBGRAPH.exec(t))) {
+      const scope = { id: m[1], children: [], subgraphs: [], parent: stack.at(-1) }
+      stack.at(-1).children.push(m[1])
+      stack.at(-1).subgraphs.push(m[1])
+      scopes.set(m[1], scope)
+      stack.push(scope)
+    } else if (t === 'end') {
+      if (stack.length < 2) return null
+      stack.pop()
+    } else if ((m = LINK.exec(t))) {
+      linked.add(m[1])
+      linked.add(m[2])
+    } else if ((m = NODE.exec(t))) stack.at(-1).children.push(m[1])
+    else return null
+  }
+  return stack.length === 1 ? { root, scopes, linked } : null
+}
+
+/**
+ * Boxes no line touches, set out in rows on a page: Mermaid puts every such box of a scope side by
+ * side (a Data view's twelve collections, a library's ten parts: one row thousands of points wide, its
+ * words unreadable at the page's width). Invisible links (~~~, drawn as nothing) chain them, ROW to a
+ * row, so the view keeps its boxes, frames and lines and only its arrangement changes. Mermaid lays a
+ * subgraph no line crosses in the other direction from its parent, so there a chain is a column and
+ * ROW chains sit side by side.
+ */
+function inRows(lines) {
+  const shape = shapeOf(lines)
+  if (!shape) return lines
+  const { root, scopes, linked } = shape
+  const quiet = (id) => !linked.has(id) && (scopes.get(id)?.children || []).every(quiet)
+  const crossed = (scope) => {
+    // a line from inside the subgraph to outside it
+    const inside = new Set()
+    const walk = (s) => s.children.forEach((c) => (inside.add(c), scopes.has(c) && walk(scopes.get(c))))
+    walk(scope)
+    return [...inside].some((id) => linked.has(id)) && lines.some((line) => {
+      const m = LINK.exec(line.trim())
+      return m && inside.has(m[1]) !== inside.has(m[2])
+    })
+  }
+  const chains = []
+  const visit = (scope, across) => {
+    // only boxes: a link to a subgraph would change how Mermaid lays out what is inside it
+    const free = scope.children.filter((id) => !scopes.has(id) && quiet(id))
+    if (free.length > ROW) {
+      const size = across ? ROW : Math.ceil(free.length / ROW)
+      for (let i = 0; i < free.length; i += size) if (free.slice(i, i + size).length > 1) chains.push(free.slice(i, i + size))
+    }
+    for (const id of scope.subgraphs) visit(scopes.get(id), crossed(scopes.get(id)) ? across : !across)
+  }
+  const top = /^\s*flowchart\s+(\w+)/m.exec(lines.join('\n'))?.[1] || 'LR'
+  visit(root, ['LR', 'RL'].includes(top))
+  return chains.length ? [...lines, ...chains.map((c) => `  ${c.join(' ~~~ ')}`)] : lines
+}
+
+/**
+ * A slate's Mermaid as a page shows it: no header line (the .mmd file keeps it), no click links
+ * (GitHub switches them off), without the subgraphs hide names (the slate's own title and legend
+ * card: the page says the same in words), and boxes no line touches set out in rows (inRows).
+ */
+export function pageMermaid(mermaid, { hide = [] } = {}) {
+  const lines = String(mermaid ?? '')
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .filter((line) => !/^%%\s*slatebox:/.test(line) && !/^\s*click\s/.test(line))
+  // a hidden subgraph goes with everything in it, and any line to what was in it
+  const kept = []
+  const gone = new Set()
+  let depth = 0
+  for (const line of lines) {
+    const t = line.trim()
+    if (depth) {
+      if (SUBGRAPH.test(t)) depth += 1
+      else if (t === 'end') depth -= 1
+      const m = SUBGRAPH.exec(t) || NODE.exec(t)
+      if (m) gone.add(m[1])
+      continue
+    }
+    const m = SUBGRAPH.exec(t)
+    if (m && hide.includes(m[1])) {
+      gone.add(m[1])
+      depth = 1
+      continue
+    }
+    kept.push(line)
+  }
+  const body = gone.size
+    ? kept.filter((line) => {
+        const m = LINK.exec(line.trim())
+        return !(m && (gone.has(m[1]) || gone.has(m[2])))
+      })
+    : kept
+  // nothing left but the header: no diagram
+  if (!body.some((line) => line.trim() && !/^flowchart\s/.test(line.trim()))) return ''
+  return inRows(body).join('\n').trim()
+}
+
+/** A page's diagram in words: each top-level group on a line with the boxes in it, any depth ('' for none). */
+function listOf(body) {
+  const groups = new Map()
+  const stack = []
+  const words = (raw) => decodeLabel(`"${raw}"`).replace(/\s+/g, ' ').trim()
+  const code = (text) => (/[`]/.test(text) ? md(text) : `\`${text}\``)
+  for (const line of body.split('\n')) {
+    const t = line.trim()
+    const sub = SUBGRAPH.exec(t)
+    if (sub) {
+      stack.push(words(/\["(.*)"\]$/.exec(t)?.[1] ?? ''))
+      continue
+    }
+    if (t === 'end') {
+      stack.pop()
+      continue
+    }
+    if (LINK.test(t) || !NODE.test(t)) continue
+    const text = words(/"(.*)"/.exec(t)?.[1] ?? '')
+    if (!text) continue
+    const group = stack[0] ?? ''
+    if (!groups.has(group)) groups.set(group, [])
+    groups.get(group).push(text)
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b)))
+    .map(([group, items]) => `- ${group ? `**${md(group)}**: ` : ''}${items.sort().map(code).join(', ')}`)
     .join('\n')
-    .trim()
 }
 
 /** A planned page with its diagram: the slate's Mermaid in a ```mermaid block, or a line saying it waits. */
 export function renderPage(page, mermaid) {
-  const body = pageMermaid(mermaid)
+  const body = pageMermaid(mermaid, { hide: page.hide || [] })
   const block = body ? `\`\`\`mermaid\n${body}\n\`\`\`` : '_This view has no notes yet; its diagram appears here once it has._'
-  const at = page.text.indexOf(DIAGRAM_LINE)
-  return at < 0 ? page.text : `${page.text.slice(0, at)}${block}${page.text.slice(at + DIAGRAM_LINE.length)}`
+  const list = body ? listOf(body) : ''
+  return page.text
+    .replace(DIAGRAM_LINE, () => block)
+    .replace(new RegExp(`${LIST_LINE}\\n*`), () => (list ? `## In words\n\n${list}\n\n` : ''))
 }

@@ -36,7 +36,7 @@ import { pointerOf } from './webhooks/inbound.mjs'
 import { compileSpec } from './recipe-for.mjs'
 import { describeSpec, specBranch, specHash, specIntegrations, stripRecipe } from '/imports/api/common/recipe-spec.mjs'
 import { renderSpecMd } from '/imports/api/common/architecture/spec-md.mjs'
-import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionBranch, companionId, companionReady, companionRepos, companionScope, companionFiles, documentsFor, followedFor, pagesFor } from './companions.mjs'
+import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionBranch, companionId, companionReady, companionRepos, companionScope, companionFiles, documentsFor, followedFor, pageHide, pagesFor } from './companions.mjs'
 
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 export const HOOK_LIMITS = Object.freeze({ perScope: 10, urlChars: 2000 })
@@ -1123,7 +1123,8 @@ export function createRecipeService(deps) {
         const documents = followed.length ? documentsFor({ spec, folder, text: spec ? renderSpecMd(spec, { slateUrl }).slice(0, 60000) : null }) : []
         // a Markdown page per view, which GitHub draws and links (README.md first; github-mermaid-sync/pages.mjs)
         const slateOfShare = (shareId) => (shareId && origin() ? `${origin()}/canvas/${shareId}` : null)
-        const pages = (companion.config?.format || 'mmd') === 'mmd' ? pagesFor({ spec, followed, folder, slateUrl: slateOfShare, documents }).filter((p) => p.text.length <= 20000) : []
+        const hide = pageHide(recipeFor({ recipeId: ARCHITECTURE })?.manifest?.idPrefix)
+        const pages = (companion.config?.format || 'mmd') === 'mmd' ? pagesFor({ spec, followed, folder, slateUrl: slateOfShare, documents, hide }).filter((p) => p.text.length <= 20000) : []
         const set = {}
         // the files it kept and no longer keeps (an earlier version's module graphs, a part gone, a page
         // renamed): its next pull request takes them out

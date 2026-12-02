@@ -19,8 +19,9 @@ import { posix } from 'node:path'
 import { test } from 'node:test'
 import G1 from '../enterprise/recipes/github-architecture/index.mjs'
 import G3 from '../enterprise/recipes/github-mermaid-sync/index.mjs'
-import { DIAGRAM_LINE, pageMermaid, pagesFor, relativeLink, renderPage } from '../enterprise/recipes/github-mermaid-sync/pages.mjs'
-import { companionFiles, followedFor } from '../enterprise/server/recipes/companions.mjs'
+import { DIAGRAM_LINE, LIST_LINE, pageMermaid, pagesFor, relativeLink, renderPage } from '../enterprise/recipes/github-mermaid-sync/pages.mjs'
+import { companionFiles, followedFor, pageHide } from '../enterprise/server/recipes/companions.mjs'
+import { noteId } from '../enterprise/server/recipes/reconcile.mjs'
 import { FILES, REPO } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
 import { canonicalBody, writeCanonical } from '../web/app/imports/api/common/mermaid/canonical.mjs'
 import { memoryCollection } from '../enterprise/server/recipes/vendors/github/store.mjs'
@@ -208,6 +209,7 @@ test('end to end: the pull request carries a page per view; every link resolves 
   assert.ok(pages.length >= 3, `pages: ${pages.map((p) => p.file)}`)
   assert.equal(pages[0].file, `${DIR}README.md`)
   assert.ok(pages.some((p) => p.file.startsWith(`${DIR}components/`)), 'a part\'s Components page')
+  let carded = 0
   for (const page of pages) {
     const text = files.get(page.file)
     assert.ok(text, `${page.file} is on ${BRANCH}`)
@@ -216,8 +218,13 @@ test('end to end: the pull request carries a page per view; every link resolves 
     for (const block of blocksOf(text)) await mermaidAccepts(block)
     // the page draws what its .mmd file holds
     const mmd = files.get(page.diagram)
-    if (mmd) assert.equal(blocksOf(text)[0], pageMermaid(mmd), `${page.file} and ${page.diagram} agree`)
+    if (mmd) assert.equal(blocksOf(text)[0], pageMermaid(mmd, { hide: page.hide }), `${page.file} and ${page.diagram} agree`)
+    // the slate's title and legend card stay on the slate: the page says the same in words
+    assert.deepEqual(page.hide, pageHide(G1.manifest.idPrefix))
+    if (mmd?.includes(`subgraph ${page.hide[0]}[`)) carded += 1
+    assert.ok(!text.includes(page.hide[0]), `${page.file} leaves it out`)
   }
+  assert.ok(carded >= 3, 'the .mmd files keep the legend card the pages leave out')
   assert.ok(blocksOf(files.get(`${DIR}README.md`)).length === 1, 'README.md draws the System context')
   assert.match([...repo().pulls.values()][0].body, /Browse them on GitHub from `docs\/architecture\/README\.md`/)
 })
@@ -257,4 +264,166 @@ test('stale files: a file the companion no longer keeps is taken out at once, in
   assert.equal(calls[0].removed[`${DIR}old.mmd`], true)
   const again = await run({ ...ctx, instance: { ...ctx.instance, cursor: calls[0] } })
   assert.equal(again.writes.length, 0, 'once')
+})
+
+// ─── readable on GitHub (2026-12-02 review: the live Slatebox and slateboxjs views, drawn by GitHub) ───
+
+test('a page leaves out the slate\'s legend card, sets out boxes no line touches in rows, and Mermaid reads it', async () => {
+  const card = noteId('ga', 'card:box')
+  assert.deepEqual(pageHide('ga'), [card])
+  assert.deepEqual(pageHide(undefined), [])
+  // the Data view's shape: a title card, then twelve collections in one store and no lines
+  const store = Array.from({ length: 12 }, (_, i) => ({ id: `c${String(i).padStart(2, '0')}`, text: `Part ${i}\n${i} collections`, shape: 'rectangle', frame: 'db' }))
+  const graph = {
+    frames: [{ id: card, text: ' ', parent: null }, { id: 'db', text: 'MongoDB [mongo]', parent: null }],
+    nodes: [{ id: 'title', text: 'Data: Acme', shape: 'rectangle', frame: card }, { id: 'up', text: 'Up: Containers ›', shape: 'rectangle', frame: card, link: 'https://app.test/canvas/x' }, ...store],
+    edges: [],
+  }
+  const file = writeCanonical(graph, { shareId: 'abc', revision: 3 }).text
+  const body = pageMermaid(file, { hide: [card] })
+  assert.ok(!body.includes(card) && !/Data: Acme|Up: Containers/.test(body), 'no legend card')
+  const chains = body.split('\n').filter((l) => l.includes('~~~'))
+  // a store no line crosses is laid out across its parent (Mermaid turns it): chains are columns, four side by side
+  assert.equal(chains.length, 4, body)
+  assert.deepEqual(chains.map((l) => l.trim().split(' ~~~ ').length), [3, 3, 3, 3])
+  assert.deepEqual(chains.flatMap((l) => l.trim().split(' ~~~ ')).sort(), store.map((n) => n.id).sort(), 'every box once, none left out')
+  await mermaidAccepts(body)
+  // boxes a line touches keep their places; a few free boxes are left as they are
+  const linkedGraph = { frames: [], nodes: store.slice(0, 6).map((n) => ({ ...n, frame: null })), edges: [{ id: 'c00->c01', from: 'c00', to: 'c01', label: 'uses', arrow: 'end', stroke: 'normal' }] }
+  const linked = pageMermaid(writeCanonical(linkedGraph).text)
+  assert.ok(!linked.includes('c00 ~~~') && !linked.includes('~~~ c01'), 'a box with a line is never chained')
+  assert.ok(!linked.includes('~~~'), 'four free boxes or fewer stay as Mermaid puts them')
+  // only the card in a view: nothing left to draw
+  assert.equal(pageMermaid(writeCanonical({ frames: [{ id: card, text: ' ', parent: null }], nodes: [{ id: 't', text: 'API surface', shape: 'rectangle', frame: card }], edges: [] }).text, { hide: [card] }), '')
+  // a text the canonical writer does not make is left as it is (no rows)
+  assert.equal(pageMermaid('flowchart LR\n  a\n  b\n  c\n  d\n  e\n  f\n  style a fill:#fff'), 'flowchart LR\n  a\n  b\n  c\n  d\n  e\n  f\n  style a fill:#fff')
+})
+
+test('the API surface page says its routes in words, group by group, and says nothing when the slate is empty', async () => {
+  const spec = deepSpec()
+  const followed = followedFor({ repo: REPO, slateMap: deepSlateMap(), shareIdOf: shareIdOf(deepSlateMap()), spec })
+  const pages = pagesFor({ spec, followed, hide: ['card'] })
+  const api = pages.find((p) => p.file === `${DIR}api.md`)
+  assert.ok(api.text.includes(LIST_LINE))
+  assert.ok(pages.filter((p) => p !== api).every((p) => !p.text.includes(LIST_LINE)), 'only the API surface')
+  const graph = {
+    frames: [{ id: 'g1', text: 'users', parent: null }, { id: 'g2', text: 'Schemas', parent: 'g1' }, { id: 'g3', text: '__vendor', parent: null }, { id: 'card', text: ' ', parent: null }],
+    nodes: [
+      { id: 'r1', text: 'GET /users/:id', shape: 'rectangle', frame: 'g1' },
+      { id: 'r2', text: 'POST /users', shape: 'rectangle', frame: 'g1' },
+      { id: 'r3', text: 'GET /Schemas', shape: 'rectangle', frame: 'g2' },
+      { id: 'r4', text: 'POST /__vendor/token "x"', shape: 'rectangle', frame: 'g3' },
+      { id: 'r5', text: 'GET /`odd`', shape: 'rectangle', frame: null },
+      { id: 't', text: 'API surface: Acme', shape: 'rectangle', frame: 'card' },
+    ],
+    edges: [],
+  }
+  const text = renderPage(api, writeCanonical(graph).text)
+  const words = text.split('## In words\n\n')[1].split('\n\n')[0].split('\n')
+  assert.deepEqual(words, ['- GET /\\`odd\\`', '- **\\_\\_vendor**: `POST /__vendor/token "x"`', '- **users**: `GET /Schemas`, `GET /users/:id`, `POST /users`'])
+  assert.ok(!text.includes('API surface: Acme') && !text.includes(LIST_LINE))
+  await mermaidAccepts(blocksOf(text)[0])
+  const empty = renderPage(api, '')
+  assert.ok(!empty.includes('## In words') && !empty.includes(LIST_LINE) && /no notes yet/.test(empty))
+})
+
+/** Diagrams as code's run alone, on a recorded repository: a followed view, its page, a fake GitHub. */
+async function pageRun({ mainFiles = {}, branchFile = null, cursor = {}, trigger = { kind: 'manual' }, slate } = {}) {
+  const { default: run } = await import('../enterprise/recipes/github-mermaid-sync/run.mjs')
+  const spec = deepSpec()
+  const slateMap = { [`arch-context/${REPO}`]: 's-ctx' }
+  const followed = followedFor({ repo: REPO, slateMap, shareIdOf: shareIdOf(slateMap), spec })
+  const pages = pagesFor({ spec, followed, hide: ['card'] })
+  const reads = []
+  const github = {
+    head: async () => ({ sha: 'main1' }),
+    contents: async (repo, path, ref) => (reads.push(`${path}@${ref}`), ref === BRANCH ? branchFile : mainFiles[path] ?? null),
+  }
+  const nodes = (slate || [{ id: 'buyer', text: 'Buyer', xPos: 0, yPos: 0, width: 100, height: 50 }, { id: 'shop', text: 'Shop', xPos: 300, yPos: 0, width: 100, height: 50 }]).map((options) => ({ options, relationships: {} }))
+  let saved = null
+  const ctx = {
+    instance: { config: { repo: REPO, branch: BRANCH, followed, pages }, cursor },
+    run: { id: 'r1', trigger },
+    vendor: { github },
+    slates: { read: async () => ({ slate: { nodes, options: { name: 'System context' } }, revision: 1, slateId: 's-ctx', metaNoteIds: [] }) },
+    ledger: { get: async () => null, upsert: async () => {} },
+    log: () => {}, emit: () => {}, setCursor: (cur) => { saved = cur },
+  }
+  const out = await run(ctx)
+  return { out, cursor: saved, reads, pages, files: out.writes[0]?.body.files || [] }
+}
+
+test('a person\'s own README.md in the folder is never written over or taken out; Run now looks again', async () => {
+  const mine = '# Our architecture notes\n\nWritten by people.\n'
+  const first = await pageRun({ mainFiles: { [`${DIR}README.md`]: mine } })
+  assert.ok(first.files.some((f) => f.path.endsWith('.mmd')), 'the diagram file still goes out')
+  assert.ok(!first.files.some((f) => f.path === `${DIR}README.md`), 'their README.md is left as it is')
+  assert.equal(first.cursor.docs[`${DIR}README.md`], 'person')
+  // a later run (not Run now) does not read it again, and never writes it
+  const later = await pageRun({ mainFiles: { [`${DIR}README.md`]: mine }, cursor: first.cursor, trigger: { kind: 'slate_saved', shareIds: ['shsctx'] } })
+  assert.ok(!later.reads.includes(`${DIR}README.md@main1`))
+  assert.ok(!later.files.some((f) => f.path === `${DIR}README.md`))
+  // retired later (the view gone): their file is not taken out
+  const { default: run } = await import('../enterprise/recipes/github-mermaid-sync/run.mjs')
+  let cur = null
+  const retired = await run({ instance: { config: { repo: REPO, branch: BRANCH, followed: [], retired: [`${DIR}README.md`] }, cursor: first.cursor }, run: { id: 'r2', trigger: { kind: 'manual' } }, vendor: { github: {} }, slates: { read: async () => null }, ledger: { get: async () => null, upsert: async () => {} }, log: () => {}, emit: () => {}, setCursor: (c) => { cur = c } })
+  assert.equal(retired.writes.length, 0, 'a person\'s file is never removed')
+  assert.equal(cur.removed[`${DIR}README.md`], true)
+  // they delete their file: Run now writes the page
+  const again = await pageRun({ mainFiles: {}, cursor: first.cursor })
+  assert.ok(again.files.some((f) => f.path === `${DIR}README.md` && f.content.startsWith('<!-- Kept by Slatebox')))
+  // a page Slatebox wrote before (its first line says so) is simply updated
+  const ours = await pageRun({ mainFiles: { [`${DIR}README.md`]: '<!-- Kept by Slatebox (Living architecture) from the slates of "x". -->\nold\n' } })
+  assert.ok(ours.files.some((f) => f.path === `${DIR}README.md`))
+})
+
+test('a page waits while a person\'s change to its diagram file is held', async () => {
+  // what Slatebox proposed before, then a person changed the file on the pull request's branch
+  const first = await pageRun({ trigger: { kind: 'slate_saved', shareIds: ['shsctx'] } })
+  const mmd = first.files.find((f) => f.path.endsWith('.mmd'))
+  assert.ok(mmd && first.files.some((f) => f.path === `${DIR}README.md`))
+  const edited = `${mmd.content.trimEnd()}\n  extra["A person's box"]\n`
+  const held = await pageRun({ cursor: first.cursor, trigger: { kind: 'slate_saved', shareIds: ['shsctx'] }, branchFile: edited, slate: [{ id: 'buyer', text: 'Buyer', xPos: 0, yPos: 0, width: 100, height: 50 }, { id: 'shop', text: 'Shop now', xPos: 300, yPos: 0, width: 100, height: 50 }] })
+  assert.ok(!held.files.some((f) => f.path.endsWith('.mmd')), 'the person\'s file is held')
+  assert.ok(!held.files.some((f) => f.path === `${DIR}README.md`), 'and its page waits with it')
+})
+
+test('people\'s edits on a slate reach its file and its page in the same pull request; nothing changed, nothing written', async () => {
+  const { w, recipe, branchFiles, companion, repo, tick } = await keptInRepo()
+  const c = await companion()
+  const commits = () => { const r = repo(); let n = 0; for (let sha = r.branches.get(BRANCH); sha && r.commits.get(sha); sha = r.commits.get(sha).parents?.[0]) n += 1; return n }
+  const atStart = commits()
+  // Run now with nothing changed: no commit, no second pull request
+  await w.service.runNow(w.person('ana'), c._id)
+  const [idle] = await w.drain()
+  assert.equal(idle.state, 'done', JSON.stringify(idle?.run?.log || idle))
+  assert.equal(commits(), atStart, 'Run now with nothing changed writes nothing')
+  // Living architecture runs again on the same code: no new files, no run of the companion
+  await w.service.refreshCompanions(recipe.instanceId)
+  assert.deepEqual((await w.drain()).filter((o) => o.run.instanceId === c._id), [], 'a refresh that changes nothing starts nothing')
+  // a person adds a note on the System context slate
+  const context = c.config.followed.find((f) => f.role === 'arch-context')
+  const page = c.config.pages.find((p) => p.diagram === context.file)
+  const arch = await w.store.instances.findOne({ _id: recipe.instanceId })
+  const slateId = arch.slateMap[`arch-context/${REPO}`]
+  // (who watches a slate is looked up again after a minute: the companion turned on just now)
+  tick(120_000)
+  w.slates.personEdit(slateId, [{ kind: 'add_nodes', count: 1, ids: ['fraudcheck'], shape: 'rectangle', text: 'Fraud | check', x: 0, y: 900 }], 'ana')
+  await w.slates.settle()
+  tick(600_001)
+  await w.scheduler.tick()
+  const edited = (await w.drain()).find((o) => o.run.instanceId === c._id)
+  assert.equal(edited?.state, 'done', JSON.stringify(edited?.run?.log || edited))
+  assert.equal(edited.run.trigger.kind, 'slate_saved')
+  const files = branchFiles()
+  assert.match(files.get(context.file), /fraudcheck\["Fraud #124; check"\]/, 'the file carries the person\'s note')
+  const text = files.get(page.file)
+  assert.equal(blocksOf(text)[0], pageMermaid(files.get(context.file), { hide: page.hide }), 'and its page draws the same')
+  await mermaidAccepts(blocksOf(text)[0])
+  assert.equal(repo().pulls.size, 1, 'in the same one pull request')
+  assert.equal(commits(), atStart + 1)
+  // the same save again: nothing changed, nothing written
+  await w.service.runNow(w.person('ana'), c._id)
+  await w.drain()
+  assert.equal(commits(), atStart + 1, 'no churn')
 })
