@@ -47,23 +47,26 @@ updates:
       # React Router stays on v6. v7's ESM build uses import.meta (import.meta.hot in its route
       # module loader), which Meteor's client bundle cannot load: every page went blank in a real
       # build (2026-11-30, PR #29, reverted from the dependency train). Minor and patch updates
-      # within v6 still come through the app group.
+      # within v6 still come through the app group. The rule is a version range, not
+      # update-types: update-types applies to version updates only, so a security update
+      # still opened the v7 bump (PR #64, 2026-12-02, through the app-security group); a
+      # versions range holds security updates too.
       - dependency-name: react-router
-        update-types: [version-update:semver-major]
+        versions: [">=7.0.0"]
       - dependency-name: react-router-dom
-        update-types: [version-update:semver-major]
+        versions: [">=7.0.0"]
       # @babel/runtime stays on 7, the line Meteor's Babel 7 compiler (babel-compiler 7.x) emits
       # imports for. Version 8 removes @babel/runtime/regenerator and helpers that compiler still
       # uses (regeneratorRuntime, classPrivateFieldGet, classPrivateMethodGet, objectSpread, ...),
       # so the bundle would import files that are not there (2026-12-01, PR #53). Minor and patch
       # updates within 7 still come through the app group.
       - dependency-name: "@babel/runtime"
-        update-types: [version-update:semver-major]
+        versions: [">=8.0.0"]  # a range, so security updates keep to 7 as well
       # @babel/core stays on 7 too: Meteor compiles with Babel 7, and the Babel 7 plugin the app's
       # package.json "babel" config loads (@babel/plugin-transform-private-methods) needs a Babel 7
       # core (2026-12-01, PR #59).
       - dependency-name: "@babel/core"
-        update-types: [version-update:semver-major]
+        versions: [">=8.0.0"]  # a range, so security updates keep to 7 as well
     groups:
       # react and react-dom move together: a react-dom major alone cannot run (its peer is the
       # same react major; PR #55, 2026-12-01). A React major is migration work of its own.
