@@ -46,10 +46,12 @@ test("the huddle settings button handles its own click, so the keyboard can use 
   assert.match(source, /<IconButton[^>]*onClick=\{showHuddleProperties\}/);
 });
 
-test("the account menu has no unguarded Chatwoot call, no plan or billing item, and no Logout for a guest", async () => {
+test("the account menu has no unguarded Chatwoot call, no legacy plan or billing item (Slatebox Pro is its one paid row), and no Logout for a guest", async () => {
   const source = await read("components/AccountMenu.jsx");
   assert.doesNotMatch(source, /window\.\$chatwoot\.toggle/);
   assert.doesNotMatch(source, /Upgrade|Billing|Plans and pricing|planType|PricingTiers|createSession/);
+  // the one paid row is Slatebox Pro, through the pay sheet and its rules (billing/pay/menu-pro.mjs)
+  assert.match(source, /menuProItem\(/);
   assert.match(source, /isAnonymous/);
   assert.match(source, /menuitemcheckbox/);
   assert.equal(await exists("components/ProfileMenu.jsx"), false);

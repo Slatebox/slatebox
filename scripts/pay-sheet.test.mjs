@@ -26,7 +26,7 @@ test('what Pro brings comes from the meter\'s own words', () => {
   const credits = proCreditsInWords()
   const rows = proBrings(credits)
   assert.equal(rows.length, 3)
-  assert.equal(rows[0].text, `About ${credits.draftsPerMonth} AI drafts a month, up to ${credits.draftsPerDay} a day`)
+  assert.equal(rows[0].text, `About ${credits.draftsPerMonth} agent drafts a month, up to ${credits.draftsPerDay} a day`)
   assert.equal(rows[1].text, 'Image search and image generation')
   assert.match(rows[2].text, /^About .* hours? of four-person voice calls and .* of video$/)
   assert.ok(rows.every(r => ['ai', 'picture', 'video'].includes(r.icon)))
@@ -36,7 +36,7 @@ test('what Pro brings comes from the meter\'s own words', () => {
 })
 
 test('the header names the person\'s goal', () => {
-  assert.deepEqual(sheetHeader({ action: 'pro', from: 'draft' }), { eyebrow: 'Slatebox Pro', title: 'Keep drafting with Slatebox AI' })
+  assert.deepEqual(sheetHeader({ action: 'pro', from: 'draft' }), { eyebrow: 'Slatebox Pro', title: 'Keep going with Slatebox Pro' })
   assert.equal(sheetHeader({ action: 'pro', from: 'call' }).title, 'Start your call')
   assert.equal(sheetHeader({ action: 'pro', from: 'profile' }).title, 'Get Slatebox Pro')
   assert.deepEqual(sheetHeader({ action: 'topup', wallet: 'me', balanceCents: 0 }), { eyebrow: 'Your balance · $0.00', title: 'Top up your balance' })

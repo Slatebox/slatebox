@@ -536,6 +536,8 @@ const CONSTANTS = {
       setFreeStopped: 'meter.setFreeStopped',
       // the free agent allowance (server/metering/agent-allowance.mjs): a person's (or guest's) today, and the admin's
       agentAllowance: 'meter.agentAllowance',
+      // what Slatebox Pro brings here, for anyone (a guest's pay sheet): { credits } or null
+      proOffer: 'meter.proOffer',
       agentAllowanceAdmin: 'meter.agentAllowanceAdmin',
       setAgentAllowance: 'meter.setAgentAllowance',
     },

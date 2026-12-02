@@ -2,7 +2,7 @@ import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useNavigate } from '../router'
-import { useSetAtom } from 'jotai'
+import { useAtom, useSetAtom } from 'jotai'
 import { Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, ListItemIcon,
   ListItemText, MenuItem, Tooltip, Typography } from '@mui/material'
 import { useColorScheme } from '@mui/material/styles'
@@ -13,11 +13,18 @@ import Login from '@mui/icons-material/Login'
 import Save from '@mui/icons-material/Save'
 import Savings from '@mui/icons-material/Savings'
 import AdminPanelSettings from '@mui/icons-material/AdminPanelSettings'
+import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import HeaderMenu from './HeaderMenu'
 import useServerAdmin from '../common/useServerAdmin'
 import { adminLinksFor } from '../../api/common/server-admin.mjs'
 import { signOut as signOutAndLeave } from '../../api/client/signOut'
-import { registrationDetails, mainDrawerOpen } from '../jotai/atoms'
+import { allowance, registrationDetails, mainDrawerOpen } from '../jotai/atoms'
+import CONSTANTS from '../../api/common/constants'
+import { proPriceWords } from '../../api/pro/prices.mjs'
+import { usePaySheet } from './billing/pay/PaySheetHost'
+import { useProOffer } from './billing/pay/useProOffer'
+import { paymentsHere } from './billing/pay/pay-env'
+import { menuProItem } from './billing/pay/menu-pro.mjs'
 import SocialSignIn from '../social/SocialSignIn'
 
 // Only a server with a meter (Slatebox Cloud) has credits, a balance and Slatebox Pro to show.
@@ -80,8 +87,19 @@ export default function AccountMenu({ sheet = false }) {
     const u = Meteor.user()
     return { user: u, name: displayName(u), email: u && !u.isAnonymous ? u.emails?.[0]?.address : null }
   })
+  // Slatebox Pro in the menu (menu-pro.mjs): a member's row follows their meter summary, read when the menu opens
+  const [summary, setSummary] = useAtom(allowance)
+  const paySheet = usePaySheet()
+  const isGuest = Boolean(user?.isAnonymous)
+  const payable = paymentsHere() && metered()
+  const offer = useProOffer(Boolean(user && isGuest && payable))
+  React.useEffect(() => {
+    if (!anchorEl || !payable || !user || isGuest || summary) return
+    Meteor.callAsync(CONSTANTS.methods.meter.summary).then(next => { if (next) setSummary(next) }).catch(() => {})
+  }, [anchorEl, payable, user?._id, isGuest, summary])
   if (!user) return null
-  const guest = Boolean(user.isAnonymous)
+  const guest = isGuest
+  const pro = menuProItem({ here: paymentsHere(), metered: metered(), guest, summary, offer, priceLabel: proPriceWords('month').label })
   const dark = (mode === 'system' ? systemMode : mode) === 'dark'
   const close = () => setAnchorEl(null)
   const go = (action) => () => { close(); action() }
@@ -114,6 +132,10 @@ export default function AccountMenu({ sheet = false }) {
       </MenuItem>}
       {guest && <MenuItem onClick={go(() => setLeaving(true))}>
         <ListItemIcon><Login fontSize="small" /></ListItemIcon><ListItemText>Sign in</ListItemText>
+      </MenuItem>}
+      {pro && <MenuItem onClick={go(() => paySheet.open({ action: pro.action, from: 'profile' }))} onPointerEnter={paySheet.prefetch} data-account-pro={pro.action}>
+        <ListItemIcon><AutoAwesome fontSize="small" /></ListItemIcon>
+        <ListItemText primary={pro.label} secondary={pro.hint} secondaryTypographyProps={{ sx: { whiteSpace: 'normal' } }} />
       </MenuItem>}
       {!guest && <MenuItem onClick={go(() => navigate('/profile'))}>
         <ListItemIcon><AccountCircle fontSize="small" /></ListItemIcon><ListItemText>Profile</ListItemText>

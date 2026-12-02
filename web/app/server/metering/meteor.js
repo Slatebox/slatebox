@@ -13,7 +13,7 @@ import {
 } from '../../imports/api/common/models'
 import { currentAIAction, installMeter } from './context.mjs'
 import { auditContext, viaOf } from '../audit/recorder.mjs'
-import { COPY, HOLDS, allowanceSummary, budgetLevel, creditsForShare, dayKey, fullUseMicros, meteringEnabled, monthKey, proNeeded, proSwitchValue, refundableCents, resolveMetering, route } from './policy.mjs'
+import { COPY, HOLDS, allowanceSummary, budgetLevel, creditsForShare, dayKey, fullUseMicros, meteringEnabled, monthKey, proCreditsInWords, proNeeded, proSwitchValue, refundableCents, resolveMetering, route } from './policy.mjs'
 import { proCreditShare, proExempt, proIncluded, proOnSale, proPastDue, proSummary } from '../pro-billing.mjs'
 import { ESTIMATES, callCostMicros, configurePrices } from './prices.mjs'
 import { recordUsage } from './record.mjs'
@@ -739,6 +739,16 @@ Meteor.methods({
   // with no meter, or for anyone with the included amount (Pro credits).
   async 'meter.agentAllowance'() {
     return agentAllowanceFor(await Meteor.userAsync())
+  },
+
+  // What Slatebox Pro brings here, for anyone, a guest included (whose meter.summary is null): the pay sheet's
+  // "what you get" rows, from the meter's own numbers (the same credits meter.summary gives a member). Nothing about
+  // the person. null with no meter, where Pro is not sold, or where payments are not taken.
+  async 'meter.proOffer'() {
+    if (!meterOn() || !paymentsOn()) return null
+    const settings = await meterSettings()
+    if (!proOnSale(settings)) return null
+    return { credits: proCreditsInWords(settings.free) }
   },
 
   // Admin → AI control → Free agent allowance: its settings in force, where they come from, and today's spend.

@@ -5,10 +5,14 @@ import PayArea from './PayArea'
 import { CheckList } from './SheetParts'
 import { PRO_FIGURES, money, proBrings } from './pay-copy.mjs'
 import { billingDate, dayOfMonth } from '../billing-date.mjs'
+import { useProOffer } from './useProOffer'
 
 // Get Pro: month or year, what Pro brings (the meter's own numbers), then pay (design §5.1).
 export default function ProPane({ state, summary = null, onChoose, pay, guest = false }) {
   const interval = state.choice?.interval === 'year' ? 'year' : 'month'
+  // a guest has no meter summary: what Pro brings comes from meter.proOffer, so the price never shows alone
+  const offer = useProOffer(!summary?.credits)
+  const credits = summary?.credits || offer?.credits || null
   const fig = PRO_FIGURES[interval]
   const busy = state.stage === 'confirming'
   const now = new Date()
@@ -41,7 +45,7 @@ export default function ProPane({ state, summary = null, onChoose, pay, guest = 
           ),
         }))}
       />
-      <CheckList rows={proBrings(summary?.credits)} />
+      <CheckList rows={proBrings(credits)} />
     </>
   )
 

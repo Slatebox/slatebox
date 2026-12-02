@@ -73,6 +73,8 @@ import { createLiveOptOut } from './optout-route.mjs'
 import AuthManager from '/imports/api/common/AuthManager'
 import CONSTANTS from '/imports/api/common/constants'
 import { proOnSale } from '/server/pro-billing.mjs'
+import { meterSettings } from '/server/metering/meteor.js'
+import { paymentsOn } from '/server/cloud-lock-meteor.js'
 import { mayManageBusiness } from '/server/business-billing.mjs'
 import { LISTENING_COLLECTION, listeningRow } from '../../live/listening.mjs'
 import { createLivePersonSwitch, createLiveSwitches, createLiveTeamSettings, retentionOf } from './team-settings.mjs'
@@ -259,7 +261,10 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     async gateOf({ user }) {
       if (!user) return null
       const admin = user.orgId ? await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.admin._id]).catch(() => false) : false
-      return { manager: mayManageBusiness({ user, admin }), onTeam: Boolean(user.orgId), proOnSale: proOnSale(settings) }
+      // Pro is for sale here by the meter's own settings (Cloud's deploy metering.proRequiredFrom or the stored switch,
+      // never the raw settings file, where free.proRequiredFrom is unset) and only where payments are taken: the same
+      // answer as meter.summary's proAvailable, so a free member gets the pay sheet, not "Talk to us about Slatebox Pro".
+      return { manager: mayManageBusiness({ user, admin }), onTeam: Boolean(user.orgId), proOnSale: paymentsOn() && proOnSale(await meterSettings()) }
     },
   })
   const tickets = createListenTickets({ store: liveStore.ticketStore })

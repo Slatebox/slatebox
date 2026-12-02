@@ -20,7 +20,7 @@ const hoursOf = hours => `${halves(hours)} ${hours === 1 ? 'hour' : 'hours'}`
 export function proBrings(credits, { perMonth = true } = {}) {
   if (!credits) return []
   return [
-    { icon: 'ai', text: `About ${credits.draftsPerMonth} AI drafts${perMonth ? ' a month' : ''}, up to ${credits.draftsPerDay} a day` },
+    { icon: 'ai', text: `About ${credits.draftsPerMonth} agent drafts${perMonth ? ' a month' : ''}, up to ${credits.draftsPerDay} a day` },
     { icon: 'picture', text: 'Image search and image generation' },
     { icon: 'video', text: `About ${hoursOf(credits.voiceHours)} of four-person voice calls and ${hoursOf(credits.videoHours)} of video` },
   ]
@@ -28,7 +28,7 @@ export function proBrings(credits, { perMonth = true } = {}) {
 
 // What the person was doing when the sheet opened (usePaySheet().open({ from })).
 const GOALS = {
-  draft: { title: 'Keep drafting with Slatebox AI', back: 'Back to your draft', again: 'your draft is ready to go again' },
+  draft: { title: 'Keep going with Slatebox Pro', back: 'Back to your draft', again: 'your draft is ready to go again' },
   call: { title: 'Start your call', back: 'Back to your call', again: 'your call is ready to start again' },
   pictures: { title: 'Search for pictures', back: 'Back to your slate', again: 'your picture search is ready to run again' },
   image: { title: 'Make your image', back: 'Back to your slate', again: 'your image is ready to make again' },
@@ -172,7 +172,7 @@ export function businessChoice(price, members) {
 
 /** What Business brings, in the sheet and on the team page. */
 export const BUSINESS_BRINGS = Object.freeze([
-  Object.freeze({ icon: 'ai', text: 'A shared AI and call pool for the team: each member adds what Slatebox Pro includes' }),
+  Object.freeze({ icon: 'ai', text: 'A shared agent and call pool for the team: each member adds what Slatebox Pro includes' }),
 ])
 
 /** The fine print under the Business Pay button. */
