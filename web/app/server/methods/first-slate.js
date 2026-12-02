@@ -7,7 +7,7 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
-import { FIRST_SLATE_VERSION, FIRST_TEXT_LIMIT, JOBS, briefNote, firstSlatePlan, firstTextPlan, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
+import { FIRST_SLATE_VERSION, FIRST_TEXT_LIMIT, JOBS, briefNote, jobOpening, firstSlatePlan, firstTextPlan, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
 import { growthStep } from '../growth/meteor.js'
 import { textTalkOn } from '../start/text-talk.mjs'
 import { firstSlateContent } from '../first-slate-board.mjs'
@@ -50,17 +50,20 @@ Meteor.methods({
   // Their own words, talked through (start.textTalk on): a slate with their words as its first note and nothing else,
   // and options.startTalk, so Ask Slatebox opens beside it as a conversation with the agent (server/start: slate mode).
   // No agent call here and nothing metered: the first turn is the page's, through start.interview.turn.
+  // A job tile, talked through (the same switch): { job } instead of { text }, the job's own title as the first note.
   async [CONSTANTS.methods.firstSlate.open](answer) {
     check(answer, {
-      text: Match.Where(value => typeof value === 'string' && value.trim().length > 0 && value.length <= FIRST_TEXT_LIMIT),
+      text: Match.Optional(Match.Where(value => typeof value === 'string' && value.trim().length > 0 && value.length <= FIRST_TEXT_LIMIT)),
+      job: Match.Optional(Match.Where(value => typeof value === 'string' && JOBS.some(job => job.id === value))),
       requestId: Match.Where(value => typeof value === 'string' && /^[a-zA-Z0-9]{17}$/.test(value)),
     })
+    if (Boolean(answer.text) === Boolean(answer.job)) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
     // the switch is the server's (start/text-talk.mjs): off, the page builds from their words instead (firstSlate.create)
     if (!textTalkOn(process.env, Meteor.settings)) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page and try again.')
     const user = await Meteor.userAsync()
     if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to start a slate.')
     // their words as typed: line breaks kept, control characters and markup brackets dropped
-    const brief = answer.text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f<>]/g, '').trim().slice(0, FIRST_TEXT_LIMIT)
+    const brief = (answer.job ? jobOpening(answer.job) : answer.text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f<>]/g, '').trim().slice(0, FIRST_TEXT_LIMIT)
     if (!brief) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
     const title = brief.replace(/\s+/g, ' ').slice(0, 60)
     const content = {
@@ -68,9 +71,9 @@ Meteor.methods({
       nodes: [briefNote(brief)], nativeCanvasDrawing: true,
     }
     const shareId = await createWorkshopSlate(user, content, 'first-' + user._id + '-' + answer.requestId, 'first-run')
-    const start = { job: null, with: null, via: 'talk', resolved: 'talk', at: new Date(), v: FIRST_SLATE_VERSION }
+    const start = { job: answer.job ?? null, with: null, via: 'talk', resolved: answer.job ? 'talk.' + answer.job : 'talk', at: new Date(), v: FIRST_SLATE_VERSION }
     await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'profile.start': start } })
-    growthStep(user._id, 'start-talk', 'typed')
+    growthStep(user._id, 'start-talk', answer.job ? 'tile' : 'typed')
     return shareId
   },
   // Share was opened once on a first-run slate: its one-time label ("Invite your team") is not shown again.

@@ -9,6 +9,7 @@
 // per address a day (settings.start.siteReader), so a guest cannot turn Slatebox into a crawler.
 // No Meteor and no new dependency: the tests run it against TLS servers on 127.0.0.1.
 import { FetchRefused, safeFetch } from './safe-fetch.mjs'
+import { GUESS_LIMITS, guessHosts, nameLabel, probeSummary } from './site-guess.mjs'
 
 export const SITE_READER_DEFAULTS = Object.freeze({
   enabled: true,
@@ -27,6 +28,9 @@ export const SITE_LIMITS = Object.freeze({
   // a site that did not answer is not asked again for a while: every turn of a talk names it again, and each
   // read would hold that turn up to siteMs and spend a read of the person's day
   failMs: 10 * 60 * 1000,
+  // guessing a named brand's site (guess): each likely homepage in 5 s, every guess of a turn in 8 s
+  probeMs: 5000,
+  guessMs: 8000,
 })
 export const SITE_USER_AGENT = 'Slatebox site reader (+https://slatebox.com/agents)'
 const TEXT_TYPES = ['text/html', 'application/xhtml+xml', 'text/plain', 'text/markdown']
@@ -244,8 +248,13 @@ const reasonOf = (error) => {
  *   fetch?(url, opts) → { bytes, contentType }    safeFetch by default (tests add their lookup and ca)
  *   settings?() → settings.start.siteReader        read on each call, so an admin's change applies at once
  *   now?() → ms
+ *   counter?: { take(key, cap) → boolean, give(key) }   the day's reads, shared by every app server (meteor.js keeps
+ *                                                  them in Mongo); in memory when left out (one server, the tests)
  * }
  * read(host, actor) → { ok, host, pages: [names], text, reason?, cached? }
+ * guess(names, actor, words) → { sites: [{ host, title, description }], capped }   the sites a name may mean (site-guess.mjs):
+ *   name.com/.io/.ai/.app/.dev probed for a real homepage (robots allowing), its title and description; parked pages
+ *   dropped. A name probed over the network counts as one read toward the same caps; a cached probe counts nothing.
  *   actor: { userId, guest, address }              whose read it counts toward (a cache hit counts toward nothing)
  *   reason: off | notPublic | robots | timeout | refused | capped | empty
  */
@@ -253,15 +262,22 @@ export function createSiteReader(deps = {}) {
   const fetchPage = deps.fetch || safeFetch
   const now = deps.now || Date.now
   const cache = new Map() // host → { at, digest }
-  const counts = new Map() // 'day|kind|key' → n
+  const probes = new Map() // host → { at, ttl, site: { host, title, description } | null }
+  const counter = deps.counter || memoryCounter()
 
   const dayKey = () => new Date(now()).toISOString().slice(0, 10)
-  const used = (kind, key) => counts.get(`${dayKey()}|${kind}|${key}`) || 0
-  const bump = (kind, key) => {
-    const at = `${dayKey()}|${kind}|${key}`
-    counts.set(at, (counts.get(at) || 0) + 1)
-    // only today's counts are kept
-    if (counts.size > 5000) for (const name of counts.keys()) if (!name.startsWith(dayKey())) counts.delete(name)
+  // one more read of the person's and the address's day, or false (and nothing counted) when either is used up
+  async function take(actor, settings) {
+    const who = actor.userId ? String(actor.userId) : null
+    const perPerson = actor.guest ? settings.newReadsPerDay.guest : settings.newReadsPerDay.member
+    const person = who ? `${dayKey()}|person|${who}` : null
+    const address = actor.address ? `${dayKey()}|address|${actor.address}` : null
+    if (person && !(await counter.take(person, perPerson))) return false
+    if (address && !(await counter.take(address, settings.perAddressPerDay))) {
+      if (person) await counter.give(person)
+      return false
+    }
+    return true
   }
 
   function cached(host) {
@@ -285,13 +301,7 @@ export function createSiteReader(deps = {}) {
     if (!settings.enabled) return { ok: false, host, pages: [], text: '', reason: 'off' }
     const hit = cached(host)
     if (hit) return { ...hit, cached: true }
-    const who = actor.userId ? String(actor.userId) : null
-    const perPerson = actor.guest ? settings.newReadsPerDay.guest : settings.newReadsPerDay.member
-    if ((who && used('person', who) >= perPerson) || (actor.address && used('address', actor.address) >= settings.perAddressPerDay)) {
-      return { ok: false, host, pages: [], text: '', reason: 'capped' }
-    }
-    if (who) bump('person', who)
-    if (actor.address) bump('address', actor.address)
+    if (!(await take(actor, settings))) return { ok: false, host, pages: [], text: '', reason: 'capped' }
 
     const deadline = now() + SITE_LIMITS.siteMs
     const allowHosts = [host, 'www.' + host]
@@ -345,5 +355,85 @@ export function createSiteReader(deps = {}) {
     return done({ ok: true, host, pages: named, title: first.title || '', text })
   }
 
-  return { read, settings: () => siteReaderSettings(deps.settings?.()) }
+  function probed(host) {
+    const hit = probes.get(host)
+    if (!hit) return undefined
+    if (now() - hit.at > hit.ttl) { probes.delete(host); return undefined }
+    return hit.site
+  }
+  function keepProbe(host, site, ttl) {
+    probes.set(host, { at: now(), ttl, site })
+    while (probes.size > SITE_LIMITS.cacheEntries * 2) probes.delete(probes.keys().next().value)
+  }
+
+  // One likely site: robots.txt lets Slatebox read its homepage, the homepage answers in time on the host (or its
+  // www.) with HTML, and it says what it is (a title or description that is not a parked or for-sale page).
+  async function probe(host, deadline) {
+    const allowHosts = [host, 'www.' + host]
+    const get = (url, contentTypes, maxBytes) => {
+      const left = deadline - now()
+      if (left <= 0) return Promise.reject(new FetchRefused('The address took too long to answer.'))
+      return fetchPage(url, { allowHosts, userAgent: SITE_USER_AGENT, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1', maxBytes, timeoutMs: Math.min(SITE_LIMITS.probeMs, left), contentTypes })
+    }
+    let robots = ''
+    try { robots = decodePage((await get(`https://${host}/robots.txt`, ['text/plain', 'text/html'], 256 * 1024)).bytes) } catch { robots = '' }
+    if (!robotsAllow(robots, '/')) return { site: null, ttl: SITE_LIMITS.cacheMs }
+    try {
+      const home = await get(`https://${host}/`, ['text/html', 'application/xhtml+xml'], SITE_LIMITS.pageBytes)
+      const summary = probeSummary(decodePage(home.bytes))
+      return { site: summary ? { host, ...summary } : null, ttl: SITE_LIMITS.cacheMs }
+    } catch {
+      return { site: null, ttl: SITE_LIMITS.failMs }
+    }
+  }
+
+  async function guess(rawNames, actor = {}, words = '') {
+    const settings = siteReaderSettings(deps.settings?.())
+    const names = (Array.isArray(rawNames) ? rawNames : []).map(nameLabel).filter(Boolean).slice(0, GUESS_LIMITS.names)
+    if (!settings.enabled || !names.length) return { sites: [], capped: false }
+    const deadline = now() + SITE_LIMITS.guessMs
+    let capped = false
+    const perName = await Promise.all(names.map(async (name) => {
+      const hosts = guessHosts(name, words)
+      const known = hosts.map((host) => probed(host))
+      const missing = hosts.filter((host, i) => known[i] === undefined)
+      if (missing.length && !(await take(actor, settings))) {
+        capped = true
+        return known.filter(Boolean)
+      }
+      const fresh = new Map(await Promise.all(missing.map(async (host) => {
+        const result = await probe(host, deadline)
+        keepProbe(host, result.site, result.ttl)
+        return [host, result.site]
+      })))
+      return hosts.map((host, i) => (known[i] !== undefined ? known[i] : fresh.get(host))).filter(Boolean)
+    }))
+    // first each name's best site, then the rest, two in all
+    const sites = []
+    for (let round = 0; sites.length < GUESS_LIMITS.sites && perName.some((list) => list[round]); round++) {
+      for (const list of perName) if (list[round] && sites.length < GUESS_LIMITS.sites) sites.push(list[round])
+    }
+    return { sites, capped }
+  }
+
+  return { read, guess, settings: () => siteReaderSettings(deps.settings?.()) }
+}
+
+/** The day's read counts in this server's memory: the tests, and a single app server without the shared store. */
+export function memoryCounter() {
+  const counts = new Map()
+  return {
+    take(key, cap) {
+      const n = counts.get(key) || 0
+      if (n >= cap) return false
+      counts.set(key, n + 1)
+      // only today's counts are kept
+      if (counts.size > 5000) { const day = key.slice(0, 10); for (const name of counts.keys()) if (!name.startsWith(day)) counts.delete(name) }
+      return true
+    },
+    give(key) {
+      const n = counts.get(key) || 0
+      if (n > 0) counts.set(key, n - 1)
+    },
+  }
 }

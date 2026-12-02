@@ -32,6 +32,12 @@ export const STEP_TWO = Object.freeze({
 })
 
 export const jobOf = id => JOBS.find(job => job.id === id) ?? null
+/**
+ * A job tile's opening line when the start conversation is on (start.textTalk): the tile opens a slate with the job as its
+ * first note and the agent asks its quick question before it builds. Only the job's title: plain words, no names the site
+ * guess (server/common/site-guess.mjs) could take for a brand.
+ */
+export const jobOpening = id => jobOf(id)?.title ?? null
 export const asksStepTwo = id => Object.hasOwn(STEP_TWO, id ?? '')
 export const validWith = (job, value) => asksStepTwo(job) ? STEP_TWO[job].chips.some(chip => chip.id === value) : value === undefined || value === null
 /** What the page says while it builds: "Building your launch plan…". */

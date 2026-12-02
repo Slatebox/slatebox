@@ -5,6 +5,8 @@
 // Everything it wires runs without Meteor in the tests (interview-core.mjs, tiles-core.mjs,
 // ../personal/open-slate.mjs).
 import { Meteor } from 'meteor/meteor'
+import { Mongo } from 'meteor/mongo'
+import { createHash } from 'node:crypto'
 import { Random } from 'meteor/random'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { PersonalTiles, Slates } from '../../imports/api/common/models'
@@ -112,7 +114,30 @@ const setTalk = (shareId, patch) => Slates.updateAsync({ shareId, 'options.start
   { $set: Object.fromEntries(Object.entries(patch).map(([key, value]) => ['options.startTalk.' + key, value])) })
 // The sites a person named, read for the agent (settings.start.siteReader: on, the hosts a talk, the reads a day;
 // SLATEBOX_SITE_READER=off turns reading off, as a self-host may).
-const siteReader = createSiteReader({ settings: () => (process.env.SLATEBOX_SITE_READER === 'off' ? { enabled: false } : Meteor.settings?.start?.siteReader) })
+// The day's read counts are kept in Mongo, so every app server (prod runs several) counts the same reads: a person or
+// an address gets its cap once, not once per server. Keys are hashed (no address is stored); each row goes after two days.
+const SiteReadCounts = new Mongo.Collection('siteReadCounts')
+const countId = (key) => `${key.slice(0, 10)}|${createHash('sha256').update(key).digest('hex').slice(0, 32)}`
+const mongoCounter = {
+  async take(key, cap) {
+    const _id = countId(key)
+    const bump = () => SiteReadCounts.rawCollection().findOneAndUpdate(
+      { _id },
+      { $inc: { n: 1 }, $setOnInsert: { expiresAt: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000) } },
+      { upsert: true, returnDocument: 'after', includeResultMetadata: false },
+    )
+    // two servers inserting the same new row at once: one wins, the other increments it
+    const row = await bump().catch((error) => (error?.code === 11000 ? bump() : Promise.reject(error)))
+    const n = row?.value?.n ?? row?.n ?? 1
+    if (n <= cap) return true
+    await SiteReadCounts.rawCollection().updateOne({ _id }, { $inc: { n: -1 } })
+    return false
+  },
+  async give(key) {
+    await SiteReadCounts.rawCollection().updateOne({ _id: countId(key), n: { $gt: 0 } }, { $inc: { n: -1 } })
+  },
+}
+const siteReader = createSiteReader({ counter: mongoCounter, settings: () => (process.env.SLATEBOX_SITE_READER === 'off' ? { enabled: false } : Meteor.settings?.start?.siteReader) })
 
 // The switch for the start conversation (start/text-talk.mjs): the page reads it here, the server refuses talks while it is off.
 export const textTalkOn = () => textTalkSwitch(process.env, Meteor.settings)
@@ -220,6 +245,7 @@ for (const [name, count] of Object.entries({ ...TILE_RATE_LIMITS, [CONSTANTS.met
 Meteor.startup(async () => {
   try {
     await PersonalTiles.rawCollection().createIndex({ userId: 1, usedAt: -1 })
+    await SiteReadCounts.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
   } catch (error) {
     console.error('[start] indexes', error?.message)
   }

@@ -24,6 +24,7 @@ import {
   ASK_TOOL_NAME, BOARD_KINDS, PLAN_TOOL_NAME, SLATE_BOARD_KINDS, START_LIMITS, START_OPENING, START_WORDS, StartError, TILE_ICON_IDS, checkStartHistory, iconLines, mustPlan, readStartTurn, talkWords,
 } from '../../imports/api/common/start-interview.mjs'
 import { siteHostsFromTurns } from '../common/site-reader.mjs'
+import { chipFor, guessLines, nameCandidates } from '../common/site-guess.mjs'
 import { TILE_WORDS, validTileId } from '../../imports/api/common/personal-tiles.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { wrapData } from '../ai-control/render.mjs'
@@ -102,39 +103,64 @@ export const talkTools = (text = promptText) => ({
   plan: { name: PLAN_TOOL_NAME, description: text('tool.talk_plan', { icons: TILE_ICON_IDS.join(', '), maxBoards: START_LIMITS.talkBoards, kinds: SLATE_BOARD_KINDS.join(', ') }), parameters: TALK_PLAN_PARAMETERS },
 })
 
-/** The values start.talk.system renders with: the bounds, the icons, and what Slatebox read on the site (outside data), or why it could not. */
-export function talkValues({ site = '', siteNote = '' } = {}) {
+/**
+ * The values start.talk.system renders with: the bounds, the icons, what Slatebox read on the site (outside data), or
+ * why it could not, and the sites a name in their words may mean (outside data: each site's own title and description).
+ */
+export function talkValues({ site = '', siteNote = '', guesses = [] } = {}) {
   const read = typeof site === 'string' ? site.trim() : ''
   const note = typeof siteNote === 'string' ? siteNote.trim() : ''
+  const maybe = Array.isArray(guesses) && guesses.length ? guessLines(guesses) : ''
   return {
     maxBoards: START_LIMITS.talkBoards, planBy: START_LIMITS.talkPlanBy, icons: iconLines(),
-    hasSite: Boolean(read), hasSiteNote: Boolean(note), ...(read && { site: read }), ...(note && { siteNote: note }),
+    hasSite: Boolean(read), hasSiteNote: Boolean(note), hasGuesses: Boolean(maybe),
+    ...(read && { site: read }), ...(note && { siteNote: note }), ...(maybe && { guesses: maybe }),
   }
+}
+
+/**
+ * The first turn's chips when Slatebox found sites the person may mean: each site ("k12.io (Describe a teaching need)"),
+ * then Something else and Skip. A tap is the person's own words, so the site they tap is read on the next turn.
+ */
+export const guessChips = (guesses) => [...guesses.map(chipFor), talkWords('guessOther'), talkWords('guessSkip')].slice(0, START_LIMITS.suggestions)
+
+/**
+ * The agent's first question when Slatebox found sites: its own when it names one of them, else the server's. The chips
+ * are always the server's (never the model's guesses about what a name means).
+ */
+export function guessTurn(turn, guesses) {
+  const hosts = guesses.map((site) => site.host)
+  const named = hosts.some((host) => turn.question.toLowerCase().includes(host))
+  const question = named ? turn.question : talkWords('guess', { hosts: hosts.join(' or ') })
+  return { kind: 'ask', question, suggestions: guessChips(guesses) }
 }
 
 /**
  * Slate mode's request: start.talk.system (with the site, as data), the talk with every turn wrapped as data, the
  * new message, and start.interview.first after the first message (or start.talk.plan when the plan is due).
  */
-export function talkRequest({ site = '', siteNote = '', history = [], message, planNow = false, text = promptText } = {}) {
+export function talkRequest({ site = '', siteNote = '', guesses = [], history = [], message, planNow = false, text = promptText } = {}) {
   const planOnly = mustPlan(history, planNow, { slateMode: true })
   const { ask, plan } = talkTools(text)
   const first = history.length === 0
   const tail = planOnly ? text('start.talk.plan', { maxBoards: START_LIMITS.talkBoards }) : first ? text('start.interview.first') : ''
+  // sites found for a name in their words: the first turn asks which one (ask only); a plan comes after a site is read
+  const guessing = !planOnly && Array.isArray(guesses) && guesses.length > 0
   return {
     feature: 'start.interview',
     sdkChat: true,
-    system: text('start.talk.system', talkValues({ site, siteNote })),
+    system: text('start.talk.system', talkValues({ site, siteNote, guesses: guessing ? guesses : [] })),
     prompts: [
       ...history.map(({ role, content }) => ({ role, content: role === 'user' ? answerData(content) : questionData(content) })),
       { role: 'user', content: answerData(message) + (tail ? '\n\n' + tail : '') },
     ],
-    functions: planOnly ? [plan] : [ask, plan],
-    ...(planOnly ? { function_call: { name: plan.name } } : { allowPlainText: true }),
+    functions: planOnly ? [plan] : guessing ? [ask] : [ask, plan],
+    ...(planOnly ? { function_call: { name: plan.name } } : guessing ? { function_call: { name: ask.name } } : { allowPlainText: true }),
     maxResponseValidationRetries: 1,
     validateResponse: ({ message: answer, toolCall }) => {
       try {
-        readStartTurn({ toolCall, text: textOf(answer) }, { planOnly, slateMode: true })
+        const turn = readStartTurn({ toolCall, text: textOf(answer) }, { planOnly, slateMode: true })
+        if (guessing && turn.kind !== 'ask') throw new StartError('invalid-answer', `Call ${ASK_TOOL_NAME} and ask which site they mean.`)
         return null
       } catch (error) {
         const problem = typeof error?.message === 'string' ? error.message.slice(0, 400) : ''
@@ -265,8 +291,20 @@ export function createStartInterview(deps) {
         const turns = [...history, { role: 'user', content: words }]
         let site = ''
         const notes = []
+        const named = siteHostsFromTurns(turns)
+        // their first words name a brand but no site ("explanation for k12 architecture"): find the sites it may mean
+        // (k12.io, k12.com) before the agent's first turn, so the agent offers them instead of guessing what the name is
+        let guesses = []
+        if (deps.siteReader?.guess && history.length === 0 && !named.length && !planNow) {
+          const names = nameCandidates(words)
+          if (names.length) {
+            const found = await deps.siteReader.guess(names, { userId: user._id, guest: Boolean(user.isAnonymous), address: principal?.address ?? null }, words)
+            guesses = found?.sites || []
+            sites.push({ guessed: names, found: guesses.map((site) => site.host), capped: Boolean(found?.capped) })
+          }
+        }
         if (deps.siteReader) {
-          for (const host of siteHostsFromTurns(turns)) {
+          for (const host of named) {
             const digest = await deps.siteReader.read(host, { userId: user._id, guest: Boolean(user.isAnonymous), address: principal?.address ?? null })
             sites.push({ host: digest.host, ok: Boolean(digest.ok), pages: digest.pages?.length ?? 0, reason: digest.reason ?? null, cached: Boolean(digest.cached) })
             const line = siteStatusLine(digest)
@@ -275,7 +313,7 @@ export function createStartInterview(deps) {
             else if (SITE_NOTES[digest.reason]) notes.push(`${digest.host}: ${SITE_NOTES[digest.reason]}`)
           }
         }
-        const opts = talkRequest({ site: site.slice(0, 8000), siteNote: notes.join(' '), history, message: words, planNow, text })
+        const opts = talkRequest({ site: site.slice(0, 8000), siteNote: notes.join(' '), guesses, history, message: words, planNow, text })
         const answer = await deps.request({ ...opts, userId: user._id })
         if (answer?.abort) {
           if (answer.disabled) throw new StartError('turned-off', offWords(answer.abortMessage), 403)
@@ -284,8 +322,13 @@ export function createStartInterview(deps) {
           throw new StartError('reply-unavailable', START_WORDS.failed, 409)
         }
         try {
-          return readStartTurn({ toolCall: answer?.toolCall || null, text: textOf(answer?.message) }, { planOnly: mustPlan(history, planNow, { slateMode: true }), slateMode: true })
+          const turn = readStartTurn({ toolCall: answer?.toolCall || null, text: textOf(answer?.message) }, { planOnly: mustPlan(history, planNow, { slateMode: true }), slateMode: true })
+          if (!guesses.length) return turn
+          // the sites it found are offered whatever the model said: as chips, and named in the question
+          return guessTurn(turn.kind === 'ask' ? turn : { question: '' }, guesses)
         } catch {
+          // an unusable answer still offers the sites it found: the server's own question and chips
+          if (guesses.length) return guessTurn({ question: '' }, guesses)
           throw new StartError('reply-unavailable', START_WORDS.failed, 409)
         }
       })

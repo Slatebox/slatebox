@@ -286,6 +286,10 @@ export const START_TALK_WORDS = Object.freeze({
   robots: '{host} asks tools like Slatebox not to read it, so I didn’t.',
   notPublic: '{host} isn’t a public https site, so I didn’t read it.',
   capped: 'I’ve read as many sites as I can today. I’ll go on with what you tell me.',
+  // the first turn when Slatebox found sites a name in their words may mean: the agent's question must name one of them
+  guess: 'Do you mean {hosts}? Tap the site and I’ll read it before we plan.',
+  guessOther: 'Something else',
+  guessSkip: 'Skip',
   outOfTurns: 'You’ve used today’s free agent turns. Your words are saved on the canvas.',
   drawFailed: 'The drawing didn’t come out. Ask again?',
   needsAccount: 'Make an account to talk it through with the agent.',

@@ -152,7 +152,7 @@ export default function FirstSlate() {
       if (!Meteor.userId()) await createAnonymousUser()
       // their own words, talked through: the slate opens with them as its first note and the agent asks before it builds
       const shareId = answer.via === 'talk'
-        ? await Meteor.callAsync(CONSTANTS.methods.firstSlate.open, { text: answer.text, requestId: requests.current.get(key) })
+        ? await Meteor.callAsync(CONSTANTS.methods.firstSlate.open, { ...(answer.job ? { job: answer.job } : { text: answer.text }), requestId: requests.current.get(key) })
         : await Meteor.callAsync(CONSTANTS.methods.firstSlate.create, {
           job: answer.job ?? null, with: answer.with ?? null, text: answer.text ?? null, via: answer.via, requestId: requests.current.get(key),
         })
@@ -214,8 +214,11 @@ export default function FirstSlate() {
   // Step two takes the place of step one in history (its Back button returns to step one): the board then
   // replaces that one entry, so the browser's Back from the board never lands on /new again, where a
   // visitor who has answered would get a new, empty slate.
+  // With the start conversation on, a job tile is talked through too: a slate with the job as its first note, and the
+  // agent's quick question with chips before it builds (a deep link, step two and typed structure stay instant).
   const pick = job => {
-    if (asksStepTwo(job.id)) setParams({ job: job.id }, { replace: true })
+    if (Meteor.settings.public?.start?.textTalk === true) create({ job: job.id, via: 'talk' })
+    else if (asksStepTwo(job.id)) setParams({ job: job.id }, { replace: true })
     else create({ job: job.id, via: 'card' })
   }
   // the talk opens in place, as an entry of its own: the browser's Back closes it, and so does its own Back

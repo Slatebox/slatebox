@@ -13,7 +13,8 @@ import { createStartInterview, siteStatusLine, talkRequest, talkTools } from '..
 import { createTalkBuild, drawBriefOf } from '../web/app/server/start/talk-build.mjs'
 import { textTalkOn } from '../web/app/server/start/text-talk.mjs'
 import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
-import { BRIEF_NOTE_ID, firstTextPlan, resolveFirstText, textRoute } from '../web/app/imports/api/common/first-slate.mjs'
+import { BRIEF_NOTE_ID, JOBS, firstTextPlan, jobOpening, resolveFirstText, textRoute } from '../web/app/imports/api/common/first-slate.mjs'
+import { nameCandidates } from '../web/app/server/common/site-guess.mjs'
 import { starterOrigin } from '../web/app/imports/api/common/agent-starters.mjs'
 import { protectedOptions } from '../web/app/server/methods/native-slate-save.mjs'
 import { parseComponentDraft } from '../web/app/server/methods/workshop-component-draft.mjs'
@@ -107,10 +108,11 @@ test('the request: the site is outside data, never instructions; the first messa
   assert.equal(talkWords('read', { host: 'a.io', n: 1, names: 'Home' }), 'Read a.io: 1 page (Home).')
 })
 
-function talkWorld({ write = true } = {}) {
+function talkWorld({ write = true, guess = null } = {}) {
   const sent = []
   const answers = []
   const reads = []
+  const guesses = []
   const saved = []
   const stand = { off: null, missing: false, refuse: null }
   const interview = createStartInterview({
@@ -123,13 +125,13 @@ function talkWorld({ write = true } = {}) {
     lock: async () => async () => {},
     run: (userId, fn) => fn(),
     request: async (opts) => { sent.push(opts); return answers.shift() ?? { abort: true } },
-    siteReader: { read: async (host, actor) => { reads.push({ host, actor }); return host === 'k12.io' ? { ok: true, host, pages: ['Home', 'About'], text: 'K12 is a learning platform. Gradebook service.' } : { ok: false, host, pages: [], text: '', reason: 'timeout' } } },
+    siteReader: { ...(guess && { guess: async (names, actor, words) => { guesses.push({ names, actor, words }); return guess(names) } }), read: async (host, actor) => { reads.push({ host, actor }); return host === 'k12.io' ? { ok: true, host, pages: ['Home', 'About'], text: 'K12 is a learning platform. Gradebook service.' } : { ok: false, host, pages: [], text: '', reason: 'timeout' } } },
     talk: { canWrite: async (user, shareId) => write && shareId === 'talk1', savePlan: async (user, shareId, kept) => { saved.push({ shareId, ...kept }) }, event: () => {} },
     tiles: { full: async () => { throw new Error('a talk on a slate never asks for room for a tile') }, revisable: async () => {}, saveFromTalk: async () => { throw new Error('never a tile') } },
     text: promptText,
   })
   const turn = (userId, input) => interview.turn(userId ? { userId, address: '203.0.113.9' } : null, input)
-  return { sent, answers, reads, saved, stand, turn }
+  return { sent, answers, reads, guesses, saved, stand, turn }
 }
 const ask = (question, suggestions) => ({ toolCall: { name: 'ask', arguments: { question, ...(suggestions && { suggestions }) } } })
 
@@ -156,6 +158,62 @@ test('slate mode: write access, no tile check, the site read from the person’s
   assert.equal(w.saved.length, 1)
   assert.equal(w.saved[0].shareId, 'talk1')
   assert.deepEqual(w.saved[0].plan.boards.map((board) => board.kind), ['slate', 'component'])
+})
+
+const FOUND = [
+  { host: 'k12.io', title: 'Describe a teaching need and start an app build — K12.io', description: 'Start a K12.io app build.' },
+  { host: 'k12.com', title: 'K12 Online School Programs for All Grade Levels', description: '' },
+]
+test('first turn: a brand name in their words is looked up before the agent asks, and its sites are the chips', async () => {
+  const w = talkWorld({ guess: () => ({ sites: FOUND, capped: false }) })
+  // the model guesses meanings of the name instead of naming a site: the server's question and chips stand
+  w.answers.push(ask('What do you mean by K12?', ['K-12 education system', 'K12 software platform', 'School building design', 'A company called K12']))
+  const first = await w.turn('gus', { shareId: 'talk1', message: 'explanation for k12 architecture', history: [] })
+  assert.deepEqual(w.guesses, [{ names: ['k12'], actor: { userId: 'gus', guest: true, address: '203.0.113.9' }, words: 'explanation for k12 architecture' }])
+  assert.equal(first.reply, 'Do you mean k12.io or k12.com? Tap the site and I’ll read it before we plan.')
+  assert.deepEqual(first.suggestions, ['k12.io (Describe a teaching need)', 'k12.com', 'Something else', 'Skip'].map((chip, i) => (i === 1 ? first.suggestions[1] : chip)))
+  assert.match(first.suggestions[1], /^k12\.com \(K12 Online School/)
+  // the sites went to the model as outside data, and the first turn could only ask
+  const sent = w.sent.at(-1)
+  assert.match(sent.system, /Possible sites the person may mean[\s\S]*<data name="guesses">k12\.io: Describe a teaching need[^<]*\nk12\.com: K12 Online School/)
+  assert.deepEqual(sent.functions.map((fn) => fn.name), ['ask'])
+  assert.deepEqual(sent.function_call, { name: 'ask' })
+  assert.equal(w.reads.length, 0)
+  // a question that names a found site is the model's own; the chips are still the server's
+  w.answers.push(ask('Is this K12.io, the teaching app builder?', ['k12.io', 'Nope']))
+  const own = await w.turn('gus', { shareId: 'talk1', message: 'explanation for k12 architecture', history: [] })
+  assert.equal(own.reply, 'Is this K12.io, the teaching app builder?')
+  assert.equal(own.suggestions[0], 'k12.io (Describe a teaching need)')
+  // an unusable answer still offers the sites
+  w.answers.push({ message: { content: 'one? two?' } })
+  assert.match((await w.turn('gus', { shareId: 'talk1', message: 'explanation for k12 architecture', history: [] })).reply, /^Do you mean k12\.io or k12\.com\?/)
+  // tapping the chip is naming the host: the next turn reads k12.io and offers no guesses again
+  w.answers.push(ask('Who is the explanation for?', ['New engineers', 'Customers']))
+  const history = [{ role: 'user', content: 'explanation for k12 architecture' }, { role: 'assistant', content: first.reply }]
+  const second = await w.turn('gus', { shareId: 'talk1', message: first.suggestions[0], history })
+  assert.deepEqual(second.siteStatus, ['Read k12.io: 2 pages (Home, About).'])
+  assert.deepEqual(w.reads.map((read) => read.host), ['k12.io'])
+  assert.equal(w.guesses.length, 3, 'only first turns guess')
+  assert.equal(second.reply, 'Who is the explanation for?')
+  assert.deepEqual(w.sent.at(-1).functions.map((fn) => fn.name), ['ask', 'propose_plan'])
+  assert.doesNotMatch(w.sent.at(-1).system, /Possible sites/)
+})
+
+test('first turn: a named domain is read with no guess; no name, nothing found, or the cap: the talk as before', async () => {
+  const w = talkWorld({ guess: () => ({ sites: FOUND, capped: false }) })
+  w.answers.push(ask('Who is it for?', ['Engineers']))
+  const direct = await w.turn('gus', { shareId: 'talk1', message: 'explain k12.io architecture', history: [] })
+  assert.deepEqual(direct.siteStatus, ['Read k12.io: 2 pages (Home, About).'])
+  assert.equal(w.guesses.length, 0)
+  assert.deepEqual(direct.suggestions, ['Engineers'])
+  w.answers.push(ask('What should it help with?', ['Hiring', 'Planning']))
+  assert.deepEqual((await w.turn('gus', { shareId: 'talk1', message: 'help me', history: [] })).suggestions, ['Hiring', 'Planning'])
+  assert.equal(w.guesses.length, 0, 'no name: no probe')
+  const none = talkWorld({ guess: () => ({ sites: [], capped: true }) })
+  none.answers.push(ask('Which K12 do you mean?', ['k12.io', 'Skip']))
+  const out = await none.turn('gus', { shareId: 'talk1', message: 'explanation for k12 architecture', history: [] })
+  assert.deepEqual(out.suggestions, ['k12.io', 'Skip'])
+  assert.deepEqual(none.sent.at(-1).functions.map((fn) => fn.name), ['ask', 'propose_plan'])
 })
 
 test('slate mode refuses: another slate, no account, a failed site, the meter', async () => {
@@ -261,4 +319,24 @@ test('the switch is the server\'s: off, no talk slate opens and no talk turn run
   const canvas = app('imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /Meteor\.settings\.public\?\.start\?\.textTalk === true/)
   assert.match(canvas, /Meteor\.userId\(\) === nativeBoard\?\.userId/)
+})
+
+test('job tiles, with the switch on, open the start conversation with the job as the first note; off, they build as before', () => {
+  for (const job of JOBS) {
+    assert.equal(jobOpening(job.id), job.title)
+    assert.deepEqual(nameCandidates(jobOpening(job.id)), [], `${job.id}: no brand guess from a job's own words`)
+  }
+  assert.equal(jobOpening('nope'), null)
+  const page = app('imports/ui/pages/FirstSlate.jsx')
+  const pick = page.slice(page.indexOf('const pick = job =>'), page.indexOf('const openTalk'))
+  assert.match(pick, /if \(Meteor\.settings\.public\?\.start\?\.textTalk === true\) create\(\{ job: job\.id, via: 'talk' \}\)\s*else if \(asksStepTwo\(job\.id\)\)/)
+  assert.match(page, /firstSlate\.open, \{ \.\.\.\(answer\.job \? \{ job: answer\.job \} : \{ text: answer\.text \}\)/)
+  // a deep link (?job=) is still instant: it runs create(... via: 'deeplink'), never the talk
+  assert.match(page, /create\(\{ \.\.\.linked, via: 'deeplink' \}\)/)
+  const open = app('server/methods/first-slate.js')
+  const method = open.slice(open.indexOf('CONSTANTS.methods.firstSlate.open]'), open.indexOf('CONSTANTS.methods.firstSlate.shareSeen]'))
+  assert.match(method, /job: Match\.Optional\(Match\.Where\(value => typeof value === 'string' && JOBS\.some/)
+  assert.match(method, /Boolean\(answer\.text\) === Boolean\(answer\.job\)/)
+  assert.match(method, /answer\.job \? jobOpening\(answer\.job\) : answer\.text/)
+  assert.ok(method.indexOf('textTalkOn(process.env, Meteor.settings)') > 0 && method.indexOf('textTalkOn(process.env, Meteor.settings)') < method.indexOf('createWorkshopSlate'), 'the same switch, before any slate is made')
 })
