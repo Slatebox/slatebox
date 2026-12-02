@@ -574,9 +574,10 @@ export const listedTemplates = (tools) => tools.resourceTemplates.map(servedTemp
 // came to 40,800. 90 since sharing safety (2026-11-30): with export and the four invites.protect and trash.* methods
 // bound, 100 came to 40,348. 80 since private ideas (2026-11-30): with the six ideas.* methods bound, 90 came to
 // 40,670. 76 since walkthroughs (2026-12-01): with list_walkthroughs, get_walkthrough and delete_walkthrough
-// bound, 80 came to 40,354.
+// bound, 80 came to 40,354. 74 since empty the trash (2026-12-02): with empty_trash (trash.purgeAll) bound, 76 came
+// to 40,033.
 const SENTENCES = /[^]*?[.!?](?=\s+[A-Z("“]|$)/g
-export const INDEX_SUMMARY_MAX = 76
+export const INDEX_SUMMARY_MAX = 74
 export function firstSentence(text) {
   const whole = String(text ?? '')
   const [first = whole, second = ''] = whole.match(SENTENCES) ?? []

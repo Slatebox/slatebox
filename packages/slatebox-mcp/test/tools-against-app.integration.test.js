@@ -297,6 +297,7 @@ async function instance(t) {
       list: async () => ({ slates: deletedSlates.map((shareId) => ({ shareId, name: "Probe copy", projectId: null, yours: true, deletedAt: new Date(0).toISOString(), purgeAt: new Date(30 * 86400000).toISOString() })), keptDays: 30 }),
       restore: async (_p, shareId) => { deletedSlates.splice(deletedSlates.indexOf(shareId), 1); return { shareId, restored: true, projectId: null }; },
       purge: async (_p, shareId) => ({ shareId, purged: true }),
+      purgeAll: async () => ({ purged: deletedSlates.length, more: false }),
     },
     resolveSlateForUser: async (shareId, userId) => {
       const slate = await slates.findOne({ shareId });
@@ -707,6 +708,8 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   assert.deepEqual(await ok(`return slatebox.trash.restore({ shareId: "copied" })`), { shareId: "copied", restored: true, projectId: null, mode: "save" });
   assert.deepEqual(deletedSlates, []);
   await confirmed(`return slatebox.trash.purge({ shareId: "copied" })`, ["removes"]);
+  // Empty the trash: held for the person to agree, like Delete for good.
+  assert.equal((await confirmed(`return slatebox.trash.purgeAll({})`, ["removes"])).more, false);
   const guarded = await confirmed(`return slatebox.invites.protect({ shareId: "canvas", password: "open sesame", expiresAt: "2030-01-01T00:00:00.000Z" })`, ["widens_access"]);
   assert.deepEqual([guarded.passwordProtected, guarded.expiresAt], [true, "2030-01-01T00:00:00.000Z"]);
   assert.equal(protections.length, 1);
