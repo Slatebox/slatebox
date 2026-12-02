@@ -36,7 +36,7 @@ import { pointerOf } from './webhooks/inbound.mjs'
 import { compileSpec } from './recipe-for.mjs'
 import { describeSpec, specBranch, specHash, specIntegrations, stripRecipe } from '/imports/api/common/recipe-spec.mjs'
 import { renderSpecMd } from '/imports/api/common/architecture/spec-md.mjs'
-import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionBranch, companionId, companionReady, companionRepos, companionScope, documentsFor, followedFor } from './companions.mjs'
+import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionBranch, companionId, companionReady, companionRepos, companionScope, companionFiles, documentsFor, followedFor, pagesFor } from './companions.mjs'
 
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 export const HOOK_LIMITS = Object.freeze({ perScope: 10, urlChars: 2000 })
@@ -319,7 +319,7 @@ export function createRecipeService(deps) {
       if ((await instances.countDocuments({ ownerId: principal.userId })) >= RECIPE_LIMITS.instancesPerOwner) refuse(409, 'too_many', `A person runs at most ${RECIPE_LIMITS.instancesPerOwner} recipes.`)
       const { manifest } = entry
       // Diagrams as code: the slates it follows by role are Slatebox's to keep (refreshCompanions), never a caller's
-      const checked = checkConfig(manifest, manifest.id === DIAGRAMS_AS_CODE && config && typeof config === 'object' ? withoutKey(withoutKey(config, 'followed'), 'documents') : config, { partial })
+      const checked = checkConfig(manifest, manifest.id === DIAGRAMS_AS_CODE && config && typeof config === 'object' ? withoutKey(withoutKey(withoutKey(config, 'followed'), 'documents'), 'pages') : config, { partial })
       if (manifest.id === DIAGRAMS_AS_CODE && checked.repo) await branchFree(checked, null)
       const watchSlates = await checkWatched(entry, checked, projectId)
       const now = new Date(clock())
@@ -369,7 +369,7 @@ export function createRecipeService(deps) {
         if (manifest.id === DIAGRAMS_AS_CODE && given && typeof given === 'object') {
           // the slates it follows by role are Slatebox's; a companion's repository, folder and branch too
           // (its permission names that folder and branch; another repository is another companion)
-          given = { ...withoutKey(given, 'followed'), ...(instance.config?.followed && { followed: instance.config.followed }) }
+          given = { ...withoutKey(withoutKey(given, 'followed'), 'pages'), ...(instance.config?.followed && { followed: instance.config.followed }), ...(instance.config?.pages && { pages: instance.config.pages }) }
           if (instance.companionOf) for (const key of ['repo', 'folder', 'branch']) if (instance.config?.[key] !== undefined) given[key] = instance.config[key]
         }
         set.config = checkConfig(manifest, given, { partial: instance.state === 'draft' })
@@ -1121,14 +1121,24 @@ export function createRecipeService(deps) {
         }
         const slateUrl = (key) => (key === `sys:${repo}` ? slateOf(`arch-context/${repo}`) : slateOf(`arch-components/${key}`))
         const documents = followed.length ? documentsFor({ spec, folder, text: spec ? renderSpecMd(spec, { slateUrl }).slice(0, 60000) : null }) : []
+        // a Markdown page per view, which GitHub draws and links (README.md first; github-mermaid-sync/pages.mjs)
+        const slateOfShare = (shareId) => (shareId && origin() ? `${origin()}/canvas/${shareId}` : null)
+        const pages = (companion.config?.format || 'mmd') === 'mmd' ? pagesFor({ spec, followed, folder, slateUrl: slateOfShare, documents }).filter((p) => p.text.length <= 20000) : []
         const set = {}
-        // the files it kept and no longer follows (an earlier version's module graphs): its next pull request takes them out
-        const was = (companion.config?.followed || []).map((f) => f.file).filter(Boolean)
-        const retired = [...new Set([...(companion.config?.retired || []), ...was])].filter((file) => !followed.some((f) => f.file === file) && file.startsWith(folder)).slice(-100)
-        if (JSON.stringify(followed) !== JSON.stringify(companion.config?.followed || []) || JSON.stringify(documents) !== JSON.stringify(companion.config?.documents || []) || JSON.stringify(retired) !== JSON.stringify(companion.config?.retired || [])) {
-          set.config = { ...companion.config, followed, documents, ...(retired.length && { retired }) }
+        // the files it kept and no longer keeps (an earlier version's module graphs, a part gone, a page
+        // renamed): its next pull request takes them out
+        const keeps = new Set(companionFiles({ followed, documents, pages }))
+        const was = companionFiles(companion.config)
+        const retired = [...new Set([...(companion.config?.retired || []), ...was])].filter((file) => !keeps.has(file) && file.startsWith(folder)).slice(-100)
+        if (JSON.stringify(followed) !== JSON.stringify(companion.config?.followed || []) || JSON.stringify(documents) !== JSON.stringify(companion.config?.documents || []) || JSON.stringify(pages) !== JSON.stringify(companion.config?.pages || []) || JSON.stringify(retired) !== JSON.stringify(companion.config?.retired || [])) {
+          set.config = { ...withoutKey(withoutKey(companion.config || {}, 'retired'), 'pages'), followed, documents, ...(pages.length && { pages }), ...(retired.length && { retired }) }
           set.watchSlates = watchSlatesFor(entry.manifest, set.config)
         }
+        // A new file to keep, or one to take out, goes out at once in one full run (not only with the
+        // next run that touches one of its slates): an active companion whose files changed is run now.
+        const fresh = set.config ? companionFiles(set.config).filter((file) => !was.includes(file)) : []
+        const gone = set.config ? (set.config.retired || []).filter((file) => !(companion.config?.retired || []).includes(file)) : []
+        const relayout = companion.state === 'active' && (fresh.length > 0 || gone.length > 0)
         if (companion.state === 'draft' && companionReady(arch, followed)) {
           try {
             set.match = await resolveMatch(entry.manifest, matchFor(entry.manifest, set.config || companion.config), companion.ownerId)
@@ -1156,6 +1166,7 @@ export function createRecipeService(deps) {
             await queue.enqueue(companion, { kind: 'manual', by: arch.ownerId, reason: 'first run' })
             await record('recipe.enabled', companion, { outcome: 'companion' })
           } else if (set.state === 'active') await record('recipe.resumed', companion)
+          else if (relayout && companion.state === 'active') await queue.enqueue(companion, { kind: 'manual', by: arch.ownerId, reason: 'files changed' }).catch(() => null)
         }
         out.push(companion)
       }

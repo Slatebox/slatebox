@@ -35,6 +35,7 @@ import { bodyHashOf, canonicalFromModel, canonicalGraph, extractMermaid, parseMe
 import { sha1Hex } from '/imports/api/common/mermaid/canonical.mjs'
 import { DIAGRAM_LABEL, slateToDiagram } from '/imports/api/common/diagram-export/index.mjs'
 import { graphChanges, mergeGraphs } from './merge.mjs'
+import { renderPage } from './pages.mjs'
 
 const KEEP_PROPOSED = 5
 const KEEP_CONFLICTS = 50
@@ -120,6 +121,10 @@ export default async function run(ctx) {
   const only = ['slate_saved', 'recipe_event', 'manual'].includes(trigger.kind) && Array.isArray(trigger.shareIds) && trigger.shareIds.length ? new Set(trigger.shareIds) : null
   const usedPaths = new Set()
   const seen = new Set()
+  // each followed file's Mermaid as this run leaves it, for its page (config.pages): only when the
+  // page can show it with its file (its slate is exported now, or its file already says the same)
+  const pageDiagram = new Map()
+  cursor.removed = { ...(cursor.removed || {}) }
 
   // The slates mapped by hand, then those it follows by role (Living architecture's, when its "Keep the
   // diagrams in the repo too" is on: each with its file already named, docs/architecture/modules.mmd).
@@ -270,6 +275,9 @@ export default async function run(ctx) {
     const empty = Boolean(map.role) && !(ours?.nodes?.length)
     if (empty) ctx.log('info', 'empty_slate', `${name} has no notes yet; ${path} waits until it has`)
     const exporting = !empty && !(only && !only.has(map.shareId)) && out.hash !== branchNow
+    if (map.role && (!only || only.has(map.shareId) || out.hash === branchNow || empty)) pageDiagram.set(map.file || path, empty ? '' : out.mermaid)
+    // a file kept again after an earlier pull request took it out
+    delete cursor.removed[path]
     if (exporting && trigger.kind !== 'manual' && entry.proposed.length) {
       // A person changed the file on the pull request's branch (its body no longer matches the hash
       // its header says Slatebox wrote): it is not written over. The slate says so, and the next
@@ -309,26 +317,40 @@ export default async function run(ctx) {
     cursor.files[path] = small
   }
   // Living architecture's documents (SPEC.md): written one way, when their words changed since the
-  // last pull request (a push, Run now or the first run; a slate's own save leaves them be)
+  // last pull request (on any run: the words come from Living architecture's last run)
   cursor.docs = { ...(cursor.docs || {}) }
-  for (const doc of only ? [] : config.documents || []) {
+  for (const doc of config.documents || []) {
     const hash = textHash(doc.text)
     if (cursor.docs[doc.file] === hash || usedPaths.has(doc.file)) continue
     usedPaths.add(doc.file)
     files.push({ path: doc.file, content: doc.text })
     lines.push(`- \`${doc.file}\`: the architecture in words, from the same spec as the diagrams`)
     cursor.docs[doc.file] = hash
+    delete cursor.removed[doc.file]
+  }
+  // Living architecture's pages (README.md, containers.md, components/<part>.md, ...): each view as a
+  // Markdown page GitHub draws, with the same Mermaid as its .mmd file, and links up and down
+  for (const page of config.pages || []) {
+    if (!pageDiagram.has(page.diagram) || usedPaths.has(page.file)) continue
+    const text = renderPage(page, pageDiagram.get(page.diagram))
+    const hash = textHash(text)
+    if (cursor.docs[page.file] === hash) continue
+    usedPaths.add(page.file)
+    files.push({ path: page.file, content: text })
+    lines.push(`- \`${page.file}\`: the page for \`${page.diagram.split('/').pop()}\`, browsable on GitHub`)
+    cursor.docs[page.file] = hash
+    delete cursor.removed[page.file]
   }
   // Files Living architecture kept here and no longer draws (config.retired): taken out once, in the
-  // same pull request (a push, Run now or the first run)
-  cursor.removed = { ...(cursor.removed || {}) }
-  for (const file of only ? [] : config.retired || []) {
+  // same pull request (on any run: refreshCompanions also starts a full run when the list grows)
+  for (const file of config.retired || []) {
     if (cursor.removed[file] || usedPaths.has(file)) continue
     usedPaths.add(file)
     files.push({ path: file, remove: true })
     lines.push(`- \`${file}\`: taken out; Living architecture no longer draws it`)
     cursor.removed[file] = true
     delete cursor.files[file]
+    delete cursor.docs[file]
   }
   ctx.setCursor(cursor)
 
@@ -337,6 +359,7 @@ export default async function run(ctx) {
     const body = [
       ...((config.maps || []).length ? ['Slatebox keeps these diagrams in step with their slates. Merge this pull request to bring the files up to date; edit the files in any pull request and the slates follow once it merges.'] : []),
       ...((config.followed || []).length ? ['Living architecture builds these diagrams from the code; Slatebox keeps them here as Mermaid files. Merge this pull request to bring them up to date. They are a copy: change the code (or the slates), not the files.'] : []),
+      ...((config.pages || []).length ? [`Browse them on GitHub from \`${config.pages[0].file}\`: each page draws one view and links to the views above and inside it.`] : []),
       ...(files.some((f) => fileKindOf(f.path) !== 'mermaid') ? ['The draw.io and Excalidraw files follow their slates one way: change the slate, and the next pull request carries it here.'] : []),
       '',
       ...lines,

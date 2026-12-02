@@ -9,6 +9,8 @@
 //   arch-data        docs/architecture/c4/data/<repo>.mmd            (Data)
 //   arch-components  docs/architecture/c4/components/<container>.mmd (each container's Components)
 //   api              docs/architecture/api.mmd                       (the API surface)
+// (a part inside a part with a Components slate of its own: c4/components/<part>.mmd too, any depth),
+// a Markdown page per view that GitHub draws and links (github-mermaid-sync/pages.mjs: README.md first),
 // and SPEC.md beside them (the architecture in words, spec-md.mjs), kept as a document. At most
 // MAX_SLATES slates in all. Nothing reaches the default branch: the files go on a slatebox/ branch,
 // in one pull request a person merges.
@@ -60,31 +62,45 @@ export function companionBranch(arch, taken = []) {
  *   shareIdOf   Map<slateId, shareId> of the project's slates
  *   spec        Living architecture's spec of this repository (its ledger row), for its containers
  *   room        how many slates it may follow (MAX_SLATES less the slates mapped by hand)
- * → [{ shareId, role, file }], top to bottom: context, containers, data, each container's components
- * (in the spec's order), then the API surface.
+ * → [{ shareId, role, file, key? }], top to bottom: context, containers, data, each container's
+ * components (in the spec's order), the API surface, then the Components of parts inside parts, level
+ * by level (key: the element whose Components the slate draws).
  */
 export function followedFor({ repo, slateMap = {}, shareIdOf = new Map(), spec = null, folder = COMPANION_FOLDER, format = 'mmd', room = MAX_SLATES }) {
   const dir = folder && !folder.endsWith('/') ? `${folder}/` : folder || ''
   // the file kind its Diagrams as code keeps: Mermaid (.mmd or .md), or a draw.io or Excalidraw file
   const ext = ['md', 'drawio', 'excalidraw'].includes(format) ? format : 'mmd'
   const out = []
-  const add = (slateId, role, file) => {
+  const add = (slateId, role, file, key = null) => {
     const shareId = slateId ? shareIdOf.get(slateId) : null
-    if (shareId && out.length < room && !out.some((f) => f.shareId === shareId)) out.push({ shareId, role, file })
+    if (shareId && out.length < room && !out.some((f) => f.shareId === shareId)) out.push({ shareId, role, file, ...(key && { key }) })
   }
   const name = slug(String(repo).split('/').pop())
   add(slateMap[`arch-context/${repo}`], 'arch-context', `${dir}c4/context/${name}.${ext}`)
   add(slateMap[`arch-containers/${repo}`], 'arch-containers', `${dir}c4/containers/${name}.${ext}`)
   add(slateMap[`arch-data/${repo}`], 'arch-data', `${dir}c4/data/${name}.${ext}`)
+  // each part's Components, level by level: the containers' (in the spec's order), then the API
+  // surface, then the parts inside a part that have a slate of their own, at any depth
   const used = new Set()
-  for (const key of (spec?.views?.containers || []).filter((k) => (spec.views.components || {})[k])) {
-    const el = (spec.elements || []).find((e) => e.key === key)
-    let file = slug(el?.name || key)
-    if (used.has(file)) file = `${file}-${slug(key).slice(-12)}`
-    used.add(file)
-    add(slateMap[`arch-components/${key}`], 'arch-components', `${dir}c4/components/${file}.${ext}`)
+  const components = spec?.views?.components || {}
+  const seenKeys = new Set()
+  const level = (keys) => {
+    const next = []
+    for (const key of keys.filter((k) => components[k])) {
+      if (seenKeys.has(key)) continue
+      seenKeys.add(key)
+      const el = (spec.elements || []).find((e) => e.key === key)
+      let file = slug(el?.name || key)
+      if (used.has(file)) file = `${file}-${slug(key).slice(-12)}`
+      used.add(file)
+      add(slateMap[`arch-components/${key}`], 'arch-components', `${dir}c4/components/${file}.${ext}`, key)
+      next.push(...(components[key] || []))
+    }
+    return next
   }
+  let deeper = level(spec?.views?.containers || [])
   add(slateMap[`api/${repo}`], 'api', `${dir}api.${ext}`)
+  for (let depth = 0; deeper.length && depth < 8; depth += 1) deeper = level(deeper)
   return out
 }
 
@@ -93,6 +109,12 @@ export function documentsFor({ spec = null, folder = COMPANION_FOLDER, text = nu
   const dir = folder && !folder.endsWith('/') ? `${folder}/` : folder || ''
   return spec && text ? [{ file: `${dir}SPEC.md`, text }] : []
 }
+
+/** The Markdown pages a companion keeps beside the diagrams (github-mermaid-sync/pages.mjs): one per followed view. */
+export { pagesFor } from '../../recipes/github-mermaid-sync/pages.mjs'
+
+/** Every file a companion keeps in its folder: its diagrams, its documents and its pages. */
+export const companionFiles = (config) => [...(config?.followed || []), ...(config?.documents || []), ...(config?.pages || [])].map((f) => f?.file).filter(Boolean)
 
 /** Whether a companion should be on: its Living architecture is on, people kept its first diagrams (or let it apply on its own), and it has slates to keep. */
 export const companionReady = (arch, followed) => arch?.state === 'active' && Boolean(arch.firstRunKept || arch.applyMode === 'auto') && followed.length > 0

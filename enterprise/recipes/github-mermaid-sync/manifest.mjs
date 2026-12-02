@@ -72,7 +72,7 @@ export const manifest = Object.freeze({
           type: 'object',
           additionalProperties: false,
           required: ['shareId', 'role', 'file'],
-          properties: { shareId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' }, role: { type: 'string', enum: FOLLOWED_ROLES }, file: PATH },
+          properties: { shareId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' }, role: { type: 'string', enum: FOLLOWED_ROLES }, file: PATH, key: { type: 'string', maxLength: 300 } },
         },
       },
       // Files Living architecture kept here and no longer draws (an earlier version's module graphs):
@@ -85,6 +85,15 @@ export const manifest = Object.freeze({
         maxItems: 2,
         'x-slatebox-picker': 'server',
         items: { type: 'object', additionalProperties: false, required: ['file', 'text'], properties: { file: { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{1,300}\\.md$' }, text: { type: 'string', maxLength: 60000 } } },
+      },
+      // Living architecture's diagrams as pages GitHub draws and links (pages.mjs): one
+      // Markdown page per followed view (README.md, containers.md, components/<part>.md, data.md,
+      // api.md), each with its slate's Mermaid put in at run time. Kept by Slatebox like followed.
+      pages: {
+        type: 'array',
+        maxItems: MAX_SLATES,
+        'x-slatebox-picker': 'server',
+        items: { type: 'object', additionalProperties: false, required: ['file', 'diagram', 'text'], properties: { file: { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{1,300}\\.md$' }, diagram: PATH, text: { type: 'string', maxLength: 20000 } } },
       },
     },
   }),
