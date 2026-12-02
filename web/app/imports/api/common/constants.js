@@ -372,6 +372,8 @@ const CONSTANTS = {
     // The start page (/new): its use-case interview's turns (server/start/meteor.js), and the tiles it makes (start.tiles.*)
     start: {
       interview: { turn: 'start.interview.turn' },
+      // the conversation on a new slate opened from their own words: building its plan on that slate
+      talk: { build: 'start.talk.build' },
       tiles: {
         list: 'start.tiles.list',
         rename: 'start.tiles.rename',
@@ -450,6 +452,8 @@ const CONSTANTS = {
     // The signed-out "Create slate" first run (pages/FirstSlate.jsx, server/methods/first-slate.js).
     firstSlate: {
       create: 'firstSlate.create',
+      // their own words open a slate with them as its first note, and a conversation with the agent beside it
+      open: 'firstSlate.open',
       shareSeen: 'firstSlate.shareSeen',
     },
     slates: {

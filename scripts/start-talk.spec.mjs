@@ -1,0 +1,150 @@
+// The start conversation, end to end on a deployed app (owner, 2026-12-02: "it should feed into a conversation on the
+// right hand side … that first note is the opening line to the conversation … this should have read k12.io and built
+// something meaningful and specific"). Typed words on /new open a slate with them as its first note and Ask Slatebox
+// beside it, talking first: no To do / Doing board ever appears from free text.
+//   A "explanation for k12 architecture": the agent asks about k12.io with chips; tapping it reads the site (the server's
+//     "Read k12.io: N pages" line) and the reply names something from the site's own title; then a plan with a Drawing,
+//     Build it, and the drawing previewed and kept: notes, connectors, shapes or icons, a name from the site.
+//   B "help me": one open question with chips, nothing on the canvas but the note.
+//   C "track our hiring pipeline": a question with chips, then a plan with a Smart component, built into lanes.
+//   D a site that does not answer: the failure line, and the talk goes on.
+// Needs start.textTalk on (SLATEBOX_START_TEXT_TALK=1 on the deployment) and a model for start.interview. Guests are
+// disposable (removed at the end); ?probe=1 marks the traffic; the user agent stays the browser's own.
+//   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test start-talk.spec.mjs
+// SLATEBOX_START_TALK_PROD=1 allows app.slatebox.com for the read-only check (Scenario A only, one fresh guest).
+import { randomBytes } from 'node:crypto'
+import { expect, test } from '@playwright/test'
+
+const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
+const host = new URL(ORIGIN).hostname
+const prod = host === 'app.slatebox.com'
+test.skip(!['localhost', '127.0.0.1', 'test.slatebox.com'].includes(host) && !(prod && process.env.SLATEBOX_START_TALK_PROD === '1'), 'Disposable guests: a local app or test (prod only with SLATEBOX_START_TALK_PROD=1).')
+
+test.use({
+  ...(process.env.SLATEBOX_CHROMIUM ? { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } } : { channel: 'chrome' }),
+  viewport: { width: 1440, height: 900 },
+})
+test.describe.configure({ mode: 'serial' })
+test.setTimeout(300000)
+
+const panel = page => page.locator('[data-start-talk-panel]')
+const statusLines = page => page.locator('[data-start-talk-status]')
+const remove = page => page.evaluate(() => window.Meteor.callAsync('users.delete')).catch(() => null)
+// The slate as the server holds it (notes, connectors, startTalk), read through the page's own session.
+const slateOf = (page, shareId) => page.evaluate(async key => (await window.Meteor.callAsync('slates.get', { shareId: key }))?.slateBase ?? null, shareId)
+const shareKey = page => new URL(page.url()).pathname.split('/').pop()
+
+async function start(page, words) {
+  // a fresh browser context each test: no meteor token, no kept talk (the session-reuse hazard)
+  await page.goto(ORIGIN + '/new?again=1&probe=1')
+  await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (/meteor|startTalk/i.test(key)) localStorage.removeItem(key) })
+  await page.reload()
+  const box = page.locator('[data-first-text]')
+  await box.fill(words)
+  const opened = Date.now()
+  await page.getByRole('button', { name: 'Make it' }).click()
+  await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 30000 })
+  expect(Date.now() - opened, 'the canvas opens at once, before any agent turn').toBeLessThan(15000)
+  await expect(panel(page)).toBeVisible({ timeout: 20000 })
+  // their words: the first note on the canvas, and the first "you" bubble
+  await expect(page.locator('g[data-node-id]')).toHaveCount(1, { timeout: 20000 })
+  await expect(panel(page).locator('[data-chat-turn="you"]').first()).toContainText(words)
+  return shareKey(page)
+}
+const noKanban = async page => {
+  const text = await page.locator('#slateCanvas').innerText().catch(() => '')
+  expect(text).not.toMatch(/\bTo do\b[\s\S]*\bDoing\b/)
+}
+const lastAgent = page => panel(page).locator('[data-chat-turn="slatebox"]').last()
+
+test('A: explanation for k12 architecture reads k12.io and builds a specific drawing', async ({ page }) => {
+  // a term from the live k12.io title, read now (the reply must use the site, not the model's memory)
+  const home = await (await fetch('https://k12.io/', { headers: { 'user-agent': 'slatebox-probe' } }).catch(() => null))?.text?.() ?? ''
+  const title = (/<title[^>]*>([^<]*)<\/title>/i.exec(home)?.[1] || '').trim()
+  const terms = title.split(/[^A-Za-z0-9]+/).filter(word => word.length >= 4 && !/^(?:home|page|with|your|the)$/i.test(word))
+  const shareId = await start(page, 'explanation for k12 architecture')
+  try {
+    await expect(lastAgent(page)).toContainText(/k12\.io/i, { timeout: 30000 })
+    const chip = panel(page).locator('[data-start-talk-chip="k12.io"]')
+    await expect(chip).toBeVisible()
+    await noKanban(page)
+    await chip.click()
+    await expect(statusLines(page).filter({ hasText: /^Read k12\.io: \d+ pages? \(/ })).toHaveCount(1, { timeout: 40000 })
+    await expect(lastAgent(page)).not.toBeEmpty({ timeout: 30000 })
+    const reply = (await panel(page).innerText()).toLowerCase()
+    if (terms.length) expect(terms.some(term => reply.includes(term.toLowerCase())), `a term of the site's title (${title}) in the talk`).toBe(true)
+    // who it is for: a chip, or the plan already
+    const engineers = panel(page).locator('[data-start-talk-chip]').filter({ hasText: /engineer/i }).first()
+    if (await engineers.isVisible().catch(() => false)) await engineers.click()
+    else if (!(await panel(page).locator('[data-start-talk-plan]').isVisible())) await page.getByRole('button', { name: 'Make the plan now' }).click()
+    const plan = panel(page).locator('[data-start-talk-plan]')
+    await expect(plan).toBeVisible({ timeout: 45000 })
+    await expect(plan.locator('[data-board-kind="slate"]')).toHaveText('Drawing')
+    if (prod) return // read-only on prod: the talk and the plan, nothing built
+    const before = await page.locator('g[data-node-id]').count()
+    await plan.locator('[data-start-talk-build]').click()
+    // Build it reloads the slate; Ask Slatebox draws it as a preview to keep
+    await page.getByRole('button', { name: 'Keep changes' }).click({ timeout: 90000 })
+    await expect.poll(async () => page.locator('g[data-node-id]').count(), { timeout: 60000 }).toBeGreaterThanOrEqual(before + 5)
+    const slate = await slateOf(page, shareId)
+    const nodes = (slate?.nodes || []).filter(node => !node?.options?.isComment)
+    const lines = nodes.reduce((n, node) => n + (node.relationships?.associations?.length || 0), 0)
+    expect(nodes.length).toBeGreaterThanOrEqual(6)
+    expect(lines).toBeGreaterThanOrEqual(4)
+    expect(nodes.filter(node => node.options?.shapeHint && node.options.shapeHint !== 'rectangle' || node.options?.icon || node.options?.image || node.options?.vectorPath).length).toBeGreaterThanOrEqual(2)
+    const labels = nodes.map(node => String(node.options?.text || '')).join('\n').toLowerCase()
+    expect(labels).toMatch(/k12/)
+    expect(slate.options.startTalk.state).toBe('built')
+    // Ask Slatebox is itself again, the talk kept above it
+    await expect(panel(page)).toHaveCount(0)
+    await expect(page.locator('[data-start-talk-history]')).toBeVisible()
+  } finally {
+    await remove(page)
+  }
+})
+
+test('B: help me gets one open question with chips and nothing else on the canvas', async ({ page }) => {
+  test.skip(prod)
+  await start(page, 'help me')
+  try {
+    await expect(lastAgent(page)).toContainText('?', { timeout: 30000 })
+    expect(await panel(page).locator('[data-start-talk-chip]').count()).toBeGreaterThanOrEqual(2)
+    await expect(page.locator('g[data-node-id]')).toHaveCount(1)
+    await noKanban(page)
+  } finally {
+    await remove(page)
+  }
+})
+
+test('C: track our hiring pipeline is talked through into a smart component', async ({ page }) => {
+  test.skip(prod)
+  await start(page, 'track our hiring pipeline')
+  try {
+    await expect(lastAgent(page)).toContainText('?', { timeout: 30000 })
+    await noKanban(page)
+    for (let i = 0; i < 3 && !(await panel(page).locator('[data-start-talk-plan]').isVisible()); i++) {
+      const chip = panel(page).locator('[data-start-talk-chip]').first()
+      if (await chip.isVisible().catch(() => false)) await chip.click()
+      else await page.getByRole('button', { name: 'Make the plan now' }).click()
+      await page.waitForFunction(() => !document.querySelector('[data-chat-thinking]'), null, { timeout: 45000 })
+    }
+    const plan = panel(page).locator('[data-start-talk-plan]')
+    await expect(plan.locator('[data-board-kind="component"]').first()).toHaveText('Smart component', { timeout: 45000 })
+    await plan.locator('[data-start-talk-build]').click()
+    await expect.poll(async () => (await page.locator('#slateCanvas').innerText().catch(() => '')).toLowerCase(), { timeout: 120000 }).toMatch(/interview|offer/)
+  } finally {
+    await remove(page)
+  }
+})
+
+test('D: a site that does not answer is said, and the talk goes on', async ({ page }) => {
+  test.skip(prod)
+  const host = `nonexistent-${randomBytes(4).toString('hex')}.io`
+  await start(page, `explain https://${host} for my team`)
+  try {
+    await expect(statusLines(page).filter({ hasText: `Couldn’t read ${host}` })).toHaveCount(1, { timeout: 40000 })
+    await expect(lastAgent(page)).not.toBeEmpty({ timeout: 30000 })
+  } finally {
+    await remove(page)
+  }
+})

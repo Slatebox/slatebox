@@ -7,7 +7,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
-import { PersonalTiles } from '../../imports/api/common/models'
+import { PersonalTiles, Slates } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
 import req from '../methods/ai/req'
 import { resolveRequestConnection, surfaceOffFor } from '../methods/ai/ai-settings'
@@ -28,6 +28,13 @@ import { TILE_WORDS } from '../../imports/api/common/personal-tiles.mjs'
 import { TILE_RATE_LIMITS } from '../actions/start-tiles.mjs'
 import { createStartInterview } from './interview-core.mjs'
 import { createPersonalTiles } from './tiles-core.mjs'
+import { createTalkBuild } from './talk-build.mjs'
+import { createSiteReader } from '../common/site-reader.mjs'
+import { resolvePresentationSlate } from '../methods/creative-slates'
+import { applyAddComponent } from '../actions/component-add-op.mjs'
+import { growthStep } from '../growth/meteor.js'
+import { personalizationOn } from '../../imports/api/common/personal-facts.mjs'
+import { factsForIdeas } from '../../imports/api/common/personal-ideas.mjs'
 
 const FEATURE = 'start.interview'
 // A guest's build is metered under start.build (the guest allowance), a signed-in person's under personal.build.
@@ -85,10 +92,61 @@ export function createAppStartTiles(shared) {
     marker: (userId, count) => Meteor.users.updateAsync({ _id: userId }, count > 0 ? { $set: { 'profile.startTiles': count } } : { $unset: { 'profile.startTiles': true } }),
   })
   startTiles = tiles
+  talkBuild = createAppTalkBuild(shared)
   return tiles
 }
 
 let startTiles = null
+let talkBuild = null
+
+// The start conversation's slate (slate mode): one the person may edit, opened by firstSlate.open (options.startTalk).
+async function talkOf(user, shareId) {
+  const access = await resolvePresentationSlate(shareId, user._id).catch(() => null)
+  if (!access?.canEdit) return null
+  const talk = access.slateBase?.options?.startTalk
+  return talk && typeof talk === 'object' && talk.v === 1 ? talk : null
+}
+const setTalk = (shareId, patch) => Slates.updateAsync({ shareId, 'options.startTalk.v': 1 },
+  { $set: Object.fromEntries(Object.entries(patch).map(([key, value]) => ['options.startTalk.' + key, value])) })
+// The sites a person named, read for the agent (settings.start.siteReader: on, the hosts a talk, the reads a day;
+// SLATEBOX_SITE_READER=off turns reading off, as a self-host may).
+const siteReader = createSiteReader({ settings: () => (process.env.SLATEBOX_SITE_READER === 'off' ? { enabled: false } : Meteor.settings?.start?.siteReader) })
+
+// The switch for the start conversation: typed words on /new open a slate and a talk with the agent (on: settings.start.textTalk,
+// or SLATEBOX_START_TEXT_TALK=1 on the deployment). Off, /new builds from their words as before. Turning it off is a config change.
+export const textTalkOn = () => ['1', 'true', 'on'].includes(String(process.env.SLATEBOX_START_TEXT_TALK || '').toLowerCase()) || Meteor.settings?.start?.textTalk === true
+Meteor.settings.public = Meteor.settings.public || {}
+Meteor.settings.public.start = { ...(Meteor.settings.public.start || {}), textTalk: textTalkOn() }
+const event = (user, step) => growthStep(user._id, step)
+
+/** Building a start conversation's plan on its slate (server/start/talk-build.mjs), over the app's collections. */
+function createAppTalkBuild(shared) {
+  return createTalkBuild({
+    loadUser,
+    talkOf,
+    allowed: (user) => allowedFor(user, buildFeature(user)),
+    lock: lockOn('startTileAvailableAt', 300000),
+    run: refusing((user, fn) => runAIAction({ feature: buildFeature(user), userId: user._id, estimateMicros: (ESTIMATES['personal.build'] ?? 5000) * 2 }, fn)),
+    draft: refusing((input) => draftForTile(input), DRAFT_WORDS),
+    library: { saveMade: (principal, input) => shared.library.saveMade(principal, input) },
+    // add_component on this slate, as an agent's would: placed beside everything already there
+    async addBoard({ principal, shareId, itemId, key }) {
+      const slate = (await shared.resolveSlateForUser(shareId, principal.userId))?.slate
+      if (!slate) throw Object.assign(new Error('This slate is unavailable.'), { status: 404, code: 'not_found' })
+      const plan = { message: 'Built from your start conversation.', operations: [{ kind: 'add_component', library: { itemId }, expectedRevision: slate.revision ?? 0 }] }
+      const { body } = await applyAddComponent(principal, { shareId, plan }, { deps: shared, mode: 'save', now: Date.now, idempotencyKey: key, resource: slate })
+      return { boardId: body.boardId }
+    },
+    setTalk,
+    async facts(user) {
+      if (user.isAnonymous) return ''
+      if (!personalizationOn(await profileStore.getSettings(user._id))) return ''
+      return factsForIdeas((await profileStore.forPrompt(user._id)) || '')
+    },
+    event,
+  })
+}
+
 const interview = createStartInterview({
   loadUser,
   profile: profileStore,
@@ -104,6 +162,19 @@ const interview = createStartInterview({
   // the meter's own refusal (a Meteor.Error) reaches the page as it is, so the talk shows its way on (PayNotice)
   run: (userId, fn) => runAIAction({ feature: FEATURE, userId }, fn),
   request: (opts) => req(opts),
+  siteReader,
+  // slate mode: write access to the slate, and the plan kept on it (never taken back from the page)
+  talk: {
+    canWrite: async (user, shareId) => Boolean(await talkOf(user, shareId)),
+    async savePlan(user, shareId, { plan, summary, turns }) {
+      await setTalk(shareId, { plan, summary, planAt: new Date() })
+      growthStep(user._id, 'start-plan')
+      void turns
+    },
+    event(user, step, sites) {
+      if (step === 'start-site' && sites?.length) growthStep(user._id, 'start-site')
+    },
+  },
   tiles: {
     full: (userId) => startTiles.full(userId),
     revisable: (principal, tileId) => startTiles.revisable(principal, tileId),
@@ -122,13 +193,24 @@ Meteor.methods({
   // The person's answer: the agent's next question, or its plan (kept as their tile). A guest's account is enough.
   async [CONSTANTS.methods.start.interview.turn](input) {
     const user = this.userId ? await loadUser(this.userId) : null
+    // the address counts site reads per network (settings.start.siteReader.perAddressPerDay); never one the page sends
+    const principal = user ? { ...principalFromUser(user, API_TOKEN_SCOPES), address: this.connection?.clientAddress || null } : null
+    try { return await interview.turn(principal, input) } catch (error) {
+      if (input?.shareId && user) growthStep(user._id, 'start-fallback')
+      throw said(error)
+    }
+  },
+  // Build it, on a start conversation's slate: its components drafted and added there, and the drawing's brief back to the page.
+  async [CONSTANTS.methods.start.talk.build](input) {
+    const user = this.userId ? await loadUser(this.userId) : null
     const principal = user ? principalFromUser(user, API_TOKEN_SCOPES) : null
-    try { return await interview.turn(principal, input) } catch (error) { throw said(error) }
+    if (!talkBuild) throw new Meteor.Error('unavailable', 'Building is not ready yet. Try again in a moment.')
+    try { return await talkBuild.build(principal, { shareId: input?.shareId }) } catch (error) { throw said(error) }
   },
 })
 
 // A person's calls, per minute (start.interview.turn, build and rebuild are also AI methods: metering/limits.mjs).
-for (const [name, count] of Object.entries(TILE_RATE_LIMITS)) {
+for (const [name, count] of Object.entries({ ...TILE_RATE_LIMITS, [CONSTANTS.methods.start.talk.build]: 6 })) {
   DDPRateLimiter.addRule({ type: 'method', name, userId: (userId) => Boolean(userId) }, count, 60000)
 }
 

@@ -123,8 +123,19 @@ export function readPromptKind(kind) {
   return { moment, offer }
 }
 
+// Side steps too: the start conversation (typed words on /new open a slate and a talk with the agent, which reads a
+// site the person named, proposes a plan and builds it), once per account each, and a talk that could not go on.
+export const START_STEPS = Object.freeze(['start-talk', 'start-site', 'start-plan', 'start-built', 'start-fallback'])
+export const START_STEP_LABELS = Object.freeze({
+  'start-talk': 'Started a conversation from their own words',
+  'start-site': 'Had a site read for their slate',
+  'start-plan': 'Got a plan from the start conversation',
+  'start-built': 'Built the start conversation’s plan',
+  'start-fallback': 'Start conversation could not go on',
+})
+
 /** Every side step beside the funnel. */
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

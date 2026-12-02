@@ -247,7 +247,8 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
   // side steps, apart from the free allowance's own two and never inside the funnel's shares
   // Restated (paid funnel, 2026-11-30): the next-step offers' side steps follow them (growth-prompts.test.mjs): shown,
   // clicked and converted, and (after its review) shown and clicked through an agent's door.
-  assert.deepEqual(SIDE_STEPS, [...AGENT_STEPS, ...STARTER_STEPS, 'prompt-shown', 'prompt-clicked', 'prompt-converted', 'prompt-agent-shown', 'prompt-agent-clicked'])
+  assert.deepEqual(SIDE_STEPS, [...AGENT_STEPS, ...STARTER_STEPS, 'prompt-shown', 'prompt-clicked', 'prompt-converted', 'prompt-agent-shown', 'prompt-agent-clicked',
+    'start-talk', 'start-site', 'start-plan', 'start-built', 'start-fallback'])
   for (const step of STARTER_STEPS) {
     assert.ok(!AGENT_STEPS.includes(step) && !STEPS.includes(step), step)
     assert.doesNotMatch(STARTER_STEP_LABELS[step], /\bAI\b/)

@@ -33,7 +33,7 @@ import SpaOutlined from '@mui/icons-material/SpaOutlined'
 import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
-import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, firstSlatePlan, jobOf, startRecord, validWith } from '../../api/common/first-slate.mjs'
+import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
 import { initialPrompt, createSlateWithAIContent } from '../jotai/atoms'
 import SlateLoading from '../components/SlateLoading'
 import StartInterview from '../components/start/StartInterview'
@@ -141,20 +141,23 @@ export default function FirstSlate() {
   useEffect(() => { if (stepJob && !building) heading.current?.focus() }, [stepJob, building])
 
   async function create(answer) {
-    const plan = answer.via === 'text' ? null : firstSlatePlan(answer.via === 'skip' ? {} : answer)
+    const plan = answer.via === 'text' || answer.via === 'talk' ? null : firstSlatePlan(answer.via === 'skip' ? {} : answer)
     setError('')
-    setBuilding(plan ? buildingLine(plan.title) : 'Building your board…')
+    setBuilding(answer.via === 'talk' ? 'Opening…' : plan ? buildingLine(plan.title) : 'Building your board…')
     // The same answer, tried again, names the same request: the server makes its slate once.
     const key = JSON.stringify([answer.job, answer.with, answer.text, answer.via])
     if (!requests.current.has(key)) requests.current.set(key, Random.id())
     try {
       // The guest is made on the click: a visitor who leaves before choosing leaves nothing behind.
       if (!Meteor.userId()) await createAnonymousUser()
-      const shareId = await Meteor.callAsync(CONSTANTS.methods.firstSlate.create, {
-        job: answer.job ?? null, with: answer.with ?? null, text: answer.text ?? null, via: answer.via, requestId: requests.current.get(key),
-      })
+      // their own words, talked through: the slate opens with them as its first note and the agent asks before it builds
+      const shareId = answer.via === 'talk'
+        ? await Meteor.callAsync(CONSTANTS.methods.firstSlate.open, { text: answer.text, requestId: requests.current.get(key) })
+        : await Meteor.callAsync(CONSTANTS.methods.firstSlate.create, {
+          job: answer.job ?? null, with: answer.with ?? null, text: answer.text ?? null, via: answer.via, requestId: requests.current.get(key),
+        })
       if (!shareId) throw new Error('Missing share ID')
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(startRecord({ job: plan?.job, with: plan?.with, via: answer.via }))) } catch { /* Private browsing can block storage; the account remembers. */ }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(startRecord({ job: plan?.job, with: plan?.with, via: answer.via === 'talk' ? 'text' : answer.via }))) } catch { /* Private browsing can block storage; the account remembers. */ }
       setPrompt('')
       setAIContext(null)
       navigate('/canvas/' + shareId, { replace: true })
@@ -231,9 +234,13 @@ export default function FirstSlate() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(startRecord({ via: 'empty' }))) } catch { /* Asked again next time. */ }
     navigate(to, { replace: true })
   }
+  // Their own words: anything structured (a launch, pipeline or budget brief, columns, steps, a list) builds at once;
+  // anything else opens a slate with their words as its first note and a conversation with the agent beside it.
   const submitText = event => {
     event?.preventDefault()
-    if (text.trim()) create({ text: text.trim(), via: 'text' })
+    const words = text.trim()
+    if (!words) return
+    create({ text: words, via: Meteor.settings.public?.start?.textTalk === true && textRoute(words) === 'talk' ? 'talk' : 'text' })
   }
 
   if (building) return <Box component="main"><SlateLoading label={building} /></Box>

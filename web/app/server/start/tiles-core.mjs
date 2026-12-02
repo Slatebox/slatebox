@@ -24,8 +24,7 @@ import { personalizationOn } from '../../imports/api/common/personal-facts.mjs'
 import { factsForIdeas } from '../../imports/api/common/personal-ideas.mjs'
 import { StartError } from '../../imports/api/common/start-interview.mjs'
 import { TILE_LIMITS, TILE_WORDS, publicTile, revisedTile, sortTiles, tileFromTalk, tileTitle, validTileId } from '../../imports/api/common/personal-tiles.mjs'
-import { repairComponent } from '../../imports/api/common/builder-freeform.mjs'
-import { buildProblems } from '../personal/core.mjs'
+import { draftBoards } from './talk-build.mjs'
 
 const fail = (status, code, message, details) => new StartError(code, message, status, details)
 const notFound = () => fail(404, 'not_found', TILE_WORDS.notFound)
@@ -157,21 +156,13 @@ export function createPersonalTiles(deps) {
     try {
       const itemIds = drafted ? pending : await deps.run(user, async () => {
         const facts = await factsFor(user)
-        const ids = [...pending]
-        for (const [index, board] of tile.plan.boards.entries()) {
-          if (index < ids.length) continue
-          const workshop = await deps.draft({ userId: user._id, brief: board.brief, format: board.kind, tile: { summary: tile.interview.summary, name: board.name, why: board.why, facts } })
-          const problems = buildProblems(workshop, board.kind, board.brief)
-          // the gate's words are written for the agent: the person reads plain ones, the detail stays in details
-          if (problems.length) throw fail(422, 'weak_draft', TILE_WORDS.weakDraft, { problems, board: index })
-          const made = board.kind === 'grid' ? workshop : repairComponent(workshop, { message: board.brief }).workshop
-          // the board is called what the plan called it (what the person saw), so the slate's boards read as the plan did
-          const title = String(board.name || '').trim() || String(made.title || '').trim() || `${tile.title} ${index + 1}`
-          const saved = await deps.library.saveMade(principal, { workshop: { ...made, title }, title, summary: board.why, madeFor: { kind: 'tile', tileId: tile._id } })
-          ids.push(saved.itemId)
-          await rows.updateOne({ _id: tile._id, userId: tile.userId }, { $set: { pending: { fresh, libraryDraftIds: [...ids] } } })
-        }
-        return ids
+        // the drafting is shared with a start conversation's build (talk-build.mjs draftBoards)
+        const drafted = await draftBoards(deps, {
+          principal, user, boards: tile.plan.boards, summary: tile.interview.summary, facts, madeFor: { kind: 'tile', tileId: tile._id },
+          skip: pending.length, fallbackTitle: tile.title,
+          onSaved: (ids) => rows.updateOne({ _id: tile._id, userId: tile.userId }, { $set: { pending: { fresh, libraryDraftIds: [...pending, ...ids] } } }),
+        })
+        return [...pending, ...drafted]
       })
       let opened
       try {

@@ -21,8 +21,9 @@ import { factsForIdeas } from '../../imports/api/common/personal-ideas.mjs'
 import { toolLines } from '../../imports/api/common/interview.mjs'
 import { personalizationOn } from '../../imports/api/common/personal-facts.mjs'
 import {
-  ASK_TOOL_NAME, BOARD_KINDS, PLAN_TOOL_NAME, START_LIMITS, START_OPENING, START_WORDS, StartError, TILE_ICON_IDS, checkStartHistory, iconLines, mustPlan, readStartTurn,
+  ASK_TOOL_NAME, BOARD_KINDS, PLAN_TOOL_NAME, SLATE_BOARD_KINDS, START_LIMITS, START_OPENING, START_WORDS, StartError, TILE_ICON_IDS, checkStartHistory, iconLines, mustPlan, readStartTurn, talkWords,
 } from '../../imports/api/common/start-interview.mjs'
+import { siteHostsFromTurns } from '../common/site-reader.mjs'
 import { TILE_WORDS, validTileId } from '../../imports/api/common/personal-tiles.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { wrapData } from '../ai-control/render.mjs'
@@ -64,11 +65,94 @@ export const PLAN_PARAMETERS = Object.freeze({
   },
 })
 
+// Slate mode (the conversation on a new slate): ask carries suggested answers, and a plan may hold one drawing, a line on
+// what the site says and a refining question.
+export const TALK_ASK_PARAMETERS = Object.freeze({
+  type: 'object',
+  additionalProperties: false,
+  required: ['question'],
+  properties: {
+    question: { type: 'string', minLength: 1, maxLength: START_LIMITS.question },
+    suggestions: { type: 'array', maxItems: START_LIMITS.suggestions, items: { type: 'string', minLength: 1, maxLength: START_LIMITS.suggestion } },
+  },
+})
+export const TALK_PLAN_PARAMETERS = Object.freeze({
+  ...PLAN_PARAMETERS,
+  properties: {
+    ...PLAN_PARAMETERS.properties,
+    read: { type: 'string', maxLength: START_LIMITS.read },
+    next: { type: 'string', maxLength: START_LIMITS.next },
+    boards: {
+      ...PLAN_PARAMETERS.properties.boards,
+      maxItems: START_LIMITS.talkBoards,
+      items: { ...PLAN_PARAMETERS.properties.boards.items, properties: { ...PLAN_PARAMETERS.properties.boards.items.properties, kind: { type: 'string', enum: [...SLATE_BOARD_KINDS] } } },
+    },
+  },
+})
+
 /** The two tools as a request sends them: their descriptions the published tool.ask and tool.propose_plan, read now. */
 export const startTools = (text = promptText) => ({
   ask: { name: ASK_TOOL_NAME, description: text('tool.ask'), parameters: ASK_PARAMETERS },
   plan: { name: PLAN_TOOL_NAME, description: text('tool.propose_plan', { icons: TILE_ICON_IDS.join(', '), maxBoards: START_LIMITS.boards, kinds: BOARD_KINDS.join(', ') }), parameters: PLAN_PARAMETERS },
 })
+
+/** Slate mode's two tools: their descriptions tool.talk_ask and tool.talk_plan. */
+export const talkTools = (text = promptText) => ({
+  ask: { name: ASK_TOOL_NAME, description: text('tool.talk_ask'), parameters: TALK_ASK_PARAMETERS },
+  plan: { name: PLAN_TOOL_NAME, description: text('tool.talk_plan', { icons: TILE_ICON_IDS.join(', '), maxBoards: START_LIMITS.talkBoards, kinds: SLATE_BOARD_KINDS.join(', ') }), parameters: TALK_PLAN_PARAMETERS },
+})
+
+/** The values start.talk.system renders with: the bounds, the icons, and what Slatebox read on the site (outside data), or why it could not. */
+export function talkValues({ site = '', siteNote = '' } = {}) {
+  const read = typeof site === 'string' ? site.trim() : ''
+  const note = typeof siteNote === 'string' ? siteNote.trim() : ''
+  return {
+    maxBoards: START_LIMITS.talkBoards, planBy: START_LIMITS.talkPlanBy, icons: iconLines(),
+    hasSite: Boolean(read), hasSiteNote: Boolean(note), ...(read && { site: read }), ...(note && { siteNote: note }),
+  }
+}
+
+/**
+ * Slate mode's request: start.talk.system (with the site, as data), the talk with every turn wrapped as data, the
+ * new message, and start.interview.first after the first message (or start.talk.plan when the plan is due).
+ */
+export function talkRequest({ site = '', siteNote = '', history = [], message, planNow = false, text = promptText } = {}) {
+  const planOnly = mustPlan(history, planNow, { slateMode: true })
+  const { ask, plan } = talkTools(text)
+  const first = history.length === 0
+  const tail = planOnly ? text('start.talk.plan', { maxBoards: START_LIMITS.talkBoards }) : first ? text('start.interview.first') : ''
+  return {
+    feature: 'start.interview',
+    sdkChat: true,
+    system: text('start.talk.system', talkValues({ site, siteNote })),
+    prompts: [
+      ...history.map(({ role, content }) => ({ role, content: role === 'user' ? answerData(content) : questionData(content) })),
+      { role: 'user', content: answerData(message) + (tail ? '\n\n' + tail : '') },
+    ],
+    functions: planOnly ? [plan] : [ask, plan],
+    ...(planOnly ? { function_call: { name: plan.name } } : { allowPlainText: true }),
+    maxResponseValidationRetries: 1,
+    validateResponse: ({ message: answer, toolCall }) => {
+      try {
+        readStartTurn({ toolCall, text: textOf(answer) }, { planOnly, slateMode: true })
+        return null
+      } catch (error) {
+        const problem = typeof error?.message === 'string' ? error.message.slice(0, 400) : ''
+        return { code: 'invalid-start-turn', retryPrompt: text('start.interview.retry', { planOnly, ...(problem && { problem }) }) }
+      }
+    },
+  }
+}
+
+/** The status line the server writes for a site it read, or could not (never the model's words). */
+export function siteStatusLine(digest) {
+  if (!digest) return ''
+  if (digest.ok) return talkWords('read', { host: digest.host, n: digest.pages.length, names: digest.pages.join(', ') })
+  const key = { robots: 'robots', notPublic: 'notPublic', capped: 'capped', off: '' }[digest.reason] ?? 'unreachable'
+  return key ? talkWords(key, { host: digest.host }) : ''
+}
+// What the agent hears when a site could not be read (server words, never the site's).
+const SITE_NOTES = { robots: 'its robots.txt asks tools like Slatebox not to read it.', notPublic: 'it is not a public https site.', capped: 'today\'s site reads are used up.', timeout: 'it did not answer in time.', refused: 'it did not answer.', empty: 'it had no readable text.' }
 
 /** The values start.interview.system renders with: the bounds, the icons, and what is known (as data). */
 export function startValues({ facts = '', tools = '' } = {}) {
@@ -150,11 +234,76 @@ export function createStartInterview(deps) {
     return { facts: factsForIdeas(facts || ''), tools: toolLines(tools) }
   }
 
+  /**
+   * Slate mode: the conversation on a new slate (input.shareId), opened by firstSlate.open. Write access to the slate
+   * instead of room for a tile; the sites the person named are read (deps.siteReader) before the model is asked; the
+   * plan is kept on the slate (deps.talk.savePlan), never taken back from the browser.
+   * → { reply, suggestions?, siteStatus } | { plan, siteStatus }
+   */
+  async function talkTurn(principal, input) {
+    const message = input?.message
+    if (typeof input.shareId !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(input.shareId)) throw new StartError('not-found', 'This slate is unavailable.', 404)
+    if (typeof message !== 'string' || !message.trim() || message.length > START_LIMITS.message) throw new StartError('invalid-turn', START_WORDS.message)
+    const history = checkStartHistory(input.history ?? [])
+    if (history.filter((turn) => turn.role === 'user').length >= START_LIMITS.talkAnswers) throw new StartError('invalid-history', START_WORDS.done)
+    const user = principal?.userId ? await deps.loadUser(principal.userId) : null
+    if (!user) throw new StartError('sign-in', 'Open Slatebox again to talk it through.', 403)
+    if (!deps.talk || !(await deps.talk.canWrite(user, input.shareId))) throw new StartError('not-found', 'This slate is unavailable.', 404)
+    const planNow = input.planNow === true
+    const off = await deps.surfaceOff(user._id)
+    if (off) throw new StartError('turned-off', offWords(off.message), 403)
+    if (await deps.modelMissing(user._id)) throw new StartError('no-model', START_WORDS.noModel, 409)
+    await deps.allowed(user)
+    const release = await deps.lock(user._id)
+    if (!release) throw new StartError('busy', START_WORDS.busy, 409)
+    const words = message.trim()
+    const siteStatus = []
+    const sites = []
+    try {
+      const turn = await deps.run(user._id, async () => {
+        // the sites the person named (their own turns only: a chip they tapped is their words), read or from the cache
+        const turns = [...history, { role: 'user', content: words }]
+        let site = ''
+        const notes = []
+        if (deps.siteReader) {
+          for (const host of siteHostsFromTurns(turns)) {
+            const digest = await deps.siteReader.read(host, { userId: user._id, guest: Boolean(user.isAnonymous), address: principal?.address ?? null })
+            sites.push({ host: digest.host, ok: Boolean(digest.ok), pages: digest.pages?.length ?? 0, reason: digest.reason ?? null, cached: Boolean(digest.cached) })
+            const line = siteStatusLine(digest)
+            if (line) siteStatus.push(line)
+            if (digest.ok) site += (site ? '\n\n' : '') + `# ${digest.host}\n${digest.text}`
+            else if (SITE_NOTES[digest.reason]) notes.push(`${digest.host}: ${SITE_NOTES[digest.reason]}`)
+          }
+        }
+        const opts = talkRequest({ site: site.slice(0, 8000), siteNote: notes.join(' '), history, message: words, planNow, text })
+        const answer = await deps.request({ ...opts, userId: user._id })
+        if (answer?.abort) {
+          if (answer.disabled) throw new StartError('turned-off', offWords(answer.abortMessage), 403)
+          if (answer.unusable && !answer.chosenLabel) throw new StartError('no-model', START_WORDS.noModel, 409)
+          if ((answer.capability || answer.unusable) && answer.abortMessage) throw new StartError('reply-unavailable', answer.abortMessage, 409)
+          throw new StartError('reply-unavailable', START_WORDS.failed, 409)
+        }
+        try {
+          return readStartTurn({ toolCall: answer?.toolCall || null, text: textOf(answer?.message) }, { planOnly: mustPlan(history, planNow, { slateMode: true }), slateMode: true })
+        } catch {
+          throw new StartError('reply-unavailable', START_WORDS.failed, 409)
+        }
+      })
+      deps.talk.event?.(user, 'start-site', sites)
+      if (turn.kind === 'ask') return { reply: turn.question, ...(turn.suggestions && { suggestions: turn.suggestions }), siteStatus }
+      await deps.talk.savePlan(user, input.shareId, { plan: turn.plan, summary: turn.summary, turns: history.filter((t) => t.role === 'user').length + 1 })
+      return { plan: turn.plan, siteStatus }
+    } finally {
+      await release()
+    }
+  }
+
   return {
     opening: START_OPENING,
 
     /** The person's answer, and the agent's next question or its plan. → { reply } | { plan, tile } */
     async turn(principal, input = {}) {
+      if (input?.shareId !== undefined && input?.shareId !== null) return talkTurn(principal, input)
       const message = input?.message
       if (typeof message !== 'string' || !message.trim() || message.length > START_LIMITS.message) throw new StartError('invalid-turn', START_WORDS.message)
       const history = checkStartHistory(input.history ?? [])

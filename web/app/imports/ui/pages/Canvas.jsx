@@ -60,6 +60,7 @@ import {
   signOffDialog,
   signOffCount,
   importDiagramDialog,
+  agentStarterRun,
 } from '../jotai/atoms'
 
 // global models
@@ -80,6 +81,10 @@ import MoveAnywayDialog from '../components/workshop/MoveAnywayDialog'
 import useConversationPreview from '../components/useConversationPreview'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 // A board's conversation (its lane, rule and map sentences) loads only on a slate that holds a board.
+// A slate opened from the person's own words on /new: Ask Slatebox is a conversation with the agent first (start/StartTalkPanel).
+const StartTalkPanel = React.lazy(() => import('../components/start/StartTalkPanel'))
+const StartTalkHistory = React.lazy(() => import('../components/start/StartTalkPanel').then((m) => ({ default: m.StartTalkHistory })))
+const START_DRAW_KEY = (shareId) => `slatebox.startTalk.draw.${shareId}`
 const loadWorkshopConversation = () => import('../components/workshop/WorkshopConversation')
 const WorkshopConversation = React.lazy(loadWorkshopConversation)
 import { WorkshopOutcomes, WorkshopStatus } from '../components/workshop/WorkshopChrome'
@@ -195,6 +200,20 @@ export default function Canvas() {
   const theme = useTheme()
   const slate = React.useRef(null)
   const [nativeBoard,setNativeBoard] = React.useState(null)
+  // A start conversation's plan just built (StartTalkPanel's Build it, then a reload): its drawing is asked of Ask Slatebox
+  // once, as a starter is, so the person sees the preview and keeps it or not.
+  const setStartDraw = useSetAtom(agentStarterRun)
+  React.useEffect(() => {
+    if (nativeBoard?.options?.startTalk?.state !== 'built' || !id) return
+    // the panel kept it under the slate's share id; the conversation is keyed by the route's id (the same for a new slate)
+    const keys = [...new Set([nativeBoard.shareId, id].filter(Boolean))]
+    let brief = null
+    try {
+      for (const key of keys) brief = brief || localStorage.getItem(START_DRAW_KEY(key))
+      for (const key of keys) localStorage.removeItem(START_DRAW_KEY(key))
+    } catch { /* nothing to draw */ }
+    if (brief) setStartDraw({ shareId: id, text: brief, nonce: Date.now() })
+  }, [id, nativeBoard?.options?.startTalk?.state])
   const [nativeChatOpen,setNativeChatOpen] = useAtom(conversationOpen)
   const [chatMinimised,setChatMinimised] = useAtom(conversationMinimised)
   // The + menu's "Boards and starters" row asks for the library: Ask Slatebox opens on it (or sends the add message).
@@ -901,6 +920,7 @@ export default function Canvas() {
     const authored = sBase.creative?.model?.kind === 'workshop' ? sBase.creative.model.workshop : null
     const openConversation = authored ? window.innerWidth >= 1000 || Boolean(authored.lanes?.[0]?.station && !sBase.creative.revision) || Boolean(sBase.options?.firstRun && !sBase.creative.revision)
       : !sBase.creative && Boolean(isNew || sBase.options?.creationBrief || sBase.nativeConversationRevision || !(sBase.nodes||[]).length)
+    // (a start conversation's slate, firstSlate.open, carries creationBrief: Ask Slatebox opens beside it at every width)
     // A phone's view mode opens clean: Ask Slatebox waits under the canvas until it is asked for.
     const openConversationNow = openConversation && !phoneViewRef.current
     pendingConversationFit.current = openConversationNow && !sBase.creative ? slate.current : null
@@ -1681,7 +1701,12 @@ export default function Canvas() {
             onClose={(_, reason) => { if (reason !== 'clickaway') setMediaNotice(null) }} autoHideDuration={5000}
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />
         </div>
-        {canShowConversation && (nativeChatOpen || askKept || conversationMounted) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}>{workshopSlate
+        {canShowConversation && (nativeChatOpen || askKept || conversationMounted) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}>{nativeBoard?.options?.startTalk?.state === 'talk'
+          ? <React.Suspense fallback={null}><StartTalkPanel key={'talk-' + id} shareId={id} startTalk={nativeBoard.options.startTalk}
+              onClose={() => setNativeChatOpen(false)}
+              // the plan's boards are on the slate now (and the drawing, if any, is asked for after the reload): the page reads it again
+              onBuilt={() => reloadPage()} /></React.Suspense>
+          : workshopSlate
           ? <React.Suspense fallback={null}><WorkshopConversation key={id} shareId={id} board={current} boards={boards} onChangeBoard={changeBoard} library={libraryRequest}
               firstRun={nativeBoard?.options?.firstRun ?? null} creationBrief={nativeBoard?.options?.firstRun ? nativeBoard.options.creationBrief ?? null : null}
               onKept={kept => {
@@ -1695,7 +1720,11 @@ export default function Canvas() {
               canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)}
               readNodes={()=>JSON.stringify(JSON.parse(slate.current.exportJSON()).nodes)} /></React.Suspense>
           : <React.Suspense fallback={null}><NativeCanvasConversation key={id} shareId={id} board={nativeBoard} library={libraryRequest}
-              about={<AskAboutNote send={(ids, pkg) => updateNode([pkg], ids.map((nid) => slate.current?.v2?.getNode(nid)))} />}
+              about={<>
+                {/* the start conversation this slate began with, kept above Ask Slatebox once its plan is built */}
+                {nativeBoard?.options?.startTalk?.state === 'built' && <React.Suspense fallback={null}><StartTalkHistory shareId={id} /></React.Suspense>}
+                <AskAboutNote send={(ids, pkg) => updateNode([pkg], ids.map((nid) => slate.current?.v2?.getNode(nid)))} />
+              </>}
               onClose={()=>setNativeChatOpen(false)}
               onKeeping={asked=>expectOwnRuns(slate.current, asked, kept=>kept?.revisions)}
               onKeep={kept=>{

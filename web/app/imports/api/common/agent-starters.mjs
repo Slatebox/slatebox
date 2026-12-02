@@ -50,7 +50,9 @@ export const ORIGINS = Object.freeze(['library-board', 'library-presentation', '
 export function starterOrigin(slate, { openNotes = 0 } = {}) {
   if (!slate || typeof slate !== 'object') return null
   const options = slate.options || {}
-  if (options.firstRun || options.creationBrief || slate.library?.mode) return null
+  // a start conversation's slate (firstSlate.open) gets starters once its plan is built, like any slate that opened filled
+  const talkBuilt = options.startTalk?.state === 'built'
+  if (options.firstRun || (options.creationBrief && !talkBuilt) || slate.library?.mode) return null
   const kind = slate.creative?.model?.kind ?? null
   // the full-page creative boards (a listening room, a darkroom) have no conversation
   if (kind && kind !== 'workshop') return null

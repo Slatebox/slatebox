@@ -249,7 +249,35 @@ export function resolveFirstText(input) {
     const [job, withId] = KEYWORD_JOB[found[1]] ?? found[1].split('.')
     return { route: 'keyword', key: 'text.' + found[1], plan: found[1], job, with: withId ?? null, title: titled(text) }
   }
-  return { route: 'phrase', key: 'text.phrase', title: titled(text), board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', titled(text)) } }
+  // Anything else is never a generic board with their words pasted as its one card (owner, 2026-12-02): the slate
+  // opens with their words as its first note, and Ask Slatebox takes it from there.
+  return { route: 'phrase', key: 'text.phrase', title: titled(text), board: null }
+}
+
+/**
+ * Whether their own words open a board at once ('structured': a launch, pipeline or budget brief, lanes or columns,
+ * typed steps, a list) or a conversation with the agent first ('talk': everything else, a job's keywords included,
+ * so "track our hiring pipeline" is talked through rather than given a stock board). Pure; no agent call.
+ */
+export function textRoute(input) {
+  const text = tidy(input)
+  if (!text) return 'talk'
+  const brief = text.replace(/\s*\n\s*/g, ' ')
+  if (BRIEF_OPENER.test(brief) || LANES_OPENER.test(brief)) return 'structured'
+  const columns = COLUMNS.exec(brief)
+  if (columns && /,|\band\b/i.test(columns[1])) return 'structured'
+  if (/→|->/.test(text)) return 'structured'
+  return itemsOf(text).length > 1 ? 'structured' : 'talk'
+}
+
+/** The note their own words make on a slate opened for a conversation: the slate's first note, a heading at the top left. */
+export const BRIEF_NOTE_ID = 'first-run-brief'
+export function briefNote(text) {
+  const words = tidy(text).slice(0, FIRST_TEXT_LIMIT)
+  const lines = Math.max(1, Math.ceil(words.length / 32))
+  return { options: { id: BRIEF_NOTE_ID, name: 'What this slate is for', text: words, xPos: 40, yPos: 40, width: 360,
+    height: Math.min(400, Math.round(lines * 22 * 1.4 + 36)), shapeHint: 'rectangle', backgroundColor: '#ffffff', foregroundColor: '#1f2a37',
+    borderColor: '#c9ced6', borderWidth: 1, fontSize: 20, fontWeight: 'bold' }, relationships: { associations: [] } }
 }
 
 // The first lane a lanes brief names ("Make a workshop with Ideas, Pilot and Done" → Ideas).
@@ -264,6 +292,10 @@ export function firstTextPlan(input) {
   const creationBrief = tidy(input).slice(0, FIRST_TEXT_LIMIT)
   if (read.route === 'keyword') {
     return { ...clone(PLANS[read.plan]), key: read.key, route: read.route, job: read.job, with: read.with, title: read.title, creationBrief }
+  }
+  // their words, no board: the slate opens with them as its first note, and Ask Slatebox takes it from there
+  if (!read.board) {
+    return { key: read.key, route: read.route, job: null, with: null, title: read.title, board: null, creationBrief, note: null, starters: [], share: null }
   }
   const lanes = read.board.kind === 'preset'
   return {

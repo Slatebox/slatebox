@@ -13,6 +13,8 @@ const retiredFlags = ['isTemplate', 'templateApproved', 'isCommunity', 'isFeatur
 export const protectedOptions = new Set([
   'id', 'shareId', 'userId', 'orgId', 'isPrivate', 'isUnlisted', 'isPublic',
   'allowCollaboration', 'isSharing', 'accessKey', 'url_name', ...retiredFlags,
+  // the start conversation's state and plan (server/start): the server keeps them, never a page's save
+  'startTalk',
 ])
 
 export function validOptionKey(key) {

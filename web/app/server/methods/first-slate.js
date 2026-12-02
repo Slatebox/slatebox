@@ -7,7 +7,8 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
-import { FIRST_SLATE_VERSION, FIRST_TEXT_LIMIT, JOBS, firstSlatePlan, firstTextPlan, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
+import { FIRST_SLATE_VERSION, FIRST_TEXT_LIMIT, JOBS, briefNote, firstSlatePlan, firstTextPlan, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
+import { growthStep } from '../growth/meteor.js'
 import { firstSlateContent } from '../first-slate-board.mjs'
 import { createWorkshopSlate } from './creative-slates'
 import { Slates } from '../../imports/api/common/models'
@@ -45,6 +46,30 @@ Meteor.methods({
     await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'profile.start': start } })
     return shareId
   },
+  // Their own words, talked through (start.textTalk on): a slate with their words as its first note and nothing else,
+  // and options.startTalk, so Ask Slatebox opens beside it as a conversation with the agent (server/start: slate mode).
+  // No agent call here and nothing metered: the first turn is the page's, through start.interview.turn.
+  async [CONSTANTS.methods.firstSlate.open](answer) {
+    check(answer, {
+      text: Match.Where(value => typeof value === 'string' && value.trim().length > 0 && value.length <= FIRST_TEXT_LIMIT),
+      requestId: Match.Where(value => typeof value === 'string' && /^[a-zA-Z0-9]{17}$/.test(value)),
+    })
+    const user = await Meteor.userAsync()
+    if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to start a slate.')
+    // their words as typed: line breaks kept, control characters and markup brackets dropped
+    const brief = answer.text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f<>]/g, '').trim().slice(0, FIRST_TEXT_LIMIT)
+    if (!brief) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
+    const title = brief.replace(/\s+/g, ' ').slice(0, 60)
+    const content = {
+      options: { name: title, creationBrief: brief, startTalk: { brief, state: 'talk', v: 1 } },
+      nodes: [briefNote(brief)], nativeCanvasDrawing: true,
+    }
+    const shareId = await createWorkshopSlate(user, content, 'first-' + user._id + '-' + answer.requestId, 'first-run')
+    const start = { job: null, with: null, via: 'talk', resolved: 'talk', at: new Date(), v: FIRST_SLATE_VERSION }
+    await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'profile.start': start } })
+    growthStep(user._id, 'start-talk', 'typed')
+    return shareId
+  },
   // Share was opened once on a first-run slate: its one-time label ("Invite your team") is not shown again.
   async [CONSTANTS.methods.firstSlate.shareSeen](shareId) {
     check(shareId, Match.Where(value => typeof value === 'string' && /^[A-Za-z0-9]{1,40}$/.test(value)))
@@ -57,8 +82,9 @@ Meteor.methods({
 
 // Anyone may start once a click. A script must not fill the database: five a minute per connection, and
 // since a new connection is cheap, thirty a minute per address (an office shares one) and ten per account as well.
-const create = CONSTANTS.methods.firstSlate.create
-DDPRateLimiter.addRule({ type: 'method', name: create, connectionId: () => true }, 5, 60000)
-DDPRateLimiter.addRule({ type: 'method', name: create, clientAddress: () => true }, 30, 60000)
-DDPRateLimiter.addRule({ type: 'method', name: create, userId: userId => Boolean(userId) }, 10, 60000)
+for (const create of [CONSTANTS.methods.firstSlate.create, CONSTANTS.methods.firstSlate.open]) {
+  DDPRateLimiter.addRule({ type: 'method', name: create, connectionId: () => true }, 5, 60000)
+  DDPRateLimiter.addRule({ type: 'method', name: create, clientAddress: () => true }, 30, 60000)
+  DDPRateLimiter.addRule({ type: 'method', name: create, userId: userId => Boolean(userId) }, 10, 60000)
+}
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.firstSlate.shareSeen, connectionId: () => true }, 10, 60000)

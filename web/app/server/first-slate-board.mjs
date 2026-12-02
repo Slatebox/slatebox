@@ -11,7 +11,7 @@ import { businessBoardFromBrief } from '../imports/api/common/business-board-bri
 import { workshopFromLaneBrief } from '../imports/api/common/native-lane-brief.mjs'
 import { nativeSlateFromBrief } from '../imports/api/common/native-diagram-brief.mjs'
 import { componentSet } from '../imports/api/common/component-add.mjs'
-import { FIRST_SLATE_VERSION, launchNote } from '../imports/api/common/first-slate.mjs'
+import { FIRST_SLATE_VERSION, briefNote, launchNote } from '../imports/api/common/first-slate.mjs'
 
 // The plan samples take the day they count from; the nested boards are not dated.
 const dated = { 'launch-plan': true, 'go-live': true, 'hiring-plan': true }
@@ -115,8 +115,10 @@ export function howItWorksNote(lines, at = { x: 40, y: 40 }) {
  */
 export function firstSlateContent(plan, { today } = {}) {
   const firstRun = { key: plan.key, job: plan.job ?? null, with: plan.with ?? null, starters: plan.starters, share: plan.share ?? null, v: FIRST_SLATE_VERSION }
-  const note = howItWorksNote(plan.note)
   const brief = plan.creationBrief ? { creationBrief: plan.creationBrief } : {}
+  // No board (their words, read as nothing structured): the slate holds their words as its first note, nothing else.
+  if (!plan.board) return { options: { name: plan.title || 'Untitled slate', ...brief, firstRun }, nodes: [briefNote(plan.creationBrief || plan.title || '')], nativeCanvasDrawing: true }
+  const note = howItWorksNote(plan.note)
   const workshop = firstWorkshop(plan, { today })
   if (!workshop) {
     // Typed steps: the drawing as they wrote it, a note per step, to the right of the note.

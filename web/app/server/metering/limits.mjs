@@ -16,7 +16,9 @@ const AI = ['openai.chat', 'openai.welcome', 'openai.routeSlateMessage', 'worksh
   // an uploaded data export read in About you: one agent call
   'profile.import.read',
   // the start page: its use-case interview's turns, and building a tile (first build or a fresh version)
-  'start.interview.turn', 'start.tiles.build', 'start.tiles.rebuild']
+  'start.interview.turn', 'start.tiles.build', 'start.tiles.rebuild',
+  // a start conversation's plan built on its slate (its components drafted)
+  'start.talk.build']
 const CALLS = ['daily.join', 'daily.useVideo']
 const MONEY = ['wallet.refund', 'pro.portal',
   // the pay sheet's Manage pane (server/pro-manage.mjs): changes to Pro itself

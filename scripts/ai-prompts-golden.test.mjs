@@ -79,6 +79,9 @@
 // prompt text changed, every other site kept its bytes.
 // Walkthroughs (2026-12-01) added one site (walkthrough:summary): a recording's chapters and what was said in each,
 // as one data variable; every other site kept its bytes.
+// The start conversation (2026-12-02) added three sites (start:talkFirst, start:talkSite, start:talkPlan): a new slate's
+// first message, a turn with the site the person named as outside data, and the plan due, born in the registry
+// (start.talk.*, start.interview.first, tool.talk_*); every other site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

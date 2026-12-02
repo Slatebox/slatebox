@@ -1,0 +1,112 @@
+// Building the plan a start conversation ended with, on the slate it was talked through beside (slate mode of
+// server/start/interview-core.mjs). No Meteor: server/start/meteor.js wires the real dependencies, the tests use
+// stand-ins. The plan is the one the server kept on the slate (options.startTalk.plan), never one the page sends.
+//   build(principal, { shareId }) → { boards, drawBrief }
+//     its smart components and printable pages are drafted (draftBoards, the tile build's own drafting, gated the
+//     same way), kept as the person's private library drafts and added to this slate beside what is there, as one
+//     metered build (start.build for a guest, personal.build signed in), metered only when there is such a board.
+//     Its drawing is not drawn here: drawBrief goes back to the page, which asks Ask Slatebox to draw it
+//     (canvasConversation.preview, metered as any drawing), so the person sees it and Keeps it or not.
+// Once the boards are on the slate the talk is over (startTalk.state 'built'): Ask Slatebox is its usual self, with
+// the talk kept above it.
+import { StartError } from '../../imports/api/common/start-interview.mjs'
+import { TILE_WORDS } from '../../imports/api/common/personal-tiles.mjs'
+import { repairComponent } from '../../imports/api/common/builder-freeform.mjs'
+import { buildProblems } from '../personal/core.mjs'
+
+const fail = (status, code, message, details) => new StartError(code, message, status, details)
+
+/**
+ * Drafts each board of a plan (component or grid), gates it, and keeps it as the person's private library draft.
+ * Shared by a tile's build (tiles-core.mjs) and a start conversation's (this file).
+ * → the library item ids, in the boards' order. `onSaved(ids)` runs after each one is kept.
+ */
+export async function draftBoards({ draft, library }, { principal, user, boards, summary, facts = '', madeFor, skip = 0, fallbackTitle = 'Board', onSaved = null }) {
+  const ids = []
+  for (const [index, board] of boards.entries()) {
+    if (index < skip) continue
+    const workshop = await draft({ userId: user._id, brief: board.brief, format: board.kind, tile: { summary, name: board.name, why: board.why, facts } })
+    const problems = buildProblems(workshop, board.kind, board.brief)
+    // the gate's words are written for the agent: the person reads plain ones, the detail stays in details
+    if (problems.length) throw fail(422, 'weak_draft', TILE_WORDS.weakDraft, { problems, board: index })
+    const made = board.kind === 'grid' ? workshop : repairComponent(workshop, { message: board.brief }).workshop
+    // the board is called what the plan called it (what the person saw)
+    const title = String(board.name || '').trim() || String(made.title || '').trim() || `${fallbackTitle} ${index + 1}`
+    const saved = await library.saveMade(principal, { workshop: { ...made, title }, title, summary: board.why, madeFor })
+    ids.push(saved.itemId)
+    if (onSaved) await onSaved(ids)
+  }
+  return ids
+}
+
+/** The drawing the page asks Ask Slatebox for: the slate board's brief, starting with Draw so it is drawn as notes. */
+export function drawBriefOf(plan) {
+  const board = (plan?.boards || []).find((item) => item.kind === 'slate')
+  if (!board) return null
+  const brief = String(board.brief || '').replace(/[<>]/g, '').trim()
+  if (!brief) return null
+  return (/^draw\b/i.test(brief) ? brief : `Draw ${brief.charAt(0).toLowerCase()}${brief.slice(1)}`).slice(0, 1200)
+}
+
+/**
+ * deps: {
+ *   loadUser(userId) → { _id, isAnonymous? } | null
+ *   talkOf(user, shareId) → options.startTalk of a slate they may write to, or null
+ *   allowed(user)                    the build meter's refusal (before the lock), or resolves
+ *   lock(userId) → release() | null  one build at a time per person
+ *   run(user, fn)                    one metered build
+ *   draft(input)                     workshops.js draftForTile
+ *   library: { saveMade }
+ *   addBoard({ principal, shareId, itemId, key }) → { boardId }   add_component on this slate, beside what is there
+ *   setTalk(shareId, patch)          $set options.startTalk.<key> for each key of patch
+ *   facts(user) → ''                 About you, signed in with personalization on; never a guest's
+ *   event?(user, step)
+ *   now?()
+ * }
+ */
+export function createTalkBuild(deps) {
+  const now = deps.now || Date.now
+
+  async function build(principal, { shareId } = {}) {
+    if (typeof shareId !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(shareId)) throw fail(404, 'not_found', 'This slate is unavailable.')
+    const user = principal?.userId ? await deps.loadUser(principal.userId) : null
+    if (!user) throw fail(403, 'sign_in', 'Open Slatebox again to build it.')
+    const talk = await deps.talkOf(user, shareId)
+    if (!talk) throw fail(404, 'not_found', 'This slate is unavailable.')
+    const plan = talk.plan
+    if (!plan?.boards?.length) throw fail(409, 'no_plan', 'There is no plan to build yet. Answer the question above, or ask for the plan.')
+    const drawBrief = drawBriefOf(plan)
+    if (talk.state === 'built') return { boards: 0, drawBrief: null, built: true }
+    const boards = plan.boards.filter((board) => board.kind === 'component' || board.kind === 'grid')
+    // boards already added in an earlier try that stopped part way stay; only the rest are drafted and added
+    const added = Array.isArray(talk.added) ? talk.added.slice(0, boards.length) : []
+    if (boards.length > added.length) {
+      await deps.allowed(user)
+      const release = await deps.lock(user._id)
+      if (!release) throw fail(409, 'busy', TILE_WORDS.busy)
+      try {
+        await deps.run(user, async () => {
+          const facts = await deps.facts(user)
+          const pending = boards.slice(added.length)
+          await draftBoards(deps, {
+            principal, user, boards: pending, summary: talk.summary || plan.blurb, facts, fallbackTitle: plan.title,
+            madeFor: { kind: 'tile', tileId: `talk-${shareId}` },
+            onSaved: async (ids) => {
+              const itemId = ids.at(-1)
+              await deps.addBoard({ principal, shareId, itemId, key: `talk-${shareId}-${added.length}-${itemId}` })
+              added.push(itemId)
+              await deps.setTalk(shareId, { added: [...added] })
+            },
+          })
+        })
+      } finally {
+        await release()
+      }
+    }
+    await deps.setTalk(shareId, { state: 'built', builtAt: new Date(now()), ...(drawBrief && { drawBrief }) })
+    deps.event?.(user, 'start-built')
+    return { boards: added.length, drawBrief }
+  }
+
+  return { build }
+}

@@ -32,11 +32,24 @@ export const START_LIMITS = Object.freeze({
   briefMin: 20,
   brief: 1200,
   why: 200,
+  // the conversation on a new slate (slate mode, start.talk): the plan is due sooner, and the talk is shorter
+  talkPlanBy: 3,
+  talkAnswers: 6,
+  talkBoards: 3,
+  slateBoards: 1,
+  // an ask's suggested answers (chips the person can tap; a tap is their own words)
+  suggestions: 4,
+  suggestion: 40,
+  // a plan's optional line on what the site says, and its one refining question
+  read: 200,
+  next: 400,
 })
 
 /** The kinds of board a plan holds: a smart component (lanes and cards), or a printable page (a grid sheet). */
 export const BOARD_KINDS = Object.freeze(['component', 'grid'])
-export const BOARD_KIND_LABELS = Object.freeze({ component: 'Smart component', grid: 'Printable page' })
+/** On a new slate's conversation a plan may also hold one drawing (kind slate): notes and connectors on the canvas. */
+export const SLATE_BOARD_KINDS = Object.freeze(['component', 'grid', 'slate'])
+export const BOARD_KIND_LABELS = Object.freeze({ component: 'Smart component', grid: 'Printable page', slate: 'Drawing' })
 
 /**
  * The start page's icon set (FirstSlate.jsx draws each one), with what each stands for, as the
@@ -132,7 +145,7 @@ export function startHistoryFor(transcript) {
 export const answersSoFar = (history) => (Array.isArray(history) ? history.filter((turn) => turn?.role === 'user').length : 0) + 1
 
 /** Whether this turn must end with the plan: the person asked for it, or the talk reached START_LIMITS.planBy answers. */
-export const mustPlan = (history, planNow = false) => Boolean(planNow) || answersSoFar(history) >= START_LIMITS.planBy
+export const mustPlan = (history, planNow = false, { slateMode = false } = {}) => Boolean(planNow) || answersSoFar(history) >= (slateMode ? START_LIMITS.talkPlanBy : START_LIMITS.planBy)
 
 const readJSON = (value) => {
   if (typeof value !== 'string') return value
@@ -145,8 +158,10 @@ const oneLine = (value, max) => tidyText(typeof value === 'string' ? value.repla
  * summary, problems }. `problems` says, in words for the agent's retry, what made it unusable (an empty
  * list: it is usable). Nothing sensitive is ever kept in a plan: a plan that holds any is a problem.
  */
-export function readPlan(args) {
+export function readPlan(args, { slateMode = false } = {}) {
   const raw = readJSON(args)
+  const kinds = slateMode ? SLATE_BOARD_KINDS : BOARD_KINDS
+  const maxBoards = slateMode ? START_LIMITS.talkBoards : START_LIMITS.boards
   const problems = []
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { plan: null, summary: '', problems: ['The plan was not an object.'] }
   const title = oneLine(raw.title, START_LIMITS.title)
@@ -159,26 +174,33 @@ export function readPlan(args) {
   if (!TILE_ICON_IDS.includes(icon)) problems.push(`Choose the icon from ${TILE_ICON_IDS.join(', ')}.`)
   const list = readJSON(raw.boards)
   const boards = []
-  if (!Array.isArray(list) || !list.length || list.length > START_LIMITS.boards) problems.push(`Give 1 to ${START_LIMITS.boards} boards.`)
-  for (const item of Array.isArray(list) ? list.slice(0, START_LIMITS.boards) : []) {
+  if (!Array.isArray(list) || !list.length || list.length > maxBoards) problems.push(`Give 1 to ${maxBoards} boards.`)
+  for (const item of Array.isArray(list) ? list.slice(0, maxBoards) : []) {
     const board = readJSON(item)
-    const kind = BOARD_KINDS.includes(board?.kind) ? board.kind : null
+    const kind = kinds.includes(board?.kind) ? board.kind : null
     const name = oneLine(board?.name, START_LIMITS.boardName + 1)
     const brief = tidyText(board?.brief, START_LIMITS.brief)
     const why = oneLine(board?.why, START_LIMITS.why)
-    if (!kind) { problems.push(`Each board's kind is ${BOARD_KINDS.join(' or ')}.`); continue }
+    if (!kind) { problems.push(`Each board's kind is ${kinds.join(' or ')}.`); continue }
     if (!name || name.length < START_LIMITS.boardNameMin || name.length > START_LIMITS.boardName) { problems.push(`Each board has a name of ${START_LIMITS.boardNameMin} to ${START_LIMITS.boardName} characters in the person's words, such as Draft board or Weekly lineup.`); continue }
     if (!brief || brief.length < START_LIMITS.briefMin) { problems.push(`Each board's brief says what to build in ${START_LIMITS.briefMin} to ${START_LIMITS.brief} characters.`); continue }
     if (!why) { problems.push('Each board has a why: one line on what the person said that it fits.'); continue }
+    // a drawing's brief goes to the drawing model as it stands: plain words only, no markup
+    if (kind === 'slate' && /[<>]/.test(brief)) { problems.push('A slate board\'s brief is plain words, with no < or >.'); continue }
     boards.push({ kind, name, brief, why })
   }
+  if (boards.filter((board) => board.kind === 'slate').length > START_LIMITS.slateBoards) problems.push('A plan holds at most one slate board (one drawing).')
+  const readLine = slateMode ? oneLine(raw.read, START_LIMITS.read + 1) : ''
+  if (readLine && readLine.length > START_LIMITS.read) problems.push(`Keep read to one line of up to ${START_LIMITS.read} characters.`)
+  const next = slateMode ? oneLine(raw.next, START_LIMITS.next + 1) : ''
+  if (next && next.length > START_LIMITS.next) problems.push(`Keep next to one question of up to ${START_LIMITS.next} characters.`)
   // The retry names each field that holds something of the person's own, so the agent can leave just that out.
-  const fields = [['the title', title], ['the blurb', blurb], ['the summary', summary],
+  const fields = [['the title', title], ['the blurb', blurb], ['the summary', summary], ...(readLine ? [['read', readLine]] : []), ...(next ? [['next', next]] : []),
     ...boards.flatMap((board, index) => [[`board ${index + 1}'s name`, board.name], [`board ${index + 1}'s brief`, board.brief], [`board ${index + 1}'s why`, board.why]])]
   const held = fields.filter(([, text]) => planSensitive(text)).map(([label]) => label)
   if (held.length) problems.push(`Leave out anything sensitive of the person's own (sign-in details, health, their own pay, debts, bank accounts or cards, identity numbers): ${held.join(', ')} ${held.length === 1 ? 'mentions' : 'mention'} some. A team's or a group's numbers (revenue, budgets, targets, dues, prizes) are fine.`)
   if (problems.length) return { plan: null, summary: '', problems: [...new Set(problems)] }
-  return { plan: { title, blurb, icon, boards }, summary, problems: [] }
+  return { plan: { title, blurb, icon, boards, ...(readLine && { read: readLine }), ...(next && { next }) }, summary, problems: [] }
 }
 
 /**
@@ -187,11 +209,11 @@ export function readPlan(args) {
  * Throws StartError('invalid-answer') for an answer that cannot be used.
  * → { kind: 'ask', question } | { kind: 'plan', plan, summary }
  */
-export function readStartTurn({ toolCall = null, text = '' } = {}, { planOnly = false } = {}) {
+export function readStartTurn({ toolCall = null, text = '' } = {}, { planOnly = false, slateMode = false } = {}) {
   const plain = typeof text === 'string' ? text.trim() : ''
   const name = toolCall?.name
   if (name === PLAN_TOOL_NAME) {
-    const read = readPlan(toolCall.arguments)
+    const read = readPlan(toolCall.arguments, { slateMode })
     if (!read.plan) throw new StartError('invalid-answer', read.problems.join(' '))
     return { kind: 'plan', plan: read.plan, summary: read.summary }
   }
@@ -201,7 +223,26 @@ export function readStartTurn({ toolCall = null, text = '' } = {}, { planOnly = 
   const question = (toolCall ? (typeof args?.question === 'string' ? args.question.trim() : '') : plain) || (toolCall ? plain : '')
   if (!said(question, START_LIMITS.question)) throw new StartError('invalid-answer', `Ask one short question of up to ${START_LIMITS.question} characters.`)
   if (questionCount(question) > 1) throw new StartError('invalid-answer', 'Ask one question at a time, not two.')
-  return { kind: 'ask', question }
+  const suggestions = slateMode ? readSuggestions(args?.suggestions) : []
+  return { kind: 'ask', question, ...(suggestions.length && { suggestions }) }
+}
+
+/**
+ * An ask's suggested answers, as the page shows them (chips): up to four short lines, each one line of up to
+ * 40 characters, nothing sensitive, no repeats. Anything else is dropped, never refused: the question stands.
+ */
+export function readSuggestions(value) {
+  const list = readJSON(value)
+  if (!Array.isArray(list)) return []
+  const out = []
+  for (const item of list) {
+    if (typeof item !== 'string') continue
+    const line = item.replace(/\s+/g, ' ').trim()
+    if (!line || line.length > START_LIMITS.suggestion || /[<>]/.test(line) || planSensitive(line)) continue
+    if (!out.some((kept) => kept.toLowerCase() === line.toLowerCase())) out.push(line)
+    if (out.length >= START_LIMITS.suggestions) break
+  }
+  return out
 }
 
 /**
@@ -232,3 +273,30 @@ export const START_WORDS = Object.freeze({
   done: 'That is all the questions for this talk. Build it, or start over.',
   revise: 'Change anything? Say it here, or build it.',
 })
+
+/**
+ * The start conversation's status lines (a slate opened from the person's own words on /new, talked through in Ask
+ * Slatebox before anything is built). Written by Slatebox, never by the model. FIRST_RUN_GREETING is not used there.
+ */
+export const START_TALK_WORDS = Object.freeze({
+  thinking: 'Thinking about what you asked…',
+  reading: 'Reading {host}…',
+  read: 'Read {host}: {n} pages ({names}).',
+  unreachable: 'Couldn’t read {host} (it didn’t answer). I’ll go on with what you tell me.',
+  robots: '{host} asks tools like Slatebox not to read it, so I didn’t.',
+  notPublic: '{host} isn’t a public https site, so I didn’t read it.',
+  capped: 'I’ve read as many sites as I can today. I’ll go on with what you tell me.',
+  outOfTurns: 'You’ve used today’s free agent turns. Your words are saved on the canvas.',
+  drawFailed: 'The drawing didn’t come out. Ask again?',
+  needsAccount: 'Make an account to talk it through with the agent.',
+  building: 'Building your slate…',
+  drawing: 'Drawing your slate…',
+  buildSave: 'Save your account to build it.',
+})
+
+/** A status line with its values put in ({host}, {n}, {names}); one page reads "1 page". */
+export function talkWords(key, values = {}) {
+  let line = START_TALK_WORDS[key] ?? ''
+  if (key === 'read' && values.n === 1) line = line.replace('{n} pages', '{n} page')
+  return line.replace(/\{(\w+)\}/g, (whole, name) => (values[name] === undefined ? whole : String(values[name])))
+}

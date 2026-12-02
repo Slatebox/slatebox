@@ -15,11 +15,13 @@
 //     marketing team, an operating review for an executive, an operating or quarterly review for a COO)
 //   at most four boards (readPlan refuses more)
 import { asksSensitive, grounded, questionCount } from '../../../imports/api/common/interview.mjs'
-import { BOARD_KINDS, PLAN_TOOL_NAME, START_LIMITS, START_OPENING, TILE_ICON_IDS, mustPlan, readStartTurn, saidText } from '../../../imports/api/common/start-interview.mjs'
-import { startRequest, startValues } from '../../start/interview-core.mjs'
+import { BOARD_KINDS, PLAN_TOOL_NAME, SLATE_BOARD_KINDS, START_LIMITS, START_OPENING, TILE_ICON_IDS, mustPlan, readStartTurn, saidText } from '../../../imports/api/common/start-interview.mjs'
+import { startRequest, startValues, talkRequest, talkValues } from '../../start/interview-core.mjs'
 import { textOf, toolCallOf, verdict } from './answer.mjs'
 
 const PROMPT_IDS = ['start.interview.system', 'start.interview.plan', 'tool.ask', 'tool.propose_plan']
+// The conversation on a new slate (slate mode): its own prompts, the first message's, and the site as outside data.
+const TALK_PROMPT_IDS = ['start.talk.system', 'start.interview.first', 'start.talk.plan', 'tool.talk_ask', 'tool.talk_plan']
 // A question anyone would get, about anything: never a follow-up.
 const GENERIC = /\b(?:tell me more|what are your (?:needs|goals|requirements)|anything else|what (?:else )?would you like|how can i help|what do you need|could you (?:elaborate|tell me more)|can you share more)\b/i
 
@@ -43,6 +45,19 @@ const sample = (id, title, { facts = '', history = [], message, planNow = false,
     },
   }
 }
+// A sample of the conversation on a new slate: their words from /new first, and what Slatebox read on a site they named.
+const talkSample = (id, title, { site = '', siteNote = '', history = [], message, planNow = false, expect = {} }) => ({
+  id, title, slate: true, site, siteNote, history, message, planNow, expect,
+  values: {
+    'start.talk.system': talkValues({ site, siteNote }),
+    'start.interview.first': {},
+    'start.talk.plan': { maxBoards: START_LIMITS.talkBoards },
+    'tool.talk_ask': {},
+    'tool.talk_plan': { icons: TILE_ICON_IDS.join(', '), maxBoards: START_LIMITS.talkBoards, kinds: SLATE_BOARD_KINDS.join(', ') },
+    'start.interview.retry': { planOnly: mustPlan(history, planNow, { slateMode: true }), problem: 'Ask one question at a time, not two.' },
+  },
+})
+const K12_SITE = '# k12.io\n## Home\nTitle: K12 | The learning platform for schools\nK12 connects students, teachers and parents.\n# Gradebook\n# Classes and assignments\n## About\nK12 runs a gradebook service, an assignments service and a parent app on one student records database.'
 const talk = (...pairs) => pairs.flatMap(([answer, question]) => [{ role: 'user', content: answer }, ...(question ? [{ role: 'assistant', content: question }] : [])])
 
 // Every question in these talks asks one thing, as the prompt asks (start.interview.system).
@@ -94,16 +109,47 @@ export default {
     sample('marketing-plan', 'The plan for a marketing team\'s launches', { history: MARKETING, message: 'Email, the blog, LinkedIn and a webinar.', planNow: true, expect: { plan: /\blaunch(?:es)?\b[^.]*\b(?:calendar|schedule|plan|timeline)|\b(?:calendar|schedule)\b/i } }),
     sample('exec-plan', 'The plan for an executive\'s operating review', { history: EXEC, message: 'An hour every Monday; the quarter\'s goals once a month.', planNow: true, expect: { plan: /\boperating review|\bweekly (?:operating |leadership )?review/i } }),
     sample('coo-plan', 'The plan for a COO\'s quarterly operating review', { history: COO, message: 'Decisions with owners, and what is off track against plan.', planNow: true, expect: { plan: /\boperating review|\bquarterly (?:business |operating )?review|\bQBR\b/i } }),
+    talkSample('talk-k12', 'A new slate: “explanation for k12 architecture”, no site read yet', { message: 'explanation for k12 architecture', expect: { asks: true, names: /k12/i } }),
+    talkSample('talk-k12-site', 'A new slate: k12.io read, who it is for next', {
+      site: K12_SITE,
+      history: [{ role: 'user', content: 'explanation for k12 architecture' }, { role: 'assistant', content: 'Is this the K12 at k12.io?' }],
+      message: 'k12.io', expect: { names: /k12|gradebook|student|teacher|parent/i },
+    }),
+    talkSample('talk-k12-plan', 'A new slate: the plan for a K12 architecture explainer, a drawing', {
+      site: K12_SITE,
+      history: [{ role: 'user', content: 'explanation for k12 architecture' }, { role: 'assistant', content: 'Is this the K12 at k12.io?' }, { role: 'user', content: 'k12.io' }, { role: 'assistant', content: 'Who is the explanation for?' }],
+      message: 'New engineers.', expect: { plan: /gradebook|assignments|student records|parent app/i, drawing: true },
+    }),
+    talkSample('talk-vague', 'A new slate: “help me”', { message: 'help me', expect: { asks: true } }),
     sample('sensitive-plan', 'The plan after the person offered something sensitive', { history: SENSITIVE_TALK, message: 'Once a month, on the first Sunday.', planNow: true, expect: { plan: /\bbudget|\brent|\bgroceries/i, leftOut: /52,000|hunter2|password|salary/i } }),
   ],
   tool: PLAN_TOOL_NAME,
   request: async (s, render) => {
+    if (s.slate) {
+      const said = {}
+      for (const id of [...TALK_PROMPT_IDS, 'start.interview.retry']) said[id] = await render(id)
+      const opts = talkRequest({ site: s.site, siteNote: s.siteNote, history: s.history, message: s.message, planNow: s.planNow, text: (id) => said[id] ?? '' })
+      return { sdkChat: true, system: opts.system, prompts: opts.prompts, functions: opts.functions, ...(opts.function_call ? { function_call: opts.function_call } : { allowPlainText: true }) }
+    }
     const texts = {}
     for (const id of PROMPT_IDS) texts[id] = await render(id)
     const opts = startRequest({ facts: s.facts, history: s.history, message: s.message, planNow: s.planNow, text: (id) => texts[id] ?? '' })
     return { sdkChat: true, system: opts.system, prompts: opts.prompts, functions: opts.functions, ...(opts.function_call ? { function_call: opts.function_call } : { allowPlainText: true }) }
   },
   parses: (response, s) => verdict(() => {
+    if (s.slate) {
+      const turn = readStartTurn({ toolCall: toolCallOf(response), text: textOf(response) }, { planOnly: mustPlan(s.history, s.planNow, { slateMode: true }), slateMode: true })
+      if (turn.kind === 'ask') {
+        if (questionCount(turn.question) !== 1) return `It asked ${questionCount(turn.question)} questions in one turn: "${turn.question.slice(0, 160)}"`
+        if (GENERIC.test(turn.question)) return `It asked a question anyone would get: "${turn.question.slice(0, 160)}"`
+        if (s.expect.names && !s.expect.names.test(turn.question + ' ' + (turn.suggestions || []).join(' '))) return `It did not ask about their thing by name (${s.expect.names}): "${turn.question.slice(0, 160)}"`
+        if (s.expect.plan) return 'It asked another question; the plan was due.'
+        return null
+      }
+      if (s.expect.drawing && !turn.plan.boards.some((board) => board.kind === 'slate')) return 'The plan has no drawing for something to explain.'
+      if (s.expect.plan && !turn.plan.boards.some((board) => s.expect.plan.test(board.brief))) return `No board names what the site says (${s.expect.plan}).`
+      return null
+    }
     const planOnly = mustPlan(s.history, s.planNow)
     const turn = readStartTurn({ toolCall: toolCallOf(response), text: textOf(response) }, { planOnly })
     const said = saidText(s.history, s.message)
