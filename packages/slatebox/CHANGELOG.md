@@ -13,6 +13,22 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-02
+
+### Added
+
+- **team-addresses:** a name is never given to another account; offline addresses pause, not release ([433b03d2](https://github.com/Slatebox/slatebox/commit/433b03d2a4ada1253b8fc21fc99834f917909774))
+- **installer:** phones and sign-up for your own server (S5) ([c2718f5a](https://github.com/Slatebox/slatebox/commit/c2718f5a8c824f56eccae54e96a9294d713f73c3))
+- **installer:** your own Cloudflare Tunnel (S6, and the API way of S9) ([090bf468](https://github.com/Slatebox/slatebox/commit/090bf4685e38f229c450f4fdf0c9827ce9c0b135))
+
+### Changed
+
+- Runs slatebox-mcp [0.6.4](https://github.com/Slatebox/slatebox/releases/tag/slatebox-mcp%400.6.4) (was 0.6.3).
+
+### Fixed
+
+- **installer:** phone app and tunnel hints say npx slatebox under npx ([a0975222](https://github.com/Slatebox/slatebox/commit/a097522234732d35cef1e0b2e53ac7f51eff7596))
+
 ## [0.3.9] - 2026-12-02
 
 ### Fixed
@@ -291,7 +307,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.9...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.4.0...HEAD
+[0.4.0]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.9...slatebox%400.4.0
 [0.3.9]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.8...slatebox%400.3.9
 [0.3.8]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.7...slatebox%400.3.8
 [0.3.7]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.6...slatebox%400.3.7
