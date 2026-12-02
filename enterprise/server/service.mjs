@@ -54,7 +54,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { sameAgentName } from '/imports/api/common/agent-mention.mjs'
 import { secretInPath, secretInPathSentence } from '/imports/api/common/library-model.mjs'
 import { safeVendorLinks } from '/imports/api/common/vendor-links.mjs'
-import { canonicalAddress, cardFor, DEAD_HOSTS, GALLERY, INVITE_CARDS, lookalikeHost, retiredFor, writesAddress } from '../common/gallery.mjs'
+import { canonicalAddress, cardFor, DEAD_HOSTS, GALLERY, INVITE_CARDS, lookalikeHost, NATIVE_CARDS, retiredFor, writesAddress } from '../common/gallery.mjs'
 import { checkMcpUrl, McpFetchRefused } from './mcp-fetch.mjs'
 import { SignInNeeded } from './credentials.mjs'
 import { SignInProblem } from './oauth.mjs'
@@ -1163,7 +1163,10 @@ export function createConnectorService({
         if (wantsChange) {
           const names = new Set(writable.map((tool) => tool.name))
           // A recipe's known change, by the clauses that ask for one (never by a read question's words).
-          const known = recipe ? matchWrite(recipe, text, names) : null
+          // A native integration's known changes (Google Drive's save) live on its built-in card, which the
+          // invite gallery does not list: its writes are read from there when the gallery has no card.
+          const writeRecipe = recipe || checkAgentPlan(cardFor(doc.address, NATIVE_CARDS)?.recipe)
+          const known = writeRecipe ? matchWrite(writeRecipe, text, names) : null
           const tools = known ? [toolOf.get(known.tool)] : writable
           const limit = Math.min(limits.calls, PLAN_LIMITS.writes, CARD_LIMITS.perAsk)
           // A change made from the slate's notes (write.content: Gamma's deck from this slate): Slatebox
@@ -1184,7 +1187,7 @@ export function createConnectorService({
             }
             for (const call of planned.calls) {
               const tool = toolOf.get(call.tool)
-              const write = known?.write || (recipe?.writes || []).find((w) => [].concat(w.tool).includes(call.tool)) || null
+              const write = known?.write || (writeRecipe?.writes || []).find((w) => [].concat(w.tool).includes(call.tool)) || null
               const filled = content && write?.content ? { key: write.content, words: content.words } : null
               // Shown in full or not proposed: a card never sends what it does not show (the notes
               // Slatebox filled in are named by count: they are the notes the person sees here).
