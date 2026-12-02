@@ -159,7 +159,7 @@ const between = (text, from, to) => text.slice(text.indexOf(from), to ? text.ind
 test('door 1: canReadSlate, canCommentSlate and canEditSlate pass the project role to the rule', () => {
   const text = source('server/common/slate-access.js')
   assert.match(text, /import \{ slateProjectRoleOf \} from '\.\.\/projects\/access-meteor'/)
-  assert.match(between(text, 'export async function canReadSlate', 'export async function canCommentSlate'), /resolveSlateRole\(slate, user, isAdmin, grants, undefined, await projectRoleFor\(slate, user\)\)/)
+  assert.match(between(text, 'export async function canReadSlate', 'export async function canCommentSlate'), /resolveSlateRole\(slate, user, isAdmin, grants, undefined, await projectRoleFor\(slate, user, \{ publicView: architectureLink \}\)\)/)
   assert.match(between(text, 'export async function canCommentSlate', 'export async function canEditSlate'), /resolveSlateRole\(slate, user, isAdmin, grants, undefined, await projectRoleFor\(slate, user\)\)/)
   assert.match(between(text, 'export async function canEditSlate', 'export async function requireEditableSlate'), /projectRoleOf: slateProjectRoleOf/)
   assert.match(text, /projectId: 1 \}/, 'findSlate reads the slate\'s project')

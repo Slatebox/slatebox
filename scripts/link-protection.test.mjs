@@ -368,11 +368,14 @@ test('an open subscription stops when the sharing changes so this person may not
   assert.equal(far[0], RECHECK_MAX_DELAY_MS)
   // the slate's subscriptions ask again: comments, chat, agent runs, transcripts, the names beside comments
   const pubs = await readFile(new URL('../web/app/server/publications.js', import.meta.url), 'utf8')
-  assert.equal(pubs.match(/await keepSlateReadable\(this, slate\)/g).length, 5)
+  assert.equal(pubs.match(/await keepSlateReadable\(this, slate(, \{ architectureLink: true \})?\)/g).length, 5)
+  // agent runs ask with the Living architecture link the publication let in; the team's own parts never do
+  assert.equal(pubs.match(/await keepSlateReadable\(this, slate, \{ architectureLink: true \}\)/g).length, 1)
   const wiring = await readFile(new URL('../web/app/server/link-protection/live-recheck-meteor.js', import.meta.url), 'utf8')
   assert.match(wiring, /Slates\.find\(\{ _id: slateId \}, \{ fields: \{ sharingRevision: 1 \} \}\)/)
   assert.match(wiring, /observeChangesAsync\(\{ changed: onChange, removed: onChange \}\)/)
-  assert.match(wiring, /mayRead: async \(\) => canReadSlate\(sub\.userId, await findSlate\(\{ slateId \}\)\)/)
+  assert.match(wiring, /mayRead: async \(\) => canReadSlate\(sub\.userId, await findSlate\(\{ slateId \}\), \{ architectureLink \}\)/)
+  assert.match(wiring, /export async function keepSlateReadable\(sub, slate, \{ architectureLink = false \} = \{\}\)/)
 })
 
 test('a visitor on an edit link with an end date keeps their edits and is offered to join until it ends', async () => {
