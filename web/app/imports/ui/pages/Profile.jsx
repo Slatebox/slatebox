@@ -268,7 +268,7 @@ export default function Profile() {
             <Tab label="About you" value="about" id="scrollable-auto-tab-about" aria-controls="scrollable-auto-tabpanel-about" />
             <Tab label="Sign-in" value="sign-in" id="scrollable-auto-tab-sign-in" aria-controls="scrollable-auto-tabpanel-sign-in" />
             {metered && <Tab label="Credits" value="credits" id="scrollable-auto-tab-credits" aria-controls="scrollable-auto-tabpanel-credits" />}
-            <Tab label="AI" value="ai" id="scrollable-auto-tab-ai" aria-controls="scrollable-auto-tabpanel-ai" />
+            <Tab label="Models" value="ai" id="scrollable-auto-tab-ai" aria-controls="scrollable-auto-tabpanel-ai" />
             <Tab label="Devices" value="devices" id="scrollable-auto-tab-devices" aria-controls="scrollable-auto-tabpanel-devices" />
             <Tab label="Developer" value={4} id="scrollable-auto-tab-4" aria-controls="scrollable-auto-tabpanel-4" />
           </AccountTabs>

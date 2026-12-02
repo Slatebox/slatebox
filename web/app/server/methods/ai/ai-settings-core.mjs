@@ -191,7 +191,15 @@ export function createAISettings({
       if (choice?.connection) {
         const label = connectionLabel(choice.connection)
         const gap = capabilityGap({ feature: choice.feature, connection: choice.connection, label })
-        effective[s.id] = { ref: choice.ref, scope: choice.scope, own: choice.own, label, ...(gap && { gap: gap.message }) }
+        // state, model and provider let a page show the answer without reading the label apart
+        // (the Profile tab's status chips); the connection's host stays inside label
+        const kind = connectionType(choice.connection.type)
+        effective[s.id] = {
+          ref: choice.ref, scope: choice.scope, own: choice.own, label, ...(gap && { gap: gap.message }),
+          state: choice.scope === 'team' ? 'team' : 'own',
+          model: choice.connection.model || kind?.label || choice.connection.name,
+          provider: kind?.label || null,
+        }
         continue
       }
       const route = control?.route
@@ -201,7 +209,22 @@ export function createAISettings({
       else if (route && !route.error) label = serverLabel(route, admin)
       // a voice part with no voice model bound has no server model (resolve.mjs source unset)
       const unset = !off && control && !route
-      effective[s.id] = { ref: 'builtin', scope: 'builtin', own: false, label, ...(route?.error && { gap: route.error }), ...(unset && { gap: NO_SERVER_MODEL }) }
+      // state: off (turned off), unset (no model bound), error (the route could not be read),
+      // builtin-aux (a built-in service such as the image one), server (this server's model).
+      // model is the model's name, as label already shows it to everyone; provider only to an
+      // administrator, as label does.
+      let state = 'server'
+      if (off) state = 'off'
+      else if (unset) state = 'unset'
+      else if (route?.error) state = 'error'
+      else if (route?.aux) state = 'builtin-aux'
+      const model = state === 'builtin-aux' ? String(route.label || '').replace(/ \(built in\)$/, '')
+        : state === 'server' && route ? route.label || null : null
+      const provider = admin && state === 'server' && route ? route.providerLabel || null : null
+      effective[s.id] = {
+        ref: 'builtin', scope: 'builtin', own: false, label, ...(route?.error && { gap: route.error }), ...(unset && { gap: NO_SERVER_MODEL }),
+        state, model, provider,
+      }
     }
     const shown = (list) => list.map((c) => publicConnection(c))
     return {

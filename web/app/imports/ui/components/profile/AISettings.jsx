@@ -9,17 +9,23 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import FormControlLabel from '@mui/material/FormControlLabel'
+import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
 import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { useTheme } from '@mui/material/styles'
+import ExpandMore from '@mui/icons-material/ExpandMore'
 import CONSTANTS from '../../../api/common/constants'
 import { AI_SETTINGS_EVENT } from '../../../api/common/voice-client.mjs'
 import { AccountActions, AccountPanel, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
+import { showChoosers } from './agent-status.mjs'
+import ModelsInUse, { LIST } from './ModelsInUse'
 
 // The model each feature uses: the person's own connections (a provider with their key, or any
 // OpenAI-compatible endpoint), their team's, and otherwise this server's model, which an
-// administrator sets in Admin → AI control. Own connections work on Slatebox Cloud and self-hosted
+// administrator sets in Admin › AI control. Own connections work on Slatebox Cloud and self-hosted
 // alike (own-keys.mjs): on Cloud (settings.hosted) they are an option, free to use, that spends no
 // Slatebox credits, at a public https address; on a self-hosted server they, or the administrator's
 // keys, turn agent features on. The server checks every address and never shows a key again. The same actions serve exec, MCP and the CLI (ai.get, ai.update, ai.check).
@@ -46,6 +52,8 @@ function ConnectionDialog({ open, level, initial, onClose, onSaved, hosted }) {
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const theme = useTheme()
+  const phone = !useMediaQuery(theme.breakpoints.up('sm'))
   useEffect(() => {
     if (!open) return
     setForm(initial ? { ...BLANK, ...initial, apiKey: '', tools: initial.capabilities?.tools ?? null, vision: initial.capabilities?.vision ?? null, images: initial.capabilities?.images === true } : BLANK)
@@ -92,8 +100,8 @@ function ConnectionDialog({ open, level, initial, onClose, onSaved, hosted }) {
     </TextField>
   )
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{initial ? `Change ${initial.name}` : 'Connect an AI model'}</DialogTitle>
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth fullScreen={phone}>
+      <DialogTitle>{initial ? `Edit ${initial.name}` : 'Connect a model'}</DialogTitle>
       <DialogContent>
         <TextField fullWidth margin="dense" label="Name" helperText="Lowercase letters, digits and dashes, for example desk-model" value={form.name} disabled={Boolean(initial)} onChange={set('name')} />
         <TextField select fullWidth margin="dense" label="Type" value={form.type} onChange={set('type')}>
@@ -141,7 +149,7 @@ function ConnectionDialog({ open, level, initial, onClose, onSaved, hosted }) {
 }
 
 function choicesFor(settings, level) {
-  const out = [{ value: '', label: 'Not set (use the next level)' }, { value: 'builtin', label: 'This server\'s model' }]
+  const out = [{ value: '', label: 'Not set (use the next level)' }, { value: 'builtin', label: settings.hosted ? 'Slatebox\'s model' : 'This server\'s model' }]
   const add = (scope, list, prefix) => (list || []).forEach((c) => out.push({ value: `${scope}:${c.name}`, label: `${prefix}${c.name}${c.model ? ` (${c.model})` : ''}` }))
   if (level === 'me') add('me', settings.mine?.connections, 'Mine: ')
   add('team', settings.team?.connections, 'Team: ')
@@ -153,10 +161,17 @@ function choicesFor(settings, level) {
 // belongs to. Parts not in this build are left out.
 const partsOf = (settings) => (settings.surfaces || []).filter((s) => s.inBuild && s.follows && s.follows !== 'default')
 
+const GRID = 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))'
+
 // Exported for Team settings › Agents & AI, which shows the team level on its own inside a card
-// that has its own heading, so there the title is left out.
-export function Level({ settings, level, title = null, holder, editable, onChange, children = null }) {
+// that has its own heading, so there the title is left out. hideIfEmpty leaves the whole level out
+// for someone who cannot change it and has nothing in it (a member of a team with no key).
+export function Level({ settings, level, title = null, holder, editable, onChange, children = null, intro = null, hideIfEmpty = false }) {
   const parts = partsOf(settings)
+  const use = holder?.use || {}
+  const connections = holder?.connections || []
+  const canEdit = Boolean(editable) || level === 'me'
+  const [advanced, setAdvanced] = useState(() => [...settings.features.map((f) => f.id), ...parts.map((s) => s.id)].some((key) => use[key]))
   const [showParts, setShowParts] = useState(() => parts.some((s) => holder?.use?.[s.id]))
   const [dialog, setDialog] = useState(null) // { initial } | null
   const [error, setError] = useState('')
@@ -182,54 +197,90 @@ export function Level({ settings, level, title = null, holder, editable, onChang
     }
   }
   const choices = choicesFor(settings, level)
-  const use = holder?.use || {}
+  const anyUse = Object.values(use).some(Boolean)
+  if (hideIfEmpty && !canEdit && connections.length === 0 && !anyUse) return null
+  const choose = (key) => (e) => update({ use: { [key]: e.target.value || null } }).catch(() => {})
+  const select = (key, label, optionLabel = (o) => o.label) => (
+    <TextField key={key} select size="small" fullWidth label={label} value={use[key] || ''} onChange={choose(key)}>
+      {choices.map((o, i) => <MenuItem key={o.value} value={o.value}>{optionLabel(o, i)}</MenuItem>)}
+    </TextField>
+  )
+  const connect = () => setDialog({ initial: null })
   return (
-    <AccountSection title={title}>
-      {(holder?.connections || []).length === 0 && <FinePrint>No connections yet.</FinePrint>}
-      {(holder?.connections || []).map((c) => (
-        <Box key={c.name} sx={{ display: 'flex', alignItems: 'center', columnGap: SPACE.text, rowGap: SPACE.tight, flexWrap: 'wrap' }}>
-          <Typography><strong>{c.name}</strong>{c.model ? `: ${c.model}` : ''}{c.host ? ` at ${c.host}` : ''}{c.hasKey ? ', key saved' : ''}{c.source === 'file' ? ' (settings file)' : ''}</Typography>
-          {c.lastError && <Typography variant="body2" color="warning.main">{c.lastError}</Typography>}
-          {(editable || level === 'me') && c.source !== 'file' && (
-            <>
-              <Button size="small" onClick={() => check(c.name)}>Test connection</Button>
-              {!c.legacy && <Button size="small" onClick={() => setDialog({ initial: c })}>Change</Button>}
-              <Button size="small" onClick={() => update({ remove: [c.name] }).catch(() => {})}>Remove</Button>
-            </>
-          )}
-          {checks[c.name] && <Typography variant="body2" sx={{ width: '100%' }} color={checks[c.name].ok ? 'success.main' : 'text.secondary'}>{checks[c.name].message}</Typography>}
+    <AccountSection title={title} data-ai-level={level}>
+      {intro}
+      {connections.length === 0 && !anyUse && (canEdit ? (
+        <Box data-ai-empty="" sx={{ border: 1, borderStyle: 'dashed', borderColor: 'divider', borderRadius: 2, py: SPACE.block, px: SPACE.group, display: 'flex', flexDirection: 'column', alignItems: { xs: 'stretch', sm: 'center' }, textAlign: { xs: 'left', sm: 'center' }, gap: SPACE.hair }}>
+          <Typography sx={{ fontWeight: 600 }}>No keys connected</Typography>
+          <FinePrint>
+            {level === 'team' ? 'Members use the team\'s key unless they connect their own.' : 'Features use the models above until you connect one.'}
+          </FinePrint>
+          <Box sx={{ pt: SPACE.text }}>
+            <Button variant="contained" disableElevation onClick={connect} data-ai-connect="" sx={{ width: { xs: '100%', sm: 'auto' } }}>Connect a model</Button>
+          </Box>
         </Box>
+      ) : (
+        <FinePrint>No team key is connected. A team admin can connect one.</FinePrint>
       ))}
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: SPACE.group, pt: SPACE.tight }}>
-        {['default', ...settings.features.map((f) => f.id)].map((key) => (
-          <TextField key={key} select size="small" fullWidth disabled={!editable && level !== 'me'}
-            label={key === 'default' ? 'Default for every feature' : settings.features.find((f) => f.id === key).title}
-            value={use[key] || ''} onChange={(e) => update({ use: { [key]: e.target.value || null } }).catch(() => {})}>
-            {choices.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
-          </TextField>
-        ))}
-      </Box>
-      {parts.length > 0 && (
-        <Box>
-          <Button size="small" aria-expanded={showParts} onClick={() => setShowParts(!showParts)}>
-            {showParts ? 'Hide the choices for parts of a feature' : 'Choose for parts of a feature'}
-          </Button>
-        </Box>
-      )}
-      {showParts && (
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: SPACE.group }}>
-          {parts.map((part) => (
-            <TextField key={part.id} select size="small" fullWidth disabled={!editable && level !== 'me'}
-              label={part.title} value={use[part.id] || ''} onChange={(e) => update({ use: { [part.id]: e.target.value || null } }).catch(() => {})}>
-              {choices.map((o, i) => <MenuItem key={o.value} value={o.value}>{i === 0 ? `Follows ${part.followsTitle}` : o.label}</MenuItem>)}
-            </TextField>
+      {connections.length > 0 && (
+        <Box sx={LIST}>
+          {connections.map((c) => (
+            <Box key={c.name} data-ai-connection={c.name} sx={{ py: 1.25, px: SPACE.group }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', columnGap: SPACE.text, rowGap: SPACE.hair, flexWrap: 'wrap' }}>
+                <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
+                  <Typography sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{c.name}</Typography>
+                  <FinePrint sx={{ overflowWrap: 'anywhere' }}>
+                    {[c.model, c.host, c.hasKey && 'Key saved', c.source === 'file' && 'From settings file'].filter(Boolean).join(' · ') || 'No model named'}
+                  </FinePrint>
+                </Box>
+                {canEdit && c.source !== 'file' && (
+                  <Box sx={{ display: 'flex', gap: SPACE.hair, flexWrap: 'wrap' }}>
+                    <Button size="small" onClick={() => check(c.name)}>Test</Button>
+                    {!c.legacy && <Button size="small" onClick={() => setDialog({ initial: c })}>Edit</Button>}
+                    <Button size="small" onClick={() => update({ remove: [c.name] }).catch(() => {})}>Remove</Button>
+                  </Box>
+                )}
+              </Box>
+              {c.lastError && <Typography variant="body2" color="warning.main" sx={{ mt: SPACE.hair }}>{c.lastError}</Typography>}
+              {checks[c.name] && <Typography variant="body2" sx={{ mt: SPACE.hair }} color={checks[c.name].ok ? 'success.main' : 'text.secondary'}>{checks[c.name].message}</Typography>}
+            </Box>
           ))}
         </Box>
       )}
-      {(editable || level === 'me') && (
+      {canEdit && connections.length > 0 && (
         <AccountActions>
-          <Button variant="outlined" onClick={() => setDialog({ initial: null })}>Connect a model</Button>
+          <Button variant="outlined" onClick={connect} data-ai-connect="">Connect another model</Button>
         </AccountActions>
+      )}
+      {canEdit && showChoosers(choices.length, use) && (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: SPACE.text, pt: SPACE.tight }}>
+          <Box sx={{ maxWidth: { sm: 360 } }}>{select('default', 'Use for every feature')}</Box>
+          <Box>
+            <Button size="small" aria-expanded={advanced} data-ai-advanced="" onClick={() => setAdvanced(!advanced)}
+              endIcon={<ExpandMore sx={{ transform: advanced ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />}>
+              {advanced ? 'Hide per-feature choices' : 'Advanced: choose per feature'}
+            </Button>
+          </Box>
+          {advanced && (
+            <>
+              <Box sx={{ display: 'grid', gridTemplateColumns: GRID, gap: SPACE.group }}>
+                {settings.features.map((f) => select(f.id, f.title))}
+              </Box>
+              {parts.length > 0 && (
+                <Box>
+                  <Button size="small" aria-expanded={showParts} onClick={() => setShowParts(!showParts)}>
+                    {showParts ? 'Hide parts' : 'Choose for parts of a feature'}
+                  </Button>
+                </Box>
+              )}
+              {showParts && (
+                <Box sx={{ display: 'grid', gridTemplateColumns: GRID, gap: SPACE.group }}>
+                  {parts.map((part) => select(part.id, part.title, (o, i) => (i === 0 ? `Follows ${part.followsTitle}` : o.label)))}
+                </Box>
+              )}
+            </>
+          )}
+        </Box>
       )}
       {error && <Alert severity="warning">{error}</Alert>}
       {children}
@@ -244,12 +295,10 @@ export default function AISettings() {
   const [settings, setSettings] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
-    Meteor.callAsync(CONSTANTS.methods.ai.get).then(setSettings).catch((err) => setError(reason(err, 'Your AI settings could not be read.')))
+    Meteor.callAsync(CONSTANTS.methods.ai.get).then(setSettings).catch((err) => setError(reason(err, 'Your model settings could not be read.')))
   }, [])
   if (error) return <Alert severity="warning">{error}</Alert>
   if (!settings) return null
-  // on self-host nothing is paid, so the tag says only whose key it is
-  const ownTag = settings.hosted ? ' (your own key, no Slatebox credits)' : ' (your own key)'
   const switchOwn = async (on) => {
     try {
       setSettings(await Meteor.callAsync(CONSTANTS.methods.ai.update, { level: 'server', ownProviders: on ? 'on' : 'off' }))
@@ -258,37 +307,31 @@ export default function AISettings() {
       setError(reason(err, 'The change was not saved.'))
     }
   }
+  // no invitation where own connections cannot be added: turned off, or a guest
+  const noOwn = settings.ownProviders
+    ? <Alert severity="info">Sign in to use your own connections.</Alert>
+    : <Alert severity="info">This server uses the models its administrator set up. Your own connections are turned off.</Alert>
   return (
     <AccountPanel>
-      <AccountSection title="Which model each feature uses">
-        <Box sx={{ display: 'grid', rowGap: SPACE.hair }}>
-          {[...settings.features, ...partsOf(settings).filter((part) => settings.effective[part.id] && settings.effective[part.id].ref !== settings.effective[part.follows]?.ref)].map((f) => (
-            <Typography key={f.id}>
-              {f.title}: {settings.effective[f.id].label}{settings.effective[f.id].own ? ownTag : ''}
-              {settings.effective[f.id].gap && <Typography component="span" color="warning.main"> {settings.effective[f.id].gap}</Typography>}
-            </Typography>
-          ))}
-        </Box>
-        {settings.mine ? (
-        <FinePrint>
-          {settings.hosted
-            ? 'Use your own key, if you like: connect a provider with your key, or any OpenAI-compatible endpoint at a public https address, and choose it for one feature or all of them. It is optional and free to use, and requests on your own key spend no Slatebox credits. Anything you leave unset uses Slatebox\'s models with your Pro credits or balance (Profile → Credits).'
-            : 'Agent features run on the models this server\'s administrator set up, or on your own: connect a provider with your key, or any OpenAI-compatible endpoint (Ollama, llama.cpp, vLLM, LM Studio or a host), and choose it for one feature or all of them. Anything you leave unset uses this server\'s model.'}
-        </FinePrint>
-        ) : (
-          // no invitation where own connections cannot be added: turned off, or a guest
-          <FinePrint>{settings.hosted ? 'Features use Slatebox\'s models with your Pro credits or balance (Profile → Credits).' : 'Agent features run on the models this server\'s administrator set up.'}</FinePrint>
-        )}
+      <AccountSection title="Models in use">
+        <FinePrint sx={{ mt: -SPACE.hair }}>{settings.hosted ? 'Each agent feature and the model that answers it.' : 'Each agent feature and the model that answers it on this server.'}</FinePrint>
+        <ModelsInUse settings={settings} />
       </AccountSection>
-      {settings.mine && <Level settings={settings} level="me" title="Use your own key" holder={settings.mine} editable onChange={setSettings} />}
-      {!settings.mine && (settings.ownProviders
-        ? <Alert severity="info">Sign in to use your own connections.</Alert>
-        : <Alert severity="info">This server uses the models its administrator set up. Your own connections are turned off.</Alert>)}
-      {settings.team && <Level settings={settings} level="team" title="Your team's own key" holder={settings.team} editable={settings.team.editable} onChange={setSettings} />}
+      {settings.mine ? (
+        <Level settings={settings} level="me" title="Use your own key" holder={settings.mine} editable onChange={setSettings}
+          intro={(
+            <FinePrint>
+              {settings.hosted
+                ? 'Use your own key if you like: it is optional and free to use, and requests on it spend no Slatebox credits. Connect any provider, or an OpenAI-compatible endpoint at a public https address.'
+                : 'Agent features run on the models this server\'s administrator set up, or on your own: connect a provider with your key, or any OpenAI-compatible endpoint (Ollama, llama.cpp, vLLM, LM Studio).'}
+            </FinePrint>
+          )} />
+      ) : noOwn}
+      {settings.team && <Level settings={settings} level="team" title="Your team's own key" holder={settings.team} editable={settings.team.editable} onChange={setSettings} hideIfEmpty />}
       {settings.server.editable && (
-        <AccountSection title="This server's models (administrators)">
+        <AccountSection title="Server models">
           <Typography variant="body2">
-            Providers, their keys and which model each part of Slatebox uses are set in <a href="/admin/ai">Admin → AI control</a>.
+            Providers, keys and the model for each feature are set in <Link href={settings.server.adminPage || '/admin/ai'}>AI control</Link>.
           </Typography>
           <FormControlLabel
             control={<Switch checked={settings.ownProviders} disabled={settings.server.ownProvidersLocked} onChange={(e) => switchOwn(e.target.checked)} />}

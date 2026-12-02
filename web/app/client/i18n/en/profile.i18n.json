@@ -1,6 +1,6 @@
 {
   "_namespace": "profile",
-  "header": "Hi there. You can manage your profile below.",
+  "header": "Your account",
   "reVerificationNote": "Note: You will need to re-verify your email once changed.",
   "alreadyRequestedEducationCertified": "You have already requested education certification. We will notify you when this is approved.",
   "alreadyEducationCertified": "Your account is education certified, so your teams are called classrooms.",

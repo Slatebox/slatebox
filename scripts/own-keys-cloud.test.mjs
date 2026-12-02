@@ -410,15 +410,20 @@ test('the AI tab: "Use your own key" on Cloud and self-host; Cloud says optional
   assert.match(cloudLine, /public https/)
   assert.match(selfLine, /Agent features run on the models this server\\'s administrator set up, or on your own/)
   // the invitation shows only where own connections can be added; turned off and a guest read different words
-  assert.match(ai, /\{settings\.mine \? \(\n\s+<FinePrint>/)
+  // (the invitation is the "Use your own key" level's intro, rendered only in the settings.mine branch)
+  assert.match(ai, /\{settings\.mine \? \(\n\s+<Level settings=\{settings\} level="me" title="Use your own key"[^]*?intro=\{\(\n\s+<FinePrint>\n\s+\{settings\.hosted\n/)
   assert.match(ai, /Sign in to use your own connections\./)
   // on Cloud the address type promises only public https
   assert.match(ai, /hostedLabel: 'Other \(OpenAI-compatible\): any public https host'/)
   assert.match(ai, /title="Your team's own key"/)
   assert.match(ai, /'People may use their own AI and call keys'/)
   assert.doesNotMatch(selfLine, SELF_HOST_PAYMENT_WORDS)
-  // the effective line: on self-host it says nothing of credits
-  assert.match(ai, /const ownTag = settings\.hosted \? ' \(your own key, no Slatebox credits\)' : ' \(your own key\)'/)
+  // the "Your key" chip's note: on self-host it says nothing of credits
+  const status = app('imports/ui/components/profile/agent-status.mjs')
+  assert.match(status, /export const ownKeyNote = \(hosted\) => \(hosted \? 'Your own key, no Slatebox credits' : 'Your own key'\)/)
+  assert.match(app('imports/ui/components/profile/ModelsInUse.jsx'), /title=\{status\.state === 'own' \? ownKeyNote\(settings\.hosted\) : undefined\}/)
+  // the Cloud-only Credits tab is not pointed at from here (it does not exist on every server)
+  assert.doesNotMatch(ai, /Profile → Credits/)
   // an administrator's switch for own AI shows on Cloud too
   assert.match(ai, /<FormControlLabel\n\s+control=\{<Switch checked=\{settings\.ownProviders\}/)
 })

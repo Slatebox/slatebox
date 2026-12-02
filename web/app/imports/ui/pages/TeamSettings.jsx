@@ -281,7 +281,7 @@ function TeamAI({ noun }) {
   return (
     <Card title={`${noun === 'classroom' ? 'Classroom' : 'Team'} AI`} icon={AutoAwesomeOutlined} data-testid="team-ai">
       {body}
-      <Typography variant="body2"><Link component={RouterLink} to="/profile?tab=ai">See which AI each feature uses for you</Link></Typography>
+      <Typography variant="body2"><Link component={RouterLink} to="/profile?tab=ai">See which model each feature uses for you</Link></Typography>
     </Card>
   )
 }
