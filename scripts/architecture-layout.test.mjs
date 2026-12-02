@@ -10,6 +10,8 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { buildModel } from '../web/app/imports/api/common/architecture/model.mjs'
 import { rulesSpec } from '../web/app/imports/api/common/architecture/rules.mjs'
 import { rollUp } from '../web/app/imports/api/common/architecture/flows.mjs'
+import { routeOf, runsThrough, straightOf } from '../web/app/imports/api/common/architecture/routes.mjs'
+import { fixedWidth } from '../web/app/imports/api/common/architecture/geometry.mjs'
 import { elementRole } from '../web/app/imports/api/common/architecture/element-look.mjs'
 import { C4_LAYOUT, c4Layout, crossings } from '../web/app/imports/api/common/architecture/layout-c4.mjs'
 import { ROLE_LOOKS } from '../web/app/imports/api/common/architecture/roles.mjs'
@@ -68,8 +70,9 @@ test('through reconcile: boxes keep their role\'s size, lines are orthogonal, fr
   for (const n of graph.nodes) {
     const o = optionsOf(slate, ids.get(n.key))
     assert.ok(o, n.text)
-    // fixed sizes: the role's width, whatever the words
-    assert.equal(o.width, n.minSize.width, `${n.text} width`)
+    // fixed sizes: the role's width, wider only for a word its shape's text box would not hold (the
+    // engine would shrink all its words, 2026-12-01 polish)
+    assert.equal(o.width, fixedWidth({ minSize: n.minSize, shape: n.shape, text: n.text }), `${n.text} width`)
   }
   for (const f of graph.frames) {
     const fb = box(optionsOf(slate, noteId('ga', `frame:${f.key}`)))
@@ -81,7 +84,21 @@ test('through reconcile: boxes keep their role\'s size, lines are orthogonal, fr
   }
   const lines = slate.nodes.flatMap((n) => n.relationships?.associations || [])
   assert.ok(lines.length >= graph.edges.length)
-  for (const l of lines) assert.equal(l.lineType, 'orthogonal')
+  // orthogonal, or straight only where the router's elbows would run through another box and a
+  // straight line does not (the engine's router takes no detours; 2026-12-01 polish)
+  const byId = new Map(slate.nodes.map((n) => [n.options.id, n.options]))
+  const solid = slate.nodes.map((n) => n.options).filter((o) => !o.image && o.text && o.borderStyle !== 'dashed')
+  for (const n of slate.nodes) for (const l of n.relationships?.associations || []) {
+    assert.ok(['orthogonal', 'straight'].includes(l.lineType), l.lineType)
+    if (l.lineType === 'straight') {
+      const a = box(byId.get(l.parentId || n.options.id))
+      const b = box(byId.get(l.childId))
+      const others = solid.filter((o) => o.id !== (l.parentId || n.options.id) && o.id !== l.childId).map(box)
+      assert.ok(others.some((o) => runsThrough(routeOf(a, b), o)), 'straight only where the elbows would run through a box')
+      assert.ok(!others.some((o) => runsThrough(straightOf(a, b), o)), 'and the straight line runs through none')
+    }
+  }
+  assert.ok(lines.filter((l) => l.lineType === 'orthogonal').length >= lines.length / 2, 'mostly orthogonal')
 })
 
 // a small view with a frame inside a frame and a line from a frame

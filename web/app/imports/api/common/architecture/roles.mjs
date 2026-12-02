@@ -45,7 +45,33 @@ export const OUTLINES = Object.freeze({
   folded: 'M0 0H78L100 22V100H0ZM78 0V22H100Z',
   card: 'M0 0H100V64H0ZM0 12H100V24H0Z',
   shield: 'M50 0L100 14V50A60 60 0 0 1 50 100A60 60 0 0 1 0 50V14Z',
-  relay: 'M0 50L18 14V32H82V14L100 50L82 86V68H18V86Z',
+  // (its shaft half the height: room for the relay's icon above its words, 2026-12-01 polish)
+  relay: 'M0 50L18 6V26H82V6L100 50L82 94V74H18V94Z',
+})
+
+/**
+ * Where the engine writes words on each outline, in 0..1 of the note (slateboxjs/shapes
+ * shapeTextBox, stored on the note as textBox when the outline is set): the words wrap to this
+ * box's width and sit at its bottom. Kept here so the layout needs no engine; the roles test checks
+ * each one against the engine's own.
+ */
+export const OUTLINE_TEXT_BOXES = Object.freeze({
+  cylinder: { x: 0.04, y: 0.104, w: 0.92, h: 0.792 },
+  disk: { x: 0.063, y: 0.104, w: 0.875, h: 0.792 },
+  bucket: { x: 0.125, y: 0.042, w: 0.75, h: 0.75 },
+  pipe: { x: 0.063, y: 0.042, w: 0.875, h: 0.875 },
+  cloud: { x: 0.208, y: 0.333, w: 0.667, h: 0.646 },
+  gateway: { x: 0, y: 0.167, w: 0.813, h: 0.667 },
+  oval: { x: 0.146, y: 0.167, w: 0.708, h: 0.667 },
+  octagon: { x: 0.146, y: 0.167, w: 0.708, h: 0.667 },
+  pentagon: { x: 0.167, y: 0.271, w: 0.667, h: 0.646 },
+  hexagon: { x: 0.167, y: 0.188, w: 0.667, h: 0.625 },
+  window: { x: 0.04, y: 0.04, w: 0.92, h: 0.92 },
+  rack: { x: 0.04, y: 0.04, w: 0.92, h: 0.92 },
+  folded: { x: 0.04, y: 0.229, w: 0.92, h: 0.771 },
+  card: { x: 0.04, y: 0.04, w: 0.92, h: 0.92 },
+  shield: { x: 0.104, y: 0.125, w: 0.792, h: 0.625 },
+  relay: { x: 0.104, y: 0.229, w: 0.792, h: 0.542 },
 })
 
 const look = (backgroundColor, borderColor, foregroundColor = '#0f172a') => Object.freeze({ backgroundColor, borderColor, foregroundColor })

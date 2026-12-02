@@ -14,6 +14,7 @@ import { rulesSpec } from '../web/app/imports/api/common/architecture/rules.mjs'
 import { fileLike, SPEC_LIMITS } from '../web/app/imports/api/common/architecture/spec.mjs'
 import { FLOW_LIMITS } from '../web/app/imports/api/common/architecture/flows.mjs'
 import { crossings } from '../web/app/imports/api/common/architecture/layout-c4.mjs'
+import { labelBoxAt, pathOf, pointAt, routeOf, runsThrough } from '../web/app/imports/api/common/architecture/routes.mjs'
 import { specViews, VIEW_ROLES } from '../enterprise/recipes/github-architecture/views.mjs'
 import { specFolders } from '../enterprise/recipes/github-architecture/folders.mjs'
 import { boundsOf, fitZoom, noteId, READABLE_ZOOM, reconcileSlate } from '../enterprise/server/recipes/reconcile.mjs'
@@ -67,6 +68,9 @@ test('this repository\'s views: every level, within its caps, role shapes and ic
   for (const v of views) {
     assert.ok(v.graph.edges.length <= FLOW_LIMITS.lines, `${v.name}: ${v.graph.edges.length} lines`)
     for (const e of v.graph.edges) assert.match(e.label, /^[a-z]/, `${v.name}: a line says what it is for (${e.label})`)
+    // two boxes that use each other: one line, arrows both ways (never two lines over each other)
+    const pairs = v.graph.edges.map((e) => [e.from, e.to].sort().join('|'))
+    assert.equal(new Set(pairs).size, pairs.length, `${v.name}: one line per pair of boxes`)
     for (const n of v.graph.nodes) {
       assert.notEqual(n.shape, 'rectangle', `${v.name}: ${n.text} is a plain rectangle`)
       assert.ok(n.icon, `${v.name}: ${n.text} has an icon`)
@@ -143,5 +147,56 @@ test('through reconcile and the engine: each view reads at fit-to-screen, frames
     const crossed = crossings(places, v.graph.edges.filter((e) => places.has(e.from) && places.has(e.to)))
     const most = v.role === VIEW_ROLES.components ? 6 : 2
     assert.ok(crossed <= most, `${v.name}: ${crossed} crossings`)
+    // (2026-12-01: Browser app's Components view had 13; neighbors swapped in their bands since)
+    if (/Browser app/.test(v.name)) assert.ok(crossed <= 4, `${v.name}: ${crossed} crossings (at most 4)`)
+
+    // the legend is ONE card beside the diagram, top left: its rows on it, in its group, none over a box
+    const card = byId.get(noteId('ga', 'card:box'))
+    assert.ok(card, `${v.name}: a legend card`)
+    assert.ok(!slate.nodes.some((n) => /^ga_/.test(n.options.id) && n.options.backgroundColor === '#fff8db'), `${v.name}: no yellow legend notes`)
+    const rows = v.notes.map((n) => byId.get(noteId('ga', `card:${n.key}`))).filter(Boolean)
+    assert.ok(rows.length >= v.notes.length - 1, `${v.name}: every legend note is a row of the card`)
+    for (const r of rows) {
+      assert.ok(inside(box(r), box(card)), `${v.name}: "${r.text.slice(0, 30)}" on the card`)
+      assert.equal(r.groupId, card.groupId)
+    }
+    for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) assert.ok(!overlap(box(rows[i]), box(rows[j])), `${v.name}: card rows apart`)
+    const diagram = boundsOf([...places.values()])
+    assert.ok(box(card).x + box(card).width <= diagram.x && Math.abs(box(card).y - diagram.y) < 120, `${v.name}: the card at the diagram's top left`)
+    for (const [k, b] of places) assert.ok(!overlap(box(card), b), `${v.name}: the card clear of ${k}`)
+    assert.ok(rows.every((r) => (Number(r.fontSize) || 20) >= 11), 'readable words')
+
+    // each line's label is clear of every note and every other label, where the engine draws it
+    const labels = []
+    for (const n of slate.nodes) {
+      for (const a of n.relationships?.associations || []) {
+        if (!a.label) continue
+        const from = byId.get(a.parentId || n.options.id)
+        const to = byId.get(a.childId)
+        const at = labelBoxAt(a.label, pointAt(pathOf(box(from), box(to), a.lineType), a.labelPosition ?? 0.5))
+        labels.push({ label: a.label, at, ends: [from.id, to.id] })
+      }
+    }
+    let onNotes = 0
+    let onLabels = 0
+    const solid = slate.nodes.map((n) => n.options).filter((o) => !/frame/.test(o.text ?? '') && o.id !== card.id && o.borderStyle !== 'dashed')
+    for (const l of labels) for (const o of solid) if (overlap(l.at, box(o))) onNotes += 1
+    // (two chips that only touch, less than 4 points each way, still read)
+    const shrink = (b) => ({ x: b.x + 2, y: b.y + 2, width: b.width - 4, height: b.height - 4 })
+    for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) if (overlap(shrink(labels[i].at), shrink(labels[j].at))) onLabels += 1
+    assert.ok(onLabels === 0, `${v.name}: ${onLabels} labels on other labels`)
+    // (a line between two boxes of one row that are not side by side has no clear stretch: the engine's
+    // router takes no detours; at most 2 such labels a view)
+    assert.ok(onNotes <= 2, `${v.name}: ${onNotes} labels on notes`)
+    // lines run through other boxes rarely (63c: 27 on Command-line tools, 16 on Browser app)
+    let through = 0
+    const boxesOnly = v.graph.nodes.map((n) => box(byId.get(noteId('ga', `node:${n.key}`))))
+    for (const n of slate.nodes) for (const a of n.relationships?.associations || []) {
+      const f = box(byId.get(a.parentId || n.options.id))
+      const t = box(byId.get(a.childId))
+      const path = pathOf(f, t, a.lineType)
+      through += boxesOnly.filter((b) => !overlap(b, f) && !overlap(b, t) && runsThrough(path, b)).length
+    }
+    assert.ok(through <= 3, `${v.name}: lines run through ${through} boxes`)
   }
 })

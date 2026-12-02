@@ -6,8 +6,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { badgeBox, iconSpot, intersects, noteRoom, textBox } from '../web/app/imports/api/common/architecture/geometry.mjs'
-import { C4_ROLES, ROLES, roleIcon } from '../web/app/imports/api/common/architecture/roles.mjs'
+import { prepareShape } from 'slateboxjs/shapes'
+import { badgeBox, iconSpot, intersects, noteRoom, textArea, textBox } from '../web/app/imports/api/common/architecture/geometry.mjs'
+import { C4_ROLES, OUTLINE_TEXT_BOXES, OUTLINES, ROLES, roleIcon } from '../web/app/imports/api/common/architecture/roles.mjs'
 import { noteId, noteWidth, reconcileSlate } from '../enterprise/server/recipes/reconcile.mjs'
 import { roleLook } from '../enterprise/recipes/_github-code/look.mjs'
 
@@ -40,11 +41,13 @@ test('200 labels on every role: a new note\'s words never meet its icon or its l
     const look = roleLook(role)
     const icon = roleIcon(role)
     for (const linked of [false, true]) {
-      const size = noteRoom({ text, minSize: look.minSize, width: noteWidth(text), icon: Boolean(icon), linked })
+      const size = noteRoom({ text, minSize: look.minSize, width: noteWidth(text), icon: Boolean(icon), linked, shape: look.shape })
       const note = { x: 100, y: 200, ...size }
-      const words = textBox(note, text)
+      // where the engine draws the words: an outline's inside its text box (2026-12-01 proof on test:
+      // icons covered Keycloak SSO, Proxy and Outside agents, whose words end above the note's bottom)
+      const words = textBox(note, text, undefined, 'bottom', look.shape)
       assert.ok(words.y >= note.y, `${role} "${text}": the note is tall enough for its words`)
-      const spot = icon && iconSpot(role, note, text, icon.aspect, undefined, { linked })
+      const spot = icon && iconSpot(role, note, text, icon.aspect, undefined, { linked, shape: look.shape })
       if (icon) {
         assert.ok(spot, `${role} "${text}"${linked ? ' (linked)' : ''}: a new note has room for its icon`)
         icons += 1
@@ -89,7 +92,7 @@ test('through reconcile and the engine: 200 linked and plain notes with icons, w
   for (const n of nodes) {
     const note = byId.get(noteId('ga', `node:${n.key}`))
     assert.ok(note, `${n.key} drawn`)
-    const words = textBox(box(note), n.text, Number(note.fontSize) || undefined, note.textYAlign === 'bottom' ? 'bottom' : 'middle')
+    const words = textBox(box(note), n.text, Number(note.fontSize) || undefined, note.textYAlign === 'bottom' ? 'bottom' : 'middle', n.shape)
     assert.ok(words.y >= note.yPos - 0.5, `"${n.text}": the note is tall enough for its words`)
     const icon = byId.get(noteId('ga', `icon:${n.key}`))
     assert.ok(icon, `"${n.text}": a new note gets its icon`)
@@ -108,4 +111,55 @@ test('through reconcile and the engine: 200 linked and plain notes with icons, w
   const back = byId.get(noteId('ga', 'note:back'))
   assert.equal(back.textYAlign, 'bottom')
   assert.ok(!intersects(badgeBox(box(back)), textBox(box(back), back.text, 20, 'bottom')), 'the back link\'s words clear of its badge')
+})
+
+test('every outline\'s text box is the one the engine measures and keeps its words in', () => {
+  assert.deepEqual(Object.keys(OUTLINE_TEXT_BOXES).sort(), Object.keys(OUTLINES).sort(), 'one text box per outline')
+  for (const [name, d] of Object.entries(OUTLINES)) {
+    const prepared = prepareShape({ name, d, fillRule: 'nonzero' })
+    assert.ok(prepared.ok, name)
+    assert.deepEqual(OUTLINE_TEXT_BOXES[name], prepared.shape.textBox, `${name}: stamp OUTLINE_TEXT_BOXES from slateboxjs/shapes again`)
+  }
+})
+
+test('the image icons too: a vendor picture (a photo note) and a role icon on every architecture shape, words clear of both, in its shape\'s text box', () => {
+  // (2026-12-01 polish: the Noun Project and vendor pictures, placed as grouped notes, covered the words
+  // of Keycloak SSO, Proxy, Outside agents, Collab relay and the Outside services hexagon)
+  const texts = labels(60, 23)
+  const vendors = ['pack:azure-icons/storage-accounts', 'pack:kubernetes-icons/deployment', 'pack:aws-icons/simple-storage-service', null]
+  const nodes = []
+  for (const [k, role] of C4_ROLES.entries()) {
+    for (let j = 0; j < 4; j++) {
+      const text = texts[(k * 4 + j) % texts.length]
+      const vendor = vendors[j]
+      nodes.push({ key: `${role}-${j}`, text, tier: k % 4, ...roleLook(role, vendor ? { vendorIconId: vendor } : {}), ...(j % 2 === 0 && { link: `https://github.com/acme/app/tree/main/${role}${j}` }) })
+    }
+  }
+  assert.ok(nodes.some((n) => n.icon?.photo) && nodes.some((n) => n.icon?.d), 'pictures and outlines both tried')
+  const desired = { role: 'arch-containers', key: 'acme/app', name: 'Geometry c4', graph: { nodes, edges: [], frames: [], layout: 'c4' }, notes: [] }
+  let slate = { nodes: [] }
+  const owned = new Map()
+  for (let k = 0; k < 20; k++) {
+    const out = reconcileSlate({ desired, current: slate, owned, prefix: 'ga', instanceId: 'i1', slateId: 's1', now: new Date('2026-12-01T12:00:00Z') })
+    if (!out.plans.length) break
+    slate = out.plans.reduce((s, plan) => applyPlanToJSON(s, plan, { requireMatches: false }).slate, slate)
+    for (const r of out.ownedUpdates) owned.set(r.noteId, r)
+  }
+  const byId = new Map(slate.nodes.map((n) => [n.options.id, n.options]))
+  const box = (o) => ({ x: o.xPos, y: o.yPos, width: o.width, height: o.height })
+  let photos = 0
+  for (const n of nodes) {
+    const note = byId.get(noteId('ga', `node:${n.key}`))
+    const icon = byId.get(noteId('ga', `icon:${n.key}`))
+    assert.ok(note && icon, `${n.key}: drawn with its icon`)
+    if (icon.image) photos += 1
+    const shape = n.shape
+    const words = textBox(box(note), n.text, Number(note.fontSize) || undefined, 'bottom', shape)
+    const { place } = textArea(box(note), shape)
+    assert.ok(words.y >= place.y - 0.5, `${n.key} "${n.text}": the words fit the shape's text box`)
+    assert.ok(inside(box(icon), place), `${n.key}: the icon ${JSON.stringify(box(icon))} inside the shape's text box ${JSON.stringify(place)}`)
+    assert.ok(!intersects(box(icon), words), `${n.key} "${n.text}": the icon over the words`)
+    if (n.link) assert.ok(!intersects(badgeBox(box(note)), box(icon)) && !intersects(badgeBox(box(note)), words), `${n.key}: the link badge clear`)
+  }
+  assert.ok(photos >= C4_ROLES.length * 2, `${photos} vendor pictures checked`)
 })

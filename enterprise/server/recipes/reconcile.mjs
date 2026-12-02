@@ -32,8 +32,9 @@
 import { createHash } from 'node:crypto'
 import { flipTouched } from './ownership.mjs'
 import { iconBox } from '/imports/api/common/architecture/roles.mjs'
-import { DEFAULT_FONT, iconSpot, noteRoom } from '/imports/api/common/architecture/geometry.mjs'
+import { BADGE, DEFAULT_FONT, fixedWidth, iconSpot, noteRoom, TEXT, wrapLines } from '/imports/api/common/architecture/geometry.mjs'
 import { c4Layout } from '/imports/api/common/architecture/layout-c4.mjs'
+import { lineTypeFor, placeLabels } from '/imports/api/common/architecture/routes.mjs'
 
 // Where a note's words, icon and link badge go (geometry.mjs, MIT): a new note is tall enough for its
 // words, a full-size icon above them and, when it links somewhere, the engine's link badge clear of
@@ -43,8 +44,12 @@ export { iconSpot }
 // them and clear of the link badge when it has a link.
 // linkSoon: a link to a slate the run has not made yet (runner.mjs): the note gets it next run.
 const linkedNote = (n) => Boolean(n.link || n.linkSoon)
-// fixed: the architecture views' boxes keep their role's width (layout 'c4'), their words wrapped in it
-const roomFor = (n, fixed = false) => noteRoom({ text: n.text, minSize: n.minSize, width: fixed ? n.minSize?.width : noteWidth(n.text), icon: Boolean(n.icon), linked: linkedNote(n) })
+// fixed: the architecture views' boxes keep their role's width (layout 'c4'), their words wrapped in it,
+// wider only where a word would not fit its shape's text box (the engine would shrink all its words)
+const roomFor = (n, fixed = false) => noteRoom({
+  text: n.text, minSize: n.minSize, width: fixed ? fixedWidth({ minSize: n.minSize, shape: shapeOf(n.shape), text: n.text }) : noteWidth(n.text),
+  icon: Boolean(n.icon), linked: linkedNote(n), role: n.role, shape: shapeOf(n.shape), aspect: Number(n.icon?.aspect) || 1,
+})
 // The line types an edge may ask for (the engine's connector keys); the architecture views draw orthogonal lines.
 const LINE_TYPES = new Set(['bezier', 'orthogonal', 'straight', 'curved'])
 
@@ -53,6 +58,58 @@ export const NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 export const FRAME_STYLE = Object.freeze({ backgroundColor: '#f3f6fa', borderColor: '#9aa8ba', borderWidth: 1, borderStyle: 'dashed', foregroundColor: '#2c3a4b', textXAlign: 'left', textYAlign: 'top', fontSize: 16 })
 export const LEGEND_STYLE = Object.freeze({ backgroundColor: '#fff8db', borderColor: '#e0c35a', foregroundColor: '#3d3418', fontSize: 13 })
 export const NOTE_STYLE = Object.freeze({ backgroundColor: '#23aad6', foregroundColor: '#000000' })
+
+/**
+ * The architecture views' legend (layout 'c4'): ONE card beside the diagram at its top left (owner
+ * 2026-12-01: "one tidy legend/info card" instead of a column of small yellow notes; top left, where a
+ * slate opened with Ask Slatebox and the minimap on the right still shows it, the breadcrumb first). A white card
+ * (card:box) and a row per legend note on it, in one group so they move as one: the title, the
+ * breadcrumb (each crumb a row linking to its view), the commit the diagram is as of (linking to it),
+ * what the view is, what is not drawn, and the icons' credit in smaller words. Each row is a note of
+ * its own, so each keeps its link; a linked row's words stay clear of its link badge.
+ */
+export const CARD = Object.freeze({ width: 460, pad: 16, gap: 4, margin: 90 })
+const CARD_LOOK = Object.freeze({ backgroundColor: '#ffffff', borderColor: '#cbd5e1', borderWidth: 1, foregroundColor: '#1e293b' })
+const CARD_ROWS = Object.freeze({
+  title: { fontSize: 28, foregroundColor: '#0f172a' },
+  crumb: { fontSize: 18, foregroundColor: '#1d4ed8' },
+  synced: { fontSize: 15, foregroundColor: '#475569' },
+  about: { fontSize: 16, foregroundColor: '#1e293b' },
+  lines: { fontSize: 15, foregroundColor: '#475569' },
+  icons: { fontSize: 12, foregroundColor: '#64748b' },
+})
+const CARD_ORDER = Object.keys(CARD_ROWS)
+const rowKind = (key) => (String(key).startsWith('crumb:') ? 'crumb' : CARD_ROWS[key] ? key : 'about')
+
+/**
+ * The card's rows, top to bottom (title, crumbs, as of, about, not drawn, credits), each placed on the
+ * card: notes [{ key, text, link?, linkSoon? }] → { width, height, rows: [{ key, dx, dy, width, height, style, text, link, linkSoon }] }.
+ */
+export function legendCard(notes) {
+  const inner = CARD.width - 2 * CARD.pad
+  const badge = 2 * (BADGE.r + BADGE.inset)
+  const sorted = [...notes].map((n, i) => ({ n, i })).sort((a, b) => CARD_ORDER.indexOf(rowKind(a.n.key)) - CARD_ORDER.indexOf(rowKind(b.n.key)) || a.i - b.i).map(({ n }) => n)
+  const rows = []
+  let y = CARD.pad
+  for (const n of sorted) {
+    const look = CARD_ROWS[rowKind(n.key)]
+    const fs = look.fontSize
+    const linked = Boolean(n.link || n.linkSoon)
+    // (the row is 5 points wider on the left: the engine starts left-aligned words 5 points in)
+    const width = inner + TEXT.pad
+    const { lines, widest } = wrapLines(n.text, width, fs)
+    const words = (lines - 1) * fs * TEXT.leading + (TEXT.ascent + TEXT.descent) * fs
+    // one short line beside its badge; longer words below it
+    const beside = lines === 1 && widest + TEXT.pad <= width - badge - 8
+    const height = Math.ceil(linked && !beside ? words + 2 * TEXT.pad + badge : Math.max(words + 2 * TEXT.pad, linked ? badge + 2 : 0))
+    rows.push({
+      key: n.key, text: n.text, link: n.link || null, linkSoon: Boolean(n.linkSoon), dx: CARD.pad - TEXT.pad, dy: y, width, height,
+      style: { backgroundColor: CARD_LOOK.backgroundColor, borderWidth: 0, foregroundColor: look.foregroundColor, fontSize: fs, textXAlign: 'left', textYAlign: linked && !beside ? 'bottom' : 'middle' },
+    })
+    y += height + CARD.gap
+  }
+  return { width: CARD.width, height: Math.ceil(y - CARD.gap + CARD.pad), rows }
+}
 const LAYOUT = Object.freeze({ gapX: 70, gapY: 90, noteHeight: 70, minWidth: 140, maxWidth: 320, charWidth: 7.5, margin: 40, frameTitle: 36 })
 const STYLE_KEYS = ['backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontSize', 'opacity', 'textXAlign', 'textYAlign', 'groupId']
 // What a run changes on a note of its own when its look moves on (never its place or size).
@@ -128,7 +185,7 @@ export function readSlate(slate) {
       const to = association.childId
       if (!to) continue
       const lineId = association.id || connectorId(from, to)
-      lines.set(lineId, { id: lineId, from, to, label: association.label || '', ...(association.lineType && { lineType: association.lineType }) })
+      lines.set(lineId, { id: lineId, from, to, label: association.label || '', ...(association.lineType && { lineType: association.lineType }), ...(Number.isFinite(association.labelPosition) && { labelPosition: association.labelPosition }) })
     }
   }
   return { notes, lines }
@@ -458,7 +515,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     const there = onSlate.get(idFor(`node:${n.key}`))
     const box = there || layout.get(n.key)
     const at = box && { x: 0, y: 0, width: box.width, height: box.height }
-    if (iconSpot(n.role, at, cleanText(n.text), Number(n.icon.aspect) || 1, Number(there?.style?.fontSize) || DEFAULT_FONT, { linked: linkedNote(n) })) withIcon.add(n.key)
+    if (iconSpot(n.role, at, cleanText(n.text), Number(n.icon.aspect) || 1, Number(there?.style?.fontSize) || DEFAULT_FONT, { linked: linkedNote(n), shape: shapeOf(n.shape) })) withIcon.add(n.key)
   }
   for (const n of graph.nodes) {
     const style = styleOf(n)
@@ -478,13 +535,13 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     // A vendor icon is the vendor's picture on a note of its own, with no fill or border of ours.
     if (photo) {
       items.set(`icon:${n.key}`, {
-        kind: 'note', icon: true, key: `icon:${n.key}`, of: `node:${n.key}`, role: n.role || null, aspect: Number(n.icon.aspect) || 1, words: cleanText(n.text), linked: linkedNote(n),
+        kind: 'note', icon: true, key: `icon:${n.key}`, of: `node:${n.key}`, role: n.role || null, noteShape: shapeOf(n.shape), aspect: Number(n.icon.aspect) || 1, words: cleanText(n.text), linked: linkedNote(n),
         text: '', shape: 'rectangle', photo, style: { borderWidth: 0, groupId: idFor(`node:${n.key}`) }, link: null,
       })
       continue
     }
     items.set(`icon:${n.key}`, {
-      kind: 'note', icon: true, key: `icon:${n.key}`, of: `node:${n.key}`, role: n.role || null, aspect: Number(n.icon.aspect) || 1, words: cleanText(n.text), linked: linkedNote(n),
+      kind: 'note', icon: true, key: `icon:${n.key}`, of: `node:${n.key}`, role: n.role || null, noteShape: shapeOf(n.shape), aspect: Number(n.icon.aspect) || 1, words: cleanText(n.text), linked: linkedNote(n),
       text: '', shape: shapeOf(n.icon), style: { backgroundColor: color, borderColor: color, borderWidth: 0, groupId: idFor(`node:${n.key}`) }, link: null,
     })
   }
@@ -492,7 +549,14 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   const frameKeys = new Set((graph.frames || []).map((f) => f.key))
   for (const f of graph.frames || []) items.set(`frame:${f.key}`, { kind: 'note', frame: true, key: `frame:${f.key}`, text: cleanText(f.text), shape: 'rectangle', style: { ...FRAME_STYLE }, members: f.members, inner: (graph.frames || []).filter((g) => g.parent === f.key && g.key !== f.key && frameKeys.has(g.key)).map((g) => `frame:${g.key}`), depth: f.parent && frameKeys.has(f.parent) ? 1 : 0, link: null })
   // the icons' credit (look.mjs iconCredits) only on a slate that shows an icon
-  for (const n of desired.notes || []) if (!(n.key === 'icons' && !withIcon.size)) items.set(`note:${n.key}`, { kind: 'note', legend: true, key: `note:${n.key}`, text: cleanText(n.text), shape: 'rectangle', style: { ...LEGEND_STYLE, ...(linkedNote(n) && { textYAlign: 'bottom' }) }, link: n.link || null, linkSoon: Boolean(n.linkSoon), anchor: n.anchor || 'legend' })
+  const legendNotes = (desired.notes || []).filter((n) => !(n.key === 'icons' && !withIcon.size))
+  // the architecture views: one card (its box, then its rows on it, in its group)
+  const card = c4 && legendNotes.length ? legendCard(legendNotes.map((n) => ({ ...n, text: cleanText(n.text) }))) : null
+  if (card) {
+    const groupId = idFor('card:box')
+    items.set('card:box', { kind: 'note', legend: true, card: { dx: 0, dy: 0, width: card.width, height: card.height }, key: 'card:box', text: '', shape: 'rectangle', style: { ...CARD_LOOK, groupId }, link: null })
+    for (const r of card.rows) items.set(`card:${r.key}`, { kind: 'note', legend: true, card: { dx: r.dx, dy: r.dy, width: r.width, height: r.height }, key: `card:${r.key}`, text: r.text, shape: 'rectangle', style: { ...r.style, groupId }, link: r.link, linkSoon: r.linkSoon })
+  } else for (const n of legendNotes) items.set(`note:${n.key}`, { kind: 'note', legend: true, key: `note:${n.key}`, text: cleanText(n.text), shape: 'rectangle', style: { ...LEGEND_STYLE, ...(linkedNote(n) && { textYAlign: 'bottom' }) }, link: n.link || null, linkSoon: Boolean(n.linkSoon), anchor: n.anchor || 'legend' })
 
   // Places for new notes: the layout, moved to sit with the recipe's notes already on the slate
   // (the median shift of the ones placed), else to the right of everything on the slate.
@@ -519,12 +583,26 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   let relayout = false
   let shift
   const graphIds = [...items.values()].filter((i) => (i.graphKey || i.frame) && !i.icon).map((i) => idFor(i.key)).filter(movable)
+  // c4: a box of the recipe's own a person has not resized (its size is the one the recipe last gave it)
+  const ownSize = (id) => {
+    const size = owned.get(id)?.size
+    const note = onSlate.get(id)
+    return Boolean(note) && (!size || (Math.round(size.width) === Math.round(note.width) && Math.round(size.height) === Math.round(note.height)))
+  }
+  // c4: boxes drawn at an older look's size (before the 2026-12-01 polish) are laid out again once, at
+  // their sizes now, so a view already drawn gets the new look
+  const resized = c4 && graph.nodes.some((n) => {
+    const id = idFor(`node:${n.key}`)
+    const p = layout.get(n.key)
+    const note = onSlate.get(id)
+    return p && note && movable(id) && ownSize(id) && (Math.abs(note.width - p.width) > 1 || Math.abs(note.height - p.height) > 1)
+  })
   if (fixed && want) {
     relayout = true
     shift = { dx: LAYOUT.margin - want.x, dy: LAYOUT.margin - want.y }
   } else if (allowRelayout && want) {
     const now = boxOf(graphIds.map((id) => onSlate.get(id)))
-    if (now && graphIds.length >= 2 && fitZoom(now) < READABLE_ZOOM && fitZoom(want) >= fitZoom(now) * 1.25) {
+    if (now && ((graphIds.length >= 2 && fitZoom(now) < READABLE_ZOOM && fitZoom(want) >= fitZoom(now) * 1.25) || resized)) {
       relayout = true
       shift = { dx: now.x - want.x, dy: now.y - want.y }
     }
@@ -553,6 +631,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     }
   }
   const placed = new Map() // key → box of new notes this run
+  const finalAt = new Map() // key → box of the recipe's notes already there that this run moves or resizes
   const moved = new Map() // key → box of the recipe's notes a new layout moves this run
   // Where a frame's member is after this run, for the frame drawn around it: only members the recipe
   // places or keeps (a person's note, a locked one or one a person moved is not the frame's to hold).
@@ -561,12 +640,38 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   // members, so a new member lands inside it rather than beside it.
   const frameOf = new Map()
   for (const f of graph.frames || []) for (const m of f.members || []) if (!frameOf.has(m)) frameOf.set(m, idFor(`frame:${f.key}`))
+  // The legend card's top-left corner: where it is (its box on the slate), else beside the diagram at
+  // its top left, clear of everything on the slate but the recipe's own notes this run removes.
+  let cardAt = null
+  const cardAnchor = () => {
+    if (cardAt) return cardAt
+    const boxId = idFor('card:box')
+    const there = onSlate.get(boxId)
+    if (there && !(relayout && movable(boxId))) return (cardAt = { x: there.x, y: there.y })
+    const size = items.get('card:box').card
+    const around = want ? { x: want.x + shift.dx, y: want.y + shift.dy, width: want.width, height: want.height } : { x: shift.dx, y: shift.dy, width: 0, height: 0 }
+    const spot = { x: Math.round(around.x - CARD.margin - size.width), y: Math.round(around.y), width: size.width, height: size.height }
+    const leaving = (o) => o.id && owned.get(o.id)?.owner === 'recipe' && !items.has(owned.get(o.id).key)
+    const mineCard = (o) => o.id && String(owned.get(o.id)?.key || '').startsWith('card:')
+    const others = [...obstacles.filter((o) => !leaving(o) && !mineCard(o)), ...[...placed].filter(([k]) => !k.startsWith('card:')).map(([, b]) => b)]
+    const free = freeSpot(spot, others)
+    return (cardAt = { x: free.x, y: free.y })
+  }
+  const cardBox = (item) => {
+    const a = cardAnchor()
+    return { x: Math.round(a.x + item.card.dx), y: Math.round(a.y + item.card.dy), width: item.card.width, height: item.card.height }
+  }
   const placeNew = (item) => {
+    if (item.card) {
+      const box = cardBox(item)
+      placed.set(item.key, box)
+      return box
+    }
     if (item.icon) {
       // on its own note, wherever that note is now
       const of = placed.get(item.of) || moved.get(item.of) || onSlate.get(idFor(item.of))
       if (!of) return null
-      const spot = iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT, { linked: item.linked })
+      const spot = iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT, { linked: item.linked, shape: item.noteShape })
       if (!spot) return null
       placed.set(item.key, spot)
       return spot
@@ -644,7 +749,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
         x: box.x, y: box.y, width: Math.round(Math.min(5000, box.width)), height: Math.round(Math.min(5000, box.height)),
         style: { ...item.style, ...(item.link && { link: item.link }) },
       })
-      ownedUpdates.push(row(id, item.key, 'note', hash, { at: { x: Math.round(box.x), y: Math.round(box.y) } }))
+      ownedUpdates.push(row(id, item.key, 'note', hash, { at: { x: Math.round(box.x), y: Math.round(box.y) }, ...(c4 && item.graphKey && { size: { width: Math.round(Math.min(5000, box.width)), height: Math.round(Math.min(5000, box.height)) } }) }))
       // an icon goes with its note: the counts people read name notes, not their icons
       if (!item.icon) stats.added += 1
       continue
@@ -672,19 +777,33 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
         if (around) to = frameBox(around)
       } else if (item.icon) {
         // an icon goes with its note
-        if (moved.has(item.of)) to = iconSpot(item.role, moved.get(item.of), item.words, item.aspect, Number(onSlate.get(ofId)?.style?.fontSize) || DEFAULT_FONT, { linked: item.linked }) || iconBox(item.role, moved.get(item.of), item.aspect)
+        if (moved.has(item.of)) to = iconSpot(item.role, moved.get(item.of), item.words, item.aspect, Number(onSlate.get(ofId)?.style?.fontSize) || DEFAULT_FONT, { linked: item.linked, shape: item.noteShape }) || iconBox(item.role, moved.get(item.of), item.aspect)
       } else if (item.graphKey && layout.has(item.graphKey)) {
         const p = layout.get(item.graphKey)
-        to = { x: p.x + shift.dx, y: p.y + shift.dy, width: fixed ? p.width : note.width, height: fixed ? p.height : note.height }
+        const sized = fixed || (c4 && ownSize(id))
+        to = { x: p.x + shift.dx, y: p.y + shift.dy, width: sized ? p.width : note.width, height: sized ? p.height : note.height }
       }
       if (to) {
         for (const k of ['x', 'y', 'width', 'height']) if (Math.round(note[k]) !== Math.round(to[k])) geometry[k] = Math.round(Math.min(5000, to[k]))
         moved.set(item.key, { ...to, id })
       }
     }
+    // a card row (or its box) goes to its place on the card; an icon to its band on its note (a view
+    // drawn with an older look's geometry); never one a person moved
+    // (moves wait, as a layout does, when the run's budget has no room: allowRelayout)
+    if (allowRelayout && !Object.keys(geometry).length && !movedByPerson(id)) {
+      let to = null
+      if (item.card && (relayout || !movedByPerson(idFor('card:box')))) to = cardBox(item)
+      else if (item.icon && present.has(ofId) && !isPersons(ofId) && !onSlate.get(ofId)?.locked && !movedByPerson(ofId)) {
+        const of = onSlate.get(ofId)
+        to = iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT, { linked: item.linked, shape: item.noteShape })
+      }
+      if (to) for (const k of ['x', 'y', 'width', 'height']) if (Math.abs(Math.round(note[k]) - Math.round(to[k])) > 1) geometry[k] = Math.round(Math.min(5000, to[k]))
+    }
     // where the recipe put it, to tell a person's move from its own later (R2)
     const placedAt = { x: Math.round(geometry.x ?? note.x), y: Math.round(geometry.y ?? note.y) }
     const stamp = !movedByPerson(id) && (mine.at?.x !== placedAt.x || mine.at?.y !== placedAt.y) ? { at: placedAt } : {}
+    if (c4 && item.graphKey && (geometry.width !== undefined || geometry.height !== undefined)) stamp.size = { width: Math.round(geometry.width ?? note.width), height: Math.round(geometry.height ?? note.height) }
     if (mine.hash === hash && !Object.keys(geometry).length && !(item.frame && (item.members || []).some((m) => placed.has(`node:${m}`)))) {
       stats.unchanged += 1
       if (stamp.at) ownedUpdates.push({ ...mine, ...stamp, updated: now })
@@ -707,7 +826,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       if (item.icon) {
         // a new icon is placed afresh on its note, in its own proportions
         const of = moved.get(item.of) || onSlate.get(ofId)
-        const spot = of && (iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT, { linked: item.linked }) || iconBox(item.role, of, item.aspect))
+        const spot = of && (iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT, { linked: item.linked, shape: item.noteShape }) || iconBox(item.role, of, item.aspect))
         if (spot) Object.assign(looks, spot)
       } else if (typeof item.shape === 'object') Object.assign(looks, { width: geometry.width ?? Math.round(note.width), height: geometry.height ?? Math.round(note.height) })
       // (an outline keeps the note's own size: the engine would otherwise keep the outline's proportions)
@@ -726,6 +845,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       if (newIcon) restyleGo.add(item.key)
       Object.assign(changes, looks)
     }
+    if (['x', 'y', 'width', 'height'].some((k) => changes[k] !== undefined)) finalAt.set(item.key, { x: changes.x ?? note.x, y: changes.y ?? note.y, width: changes.width ?? note.width, height: changes.height ?? note.height })
     if (Object.keys(changes).length) {
       ops.update.push({ kind: 'update_nodes', target: { ids: [id] }, changes })
       if (!grown || Object.keys(changes).some((k) => !['x', 'y', 'width', 'height'].includes(k))) stats.updated += 1
@@ -749,9 +869,46 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     const to = idFor(b)
     if (from === to) continue
     const lineType = LINE_TYPES.has(e.lineType) ? e.lineType : c4 ? 'orthogonal' : null
-    wantedLines.set(connectorId(from, to), { from, to, ends: [a, b], label: String(e.label || '').slice(0, 500), style: e.style || null, ...(lineType && { lineType }) })
+    wantedLines.set(connectorId(from, to), { from, to, ends: [a, b], label: String(e.label || '').slice(0, 500), style: e.style || null, ...(lineType && { lineType }), ...(e.both && { both: true }) })
   }
   const endsReady = (id) => exists(id) || ops.add.some((op) => op.ids[0] === id)
+  // c4: each label where it is clear of every box and every other label (routes.mjs), from where the
+  // notes are after this run
+  const labelAt = new Map()
+  if (c4) {
+    const boxes = new Map()
+    for (const [key, item] of items) {
+      const id = idFor(key)
+      const b = placed.get(key) || finalAt.get(key) || moved.get(key) || onSlate.get(id)
+      if (!b) continue
+      // a frame is in the way only with its title
+      boxes.set(id, item.frame ? { x: b.x, y: b.y, width: Math.min(b.width, item.text.length * 9 + 24), height: LAYOUT.frameTitle } : { x: b.x, y: b.y, width: b.width, height: b.height })
+    }
+    for (const [id, note] of onSlate) if (!boxes.has(id) && !(owned.get(id)?.owner === 'recipe' && !items.has(owned.get(id).key))) boxes.set(id, note)
+    const ends = new Map([...wantedLines].map(([lineId, line]) => [lineId, line]))
+    // a line's ends are its notes' whole boxes (a frame end too)
+    const endBox = (key) => { const b = placed.get(key) || finalAt.get(key) || moved.get(key) || onSlate.get(idFor(key)); return b && { x: b.x, y: b.y, width: b.width, height: b.height } }
+    const withEnds = new Map(boxes)
+    for (const line of ends.values()) for (const k of line.ends) if (endBox(k)) withEnds.set(`end:${k}`, endBox(k))
+    // a line whose elbows would run through another box is drawn straight where that is clear
+    const itemOfId = new Map([...items].map(([k, it]) => [idFor(k), it]))
+    // (a frame is no obstacle to a line, nor a box's own icon on it)
+    const solid = [...boxes].filter(([id]) => !itemOfId.get(id)?.frame && !itemOfId.get(id)?.icon && !itemOfId.get(id)?.card)
+    for (const line of ends.values()) {
+      if (line.lineType !== 'orthogonal') continue
+      const [a, b] = line.ends.map(endBox)
+      if (!a || !b) continue
+      const [ia, ib] = [idFor(line.ends[0]), idFor(line.ends[1])]
+      const others = solid.filter(([id]) => id !== ia && id !== ib).map(([, o]) => o)
+      line.lineType = lineTypeFor(a, b, others)
+    }
+    const spots = placeLabels([...ends].map(([lineId, l]) => ({ id: lineId, from: `end:${l.ends[0]}`, to: `end:${l.ends[1]}`, label: l.label, type: l.lineType })), new Map([...boxes, ...[...withEnds].filter(([k]) => k.startsWith('end:'))].map(([k, v]) => [k, v])))
+    for (const [lineId, spot] of spots) {
+      labelAt.set(lineId, Math.round(spot.at * 100) / 100)
+      // (the words as drawn: shorter where only that fits)
+      if (spot.label !== ends.get(lineId).label) ends.get(lineId).label = spot.label
+    }
+  }
   for (const [lineId, line] of wantedLines) {
     const mine = owned.get(lineId)
     if (mine?.owner === 'person') {
@@ -759,19 +916,22 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       continue
     }
     const there = linesOnSlate.get(lineId)
-    const hash = contentHash([line.label, line.style, ...(line.lineType ? [line.lineType] : [])])
+    const hash = contentHash([line.label, line.style, ...(line.lineType ? [line.lineType] : []), ...(line.both ? ['both'] : [])])
     if (!there) {
       if (mine && !mine.pending) continue // a person removed it
       if (waiting.has(lineId)) continue
       if (!endsReady(line.from) || !endsReady(line.to)) continue
-      const style = { showChildArrow: true, ...(line.label && { label: line.label }), ...(line.style === 'dashed' && { lineType: 'dashed' }), ...(line.lineType && { lineType: line.lineType }) }
+      const style = { showChildArrow: true, ...(line.label && { label: line.label }), ...(line.style === 'dashed' && { lineType: 'dashed' }), ...(line.lineType && { lineType: line.lineType }), ...(line.both && { showParentArrow: true }), ...(labelAt.has(lineId) && labelAt.get(lineId) !== 0.5 && { labelPosition: labelAt.get(lineId) }) }
       ops.connect.push({ kind: 'connect_nodes', from: { ids: [line.from] }, to: { ids: [line.to] }, ids: [lineId], style })
       ownedUpdates.push(row(lineId, `line:${line.ends[0]}>${line.ends[1]}`, 'connector', hash, { ends: line.ends }))
       continue
     }
     if (mine && mine.hash !== hash && (there.label !== line.label || (line.lineType && there.lineType !== line.lineType))) {
-      ops.relabel.push({ kind: 'update_connections', connectionIds: [lineId], changes: { label: line.label, ...(line.lineType && there.lineType !== line.lineType && { lineType: line.lineType }) } })
+      ops.relabel.push({ kind: 'update_connections', connectionIds: [lineId], changes: { label: line.label, ...(line.lineType && there.lineType !== line.lineType && { lineType: line.lineType }), ...(labelAt.has(lineId) && Math.abs((there.labelPosition ?? 0.5) - labelAt.get(lineId)) > 0.005 && { labelPosition: labelAt.get(lineId) }) } })
       ownedUpdates.push({ ...mine, hash, updated: now })
+    } else if (mine && allowRelayout && line.label && labelAt.has(lineId) && Math.abs((there.labelPosition ?? 0.5) - labelAt.get(lineId)) > 0.005) {
+      // a label moved clear of what is around it now (the line itself is unchanged)
+      ops.relabel.push({ kind: 'update_connections', connectionIds: [lineId], changes: { labelPosition: labelAt.get(lineId) } })
     }
   }
 

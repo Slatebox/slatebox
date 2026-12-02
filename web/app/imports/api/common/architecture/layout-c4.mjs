@@ -10,7 +10,29 @@
 // c4Layout({ nodes: [{ key, tier }], edges: [{ from, to }], frames: [{ key, members, parent }] }, size)
 //   size: Map key → { width, height } (the boxes are drawn at these sizes; the layout never resizes)
 //   → Map key → { x, y, width, height } relative to (0, 0), frames' title and margins included
-export const C4_LAYOUT = Object.freeze({ gapX: 70, gapY: 90, framePad: 24, frameTitle: 36, frameTop: 16, frameBottom: 24, sweeps: 8 })
+export const C4_LAYOUT = Object.freeze({ gapX: 80, gapY: 90, framePad: 24, frameTitle: 36, frameTop: 16, frameBottom: 24, sweeps: 8, swapRounds: 12 })
+
+import { routeOf, runsThrough, straightOf } from './routes.mjs'
+
+/**
+ * How many times a line, drawn as the engine routes it (routes.mjs), runs through a box other than
+ * its own two ends (drawn straight where only that is clear).
+ */
+export function throughBoxes(places, edges) {
+  let n = 0
+  for (const e of edges) {
+    const a = places.get(e.from)
+    const b = places.get(e.to)
+    if (!a || !b || e.from === e.to) continue
+    // (as reconcile draws it: orthogonal, or straight where only that is clear, routes.mjs lineTypeFor)
+    const others = [...places].filter(([k]) => k !== e.from && k !== e.to).map(([, box]) => box)
+    const orth = others.filter((box) => runsThrough(routeOf(a, b), box)).length
+    if (orth) n += Math.min(orth, others.filter((box) => runsThrough(straightOf(a, b), box)).length)
+  }
+  return n
+}
+// What a layout costs: lines crossing, and lines run through boxes (each counted as much as a crossing).
+const costOf = (places, edges) => crossings(places, edges) + throughBoxes(places, edges)
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
@@ -145,7 +167,7 @@ export function c4Layout(graph, size) {
   }
   let order = new Map(keys.map((k, i) => [k, i]))
   let best = { order, places: layoutWith(order) }
-  best.crossings = crossings(best.places, edges)
+  best.crossings = costOf(best.places, edges)
   let places = best.places
   for (let sweep = 0; sweep < L.sweeps && best.crossings > 0; sweep++) {
     const center = (k) => places.get(k).x + places.get(k).width / 2
@@ -156,8 +178,35 @@ export function c4Layout(graph, size) {
     const next = [...keys].sort((a, b) => bc.get(a) - bc.get(b) || order.get(a) - order.get(b) || cmp(a, b))
     order = new Map(next.map((k, i) => [k, i]))
     places = layoutWith(order)
-    const n = crossings(places, edges)
+    const n = costOf(places, edges)
     if (n < best.crossings) best = { order, places, crossings: n }
+  }
+  // Then boxes swapped, band by band: each swap of two boxes in a band that leaves
+  // fewer crossings is kept, until none does (Browser app's Components view had 13 crossings after
+  // the sweeps alone, 2026-12-01). Deterministic: bands top to bottom, left to right.
+  for (let round = 0; round < L.swapRounds && best.crossings > 0; round++) {
+    let improved = false
+    for (const t of bands) {
+      const inBandKeys = keys.filter((k) => tierOf.get(k) === t).sort((a, b) => best.order.get(a) - best.order.get(b))
+      for (let i = 0; i + 1 < inBandKeys.length && best.crossings > 0; i++) for (let j = i + 1; j < inBandKeys.length && best.crossings > 0; j++) {
+        const a = inBandKeys[i]
+        const b = inBandKeys[j]
+        // (only boxes in the same frame trade places: a frame's boxes stay one block)
+        if ((home.get(a) ?? null) !== (home.get(b) ?? null)) continue
+        const next = new Map(best.order)
+        next.set(a, best.order.get(b))
+        next.set(b, best.order.get(a))
+        const placesNext = layoutWith(next)
+        const n = costOf(placesNext, edges)
+        if (n < best.crossings) {
+          best = { order: next, places: placesNext, crossings: n }
+          inBandKeys[i] = b
+          inBandKeys[j] = a
+          improved = true
+        }
+      }
+    }
+    if (!improved) break
   }
   return best.places
 }

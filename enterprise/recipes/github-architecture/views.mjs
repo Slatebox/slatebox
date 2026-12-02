@@ -63,6 +63,31 @@ function wrapBands(nodes, perRow = VIEW_LIMITS.perRow, frames = [], edges = []) 
     ;(byTier.get(k) || byTier.set(k, []).get(k)).push(n)
   }
   for (const [k, list] of byTier) {
+    // a band whose boxes have many lines among themselves (Command-line tools' parts all use each
+    // other) is drawn as two staggered rows: in one row every line between two boxes that are not side
+    // by side runs through the boxes between them (2026-12-01 polish)
+    const keysIn = new Set(list.map((n) => n.key))
+    const inner = edges.filter((e) => e.from !== e.to && keysIn.has(e.from) && keysIn.has(e.to)).length
+    if (list.length >= 3 && list.length <= perRow && inner >= list.length - 1) {
+      // boxes with lines between them go to different rows where they can (most lines first), each
+      // row at most half the band, rounded up
+      const near = new Map(list.map((n) => [n.key, new Set()]))
+      for (const e of edges) if (e.from !== e.to && keysIn.has(e.from) && keysIn.has(e.to)) {
+        near.get(e.from).add(e.to)
+        near.get(e.to).add(e.from)
+      }
+      const cap = Math.ceil(list.length / 2)
+      const rowOf = new Map()
+      const order = new Map(list.map((n, i) => [n.key, i]))
+      for (const n of [...list].sort((a, b) => near.get(b.key).size - near.get(a.key).size || order.get(a.key) - order.get(b.key))) {
+        const count = [0, 1].map((r) => [...rowOf.values()].filter((x) => x === r).length)
+        const clash = [0, 1].map((r) => [...near.get(n.key)].filter((k) => rowOf.get(k) === r).length)
+        const pick = count[0] >= cap ? 1 : count[1] >= cap ? 0 : clash[0] !== clash[1] ? (clash[0] < clash[1] ? 0 : 1) : count[0] <= count[1] ? 0 : 1
+        rowOf.set(n.key, pick)
+      }
+      for (const n of list) n.tier += rowOf.get(n.key) / 3
+      continue
+    }
     if (list.length <= perRow) continue
     const order = new Map(list.map((n, i) => [n.key, i]))
     list.sort((a, b) => lean(a) - lean(b) || order.get(a.key) - order.get(b.key))
@@ -135,13 +160,35 @@ export function foldOutside(spec, r, { el, repo }) {
   return { r: { ...r, flows, boundary: [...r.boundary.filter((k) => !outside.includes(k)), key] }, box, text: `Outside services\n${outside.length} on System context ›`, names }
 }
 
-function legendNotes(spec, { legend = null, extra = [], nodes = [] }) {
+/**
+ * What a view leaves out, in one short line (owner 2026-12-01: one tidy legend card, not a column of
+ * notes): the spec's and the lines' "not drawn" sentences (rules.mjs spec.legend, flows.mjs legendOf),
+ * named by kind only. No counts and no list of links, so a push that only edits code changes no word
+ * (SPEC.md and the spec keep the details). alsoUsed: boxes around a Components view left off, by name.
+ */
+export function notDrawnLine(sentences = [], alsoUsed = []) {
+  const said = sentences.filter(Boolean).join(' ')
+  const parts = []
+  if (/Not drawn: tooling/.test(said)) parts.push('tooling, tests and build files')
+  if (/Seen once and not drawn/.test(said)) parts.push('services seen only once')
+  if (/More links not drawn/.test(said)) parts.push('more links between these parts')
+  if (/Weak code links/.test(said)) parts.push('single-import links')
+  if (/More imports between these folders/.test(said)) parts.push('more imports between these folders')
+  if (alsoUsed.length) parts.push(`also used: ${alsoUsed.join(', ')}`)
+  return parts.length ? `Not drawn: ${parts.join('; ')}.` : null
+}
+const sentence = (text) => { const t = String(text ?? '').trim(); return t && !/[.!?]$/.test(t) ? `${t}.` : t }
+const NOT_DRAWN = /^(Not drawn: tooling|Seen once and not drawn|More imports between these folders)/
+
+function legendNotes(spec, { legend = null, extra = [], nodes = [], alsoUsed = [] }) {
   // the commit the architecture last changed at (spec.drawnSha), not the newest push: a push that only
   // edits code changes no note (owner 2026-12-01: calm diagrams)
   const sha = spec.drawnSha ?? spec.sha
-  const notes = [{ key: 'synced', text: `Architecture as of ${spec.repo} @ ${shortSha(sha)}`, ...(sha && { link: { url: commitUrl(spec.repo, sha) } }), anchor: 'legend' }]
-  if (legend) notes.push({ key: 'lines', text: legend, anchor: 'legend' })
-  for (const [k, text] of extra.entries()) notes.push({ key: `about:${k}`, text, anchor: 'legend' })
+  const notes = [{ key: 'synced', text: `As of ${spec.repo} @ ${shortSha(sha)}`, ...(sha && { link: { url: commitUrl(spec.repo, sha) } }), anchor: 'legend' }]
+  // (the "not drawn" sentences become one line; everything else keeps its own)
+  const lines = notDrawnLine([legend, ...extra.filter((t) => NOT_DRAWN.test(t))], alsoUsed)
+  if (lines) notes.push({ key: 'lines', text: lines, anchor: 'legend' })
+  for (const [k, text] of extra.filter((t) => !NOT_DRAWN.test(t)).entries()) notes.push({ key: `about:${k}`, text, anchor: 'legend' })
   const credit = iconCredits(nodes)
   if (credit) notes.push(credit)
   return notes
@@ -158,6 +205,27 @@ function header(title, trail) {
 const boxText = (el, more) => [el.name, ...(el.tech ? [`[${el.tech}]`] : []), ...(more ? [more] : [])].join('\n')
 const node = (el, { tier = tierOf(el), text, link } = {}) => ({ key: el.key, text: text ?? boxText(el), tier, ...elementLook(el), ...(link && { link }) })
 const edge = (f) => ({ from: f.from, to: f.to, label: f.label })
+/**
+ * A view's lines: two boxes that use each other get ONE line with an arrow at each end (its words
+ * once, or both: "uses / reads"), not two lines drawn over each other with their labels on top of one
+ * another (2026-12-01 polish). The line keeps the first one's direction.
+ */
+export function viewEdges(flows) {
+  const out = []
+  const at = new Map()
+  for (const f of flows) {
+    const back = at.get(`${f.to}->${f.from}`)
+    if (back) {
+      if (back.label !== f.label) back.label = `${back.label} / ${f.label}`
+      back.both = true
+      continue
+    }
+    const e = edge(f)
+    at.set(`${f.from}->${f.to}`, e)
+    out.push(e)
+  }
+  return out
+}
 
 /**
  * Every view of one repository's spec, children first.
@@ -222,15 +290,15 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
     // outside systems and other containers below share one band when they fit in a row
     const low = nodes.filter((n) => n.tier >= 20)
     if (low.length <= VIEW_LIMITS.perRow) for (const n of low) n.tier = 20
-    const legend = [r.legend, left.length ? `Also used, not drawn here: ${left.map((k) => el.get(k).name).join(', ')}.` : null].filter(Boolean).join(' ') || null
-    const extra = [`${ctr.name}: ${ctr.purpose}`, 'Each part links to its folder on GitHub.']
+    const legend = r.legend || null
+    const extra = [`${ctr.name}: ${sentence(ctr.purpose)} Each part links to its folder on GitHub.`]
     out.push({
       role: VIEW_ROLES.components,
       key: ctrKey,
       name: `Components — ${product} › ${ctr.name}`,
       ...(folders && { folder: folders.container.get(ctrKey) || folders.product }),
-      graph: { nodes, edges: flows.map(edge), frames, layout: 'c4' },
-      notes: [...header(`Components: ${ctr.name}`, [ctxCrumb, ctrCrumb]), ...legendNotes(spec, { legend, extra, nodes })],
+      graph: { nodes, edges: viewEdges(flows), frames, layout: 'c4' },
+      notes: [...header(`Components: ${ctr.name}`, [ctxCrumb, ctrCrumb]), ...legendNotes(spec, { legend, extra, nodes, alsoUsed: left.map((k) => el.get(k).name) })],
     })
   }
 
@@ -280,7 +348,7 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
       ...(fold.box ? [node(fold.box, { tier: l2TierOf(fold.box), text: fold.text, link: { slate: { role: VIEW_ROLES.context, key: repo } } })] : []),
     ], VIEW_LIMITS.perRow, frames, r.flows)
     const extra = [...(spec.legend || [])]
-    if (fold.box) extra.push(`Outside services: ${fold.names.join(', ')}. Each is drawn on System context.`)
+    if (fold.box) extra.push(`Outside services: ${fold.names.join(', ')} (each drawn on System context).`)
     // how much code is newer than the agent's last look, in steps of 5% (so it moves rarely)
     const drift = Math.floor((spec.drift || 0) * 20) * 5
     if (drift >= 5) extra.push(`Accuracy: about ${drift}% of the code in the agent's parts is newer than its last look; it looks again past 15%.`)
@@ -290,7 +358,7 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
       key: repo,
       name: `Containers — ${product}`,
       ...(folders && { folder: folders.product }),
-      graph: { nodes, edges: r.flows.map(edge), frames, layout: 'c4' },
+      graph: { nodes, edges: viewEdges(r.flows), frames, layout: 'c4' },
       notes: [...header(`Containers: ${product}`, [ctxCrumb]), ...legendNotes(spec, { legend: r.legend, extra, nodes })],
     })
   }
@@ -309,7 +377,7 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
       key: repo,
       name: `System context — ${product}`,
       ...(folders && { folder: folders.product }),
-      graph: { nodes, edges: r.flows.map(edge), frames: [], layout: 'c4' },
+      graph: { nodes, edges: viewEdges(r.flows), frames: [], layout: 'c4' },
       notes: [...header(`System context: ${product}`, []), ...legendNotes(spec, { legend: r.legend, extra: sys?.purpose ? [`${product}: ${sys.purpose}`] : [], nodes })],
     })
   }
@@ -400,7 +468,7 @@ function moduleView(spec, part, { ref, folders, files, fileEdges, ctxCrumb, ctrC
   }
   const lines = [...weight].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1))
   const edges = lines.slice(0, FLOW_LIMITS.lines).map(([k]) => ({ from: keyOf(k.split('\n')[0]), to: keyOf(k.split('\n')[1]), label: 'uses' }))
-  const extra = [`${part.name}: ${part.purpose}`, 'Each box links to its folder on GitHub.']
+  const extra = [`${part.name}: ${sentence(part.purpose)} Each box links to its folder on GitHub.`]
   if (more.length) extra.push(`${more.length} smaller folders are shown together as one box.`)
   if (lines.length > edges.length) extra.push('More imports between these folders are not drawn.')
   const compCrumb = { role: VIEW_ROLES.components, key: ctr.key, text: `Components: ${ctr.name}` }
