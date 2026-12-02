@@ -36,3 +36,9 @@ server-render@0.4.5
 check@1.5.1
 ddp-rate-limiter@1.3.1
 instrumentation@0.0.1 # method, login and publication timing (server/metrics)
+accounts-oauth@1.4.8
+oauth@3.0.5
+oauth2@1.3.3
+service-configuration@1.3.6
+accounts-google@1.4.2
+accounts-github@1.5.2

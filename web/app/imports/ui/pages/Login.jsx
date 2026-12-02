@@ -20,6 +20,7 @@ import { SsoForAddress, SsoSignIn, useSso } from '../sso/sso'
 import { loginReturn } from '../components/billing/pay/pay-url.mjs'
 import { loginWelcome, rememberSignedIn, signedInBefore } from '../common/accountCopy.mjs'
 import PasskeySignIn from '../passkeys/PasskeySignIn'
+import SocialSignIn from '../social/SocialSignIn'
 import { focusOnLoad } from '../passkeys/passkey-request.mjs'
 import usePhoneView from '../common/usePhoneView'
 
@@ -134,6 +135,8 @@ export default function Login() {
         <SsoSignIn next={destination} />
         {/* Under "SSO only" there are no guests and no passwords: single sign-on is the way in. */}
         {sso.only ? null : <>
+        {/* Continue with Google / GitHub / Microsoft, for each one this server has set up */}
+        <SocialSignIn next={destination} divider="or with email" />
         <form onSubmit={performLogin} style={{ width: '100%' }} noValidate>
           <TextField
             variant="outlined"

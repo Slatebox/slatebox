@@ -146,3 +146,5 @@ import './updates/meteor'
 import './sso'
 // passkeys: sign in, add one, save a guest with one (server/passkeys; on wherever ROOT_URL is https or localhost)
 import './passkeys/meteor'
+// Continue with Google / GitHub / Microsoft (server/social-signin): off until Admin > Sign-in providers sets a client
+import './social-signin/meteor'

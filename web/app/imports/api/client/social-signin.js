@@ -1,0 +1,98 @@
+// Continue with Google / GitHub / Microsoft, in the browser (the rules: imports/api/common/social-signin.mjs;
+// the buttons: imports/ui/social/SocialSignIn.jsx; the server: server/social-signin).
+//
+// startSocialSignIn keeps, in this tab, the guest session to hand over and where to go next, then opens
+// the provider in a popup (a computer) or goes there and back (a phone, an installed app, an app's
+// built-in browser, or a provider set to redirect). Either way the sign-in ends in Meteor's login,
+// which these hooks see, registered when this module loads (before any login can end, the redirect's
+// included): once it is a member's, the guest's slates come over (users.handOverGuest), and what
+// happened is kept for the page (onSocialSignIn) to show and go on with.
+import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
+import { ServiceConfiguration } from 'meteor/service-configuration'
+import { Tracker } from 'meteor/tracker'
+import './microsoft-signin'
+import { handOverGuest, sessionToHandOver } from './guest-handover'
+import { isMember } from '../common/account-kind.mjs'
+import { PROVIDERS, SOCIAL_SERVICES, chooseLoginStyle, inAppBrowser, isSocialService, rememberSocialStart, socialErrorText, socialStartPending, takeSocialStart } from '../common/social-signin.mjs'
+import { rememberSignedIn } from '../../ui/common/accountCopy.mjs'
+
+const storage = () => { try { return window.sessionStorage } catch { return null } }
+const LOGIN = { google: 'loginWithGoogle', github: 'loginWithGithub', microsoft: 'loginWithMicrosoft' }
+
+/** The providers set up on this server (ServiceConfiguration, published without secrets), in order. Reactive. */
+export function configuredProviders() {
+  if (!Accounts.loginServicesConfigured()) return []
+  return SOCIAL_SERVICES
+    .map((service) => ({ service, config: ServiceConfiguration.configurations.findOne({ service }) }))
+    .filter(({ config }) => config?.clientId && typeof Meteor[LOGIN[config.service]] === 'function')
+    .map(({ service, config }) => ({ ...PROVIDERS[service], loginStyle: config.slateboxLoginStyle || config.loginStyle || 'auto' }))
+}
+
+const standalone = () => { try { return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true } catch { return false } }
+const touchPhone = () => { try { return window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820 } catch { return false } }
+
+let listener = null
+let unseen = null
+function report(result) {
+  if (listener) listener(result)
+  else unseen = result
+}
+
+/** The page listens here for how a sign-in ended: { ok, service, next, text, severity }. One listener. */
+export function onSocialSignIn(fn) {
+  listener = fn
+  if (unseen) {
+    const result = unseen
+    unseen = null
+    fn(result)
+  }
+  return () => { if (listener === fn) listener = null }
+}
+
+/**
+ * Start a sign-in. next: where to go once signed in (a path on this site). phone: the page's phone view.
+ * The popup's end is reported through the same hooks as a redirect's.
+ */
+export function startSocialSignIn(provider, { next = '/', phone = false } = {}) {
+  const service = provider?.service
+  if (!isSocialService(service) || typeof Meteor[LOGIN[service]] !== 'function') return
+  rememberSocialStart(storage(), { service, guestToken: sessionToHandOver(), next })
+  const loginStyle = chooseLoginStyle(provider.loginStyle, { phone: phone || touchPhone(), standalone: standalone(), inAppBrowser: inAppBrowser(navigator.userAgent) })
+  Meteor[LOGIN[service]]({
+    loginStyle,
+    requestPermissions: provider.scopes,
+    // back to this same page: it goes on to `next` once the sign-in is done
+    ...(loginStyle === 'redirect' && { redirectUrl: window.location.href }),
+  }, (error) => {
+    // a popup that could not open at all reaches no login hook
+    if (error && socialStartPending(storage())) {
+      takeSocialStart(storage())
+      const text = socialErrorText(error, service)
+      if (text) report({ ok: false, service, text, severity: 'error' })
+    }
+  })
+}
+
+// A provider's login that worked: once the account is here as a member, bring the guest's slates.
+Accounts.onLogin(({ type } = {}) => {
+  if (!isSocialService(type)) return
+  const started = takeSocialStart(storage())
+  Tracker.autorun(async (computation) => {
+    const user = Meteor.user()
+    if (!user) return
+    computation.stop()
+    if (!isMember(user)) return
+    rememberSignedIn(globalThis.localStorage)
+    const text = started?.guestToken ? await handOverGuest(started.guestToken) : null
+    report({ ok: true, service: type, next: started?.next || null, text, severity: 'success' })
+  })
+})
+
+// A provider's login that was refused (no matching account rule, single sign-on required, ...).
+Accounts.onLoginFailure(({ error } = {}) => {
+  if (!socialStartPending(storage())) return
+  const started = takeSocialStart(storage())
+  const text = socialErrorText(error, started?.service)
+  if (text) report({ ok: false, service: started?.service, text, severity: 'error' })
+})

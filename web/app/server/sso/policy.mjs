@@ -45,6 +45,8 @@ export function ssoSettings(settings) {
 }
 
 const SSO_ONLY = 'This Slatebox uses single sign-on. Choose "Sign in with SSO".'
+// The login types of a provider's sign-in (Continue with Google / GitHub / Microsoft).
+export const SOCIAL_LOGIN_TYPES = Object.freeze(['google', 'github', 'microsoft'])
 const LINKED = 'This account signs in with single sign-on. Choose "Sign in with SSO".'
 export const NO_LONGER_HAS_ACCESS = 'Your single sign-on account no longer has access. Sign in again.'
 
@@ -63,6 +65,8 @@ export function loginRefusal(attempt, sso, { breakGlass = false } = {}) {
   if (linked?.revokedAt && attempt?.type !== 'sso') return NO_LONGER_HAS_ACCESS
   if (sso?.only) {
     if (attempt?.type === 'password' || attempt?.type === 'passkey') return SSO_ONLY
+    // Google, GitHub and Microsoft (server/social-signin) are off under SSO only, for everyone.
+    if (SOCIAL_LOGIN_TYPES.includes(attempt?.type)) return SSO_ONLY
     if (['resetPassword', 'createUser', 'changePassword'].includes(attempt?.methodName)) return SSO_ONLY
     if (user?.isAnonymous) return SSO_ONLY
   }

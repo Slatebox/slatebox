@@ -209,6 +209,32 @@ only an email and a passkey. Nothing to turn on.
   keeps a person who saved an account with someone else's address from
   keeping a way in once the real owner takes it over.
 
+## Continue with Google, GitHub or Microsoft
+
+People can sign in with their Google, GitHub or Microsoft account. Each one is
+off until you register an OAuth app with that provider and enter it in
+**Admin › Sign-in providers**; its button then shows on the sign-in page, in
+Save your work, and in the account menu. Nothing shows for a provider that is
+not set up.
+
+- Register this redirect address with the provider (the page shows it to copy):
+  `<SLATEBOX_URL>/_oauth/google`, `/_oauth/github` or `/_oauth/microsoft`.
+  Google needs the `openid`, `email` and `profile` scopes; GitHub an OAuth App
+  (one callback address per app); Microsoft an app registration for any
+  organization's accounts and personal accounts, with the optional ID token
+  claims `email` and `xms_edov`.
+- The client secret is stored encrypted with this server's key-encryption key.
+  Instead of the page, you can set them in the settings:
+  `SLATEBOX_SETTINGS='{"signInProviders":{"github":{"clientId":"…","secret":"…"}}}'`
+  (`google`, `github`, `microsoft`; `loginStyle` `auto`, `popup` or `redirect`).
+  What is entered on the page wins.
+- A provider signs a person in to the account with the same email address only
+  when the provider verified the address, and only when this server verified it
+  too (an emailed sign-in link does). Otherwise it makes a new account, unless
+  `SLATEBOX_SIGNUP=invite`. A guest who signs in keeps their slates.
+- With `SLATEBOX_SSO_ONLY=true` the providers are off. A team that requires
+  single sign-on for its domain keeps its members on single sign-on.
+
 ## Move to Slatebox Cloud
 
 This server's administrator sees **Move to Cloud** in the app's header. It

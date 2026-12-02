@@ -7,7 +7,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Slates, SlateAccess, SlateSnapshots, SlatePresentations, SlatePresentationConversations } from '../../imports/api/common/models'
 import { SlateTrash } from '../trash/meteor'
-import { handOverGuest } from '../../imports/api/common/guest-handover.mjs'
+import { attributionToCarry, handOverGuest } from '../../imports/api/common/guest-handover.mjs'
 
 const reassign = (collection, field = 'userId', also = []) => async (fromId, toId) =>
   collection.rawCollection().updateMany({ [field]: fromId }, { $set: { [field]: toId, ...Object.fromEntries(also.map(f => [f, toId])) } })
@@ -27,6 +27,13 @@ const deps = {
     // a slate in the guest's trash: the row and the slate kept in it
     { name: 'trash', move: reassign(SlateTrash, 'userId', ['slate.userId']) },
   ],
+  // an account made during the guest's visit (Continue with Google, GitHub or Microsoft makes a new one) keeps where the guest came from
+  carryAttribution: async (guestId, memberId) => {
+    const fields = { createdAt: 1, firstTouch: 1, referredBy: 1 }
+    const [guest, member] = await Promise.all([Meteor.users.findOneAsync({ _id: guestId }, { fields }), Meteor.users.findOneAsync({ _id: memberId }, { fields })])
+    const $set = attributionToCarry(guest, member)
+    if ($set) await Meteor.users.updateAsync({ _id: memberId }, { $set })
+  },
   // the guest stays (a purchase made as the guest stays with it, server/pro-claim.mjs), marked with where its slates went
   endGuestSession: (guestId, memberId) => Meteor.users.updateAsync({ _id: guestId, isAnonymous: true },
     { $set: { 'services.resume.loginTokens': [], handedOverTo: memberId, handedOverAt: new Date() } }),

@@ -40,6 +40,7 @@ import { registrationCopy } from './accountCopy.mjs'
 import { loginQueryFor, rememberLoginReturn } from '../../api/common/login-return.mjs'
 import { PASSKEY_WORDS, browserErrorText } from '../passkeys/passkey-copy.mjs'
 import { passkeysAvailable, saveAccountWithPasskey } from '../passkeys/passkeys'
+import SocialSignIn from '../social/SocialSignIn'
 
 let emailCheckTimer = null
 // Bumped whenever a pending email check is called off (the form was sent, the dialog closed): a check
@@ -425,6 +426,15 @@ export default function Register({ user = null }) {
               </Typography>
             )}
 
+            {/* A guest saves with Google, GitHub or Microsoft too: a new account (or theirs, by its verified
+                address), and their slates come with them (imports/api/client/social-signin.js). */}
+            {isAnon && (
+              <SocialSignIn
+                next={getRegistrationDetails.loginReturn || (window.location.pathname === '/signup' ? '/' : `${window.location.pathname}${window.location.search}`)}
+                divider="or with email"
+                sx={{ mt: 4, maxWidth: 420 }}
+              />
+            )}
             <Box
               component="form"
               onSubmit={invokeRegistration}

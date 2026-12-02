@@ -421,6 +421,12 @@ const CONSTANTS = {
       generateSpecialUseLoginToken: 'users.generateSpecialUseLoginToken',
       attemptLoginWithLink: 'users.attemptLoginWithLink',
     },
+    // Admin > Sign-in providers (server/social-signin): Google, GitHub and Microsoft's OAuth clients.
+    signInProviders: {
+      list: 'signInProviders.list',
+      set: 'signInProviders.set',
+      clear: 'signInProviders.clear',
+    },
     // Passkeys (server/passkeys): sign in, add, list, rename and remove; a guest saves with one.
     passkeys: {
       available: 'passkeys.available',

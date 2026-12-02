@@ -1,0 +1,64 @@
+// "Continue with Google / GitHub / Microsoft": one button per provider this server has set up (Admin >
+// Sign-in providers), on the sign-in page, the guest's Save your work dialog and the account menu's
+// Sign in dialog. No provider set up, or a server under "SSO only": nothing at all (no dead controls).
+// The flow: imports/api/client/social-signin.js. SocialSignInReturn (mounted once, client/main.jsx)
+// shows how a sign-in ended and, after a redirect, goes on to where the person was headed.
+import React, { useEffect } from 'react'
+import { useTracker } from 'meteor/react-meteor-data'
+import { useSetAtom } from 'jotai'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Divider from '@mui/material/Divider'
+import { useNavigate } from '../router'
+import { configuredProviders, onSocialSignIn, startSocialSignIn } from '../../api/client/social-signin'
+import { globalMessage, registrationDetails } from '../jotai/atoms'
+import { useSso } from '../sso/sso'
+import usePhoneView from '../common/usePhoneView'
+
+/** The providers to offer here (reactive): none under SSO only. */
+export function useSocialProviders() {
+  const sso = useSso()
+  const providers = useTracker(() => configuredProviders(), [])
+  return sso.only ? [] : providers
+}
+
+/**
+ * The buttons. next: where to go once signed in. divider: the words of the line under them ("or"),
+ * or null for none. Renders nothing when no provider is set up.
+ */
+export default function SocialSignIn({ next = '/', divider = 'or', sx = undefined }) {
+  const providers = useSocialProviders()
+  const phone = usePhoneView()
+  if (!providers.length) return null
+  return (
+    <Box data-social-signin="" sx={{ display: 'grid', gap: 1.25, width: '100%', ...sx }}>
+      {providers.map((provider) => (
+        <Button key={provider.service} type="button" fullWidth variant="outlined" color="inherit" size="large"
+          data-social-provider={provider.service}
+          onClick={() => startSocialSignIn(provider, { next, phone })}
+          sx={{ borderRadius: 6, textTransform: 'none', fontWeight: 600, borderColor: 'divider' }}>
+          {provider.label}
+        </Button>
+      ))}
+      {divider ? <Divider sx={{ mt: 1, color: 'text.secondary', fontSize: 14 }}>{divider}</Divider> : null}
+    </Box>
+  )
+}
+
+/** Mounted once inside the router: says how a provider's sign-in ended, and goes on after a redirect. */
+export function SocialSignInReturn() {
+  const setGlobalMessage = useSetAtom(globalMessage)
+  const setRegistration = useSetAtom(registrationDetails)
+  const navigate = useNavigate()
+  useEffect(() => onSocialSignIn((result) => {
+    if (result.ok) {
+      // the guest's Save your work dialog has nothing left to do
+      setRegistration((current) => (current?.registrationOpen ? { ...current, registrationOpen: false, registrationMessage: '' } : current))
+      if (result.next && result.next !== `${window.location.pathname}${window.location.search}`) navigate(result.next)
+      setGlobalMessage(result.text ? { visible: true, text: result.text, severity: 'success', autoHide: 8000 } : { visible: false })
+    } else if (result.text) {
+      setGlobalMessage({ visible: true, text: result.text, severity: 'error', autoHide: 12000 })
+    }
+  }), [setGlobalMessage, setRegistration, navigate])
+  return null
+}

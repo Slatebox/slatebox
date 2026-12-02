@@ -15,6 +15,8 @@
 //   findMember(memberId) -> { _id, isAnonymous, orgId } or null
 //   moves: [{ name, move(fromId, toId) -> count }]   (each collection's update, in order)
 //   endGuestSession(guestId, memberId) -> void   (removes the guest's resume tokens, marks where it went)
+//   carryAttribution?(guestId, memberId) -> void (an account made during the guest's visit, e.g. by
+//                     Continue with Google, keeps where the guest first came from: firstTouch, referredBy)
 //   log(entry) -> void   (the server's log: the two ids and the counts)
 // }
 export async function handOverGuest(deps, { memberId, guestToken }) {
@@ -30,6 +32,7 @@ export async function handOverGuest(deps, { memberId, guestToken }) {
     counts[name] = count
     if (name === 'slates') moved = count
   }
+  if (deps.carryAttribution) await deps.carryAttribution(guest._id, member._id)
   await deps.endGuestSession(guest._id, member._id)
   deps.log?.({ guestId: guest._id, memberId: member._id, counts })
   return { moved, counts }
@@ -39,4 +42,19 @@ export async function handOverGuest(deps, { memberId, guestToken }) {
 export function handedOverText(moved) {
   if (!Number.isInteger(moved) || moved < 1) return null
   return moved === 1 ? 'The slate you made as a guest is now in your account.' : `The ${moved} slates you made as a guest are now in your account.`
+}
+
+/**
+ * What an account made during a guest's visit takes from the guest (sign-up attribution), or null: the
+ * guest's first touch when the account has none, and the guest's referral when the account has only the
+ * default. Only for an account newer than the guest: an older account keeps where it came from.
+ */
+export function attributionToCarry(guest, member) {
+  if (!guest || !member) return null
+  const made = (doc) => (doc.createdAt instanceof Date ? doc.createdAt.getTime() : Number(new Date(doc.createdAt)) || 0)
+  if (!(made(member) >= made(guest))) return null
+  const $set = {}
+  if (guest.firstTouch && !member.firstTouch) $set.firstTouch = guest.firstTouch
+  if (typeof guest.referredBy === 'string' && guest.referredBy && guest.referredBy !== 'slatebox' && (!member.referredBy || member.referredBy === 'slatebox')) $set.referredBy = guest.referredBy
+  return Object.keys($set).length ? $set : null
 }

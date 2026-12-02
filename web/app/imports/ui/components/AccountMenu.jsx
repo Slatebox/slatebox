@@ -18,6 +18,7 @@ import useServerAdmin from '../common/useServerAdmin'
 import { adminLinksFor } from '../../api/common/server-admin.mjs'
 import { signOut as signOutAndLeave } from '../../api/client/signOut'
 import { registrationDetails, mainDrawerOpen } from '../jotai/atoms'
+import SocialSignIn from '../social/SocialSignIn'
 
 // Only a server with a meter (Slatebox Cloud) has credits, a balance and Slatebox Pro to show.
 const metered = () => Meteor.settings.public.metered === true
@@ -134,13 +135,16 @@ export default function AccountMenu({ sheet = false }) {
         <ListItemIcon><Logout fontSize="small" /></ListItemIcon><ListItemText>Sign out</ListItemText>
       </MenuItem>}
     </HeaderMenu>
-    <Dialog open={leaving} onClose={() => setLeaving(false)} aria-labelledby="sb-guest-leave-title" aria-describedby="sb-guest-leave-text">
+    {/* a guest no more (signed in with a provider from here): the question is gone */}
+    <Dialog open={leaving && guest} onClose={() => setLeaving(false)} aria-labelledby="sb-guest-leave-title" aria-describedby="sb-guest-leave-text">
       <DialogTitle id="sb-guest-leave-title">Sign in to another account?</DialogTitle>
       <DialogContent>
         <DialogContentText id="sb-guest-leave-text">
           The slates you made as a guest come with you to the account you sign in to.
           New here? Save your work instead: it makes this guest an account of its own.
         </DialogContentText>
+        {/* Google, GitHub or Microsoft, where this server has them: the guest's slates come along */}
+        <SocialSignIn next={typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`} divider={null} sx={{ mt: 2.5 }} />
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap', gap: 1, px: 3, pb: 2 }}>
         <Button onClick={() => setLeaving(false)}>Cancel</Button>

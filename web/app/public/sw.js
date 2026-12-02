@@ -19,13 +19,13 @@ const SHELL_KEY = '/__slatebox_app_shell__'
 // A page that takes longer than this to answer is opened from the kept copy, when there is one.
 const PAGE_TIMEOUT_MS = 8000
 
-// Never answered here: the API, MCP, sign-in and SSO, the live connection, uploads and pictures
+// Never answered here: the API, MCP, sign-in (SSO, and Google / GitHub / Microsoft's /_oauth/ returns), the live connection, uploads and pictures
 // people added, exports, webhooks and health checks.
 const NEVER = [
   /^\/api(\/|$)/, /^\/mcp(\/|$)/, /^\/oauth(\/|$)/, /^\/\.well-known\//, /^\/sockjs(\/|$)/, /^\/websocket(\/|$)/,
   /^\/__meteor__\//, /^\/sbimages\//, /^\/scim(\/|$)/, /^\/sso(\/|$)/, /^\/saml(\/|$)/, /^\/livez$/, /^\/readyz$/,
   /^\/export(s)?(\/|$)/, /^\/webhooks?(\/|$)/, /^\/hooks(\/|$)/, /^\/llms/, /^\/openapi/, /^\/cdn-cgi\//, /^\/sw\.js$/,
-  /^\/attestations?(\/|$)/, /^\/installs?(\/|$)/, /^\/setup(\/|$)/, /^\/upload/, /^\/files?(\/|$)/,
+  /^\/_oauth\//, /^\/attestations?(\/|$)/, /^\/installs?(\/|$)/, /^\/setup(\/|$)/, /^\/upload/, /^\/files?(\/|$)/,
 ]
 const STATIC = /^\/(fonts|brand|images|packages|integration-logos)\//
 

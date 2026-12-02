@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { Accounts } from 'meteor/accounts-base'
 import { attemptedPassword, isSharedGuestPassword } from './shared-guest-password.mjs'
+import { socialAccountFields } from '../../imports/api/common/social-signin.mjs'
 
 const trusted = new Meteor.EnvironmentVariable()
 
@@ -38,6 +39,14 @@ export function onCreateUser(suggested, user) {
     lastName: typeof profile.lastName === 'string' ? profile.lastName.slice(0, 100) : '',
     ...(typeof profile.transcribeOnStart === 'boolean' ? { transcribeOnStart: profile.transcribeOnStart } : {}),
     ...(typeof profile.audioMutedOnStart === 'boolean' ? { audioMutedOnStart: profile.audioMutedOnStart } : {}),
+  }
+  // Made by Continue with Google / GitHub / Microsoft (server/social-signin): the provider's verified
+  // address and the person's name. Meteor's oauth packages give the account neither.
+  const social = socialAccountFields(user)
+  if (social) {
+    muser.emails = social.emails
+    muser.profile = { ...muser.profile, firstName: social.profile.firstName.slice(0, 100), lastName: social.profile.lastName.slice(0, 100), transcribeOnStart: true, audioMutedOnStart: false }
+    muser.signedUpWith = social.signedUpWith
   }
   return muser
 }

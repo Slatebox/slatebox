@@ -33,6 +33,8 @@ import { registerOffline } from '../imports/api/client/offlineDevice'
 import { SsoDone, SsoGate } from '../imports/ui/sso/sso'
 // Slatebox Cloud's first-party growth funnel; nothing on a self-hosted server
 import GrowthBeacon from '../imports/ui/components/GrowthBeacon'
+// Continue with Google / GitHub / Microsoft: its login hooks load with the page, before a redirect's login ends
+import { SocialSignInReturn } from '../imports/ui/social/SocialSignIn'
 import { globalMessage } from '../imports/ui/jotai/atoms'
 // Sign out, and a session ending while a page is open, lead to the sign-in page.
 import '../imports/api/client/signOut'
@@ -149,6 +151,7 @@ function AppWrapper() {
         <PhoneAppBanner />
         <InstallAppPrompt />
         <GrowthBeacon />
+        <SocialSignInReturn />
         <Suspense fallback={null}>
         <Routes>
           <Route path="/workshops" element={<Workshops />} />

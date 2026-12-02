@@ -509,6 +509,36 @@ export async function teamSsoOnly(user) {
   return Boolean(await requiredConnectionFor(user))
 }
 
+/**
+ * For Continue with Google / GitHub / Microsoft (server/social-signin): why this existing account may not
+ * sign in through a provider, or null. Under SSO only, nobody. An account linked to single sign-on, as
+ * the rules for a password say (loginRefusal). A member of a team that requires single sign-on for one
+ * of the account's addresses, break-glass accounts included: they keep their password and passkeys for
+ * when the identity provider is down, never a provider's sign-in.
+ */
+export async function socialSignInRefusal(user) {
+  if (sso?.only) return SSO_ONLY_MESSAGE
+  if (!user) return null
+  const refusal = loginRefusal({ type: 'social', user }, sso, { breakGlass: await breakGlassFor(user) })
+  if (refusal) return refusal
+  if (user.isAnonymous || !user.orgId) return null
+  for (const entry of user.emails || []) {
+    const connection = await connectionForAddress(entry?.address)
+    if (connection?.policy?.requireSso && connection.enabled && connection.orgId === user.orgId) return REQUIRE_SSO_MESSAGE
+  }
+  return null
+}
+
+/** For a new account made by a provider's sign-in: why it may not be made, or null (SSO only; a team requiring single sign-on for the address's domain). */
+export async function socialNewAccountRefusal(email) {
+  if (sso?.only) return SSO_ONLY_MESSAGE
+  const connection = await connectionForAddress(email)
+  return connection?.policy?.requireSso ? REQUIRE_SSO_MESSAGE : null
+}
+
+/** Whether this server signs in with single sign-on only (Meteor.settings.sso.only). */
+export const ssoOnlyServer = () => Boolean(sso?.only)
+
 async function breakGlassFor(user) {
   const connectionId = user?.services?.sso?.connectionId
   if (!connectionId || connectionId === MANAGED_KEYCLOAK_ID) return false
