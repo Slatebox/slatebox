@@ -65,6 +65,18 @@ updates:
       # core (2026-12-01, PR #59).
       - dependency-name: "@babel/core"
         versions: [">=8.0.0"]  # a range, so security updates keep to 7 as well
+      # The Babel 7 plugin in the app's package.json "babel" config stays on 7 for the same reason:
+      # version 8 is a Babel 8 plugin and needs a Babel 8 core (2026-12-02, PR #75).
+      - dependency-name: "@babel/plugin-transform-private-methods"
+        versions: [">=8.0.0"]
+      # eslint-plugin-react-hooks stays on 4 while the lint config extends eslint-config-airbnb 19,
+      # whose peer range is eslint-plugin-react-hooks ^4.3.0 (7 is a peer conflict; 2026-12-02, PR #63).
+      - dependency-name: eslint-plugin-react-hooks
+        versions: [">=5.0.0"]
+      # jotai stays on 2 while @daily-co/daily-react (huddles) declares a peer of jotai ^2
+      # (0.26.1, its latest, 2026-12-02, PR #76). Lift this when daily-react accepts jotai 3.
+      - dependency-name: jotai
+        versions: [">=3.0.0"]
     groups:
       # react and react-dom move together: a react-dom major alone cannot run (its peer is the
       # same react major; PR #55, 2026-12-01). A React major is migration work of its own.
