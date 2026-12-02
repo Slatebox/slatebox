@@ -17,6 +17,9 @@ export function plain(raw, max = 200, { lines = false } = {}) {
   return text.slice(0, Math.max(0, max - 1)).replace(/\s+\S*$/, '') + '…'
 }
 
+// What a board holds (80 characters a card or lane, plain): enterprise/common/recipes/board-text.mjs.
+export { BOARD_TEXT, boardText } from '../../common/recipes/board-text.mjs'
+
 /** An https link a note may carry, or null. */
 export function https(raw) {
   if (typeof raw !== 'string' || raw.length > 2000) return null

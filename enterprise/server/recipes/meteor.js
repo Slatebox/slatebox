@@ -55,6 +55,7 @@ import { createRecipeAI, recipeRequest, withRecipeAI } from './metering.mjs'
 import { budgetLimits, createBudget } from './budgets.mjs'
 import { createDrafter, DRAFT_LIMITS, DRAFT_SCHEMA } from './draft.mjs'
 import { contentHash } from './reconcile.mjs'
+import { BOARD_TEXT, boardText } from '../../common/recipes/board-text.mjs'
 import { STATUS_ROLE } from './status-slate.mjs'
 import { createPauseMailer } from './pause-mail.mjs'
 import { usableIntegrationQuery } from './connected.mjs'
@@ -142,7 +143,7 @@ function slatesAdapter() {
     },
     async addBoard(principal, slateId, { key, component, title, instanceId }) {
       const read = await slateRow(slateId)
-      const { body } = await registry.run(principal, 'slates.applyOperations', { shareId: read.shareId, plan: { message: `Add ${title}`, operations: [{ kind: 'add_component', component, topic: String(title).slice(0, 120), expectedRevision: read.revision ?? 0 }] }, mode: 'save' }, { idempotencyKey: `${principal.runId}:${slateId}:board:${key}` })
+      const { body } = await registry.run(principal, 'slates.applyOperations', { shareId: read.shareId, plan: { message: `Add ${title}`, operations: [{ kind: 'add_component', component, topic: boardText(title, BOARD_TEXT.title), expectedRevision: read.revision ?? 0 }] }, mode: 'save' }, { idempotencyKey: `${principal.runId}:${slateId}:board:${key}` })
       if (body?.boardId) await store.notes.updateOne({ _id: `${instanceId}:${slateId}:${body.boardId}` }, { $set: { instanceId, slateId, noteId: body.boardId, key, kind: 'board', owner: 'recipe', personProps: [], hash: component, gone: false, pending: false, updated: new Date() } }, { upsert: true })
     },
     async boardEdits(principal, slateId, boardId, edits) {

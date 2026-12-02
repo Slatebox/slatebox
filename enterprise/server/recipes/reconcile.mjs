@@ -31,6 +31,7 @@
 // Pure: no Meteor, no engine. Plans keep to the public limit of 50 operations each.
 import { createHash } from 'node:crypto'
 import { flipTouched } from './ownership.mjs'
+import { boardText } from '../../common/recipes/board-text.mjs'
 import { iconBox } from '/imports/api/common/architecture/roles.mjs'
 import { BADGE, DEFAULT_FONT, fixedWidth, iconSpot, noteRoom, TEXT, wrapLines } from '/imports/api/common/architecture/geometry.mjs'
 import { c4Layout } from '/imports/api/common/architecture/layout-c4.mjs'
@@ -1026,7 +1027,9 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
   // so the board's lanes stand in the recipe's order.
   const spare = fresh ? [...cur.lanes] : []
   const laneEdits = fresh && !desired.keepRules ? (cur.rules || []).filter((r) => typeof r?.id === 'string').map((r) => ({ kind: 'remove_rule', rule: r.id, key: `rule:${r.id}` })) : []
-  for (const lane of desired.lanes || []) {
+  for (const named of desired.lanes || []) {
+    // the words the board takes (a longer or marked-up label is refused): compared and sent as such
+    const lane = { ...named, label: boardText(named.label) }
     const rowFor = byKey.get(`lane:${lane.key}`)
     const there = rowFor && cur.lanes.find((l) => l.id === rowFor.noteId)
     const byLabel = cur.lanes.find((l) => l.label.trim().toLowerCase() === lane.label.trim().toLowerCase())
@@ -1036,18 +1039,21 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
       if (!rowFor) ownedUpdates.push({ _id: `${instanceId}:${slateId}:${found.id}`, instanceId, slateId, noteId: found.id, key: `lane:${lane.key}`, kind: 'lane', owner: byLabel && !there ? 'person' : 'recipe', personProps: [], hash: contentHash(lane.label), gone: false, updated: now })
     } else if (spare.length) {
       const reuse = spare.shift()
-      if (reuse.label !== lane.label.slice(0, 80)) laneEdits.push({ kind: 'rename_lane', lane: reuse.id, label: lane.label.slice(0, 80), key: `lane:${lane.key}` })
+      if (reuse.label !== lane.label) laneEdits.push({ kind: 'rename_lane', lane: reuse.id, label: lane.label, key: `lane:${lane.key}` })
       laneId.set(lane.key, reuse.id)
       ownedUpdates.push({ _id: `${instanceId}:${slateId}:${reuse.id}`, instanceId, slateId, noteId: reuse.id, key: `lane:${lane.key}`, kind: 'lane', owner: 'recipe', personProps: [], hash: contentHash(lane.label), gone: false, updated: now })
     } else {
-      laneEdits.push({ kind: 'add_lane', label: lane.label.slice(0, 80), key: `lane:${lane.key}` })
+      laneEdits.push({ kind: 'add_lane', label: lane.label, key: `lane:${lane.key}` })
       laneId.set(lane.key, lane.label)
     }
   }
   if ((desired.lanes || []).length >= 2) for (const left of spare) laneEdits.push({ kind: 'remove_lane', lane: left.id, key: `lane-default:${left.id}` })
   edits.push(...laneEdits)
   const wanted = new Set()
-  for (const card of desired.cards || []) {
+  for (const asked of desired.cards || []) {
+    // the words the board takes: a label past 80 characters (a long pull request title) or with < >
+    // is refused, and the run fails; so is one a recipe kept from an earlier run (stored history)
+    const card = { ...asked, label: boardText(asked.label) }
     const key = `card:${card.key}`
     wanted.add(key)
     let mine = byKey.get(key)
@@ -1066,7 +1072,7 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
     const there = mine && cur.cards.find((c) => c.id === mine.noteId)
     if (!there) {
       if (mine && !mine.pending) continue // a person removed it
-      edits.push({ kind: 'add_card', lane, label: String(card.label).slice(0, 200), key })
+      edits.push({ kind: 'add_card', lane, label: card.label, key })
       stats.added += 1
       continue
     }
@@ -1076,7 +1082,7 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
       continue
     }
     const editsBefore = edits.length
-    if (there.label !== card.label) edits.push({ kind: 'rename_card', card: there.id, label: String(card.label).slice(0, 200) })
+    if (there.label !== card.label) edits.push({ kind: 'rename_card', card: there.id, label: card.label })
     if (laneId.get(card.lane) && there.laneId !== laneId.get(card.lane)) edits.push({ kind: 'move_card', card: there.id, lane: laneId.get(card.lane) })
     // a card already as wanted (its row's hash was from before) is unchanged: only its hash is recorded
     if (edits.length > editsBefore) stats.updated += 1

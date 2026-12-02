@@ -10,6 +10,7 @@
 //   api/<repo>       a frame per tag or resource with its endpoints (each linking to its file and
 //                    line on GitHub), and a column of the services that call it
 //   changes          a lane board: This week, Last week, Earlier (24 cards; older ones on the archive)
+import { boardText } from '../../common/recipes/board-text.mjs'
 import { blobUrl, commitUrl, iconCredits, IMPACT, isTool, KIND_COLORS, roleLook, roleOf, shortSha, TIERS } from '../_github-code/look.mjs'
 
 // The roles people reach first: the map's users point at those nothing else calls.
@@ -113,7 +114,8 @@ export function changeBoards(rows, { now = Date.now() } = {}) {
       component: 'team-board',
       title: 'What changed',
       lanes: [{ key: 'this-week', label: 'This week' }, { key: 'last-week', label: 'Last week' }, { key: 'earlier', label: 'Earlier' }],
-      cards: onBoard.map((r) => ({ key: r.key, label: r.data.label, lane: laneOf(r.data.at, now), ...(r.data.link && { link: { url: r.data.link } }), fields: { repo: r.data.repo } })),
+      // a card takes 80 characters: a label stored before that cap (a long merged title) is cut here, on read
+      cards: onBoard.map((r) => ({ key: r.key, label: boardText(r.data.label), lane: laneOf(r.data.at, now), ...(r.data.link && { link: { url: r.data.link } }), fields: { repo: r.data.repo } })),
     }],
   }
   const archive = {
@@ -144,7 +146,8 @@ export function changeRows(repo, sha, delta, { at, before, after, merged = [] })
   const name = (key) => now.get(key)?.name ?? was.get(key)?.name ?? key.split(':').pop()
   const link = sha ? commitUrl(repo, sha) : null
   const rows = []
-  const add = (id, label) => rows.push({ key: `chg:${repo}:${shortSha(sha)}:${id}`, kind: 'change', data: { label, at, repo, link }, sourceRef: link })
+  // the ledger keeps the longer words (the archive shows them); the board cuts each to a card's 80 (changeBoards)
+  const add = (id, label) => rows.push({ key: `chg:${repo}:${shortSha(sha)}:${id}`, kind: 'change', data: { label: boardText(label, 200), at, repo, link }, sourceRef: link })
   const born = new Set(delta.added.elements.map((e) => e.key))
   const gone = new Set(delta.removed.elements.map((e) => e.key))
   for (const e of delta.added.elements) {
@@ -162,6 +165,6 @@ export function changeRows(repo, sha, delta, { at, before, after, merged = [] })
   for (const f of delta.added.flows) if (!ends(f, born)) add(`flow+:${f.from}->${f.to}`, `New link: ${name(f.from)} → ${name(f.to)}${f.intent ? ` (${f.intent})` : ''}`)
   for (const f of delta.removed.flows) if (!ends(f, gone)) add(`flow-:${f.from}->${f.to}`, `Dropped link: ${name(f.from)} → ${name(f.to)}`)
   for (const c of delta.newCycles) add(`cyc:${c.join('|')}`, `Import cycle between parts: ${[...c, c[0]].map(name).join(' → ')}`)
-  if (rows.length) for (const pr of merged) rows.push({ key: `chg:${repo}:pr:${pr.number}`, kind: 'change', data: { label: `Merged #${pr.number}${pr.title ? ` ${pr.title}` : ''}`, at, repo, link: `https://github.com/${repo}/pull/${pr.number}` }, sourceRef: `https://github.com/${repo}/pull/${pr.number}` })
+  if (rows.length) for (const pr of merged) rows.push({ key: `chg:${repo}:pr:${pr.number}`, kind: 'change', data: { label: boardText(`Merged #${pr.number}${pr.title ? ` ${pr.title}` : ''}`, 200), at, repo, link: `https://github.com/${repo}/pull/${pr.number}` }, sourceRef: `https://github.com/${repo}/pull/${pr.number}` })
   return rows
 }

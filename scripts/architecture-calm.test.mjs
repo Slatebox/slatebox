@@ -21,7 +21,10 @@ import { renderSpecMd } from '../web/app/imports/api/common/architecture/spec-md
 import { specViews } from '../enterprise/recipes/github-architecture/views.mjs'
 import { specFolders } from '../enterprise/recipes/github-architecture/folders.mjs'
 import { changeRows } from '../enterprise/recipes/github-architecture/render.mjs'
-import { reconcileSlate } from '../enterprise/server/recipes/reconcile.mjs'
+import { matchNewItems, reconcileBoard, reconcileSlate } from '../enterprise/server/recipes/reconcile.mjs'
+import { applyWorkshopEdits } from 'slateboxjs/workshops/model'
+import { catalogSamples as samples } from 'slateboxjs/workshops/samples'
+import { componentAddition } from '../web/app/imports/api/common/component-add.mjs'
 import recipe from '../enterprise/recipes/github-architecture/index.mjs'
 import { FILES, REPO } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
 import { createFakeGithub } from './fakes/github-api.mjs'
@@ -133,13 +136,12 @@ const slate = (out, role) => out.desired.slates.find((s) => s.role === role)
 const keysOf = (out, role) => slate(out, role).graph.nodes.map((n) => n.key).sort()
 const linesOf = (out, role) => slate(out, role).graph.edges.map((e) => `${e.from}->${e.to}`).sort()
 
-async function pushed(changes) {
+async function pushed(changes, { message = 'A push', ledger = memoryLedger() } = {}) {
   const github = createFakeGithub()
   const root = github.addRepo(REPO, { files: FILES })
-  const ledger = memoryLedger()
   const first = createTestContext({ github, config: CONFIG, ledger, now: () => NOW })
   const before = await recipe.run(first.ctx)
-  const sha = github.commit(REPO, { changes, message: 'A push' })
+  const sha = github.commit(REPO, { changes, message })
   const { ctx, events } = createTestContext({ github, config: CONFIG, ledger, cursor: first.state.cursor, trigger: { kind: 'vendor', event: 'github.push', repo: REPO, before: root, after: sha }, now: () => NOW + 60000 })
   const after = await recipe.run(ctx)
   return { before, after, events, sha, cards: slate(after, 'changes').boards[0].cards, spec: ledger.rows.get(`spec:${REPO}`).data }
@@ -200,4 +202,48 @@ test('one stray import between two containers is no card; the third makes the li
   const cyc = spec(1)
   cyc.flows.push({ from: 'ctr:r:b', to: 'ctr:r:a', intent: 'uses', protocol: 'import', evidence: [{ kind: 'import', ref: 'b/y.js -> a/x.js' }], weight: 1 })
   assert.deepEqual(specDiff(spec(1), cyc).newCycles.length, 1)
+})
+
+// ─── The What changed board: every card fits (a team-board card holds 80 characters) ───────────
+
+// The changes board onto a fresh team board through reconcile and the engine's own reducer: a refused
+// edit (edit_refused, 3 of which pause the recipe) throws here.
+function drawn(board) {
+  const fresh = componentAddition({ nodes: [], revision: 0 }, { component: 'team-board', topic: board.title }, samples).workshop
+  const view = (w) => ({ lanes: w.lanes.map((l) => ({ id: l.id, label: l.label })), cards: w.cards.map((c) => ({ id: c.id, label: c.label, laneId: c.laneId })), rules: (w.behaviour?.rules || []).map((r) => ({ id: r.id, kind: r.kind })) })
+  const out = reconcileBoard({ desired: board, current: view(fresh), instanceId: 'i1', slateId: 's1' })
+  const made = applyWorkshopEdits(fresh, out.edits.map(({ key: _key, ...e }) => e), {})
+  if (made.refused) throw new Error(made.refused.reason)
+  assert.equal(matchNewItems(out.edits, view(fresh), view(made.workshop)).filter((m) => m.kind === 'card').length, board.cards.length, 'every new card is matched back to its key')
+  return made.workshop
+}
+
+const LONG_TITLE = 'Move the billing webhooks onto the shared job queue and retire the old poller for good (follow-up)'
+
+test('a merged pull request with a long title: its "Merged #…" card is cut to 80 characters and the board takes it', async () => {
+  const compose = FILES['docker-compose.yml'].replace('  postgres:\n', '  mailer:\n    image: acme/mailer:1\n  postgres:\n')
+  const { after, cards } = await pushed({ 'docker-compose.yml': compose }, { message: `Merge pull request #412 from acme/billing-queue\n\n${LONG_TITLE}` })
+  const merged = cards.find((c) => c.label.startsWith('Merged #412 '))
+  assert.ok(merged, 'the merged pull request has its card')
+  assert.ok(merged.label.length <= 80, `${merged.label.length} characters`)
+  assert.ok(merged.label.endsWith('…'))
+  assert.ok(LONG_TITLE.startsWith(merged.label.slice('Merged #412 '.length, -1).trim()), 'cut from the end, at a word')
+  const board = drawn(slate(after, 'changes').boards[0])
+  assert.ok(board.cards.some((c) => c.label === merged.label))
+})
+
+test('history saved before the cap (a 150-character label with < >) no longer breaks a run: the board takes every card', async () => {
+  const ledger = memoryLedger()
+  const stored = `Merged #377 ${'Teach the importer to read Map<K, V> -> arrays across every service in the monorepo '.repeat(2)}`.trim()
+  assert.ok(stored.length > 150)
+  await ledger.upsert([{ key: `chg:${REPO}:pr:377`, kind: 'change', data: { label: stored, at: NOW - 3600000, repo: REPO, link: `https://github.com/${REPO}/pull/377` }, sourceRef: `https://github.com/${REPO}/pull/377` }])
+  const github = createFakeGithub()
+  github.addRepo(REPO, { files: FILES })
+  const out = await recipe.run(createTestContext({ github, config: CONFIG, ledger, now: () => NOW }).ctx)
+  const changes = slate(out, 'changes').boards[0]
+  const card = changes.cards.find((c) => c.key === `chg:${REPO}:pr:377`)
+  assert.ok(card.label.length <= 80 && card.label.endsWith('…'), card.label)
+  assert.doesNotMatch(card.label, /[<>]/)
+  const board = drawn(changes)
+  assert.ok(board.cards.some((c) => c.label === card.label))
 })

@@ -80,3 +80,16 @@ test('a card a person renamed is theirs for good, even when the source changes i
   assert.equal(out.edits.filter((e) => e.card === card.id).length, 0)
   assert.equal(out.stats.keptByPerson, 1)
 })
+
+test('board words past the engine\'s 80 characters (or with < >) are cut to fit, so the board takes them; the next run sends nothing', () => {
+  const long = 'Merged #412 ' + 'Move the billing webhooks onto the shared queue and retire the old poller '.repeat(3)
+  const desired = { key: 'b', component: 'team-board', title: 'Cycle', lanes: [{ key: 'w', label: 'This week, for every team that ships through the shared release train and its queue' }, ...LANES.slice(1)], cards: [{ key: 'c0', label: long, lane: 'w' }, { key: 'c1', label: 'Use Map<string, Job> -> faster', lane: 'w' }] }
+  // firstRun applies the edits through the engine's own reducer: a refusal throws
+  const { board, owned } = firstRun(desired)
+  const card = board.cards.find((c) => c.label.startsWith('Merged #412'))
+  assert.ok(card.label.length <= 80 && card.label.endsWith('…'), card.label)
+  assert.ok(board.lanes[0].label.length <= 80 && board.lanes[0].label.endsWith('…'))
+  assert.ok(board.cards.some((c) => c.label === 'Use Map‹string, Job› -› faster'))
+  const again = reconcileBoard({ desired, current: view(board), owned, instanceId: 'i1', slateId: 's1' })
+  assert.deepEqual(again.edits.filter((e) => e.kind !== 'remove_rule'), [], 'a cut label is not renamed again every run')
+})
