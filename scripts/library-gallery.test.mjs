@@ -11,7 +11,7 @@ import { makeExecWorld } from './exec-test-world.mjs'
 import { principalFromUser } from '../web/app/server/actions/principal.mjs'
 import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import {
-  authorLine, CATEGORY_CHIPS, countLine, forkErrorText, galleryQuery, KIND_TABS, licenseLine, listInput, provenanceLine, readCopyRequest,
+  authorLine, CATEGORY_CHIPS, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, facetScope, forkErrorText, galleryQuery, KIND_TABS, licenseLine, listInput, provenanceLine, readCopyRequest,
   readGalleryQuery, usesLine, versionLine,
 } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 import { libraryItemHead, librarySlugOf } from '../web/app/server/library/item-meta.mjs'
@@ -63,6 +63,68 @@ test('the list filters by kind and category, and a visitor sees published items 
   await assert.rejects(env.run(visitor, 'library.get', { itemId: waiting.slug }), { status: 404 })
   // The count line reads the stats.
   assert.equal(countLine(await env.run(visitor, 'library.stats', {})), '20 smart components, 1 slate, 0 presentations')
+})
+
+test('each tab counts what its categories hold, so the gallery shows only chips that lead somewhere (owner 2026-12-02)', async (t) => {
+  const env = await setup(t)
+  const slateId = await publishedSlate(env)
+  // The Slates tab: one slate, in Plan. Its facets say so, and only All and Plan are offered, with their counts.
+  const slates = await env.run(visitor, 'library.list', listInput({ kind: 'slate' }))
+  assert.deepEqual(slates.facets, { all: 1, categories: { plan: 1, decide: 0, meetings: 0, track: 0, map: 0, make: 0 } })
+  assert.deepEqual(categoryChipsFor(slates.facets).map(chip => [chip.id, chip.count]), [[null, 1], ['plan', 1]])
+  // A chosen category leaves the counts as they are: they describe the tab, not the chip.
+  const planned = await env.run(visitor, 'library.list', listInput({ kind: 'slate', category: 'plan' }))
+  assert.deepEqual(planned.facets, slates.facets)
+  assert.deepEqual(planned.items.map(item => item.id), [slateId])
+  // Every chip a tab offers leads to items: its count is what the list answers for it.
+  for (const kind of [null, 'component', 'slate', 'presentation']) {
+    const tab = await env.run(visitor, 'library.list', listInput({ kind }))
+    assert.equal(tab.facets.all, tab.total, `${kind ?? 'all'}: All counts the whole tab`)
+    for (const chip of categoryChipsFor(tab.facets).filter(one => one.id)) {
+      const shown = await env.run(visitor, 'library.list', listInput({ kind, category: chip.id }))
+      assert.ok(shown.total > 0, `${kind ?? 'all'} › ${chip.label} is not empty`)
+      assert.equal(shown.total, chip.count)
+    }
+  }
+  // The components tab offers the categories its built-ins fill (Map has no smart component).
+  const components = await env.run(visitor, 'library.list', listInput({ kind: 'component' }))
+  assert.deepEqual(categoryChipsFor(components.facets).map(chip => chip.label), ['All', 'Plan', 'Decide', 'Meetings', 'Track', 'Make & print'])
+  // Words narrow the counts too.
+  const pros = await env.run(visitor, 'library.list', listInput({ kind: 'component', q: 'pros' }))
+  assert.equal(pros.facets.categories.decide, pros.total)
+  assert.equal(pros.facets.categories.plan, 0)
+  // Only the first page counts; a later page leaves them out.
+  const later = await env.run(visitor, 'library.list', { ...listInput({ kind: 'component' }), limit: 2, cursor: '2' })
+  assert.equal(later.facets, undefined)
+})
+
+test('category chips: only the ones with items, the chosen one kept, a chosen empty one dropped from the filters', () => {
+  const facets = { all: 4, categories: { plan: 0, decide: 0, meetings: 0, track: 0, map: 3, make: 0 } }
+  assert.deepEqual(categoryChipsFor(facets).map(chip => [chip.label, chip.count]), [['All', 4], ['Map', 3]])
+  // A search can leave the chosen category empty: its chip stays, so the person sees what is chosen and can change it.
+  assert.deepEqual(categoryChipsFor(facets, 'decide').map(chip => [chip.label, chip.count]), [['All', 4], ['Decide', 0], ['Map', 3]])
+  // Before the first answer (or from a server without facets): every chip, without counts.
+  assert.deepEqual(categoryChipsFor(null).map(chip => chip.label), CATEGORY_CHIPS.map(chip => chip.label))
+  assert.equal(categoryChipsFor(null)[0].count, undefined)
+  assert.equal(chipAriaLabel({ label: 'Map', count: 3 }), 'Map, 3 items')
+  assert.equal(chipAriaLabel({ label: 'Map', count: 1 }), 'Map, 1 item')
+  assert.equal(chipAriaLabel({ label: 'All' }), 'All')
+  // A chosen category the tab holds nothing in is dropped (a tab change, an old link), unless words were typed.
+  assert.equal(emptyCategory({ category: 'decide', q: '' }, facets), true)
+  assert.equal(emptyCategory({ category: 'map', q: '' }, facets), false)
+  assert.equal(emptyCategory({ category: 'decide', q: 'retro' }, facets), false)
+  assert.equal(emptyCategory({ category: 'decide', q: '' }, null), false, 'not before the counts are known')
+  assert.equal(emptyCategory({ category: null, q: '' }, facets), false)
+  // Counts kept from another tab (its answer not in yet) never drop this tab's category.
+  assert.equal(emptyCategory({ kind: 'component', category: 'decide', q: '' }, { ...facets, scope: facetScope({ kind: 'slate' }) }), false)
+  assert.equal(emptyCategory({ kind: 'slate', category: 'decide', q: '' }, { ...facets, scope: facetScope({ kind: 'slate', q: ' ' }) }), true)
+  // The page draws its chips from the counts, and holds back "Nothing here yet" while it drops an empty category.
+  const page = readFileSync(new URL('../web/app/imports/ui/pages/Library.jsx', import.meta.url), 'utf8')
+  assert.match(page, /categoryChipsFor\(facets, filters\.category\)\.map/)
+  assert.match(page, /if \(answer\.facets\) setFacets\(\{ \.\.\.answer\.facets, scope: facetScope\(filters\) \}\)/)
+  assert.match(page, /emptyCategory\(filters, facets\)/)
+  assert.match(page, /list\.total === 0 && !loading && !error && !dropCategory/)
+  assert.doesNotMatch(page, /CATEGORY_CHIPS\.map/)
 })
 
 test('a guest opens a copy of a published slate: a private slate of theirs, its provenance kept; copies count once per signed-in person', async (t) => {

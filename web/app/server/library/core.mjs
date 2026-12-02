@@ -351,7 +351,17 @@ export function createLibraryCore(deps) {
     const sort = input.sort === 'popular' ? { popularity: -1, publishedAt: -1, _id: 1 } : { publishedAt: -1, _id: 1 }
     const limit = Math.min(Math.max(Number(input.limit) || 24, 1), LIBRARY_LIMITS.listLimit)
     const { rows, next, total } = await page(selector, sort, input.cursor, limit)
-    return { items: rows.map(summary), ...(next && { next }), total }
+    // The first page also counts what each category holds under the same kind, words and audience (the category
+    // itself left out), so the gallery offers only the category chips that lead somewhere.
+    const facets = input.cursor ? null : await categoryFacets(selector, input.kind === 'integration' ? INTEGRATION_CATEGORIES : LIBRARY_CATEGORIES)
+    return { items: rows.map(summary), ...(next && { next }), total, ...(facets && { facets }) }
+  }
+
+  /** { all, categories: { plan: n, ... } }: a list selector's items, in all and in each category (its own category ignored). */
+  async function categoryFacets(selector, categories) {
+    const { category: _category, ...rest } = selector
+    const [all, ...each] = await Promise.all([rest, ...categories.map((category) => ({ ...rest, category }))].map((one) => items.countDocuments(one)))
+    return { all, categories: Object.fromEntries(categories.map((category, i) => [category, each[i]])) }
   }
 
   async function get(principal, input) {

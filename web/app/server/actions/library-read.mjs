@@ -83,7 +83,19 @@ export const libraryList = defineAction({
     cursor: cursorInput,
     limit: { type: 'integer', minimum: 1, maximum: 48 },
   }),
-  output: { type: 'object', properties: { items: { type: 'array', items: itemSummary }, next: { type: 'string' }, total: { type: 'integer' } }, required: ['items', 'total'] },
+  output: {
+    type: 'object',
+    properties: {
+      items: { type: 'array', items: itemSummary }, next: { type: 'string' }, total: { type: 'integer' },
+      facets: {
+        type: 'object',
+        description: 'First page only: how many items the same kind, words and audience hold in all and in each category (the category filter left out).',
+        properties: { all: { type: 'integer' }, categories: { type: 'object', additionalProperties: { type: 'integer' } } },
+        required: ['all', 'categories'],
+      },
+    },
+    required: ['items', 'total'],
+  },
   tool: { name: 'list_library', title: 'Browse the library of boards, slates, decks and recipes', description: 'Browse the shared Slatebox library: smart components (boards with rules, such as retro, planning and pipeline boards), slates and presentations anyone can copy, recipes that keep slates up to date, and what your team shared, by kind, category or words.' },
   handler: (principal, input, { deps }) => deps.library.list(principal, input),
 })

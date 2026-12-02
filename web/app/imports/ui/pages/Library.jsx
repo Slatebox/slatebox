@@ -18,7 +18,7 @@ import libraryApi from '../../api/client/library'
 import LibraryCard from '../components/library/gallery/LibraryCard'
 import ForYou from '../components/personal/ForYou'
 import usePhoneView from '../common/usePhoneView'
-import { CATEGORY_CHIPS, countLine, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS } from '../components/library/gallery/galleryCopy.mjs'
+import { categoryChipsFor, chipAriaLabel, countLine, emptyCategory, facetScope, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS } from '../components/library/gallery/galleryCopy.mjs'
 
 /**
  * The shared library (library spec §7.1), open to everyone, signed in or not: the smart components, slates and
@@ -35,6 +35,8 @@ export default function Library() {
   const [query, setQuery] = useState(filters.q)
   const [stats, setStats] = useState(null)
   const [list, setList] = useState({ items: [], total: null, next: undefined })
+  // What each category holds in this tab (library.list's facets), so only chips that lead somewhere are shown.
+  const [facets, setFacets] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const asked = useRef(0)
@@ -59,6 +61,7 @@ export default function Library() {
     libraryApi.list(listInput(filters)).then((answer) => {
       if (ask !== asked.current) return
       setList({ items: answer.items, total: answer.total, next: answer.next })
+      if (answer.facets) setFacets({ ...answer.facets, scope: facetScope(filters) })
     }, (err) => {
       if (ask !== asked.current) return
       setError(err?.reason || 'The library could not be loaded. Try again in a moment.')
@@ -71,6 +74,10 @@ export default function Library() {
     const timer = setTimeout(() => setFilters({ q: query }), 350)
     return () => clearTimeout(timer)
   }, [query])
+
+  // A category this tab holds nothing in (after a tab change, or from an old link) is dropped: the whole tab shows.
+  const dropCategory = emptyCategory(filters, facets)
+  useEffect(() => { if (dropCategory) setFilters({ category: null }) }, [dropCategory])
 
   const more = async () => {
     setLoading(true)
@@ -101,10 +108,12 @@ export default function Library() {
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mb: 2.5, alignItems: { md: 'center' } }}>
         <Stack direction="row" spacing={1} role="group" aria-label="Category" sx={{ flexWrap: 'wrap', rowGap: 1, flex: 1 }}>
-          {CATEGORY_CHIPS.map(chip => (
+          {categoryChipsFor(facets, filters.category).map(chip => (
             <Chip
               key={chip.label}
-              label={chip.label}
+              label={Number.isInteger(chip.count) ? <><span>{chip.label}</span><Box component="span" sx={{ ml: 0.75, opacity: 0.7 }}>{chip.count}</Box></> : chip.label}
+              aria-label={chipAriaLabel(chip)}
+              data-library-chip={chip.id ?? 'all'}
               clickable
               color={filters.category === chip.id ? 'primary' : 'default'}
               variant={filters.category === chip.id ? 'filled' : 'outlined'}
@@ -129,7 +138,7 @@ export default function Library() {
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
-      {list.total === 0 && !loading && !error && (
+      {list.total === 0 && !loading && !error && !dropCategory && (
         <Box sx={{ py: 6, textAlign: 'center' }} data-library-empty>
           <Typography variant="h6">Nothing here yet</Typography>
           <Typography color="text.secondary" sx={{ mb: 2 }}>

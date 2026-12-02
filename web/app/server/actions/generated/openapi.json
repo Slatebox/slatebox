@@ -6718,6 +6718,25 @@
                     },
                     "total": {
                       "type": "integer"
+                    },
+                    "facets": {
+                      "type": "object",
+                      "description": "First page only: how many items the same kind, words and audience hold in all and in each category (the category filter left out).",
+                      "properties": {
+                        "all": {
+                          "type": "integer"
+                        },
+                        "categories": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      "required": [
+                        "all",
+                        "categories"
+                      ]
                     }
                   },
                   "required": [

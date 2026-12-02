@@ -10,6 +10,26 @@ export const KIND_TABS = Object.freeze([
   { id: 'presentation', label: 'Presentations' },
 ])
 export const CATEGORY_CHIPS = Object.freeze([{ id: null, label: 'All' }, ...LIBRARY_CATEGORIES.map(id => ({ id, label: CATEGORY_LABELS[id] }))])
+/**
+ * The category chips a tab shows, from library.list's facets (what the tab holds under its words): All, then only the
+ * categories with something in them, each with its count, so no chip opens an empty list. The chosen category keeps
+ * its chip (a search may leave it empty, and the person can still see and change it). Without facets (still loading, or an older server), every chip, without counts.
+ */
+export function categoryChipsFor(facets, selected = null) {
+  if (!facets?.categories) return [...CATEGORY_CHIPS]
+  return CATEGORY_CHIPS.filter(chip => chip.id === null || facets.categories[chip.id] > 0 || chip.id === selected)
+    .map(chip => ({ ...chip, count: chip.id === null ? facets.all : facets.categories[chip.id] ?? 0 }))
+}
+/** "Decide, 7 items": a chip's name for a screen reader. */
+export const chipAriaLabel = chip => (Number.isInteger(chip.count) ? `${chip.label}, ${chip.count} ${chip.count === 1 ? 'item' : 'items'}` : chip.label)
+/**
+ * A chosen category this tab holds nothing in (the person changed tabs, or followed an old link): the filters drop it,
+ * so the list shows the whole tab instead of "Nothing here yet". Words typed keep their own honest empty state.
+ */
+export const emptyCategory = (filters, facets) => Boolean(filters?.category && !filters.q && facets?.categories && facets.categories[filters.category] === 0 &&
+  (facets.scope === undefined || facets.scope === facetScope(filters)))
+/** Which list a set of facets counts (its kind and words): another tab's counts never drop this tab's category. */
+export const facetScope = ({ kind, q } = {}) => `${kind || ''}|${(q || '').trim()}`
 export const SORTS = Object.freeze([{ id: 'new', label: 'New' }, { id: 'popular', label: 'Most used' }])
 export const KIND_NAMES = Object.freeze({ component: 'Smart component', slate: 'Slate', presentation: 'Presentation', recipe: 'Recipe' })
 /** The kind tabs: Recipes only where recipes run here (library.stats says so), so a locked install never shows a dead tab. */

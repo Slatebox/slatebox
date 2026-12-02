@@ -1632,6 +1632,12 @@ declare namespace slatebox.library {
     }>;
     next?: string;
     total: number;
+    /** First page only: how many items the same kind, words and audience hold in all and in each category (the category filter left out). */
+    facets?: {
+      all: number;
+      categories: Record<string, number>;
+      [key: string]: unknown;
+    };
     [key: string]: unknown;
   }>;
 }
