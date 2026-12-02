@@ -79,10 +79,13 @@ test('the moments, their offers and their kinds: side steps beside the funnel, n
   assert.deepEqual([promptStep('shown'), promptStep('clicked', 'app'), promptStep('shown', 'agent'), promptStep('clicked', 'agent'), promptStep('converted', 'agent')],
     ['prompt-shown', 'prompt-clicked', 'prompt-agent-shown', 'prompt-agent-clicked', 'prompt-converted'])
   for (const step of PROMPT_STEPS) assert.ok(SIDE_STEPS.includes(step), step)
-  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live'])
+  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep'])
   assert.deepEqual(MOMENT_OFFERS['agent-limit'], ['sign-up', 'verify', 'pro', 'topup', 'own-key'])
   for (const moment of ['business-sso', 'business-scim', 'business-log']) assert.deepEqual(MOMENT_OFFERS[moment], ['business'])
   assert.deepEqual(MOMENT_OFFERS['business-live'], ['business', 'pro'])
+  // growth tick 24: a guest kept an agent change and the save nudge asked; its one offer is saving (sign-up)
+  assert.deepEqual(MOMENT_OFFERS['save-after-keep'], ['sign-up'])
+  assert.equal(promptKind('save-after-keep', 'pro'), null)
   for (const offers of Object.values(MOMENT_OFFERS)) for (const offer of offers) assert.ok(PROMPT_OFFERS.includes(offer))
   assert.equal(promptKind('agent-limit'), 'agent-limit')
   assert.equal(promptKind('agent-limit', 'pro'), 'agent-limit.pro')
@@ -447,4 +450,27 @@ test('the Growth page shows the next-step offers, and the docs say how to read t
   assert.ok(!docs.includes('q10'), 'names no file outside the repo')
   assert.ok(!docs.includes('report_next_step'), 'no agent tool: an agent cannot see a click')
   assert.match(read('docs/free-agent-allowance.md'), /paid-funnel\.md/)
+})
+
+test('save-after-keep: a guest shown the save nudge after a Keep, the click, and the sign-up that converts it (probe kept apart)', async () => {
+  const states = { g7: { slate: true, share: false, invite: false, paid: {} }, p7: { slate: true, share: false, invite: false, paid: {} } }
+  const { funnel, count, clock, accounts, stores } = setup({ accounts: { g7: guest(), p7: guest() }, states })
+  await funnel.visit({ userId: 'g7', input: { source: 'direct', first: true } })
+  assert.equal(await funnel.prompt({ userId: 'g7', moment: 'save-after-keep', stage: 'shown' }), true)
+  assert.equal(await funnel.prompt({ userId: 'g7', moment: 'save-after-keep', stage: 'shown' }), false, 'once per account')
+  assert.equal(await funnel.prompt({ userId: 'g7', moment: 'save-after-keep', stage: 'clicked', offer: 'sign-up' }), true)
+  assert.equal(await funnel.prompt({ userId: 'g7', moment: 'save-after-keep', stage: 'clicked', offer: 'pro' }), false, 'not an offer it makes')
+  assert.equal(count('prompt-shown', 'save-after-keep'), 1)
+  assert.equal(count('prompt-clicked', 'save-after-keep.sign-up'), 1)
+  clock.at += 60_000
+  accounts.g7 = member(T0)
+  const { counted } = await funnel.visit({ userId: 'g7', input: { source: 'direct' } })
+  assert.ok(counted.includes('signup'))
+  assert.equal(count('prompt-converted', 'save-after-keep.sign-up'), 1)
+  // our own probe: recorded, marked probe, never in the Growth page's day rows
+  await funnel.visit({ userId: 'p7', input: { source: 'direct', first: true, probe: true } })
+  await funnel.prompt({ userId: 'p7', moment: 'save-after-keep', stage: 'shown' })
+  const probeEvents = [...stores.events.rows.values()].filter((r) => r.step === 'prompt-shown' && r.kind === 'save-after-keep')
+  assert.deepEqual(probeEvents.map((r) => r.probe === true).sort(), [false, true])
+  assert.equal(count('prompt-shown', 'save-after-keep'), 1, 'the probe is not in the day rows')
 })

@@ -30,6 +30,7 @@ import { useAtom, useSetAtom } from 'jotai'
 import { agentStarterRun, feedbackOpenAtom } from '../../jotai/atoms'
 import { FEEDBACK_WORDS, KINDS as FEEDBACK_KINDS, feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
 import FeedbackChatCard from '../feedback/FeedbackChatCard'
+import { markAgentKept } from '../GuestSaveNudge'
 
 const LibraryView = lazy(loadLibrary)
 const LibraryCards = lazy(() => loadLibrary().then(m => ({ default: m.LibraryCards })))
@@ -409,6 +410,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         setError(why)
         return { text: why, ok: false }
       }
+      // a guest's first Keep on this slate is when the save nudge asks (GuestSaveNudge, once per slate)
+      markAgentKept(shareId)
       const said = preview.override ? 'Moved ' + preview.override.card + ' to ' + preview.override.lane + ' anyway. The card shows who moved it and when; ' + undoWordsHere() + ' puts it back.'
         : map ? 'Saved to the map.' : 'Saved to the board.'
       append({ role: 'assistant', content: said })
@@ -425,6 +428,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     setError('')
     try {
       const kept = await Meteor.callAsync((drawing.via || 'nativeCanvas') + '.keep', shareId, drawing.id)
+      markAgentKept(shareId)
       // A library board or a board brief, added beside the boards here, or the first-run board rebuilt from
       // their words in place: the page takes it live, with no reload (the board's record brings the new model;
       // `note` is its "How this board works" note, written again for the new board).

@@ -50,10 +50,39 @@ export const opensFilled = ({ firstRun = false, board = false, openNotes = 0 } =
  * also asks after about 3 minutes open: most guests look at what they got and never add a note, so the notes rule
  * alone never reached them. A blank slate asks only at 5 notes (nothing to keep before then).
  */
-export function nudgeDue({ guest, own, phone = false, covered = false, seen = false, notes = 0, openNotes = 0, firstRun = false, board = false, openedMs = 0 }) {
+export function nudgeDue({ guest, own, phone = false, covered = false, seen = false, notes = 0, openNotes = 0, firstRun = false, board = false, openedMs = 0, kept = false }) {
   if (!guest || !own || phone || covered || seen) return false
+  // the guest just kept an agent change on this slate: the moment it became theirs (agentKeptKey)
+  if (kept) return true
   if (notes >= NUDGE_NOTES && notes > openNotes) return true
   return opensFilled({ firstRun, board, openNotes }) && openedMs >= NUDGE_FIRST_RUN_MS
+}
+
+// ---- after a guest keeps an agent change (growth tick 24, 2026-12-01) --------------------------------------
+// Prod, 24h to 2026-12-02: every guest who reached the agent did so on a library board (the agent ran its example by
+// itself), and none of them saved. The nudge waited ~3 minutes; the moment a guest presses Keep changes on an agent
+// change is when the slate has become theirs, so the nudge asks then (once per slate, the same card, never for a member,
+// on a phone or over the conversation). The conversations mark the Keep (markAgentKept in GuestSaveNudge.jsx); a page
+// reload after a Keep keeps the mark (local storage).
+export const AGENT_KEPT_PREFIX = 'slatebox:agent-kept:'
+export const AGENT_KEPT_EVENT = 'slatebox:agent-kept'
+export const agentKeptKey = (shareId) => AGENT_KEPT_PREFIX + shareId
+// counted in the growth funnel as a prompt moment (growth.mjs PROMPT_MOMENTS): shown, clicked (sign-up), converted
+export const SAVE_AFTER_KEEP_MOMENT = 'save-after-keep'
+
+/**
+ * The nudge's words right after a Keep. allowance: the meter's summary for this guest (meter.agentAllowance: tier,
+ * perDay, savedPerDay), or null where there is no meter (a self-hosted server) or it could not tell. The more-requests
+ * line is said only when the meter says saving brings more today; otherwise no number and no "free" (self-host copy never
+ * talks about payment).
+ */
+export function keptWords(allowance = null) {
+  const now = allowance?.tier === 'guest' && !allowance.paused && Number.isInteger(allowance.perDay) ? allowance.perDay : null
+  const saved = Number.isInteger(allowance?.savedPerDay) ? allowance.savedPerDay : null
+  if (now !== null && saved !== null && saved > now) {
+    return { title: NUDGE_COPY.title, body: `Save your work (free) and this slate stays yours on every device. You'll also get ${saved} agent requests a day instead of ${now}.` }
+  }
+  return { title: NUDGE_COPY.title, body: 'Save your work to keep this slate on every device and invite your team.' }
 }
 
 /** The notes of a slate as the page keeps it (the currentSlate atom: the engine's export), comments left out. */

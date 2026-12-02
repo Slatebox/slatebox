@@ -1,0 +1,59 @@
+// A guest who keeps an agent change is asked to save their work right then (growth tick 24): the save nudge
+// (GuestSaveNudge.jsx, imports/api/common/guest-save.mjs nudgeDue kept), once per slate, non-blocking.
+//
+// Against a deployed app (a fresh guest per run, marked as a probe with ?probe=1; the user agent stays the browser's
+// own, see SHIP-RUNBOOK "never spoof the whole user agent"):
+//   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test save-after-keep.spec.mjs
+// It prints the guest's id ("guest: <id>") so the run's disposable guest can be removed afterwards.
+// SLATEBOX_CHROMIUM names a Chromium executable (else the installed Chrome).
+import { expect, test } from '@playwright/test'
+
+const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
+
+test.use({
+  ...(process.env.SLATEBOX_CHROMIUM ? { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } } : { channel: 'chrome' }),
+  viewport: { width: 1440, height: 900 },
+})
+test.setTimeout(240000)
+
+const panel = page => page.locator('aside[aria-label="Ask Slatebox"]')
+const nudge = page => page.locator('[data-guest-save-nudge]')
+
+test('a guest keeps a change from Ask Slatebox and is asked once to save their work, without being blocked', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto(ORIGIN + '/new?empty=1&probe=1')
+  await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 120000 })
+  expect(await page.evaluate(() => window.Meteor?.user()?.isAnonymous ?? true)).toBe(true)
+  console.log('guest:', await page.evaluate(() => window.Meteor.userId()))
+  await page.getByRole('button', { name: 'Got it' }).click({ timeout: 3000 }).catch(() => {})
+
+  // A blank slate asks nothing before a Keep.
+  await expect(nudge(page)).toHaveCount(0)
+  if (!(await panel(page).isVisible().catch(() => false))) await page.locator('[data-conversation-toggle]').first().click()
+  await expect(panel(page)).toBeVisible()
+  const box = panel(page).getByRole('combobox', { name: 'Message Slatebox' })
+  await box.fill('Add a launch plan')
+  await box.press('Enter')
+  await panel(page).getByRole('button', { name: 'Keep changes' }).click({ timeout: 90000 })
+
+  // Right after the Keep: the after-Keep nudge, with the meter's numbers on Cloud (or the plain line without a meter).
+  const card = page.locator('[data-guest-save-nudge="kept"]')
+  await expect(card).toBeVisible({ timeout: 20000 })
+  await expect(card.getByRole('heading', { name: 'Keep this slate.' })).toBeVisible()
+  const body = await card.innerText()
+  expect(body).toMatch(/Save your work \(free\) and this slate stays yours on every device\. You'll also get \d+ agent requests a day instead of \d+\.|Save your work to keep this slate on every device and invite your team\./)
+  expect(body).not.toMatch(/\bAI\b/)
+  // Non-blocking: the canvas and the conversation still take input while it shows.
+  await expect(box).toBeEditable()
+  await expect(card.getByRole('button', { name: 'Save your work' })).toBeVisible()
+  await card.getByRole('button', { name: 'Not now' }).click()
+  await expect(nudge(page)).toHaveCount(0)
+
+  // Once per slate: a reload (and another Keep) does not ask again.
+  await page.reload()
+  await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 60000 })
+  await page.waitForTimeout(5000)
+  await expect(nudge(page)).toHaveCount(0)
+  expect(errors).toEqual([])
+})

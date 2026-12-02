@@ -14,7 +14,7 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { buildClientManifest } from '../web/app/server/actions/client-render.mjs'
 import { boundActions } from '../web/app/server/actions/exec-binding.mjs'
 import { promotionalWords } from '../web/app/server/actions/agent-surface.mjs'
-import { GUEST_REQUIRED, TEAM_REQUIRED } from '../web/app/server/actions/growth-prompt.mjs'
+import { GUEST_REQUIRED, SAVED_ALREADY, TEAM_REQUIRED } from '../web/app/server/actions/growth-prompt.mjs'
 
 const person = { kind: 'person', userId: 'ada', tokenId: null, tokenName: null, scopes: [] }
 const guest = { kind: 'guest', userId: 'gus', tokenId: null, tokenName: null, scopes: [] }
@@ -122,4 +122,16 @@ test('off Slatebox Cloud (a self-hosted server): nothing is counted, and it says
   assert.equal(TEAM_REQUIRED, 'Single sign-on, SCIM and the activity log are for teams. Join or make a team first.')
   assert.deepEqual((await registry.run(person, 'growth.prompt', { moment: 'agent-limit', stage: 'shown' })).body, { on: false, counted: false, mode: 'save' })
   assert.equal(calls.length, 0)
+})
+
+test('save-after-keep (growth tick 24): a guest\'s moment only; a member, saved already, is refused and nothing is recorded', async () => {
+  const { registry, calls } = world()
+  await registry.run(guest, 'growth.prompt', { moment: 'save-after-keep', stage: 'shown' })
+  await registry.run(guest, 'growth.prompt', { moment: 'save-after-keep', stage: 'clicked', offer: 'sign-up' })
+  await refused(registry.run(guest, 'growth.prompt', { moment: 'save-after-keep', stage: 'clicked', offer: 'pro' }), 400, 'invalid_input')
+  for (const who of [person, loner]) await refused(registry.run(who, 'growth.prompt', { moment: 'save-after-keep', stage: 'shown' }), 403, 'forbidden', SAVED_ALREADY)
+  assert.deepEqual(calls, [
+    { userId: 'gus', moment: 'save-after-keep', stage: 'shown', offer: null, via: 'app' },
+    { userId: 'gus', moment: 'save-after-keep', stage: 'clicked', offer: 'sign-up', via: 'app' },
+  ])
 })

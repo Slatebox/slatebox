@@ -70,7 +70,8 @@ test('the count is the smallest every bound leaves, and an address bound says it
   // the person's own uses come first, as the refusal says them
   assert.equal(summary(guest, { usage: { agentToday: { uses: 10 } }, place: { uses: 40, micros: 0 } }).words, agentUsedUpWords('guest', 10, cloud()))
   // nothing known about the address or Cloud's day: the person's own count, as before
-  assert.deepEqual(agentAllowanceSummary({ person: guest, settings: cloud() }), { tier: 'guest', perDay: 10, left: 10, low: false, words: 'You have 10 free agent requests left today.' })
+  // a guest is also told what saving brings a day (savedPerDay: the save nudge after a Keep, growth tick 24)
+  assert.deepEqual(agentAllowanceSummary({ person: guest, settings: cloud() }), { tier: 'guest', perDay: 10, savedPerDay: 13, left: 10, low: false, words: 'You have 10 free agent requests left today.' })
   assert.deepEqual(agentLeft({ person: 4, address: 2 }), { left: 2, network: true })
   assert.deepEqual(agentLeft({ person: 2, address: 4 }), { left: 2, network: false })
   assert.deepEqual(agentLeft({ person: 2 }), { left: 2, network: false })

@@ -546,6 +546,11 @@ test('messages per state: what was free, what is left, then the way on; "agent",
   assert.ok(!agentUsedUpWords('guest', g, own, level).includes('get 3 more'))
   assert.equal(decide(member, { usage: { agentToday: { uses: m } }, global: { monthFreeMicros: budget.monthlyMicros * budget.smallerAiAt / 100 } }).message.startsWith(`You've used today's ${m} free agent requests.`), true)
   assert.equal(agentAllowanceSummary({ person: { ...guestPerson }, usage: { agentToday: { uses: 10 } }, settings: own }).words, agentUsedUpWords('guest', 10, own))
+  // a guest's summary says what saving brings a day (the save nudge after a Keep), at the stage now; a member's never does
+  assert.equal(agentAllowanceSummary({ person: { ...guestPerson }, settings: own }).savedPerDay, 13)
+  assert.equal(agentAllowanceSummary({ person: { ...guestPerson }, usage: { agentToday: { uses: 10 } }, settings: own }).savedPerDay, 13)
+  assert.equal(agentAllowanceSummary({ person: { ...guestPerson }, settings: own, level }).savedPerDay, u)
+  assert.equal('savedPerDay' in agentAllowanceSummary({ person: { ...member }, settings: own }), false)
   assert.equal(agentAllowanceSummary({ person: { ...member, freeStopped: true }, settings: own }).left, 0)
   assert.equal(agentAllowanceSummary({ person: { ...withPro }, settings: own }), null)
   // the low-water notice in a slate's conversation

@@ -407,7 +407,7 @@ export function agentLeft({ person, address = null }) {
 
 /**
  * What the person sees about their allowance today (meter.agentAllowance, Profile → Credits):
- * { tier, perDay, left, low, words, network? }. left is the smallest of what every bound in force leaves,
+ * { tier, perDay, savedPerDay? (a guest: what saving gives a day), left, low, words, network? }. left is the smallest of what every bound in force leaves,
  * checked in the order the hold checks them (agentAllowanceCheck, holdAgentAllowance), so a count shown is
  * a count that will be served: the person's uses; their address's uses (and, for guests and unconfirmed
  * members, the address's spend); the guests' and unconfirmed members' part of Cloud's day; Cloud's day.
@@ -431,7 +431,9 @@ export function agentAllowanceSummary({ person, usage = {}, settings, level = 0,
   if (level >= settings.budget.pauseAiAt) return none('paused')
   // the person's own uses first, as the refusal says them ("You've used today's N")
   const own = perDay - (usage.agentToday?.uses || 0)
-  if (own <= 0) return { tier, perDay, left: 0, low: true, words: agentUsedUpWords(tier, perDay, settings, level) }
+  // a guest is told what saving brings (GuestSaveNudge after a Keep: "N agent requests a day instead of M"), at today's stage
+  const saving = tier === 'guest' ? { savedPerDay: agentPerDay('unconfirmed', settings, level) } : {}
+  if (own <= 0) return { tier, perDay, ...saving, left: 0, low: true, words: agentUsedUpWords(tier, perDay, settings, level) }
   const perAddress = agentPerAddress(tier, settings)
   if (guestShare && !(perAddress > 0)) return none('address')
   const placeUses = place ? perAddress - (place.uses || 0) : null
@@ -450,5 +452,5 @@ export function agentAllowanceSummary({ person, usage = {}, settings, level = 0,
   const counted = agentLeft({ person: own, address })
   const left = Math.min(counted.left, ...pools.filter(([, r]) => r !== 'address').map(([n]) => n))
   const network = counted.network && left === counted.left
-  return { tier, perDay, left, low: left <= AGENT_LOW_NOTICE, ...(network && { network: true }), words: agentLeftWords(left, { network }) }
+  return { tier, perDay, ...saving, left, low: left <= AGENT_LOW_NOTICE, ...(network && { network: true }), words: agentLeftWords(left, { network }) }
 }

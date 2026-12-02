@@ -24,6 +24,7 @@ import {ANSWER,previewAnswer,replyAnswer} from '../../api/common/voice-answers.m
 import RecipeCardSlot from './recipes/RecipeCardSlot'
 import useAgentLeft from './billing/useAgentLeft'
 import FeedbackChatCard from './feedback/FeedbackChatCard'
+import {markAgentKept} from './GuestSaveNudge'
 import {FEEDBACK_WORDS,KINDS as FEEDBACK_KINDS,feedbackDraft,isFeedbackRequest} from '../../api/common/feedback.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
@@ -310,6 +311,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // The page hears of the Keep before it is saved: the change it saves is drawn here as its person's own step.
       onKeeping?.(keeping)
       const kept=await keeping
+      // a guest's first Keep on this slate is when the save nudge asks (GuestSaveNudge, once per slate)
+      markAgentKept(shareId)
       // Said as a sentence ("Added a retro: Went well, Change and Try, up to three cards each."), naming
       // a library board the way its own add message does.
       const lib=draft.component ? await libraryModule().catch(()=>null) : null

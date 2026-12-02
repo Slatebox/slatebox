@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
+  AGENT_KEPT_EVENT, SAVE_AFTER_KEEP_MOMENT, agentKeptKey, keptWords,
   GUEST_AGENT_REASON, NUDGE_COPY, NUDGE_FIRST_RUN_MS, NUDGE_NOTES, SAVE_TO_ASK_MESSAGE, isGuestRefusal, nudgeDue, nudgeSeenKey, opensFilled,
   nudgeWords, returningGuest, savedSince, slateNoteCount,
 } from '../web/app/imports/api/common/guest-save.mjs'
@@ -153,4 +154,63 @@ test('the nudge counts the slate\'s notes (comments left out) and is mounted onc
   assert.match(nudge, /matches\('\(max-width: 600px\)'\)/)
   assert.match(nudge, /\[data-live-bar\],\[data-live-badge\]/)
   assert.match(nudge, /position: 'fixed', left: 16/)
+})
+
+// Growth tick 24 (2026-12-01): every guest who reached the agent on prod in 24h did so on a library board (its example run
+// by itself) and none saved. The nudge now also asks the moment a guest presses Keep changes on an agent change.
+test('the nudge after a Keep: right away, once per slate, never for a member, someone else\'s slate, a phone or over the conversation', () => {
+  const base = { guest: true, own: true, notes: 0, openNotes: 0, openedMs: 0 }
+  // a blank slate or a board just opened: no wait once the guest kept a change
+  assert.equal(nudgeDue({ ...base }), false)
+  assert.equal(nudgeDue({ ...base, kept: true }), true)
+  assert.equal(nudgeDue({ ...base, board: true, kept: true }), true)
+  for (const off of [{ guest: false }, { own: false }, { phone: true }, { covered: true }, { seen: true }]) {
+    assert.equal(nudgeDue({ ...base, kept: true, ...off }), false, JSON.stringify(off))
+  }
+  assert.equal(agentKeptKey('abc'), 'slatebox:agent-kept:abc')
+  assert.equal(AGENT_KEPT_EVENT, 'slatebox:agent-kept')
+  assert.equal(SAVE_AFTER_KEEP_MOMENT, 'save-after-keep')
+})
+
+test('the words after a Keep: what saving brings only as the meter says it, else no number', () => {
+  const guest = { tier: 'guest', perDay: 10, savedPerDay: 13, left: 9, low: false }
+  assert.deepEqual(keptWords(guest), {
+    title: 'Keep this slate.',
+    body: "Save your work (free) and this slate stays yours on every device. You'll also get 13 agent requests a day instead of 10.",
+  })
+  // the numbers follow the meter (an operator's own allowance, the shared budget's smaller stage)
+  assert.match(keptWords({ ...guest, perDay: 5, savedPerDay: 6 }).body, /6 agent requests a day instead of 5\.$/)
+  const plain = { title: 'Keep this slate.', body: 'Save your work to keep this slate on every device and invite your team.' }
+  // no meter (a self-hosted server), paused, a member, saving brings no more, or numbers missing: no number and no "free"
+  for (const allowance of [null, undefined, { ...guest, paused: true }, { ...guest, tier: 'unconfirmed' }, { ...guest, savedPerDay: 10 }, { tier: 'guest', perDay: 10 }]) {
+    assert.deepEqual(keptWords(allowance), plain, JSON.stringify(allowance))
+  }
+  // agent, not AI; no prices, plans or months; honest about what is free
+  for (const words of [keptWords(guest).body, plain.body]) assert.doesNotMatch(words, /\bAI\b|\$|\bPro\b|price|month|unlimited/i, words)
+})
+
+test('the nudge after a Keep: both conversations mark it, the nudge asks with the meter\'s numbers and counts shown and clicked', () => {
+  const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
+  // a guest only, kept in local storage (a Keep may reload the page), and said to a nudge already on the page
+  assert.match(nudge, /export function markAgentKept\(shareId\) \{[\s\S]*?if \(!shareId \|\| Meteor\.user\(\)\?\.isAnonymous !== true\) return\n\s*write\(agentKeptKey\(shareId\), today\(\)\)\n\s*window\.dispatchEvent\(new CustomEvent\(AGENT_KEPT_EVENT/)
+  assert.match(nudge, /window\.addEventListener\(AGENT_KEPT_EVENT, again\)/)
+  assert.match(nudge, /const kept = loaded && guest && Boolean\(read\(agentKeptKey\(shareId\)\)\)/)
+  assert.match(nudge, /\n    kept,\n  \}\)/)
+  // the seen mark first (once per slate), then the meter's numbers (none off Cloud), then shown is counted
+  assert.match(nudge, /write\(nudgeSeenKey\(shareId\), today\(\)\)\n\s*if \(!kept\)/)
+  assert.match(nudge, /if \(Meteor\.settings\.public\?\.metered !== true\) \{ show\(null\); return \}\n\s*Meteor\.callAsync\(CONSTANTS\.methods\.meter\.agentAllowance\)\.then\(show, \(\) => show\(null\)\)/)
+  assert.match(nudge, /reportPrompt\(SAVE_AFTER_KEEP_MOMENT, 'shown'\)/)
+  assert.match(nudge, /if \(afterKeep\) reportPrompt\(SAVE_AFTER_KEEP_MOMENT, 'clicked', 'sign-up'\); saveYourWork\(\)/)
+  assert.match(nudge, /const words = afterKeep \? keptWords\(why\.allowance\) : nudgeWords\(/)
+  assert.match(nudge, /data-guest-save-nudge=\{afterKeep \? 'kept' : ''\}/)
+  // Not now and the close button still put it away; it never blocks (no dialog, no backdrop)
+  assert.match(nudge, /data-guest-save-nudge-later="" sx=\{\{ textTransform: 'none' \}\} onClick=\{dismiss\}/)
+  assert.doesNotMatch(nudge, /<Dialog|Backdrop|Modal/)
+  const native = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
+  assert.match(native, /const kept=await keeping\n\s*\/\/[^\n]*\n\s*markAgentKept\(shareId\)/)
+  const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
+  assert.match(workshop, /markAgentKept\(shareId\)\n\s*const said = preview\.override/)
+  assert.match(workshop, /'\.keep', shareId, drawing\.id\)\n\s*markAgentKept\(shareId\)/)
+  // the server tells a guest what saving brings (meter.agentAllowance summary)
+  assert.match(read('web/app/server/metering/agent-allowance.mjs'), /const saving = tier === 'guest' \? \{ savedPerDay: agentPerDay\('unconfirmed', settings, level\) \} : \{\}/)
 })
