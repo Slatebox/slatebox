@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from 'react-router-dom'
+import { Link as RouterLink } from '../../../router'
 import Box from '@mui/material/Box'
 import AppPage from '../../../common/AppPage'
 import Link from '@mui/material/Link'

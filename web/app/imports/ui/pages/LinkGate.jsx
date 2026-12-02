@@ -4,7 +4,7 @@
 // link does), then the slate opens at /canvas/<key>.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from '../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'

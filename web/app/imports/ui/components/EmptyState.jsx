@@ -2,7 +2,7 @@
 // drawn as the moment (a tile gone missing, or tiles waiting to be filled), a title, a line, and
 // the way on. Theme tokens only, so it reads the same in light and dark.
 import React from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '../router'
 import { Box, Button, Typography } from '@mui/material'
 
 // The mark's five tiles (public/brand/slatebox.svg), as rectangles.

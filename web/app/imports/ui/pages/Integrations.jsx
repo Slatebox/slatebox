@@ -4,7 +4,7 @@
 // Profile and no control here offers what the server would refuse.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Navigate } from 'react-router-dom'
+import { Navigate } from '../router'
 import AppPage from '../common/AppPage'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { enterpriseState } from '../../api/common/edition.mjs'

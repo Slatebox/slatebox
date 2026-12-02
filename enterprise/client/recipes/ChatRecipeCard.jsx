@@ -6,7 +6,7 @@
 // draft to the recipe install wizard (where it goes, Connect, its picks, a preview, Turn on). Without a
 // draft (a slate in no project), Set it up opens the wizard with the words.
 import React, { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from '/imports/ui/router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'

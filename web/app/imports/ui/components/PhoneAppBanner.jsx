@@ -3,7 +3,7 @@
 // until the app is listed the banner says it is coming soon (phoneView.mjs phoneBanner).
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
-import { useLocation } from 'react-router-dom'
+import { useLocation } from '../router'
 import { useAtomValue } from 'jotai'
 import { Alert, Box, Button, Typography } from '@mui/material'
 import usePhoneView from '../common/usePhoneView'

@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react'
 import { Accounts } from 'meteor/accounts-base'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { Link as RouterLink } from 'react-router-dom'
+import { Link as RouterLink } from '../router'
 import { Box, Button, Link } from '@mui/material'
 import CONSTANTS from '../../api/common/constants'
 

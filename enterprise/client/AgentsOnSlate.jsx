@@ -23,7 +23,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { Link } from 'react-router-dom'
+import { Link } from '/imports/ui/router'
 import { atom, useAtom, useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'

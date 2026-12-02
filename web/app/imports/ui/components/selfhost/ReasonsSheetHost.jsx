@@ -5,7 +5,7 @@
 // (ReasonHint) open the same sheet wherever they are. Draws nothing until asked.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from '../../router'
 import { reasonsOffer } from '../../../api/common/selfhost-reasons.mjs'
 import useSelfhostStatus from './useSelfhostStatus'
 import { onReasonsSheetRequest } from './reasonsSheetStore'

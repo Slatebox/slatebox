@@ -1,7 +1,7 @@
 /* eslint-disable no-underscore-dangle */
 import React, { useEffect } from 'react'
 import { useSetAtom } from 'jotai'
-// import { BrowserRouter as Router, Routes, Route } from 'react-router-dom' // Moved to main.jsx
+// import { BrowserRouter as Router, Routes, Route } from './router' // Moved to main.jsx
 import { LocaleProvider } from './common/i18n'
 import Main from './Main'
 // import Present from './pages/Present' // Will be routed in main.jsx

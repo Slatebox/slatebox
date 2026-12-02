@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams } from '../../router'
 import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'

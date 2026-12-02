@@ -2,7 +2,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Tracker } from 'meteor/tracker'
-import { useLocation, useNavigationType } from 'react-router-dom'
+import { useLocation, useNavigationType } from '../../ui/router'
 import { forgetDevice } from './offlineDevice'
 import {
   afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath,

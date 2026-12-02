@@ -1,7 +1,7 @@
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from '../router'
 import { useSetAtom } from 'jotai'
 import { Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, ListItemIcon,
   ListItemText, MenuItem, Tooltip, Typography } from '@mui/material'

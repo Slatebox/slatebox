@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from '../../router'
 import { Box, Button, ButtonBase, Chip, IconButton, InputBase, Typography } from '@mui/material'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import AddIcon from '@mui/icons-material/Add'

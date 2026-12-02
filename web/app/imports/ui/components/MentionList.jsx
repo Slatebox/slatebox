@@ -1,6 +1,6 @@
 import React from 'react'
 import { Box, Button, Link, Paper, Typography } from '@mui/material'
-import { Link as RouterLink } from 'react-router-dom'
+import { Link as RouterLink } from '../router'
 
 /**
  * The @ picker's list, over the message box (ConversationComposer's `mentions`): the agents whose

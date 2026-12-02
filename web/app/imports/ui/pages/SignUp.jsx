@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { Navigate } from 'react-router-dom'
+import { Navigate } from '../router'
 import { useSetAtom } from 'jotai'
 import { Box, Button, CircularProgress, Typography } from '@mui/material'
 import createAnonymousUser from '../../api/client/createAnonymousUser'

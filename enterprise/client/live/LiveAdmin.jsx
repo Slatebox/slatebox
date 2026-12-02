@@ -10,7 +10,7 @@
 // listening minutes, the daily budget and today's spend; a self-hosted server shows no money, and
 // the guided setup of its own Zoom app (the addresses to register with Zoom).
 import React, { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '/imports/ui/router'
 import { Meteor } from 'meteor/meteor'
 import { useTheme } from '@mui/material/styles'
 import Box from '@mui/material/Box'

@@ -14,7 +14,7 @@ import { requestLibrary } from './library/libraryBus'
 import { addNoteInView } from '../common/newNote.mjs'
 import { space } from '../common/AccountLayout' // the app's spacing scale
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from 'react-router-dom'
+import { Link as RouterLink } from '../router'
 import { startGroup } from '../../api/common/first-slate.mjs'
 
 const arrive = keyframes`from { opacity: 0; transform: translateY(8px) scale(.98) } to { opacity: 1; transform: none }`

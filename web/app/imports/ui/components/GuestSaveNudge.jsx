@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { useLocation } from 'react-router-dom'
+import { useLocation } from '../router'
 import { useAtomValue } from 'jotai'
 import { Box, Button, IconButton, Paper, Typography } from '@mui/material'
 import Close from '@mui/icons-material/Close'

@@ -3,7 +3,7 @@
 // install (owner, 2026-11-26); the card says so, and when they do not run here, why. Nothing to buy.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from 'react-router-dom'
+import { Link as RouterLink } from '../../router'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'

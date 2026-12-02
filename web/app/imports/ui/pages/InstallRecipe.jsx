@@ -8,7 +8,7 @@
 import React, { useRef, useSyncExternalStore } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { useParams } from 'react-router-dom'
+import { useParams } from '../router'
 import Typography from '@mui/material/Typography'
 import CircularProgress from '@mui/material/CircularProgress'
 import AppPage from '../common/AppPage'

@@ -7,7 +7,7 @@
 // activity log). Never anything said beyond the kept transcript itself.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link } from 'react-router-dom'
+import { Link } from '/imports/ui/router'
 import { useTheme } from '@mui/material/styles'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'

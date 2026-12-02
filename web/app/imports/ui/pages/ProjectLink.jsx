@@ -2,7 +2,7 @@
 // slate does), then the drive opens with the key, and the link's role applies to every slate in it.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useParams } from '../router'
 import Box from '@mui/material/Box'
 import CircularProgress from '@mui/material/CircularProgress'
 import AppPage from '../common/AppPage'

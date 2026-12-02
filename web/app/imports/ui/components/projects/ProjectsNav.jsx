@@ -2,7 +2,7 @@
 // them, then "New project" (not on a phone, where projects are viewed). Each opens its project page.
 import React, { useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from '../../router'
 import Box from '@mui/material/Box'
 import List from '@mui/material/List'
 import ListItemButton from '@mui/material/ListItemButton'

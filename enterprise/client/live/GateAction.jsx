@@ -5,7 +5,7 @@
 // the same on the canvas, in Zoom's side panel and in the past-meeting import. openUrl: inside Zoom
 // a link opens in the person's browser (zoomSdk.openUrl), not in the panel.
 import React from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '/imports/ui/router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'

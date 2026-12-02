@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from '../router'
 import BrandBar from '../common/BrandBar'
 import SlateLoading from '../components/SlateLoading'
 import SharedWorkshopRoom from './SharedWorkshopRoom.jsx'

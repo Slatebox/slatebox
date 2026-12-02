@@ -4,7 +4,7 @@
 // cache or a CI run, and nothing here names anyone.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from 'react-router-dom'
+import { Link as RouterLink } from '../../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'

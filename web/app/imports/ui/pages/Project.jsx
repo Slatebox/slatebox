@@ -20,7 +20,7 @@
 // recent folders) is pinned at the top; the start and the drop are said to screen readers. The tree is
 // the one way to see folders (with New folder in its header); the controls are one toolbar row.
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from '../router'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'

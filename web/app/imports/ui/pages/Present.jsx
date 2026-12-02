@@ -1,6 +1,6 @@
 import React from 'react'
 import Container from '@mui/material/Container'
-import { useParams } from 'react-router-dom'
+import { useParams } from '../router'
 import Box from '@mui/material/Box'
 import CssBaseline from '@mui/material/CssBaseline'
 import { createTheme, ThemeProvider } from '@mui/material/styles'

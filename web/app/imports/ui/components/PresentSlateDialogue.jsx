@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 import { useAtom, useAtomValue } from 'jotai'
-import { useParams } from 'react-router-dom'
+import { useParams } from '../router'
 import { useTracker } from 'meteor/react-meteor-data'
 import PresentSlate from './PresentSlate'
 import PresenterFrame from './presentations/PresenterFrame'

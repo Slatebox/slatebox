@@ -5,7 +5,7 @@
 // agent allowance, once per Build it); its card (When, Reads, Keeps, Posts) then shows, and Change it in
 // words sends the change. A chip naming a built-in installs that recipe instead of drafting one.
 import React, { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from '/imports/ui/router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'

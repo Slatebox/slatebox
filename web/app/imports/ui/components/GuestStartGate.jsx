@@ -4,7 +4,7 @@
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { Navigate } from 'react-router-dom'
+import { Navigate } from '../router'
 import { useMayStartGuest } from '../../api/client/signOut'
 import { SIGN_IN_PATH } from '../../api/common/sign-out.mjs'
 

@@ -12,7 +12,7 @@
 // only once someone clicked on this page, signed in here, or came back from a vendor this setup sent them
 // to; otherwise its step waits on Show what it makes. Words from a link are filled in, not drafted.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from '/imports/ui/router'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import CircularProgress from '@mui/material/CircularProgress'

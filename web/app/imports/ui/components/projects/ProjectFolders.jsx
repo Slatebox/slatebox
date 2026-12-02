@@ -6,7 +6,7 @@
 // first. Folders nest at most 6 below the project. Tiles take dropped slates and folders where the
 // person may put them; a manager drags a folder onto another.
 import React, { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '../../router'
 import Box from '@mui/material/Box'
 import Breadcrumbs from '@mui/material/Breadcrumbs'
 import Button from '@mui/material/Button'

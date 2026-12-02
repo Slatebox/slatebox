@@ -2,7 +2,7 @@
 // slates, for the team's owner and admins. Linked from Team settings › Activity log. The server
 // refuses anyone else (server/audit/service.mjs), and the page says so.
 import React from 'react'
-import { Link as RouterLink } from 'react-router-dom'
+import { Link as RouterLink } from '../router'
 import Link from '@mui/material/Link'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'

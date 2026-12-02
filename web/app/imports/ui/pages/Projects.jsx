@@ -1,7 +1,7 @@
 // /projects — every project the person has: their own drives, then the ones shared with them. On a
 // phone the list is read only (projects are made and shared on a computer or tablet).
 import React, { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from '../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'

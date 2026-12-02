@@ -10,7 +10,7 @@ import { React, renderToStaticMarkup } from './jsx-render.mjs'
 import { mentionChoices } from '../web/app/imports/api/common/agent-mention.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
-const { MemoryRouter } = appRequire('react-router-dom')
+const { MemoryRouter } = appRequire('react-router')
 const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 const panel = read('imports/ui/components/ConversationPanel.jsx')
 const native = read('imports/ui/components/NativeCanvasConversation.jsx')

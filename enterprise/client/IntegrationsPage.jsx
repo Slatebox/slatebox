@@ -15,7 +15,7 @@
 // the library": the library's review queue, free (SuggestIntegration).
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link } from 'react-router-dom'
+import { Link } from '/imports/ui/router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'

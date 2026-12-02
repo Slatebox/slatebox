@@ -16,7 +16,7 @@ import TextField from '@mui/material/TextField'
 import Tabs from '@mui/material/Tabs'
 import Tab from '@mui/material/Tab'
 import Chip from '@mui/material/Chip'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from '../../router'
 
 import TabPanel from '../../common/TabPanel'
 import {

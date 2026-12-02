@@ -1,5 +1,5 @@
 import { Meteor } from 'meteor/meteor'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from '../router'
 import promisify from '../../api/client/promisify'
 import CONSTANTS from '../../api/common/constants'
 

@@ -33,7 +33,7 @@
 // fixed, and every change it proposes waits on a card you approve.
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link } from 'react-router-dom'
+import { Link } from '/imports/ui/router'
 import MenuItem from '@mui/material/MenuItem'
 import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'

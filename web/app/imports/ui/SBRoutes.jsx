@@ -4,7 +4,7 @@
 import React, { Suspense, lazy, useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { recipeInstallPath } from '../api/common/login-return.mjs'
-import { Navigate, Route, Routes, useParams, useSearchParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useParams, useSearchParams } from './router'
 import { useTracker } from 'meteor/react-meteor-data'
 import { businessSheetPath, oldProLink } from './components/billing/pay/pay-url.mjs'
 import MySlates from './pages/MySlates'

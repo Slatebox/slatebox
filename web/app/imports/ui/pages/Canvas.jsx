@@ -19,7 +19,7 @@ import Grid from '@mui/material/Grid2'
 import cloneDeep from 'lodash.clonedeep'
 
 import omit from 'lodash.omit'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from '../router'
 import { dailyCall } from '../components/huddle/daily-call.mjs'
 import createSlate from '../../api/client/createSlate'
 import addMediaNote from '../../api/client/addMediaNote'

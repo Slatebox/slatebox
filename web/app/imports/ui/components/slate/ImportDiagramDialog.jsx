@@ -12,7 +12,7 @@
 // discards it. Drawn on this slate, it arrives as the agent's suggestions to keep or discard.
 import React, { useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from '../../router'
 import {
   Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, Radio, RadioGroup, Stack, Switch, TextField, Typography,
 } from '@mui/material'

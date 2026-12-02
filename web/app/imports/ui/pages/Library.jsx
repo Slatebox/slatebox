@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom'
+import { Link as RouterLink, useLocation, useNavigate } from '../router'
 import AppPage from '../common/AppPage'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'

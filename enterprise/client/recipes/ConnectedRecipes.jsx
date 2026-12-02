@@ -4,7 +4,7 @@
 // On /integrations, where recipes run: for each integration the person has connected, the recipes it
 // powers, each with Set up (the recipe install wizard, which then skips Connect).
 import React from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '/imports/ui/router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'

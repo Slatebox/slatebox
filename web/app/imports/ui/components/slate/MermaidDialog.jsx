@@ -4,7 +4,7 @@
 // never in the main bundle, and no Mermaid renderer is ever loaded.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from '../../router'
 import {
   Alert, Box, Button, Dialog, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem,
   Switch, Tab, Tabs, TextField, Typography, useMediaQuery,

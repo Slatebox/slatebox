@@ -1,7 +1,7 @@
 // Pages that make a slate (/new, a starter, /ai). On a phone slates are for viewing, so these show a
 // calm note and one way on instead. It sits outside GuestStartGate: a phone visit makes no guest.
 import React from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '../router'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Box, Button, Typography } from '@mui/material'

@@ -3,7 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Box, Link, Typography } from '@mui/material'
-import { Link as RouterLink } from 'react-router-dom'
+import { Link as RouterLink } from '../router'
 
 const history = new Mongo.Collection('joinedSlateHistory')
 const rows = new Mongo.Collection('joinedSlateRows')

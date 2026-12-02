@@ -4,7 +4,7 @@
 // dashboard comes first, then the tools. The route shows this page to administrators only
 // (SBRoutes AdminRoute) and every method on it checks the claim again on the server.
 import React, { useEffect } from 'react'
-import { Link as RouterLink, useLocation } from 'react-router-dom'
+import { Link as RouterLink, useLocation } from '../router'
 import { Meteor } from 'meteor/meteor'
 import { useAtom } from 'jotai'
 import AppPage from '../common/AppPage'

@@ -1,6 +1,6 @@
 // Admin tools › AI control: the way in to /admin/ai, next to the budget and team imports.
 import React from 'react'
-import { Link as RouterLink } from 'react-router-dom'
+import { Link as RouterLink } from '../../../router'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { AccountActions, AccountPanel, AccountSection, COLUMN_WIDTH } from '../../../common/AccountLayout'

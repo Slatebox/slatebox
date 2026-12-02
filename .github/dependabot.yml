@@ -44,17 +44,15 @@ updates:
         update-types: [version-update:semver-minor, version-update:semver-patch, version-update:semver-major]
       - dependency-name: "@stripe/*"
         update-types: [version-update:semver-minor, version-update:semver-patch, version-update:semver-major]
-      # React Router stays on v6. v7's ESM build uses import.meta (import.meta.hot in its route
-      # module loader), which Meteor's client bundle cannot load: every page went blank in a real
-      # build (2026-11-30, PR #29, reverted from the dependency train). Minor and patch updates
-      # within v6 still come through the app group. The rule is a version range, not
-      # update-types: update-types applies to version updates only, so a security update
-      # still opened the v7 bump (PR #64, 2026-12-02, through the app-security group); a
-      # versions range holds security updates too.
+      # React Router stays on v7. The browser takes its CommonJS production build through
+      # web/app/imports/ui/router.browser.js (the ESM build holds import.meta, which a Meteor client
+      # bundle cannot load: every page went blank on 2026-11-30, PR #29); a new major may move
+      # or change that build, so it comes by hand with scripts/router-browser-build.test.mjs and a
+      # hydrate walk of a real build. Minor and patch updates within v7 still come through the
+      # app group. A versions range, not update-types, so security updates keep to v7 too
+      # (update-types applies to version updates only: PR #64, 2026-12-02).
       - dependency-name: react-router
-        versions: [">=7.0.0"]
-      - dependency-name: react-router-dom
-        versions: [">=7.0.0"]
+        versions: [">=8.0.0"]
       # @babel/runtime stays on 7, the line Meteor's Babel 7 compiler (babel-compiler 7.x) emits
       # imports for. Version 8 removes @babel/runtime/regenerator and helpers that compiler still
       # uses (regeneratorRuntime, classPrivateFieldGet, classPrivateMethodGet, objectSpread, ...),

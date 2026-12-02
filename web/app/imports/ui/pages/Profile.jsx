@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { Link as RouterLink, useSearchParams } from 'react-router-dom'
+import { Link as RouterLink, useSearchParams } from '../router'
 import { Accounts } from 'meteor/accounts-base'
 import { useSetAtom } from 'jotai'
 import { useTheme } from '@mui/material'

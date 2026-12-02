@@ -13,7 +13,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
-import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link as RouterLink, useNavigate, useSearchParams } from '../router'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
 import { Box, Button, ButtonBase, TextField, Typography } from '@mui/material'

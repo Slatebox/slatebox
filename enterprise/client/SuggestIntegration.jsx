@@ -9,7 +9,7 @@
 // Nothing is published without that review. Only the address and these words travel, never a sign-in.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link } from 'react-router-dom'
+import { Link } from '/imports/ui/router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'

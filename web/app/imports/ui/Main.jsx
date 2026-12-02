@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation } from './router'
 import { ThemeProvider } from '@mui/material/styles'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import CssBaseline from '@mui/material/CssBaseline'

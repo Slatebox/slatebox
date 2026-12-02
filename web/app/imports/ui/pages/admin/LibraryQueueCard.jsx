@@ -1,7 +1,7 @@
 // Admin tools › Library submissions: how many smart components, slates and presentations wait for
 // review, and the way to the queue (/admin/library).
 import React from 'react'
-import { Link as RouterLink } from 'react-router-dom'
+import { Link as RouterLink } from '../../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'

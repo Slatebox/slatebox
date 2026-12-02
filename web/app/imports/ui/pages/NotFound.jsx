@@ -1,6 +1,6 @@
 // An address the app has no page for: a calm message and two ways on, never a blank page.
 import React, { useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '../router'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Box, Button, Typography } from '@mui/material'

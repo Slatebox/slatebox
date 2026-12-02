@@ -21,7 +21,7 @@ import {
 } from '@mui/material'
 import { ToggleButton } from '@mui/material'
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from '../router'
 import Box from '@mui/material/Box'
 import { getSlateCheckmarks } from '../jotai/atoms'
 import AddIcon from '@mui/icons-material/Add'

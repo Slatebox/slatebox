@@ -4,7 +4,7 @@
 // updater does the update itself after checking the signed release on its own.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from 'react-router-dom'
+import { Link as RouterLink } from '../../../router'
 import { useSetAtom } from 'jotai'
 import Alert from '@mui/material/Alert'
 import Autocomplete from '@mui/material/Autocomplete'
