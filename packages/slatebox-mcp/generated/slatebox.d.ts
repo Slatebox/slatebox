@@ -5833,6 +5833,23 @@ interface Workshop {
     step: number;
     [key: string]: unknown;
   };
+  /** Boards that weigh one lane against another (pros and cons): which way the board leans. Change it with workshop_edits set_weighing. */
+  weigh?: {
+    /** The lane that counts for (Pros). */
+    for: string;
+    /** The lane that counts against (Cons). */
+    against: string;
+    /** What the cards in the for lane weigh together. */
+    forWeight: number;
+    /** What the cards in the against lane weigh together. */
+    againstWeight: number;
+    leans: "for" | "against" | "even";
+    /** forWeight minus againstWeight. */
+    score: number;
+    /** What the board says: "Leans Pros, 4 to 2", "Even, 3 to 3", "Nothing weighed yet". */
+    words: string;
+    [key: string]: unknown;
+  };
   /** The starter experience this board is, or null. */
   experience: string | null;
   /** What this board keeps as it came, in the sentence it answers a change with; null where it may change. */
@@ -5916,6 +5933,8 @@ interface Workshop {
     band?: string;
     /** Pipelines and budgets: the deal’s or line item’s amount. */
     amount?: number;
+    /** Boards that weigh (pros and cons): what the card weighs, 1 to 5 (1 when none was given). Set it with workshop_edits set_card_points. (1 to 5) */
+    weight?: number;
     [key: string]: unknown;
   }>;
   /** The lines joined to its cards: fromId and toId are card IDs, or note IDs of the slate. A line whose end is free on the canvas has toPoint (canvas coordinates) in place of toId. */

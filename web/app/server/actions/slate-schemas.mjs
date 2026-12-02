@@ -162,6 +162,18 @@ export const slateComponents = {
     },
     forecast: { ...record({ target: { type: 'integer' }, currency: text, value: { type: 'integer' } }), description: 'Pipelines: the target, and the forecast (Σ amount × chance, plus won).' },
     budget: { ...record({ total: { type: 'integer' }, currency: text, step: { type: 'integer' } }), description: 'Budgets: the total the teams split, and the step money moves in.' },
+    weigh: {
+      ...record({
+        for: { ...text, description: 'The lane that counts for (Pros).' },
+        against: { ...text, description: 'The lane that counts against (Cons).' },
+        forWeight: { type: 'integer', description: 'What the cards in the for lane weigh together.' },
+        againstWeight: { type: 'integer', description: 'What the cards in the against lane weigh together.' },
+        leans: { type: 'string', enum: ['for', 'against', 'even'] },
+        score: { type: 'integer', description: 'forWeight minus againstWeight.' },
+        words: { ...text, description: 'What the board says: "Leans Pros, 4 to 2", "Even, 3 to 3", "Nothing weighed yet".' },
+      }),
+      description: 'Boards that weigh one lane against another (pros and cons): which way the board leans. Change it with workshop_edits set_weighing.',
+    },
     experience: { type: ['string', 'null'], description: 'The starter experience this board is, or null.' },
     fixed: {
       ...record({ lanes: nullableText, cards: nullableText }),
@@ -215,6 +227,7 @@ export const slateComponents = {
           to: { type: 'number', description: 'Dated plans: the calendar day after its last day; a hire\'s first day.' },
           band: { ...text, description: 'Hiring plans: the hire\'s role band.' },
           amount: { type: 'integer', description: 'Pipelines and budgets: the deal’s or line item’s amount.' },
+          weight: { type: 'integer', minimum: 1, maximum: 5, description: 'Boards that weigh (pros and cons): what the card weighs, 1 to 5 (1 when none was given). Set it with workshop_edits set_card_points.' },
         },
         ['id', 'label', 'laneId', 'legalLaneIds']
       ),

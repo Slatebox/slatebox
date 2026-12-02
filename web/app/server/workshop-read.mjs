@@ -8,8 +8,10 @@ import {
   startupExperienceKind,
   workshopBoardKind,
   workshopBudgetResult,
+  workshopCardWeight,
   workshopDestinations,
   workshopLaneCaption,
+  workshopLean,
   workshopPresentationLanes,
   workshopPresentationScenes,
 } from 'slateboxjs/workshops/model'
@@ -32,6 +34,12 @@ function fixedParts(board) {
   }
 }
 
+function weighRead(board) {
+  const lean = workshopLean(board)
+  return { for: board.weigh.for, against: board.weigh.against, forWeight: lean.for.weight, againstWeight: lean.against.weight,
+    leans: lean.leans, score: lean.score, words: lean.words }
+}
+
 /**
  * board: a validated workshop. slate: its stored row (for revision and live presentation).
  * operations: the operation kinds the operations route takes on this board.
@@ -52,6 +60,9 @@ export function readWorkshop(board, slate, { operations, edits, now = Date.now()
     ...(board.hiring && { hiring: { ...board.hiring, runway: runwayMonths(board) } }),
     ...(board.forecast && { forecast: { ...board.forecast, value: pipelineForecast(board) } }),
     ...(board.budget && { budget: board.budget }),
+    // A board that weighs one column against another (pros and cons): the two columns, which way it leans and by how
+    // much, in the words its legend shows ("Leans Pros, 4 to 2"). Each card there says its weight.
+    ...(board.weigh && { weigh: weighRead(board) }),
     experience: startupExperienceKind(board) ?? null,
     fixed: fixedParts(board),
     revision: slate.creative.revision,
@@ -95,6 +106,7 @@ export function readWorkshop(board, slate, { operations, edits, now = Date.now()
         start: times.get(card.id).start, end: times.get(card.id).end, slack: times.get(card.id).slack, critical: times.get(card.id).critical,
         ...(board.clock && { from: times.get(card.id).from, to: times.get(card.id).to }), ...(card.band && { band: card.band }) }),
       ...(card.amount !== undefined && { amount: card.amount }),
+      ...(board.weigh && { weight: workshopCardWeight(card) }),
       // A nested board: the card it sits under, what it is, its place among its siblings, who said it, its numbers.
       ...(card.parentId && { parentId: card.parentId }), ...(card.role && { role: card.role }), ...(card.order && { order: card.order }),
       ...(card.source && { source: card.source }), ...(card.fields && { fields: card.fields }),

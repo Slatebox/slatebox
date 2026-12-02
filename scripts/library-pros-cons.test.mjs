@@ -13,6 +13,7 @@ import '../web/app/imports/api/common/board-chat.mjs'
 import { boardMoves, catalogSample, listedEntries, searchEntries } from '../web/app/imports/api/common/library.mjs'
 import { builtinContent } from '../web/app/server/library/builtins.mjs'
 import { previewOf } from '../web/app/server/library/core.mjs'
+import { readWorkshop } from '../web/app/server/workshop-read.mjs'
 
 const sample = () => catalogSample('pros-cons')
 const say = (board, message) => proposeLaneReply(board, message, null)
@@ -107,4 +108,16 @@ test('an agent fills it from a topic with the same edits exec takes (workshop_ed
   assert.ok(!('refused' in result), result.refused?.reason)
   assert.equal(workshopLean(result.workshop).words, 'Leans Pros, 5 to 3')
   assert.deepEqual(result.report.edits.slice(-1).map((edit) => edit.said), ['“Slower support on Fridays” now weighs 3.'])
+})
+
+test('an agent reads what a person sees: the lean and each card\'s weight (slates.get, a refused write)', () => {
+  const read = readWorkshop(validateWorkshop(sample()), { creative: { revision: 3 } })
+  assert.deepEqual(read.weigh, { for: 'pros', against: 'cons', forWeight: 4, againstWeight: 2, leans: 'for', score: 2, words: 'Leans Pros, 4 to 2' })
+  assert.deepEqual(read.cards.map((card) => [card.label, card.weight]), [['Faster to launch', 3], ['The team knows it', 1],
+    ['Locks us to one vendor', 2], ['Support within a day', 1], ['Licenses for 12 people', 1]])
+  assert.deepEqual(read.lanes.slice(0, 2).map((lane) => lane.caption), ['+4', '−2'])
+  // A board that does not weigh says nothing of weights.
+  const plain = readWorkshop(validateWorkshop(say(sample(), 'Stop weighing').workshop), { creative: { revision: 4 } })
+  assert.equal('weigh' in plain, false)
+  assert.equal(plain.cards.some((card) => 'weight' in card), false)
 })
