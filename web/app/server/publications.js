@@ -8,6 +8,7 @@ import { keepSlateReadable } from './link-protection/live-recheck-meteor'
 import { PLAN_FIELDS } from './metering/migrations.mjs'
 import { runFields, runsSince } from '../imports/api/common/slate-operation-runs.mjs'
 import CONSTANTS from '../imports/api/common/constants'
+import { SESSION_USER_FIELDS } from '../imports/api/common/account-kind.mjs'
 import {
   Tags,
   Messages,
@@ -138,6 +139,15 @@ Meteor.publish(CONSTANTS.publications.iconPacks, async function () {
     return IconPacks.find(query, { fields: { icons: 0 } })
   }
   return null
+})
+
+// The guest flag travels with the signed-in account on every page (a universal publication, sent
+// with the login itself), not only with the 'me' subscription: a page whose 'me' had stopped kept
+// the account without its flag, and the sign-in page took that guest for a member (owner report
+// 2026-12-02; imports/api/common/account-kind.mjs).
+Meteor.publish(null, function sessionAccountFlag() {
+  if (!this.userId) return this.ready()
+  return Meteor.users.find({ _id: this.userId }, { fields: { ...SESSION_USER_FIELDS } })
 })
 
 Meteor.publish(CONSTANTS.publications.users.me, function () {

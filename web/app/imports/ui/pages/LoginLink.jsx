@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
+import { isMember } from '../../api/common/account-kind.mjs'
 import { useSetAtom } from 'jotai'
 import { useTracker } from 'meteor/react-meteor-data'
 import Avatar from '@mui/material/Avatar'
@@ -47,7 +48,8 @@ export default function LoginLink() {
   const setGlobalMessage = useSetAtom(globalMessage)
 
   useTracker(() => {
-    if (Meteor.user() && !Meteor.user().isAnonymous) {
+    // A member only: a guest who opened the link is not signed in until the link's sign-in is done.
+    if (isMember(Meteor.user())) {
       // Back to the workshop room or app consent page the person signed in for (login-return.mjs).
       history(recalledLoginReturn(localStorage, Date.now()))
       setGlobalMessage({

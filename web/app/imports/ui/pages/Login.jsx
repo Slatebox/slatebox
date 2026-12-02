@@ -1,6 +1,7 @@
 /* eslint-disable consistent-return */
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
+import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
 import Container from '@mui/material/Container'
 import Button from '@mui/material/Button'
@@ -12,6 +13,7 @@ import { Box, Divider } from '@mui/material'
 import CONSTANTS from '../../api/common/constants'
 import { globalMessage } from '../jotai/atoms'
 import { loginDestination, rememberLoginReturn } from '../../api/common/login-return.mjs'
+import { accountKind } from '../../api/common/account-kind.mjs'
 import BrandBar from '../common/BrandBar'
 import { SsoForAddress, SsoSignIn, useSso } from '../sso/sso'
 import { loginReturn } from '../components/billing/pay/pay-url.mjs'
@@ -41,7 +43,9 @@ export default function Login() {
   // The address typed so far: when a team requires single sign-on for it, the password is not asked.
   const [typed, setTyped] = React.useState(email || '')
   const [ssoRequired, setSsoRequired] = React.useState(false)
-  if (Meteor.user() && !Meteor.user().isAnonymous) return <Navigate replace to={destination} />
+  // Only a member already signed in goes on: a guest (or an account still arriving) signs in here.
+  const kind = useTracker(() => accountKind({ userId: Meteor.userId(), loggingIn: Meteor.loggingIn(), user: Meteor.user() }), [])
+  if (kind === 'member') return <Navigate replace to={destination} />
 
   async function generateLoginToken(eml) {
     const attempt = await Meteor.callAsync(
