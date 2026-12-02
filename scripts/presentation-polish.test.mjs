@@ -16,7 +16,7 @@ import { reconcileViewpoints } from '../web/app/imports/ui/components/presentati
 import { BAKED_DECK_VERSION, playsLook } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { presentingPage, showInstallOffer, OFFER_AFTER_MS } from '../web/app/imports/api/common/install-offer.mjs'
 import { presentationName } from '../web/app/server/methods/presentationDeck.mjs'
-import { stageCopy } from '../web/app/imports/ui/components/presentations/stageCopy.mjs'
+import { missingNotes, stageCopy } from '../web/app/imports/ui/components/presentations/stageCopy.mjs'
 
 const app = fileURLToPath(new URL('../web/app/', import.meta.url))
 const read = (path) => readFileSync(join(app, path), 'utf8')
@@ -169,9 +169,21 @@ test('the live stage plays the notes a board draws: a kept deck\'s board steps a
   assert.deepEqual(JSON.parse(facade.exportJSON()).nodes, ['title'])
   // The presenter and a follower play that copy; saving (wear a style, revert) keeps slateCopy.
   const presenter = read('imports/ui/components/PresentSlate.jsx')
-  assert.equal((presenter.match(/stageCopy\(slate\)/g) || []).length, 2)
+  // The opening copy, a kept look's arrival, and the boards drawn after Present opened.
+  assert.equal((presenter.match(/stageCopy\(slate\)/g) || []).length, 3)
   assert.match(presenter, /const current = slateCopy\(slate\)/)
   assert.match(read('imports/ui/components/presentations/FollowPresentation.jsx'), /copy = looks \? stageCopy\(slate\) : null/)
+})
+
+test('a slate opened straight into Present takes its boards onto the stage once they are drawn', () => {
+  const copy = JSON.stringify({ nodes: [{ options: { id: 'title' } }] })
+  assert.equal(missingNotes(copy, ['lane-product']), true)
+  assert.equal(missingNotes(JSON.stringify({ nodes: [{ options: { id: 'lane-product' } }] }), ['lane-product']), false)
+  assert.equal(missingNotes('not json', ['lane-product']), false)
+  const presenter = read('imports/ui/components/PresentSlate.jsx')
+  const effect = presenter.slice(presenter.indexOf('const workshopKey = workshopScenesKey(workshop)'), presenter.indexOf('}, [workshopKey])'))
+  assert.match(effect, /prev\.slateJSON && missingNotes\(prev\.slateJSON, lanes\) \? \{ \.\.\.prev, slateJSON: stageCopy\(slate\) \} : prev/)
+  assert.match(effect, /return \(\) => \{ gone = true \}/)
 })
 
 test('the install offer never shows over a presentation', () => {

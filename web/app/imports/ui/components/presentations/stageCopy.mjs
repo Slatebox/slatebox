@@ -15,3 +15,13 @@ export function stageCopy(slate) {
     try { return slate?.exportJSON?.() ?? null } catch { return null }
   }
 }
+
+/** Whether a stage copy (JSON string) lacks any of these notes (a board's lanes drawn since). */
+export function missingNotes(copy, ids) {
+  try {
+    const have = new Set((JSON.parse(copy).nodes || []).map((node) => String(node?.options?.id)))
+    return ids.some((id) => !have.has(String(id)))
+  } catch {
+    return false
+  }
+}

@@ -59,7 +59,7 @@ import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, deckRecord, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
 import { hasStyleOriginal, isBakedDeck, ownNotesOf, playsLook, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
 import { layoutOfNodes } from '../../api/common/slate-layout-core.mjs'
-import { stageCopy } from './presentations/stageCopy.mjs'
+import { missingNotes, stageCopy } from './presentations/stageCopy.mjs'
 import StyleSheet from './presentations/StyleSheet'
 import SpeakerNotes from './presentations/SpeakerNotes'
 import PayNotice from './PayNotice'
@@ -492,6 +492,20 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       const viewpoints = reconcileViewpoints(prev.viewpoints, prev.presentationData, scenes, { inOrder: keptDeck.current })
       return { ...prev, viewpoints: processViewpoints(viewpoints, prev.presentationData) }
     })
+    // A slate opened straight into Present (?present=1) can be copied for the live stage before its
+    // boards are drawn: once their lanes are on the canvas, a copy without them is taken again.
+    let gone = false
+    const engine = slate?.v2 ?? slate
+    const lanes = scenes.map((scene) => String(scene.nodeIds[0]))
+    const recopy = async () => {
+      for (let tries = 0; tries < 40 && !gone && !lanes.every((id) => engine?.nodes?.one?.(id)); tries += 1) {
+        await new Promise((resolve) => { setTimeout(resolve, 150) })
+      }
+      if (gone || !lanes.length || !lanes.every((id) => engine?.nodes?.one?.(id))) return
+      setCurPresentation((prev) => (prev.slateJSON && missingNotes(prev.slateJSON, lanes) ? { ...prev, slateJSON: stageCopy(slate) } : prev))
+    }
+    recopy()
+    return () => { gone = true }
   }, [workshopKey])
 
   const handleUnpublish = async (presentation) => {
