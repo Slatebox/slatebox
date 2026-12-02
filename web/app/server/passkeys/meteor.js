@@ -59,7 +59,7 @@ async function notifyAdded(user, passkey) {
     .catch((error) => log(`the notice for account ${user._id} was not sent: ${error?.message}`))
 }
 
-const USER_FIELDS = { _id: 1, emails: 1, profile: 1, isAnonymous: 1, isDisabled: 1, 'services.passkey': 1, 'services.sso': 1, 'services.password': 1 }
+const USER_FIELDS = { _id: 1, emails: 1, profile: 1, isAnonymous: 1, isDisabled: 1, 'services.passkey': 1, 'services.sso': 1, 'services.password': 1, 'services.google.id': 1, 'services.github.id': 1, 'services.microsoft.id': 1 }
 
 export const passkeys = createPasskeys({
   rp: () => rp,
@@ -164,7 +164,14 @@ Meteor.methods({
     check(opts, { id: String })
     return run(() => passkeys.remove(ctx(this), opts))
   },
+  // "Confirm it's you" (Profile › Sign-in, server/social-signin/connect.js checks the answer)
+  async [METHODS.confirmOptions]() {
+    return run(() => passkeys.confirmOptions(ctx(this)))
+  },
 })
+
+/** "Confirm it's you" with a passkey: the signed-in account's id when it is one of its own, else throws. */
+export const confirmPasskey = (invocationContext, response) => run(() => passkeys.confirm(invocationContext, response))
 
 for (const [name, count, interval, extra] of RATE_LIMITS) {
   DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, count, interval)

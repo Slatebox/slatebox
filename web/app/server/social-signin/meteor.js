@@ -33,6 +33,7 @@ import { growthStep } from '../growth/meteor'
 import { createSignInProviders, serviceConfigurationDoc } from './store.mjs'
 import { createSocialHooks } from './hooks.mjs'
 import './microsoft'
+import { captureConnect } from './connect'
 
 const SignInProviders = new Mongo.Collection('signInProviders')
 const log = (line) => console.log(`[sign-in-providers] ${line}`) // eslint-disable-line no-console
@@ -94,8 +95,12 @@ if (Array.isArray(googleFields) && !googleFields.includes('hd')) googleFields.pu
 // Meteor's oauth package parks the provider's answer in its pending-credentials collection between the
 // provider's return and the page's login, unencrypted (no oauth-encryption): tokens included (a GitHub
 // token does not expire). Only who the person is is parked for our three providers, never a token.
+// A provider's answer to Connect Google / GitHub / Microsoft (Profile › Sign-in, ./connect.js) is never
+// parked at all: it is kept (who, never a token) on the signed-in person's connection request, so no
+// login, by anyone, can ever use it.
 const storePendingCredential = OAuth._storePendingCredential
 OAuth._storePendingCredential = async function storeIdentityOnly(key, credential, ...rest) {
+  if (await captureConnect(key, credential, rest[0])) return undefined
   if (credential && !(credential instanceof Error) && isSocialService(credential.serviceName)) {
     keepIdentityOnly(credential.serviceName, credential.serviceData)
   }

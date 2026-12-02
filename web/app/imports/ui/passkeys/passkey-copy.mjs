@@ -18,7 +18,7 @@ export const PASSKEY_WORDS = Object.freeze({
   added: 'Passkey added. You can sign in with it from now on.',
   renamed: 'Passkey renamed.',
   removed: 'Passkey removed. Your device may still list it until it next syncs.',
-  lastWayIn: 'This is your only way to sign in. Add another passkey or set a password before you remove it.',
+  lastWayIn: 'This is your only way to sign in. Add another passkey, set a password or connect a sign-in method before you remove it.',
   recovery: 'Lost your device? Use "Email me a sign-in link" on the sign-in page, then add a new passkey here.',
   passwordTitle: 'Password',
   noPassword: 'You sign in with a passkey and have no password. To add one, we can email you a link to set it.',
@@ -59,9 +59,10 @@ export function passkeyDates({ createdAt, lastUsedAt }, now = Date.now()) {
   return [added, used].filter(Boolean).join(' · ')
 }
 
-/** Whether a passkey may be removed here: never the last way in (the server checks again). */
-export function mayRemove({ passkeys = [], hasPassword = false } = {}) {
-  return hasPassword || passkeys.length > 1
+/** Whether a passkey may be removed here: never the last way in (the server checks again). A connected
+ * Google, GitHub or Microsoft sign-in is another way in. */
+export function mayRemove({ passkeys = [], hasPassword = false, providerLinked = false } = {}) {
+  return hasPassword || providerLinked || passkeys.length > 1
 }
 
 /** The name field: what the server accepts (1 to 60 characters once tidied). */

@@ -42,7 +42,7 @@ const allowed = (path) =>
     /^\/device(\?code=[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4})?$/.test(path) ||
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
-    /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || RECIPE_INSTALL.test(path)))
+    /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path)))
 
 /**
  * The sign-in page's query that comes back to a place (only a recipe being set up), for a link to

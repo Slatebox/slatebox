@@ -31,6 +31,9 @@ export const cancelPasskeyPrompt = () => { try { WebAuthnAbortService.cancelCere
 
 const signal = (opts) => sendSignal(opts).catch(() => {})
 
+// The only way a page asks the device for a passkey: autofill, or the prompt after the person's own click.
+const askDevice = (optionsJSON, { autofill = false, gesture = false } = {}) => startAuthentication(authenticationRequest(optionsJSON, { autofill, gesture }))
+
 function loginWith(response) {
   return new Promise((resolve, reject) => {
     Accounts.callLoginMethod({ methodArguments: [{ passkey: response }], userCallback: (error) => (error ? reject(error) : resolve()) })
@@ -48,7 +51,7 @@ export async function signInWithPasskey({ autofill = false, gesture = false } = 
   authenticationRequest(null, { autofill, gesture })
   const optionsJSON = await Meteor.callAsync(M.loginOptions)
   if (!optionsJSON) return false
-  const response = await startAuthentication(authenticationRequest(optionsJSON, { autofill, gesture }))
+  const response = await askDevice(optionsJSON, { autofill, gesture })
   try {
     await loginWith(response)
   } catch (error) {
@@ -74,6 +77,17 @@ export async function saveAccountWithPasskey({ email, firstName = '', lastName =
   const optionsJSON = await Meteor.callAsync(M.claimOptions, { email })
   const response = await startRegistration({ optionsJSON })
   return Meteor.callAsync(M.claim, { response, email, firstName, lastName })
+}
+
+/**
+ * "Confirm it's you" (Profile › Sign-in › Connected sign-ins) with one of this account's own passkeys,
+ * from the person's own click (gesture: true).
+ */
+export async function confirmWithPasskey({ gesture = false } = {}) {
+  authenticationRequest(null, { gesture })
+  const optionsJSON = await Meteor.callAsync(M.confirmOptions)
+  const response = await askDevice(optionsJSON, { gesture })
+  return Meteor.callAsync(CONSTANTS.methods.signInMethods.confirm, { passkey: response })
 }
 
 export const listPasskeys = () => Meteor.callAsync(M.list)

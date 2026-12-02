@@ -250,7 +250,9 @@ test("privacy: removed with the account, never published, not in a team export",
   // Every other path that removes a saved account does the same before the account goes: the sole
   // owner deleting their team, and an admin removing a member. The only other removals are of a
   // guest account made moments before in the same call, which About you never stores for.
-  const removals = { "server/methods/organizations.js": "user._id", "server/methods/team-member-slates.js": "memberId" };
+  // And the empty account a provider made by mistake, removed when its sign-in is connected to the person's
+  // real account (server/social-signin/connect.js).
+  const removals = { "server/methods/organizations.js": "user._id", "server/methods/team-member-slates.js": "memberId", "server/social-signin/connect.js": "userId" };
   for (const [file, id] of Object.entries(removals)) {
     const text = app(file);
     assert.match(text, /import \{ removePersonalData \} from '\.\.\/profile\/meteor'/, file);
@@ -264,7 +266,7 @@ test("privacy: removed with the account, never published, not in a team export",
     .filter((file) => /Meteor\.users\.removeAsync\(/.test(readFileSync(new URL(file, server), "utf8")))
     .map((file) => `server/${file}`)
     .sort();
-  assert.deepEqual(removers, ["server/methods/creative-slates.js", "server/methods/kept-native-slate.js", "server/methods/organizations.js", "server/methods/team-member-slates.js", "server/methods/users.js"],
+  assert.deepEqual(removers, ["server/methods/creative-slates.js", "server/methods/kept-native-slate.js", "server/methods/organizations.js", "server/methods/team-member-slates.js", "server/methods/users.js", "server/social-signin/connect.js"],
     "a new path that removes accounts must remove About you too (or be a just-made guest)");
   for (const file of ["server/methods/creative-slates.js", "server/methods/kept-native-slate.js"])
     assert.match(app(file), /Meteor\.users\.removeAsync\(\{ _id: guest\._id/, `${file} removes only the guest it just made`);

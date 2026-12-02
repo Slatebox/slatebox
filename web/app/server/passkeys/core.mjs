@@ -19,7 +19,8 @@ export const CHALLENGE_TTL_MS = 5 * 60 * 1000
 export const CEREMONY_TIMEOUT_MS = 4 * 60 * 1000
 export const MAX_PASSKEYS = 20
 export const NAME_MAX = 60
-export const PURPOSES = Object.freeze(['register', 'login', 'claim'])
+// confirm: "Confirm it's you" before changing how the account signs in (server/social-signin/connect-core.mjs)
+export const PURPOSES = Object.freeze(['register', 'login', 'claim', 'confirm'])
 
 // Parents that several installs or deployments share: never a relying party ID, even by override.
 export const SHARED_PARENTS = Object.freeze(['slatebox.com', 'slatebox.team'])
@@ -34,6 +35,7 @@ export const METHODS = Object.freeze({
   list: 'passkeys.list',
   rename: 'passkeys.rename',
   remove: 'passkeys.remove',
+  confirmOptions: 'passkeys.confirmOptions',
 })
 
 // [method, calls, per milliseconds], per connection; the anonymous ones also per client address.
@@ -49,11 +51,12 @@ export const RATE_LIMITS = Object.freeze([
   [METHODS.list, 30, 60_000],
   [METHODS.rename, 20, 60_000],
   [METHODS.remove, 20, 60_000],
+  [METHODS.confirmOptions, 10, 60_000],
 ])
 
 // Under "SSO only" single sign-on is the way in: these are closed for everyone (sso/policy.mjs).
 // list and remove stay open, so an account can still see and remove what it has.
-export const CLOSED_UNDER_SSO_ONLY = Object.freeze([METHODS.loginOptions, METHODS.registerOptions, METHODS.register, METHODS.claimOptions, METHODS.claim])
+export const CLOSED_UNDER_SSO_ONLY = Object.freeze([METHODS.loginOptions, METHODS.registerOptions, METHODS.register, METHODS.claimOptions, METHODS.claim, METHODS.confirmOptions])
 
 // What people read. Plain words, "passkey", US spelling.
 export const COPY = Object.freeze({
@@ -250,6 +253,13 @@ export function hasPassword(user) {
   return Boolean(password?.bcrypt || password?.argon2 || password?.srp)
 }
 
+// Google, GitHub or Microsoft connected to the account (server/social-signin): a way in too.
+const SOCIAL = ['google', 'github', 'microsoft']
+export const providerLinked = (user) => SOCIAL.some((service) => {
+  const id = user?.services?.[service]?.id
+  return id !== undefined && id !== null && id !== ''
+})
+
 /** The passkey as its owner sees it (Profile › Sign-in): never the key itself. */
 export function passkeySummary(doc) {
   return {
@@ -392,6 +402,40 @@ export function createPasskeys(deps) {
     return doc
   }
 
+  // A passkey's signature over this challenge, the counter rule, and its last use (sign-in and "Confirm it's you").
+  async function checkAssertion(rpValue, response, doc, challenge) {
+    let result
+    try {
+      result = await verifyAuthenticationResponse({
+        response,
+        expectedChallenge: challenge,
+        expectedOrigin: rpValue.origins,
+        expectedRPID: rpValue.rpId,
+        // The counter rule is counterDecision's, not the library's: 0 here turns its check off.
+        credential: { id: doc.credentialId, publicKey: Buffer.from(doc.publicKey, 'base64url'), counter: 0, transports: doc.transports },
+        requireUserVerification: true,
+      })
+    } catch (error) {
+      log(`sign-in refused for passkey ${doc._id}: ${error?.message}`)
+      fail(failureCode(error))
+    }
+    if (!result?.verified) fail('invalid')
+    if (!result.authenticationInfo.userVerified) fail('user-verification')
+    const decision = counterDecision(doc.counter, result.authenticationInfo.newCounter)
+    const set = { counter: decision.counter, backedUp: Boolean(result.authenticationInfo.credentialBackedUp) }
+    if (decision.flag) {
+      set.counterFlag = decision.flag
+      set.counterFlaggedAt = new Date(now())
+      log(`passkey ${doc._id} of account ${doc.userId}: ${decision.flag} (stored ${doc.counter}, reported ${result.authenticationInfo.newCounter})`)
+    }
+    if (!decision.ok) {
+      await passkeys.update(doc._id, set)
+      await audit({ type: 'passkey-refused', userId: doc.userId, passkeyId: doc._id, reason: decision.flag })
+      fail('counter')
+    }
+    await passkeys.update(doc._id, { ...set, lastUsedAt: new Date(now()) })
+  }
+
   return {
     /** Whether this server offers passkeys at all (the sign-in page's button, the account form's choice). */
     available() {
@@ -425,37 +469,38 @@ export function createPasskeys(deps) {
       const handle = user.services?.passkey?.userHandle
       const given = response?.response?.userHandle
       if (!handle || (given !== undefined && given !== null && !sameBytes(given, handle))) fail('unknown-passkey')
-      let result
-      try {
-        result = await verifyAuthenticationResponse({
-          response,
-          expectedChallenge: challenge,
-          expectedOrigin: rpValue.origins,
-          expectedRPID: rpValue.rpId,
-          // The counter rule is counterDecision's, not the library's: 0 here turns its check off.
-          credential: { id: doc.credentialId, publicKey: Buffer.from(doc.publicKey, 'base64url'), counter: 0, transports: doc.transports },
-          requireUserVerification: true,
-        })
-      } catch (error) {
-        log(`sign-in refused for passkey ${doc._id}: ${error?.message}`)
-        fail(failureCode(error))
-      }
-      if (!result?.verified) fail('invalid')
-      if (!result.authenticationInfo.userVerified) fail('user-verification')
-      const decision = counterDecision(doc.counter, result.authenticationInfo.newCounter)
-      const set = { counter: decision.counter, backedUp: Boolean(result.authenticationInfo.credentialBackedUp) }
-      if (decision.flag) {
-        set.counterFlag = decision.flag
-        set.counterFlaggedAt = new Date(now())
-        log(`passkey ${doc._id} of account ${doc.userId}: ${decision.flag} (stored ${doc.counter}, reported ${result.authenticationInfo.newCounter})`)
-      }
-      if (!decision.ok) {
-        await passkeys.update(doc._id, set)
-        await audit({ type: 'passkey-refused', userId: doc.userId, passkeyId: doc._id, reason: decision.flag })
-        fail('counter')
-      }
-      await passkeys.update(doc._id, { ...set, lastUsedAt: new Date(now()) })
+      await checkAssertion(rpValue, response, doc, challenge)
       return { userId: doc.userId, passkeyId: doc._id }
+    },
+
+    /** Options for "Confirm it's you" with one of this account's own passkeys (this account and connection only). */
+    async confirmOptions({ userId, connectionId } = {}) {
+      const rpValue = party()
+      if (ssoOnly()) fail('sso-only')
+      const user = await account(userId)
+      const own = await passkeys.byUser(user._id)
+      if (!own.length) fail('not-found')
+      return issue({
+        purpose: 'confirm',
+        userId: user._id,
+        connectionId,
+        make: (challenge) => generateAuthenticationOptions({
+          rpID: rpValue.rpId, allowCredentials: own.map((doc) => ({ id: doc.credentialId, transports: doc.transports || [] })), userVerification: 'required', challenge, timeout: CEREMONY_TIMEOUT_MS,
+        }),
+      })
+    },
+
+    /** The account a "Confirm it's you" passkey belongs to (it must be the signed-in one): its id, or throws. */
+    async confirm({ userId, connectionId } = {}, response) {
+      const rpValue = party()
+      const user = await account(userId)
+      const challenge = await take(response, { purpose: 'confirm', userId: user._id, connectionId })
+      const credentialId = typeof response?.id === 'string' ? response.id : ''
+      const doc = credentialId && await passkeys.byCredentialId(credentialId)
+      if (!doc || doc.userId !== user._id) fail('not-found')
+      await checkAssertion(rpValue, response, doc, challenge)
+      await audit({ type: 'passkey-confirmed', userId: user._id, passkeyId: doc._id })
+      return user._id
     },
 
     /** Options to add a passkey to the signed-in account. */
@@ -547,6 +592,8 @@ export function createPasskeys(deps) {
         rpId: rpValue && !rpValue.off ? rpValue.rpId : null,
         userHandle: user.services?.passkey?.userHandle || null,
         hasPassword: hasPassword(user),
+        // Google, GitHub or Microsoft connected: another way in, so the last passkey may go
+        providerLinked: providerLinked(user),
         passkeys: docs.map(passkeySummary).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)),
       }
     },
@@ -571,7 +618,7 @@ export function createPasskeys(deps) {
       const doc = docs.find((entry) => entry._id === id)
       if (!doc) fail('not-found')
       const others = docs.filter((entry) => entry._id !== doc._id)
-      const needsOne = !hasPassword(user) && !user.services?.sso
+      const needsOne = !hasPassword(user) && !user.services?.sso && !providerLinked(user)
       if (!others.length && needsOne) fail('last-way-in')
       if (!await passkeys.remove(doc._id, user._id)) fail('not-found')
       // Two removals at once (two tabs) each saw the other passkey: count again, and put this one

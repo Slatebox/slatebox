@@ -438,6 +438,17 @@ const CONSTANTS = {
       list: 'passkeys.list',
       rename: 'passkeys.rename',
       remove: 'passkeys.remove',
+      confirmOptions: 'passkeys.confirmOptions',
+    },
+    // Profile › Sign-in › Connected sign-ins (server/social-signin/connect.js): connect or remove Google,
+    // GitHub or Microsoft on your own account, and "Confirm it's you" first.
+    signInMethods: {
+      list: 'signInMethods.list',
+      start: 'signInMethods.start',
+      finish: 'signInMethods.finish',
+      merge: 'signInMethods.merge',
+      disconnect: 'signInMethods.disconnect',
+      confirm: 'signInMethods.confirm',
     },
     images: {
       getColors: 'images.getColors',

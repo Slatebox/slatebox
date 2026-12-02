@@ -235,6 +235,12 @@ not set up.
   with a password or an emailed link. A provider's address that no account has
   makes a new account, unless `SLATEBOX_SIGNUP=invite`. A guest who signs in
   keeps their slates.
+- Anyone signed in can connect a provider to their own account in
+  **Profile › Sign-in › Connected sign-ins**, whatever email address it uses,
+  and remove it again (never their last way in). Changing this asks them to
+  confirm it's them when they signed in more than 15 minutes ago. A provider
+  account already on another account is refused, unless that other account is
+  an empty one it made by mistake: then they may remove the empty one.
 - With `SLATEBOX_SSO_ONLY=true` the providers are off. A team that requires
   single sign-on for its domain keeps its members on single sign-on.
 

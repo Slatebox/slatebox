@@ -1,7 +1,8 @@
-// Profile › Sign-in: the account's passkeys (add, name, last used, remove) and its password. An
-// account always keeps one way in: the last passkey of an account with no password cannot be
-// removed (the server refuses it too, server/passkeys/core.mjs). Recovery stays the emailed
-// sign-in link and the password reset.
+// Profile › Sign-in: Google, GitHub and Microsoft connected to the account (ConnectedSignIns), the
+// account's passkeys (add, name, last used, remove) and its password. An account always keeps one way
+// in: the last passkey of an account with no password and no connected provider cannot be removed (the
+// server refuses it too, server/passkeys/core.mjs). Recovery stays the emailed sign-in link and the
+// password reset.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTheme } from '@mui/material'
@@ -19,6 +20,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import CONSTANTS from '../../../api/common/constants'
 import confirmService from '../../common/confirm'
 import { AccountActions, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
+import ConnectedSignIns from './ConnectedSignIns'
 import { PASSKEY_WORDS, browserErrorText, mayRemove, nameProblem, passkeyDates } from '../../passkeys/passkey-copy.mjs'
 import {
   addPasskey, browserHasPasskeys, listPasskeys, removePasskey, renamePasskey, signalAccountDetails,
@@ -110,10 +112,12 @@ export default function SignInSettings({ user, passwordForm, onMessage }) {
   }
 
   const passkeys = state?.passkeys || []
-  const removable = mayRemove({ passkeys, hasPassword: state?.hasPassword })
+  const removable = mayRemove({ passkeys, hasPassword: state?.hasPassword, providerLinked: state?.providerLinked })
   const canAdd = state?.available && browserHasPasskeys()
   return (
     <>
+      <ConnectedSignIns user={user} onMessage={onMessage} onChanged={refresh} />
+
       <AccountSection title={PASSKEY_WORDS.sectionTitle} data-testid="passkeys">
         <Typography color="text.secondary" sx={{ maxWidth: 560 }}>{PASSKEY_WORDS.sectionLede}</Typography>
         {state && !state.available && passkeys.length === 0 ? (

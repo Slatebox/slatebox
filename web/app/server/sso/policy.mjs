@@ -109,6 +109,12 @@ export const METHODS_CLOSED_UNDER_SSO_ONLY = [
   'passkeys.register',
   'passkeys.claimOptions',
   'passkeys.claim',
+  'passkeys.confirmOptions',
+  // Connected sign-ins (server/social-signin/connect.js): no provider is connected under SSO only.
+  // Listing and removing stay open, so an account can still see and remove what it has.
+  'signInMethods.start',
+  'signInMethods.finish',
+  'signInMethods.merge',
 ]
 
 /** Pages the server answers without a session: closed under SSO only (the API keeps its tokens). */

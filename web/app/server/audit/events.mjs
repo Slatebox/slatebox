@@ -46,6 +46,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'member.roleChanged': { group: 'members', text: 'changed what {target} may do: {role}' },
   'member.removed': { group: 'members', text: 'removed {target} from the team, with {count} slates' },
   'account.deleted': { group: 'members', text: 'deleted their account' },
+  'account.mergedEmpty': { group: 'members', text: 'removed an empty account made with {method} and connected {method} to their own' },
   'team.created': { group: 'members', text: 'made the team {target}' },
   'team.deleted': { group: 'members', text: 'deleted the team {target}' },
   // Export and download
@@ -119,6 +120,9 @@ export const AUDIT_ACTIONS = Object.freeze({
   'signin.failed': { group: 'signin', text: 'failed to sign in ({method})' },
   'signin.breakGlass': { group: 'signin', text: 'signed in without single sign-on ({method})' },
   'signout': { group: 'signin', text: 'signed out' },
+  // Connected sign-ins (Profile › Sign-in, server/social-signin/connect.js): {method} is Google, GitHub or Microsoft
+  'signin.methodConnected': { group: 'signin', text: 'connected {method} sign-in to their account' },
+  'signin.methodRemoved': { group: 'signin', text: 'removed {method} sign-in from their account' },
   // Single sign-on (server/sso calls audit.record with these)
   'sso.connectionSaved': { group: 'sso', text: 'saved the sign-in connection {target}' },
   'sso.connectionRemoved': { group: 'sso', text: 'removed the sign-in connection {target}' },
