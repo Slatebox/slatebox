@@ -315,16 +315,16 @@ test('files kept for Living architecture are one way: an edit merged into one is
   await w.service.activate(ana, archId)
   await w.drain()
   const arch = await w.store.instances.findOne({ _id: archId })
-  const modulesId = arch.slateMap[`modules/${REPO}`]
+  const modulesId = arch.slateMap[`arch-containers/${REPO}`]
   w.slates.keepAll(modulesId)
   await w.service.update(ana, archId, { applyMode: 'auto' })
   const [companion] = await companions(archId)
   assert.equal(companion.state, 'active')
   await w.drain()
   const branch = companion.config.branch ?? BRANCH
-  const file = repo().commits.get(repo().branches.get(branch)).files.get('docs/architecture/modules.mmd')
+  const file = repo().commits.get(repo().branches.get(branch)).files.get('docs/architecture/c4/containers/platform.mmd')
   assert.match(file, /flowchart/)
-  await push({ 'docs/architecture/modules.mmd': `${file.trimEnd()}\n  handmade["Drawn by hand"]\n` }, 'Merge pull request #9 from acme/docs\n\nDraw by hand')
+  await push({ 'docs/architecture/c4/containers/platform.mmd': `${file.trimEnd()}\n  handmade["Drawn by hand"]\n` }, 'Merge pull request #9 from acme/docs\n\nDraw by hand')
   tick(121_000)
   await w.scheduler.tick()
   const ran = (await w.drain()).find((o) => o.run.instanceId === companion._id)

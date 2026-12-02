@@ -23,7 +23,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import G1 from '../enterprise/recipes/github-architecture/index.mjs'
 import G3 from '../enterprise/recipes/github-mermaid-sync/index.mjs'
-import { FILES, PUSH_NEW_EDGE, REPO } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
+import { FILES, REPO } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
 import { memoryCollection } from '../enterprise/server/recipes/vendors/github/store.mjs'
 import { createVendor } from '../enterprise/server/recipes/vendors/github/index.mjs'
 import { githubSignature } from '../enterprise/server/recipes/vendors/github/verify.mjs'
@@ -304,7 +304,7 @@ test('Living architecture changing a slate in the sync map is a recipe_event run
   await w.service.activate(ana, g1.instanceId)
   const [built] = await w.drain()
   assert.equal(built.state, 'done', why(built))
-  const modulesId = Object.entries((await instanceOf(w, g1.instanceId)).slateMap).find(([k]) => k.startsWith('modules/'))[1]
+  const modulesId = Object.entries((await instanceOf(w, g1.instanceId)).slateMap).find(([k]) => k.startsWith('arch-containers/'))[1]
   w.slates.keepAll(modulesId)
   tick(60_000)
   await w.service.runNow(ana, g1.instanceId)
@@ -318,12 +318,12 @@ test('Living architecture changing a slate in the sync map is a recipe_event run
   const [first] = await w.drain()
   assert.equal(first.state, 'done', why(first))
   const path = first.run.writes.length ? 'docs/architecture/' + `${modules.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') + '.mmd' : null
-  assert.ok(path && branchFile(path), `the module graph is a file on the branch (${path})`)
+  assert.ok(path && branchFile(path), `the Containers view is a file on the branch (${path})`)
   const before = branchFile(path)
 
-  // A push adds an import api -> ledger: G1 updates the module graph in place and says so; G3 runs
-  // right after it (no quiet time), named after G1's run, and commits the new line.
-  await push(PUSH_NEW_EDGE, 'api reads ledger entries')
+  // A push makes the worker call the api (compose): G1 updates the Containers view in place and says
+  // so; G3 runs right after it (no quiet time), named after G1's run, and commits the new line.
+  await push({ 'docker-compose.yml': FILES['docker-compose.yml'].replace('depends_on: [postgres, redis]', 'depends_on: [postgres, redis, api]') }, 'worker calls the api')
   tick(121_000)
   await w.scheduler.tick()
   const outcomes = await w.drain()
@@ -334,7 +334,8 @@ test('Living architecture changing a slate in the sync map is a recipe_event run
   assert.equal(event.run._id, `${g3.instanceId}:re:${g1Run.run._id}`)
   assert.deepEqual([event.run.trigger.event, event.run.trigger.from], ['architecture.updated', g1.instanceId])
   assert.notEqual(branchFile(path), before, 'the change is committed')
-  assert.ok(branchFile(path).split('\n').filter((l) => !before.split('\n').includes(l)).some((l) => / --> /.test(l)), 'a new line in the file')
+  // (a line says what it is for: -->|"routes requests to [HTTPS]"|)
+  assert.ok(branchFile(path).split('\n').filter((l) => !before.split('\n').includes(l)).some((l) => / -->(\|[^|]*\|)? /.test(l)), 'a new line in the file')
   await w.slates.settle()
   assert.deepEqual((await instanceOf(w, g3.instanceId)).slateSaves, [], 'G1\'s saves are not a person\'s edits')
 })
@@ -670,20 +671,21 @@ test('Living architecture, kept in the repo too: a Diagrams as code per reposito
   ;[companion] = await companions()
   assert.equal(companion.state, 'draft', 'not before the first diagrams are kept')
   const roles = companion.config.followed.map((f) => f.role)
-  assert.deepEqual(roles.slice(0, 3), ['service-map', 'modules', 'api'])
-  assert.equal(roles.filter((r) => r === 'drill').length, Object.keys(arch.slateMap).filter((k) => k.startsWith('drill/')).length, `each module's own slate too: ${roles}`)
+  assert.deepEqual(roles, ['arch-context', 'arch-containers', 'api'], 'top to bottom, then the API surface (this sample has no components view)')
   const shareOf = (slateId) => w.projects.slates.get(slateId).shareId
-  assert.deepEqual(companion.config.followed.slice(0, 3), [
-    { shareId: shareOf(arch.slateMap['service-map/service-map']), role: 'service-map', file: 'docs/architecture/service-map.mmd' },
-    { shareId: shareOf(arch.slateMap[`modules/${REPO}`]), role: 'modules', file: 'docs/architecture/modules.mmd' },
+  assert.deepEqual(companion.config.followed, [
+    { shareId: shareOf(arch.slateMap[`arch-context/${REPO}`]), role: 'arch-context', file: 'docs/architecture/c4/context/platform.mmd' },
+    { shareId: shareOf(arch.slateMap[`arch-containers/${REPO}`]), role: 'arch-containers', file: 'docs/architecture/c4/containers/platform.mmd' },
     { shareId: shareOf(arch.slateMap[`api/${REPO}`]), role: 'api', file: 'docs/architecture/api.mmd' },
   ])
-  for (const f of companion.config.followed.filter((x) => x.role === 'drill')) assert.match(f.file, /^docs\/architecture\/modules\/[a-z0-9-]+\.mmd$/)
+  // SPEC.md beside them: the architecture in words, from the same spec
+  assert.deepEqual(companion.config.documents.map((d) => d.file), ['docs/architecture/SPEC.md'])
+  assert.match(companion.config.documents[0].text, /^# Platform architecture\n/)
   assert.deepEqual([...companion.watchSlates].sort(), companion.config.followed.map((f) => f.shareId).sort(), 'its saves and Living architecture\'s updates start it')
   assert.equal(repo().branches.get(BRANCH), undefined, 'nothing written yet')
 
   // Keep all on the module graph, then Yes to "Apply future updates automatically?": the companion turns on and its first run opens the pull request.
-  const modulesId = arch.slateMap[`modules/${REPO}`]
+  const modulesId = arch.slateMap[`arch-containers/${REPO}`]
   w.slates.keepAll(modulesId)
   assert.deepEqual((await w.service.notesOn(ana, shareOf(modulesId))).askAuto.map((a) => a.instanceId), [g1.instanceId])
   await w.service.update(ana, g1.instanceId, { applyMode: 'auto' })
@@ -692,12 +694,13 @@ test('Living architecture, kept in the repo too: a Diagrams as code per reposito
   const outcomes = await w.drain()
   const first = outcomes.find((o) => o.run.instanceId === companion._id)
   assert.equal(first?.state, 'done', why(first))
-  const modulesFile = branchFile('docs/architecture/modules.mmd')
-  assert.ok(modulesFile && /flowchart/.test(modulesFile), 'the kept module graph is a file on slatebox/architecture')
+  const modulesFile = branchFile('docs/architecture/c4/containers/platform.mmd')
+  assert.ok(modulesFile && /flowchart/.test(modulesFile), 'the kept Containers view is a file on slatebox/architecture')
+  assert.match(branchFile('docs/architecture/SPEC.md') || '', /^# Platform architecture\n/, 'SPEC.md goes in the same pull request')
   assert.doesNotMatch(modulesFile, /Synced from/, 'Living architecture\'s legend is about the diagram, not in it')
-  const keptEntry = (await w.store.instances.findOne({ _id: companion._id })).cursor.files['docs/architecture/modules.mmd']
+  const keptEntry = (await w.store.instances.findOne({ _id: companion._id })).cursor.files['docs/architecture/c4/containers/platform.mmd']
   assert.ok(keptEntry?.proposed?.length && !('base' in keptEntry) && !('sent' in keptEntry), 'the cursor keeps hashes; the graphs live in the ledger (a repository\'s diagrams are far over 64 KB)')
-  assert.equal(branchFile('docs/architecture/service-map.mmd'), null, 'a slate with nothing kept on it yet is never written')
+  assert.equal(branchFile('docs/architecture/c4/context/platform.mmd'), null, 'a slate with nothing kept on it yet is never written')
   assert.equal(repo().pulls.size, 1)
   const pr = [...repo().pulls.values()][0]
   assert.deepEqual([pr.head.ref, pr.base.ref, pr.merged], [BRANCH, 'main', false], 'one pull request a person merges; never the default branch')
@@ -706,7 +709,7 @@ test('Living architecture, kept in the repo too: a Diagrams as code per reposito
   // The files are a copy, one way: an edit merged into one is not brought onto Living architecture's
   // slate (those notes follow the code); the next update carries the slate over it.
   const handEdit = `${modulesFile.trimEnd()}\n  handmade["Drawn by hand"]\n`
-  await push({ 'docs/architecture/modules.mmd': handEdit }, 'Merge pull request #9 from acme/docs\n\nDraw by hand')
+  await push({ 'docs/architecture/c4/containers/platform.mmd': handEdit }, 'Merge pull request #9 from acme/docs\n\nDraw by hand')
   tick(121_000)
   await w.scheduler.tick()
   const afterEdit = await w.drain()
@@ -800,21 +803,27 @@ test('Living architecture\'s Diagrams as code: one per repository, its own branc
   assert.deepEqual(await w.store.grants.find({ instanceId: bens._id, revokedAt: null }).toArray(), [], 'a take-over gives no permission')
 })
 
-test('the slates a companion follows: by role, the busiest modules first, at most 40 with the slates mapped by hand', () => {
-  const slateMap = { 'service-map/service-map': 's0', [`modules/${REPO}`]: 's1', [`api/${REPO}`]: 's2', 'changes/changes': 'sx' }
-  const modules = []
+test('the slates a companion follows: by role, top to bottom, each container\'s components in the spec\'s order, at most 40 with the slates mapped by hand', () => {
+  const slateMap = { [`arch-context/${REPO}`]: 's0', [`arch-containers/${REPO}`]: 's1', [`arch-data/${REPO}`]: 's3', [`api/${REPO}`]: 's2', 'changes/changes': 'sx' }
+  const elements = []
+  const containers = []
+  const components = {}
   for (let k = 0; k < 60; k += 1) {
-    modules.push({ key: `packages/m${k}`, name: `M ${k}`, drill: true, files: Array.from({ length: k + 9 }, (_, i) => `f${i}`) })
-    slateMap[`drill/packages/m${k}`] = `d${k}`
+    const key = `ctr:${REPO}:c${k}`
+    elements.push({ key, kind: 'container', name: `Part ${k}` })
+    containers.push(key)
+    components[key] = ['a', 'b', 'c', 'd', 'e']
+    slateMap[`arch-components/${key}`] = `d${k}`
   }
-  modules.push({ key: 'packages/small', name: 'Small', drill: false, files: ['a'] })
+  containers.push(`ctr:${REPO}:small`)
+  const spec = { elements, views: { containers, components } }
   const shareIdOf = new Map(Object.values(slateMap).map((id) => [id, `sh_${id}`]))
-  const all = followedFor({ repo: REPO, slateMap, shareIdOf, model: { modules } })
+  const all = followedFor({ repo: REPO, slateMap, shareIdOf, spec })
   assert.equal(all.length, 40, 'at most 40: one run reads each file once, a pull request carries at most 40 files')
-  assert.deepEqual(all.slice(0, 4).map((f) => [f.role, f.file]), [['service-map', 'docs/architecture/service-map.mmd'], ['modules', 'docs/architecture/modules.mmd'], ['api', 'docs/architecture/api.mmd'], ['drill', 'docs/architecture/modules/m-59.mmd']])
+  assert.deepEqual(all.slice(0, 4).map((f) => [f.role, f.file]), [['arch-context', 'docs/architecture/c4/context/platform.mmd'], ['arch-containers', 'docs/architecture/c4/containers/platform.mmd'], ['arch-data', 'docs/architecture/c4/data/platform.mmd'], ['arch-components', 'docs/architecture/c4/components/part-0.mmd']])
   assert.ok(!all.some((f) => f.shareId === 'sh_sx'), 'never the What changed board')
-  assert.equal(followedFor({ repo: REPO, slateMap, shareIdOf, model: { modules }, room: 10 }).length, 10, 'slates mapped by hand leave less room')
-  assert.equal(followedFor({ repo: REPO, slateMap, shareIdOf, model: { modules }, format: 'md' })[0].file, 'docs/architecture/service-map.md')
+  assert.equal(followedFor({ repo: REPO, slateMap, shareIdOf, spec, room: 10 }).length, 10, 'slates mapped by hand leave less room')
+  assert.equal(followedFor({ repo: REPO, slateMap, shareIdOf, spec, format: 'md' })[0].file, 'docs/architecture/c4/context/platform.md')
   // the manifest: followed is the server's (no form field); one to 40 slates in all
   const fields = configFields(G3.manifest.configSchema).map((f) => f.key)
   assert.ok(!fields.includes('followed'))

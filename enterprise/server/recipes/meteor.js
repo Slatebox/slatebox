@@ -314,7 +314,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     return []
   }
   service = createRecipeService({
-    store, queue, runner, clock, randomId, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl,
+    store, queue, runner, clock, randomId, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl, origin: appOrigin,
     syncMapChanged: (shareIds) => slateSaves.forget(shareIds),
     slateIdFor: async (principal, shareId) => {
       const opened = await resolvePresentationSlate(shareId, principal.userId)

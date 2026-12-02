@@ -3,26 +3,23 @@
 //
 // G1 run: for each repository the trigger names (a push names one; a schedule, Run now or an
 // inbound call names all), read its facts at the default branch's head as cheaply as possible
-// (scan.mjs), build the model, compare it with the last one, and say what the project should hold.
-// Model use is optional and small: a short name per module whose files changed (or that has none yet,
-// even when the code has not changed), from its file list only (never code), within the run's token budget; when the model is refused or the budget is used,
-// the run is partial and every slate is still complete (names fall back to folders, earlier names stay).
+// (scan.mjs), build the model, compare it with the last one, and draw the architecture from its spec
+// (rules.mjs rulesSpec: people, the system, outside systems, containers, components and stores, every
+// flow with evidence; synthesize is where the agent's spec comes in). The spec is built again only
+// when the code changed; a run on the same commit draws from the spec it kept.
 //
-// Ledger rows (this instance's): facts:<repo> (paths and names), model:<repo>, labels:<repo>,
-// chg:<repo>:<sha>:<what> (the What changed cards). The cursor keeps shas and deploy stamps.
+// Ledger rows (this instance's): facts:<repo> (paths and names), model:<repo>, spec:<repo>,
+// flows:<repo> (each view's line state, for calm lines), chg:<repo>:<sha>:<what> (the What changed
+// cards). The cursor keeps shas and deploy stamps.
 import { buildModel, diffModels } from '/imports/api/common/architecture/model.mjs'
+import { rulesSpec } from '/imports/api/common/architecture/rules.mjs'
+import { SPEC_VERSION } from '/imports/api/common/architecture/spec.mjs'
 import { factsAt } from '/imports/api/common/architecture/scan.mjs'
 import { commitUrl, shortSha } from '../_github-code/look.mjs'
-import { apiSurface, changeBoards, changeRows, drillDown, moduleGraph, serviceMap } from './render.mjs'
-import { repoFolders } from './folders.mjs'
+import { apiSurface, changeBoards, changeRows, serviceMap } from './render.mjs'
+import { specViews } from './views.mjs'
+import { specFolders } from './folders.mjs'
 
-const LABEL_SCHEMA = Object.freeze({
-  type: 'object',
-  additionalProperties: false,
-  required: ['label', 'purpose'],
-  properties: { label: { type: 'string', maxLength: 80 }, purpose: { type: 'string', maxLength: 200 } },
-})
-const MAX_LABEL_CALLS = 24
 const MERGE_LINE = /^Merge pull request #(\d+) from \S+(?:\n+([^\n]+))?/
 
 /** The repositories a trigger is about. */
@@ -35,48 +32,22 @@ function reposOf(trigger, config) {
   return all
 }
 
-const fileHash = (files) => {
-  let h = 0
-  for (const f of files.join('\n')) h = (Math.imul(h, 31) + f.charCodeAt(0)) | 0
-  return (h >>> 0).toString(16)
+/**
+ * The spec a repository is drawn from. The seam where the agent writes it (architect step): for now
+ * the rules spec, unchanged. ctx: the run's context (ctx.ai, its budget); model: buildModel's, with
+ * fileEdges; spec: rulesSpec(model). → { spec, partial: null | 'ai_refused' }
+ */
+export async function synthesize(ctx, model, spec) {
+  return { spec, partial: null }
 }
 
-async function nameModules(ctx, model, labels, changedModules) {
-  const out = { ...labels }
-  let refused = false
-  let skipped = false
-  let calls = 0
-  for (const mod of model.modules) {
-    const hash = fileHash(mod.files)
-    if (out[mod.key]?.hash === hash) continue
-    if (!changedModules.has(mod.key) && out[mod.key]) continue
-    if (refused || calls >= MAX_LABEL_CALLS) {
-      refused = true
-      continue
-    }
-    calls += 1
-    const files = mod.files.slice(0, 40).map((f) => (mod.path ? f.slice(mod.path.length + 1) : f))
-    const result = await ctx.ai.json({
-      purpose: 'module_label',
-      schema: LABEL_SCHEMA,
-      maxIn: 1500,
-      maxOut: 80,
-      prompt: { module: mod.name, path: mod.path, repo: model.repo, files, owner: mod.owner },
-    })
-    if (!result) {
-      // this module keeps its folder name; the rest are still asked unless the agent stopped for the run
-      skipped = true
-      if (ctx.ai.refused?.()) refused = true
-      continue
-    }
-    const label = `${result.label}`.split(/\s+/).slice(0, 12).join(' ').trim()
-    if (label) out[mod.key] = { label, purpose: `${result.purpose ?? ''}`.slice(0, 200), hash }
-  }
-  return { labels: out, partial: refused || skipped }
+/** The spec of a model: the rules spec, then synthesize. */
+async function specOf(ctx, model, context, config) {
+  return synthesize(ctx, model, rulesSpec(model, { context, config: { tooling: config.tooling || [] } }))
 }
 
 export default async function run(ctx) {
-  const config = { views: {}, colorByOwner: true, labels: true, ...ctx.instance.config }
+  const config = { views: {}, labels: true, ...ctx.instance.config }
   const views = { serviceMap: true, modules: true, api: true, ...config.views }
   const trigger = ctx.run.trigger || {}
   const now = ctx.now()
@@ -96,15 +67,13 @@ export default async function run(ctx) {
     const kept = scan.mode === 'same' ? await ctx.ledger.get(`model:${repo}`) : null
     if (kept) {
       ctx.log('info', 'unchanged', `${repo} is at ${shortSha(head.sha)} as before`)
-      // Unchanged code still names the modules left unnamed (a run stopped by its budget, or one bad
-      // answer): only those, within this run's budget, so they stop showing their folder names.
-      if (config.labels !== false && ctx.ai) {
-        const labelsNow = (await ctx.ledger.get(`labels:${repo}`)) ?? {}
-        if (kept.modules.some((m) => !labelsNow[m.key])) {
-          const named = await nameModules(ctx, kept, labelsNow, new Set())
-          if (named.partial) partial = 'ai_refused'
-          if (JSON.stringify(named.labels) !== JSON.stringify(labelsNow)) await ctx.ledger.upsert([{ key: `labels:${repo}`, kind: 'labels', data: named.labels }])
-        }
+      // a spec kept from before this version (or none yet): built again from the facts kept (no vendor call)
+      const spec = await ctx.ledger.get(`spec:${repo}`)
+      if (spec?.version !== SPEC_VERSION || spec.sha !== kept.sha) {
+        const full = buildModel({ repo, sha: kept.sha, facts: scan.facts, context: scan.context, config })
+        const made = await specOf(ctx, full, scan.context, config)
+        if (made.partial) partial = made.partial
+        await ctx.ledger.upsert([{ key: `spec:${repo}`, kind: 'spec', data: made.spec, sourceRef: commitUrl(repo, kept.sha) }])
       }
       continue
     }
@@ -119,6 +88,9 @@ export default async function run(ctx) {
       // (file-to-file imports are rebuilt from the facts whenever they are needed: not kept twice)
       { key: `model:${repo}`, kind: 'model', data: { ...model, fileEdges: undefined }, sourceRef: commitUrl(repo, head.sha) },
     ])
+    const made = await specOf(ctx, model, scan.context, config)
+    if (made.partial) partial = made.partial
+    await ctx.ledger.upsert([{ key: `spec:${repo}`, kind: 'spec', data: made.spec, sourceRef: commitUrl(repo, head.sha) }])
     if (scan.skipped?.length) ctx.log('warn', 'files_skipped', `${scan.skipped.length} files over 1 MB in ${repo} were not read`)
     ctx.log('info', `scan_${scan.mode}`, `${repo} @ ${shortSha(head.sha)}: ${model.modules.length} modules, ${model.services.length} services, ${model.endpoints.length} endpoints`)
 
@@ -151,53 +123,44 @@ export default async function run(ctx) {
             name: 'Slatebox architecture',
             title: delta.empty ? 'No architectural change' : 'Architecture changed',
             summary: `${changedModules} module${changedModules === 1 ? '' : 's'} changed, ${delta.added.moduleEdges.length} new dependenc${delta.added.moduleEdges.length === 1 ? 'y' : 'ies'}, ${model.cycles.length} cycle${model.cycles.length === 1 ? '' : 's'}.`,
-            detailsSlate: { role: 'service-map', key: 'service-map' },
+            detailsSlate: { role: 'arch-containers', key: repo },
           },
           key: `check:${repo}:${head.sha}`,
         })
       }
     }
 
-    // Names for modules whose files changed (or that have none yet).
-    if (config.labels !== false && ctx.ai) {
-      const labelsNow = (await ctx.ledger.get(`labels:${repo}`)) ?? {}
-      const changed = new Set([...delta.added.modules.map((m) => m.key), ...model.modules.filter((m) => !before || scan.changed.some((p) => m.files.includes(p))).map((m) => m.key)])
-      const named = await nameModules(ctx, model, labelsNow, changed)
-      if (named.partial) partial = 'ai_refused'
-      if (JSON.stringify(named.labels) !== JSON.stringify(labelsNow)) await ctx.ledger.upsert([{ key: `labels:${repo}`, kind: 'labels', data: named.labels }])
-    }
     cursor.repos[repo] = { sha: head.sha, at: now }
   }
 
-  // An inbound deploy stamp ({ env, version }) lands on the service map's legend.
+  // An inbound deploy stamp ({ env, version }) lands on the Containers view's legend (and the service map's).
   if (trigger.kind === 'inbound' && trigger.input?.env && trigger.input?.version) {
     cursor.deploys[trigger.input.env] = { version: trigger.input.version, service: trigger.input.service ?? null, at: now }
   }
   ctx.setCursor(cursor)
 
-  // What the project holds: every repository's slates, from the models kept (no vendor calls).
+  // What the project holds: every repository's views, from the specs kept (no vendor calls), each
+  // container's components first, so every slate exists before any links to it.
   const models = []
-  const labels = {}
+  const slates = []
   for (const repo of config.repos) {
     const m = await ctx.ledger.get(`model:${repo}`)
     if (!m) continue
     models.push(m)
-    Object.assign(labels, (await ctx.ledger.get(`labels:${repo}`)) ?? {})
-  }
-  const slates = []
-  if (views.serviceMap) slates.push(serviceMap(models, { deploys: cursor.deploys, now }))
-  for (const m of models) {
-    // each repository's slates in a folder tree that mirrors it (folders.mjs)
-    const folders = repoFolders(m)
-    if (views.modules) {
-      slates.push({ ...moduleGraph(m, { labels, colorByOwner: config.colorByOwner !== false, now }), folder: folders.repo })
-      for (const mod of m.modules.filter((x) => x.drill && m.drills[x.key])) slates.push(drillDown(m, mod, { folder: folders.drill.get(mod.key) || folders.repo }))
+    const spec = await ctx.ledger.get(`spec:${repo}`)
+    if (views.modules && spec) {
+      const flowState = (await ctx.ledger.get(`flows:${repo}`)) ?? {}
+      const stateOut = {}
+      slates.push(...specViews(spec, { ref: m.branch || m.sha, flowState, stateOut, folders: specFolders(spec), collections: m.evidence?.meteor?.collections || {}, deploys: cursor.deploys }))
+      if (JSON.stringify(stateOut) !== JSON.stringify(flowState)) await ctx.ledger.upsert([{ key: `flows:${repo}`, kind: 'flows', data: stateOut }])
     }
-    if (views.api) slates.push({ ...apiSurface(m, { now }), folder: folders.repo })
+    if (views.api) slates.push({ ...apiSurface(m, { now }), ...(spec && { folder: specFolders(spec).product }) })
   }
+  // the service map across repositories: only with two or more (one repository's is its Containers view)
+  if (views.serviceMap && models.length > 1) slates.push(serviceMap(models, { deploys: cursor.deploys, now }))
   slates.push(...changeBoards(await ctx.ledger.since(now - 365 * 86400000, 'change'), { now }))
   const summary = models.length
-    ? `${models.map((m) => `${m.repo} @ ${shortSha(m.sha)}`).join(', ')}: ${models.reduce((n, m) => n + m.modules.length, 0)} modules, ${models.reduce((n, m) => n + m.services.length, 0)} services, ${models.reduce((n, m) => n + m.endpoints.length, 0)} endpoints.`
+    ? `${models.map((m) => `${m.repo} @ ${shortSha(m.sha)}`).join(', ')}: ${slates.filter((s) => s.role === 'arch-components').length} container views, ${models.reduce((n, m) => n + m.services.length, 0)} services, ${models.reduce((n, m) => n + m.endpoints.length, 0)} endpoints.`
     : 'No repository read yet.'
   return { desired: { slates, ...(partial && { partial }) }, writes, summary, stats }
 }

@@ -86,15 +86,16 @@ test('a project keeps its architecture: suggested, kept, updated in place on a p
   await w.service.activate(ana, recipe.instanceId)
   const [first] = await w.drain()
   assert.equal(first.state, 'done', why(first))
-  const mapId = await slateOf(w, recipe.instanceId, 'service-map')
-  const modulesId = await slateOf(w, recipe.instanceId, `modules/${REPO}`)
-  assert.ok(mapId && modulesId, 'a service map and a module graph')
-  assert.equal(w.projects.slates.get(mapId).projectId, drive, 'the slates live in the project')
+  const contextId = await slateOf(w, recipe.instanceId, `arch-context/${REPO}`)
+  const mapId = await slateOf(w, recipe.instanceId, `arch-containers/${REPO}`)
+  const modulesId = mapId
+  assert.ok(mapId && contextId, 'the System context and Containers views')
+  assert.equal(w.projects.projects.get(w.projects.projects.get(w.projects.slates.get(mapId).projectId).parentId).parentId, drive, 'the slates live in the project, in Architecture › Platform')
   assert.equal(w.slates.notesOf(mapId).length, 0, 'the first run only suggests')
   w.slates.keepAll(mapId)
-  w.slates.keepAll(modulesId)
+  w.slates.keepAll(contextId)
   const services = w.slates.notesOf(mapId).map((n) => n.text).sort()
-  for (const name of ['api', 'postgres', 'redis', 'worker']) assert.ok(services.some((t) => t.includes(name)), `${name} on the service map: ${services}`)
+  for (const name of ['api', 'postgres', 'redis', 'worker']) assert.ok(services.some((t) => t.toLowerCase().includes(name)), `${name} on the Containers view: ${services}`)
   const modulesBefore = w.slates.notesOf(modulesId)
   assert.ok(modulesBefore.some((n) => n.text.includes('@acme/ledger')))
 
@@ -106,9 +107,9 @@ test('a project keeps its architecture: suggested, kept, updated in place on a p
   await w.service.update(ana, recipe.instanceId, { applyMode: 'auto' })
 
   // A person rewords the api note and adds a note of their own.
-  const apiNote = w.slates.notesOf(modulesId).find((n) => n.text.includes('@acme/api'))
+  const apiNote = w.slates.notesOf(modulesId).find((n) => n.text.startsWith('API'))
   w.slates.personEdit(modulesId, [
-    { kind: 'update_nodes', target: { ids: [apiNote.id] }, changes: { text: '@acme/api (the public edge, owned by Ana)' } },
+    { kind: 'update_nodes', target: { ids: [apiNote.id] }, changes: { text: 'API (the public edge, owned by Ana)' } },
     { kind: 'add_nodes', count: 1, ids: ['anas_note'], shape: 'rectangle', text: 'Split ledger next quarter?', x: 0, y: -600, width: 200, height: 80 },
   ])
 
@@ -138,7 +139,7 @@ test('a project keeps its architecture: suggested, kept, updated in place on a p
   assert.equal(pushed.run.trigger.kind, 'vendor')
   assert.ok(gh.github.calls.slice(before).every((c) => c.method === 'GET' || c.path.endsWith('/access_tokens')), 'the recipe only read from GitHub')
   const modulesAfter = w.slates.notesOf(modulesId)
-  assert.equal(modulesAfter.find((n) => n.id === apiNote.id).text, '@acme/api (the public edge, owned by Ana)', 'the person\'s words stay')
+  assert.equal(modulesAfter.find((n) => n.id === apiNote.id).text, 'API (the public edge, owned by Ana)', 'the person\'s words stay')
   assert.equal(modulesAfter.find((n) => n.id === 'anas_note').text, 'Split ledger next quarter?', 'the person\'s own note is never touched')
   assert.deepEqual(modulesAfter.filter((n) => n.id !== 'anas_note').map((n) => n.id).sort(), modulesBefore.map((n) => n.id).sort(), 'updated in place: the same notes, no duplicates')
   const changes = await slateOf(w, recipe.instanceId, 'changes')

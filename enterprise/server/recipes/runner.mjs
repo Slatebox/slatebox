@@ -673,7 +673,19 @@ export function createRunner(deps) {
     }
 
     // Links a recipe names as { url } or { slate: { role, key } } (one of its own slates) become the
-    // address a note carries. A slate made later in this run is linked on the next run.
+    // address a note carries. Every slate of the run that links to another of its slates is made first
+    // (empty, in its folder), so links down to a part's slate and up its breadcrumb resolve on the first
+    // run, whatever the order.
+    const linksSlates = (d) => [...(d.graph?.nodes || []), ...(d.notes || []), ...(d.boards || []).flatMap((b) => b.cards || [])].some((item) => item?.link?.slate?.role)
+    const named = new Set()
+    for (const d of desired.slates) for (const item of [...(d.graph?.nodes || []), ...(d.notes || [])]) if (item?.link?.slate?.role) named.add(item.link.slate.key ? `${item.link.slate.role}/${item.link.slate.key}` : item.link.slate.role)
+    if (desired.slates.some(linksSlates)) {
+      for (const d of desired.slates) {
+        if (d.slateId || !(d.graph || d.notes || d.boards) || !named.has(roleKeyOf(d))) continue
+        if (signal.aborted) throw signal.reason
+        await slateFor(instance, d, { create: true })
+      }
+    }
     const shareIdOf = new Map()
     const linkOf = async (link) => {
       if (!link || typeof link === 'string') return link || null

@@ -1,0 +1,297 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// Living architecture's views (owner 2026-12-01: "nested top to bottom with detail as you drill in...
+// high level specs users can look at to understand systems"): linked slates drawn from one spec per
+// repository (spec.mjs, rules.mjs), each with its title, a breadcrumb up, a legend, and boxes that
+// drill in.
+//   arch-context     <repo>           System context: the people, the system, outside systems (9 at most)
+//   arch-containers  <repo>           Containers: what runs and ships, in the system's frame (12 at most)
+//   arch-components  <container key>  Components: one container's parts (5 to 12), in its frame, with the
+//                                     boxes around it that its parts talk to
+//   arch-data        <repo>           Data: each store with its collections, grouped by the part that keeps them
+// One line per pair of boxes per view (flows.mjs rollUp, calm across runs with steadyFlows), at most 16;
+// the rest are named in the legend. Boxes below the components view link to their folder on GitHub.
+// Pure: a spec in, DesiredSet slate entries out. Children come first, so the runner makes every slate
+// before it links any of them.
+import { elementOf, keys, ownsFile } from '/imports/api/common/architecture/spec.mjs'
+import { FLOW_LIMITS, rollUp, steadyFlows } from '/imports/api/common/architecture/flows.mjs'
+import { elementRole } from '/imports/api/common/architecture/element-look.mjs'
+import { commitUrl, elementLook, iconCredits, shortSha } from '../_github-code/look.mjs'
+
+export const VIEW_ROLES = Object.freeze({ context: 'arch-context', containers: 'arch-containers', components: 'arch-components', data: 'arch-data' })
+export const VIEW_LIMITS = Object.freeze({ perRow: 6, collections: 11, around: 6 })
+
+// Bands from top to bottom: people; what runs and ships (ways in, the core, what is shipped); data and
+// support; outside systems. Few bands: a view reads at fit-to-screen.
+const TIER = Object.freeze({
+  actor: 0,
+  proxy: 1, 'web-app': 1, frontend: 1, ui: 1, gateway: 1, cdn: 1,
+  system: 1, server: 1, relay: 1, api: 1, library: 1, service: 1, agent: 1, integration: 1, billing: 1, admin: 1, worker: 1,
+  auth: 2, store: 2, storage: 2, database: 2, cache: 2, search: 2, objectstore: 2, queue: 2, stream: 2, job: 2, scheduler: 2,
+  external: 3, observability: 3,
+})
+const tierOf = (el) => TIER[elementRole(el)] ?? 1
+// The Containers view's bands: people; ways in (and what is shipped to developers, beside them); the
+// core; data and support; outside systems.
+const L2_TIER = Object.freeze({ actor: 0, proxy: 1, 'web-app': 1, gateway: 1, cdn: 1, api: 1, library: 1, server: 2, relay: 2, service: 2, worker: 2, store: 3, job: 3, auth: 3, database: 3, cache: 3, search: 3, objectstore: 3, queue: 3, stream: 3, external: 4, observability: 4 })
+const l2TierOf = (el) => L2_TIER[elementRole(el)] ?? 2
+
+const productOf = (spec) => elementOf(spec, keys.system(spec.repo))?.name || String(spec.repo).split('/').pop()
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/**
+ * A band with more boxes than a row holds is split into rows (a band of 12 reads as two rows of 6),
+ * counted per frame (frames: [{ members }]): a frame's boxes are a block of their own.
+ */
+function wrapBands(nodes, perRow = VIEW_LIMITS.perRow, frames = [], edges = []) {
+  // a box with lines to the bands above goes in the upper row, one with lines below in the lower row
+  const tierAt = new Map(nodes.map((n) => [n.key, n.tier]))
+  const lean = (n) => edges.reduce((sum, e) => {
+    const other = e.from === n.key ? e.to : e.to === n.key ? e.from : null
+    const t = other !== null ? tierAt.get(other) : undefined
+    return t === undefined || t === n.tier ? sum : sum + (t < n.tier ? -1 : 1)
+  }, 0)
+  const frameOf = new Map()
+  for (const f of frames) for (const m of f.members) frameOf.set(m, f.key)
+  const byTier = new Map()
+  for (const n of nodes) {
+    const k = `${n.tier}|${frameOf.get(n.key) ?? ''}`
+    ;(byTier.get(k) || byTier.set(k, []).get(k)).push(n)
+  }
+  for (const [k, list] of byTier) {
+    if (list.length <= perRow) continue
+    const order = new Map(list.map((n, i) => [n.key, i]))
+    list.sort((a, b) => lean(a) - lean(b) || order.get(a.key) - order.get(b.key))
+    byTier.set(k, list)
+    const rows = Math.ceil(list.length / perRow)
+    const per = Math.ceil(list.length / rows)
+    list.forEach((n, i) => {
+      n.tier += Math.floor(i / per) / (rows + 1)
+    })
+  }
+  return nodes
+}
+
+/** The folder an element's owned files are in (its first glob's folder), or null. */
+export function folderOf(el) {
+  const owns = el.owns || []
+  if (!owns.length) return null
+  const dirs = owns.map((g) => (g.endsWith('/**') ? g.slice(0, -3) : g.split('/').slice(0, -1).join('/')))
+  const parts = dirs.map((d) => d.split('/'))
+  const common = []
+  for (let i = 0; i < Math.min(...parts.map((p) => p.length)); i++) {
+    if (parts.every((p) => p[i] === parts[0][i])) common.push(parts[0][i])
+    else break
+  }
+  return common.filter(Boolean).join('/') || null
+}
+const treeUrl = (repo, ref, dir) => (ref && dir ? `https://github.com/${repo}/tree/${ref}/${dir.split('/').map(encodeURIComponent).join('/')}` : null)
+
+/** The calm lines of a view: rollUp's, kept across runs (state per view key), at most 16. */
+function viewFlows(spec, level, { parent = null, flowState = {}, stateOut = {}, viewKey }) {
+  const r = rollUp(spec, level, { parent })
+  const steady = steadyFlows(r.flows, flowState[viewKey] ?? null)
+  stateOut[viewKey] = steady.state
+  // this run's lines first; a line kept only for calm fills what room is left
+  const now = new Set(r.flows.map((f) => `${f.from}->${f.to}`))
+  const flows = [...steady.flows.filter((f) => now.has(`${f.from}->${f.to}`)), ...steady.flows.filter((f) => !now.has(`${f.from}->${f.to}`))].slice(0, FLOW_LIMITS.lines)
+  return { ...r, flows }
+}
+
+function legendNotes(spec, { legend = null, extra = [], nodes = [] }) {
+  const notes = [{ key: 'synced', text: `Synced from ${spec.repo} @ ${shortSha(spec.sha)}`, ...(spec.sha && { link: { url: commitUrl(spec.repo, spec.sha) } }), anchor: 'legend' }]
+  if (legend) notes.push({ key: 'lines', text: legend, anchor: 'legend' })
+  for (const [k, text] of extra.entries()) notes.push({ key: `about:${k}`, text, anchor: 'legend' })
+  const credit = iconCredits(nodes)
+  if (credit) notes.push(credit)
+  return notes
+}
+
+/** The title and breadcrumb: a note per level above, each linking to it (the last one is "Up"). */
+function header(title, trail) {
+  return [
+    { key: 'title', text: title, anchor: 'top-left' },
+    ...trail.map((t, k) => ({ key: `crumb:${k}`, text: `${k === trail.length - 1 ? 'Up: ' : ''}${t.text} ›`, link: { slate: { role: t.role, key: t.key } }, anchor: 'top-left' })),
+  ]
+}
+
+const boxText = (el, more) => [el.name, ...(el.tech ? [`[${el.tech}]`] : []), ...(more ? [more] : [])].join('\n')
+const node = (el, { tier = tierOf(el), text, link } = {}) => ({ key: el.key, text: text ?? boxText(el), tier, ...elementLook(el), ...(link && { link }) })
+const edge = (f) => ({ from: f.from, to: f.to, label: f.label })
+
+/**
+ * Every view of one repository's spec, children first.
+ *   ref        the branch (or commit) folder links name
+ *   flowState  the last run's line state per view key (ledger flows:<repo>); stateOut gets this run's
+ *   folders    specFolders(spec): { product, container: Map(key -> path) }
+ *   collections  model.evidence.meteor.collections ({ name: { files } }), for the Data view
+ *   deploys    the inbound deploy stamps, on the Containers view's legend
+ */
+export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, folders = null, collections = {}, deploys = {} } = {}) {
+  const repo = spec.repo
+  const product = productOf(spec)
+  const sys = elementOf(spec, keys.system(repo))
+  const el = new Map(spec.elements.map((e) => [e.key, e]))
+  const components = spec.views.components || {}
+  const drillable = (key) => (components[key] || []).length > 0
+  const ctxCrumb = { role: VIEW_ROLES.context, key: repo, text: `System context: ${product}` }
+  const ctrCrumb = { role: VIEW_ROLES.containers, key: repo, text: `Containers: ${product}` }
+  const stores = spec.views.containers.filter((k) => el.get(k)?.kind === 'store')
+  const dataGroups = dataGroupsOf(spec, stores, collections)
+  const hasData = dataGroups.some((g) => g.groups.length)
+  const out = []
+
+  // L3: each code container's components
+  for (const [ctrKey, list] of Object.entries(components).sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const ctr = el.get(ctrKey)
+    if (!ctr) continue
+    const r = viewFlows(spec, 'components', { parent: ctrKey, flowState, stateOut, viewKey: `components:${ctrKey}` })
+    // the boxes around the view: only those its lines reach, at most VIEW_LIMITS.around below it (the
+    // ones with the most lines; the rest are named in the legend), and the callers above it
+    const linesOf = (k) => r.flows.filter((f) => f.from === k || f.to === k).length
+    const calls = (k) => r.flows.some((f) => f.from === k) && !r.flows.some((f) => f.to === k)
+    const touched = r.boundary.filter((k) => el.has(k) && linesOf(k) > 0)
+    const above = touched.filter((k) => el.get(k).kind === 'person' || calls(k))
+    const below = touched.filter((k) => !above.includes(k)).sort((a, b) => linesOf(b) - linesOf(a) || (a < b ? -1 : 1))
+    const kept = new Set([...above, ...below.slice(0, VIEW_LIMITS.around)])
+    const left = below.slice(VIEW_LIMITS.around)
+    const flows = r.flows.filter((f) => (kept.has(f.from) || f.from === ctrKey || list.includes(f.from)) && (kept.has(f.to) || f.to === ctrKey || list.includes(f.to)))
+    const frames = [{ key: ctrKey, text: `${ctr.name}${ctr.tech ? ` [${ctr.tech}]` : ''}`, members: list }]
+    const nodes = wrapBands([
+      ...list.map((k) => {
+        const c = el.get(k)
+        const url = treeUrl(repo, ref, folderOf(c))
+        return node(c, { tier: 10, ...(url && { link: { url } }), text: boxText({ ...c, tech: '' }, plural(c.files, 'file')) })
+      }),
+      ...[...kept].map((k) => {
+        const b = el.get(k)
+        const tier = above.includes(k) ? 0 : b.kind === 'external' ? 30 : 20
+        const link = drillable(k) ? { slate: { role: VIEW_ROLES.components, key: k } } : b.kind === 'store' && hasData ? { slate: { role: VIEW_ROLES.data, key: repo } } : null
+        return node(b, { tier, ...(link && { link }), text: boxText(b, drillable(k) ? `${plural(components[k].length, 'component')} ›` : null) })
+      }),
+    ], VIEW_LIMITS.perRow, frames, flows)
+    // outside systems and other containers below share one band when they fit in a row
+    const low = nodes.filter((n) => n.tier >= 20)
+    if (low.length <= VIEW_LIMITS.perRow) for (const n of low) n.tier = 20
+    const legend = [r.legend, left.length ? `Also used, not drawn here: ${left.map((k) => el.get(k).name).join(', ')}.` : null].filter(Boolean).join(' ') || null
+    const extra = [`${ctr.name}: ${ctr.purpose}`, 'Each part links to its folder on GitHub.']
+    out.push({
+      role: VIEW_ROLES.components,
+      key: ctrKey,
+      name: `Components — ${product} › ${ctr.name}`,
+      ...(folders && { folder: folders.container.get(ctrKey) || folders.product }),
+      graph: { nodes, edges: flows.map(edge), frames, layout: 'c4' },
+      notes: [...header(`Components: ${ctr.name}`, [ctxCrumb, ctrCrumb]), ...legendNotes(spec, { legend, extra, nodes })],
+    })
+  }
+
+  // Data: each store and its collections, grouped by the part that keeps them
+  if (hasData) {
+    const nodes = []
+    const frames = []
+    for (const { store, groups } of dataGroups) {
+      if (!groups.length) continue
+      const members = []
+      for (const g of groups) {
+        const k = `data:${store.key}:${g.key}`
+        members.push(k)
+        nodes.push({ key: k, text: `${g.name}\n${plural(g.count, 'collection')}`, tier: 1, ...elementLook({ kind: 'component', name: 'storage', role: 'storage' }), ...(g.link && { link: g.link }) })
+      }
+      frames.push({ key: store.key, text: `${store.name}${store.tech ? ` [${store.tech}]` : ''}`, members })
+    }
+    const extra = [`Collections by the part of the code that keeps them; each box links to that part's container.`, ...dataGroups.filter((g) => g.more).map((g) => `${g.store.name}: ${g.more} smaller groups of collections are shown together.`)]
+    out.push({
+      role: VIEW_ROLES.data,
+      key: repo,
+      name: `Data — ${product}`,
+      ...(folders && { folder: folders.product }),
+      graph: { nodes: wrapBands(nodes), edges: [], frames, layout: 'c4' },
+      notes: [...header(`Data: ${product}`, [ctxCrumb, ctrCrumb]), ...legendNotes(spec, { extra, nodes })],
+    })
+  }
+
+  // L2: containers in the system's frame (what it ships to developers in a frame of its own), people
+  // above, outside systems below
+  {
+    const r = viewFlows(spec, 'containers', { flowState, stateOut, viewKey: 'containers' })
+    const shipped = r.nodes.filter((k) => ['library', 'api'].includes(elementRole(el.get(k))) || el.get(k)?.tags?.includes('shipped'))
+    const inside = r.nodes.filter((k) => !shipped.includes(k))
+    const frames = [{ key: `boundary:${repo}`, text: product, members: inside }]
+    if (shipped.length) frames.push({ key: `shipped:${repo}`, text: 'Shipped to developers', members: shipped })
+    const nodes = wrapBands([
+      ...r.boundary.filter((k) => el.get(k)?.kind === 'person').map((k) => node(el.get(k), { tier: l2TierOf(el.get(k)) })),
+      ...r.nodes.map((k) => {
+        const c = el.get(k)
+        const link = drillable(k) ? { slate: { role: VIEW_ROLES.components, key: k } } : c.kind === 'store' && hasData ? { slate: { role: VIEW_ROLES.data, key: repo } } : treeUrl(repo, ref, folderOf(c)) ? { url: treeUrl(repo, ref, folderOf(c)) } : null
+        return node(c, { tier: l2TierOf(c), ...(link && { link }), text: boxText(c, drillable(k) ? `${plural(components[k].length, 'component')} ›` : c.kind === 'store' && hasData ? 'Collections ›' : null) })
+      }),
+      ...r.boundary.filter((k) => el.get(k)?.kind === 'external').map((k) => node(el.get(k), { tier: l2TierOf(el.get(k)) })),
+    ], VIEW_LIMITS.perRow, frames, r.flows)
+    const extra = [...(spec.legend || [])]
+    for (const [env, d] of Object.entries(deploys).sort()) extra.push(`Deployed ${d.version} to ${env}${d.service ? ` (${d.service})` : ''} · ${new Date(d.at).toISOString().slice(0, 10)}`)
+    out.push({
+      role: VIEW_ROLES.containers,
+      key: repo,
+      name: `Containers — ${product}`,
+      ...(folders && { folder: folders.product }),
+      graph: { nodes, edges: r.flows.map(edge), frames, layout: 'c4' },
+      notes: [...header(`Containers: ${product}`, [ctxCrumb]), ...legendNotes(spec, { legend: r.legend, extra, nodes })],
+    })
+  }
+
+  // L1: the system in its context
+  {
+    const r = viewFlows(spec, 'context', { flowState, stateOut, viewKey: 'context' })
+    const count = spec.views.containers.length
+    const nodes = r.nodes.map((k) => {
+      const e = el.get(k)
+      if (k === sys?.key) return node(e, { text: `${e.name}\n${plural(count, 'container')} ›`, link: { slate: { role: VIEW_ROLES.containers, key: repo } } })
+      return node(e, { text: e.name })
+    })
+    out.push({
+      role: VIEW_ROLES.context,
+      key: repo,
+      name: `System context — ${product}`,
+      ...(folders && { folder: folders.product }),
+      graph: { nodes, edges: r.flows.map(edge), frames: [], layout: 'c4' },
+      notes: [...header(`System context: ${product}`, []), ...legendNotes(spec, { legend: r.legend, extra: sys?.purpose ? [`${product}: ${sys.purpose}`] : [], nodes })],
+    })
+  }
+  return out
+}
+
+/** Each store's collections, grouped by the part of the code whose files name them (at most 11 groups and "+N more"). */
+function dataGroupsOf(spec, stores, collections) {
+  const owners = spec.elements.filter((e) => e.kind === 'component' || (e.kind === 'container' && e.owns?.length))
+  const containerOf = (e) => (e.kind === 'component' ? e.parent : e.key)
+  const names = Object.keys(collections || {}).sort()
+  return stores.map((storeKey) => {
+    const store = elementOf(spec, storeKey)
+    // (one store: every collection is in it; several: none is guessed)
+    if (stores.length !== 1 || !/mongo/i.test(`${store.tech} ${store.name}`)) return { store, groups: [], more: 0 }
+    const byOwner = new Map()
+    for (const name of names) {
+      const files = collections[name].files || []
+      const counts = new Map()
+      for (const f of files) {
+        const o = owners.find((e) => e.kind === 'component' && ownsFile(e, f)) || owners.find((e) => ownsFile(e, f))
+        if (o) counts.set(o.key, (counts.get(o.key) || 0) + 1)
+      }
+      const top = [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? null
+      ;(byOwner.get(top) || byOwner.set(top, []).get(top)).push(name)
+    }
+    let groups = [...byOwner].map(([ownerKey, list]) => {
+      const o = ownerKey ? elementOf(spec, ownerKey) : null
+      const ctr = o ? containerOf(o) : null
+      return { key: ownerKey ? ownerKey.split(':').pop() : 'other', name: o ? o.name : 'Other code', count: list.length, ...(ctr && (spec.views.components || {})[ctr] && { link: { slate: { role: VIEW_ROLES.components, key: ctr } } }) }
+    }).sort((a, b) => b.count - a.count || (a.key < b.key ? -1 : 1))
+    let more = 0
+    if (groups.length > VIEW_LIMITS.collections + 1) {
+      const rest = groups.slice(VIEW_LIMITS.collections)
+      more = rest.length
+      groups = [...groups.slice(0, VIEW_LIMITS.collections), { key: 'more', name: `+${rest.length} more parts`, count: rest.reduce((n, g) => n + g.count, 0) }]
+    }
+    return { store, groups, more }
+  })
+}

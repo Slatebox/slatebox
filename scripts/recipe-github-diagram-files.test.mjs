@@ -160,6 +160,6 @@ test('the manifest offers drawio and excalidraw files, kinds come from a file\'s
   assert.equal(fileKindOf('docs/X.EXCALIDRAW'), 'excalidraw')
   assert.equal(fileKindOf('docs/x.mmd'), 'mermaid')
   assert.equal(fileKindOf('docs/x.md'), 'mermaid')
-  const followed = followedFor({ repo: REPO, slateMap: { 'service-map': 's1' }, shareIdOf: new Map([['s1', 'map1']]), format: 'drawio' })
-  assert.deepEqual(followed, [{ shareId: 'map1', role: 'service-map', file: 'docs/architecture/service-map.drawio' }])
+  const followed = followedFor({ repo: REPO, slateMap: { [`arch-containers/${REPO}`]: 's1' }, shareIdOf: new Map([['s1', 'map1']]), format: 'drawio' })
+  assert.deepEqual(followed, [{ shareId: 'map1', role: 'arch-containers', file: `docs/architecture/c4/containers/${REPO.split('/').pop()}.drawio` }])
 })

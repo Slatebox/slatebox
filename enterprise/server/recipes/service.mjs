@@ -35,7 +35,8 @@ import { targetLine } from './permissions.mjs'
 import { pointerOf } from './webhooks/inbound.mjs'
 import { compileSpec } from './recipe-for.mjs'
 import { describeSpec, specBranch, specHash, specIntegrations, stripRecipe } from '/imports/api/common/recipe-spec.mjs'
-import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionBranch, companionId, companionReady, companionRepos, companionScope, followedFor } from './companions.mjs'
+import { renderSpecMd } from '/imports/api/common/architecture/spec-md.mjs'
+import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionBranch, companionId, companionReady, companionRepos, companionScope, documentsFor, followedFor } from './companions.mjs'
 
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 export const HOOK_LIMITS = Object.freeze({ perScope: 10, urlChars: 2000 })
@@ -141,7 +142,7 @@ export function watchSlatesFor(manifest, config) {
  * }
  */
 export function createRecipeService(deps) {
-  const { store, queue, runner, clock = Date.now, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl = () => {}, slateIdFor, undo, connected = async () => false, connectUrl = async () => null, firstName = async () => null, isServerAdmin = async () => false, audit = async () => {}, notify = async () => {} } = deps
+  const { store, queue, runner, clock = Date.now, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl = () => {}, slateIdFor, undo, connected = async () => false, connectUrl = async () => null, firstName = async () => null, isServerAdmin = async () => false, audit = async () => {}, notify = async () => {}, origin = () => '' } = deps
   const newId = deps.randomId || (() => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10))
   const { instances, runs, hooks, deliveries, notes, grants, cards } = store
   const resolveMatch = deps.resolveMatch || (async (_manifest, match) => match)
@@ -222,7 +223,10 @@ export function createRecipeService(deps) {
 
   // partial: a recipe added before its picks are made (a library install, a copy) may miss its required
   // picks; it is checked in full before it previews or turns on.
-  function checkConfig(manifest, config, { partial = false } = {}) {
+  // a setting a recipe no longer has (manifest.retiredConfig) is dropped from a saved config, never refused
+  const liveConfig = (manifest, config) => (manifest?.retiredConfig?.length && config && typeof config === 'object' ? Object.fromEntries(Object.entries(config).filter(([k]) => !manifest.retiredConfig.includes(k))) : config)
+  function checkConfig(manifest, given, { partial = false } = {}) {
+    const config = liveConfig(manifest, given)
     const schema = partial ? { ...manifest.configSchema, required: [] } : manifest.configSchema
     const invalid = validate(schema, config ?? {})
     if (invalid) refuse(400, 'bad_config', invalid.message, { pointer: pointerOf(invalid.path) })
@@ -315,7 +319,7 @@ export function createRecipeService(deps) {
       if ((await instances.countDocuments({ ownerId: principal.userId })) >= RECIPE_LIMITS.instancesPerOwner) refuse(409, 'too_many', `A person runs at most ${RECIPE_LIMITS.instancesPerOwner} recipes.`)
       const { manifest } = entry
       // Diagrams as code: the slates it follows by role are Slatebox's to keep (refreshCompanions), never a caller's
-      const checked = checkConfig(manifest, manifest.id === DIAGRAMS_AS_CODE && config && typeof config === 'object' ? withoutKey(config, 'followed') : config, { partial })
+      const checked = checkConfig(manifest, manifest.id === DIAGRAMS_AS_CODE && config && typeof config === 'object' ? withoutKey(withoutKey(config, 'followed'), 'documents') : config, { partial })
       if (manifest.id === DIAGRAMS_AS_CODE && checked.repo) await branchFree(checked, null)
       const watchSlates = await checkWatched(entry, checked, projectId)
       const now = new Date(clock())
@@ -465,7 +469,7 @@ export function createRecipeService(deps) {
         await requireOn(instance.orgId)
         const entry = recipeFor(instance)
         if (entry) {
-          const invalid = validate(entry.manifest.configSchema, instance.config || {})
+          const invalid = validate(entry.manifest.configSchema, liveConfig(entry.manifest, instance.config || {}))
           if (invalid) refuse(400, 'bad_config', `Pick what it needs first: ${invalid.message}`, { pointer: pointerOf(invalid.path) })
         }
       }
@@ -988,7 +992,7 @@ export function createRecipeService(deps) {
     if (!['draft', 'paused', 'needs_sign_in', 'blocked_limit', 'failed'].includes(instance.state)) refuse(409, 'already_on', 'This recipe is already on.')
     const entry = recipeFor(instance)
     if (!entry) refuse(409, 'unknown_recipe', 'This server no longer carries this recipe.')
-    const invalid = validate(entry.manifest.configSchema, instance.config || {})
+    const invalid = validate(entry.manifest.configSchema, liveConfig(entry.manifest, instance.config || {}))
     if (invalid) refuse(400, 'bad_config', `Pick what it needs first: ${invalid.message}`, { pointer: pointerOf(invalid.path) })
     // Its vendor match is filled in once its picks are made (a draft from the library waited for them).
     if (instance.state === 'draft') {
@@ -1093,11 +1097,21 @@ export function createRecipeService(deps) {
           }
         }
         const manual = (companion.config?.maps || []).length
-        const model = (await store.ledger.findOne({ _id: `${arch._id}:model:${repo}` }))?.data ?? null
-        const followed = followedFor({ repo, slateMap: arch.slateMap || {}, shareIdOf, model, folder: companion.config?.folder || COMPANION_FOLDER, format: companion.config?.format || 'mmd', room: Math.max(0, MAX_SLATES - manual) })
+        const spec = (await store.ledger.findOne({ _id: `${arch._id}:spec:${repo}` }))?.data ?? null
+        const folder = companion.config?.folder || COMPANION_FOLDER
+        const followed = followedFor({ repo, slateMap: arch.slateMap || {}, shareIdOf, spec, folder, format: companion.config?.format || 'mmd', room: Math.max(0, MAX_SLATES - manual) })
+        // SPEC.md: the architecture in words, linking to its System context slate
+        // (each element links to the slate that draws it: the system to its System context, a container
+        // to its Components; none without the app's address)
+        const slateOf = (roleKey) => {
+          const shareId = shareIdOf.get((arch.slateMap || {})[roleKey])
+          return shareId && origin() ? `${origin()}/canvas/${shareId}` : null
+        }
+        const slateUrl = (key) => (key === `sys:${repo}` ? slateOf(`arch-context/${repo}`) : slateOf(`arch-components/${key}`))
+        const documents = followed.length ? documentsFor({ spec, folder, text: spec ? renderSpecMd(spec, { slateUrl }).slice(0, 60000) : null }) : []
         const set = {}
-        if (JSON.stringify(followed) !== JSON.stringify(companion.config?.followed || [])) {
-          set.config = { ...companion.config, followed }
+        if (JSON.stringify(followed) !== JSON.stringify(companion.config?.followed || []) || JSON.stringify(documents) !== JSON.stringify(companion.config?.documents || [])) {
+          set.config = { ...companion.config, followed, documents }
           set.watchSlates = watchSlatesFor(entry.manifest, set.config)
         }
         if (companion.state === 'draft' && companionReady(arch, followed)) {

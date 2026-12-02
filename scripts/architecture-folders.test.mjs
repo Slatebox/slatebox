@@ -1,17 +1,18 @@
-// Living architecture keeps its slates in a folder tree that mirrors each repository (owner,
-// 2026-11-30): enterprise/recipes/github-architecture/folders.mjs (pure) and the runner placing each
-// slate (enterprise/server/recipes/runner.mjs folderOf, keepPlace), end to end through the real recipes
-// runtime and GitHub vendor over a fake GitHub (scripts/fakes/recipe-world.mjs):
-//   chains of one folder collapse ("web/app"), a one-slate folder merges up, at most 3 levels below the
-//   repository's folder, stable keys; folders found by key after a person renames one; a slate a person
-//   moved is never moved back; a deleted folder is made again only when a slate goes in it; and the first
-//   run after the upgrade moves drill-downs out of the old "Modules" folder (removed once empty).
+// Living architecture keeps its slates in a folder tree that mirrors the architecture, top to bottom
+// (owner, 2026-12-01): Architecture › <product> holds System context, Containers and Data; each
+// container with components has its folder there, holding its Components view
+// (enterprise/recipes/github-architecture/folders.mjs, pure) and the runner placing each slate and
+// linking them (enterprise/server/recipes/runner.mjs folderOf, keepPlace, links), end to end through the
+// real recipes runtime and GitHub vendor over a fake GitHub (scripts/fakes/recipe-world.mjs): every
+// drill-in and breadcrumb link resolves on the first run; stable folder keys, found by key after a
+// person renames one; a slate a person moved is never moved back; a deleted folder is made again only
+// when a slate goes in it.
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/architecture-folders.test.mjs
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import G1 from '../enterprise/recipes/github-architecture/index.mjs'
-import { REPO_FOLDER_LEVELS, repoFolders } from '../enterprise/recipes/github-architecture/folders.mjs'
+import { ARCH_FOLDER, specFolders } from '../enterprise/recipes/github-architecture/folders.mjs'
 import { FILES, REPO } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
 import { memoryCollection } from '../enterprise/server/recipes/vendors/github/store.mjs'
 import { createVendor } from '../enterprise/server/recipes/vendors/github/index.mjs'
@@ -19,56 +20,29 @@ import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
 import { createFakeGithub } from './fakes/github-api.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
 
-const mod = (key, path) => ({ key, path, name: path.split('/').pop(), drill: true })
-const model = (repo, paths) => ({ repo, modules: paths.map((p, i) => mod(`m${i}`, p)), drills: Object.fromEntries(paths.map((_, i) => [`m${i}`, { groups: [], edges: [] }])) })
-const names = (path) => path.map((f) => f.name).join(' › ')
-
-test('the tree mirrors the repository: one folder per repository, chains collapsed, one-slate folders merged up', () => {
-  const m = model('Slatebox/slatebox', [
-    'web/app/server', 'web/app/imports', 'web/app/client',
-    'enterprise/server', 'enterprise/recipes',
-    'packages/slatebox-mcp',
-    'scripts',
-  ])
-  const out = repoFolders(m)
-  assert.deepEqual(out.repo, [{ key: 'repo:Slatebox/slatebox', name: 'slatebox' }])
-  // web/app holds three: one folder, the web/app chain collapsed
-  assert.equal(names(out.drill.get('m0')), 'slatebox › web/app')
-  assert.equal(out.drill.get('m0').at(-1).key, 'repo:Slatebox/slatebox/web/app')
-  assert.equal(names(out.drill.get('m3')), 'slatebox › enterprise')
-  // packages would hold one slate and no folder: it sits in the repository's folder; so does a top-level module
-  assert.equal(names(out.drill.get('m5')), 'slatebox')
-  assert.equal(names(out.drill.get('m6')), 'slatebox')
-  // a module that is not drilled has no place here (it is on the module graph)
-  assert.equal(out.drill.size, 7)
+const spec = (repo, containers) => ({
+  repo,
+  elements: [{ key: `sys:${repo}`, kind: 'system', name: 'Platform' }, ...containers.map(([key, name]) => ({ key, kind: 'container', name }))],
+  views: { components: Object.fromEntries(containers.filter(([, , parts]) => parts).map(([key]) => [key, ['c1', 'c2', 'c3', 'c4', 'c5']])) },
 })
 
-test('at most three levels below the repository\'s folder; deeper is the deepest folder\'s name joined with /', () => {
-  const m = model('acme/deep', [
-    'a/b1/c/d/e/x', 'a/b1/c/d/e/y',
-    'a/b1/c/d/f/x', 'a/b1/c/d/f/y',
-    'a/b1/c/g/x', 'a/b1/c/g/y',
-    'a/b2/x', 'a/b2/y',
-  ])
-  const out = repoFolders(m)
-  for (const path of out.drill.values()) assert.ok(path.length - 1 <= REPO_FOLDER_LEVELS, names(path))
-  assert.equal(names(out.drill.get('m0')), 'deep › a › b1/c › d/e')
-  assert.equal(names(out.drill.get('m2')), 'deep › a › b1/c › d/f')
-  assert.equal(names(out.drill.get('m4')), 'deep › a › b1/c › g')
-  assert.equal(names(out.drill.get('m6')), 'deep › a › b2')
-  // keys are stable: the same tree gives the same keys
-  assert.deepEqual(repoFolders(m).drill.get('m0'), out.drill.get('m0'))
-  // two repositories never share a folder
-  const other = repoFolders(model('acme/other', ['a/b2/x', 'a/b2/y']))
-  assert.notEqual(other.drill.get('m0').at(-1).key, out.drill.get('m6').at(-1).key)
+test('the folders mirror the architecture: Architecture › product, and a folder per container with components', () => {
+  const out = specFolders(spec('acme/platform', [['ctr:acme/platform:app-server', 'App server', true], ['ctr:acme/platform:browser-app', 'Browser app', true], ['ctr:acme/platform:proxy', 'Proxy']]))
+  assert.deepEqual(out.product, [ARCH_FOLDER, { key: 'arch:acme/platform', name: 'Platform' }])
+  assert.deepEqual([...out.container.keys()], ['ctr:acme/platform:app-server', 'ctr:acme/platform:browser-app'], 'only containers with components')
+  assert.deepEqual(out.container.get('ctr:acme/platform:app-server').map((f) => f.name), ['Architecture', 'Platform', 'App server'])
+  assert.equal(out.container.get('ctr:acme/platform:app-server').at(-1).key, 'arch:acme/platform/app-server')
+  // keys are stable whatever the container is called later, and differ across repositories
+  const other = specFolders(spec('acme/other', [['ctr:acme/other:app-server', 'App server', true]]))
+  assert.notEqual(other.container.get('ctr:acme/other:app-server').at(-1).key, out.container.get('ctr:acme/platform:app-server').at(-1).key)
+  assert.equal(other.product[0].key, 'arch', 'one Architecture folder for every product')
 })
 
-// The sample monorepo, with two packages big enough to have drill-downs (more than 8 files each).
-const BIG = { ...FILES }
-for (let i = 0; i < 10; i += 1) {
-  BIG[`packages/api/src/handlers/h${i}.ts`] = `export const h${i} = () => ${i}\n`
-  BIG[`packages/ledger/src/books/b${i}.ts`] = `export const b${i} = ${i}\n`
-}
+// The sample monorepo, with code enough for its libraries to have components (6 areas of 4 files).
+const BIG = { ...FILES, 'packages/api/src/db.ts': 'export const db = 1\n' }
+for (const area of ['billing', 'accounts', 'boards', 'search', 'files', 'teams'])
+  for (let i = 0; i < 4; i += 1) BIG[`packages/api/src/${area}/${area}${i}.ts`] = `import { db } from '../db'\n${i ? `import './${area}0'\n` : ''}export const x${i} = 1\n`
+const L3 = `arch-components/ctr:${REPO}:libraries`
 
 function githubWorld(clock) {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -111,32 +85,53 @@ async function installed() {
   return { w, drive, recipe, instance, slateIdOf, placeOf, folderNamed, rerun }
 }
 
-test('a run puts the repository\'s slates in its folder tree; renaming a folder makes no second one', async () => {
-  const { w, drive, slateIdOf, placeOf, folderNamed, rerun, instance } = await installed()
-  const repoFolder = folderNamed('platform')
-  assert.ok(repoFolder, 'the repository\'s folder, named by its short name')
-  assert.deepEqual(repoFolder.managedBy?.key, `repo:${REPO}`)
-  assert.equal(await placeOf('service-map/service-map'), drive, 'the service map stays at the top')
-  assert.equal(await placeOf(`modules/${REPO}`), repoFolder._id)
-  const packages = folderNamed('packages')
-  assert.ok(packages, 'the two drill-downs share their parent directory\'s folder')
-  assert.equal(packages.parentId, repoFolder._id)
-  const drills = Object.keys((await instance()).slateMap).filter((k) => k.startsWith('drill/'))
-  assert.equal(drills.length, 2)
-  for (const roleKey of drills) assert.equal(await placeOf(roleKey), packages._id, roleKey)
-  // a person renames the repository's folder: the next run finds it by key
-  w.projects.projects.get(repoFolder._id).name = 'Platform (ours)'
+const linkOf = (slate, text) => {
+  const node = slate.nodes.find((n) => String(n.options.text || '').startsWith(text))
+  const link = node?.options?.link
+  return typeof link === 'string' ? link : link?.data ?? link?.url ?? null
+}
+
+test('a first run puts each view in the folder tree, and every drill-in and breadcrumb link resolves', async () => {
+  const { w, drive, placeOf, folderNamed, slateIdOf } = await installed()
+  const arch = folderNamed('Architecture')
+  const product = folderNamed('Platform')
+  const libraries = folderNamed('Libraries')
+  assert.equal(arch.parentId, drive)
+  assert.equal(product.parentId, arch._id)
+  assert.equal(libraries.parentId, product._id)
+  assert.equal(await placeOf(`arch-context/${REPO}`), product._id)
+  assert.equal(await placeOf(`arch-containers/${REPO}`), product._id)
+  assert.equal(await placeOf(L3), libraries._id)
+  // the first run suggests; kept, the notes are the slates'
+  for (const roleKey of [`arch-context/${REPO}`, `arch-containers/${REPO}`, L3]) w.slates.keepAll(await slateIdOf(roleKey))
+  const slate = async (roleKey) => w.projects.slates.get(await slateIdOf(roleKey))
+  const url = async (roleKey) => `https://app.test/canvas/${(await slate(roleKey)).shareId}`
+  // down: the system to its containers, a container to its components
+  assert.equal(linkOf(await slate(`arch-context/${REPO}`), 'Platform\n5 containers'), await url(`arch-containers/${REPO}`))
+  assert.equal(linkOf(await slate(`arch-containers/${REPO}`), 'Libraries'), await url(L3))
+  // up: each child's breadcrumb, on the first run
+  assert.equal(linkOf(await slate(`arch-containers/${REPO}`), 'Up: System context: Platform'), await url(`arch-context/${REPO}`))
+  assert.equal(linkOf(await slate(L3), 'System context: Platform'), await url(`arch-context/${REPO}`))
+  assert.equal(linkOf(await slate(L3), 'Up: Containers: Platform'), await url(`arch-containers/${REPO}`))
+  // a part below the components view links to its folder on GitHub, never to a file diagram
+  assert.match(linkOf(await slate(L3), 'Billing'), new RegExp(`^https://github.com/${REPO}/tree/main/packages/api/src/billing$`))
+})
+
+test('renaming a folder makes no second one', async () => {
+  const { w, placeOf, folderNamed, rerun } = await installed()
+  const product = folderNamed('Platform')
+  assert.deepEqual(product.managedBy?.key, `arch:${REPO}`)
+  w.projects.projects.get(product._id).name = 'Platform (ours)'
   const count = w.projects.projects.size
   await rerun()
   assert.equal(w.projects.projects.size, count, 'no second folder')
-  assert.equal(await placeOf(`modules/${REPO}`), repoFolder._id)
-  assert.equal(w.projects.projects.get(repoFolder._id).name, 'Platform (ours)', 'the person\'s name stays')
-  void slateIdOf
+  assert.equal(await placeOf(`arch-containers/${REPO}`), product._id)
+  assert.equal(w.projects.projects.get(product._id).name, 'Platform (ours)', 'the person\'s name stays')
 })
 
 test('a slate a person moved stays where they put it; the recipe still keeps it', async () => {
   const { w, drive, slateIdOf, placeOf, rerun, instance } = await installed()
-  const roleKey = Object.keys((await instance()).slateMap).find((k) => k.startsWith('drill/'))
+  const roleKey = L3
   const slate = w.projects.slates.get(await slateIdOf(roleKey))
   await w.projects.api.moveSlate('ana', slate.shareId, drive)
   await rerun()
@@ -146,74 +141,46 @@ test('a slate a person moved stays where they put it; the recipe still keeps it'
 })
 
 test('a deleted folder is made again only when a slate goes in it', async () => {
-  const { w, drive, placeOf, folderNamed, rerun, instance } = await installed()
-  const packages = folderNamed('packages')
-  const drills = Object.keys((await instance()).slateMap).filter((k) => k.startsWith('drill/'))
+  const { w, drive, placeOf, folderNamed, rerun } = await installed()
+  const libraries = folderNamed('Libraries')
   // a person deletes the folder: its slates move up (as projects.delete does), so the person placed them
-  for (const s of w.projects.slates.values()) if (s.projectId === packages._id) s.projectId = packages.parentId
-  w.projects.projects.delete(packages._id)
+  for (const s of w.projects.slates.values()) if (s.projectId === libraries._id) s.projectId = libraries.parentId
+  w.projects.projects.delete(libraries._id)
   await rerun()
-  assert.equal(folderNamed('packages'), undefined, 'nothing had to go in it: not made again')
-  for (const roleKey of drills) assert.notEqual(await placeOf(roleKey), drive)
-})
-
-test('the first run after the upgrade moves drill-downs out of the old Modules folder into the tree, and removes it once empty', async () => {
-  const { w, drive, placeOf, folderNamed, rerun, instance, recipe } = await installed()
-  // As the recipe left a project before folders: drill-downs in "Modules", the module graph at the top,
-  // no placedIn and no folderMap.
-  const modulesFolder = await w.projects.api.ensureFolder('ana', drive, 'Modules')
-  const state = await instance()
-  for (const [roleKey, slateId] of Object.entries(state.slateMap)) {
-    const s = w.projects.slates.get(slateId)
-    s.projectId = roleKey.startsWith('drill/') ? modulesFolder._id : drive
-  }
-  await w.store.instances.updateOne({ _id: recipe.instanceId }, { $unset: { placedIn: '', folderMap: '' } })
-  for (const p of [...w.projects.projects.values()]) if (p.managedBy) w.projects.projects.delete(p._id)
-  const done = await rerun()
-  const packages = folderNamed('packages')
-  assert.ok(packages, 'the tree is made again')
-  for (const roleKey of Object.keys(state.slateMap).filter((k) => k.startsWith('drill/'))) assert.equal(await placeOf(roleKey), packages._id, roleKey)
-  assert.equal(await placeOf(`modules/${REPO}`), folderNamed('platform')._id)
-  assert.equal(await placeOf('service-map/service-map'), drive)
-  assert.equal(folderNamed('Modules'), undefined, 'the emptied Modules folder is removed')
-  const lines = JSON.stringify(done.run?.log || done.result?.log || [])
-  assert.match(lines, /Moved 4 slates into a folder tree that mirrors platform\./)
-  // and the next run moves nothing
-  const after = await rerun()
-  assert.doesNotMatch(JSON.stringify(after.run?.log || []), /folder tree that mirrors/)
+  assert.equal(folderNamed('Libraries'), undefined, 'nothing had to go in it: not made again')
+  assert.notEqual(await placeOf(L3), drive)
 })
 
 // Review of train 25 (2026-11-30).
-test('a repository folder a person moved deep does not stop the run: new slates go in the deepest folder that can be made', async () => {
+test('a product folder a person moved deep does not stop the run: new slates go in the deepest folder that can be made', async () => {
   const { w, rerun, instance, recipe, folderNamed, placeOf } = await installed()
-  const repoFolder = folderNamed('platform')
-  // a manager drags the repository's folder six levels down (the cap), and the packages folder is gone
-  w.projects.projects.get(repoFolder._id).depth = 6
-  const packages = folderNamed('packages')
+  const product = folderNamed('Platform')
+  // a manager drags the product's folder six levels down (the cap), and the container's folder is gone
+  w.projects.projects.get(product._id).depth = 6
+  const libraries = folderNamed('Libraries')
   const state = await instance()
-  const drills = Object.keys(state.slateMap).filter((k) => k.startsWith('drill/'))
-  for (const roleKey of drills) w.projects.slates.delete(state.slateMap[roleKey])
-  w.projects.projects.delete(packages._id)
-  const slateMap = Object.fromEntries(Object.entries(state.slateMap).filter(([k]) => !k.startsWith('drill/')))
-  const placedIn = Object.fromEntries(Object.entries(state.placedIn || {}).filter(([k]) => !k.startsWith('drill/')))
+  w.projects.slates.delete(state.slateMap[L3])
+  w.projects.projects.delete(libraries._id)
+  const slateMap = Object.fromEntries(Object.entries(state.slateMap).filter(([k]) => k !== L3))
+  const placedIn = Object.fromEntries(Object.entries(state.placedIn || {}).filter(([k]) => k !== L3))
   await w.store.instances.updateOne({ _id: recipe.instanceId }, { $set: { slateMap, placedIn } })
   const done = await rerun()
   assert.equal(done.state, 'done', why(done))
-  for (const roleKey of drills) assert.equal(await placeOf(roleKey), repoFolder._id, `${roleKey}: made in the deepest folder it could reach`)
-  assert.equal(folderNamed('packages'), undefined)
+  assert.equal(await placeOf(L3), product._id, 'made in the deepest folder it could reach')
+  assert.equal(folderNamed('Libraries'), undefined)
 })
 
 test('a slate put back in the recipe\'s own folder (an Auto-organize undone) is the recipe\'s to place again', async () => {
   const { w, drive, slateIdOf, placeOf, rerun, instance, folderNamed } = await installed()
-  const packages = folderNamed('packages')
-  const roleKey = Object.keys((await instance()).slateMap).find((k) => k.startsWith('drill/'))
+  const libraries = folderNamed('Libraries')
+  const roleKey = L3
   const slate = w.projects.slates.get(await slateIdOf(roleKey))
   await w.projects.api.moveSlate('ana', slate.shareId, drive)
   await rerun()
   assert.equal((await instance()).placedIn[roleKey], null)
   // the undo puts it back where the recipe keeps it
-  await w.projects.api.moveSlate('ana', slate.shareId, packages._id)
+  await w.projects.api.moveSlate('ana', slate.shareId, libraries._id)
   await rerun()
-  assert.equal((await instance()).placedIn[roleKey], packages._id, 'placed by the recipe again')
-  assert.equal(await placeOf(roleKey), packages._id)
+  assert.equal((await instance()).placedIn[roleKey], libraries._id, 'placed by the recipe again')
+  assert.equal(await placeOf(roleKey), libraries._id)
 })

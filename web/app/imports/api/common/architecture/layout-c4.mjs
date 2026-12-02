@@ -66,16 +66,31 @@ export function c4Layout(graph, size) {
   const block = (fk) => ({ key: fk, own: keys.filter((k) => (home.get(k) ?? null) === fk), children: frames.filter((f) => (parentOf.get(f.key) ?? null) === fk && f.key !== fk).map((f) => block(f.key)) })
   const root = block(null)
   const all = (b) => [...b.own, ...b.children.flatMap(all)]
+  const findBlock = (b, key) => (b.key === key ? b : b.children.map((c) => findBlock(c, key)).find(Boolean) || null)
 
   // Band places: the same y for a band across every block; a band that a frame starts or ends at has
   // room for the frame's title and margins (two deep at most).
   const bandHeight = new Map(bands.map((t) => [t, Math.max(0, ...keys.filter((k) => tierOf.get(k) === t).map((k) => size.get(k).height))]))
-  const frameRoom = maxDepth * (L.frameTitle + L.frameTop + L.frameBottom)
+  // a frame's title and top margin go above the band it starts in, its bottom margin below the band it
+  // ends in (once per frame level there); a band no frame starts or ends at needs no room for one
+  const levels = (pick) => {
+    const at = new Map()
+    for (const f of frames) {
+      const ts = all(findBlock(root, f.key) || { own: [], children: [] }).map((k) => tierOf.get(k))
+      if (!ts.length) continue
+      const t = pick(ts)
+      at.set(t, Math.max(at.get(t) || 0, depthOf(f.key) === 2 ? 1 : (frames.some((g) => parentOf.get(g.key) === f.key) ? 2 : 1)))
+    }
+    return at
+  }
+  const starts = levels((ts) => Math.min(...ts))
+  const ends = levels((ts) => Math.max(...ts))
   const bandY = new Map()
-  let y = maxDepth * (L.frameTitle + L.frameTop)
+  let y = 0
   for (const t of bands) {
+    y += (starts.get(t) || 0) * (L.frameTitle + L.frameTop)
     bandY.set(t, y)
-    y += bandHeight.get(t) + L.gapY + frameRoom
+    y += bandHeight.get(t) + L.gapY + (ends.get(t) || 0) * L.frameBottom
   }
 
   const rowWidth = (list) => list.reduce((w, k) => w + size.get(k).width, 0) + Math.max(0, list.length - 1) * L.gapX

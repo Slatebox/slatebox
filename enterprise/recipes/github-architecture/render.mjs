@@ -1,19 +1,16 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// G1's models as the slates the project keeps (a DesiredSet, design B.2): by key, never by place,
-// so a run says what should be there and reconcile changes only what differs.
-//   service-map      one slate: a frame per repository, a layered diagram by tier (ways in, services,
-//                    queues, stores, outside), connections labeled with their protocol; each part drawn
-//                    by its role (roles.mjs: shape, colors, icon), and the people using it when the map
-//                    has a way in (a front end, an app, a CDN or a gateway)
-//   modules/<repo>   the modules (at most 60), import lines as wide as their count, cycles in red,
-//                    colors by owner; each module with more than 8 files links to its drill-down
-//   drill/<module>   one module's folders (at most 80) and the imports between them
+// G1's models as the slates the project keeps beside the architecture views (views.mjs): by key,
+// never by place, so a run says what should be there and reconcile changes only what differs.
+//   service-map      one slate across two or more repositories: a frame per repository, a layered
+//                    diagram by tier (ways in, services, queues, stores, outside), connections labeled
+//                    with their protocol; each part drawn by its role (roles.mjs: shape, colors, icon)
+//                    and the people using it when the map has a way in
 //   api/<repo>       a frame per tag or resource with its endpoints (each linking to its file and
 //                    line on GitHub), and a column of the services that call it
 //   changes          a lane board: This week, Last week, Earlier (24 cards; older ones on the archive)
-import { blobUrl, commitUrl, iconCredits, IMPACT, isTool, KIND_COLORS, LINE, MODULE_COLOR, ownerColors, roleLook, roleOf, shortSha, TIERS, weightWidth } from '../_github-code/look.mjs'
+import { blobUrl, commitUrl, iconCredits, IMPACT, isTool, KIND_COLORS, roleLook, roleOf, shortSha, TIERS } from '../_github-code/look.mjs'
 
 // The roles people reach first: the map's users point at those nothing else calls.
 const ENTRY_ROLES = new Set(['frontend', 'mobile', 'cdn', 'gateway'])
@@ -62,57 +59,6 @@ export function serviceMap(models, { deploys = {}, now = Date.now() } = {}) {
   if (!nodes.length) notes.push({ key: 'empty', text: 'No services found yet: the map is drawn from docker-compose, Kubernetes, Terraform, Helm and serverless files.', anchor: 'top-left' })
   for (const [env, d] of Object.entries(deploys).sort()) notes.push({ key: `deploy:${env}`, text: `Deployed ${d.version} to ${env}${d.service ? ` (${d.service})` : ''} · ${new Date(d.at).toISOString().slice(0, 10)}`, anchor: 'legend' })
   return { role: 'service-map', key: 'service-map', name: 'Service map', graph: { nodes, edges, frames, layout: 'layered' }, notes: withCredits(notes, nodes) }
-}
-
-export function moduleGraph(m, { labels = {}, colorByOwner = true, now = Date.now() } = {}) {
-  const colors = colorByOwner ? ownerColors(m.modules.map((x) => x.owner)) : new Map()
-  const carry = new Map((m.renamed || []).map((r) => [r.to, r.from]))
-  const nodes = m.modules.map((mod) => {
-    const label = labels[mod.key]?.label
-    return {
-      key: mod.key,
-      ...(carry.has(mod.key) && { carryFrom: carry.get(mod.key) }),
-      text: label ? `${label}\n${mod.name}` : mod.name,
-      ...roleLook('module', { colors: (mod.owner && colors.get(mod.owner)) || MODULE_COLOR }),
-      ...(mod.drill ? { link: { slate: { role: 'drill', key: mod.key } } } : mod.path && refOf(m) ? { link: { url: `https://github.com/${m.repo}/tree/${refOf(m)}/${mod.path}` } } : {}),
-    }
-  })
-  const edges = m.moduleEdges.map((e) => ({ from: e.from, to: e.to, style: e.cycle ? { ...LINE.cycle } : { lineWidth: weightWidth(e.weight) }, ...(e.weight > 1 && { label: `${e.weight}` }) }))
-  const frames = []
-  if (m.externals.length) {
-    for (const x of m.externals) nodes.push({ key: x.key, text: `${x.name}\n${x.fanIn} imports`, ...roleLook('package') })
-    frames.push({ key: `outside:${m.repo}`, text: 'Outside packages', members: m.externals.map((x) => x.key) })
-  }
-  const notes = legend([m])
-  for (const c of m.cycles) notes.push({ key: `cycle:${c.join('|')}`, text: `Import cycle: ${c.map((k) => m.modules.find((x) => x.key === k)?.name ?? k).join(' → ')}`, anchor: 'legend' })
-  const name = (k) => m.modules.find((x) => x.key === k)?.name ?? k
-  if (m.hotspots.fanIn.length) notes.push({ key: 'hot:in', text: `Most depended on: ${m.hotspots.fanIn.map((h) => `${name(h.key)} (${h.count})`).join(', ')}`, anchor: 'legend' })
-  if (m.hotspots.fanOut.length) notes.push({ key: 'hot:out', text: `Depends on most: ${m.hotspots.fanOut.map((h) => `${name(h.key)} (${h.count})`).join(', ')}`, anchor: 'legend' })
-  if (colorByOwner && colors.size) notes.push({ key: 'owners', text: `Owners: ${[...colors.keys()].join(', ')}`, anchor: 'legend' })
-  return { role: 'modules', key: m.repo, name: `Modules — ${m.repo}`, graph: { nodes, edges, frames, layout: 'layered' }, notes: withCredits(notes, nodes) }
-}
-
-// folder: where it goes in the project (folders.mjs repoFolders: the repository's tree), a path of
-// { key, name } from the project down.
-export function drillDown(m, mod, { folder = null } = {}) {
-  const drill = m.drills[mod.key]
-  return {
-    role: 'drill',
-    key: mod.key,
-    name: `Modules — ${m.repo} › ${mod.name}`,
-    folder: folder || [{ key: `repo:${m.repo}`, name: String(m.repo).split('/').pop() }],
-    graph: {
-      // a group stands for a folder (path); the module's top-level files and "+N more folders" link to the module's own folder
-      nodes: drill.groups.map((g) => ({ key: g.key, text: `${g.name}\n${g.files} file${g.files === 1 ? '' : 's'}`, ...roleLook('folder', { colors: MODULE_COLOR }), ...(refOf(m) && { link: { url: `https://github.com/${m.repo}/tree/${refOf(m)}/${[mod.path, g.path === undefined ? g.name : g.path].filter(Boolean).join('/')}` } }) })),
-      edges: drill.edges.map((e) => ({ from: e.from, to: e.to, style: { lineWidth: weightWidth(e.weight) } })),
-      layout: 'layered',
-    },
-    notes: withCredits([
-      { key: 'back', text: `Part of ${mod.name} in ${m.repo}`, link: { slate: { role: 'modules', key: m.repo } }, anchor: 'top-left' },
-      // nothing is left out without a word: the smallest folders are one note, and the legend says so
-      ...(drill.more ? [{ key: 'more', text: `${drill.more.groups} smaller folders (${drill.more.files} files) are shown together as one note.`, anchor: 'legend' }] : []),
-    ], drill.groups.map(() => ({ role: 'folder', icon: true }))),
-  }
 }
 
 export function apiSurface(m, { now = Date.now() } = {}) {

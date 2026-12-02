@@ -4,14 +4,15 @@
 // Living architecture's "Keep the diagrams in the repo too": one Diagrams as code per repository,
 // made and kept by Slatebox (service.mjs refreshCompanions), that follows Living architecture's own
 // slates by role instead of a list a person picks slate by slate:
-//   service-map   docs/architecture/service-map.mmd   (the whole map, in every repository)
-//   modules       docs/architecture/modules.mmd        (this repository's module graph)
-//   api           docs/architecture/api.mmd            (this repository's API surface)
-//   drill         docs/architecture/modules/<name>.mmd  (each module's own slate, the busiest first)
-// At most MAX_SLATES slates in all (one run reads each file once; a pull request carries at most 40
-// files): a repository with more modules keeps the busiest ones' slates as files. Nothing reaches the
-// default branch: the files go on a slatebox/ branch, in one pull request a person merges.
-// Pure: the service reads the instances, the project's slates and the models, and saves.
+//   arch-context     docs/architecture/c4/context/<repo>.mmd         (System context)
+//   arch-containers  docs/architecture/c4/containers/<repo>.mmd      (Containers)
+//   arch-data        docs/architecture/c4/data/<repo>.mmd            (Data)
+//   arch-components  docs/architecture/c4/components/<container>.mmd (each container's Components)
+//   api              docs/architecture/api.mmd                       (the API surface)
+// and SPEC.md beside them (the architecture in words, spec-md.mjs), kept as a document. At most
+// MAX_SLATES slates in all. Nothing reaches the default branch: the files go on a slatebox/ branch,
+// in one pull request a person merges.
+// Pure: the service reads the instances, the project's slates and the specs, and saves.
 import { FOLLOWED_ROLES, MAX_SLATES } from '../../recipes/github-mermaid-sync/manifest.mjs'
 
 export const ARCHITECTURE = 'github-architecture'
@@ -55,13 +56,14 @@ export function companionBranch(arch, taken = []) {
 
 /**
  * The slates one repository's companion follows, by role, each with its file.
- *   slateMap    Living architecture's slateMap ({ 'service-map/service-map': id, 'modules/acme/api': id, 'drill/<key>': id })
+ *   slateMap    Living architecture's slateMap ({ 'arch-context/acme/api': id, 'arch-components/<key>': id, 'api/acme/api': id })
  *   shareIdOf   Map<slateId, shareId> of the project's slates
- *   model       Living architecture's model of this repository (its ledger row), for which modules have a slate
+ *   spec        Living architecture's spec of this repository (its ledger row), for its containers
  *   room        how many slates it may follow (MAX_SLATES less the slates mapped by hand)
- * → [{ shareId, role, file }], in this order: service map, modules, API surface, module slates by size.
+ * → [{ shareId, role, file }], top to bottom: context, containers, data, each container's components
+ * (in the spec's order), then the API surface.
  */
-export function followedFor({ repo, slateMap = {}, shareIdOf = new Map(), model = null, folder = COMPANION_FOLDER, format = 'mmd', room = MAX_SLATES }) {
+export function followedFor({ repo, slateMap = {}, shareIdOf = new Map(), spec = null, folder = COMPANION_FOLDER, format = 'mmd', room = MAX_SLATES }) {
   const dir = folder && !folder.endsWith('/') ? `${folder}/` : folder || ''
   // the file kind its Diagrams as code keeps: Mermaid (.mmd or .md), or a draw.io or Excalidraw file
   const ext = ['md', 'drawio', 'excalidraw'].includes(format) ? format : 'mmd'
@@ -70,20 +72,26 @@ export function followedFor({ repo, slateMap = {}, shareIdOf = new Map(), model 
     const shareId = slateId ? shareIdOf.get(slateId) : null
     if (shareId && out.length < room && !out.some((f) => f.shareId === shareId)) out.push({ shareId, role, file })
   }
-  add(slateMap['service-map/service-map'] ?? slateMap['service-map'], 'service-map', `${dir}service-map.${ext}`)
-  add(slateMap[`modules/${repo}`], 'modules', `${dir}modules.${ext}`)
-  add(slateMap[`api/${repo}`], 'api', `${dir}api.${ext}`)
-  // a module's own slate: the busiest modules first (most files), then by key, so the cut is stable
-  const modules = (model?.modules || []).filter((m) => m?.drill && slateMap[`drill/${m.key}`])
-  modules.sort((a, b) => (b.files?.length || 0) - (a.files?.length || 0) || `${a.key}`.localeCompare(`${b.key}`))
+  const name = slug(String(repo).split('/').pop())
+  add(slateMap[`arch-context/${repo}`], 'arch-context', `${dir}c4/context/${name}.${ext}`)
+  add(slateMap[`arch-containers/${repo}`], 'arch-containers', `${dir}c4/containers/${name}.${ext}`)
+  add(slateMap[`arch-data/${repo}`], 'arch-data', `${dir}c4/data/${name}.${ext}`)
   const used = new Set()
-  for (const m of modules) {
-    let name = slug(m.name || m.key)
-    if (used.has(name)) name = `${name}-${slug(m.key).slice(-12)}`
-    used.add(name)
-    add(slateMap[`drill/${m.key}`], 'drill', `${dir}modules/${name}.${ext}`)
+  for (const key of (spec?.views?.containers || []).filter((k) => (spec.views.components || {})[k])) {
+    const el = (spec.elements || []).find((e) => e.key === key)
+    let file = slug(el?.name || key)
+    if (used.has(file)) file = `${file}-${slug(key).slice(-12)}`
+    used.add(file)
+    add(slateMap[`arch-components/${key}`], 'arch-components', `${dir}c4/components/${file}.${ext}`)
   }
+  add(slateMap[`api/${repo}`], 'api', `${dir}api.${ext}`)
   return out
+}
+
+/** The documents a companion keeps beside the diagrams: SPEC.md, from the spec (renderSpecMd). */
+export function documentsFor({ spec = null, folder = COMPANION_FOLDER, text = null }) {
+  const dir = folder && !folder.endsWith('/') ? `${folder}/` : folder || ''
+  return spec && text ? [{ file: `${dir}SPEC.md`, text }] : []
 }
 
 /** Whether a companion should be on: its Living architecture is on, people kept its first diagrams (or let it apply on its own), and it has slates to keep. */

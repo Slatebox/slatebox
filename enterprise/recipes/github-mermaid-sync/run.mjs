@@ -308,6 +308,17 @@ export default async function run(ctx) {
     await ctx.ledger.upsert([{ key: graphsKey(path), kind: 'graphs', data: { base, sent } }])
     cursor.files[path] = small
   }
+  // Living architecture's documents (SPEC.md): written one way, when their words changed since the
+  // last pull request (a push, Run now or the first run; a slate's own save leaves them be)
+  cursor.docs = { ...(cursor.docs || {}) }
+  for (const doc of only ? [] : config.documents || []) {
+    const hash = textHash(doc.text)
+    if (cursor.docs[doc.file] === hash || usedPaths.has(doc.file)) continue
+    usedPaths.add(doc.file)
+    files.push({ path: doc.file, content: doc.text })
+    lines.push(`- \`${doc.file}\`: the architecture in words, from the same spec as the diagrams`)
+    cursor.docs[doc.file] = hash
+  }
   ctx.setCursor(cursor)
 
   const writes = []
@@ -333,4 +344,11 @@ export default async function run(ctx) {
     writes,
     summary: files.length ? `${files.length} diagram file${files.length === 1 ? '' : 's'} to update in ${config.repo}.` : 'The diagrams and their files agree.',
   }
+}
+
+// a short, stable hash of a document's words (FNV-1a), to tell a changed document
+function textHash(text) {
+  let h = 0x811c9dc5
+  for (const ch of String(text)) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0
+  return h.toString(36)
 }

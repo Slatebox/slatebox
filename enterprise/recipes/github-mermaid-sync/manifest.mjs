@@ -17,7 +17,7 @@ const PATH = { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{1,300}\\.(mm
 // The most slates one Diagrams as code keeps (mapped by hand and followed by role together).
 export const MAX_SLATES = 40
 // The Living architecture slates it can follow by role (manifest outputs of github-architecture).
-export const FOLLOWED_ROLES = Object.freeze(['service-map', 'modules', 'api', 'drill'])
+export const FOLLOWED_ROLES = Object.freeze(['arch-context', 'arch-containers', 'arch-data', 'arch-components', 'api'])
 
 export const manifest = Object.freeze({
   id: 'github-mermaid-sync',
@@ -62,8 +62,8 @@ export const manifest = Object.freeze({
         items: { type: 'object', additionalProperties: false, required: ['shareId'], properties: { shareId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' }, file: PATH } },
       },
       // Living architecture's own slates, by role, when its "Keep the diagrams in the repo too" is on:
-      // the Service map, the repository's Modules and API surface, and its modules' own slates (the
-      // busiest first). Slatebox keeps this list (service.mjs refreshCompanions); the form shows none of it.
+      // its System context, Containers, Data and each container's Components, and the API surface.
+      // Slatebox keeps this list (service.mjs refreshCompanions); the form shows none of it.
       followed: {
         type: 'array',
         maxItems: MAX_SLATES,
@@ -74,6 +74,14 @@ export const manifest = Object.freeze({
           required: ['shareId', 'role', 'file'],
           properties: { shareId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' }, role: { type: 'string', enum: FOLLOWED_ROLES }, file: PATH },
         },
+      },
+      // Living architecture's documents beside its diagrams (SPEC.md, the architecture in words), kept
+      // by Slatebox like followed; written one way into the pull request when they change.
+      documents: {
+        type: 'array',
+        maxItems: 2,
+        'x-slatebox-picker': 'server',
+        items: { type: 'object', additionalProperties: false, required: ['file', 'text'], properties: { file: { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{1,300}\\.md$' }, text: { type: 'string', maxLength: 60000 } } },
       },
     },
   }),
