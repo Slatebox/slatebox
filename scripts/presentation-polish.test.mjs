@@ -137,6 +137,9 @@ test('a kept stage deck plays on its saved dark background, not the slate\'s whi
   assert.equal(stageSurface({ style: { id: 'stage' } }, slate), '#ffffff')
   assert.equal(stageSurface({ style: { id: 'stage', overrides: { bg: 'url(x)' } } }, slate), '#ffffff')
   assert.equal(stageSurface({}, {}), '#ffffff')
+  // The engine's canvas is painted in the same color as the host around it.
+  const player = read('imports/ui/components/presentations/livePresenter.mjs')
+  assert.match(player, /containerStyle: \{ \.\.\.\(presented\.options\?\.containerStyle \|\| \{\}\), backgroundColor: surface \}/)
 })
 
 test('boards arriving while the presenter is open never reshuffle a kept deck', () => {

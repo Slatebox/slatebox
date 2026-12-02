@@ -116,6 +116,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   const presented = presentedSlate(slateJSON)
   // Around the rolled canvas the screen shows the deck's saved background, else the slate's own.
   const surface = stageSurface(deck, presented)
+  // The canvas itself is painted in it too (the engine fills its container with the slate's
+  // background), so no white shows between the deck's dark ground and the screen's edge.
+  presented.options = { ...(presented.options || {}), containerStyle: { ...(presented.options?.containerStyle || {}), backgroundColor: surface } }
 
   const root = doc.createElement('div')
   root.className = `sbp-host${calm ? ' sbp-reduced' : ''}`
