@@ -295,6 +295,12 @@ own connection never serves them.
   binding. Its words are registry prompts (`call.system`, `call.build`, `call.recap`,
   `call.steer`) in /admin/ai › Prompts, with evals and fixtures beside the others.
 
+Another listen part follows **Listening to calls** when it is unset, so the model (or the Deepgram key)
+chosen here serves it too: **Walkthroughs: speech to text** (`walkthrough.listen`, needs `listen`)
+turns a saved walkthrough recording into its transcript, one file at a time rather than a stream (see
+[walkthroughs.md](walkthroughs.md)). It is not part of Slatebox Live: bind it on its own to keep
+walkthroughs on another listening model.
+
 Listening provider presets (`web/app/server/ai-control/provider-presets.mjs`):
 
 | Preset | Protocol | Models |

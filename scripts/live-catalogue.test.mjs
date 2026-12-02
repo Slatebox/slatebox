@@ -57,7 +57,11 @@ test('the two rows validate: listening needs listen only and follows nothing; bu
   assert.equal(actionCeilingMicros('call-listen'), 20000)
   for (const feature of ['call-listen']) assert.equal(surfaceForRequest(feature), 'call.listen')
   for (const feature of ['call-build', 'call-recap', 'call-steer']) assert.equal(surfaceForRequest(feature), 'call.build')
-  assert.deepEqual([...LISTEN_SURFACES], ['call.listen'])
+  // Slatebox Live has exactly these two rows, and call.listen is its only listen part. Other listen parts
+  // (walkthrough.listen, server/walkthroughs) are their own rows: each follows call.listen when unset.
+  assert.deepEqual(SURFACES.filter((s) => s.id.startsWith('call.')).map((s) => s.id), ['call.listen', 'call.build'])
+  assert.deepEqual(LISTEN_SURFACES.filter((id) => id.startsWith('call.')), ['call.listen'])
+  for (const id of LISTEN_SURFACES.filter((id) => id !== 'call.listen')) assert.equal(surface(id).follows, 'call.listen', id)
   assert.ok(isListenSurface('call.listen') && !isListenSurface('call.build') && !isListenSurface('voice'))
   // an administrator binds both on the Bindings tab; neither is a choice people make
   assert.ok(BINDABLE_SURFACES.includes('call.listen') && BINDABLE_SURFACES.includes('call.build'))

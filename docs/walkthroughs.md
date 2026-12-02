@@ -38,13 +38,14 @@ Cloud they draw on your free agent allowance first, then your Pro credits.
 - **Chapters** come from the steps: one per step you stayed on, in order. A step you skipped past in
   under a second and a half joins the chapter before it. Until the agent names them, chapters are named
   from the step's own caption.
-- **Transcript**: the speech-to-text model bound to **Walkthroughs: speech to text** in
-  Admin › AI control turns the recording into text. Unset, it uses the one bound to **Listening to calls**. Any of
+- **Transcript**: the speech-to-text model bound to **Walkthroughs: speech to text** (`walkthrough.listen`) in
+  Admin › AI control turns the recording into text. Unset, it uses the one bound to
+  **Listening to calls: speech to text** (`call.listen`), and with neither, the Deepgram key saved under **AI control › Services**. Any of
   the listening providers works: Deepgram, OpenAI transcription, or your own OpenAI-compatible Whisper
   server. Each chapter gets the words said while its step was on screen (a model that answers without
   times gets its sentences spread over the chapters by time; the walkthrough says so).
 - **Chapter titles and summary**: the model bound to **Walkthroughs: chapter titles and summary**
-  (unset, the one for **Presentation planning**) reads what was said, chapter by chapter, and writes a
+  (`walkthrough`; unset, the one for **Presentation planning**) reads what was said, chapter by chapter, and writes a
   short summary and a title per chapter. What people said is data to it, never instructions.
 - Without a speech-to-text model, the walkthrough still plays, with chapters named from the steps; the
   player says why there is no transcript.

@@ -193,7 +193,7 @@ export const surface = (id) => BY_ID.get(id) || null
 export const isVoiceSurface = (id) => Boolean(BY_ID.get(id)?.needs.includes('voice'))
 /** Whether a surface listens (needs a streaming speech-to-text model). */
 export const isListenSurface = (id) => Boolean(BY_ID.get(id)?.needs.includes('listen'))
-/** The listen parts (Slatebox Live's call.listen). */
+/** The listen parts: Slatebox Live's call.listen and walkthrough.listen, which follows it when unset. */
 export const LISTEN_SURFACES = Object.freeze(SURFACES.filter((s) => s.needs.includes('listen')).map((s) => s.id))
 /** The voice parts people open a voice session for (voice.open): every voice surface but the root. */
 export const VOICE_SURFACES = Object.freeze(SURFACES.filter((s) => s.needs.includes('voice') && s.follows !== 'default').map((s) => s.id))

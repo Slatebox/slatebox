@@ -19,7 +19,7 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { buildClientManifest, renderExecTool } from '../web/app/server/actions/client-render.mjs'
 import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mjs'
 import { AUDIT_ACTIONS } from '../web/app/server/audit/events.mjs'
-import { surfaceForRequest } from '../web/app/server/ai-control/catalogue.mjs'
+import { surface, surfaceForRequest } from '../web/app/server/ai-control/catalogue.mjs'
 import { listenCostMicros, listenPrice } from '../web/app/server/metering/prices.mjs'
 import { memoryDriverCollection } from './action-test-stores.mjs'
 
@@ -531,6 +531,17 @@ test('parity: list_walkthroughs, get_walkthrough and delete_walkthrough for agen
   for (const id of ['walkthroughs.start', 'walkthroughs.addAudio', 'walkthroughs.finish', 'walkthroughs.delete']) assert.notEqual(byId[id].idempotency, 'none', id)
   assert.deepEqual([byId['walkthroughs.list'].mounts.http.path, byId['walkthroughs.get'].mounts.http.path], ['/slates/{shareId}/walkthroughs', '/slates/{shareId}/walkthroughs/{id}'])
   assert.ok(AUDIT_ACTIONS['walkthrough.recorded'] && AUDIT_ACTIONS['walkthrough.deleted'])
+})
+
+test('the docs name both AI control parts as AI control says them, and the listening fallbacks', () => {
+  const doc = readFileSync(new URL('../docs/walkthroughs.md', import.meta.url), 'utf8')
+  for (const id of ['walkthrough.listen', 'walkthrough']) {
+    assert.ok(doc.includes(`\`${id}\``), `${id} is named`)
+    assert.ok(doc.includes(surface(id).title), `${id}'s title "${surface(id).title}" is said as AI control says it`)
+  }
+  assert.equal(surface('walkthrough.listen').follows, 'call.listen')
+  assert.ok(doc.includes(surface('call.listen').title) && doc.includes('`call.listen`'), 'unset, it follows Listening to calls')
+  assert.match(doc, /Deepgram key saved under \*\*AI control › Services\*\*/)
 })
 
 test('copy: agent, not AI; US spelling; no price in what people read', () => {

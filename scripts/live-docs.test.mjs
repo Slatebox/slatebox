@@ -2,8 +2,9 @@
 // (scripts/selfhost-no-payments-docs.test.mjs, owner 2026-11-24 and 2026-11-26): no payments, no Pro,
 // no prices, no meter, no balances, no allowance and no budget. Its Cloud section names the plans
 // (Pro and Business) with no dollar figures: those stay on the pricing page. Every settings.live key
-// config.mjs reads is documented, every listening preset and both AI control parts are named, the
-// Zoom row of docs/integrations.md carries what Zoom listening registers, and the docs index links it.
+// config.mjs reads is documented, every listening preset, both AI control parts and the listen parts that
+// follow Live's listening are named, the Zoom row of docs/integrations.md carries what Zoom listening
+// registers, and the docs index links it.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -78,7 +79,9 @@ test('every settings.live key config.mjs reads is in the settings table, with it
 })
 
 test('the AI control parts, every listening preset and the Deepgram fallback are documented', () => {
-  for (const id of [...LISTEN_SURFACES, 'call.build']) {
+  // Live's own two parts, and every other listen part (walkthrough.listen): those follow call.listen when
+  // unset, so binding Live's listening moves them too, and the page says so
+  for (const id of ['call.listen', 'call.build', ...LISTEN_SURFACES.filter((id) => id !== 'call.listen')]) {
     assert.ok(DOC.includes(`\`${id}\``), `${id} is named`)
     assert.ok(DOC.includes(surface(id).title), `${id}'s title "${surface(id).title}" is said as AI control says it`)
   }
