@@ -14,8 +14,9 @@ import { startSlackTestServer, USER_SCOPES } from './slack-test-server.mjs'
 import { createMcpFetch } from '../enterprise/server/mcp-fetch.mjs'
 import { createVault, credentialId } from '../enterprise/server/credentials.mjs'
 import { createSignIn } from '../enterprise/server/signin.mjs'
-import { actsWithoutAsking, alwaysAsks, createConnectorService, memoryStore } from '../enterprise/server/service.mjs'
-import { createSlackService, parsePermalink, slackOnlyFetch, slackSettings, SLACK_ADDRESS, SLACK_MCP_ADDRESS, SLACK_TOOLS } from '../enterprise/server/slack/slack.mjs'
+import { actsWithoutAsking, alwaysAsks, answerPolicy, connectorPrincipal, createConnectorService, memoryStore } from '../enterprise/server/service.mjs'
+import { shownTo } from '../web/app/server/agents/suggestions.mjs'
+import { createSlackService, parsePermalink, slackOnlyFetch, slackSettings, SLACK_ADDRESS, SLACK_ANSWERS, SLACK_MCP_ADDRESS, SLACK_TOOLS } from '../enterprise/server/slack/slack.mjs'
 import { slackManifest, SLACK_BOT_SCOPES, SLACK_USER_SCOPES } from '../enterprise/server/slack/manifest.mjs'
 import { slackRoutes } from '../enterprise/server/slack/routes.mjs'
 import { CLAIM_PATH, COOKIE_PREFIX, INSTALL_PATHS, signInRoutes } from '../enterprise/server/routes.mjs'
@@ -477,6 +478,29 @@ test('approval: post and react become cards, never called during an ask; acting 
   assertNoToken(asked, react, done, world.audits)
 })
 
+test('an ask\'s answer and its cards: only the asker sees and approves them, they go after a day, and removing the agent withdraws them', async () => {
+  const world = makeWorld()
+  await connect(world)
+  const agent = await inviteSlack(world)
+  world.args.post_message = { channel: 'launch', text: 'Pricing ships Friday' }
+  const asked = await world.connectors.call(world.ada, { connectionId: agent.connectionId, request: 'Post in #launch that pricing ships Friday' })
+  const [actionId] = asked.actions
+  const action = (await world.live.store.list(world.slate._id)).find((a) => a._id === actionId)
+  assert.equal(action.onlyFor, 'ada', 'shown only to the person who asked')
+  assert.ok(action.expiresAt.getTime() - Date.now() <= 86400000 + 60000, 'kept a day, not 7')
+  assert.deepEqual(shownTo([action], 'sam'), [])
+  const card = await world.outside.findOne({ _id: asked.cards[0].cardId })
+  assert.ok(card.expiresAt.getTime() - Date.now() <= 86400000 + 60000, 'a waiting card goes after a day too')
+  // Even when Ana lets editors approve, Sam (an editor) cannot approve Slack's card.
+  await world.connectors.setActing(world.ada, { connectionId: agent.connectionId, approvers: 'editors' })
+  await assert.rejects(world.connectors.approve(world.sam, { cardId: asked.cards[0].cardId }))
+  assert.equal((await world.outside.findOne({ _id: asked.cards[0].cardId })).state, 'waiting')
+  // Removing the agent withdraws its waiting answer, private or not.
+  await world.connectors.disconnect(world.ada, { connectionId: agent.connectionId })
+  const after = (await world.live.store.list(world.slate._id)).find((a) => a._id === actionId)
+  assert.ok(after.items.every((item) => item.state !== 'pending'), 'nothing of it waits')
+})
+
 // ---------- signed requests ----------
 
 const signed = (body, { secret = SIGNING, at = Date.parse('2026-11-27T12:00:00Z'), type = 'json', retry = null } = {}) => {
@@ -623,7 +647,12 @@ test('Send to slate: one suggestion lands with its link; a slate they can no lon
   const text = JSON.stringify(world.live.applied.at(-1)[1].plan)
   assert.match(text, /Ana: We decided on two tiers/)
   assert.match(text, /https:\/\/acme\.slack\.com\/archives\/C0LAUNCH01\/p1764000001000100/)
-  assert.deepEqual(slack.state.responses.at(-1), { response_type: 'ephemeral', replace_original: false, text: 'Sent to *Launch review*. Keep it on the slate to make it a note.' })
+  assert.deepEqual(slack.state.responses.at(-1), { response_type: 'ephemeral', replace_original: false, text: 'Sent to *Launch review*. Only you see it there until you keep it as a note.' })
+  // Shown only to Ana until she keeps it, and kept a day, not 7 (Slack Marketplace items 12 and 13).
+  const sent = (await world.live.store.list(world.slate._id)).find((action) => action._id === waiting[0].actionId)
+  assert.equal(sent.onlyFor, 'ada')
+  assert.ok(sent.expiresAt.getTime() - Date.now() <= 86400000 + 60000, 'a day')
+  assert.deepEqual(shownTo([sent], 'sam'), [], 'nobody else on the slate sees it')
   assert.equal(world.slack._pending.size, 0, 'nothing of the message is held once it landed')
   assertNoToken(waiting, world.audits)
   assert.ok(!JSON.stringify(world.audits).includes('two tiers'), 'audits keep counts, never text')
@@ -888,6 +917,13 @@ test('account deletion: Slack is disconnected (its sign-in revoked), its agents 
 test('the Slack card: native, in the invite gallery, its changes always ask, its asks search first', () => {
   const card = INVITE_CARDS.find((c) => c.id === 'slack')
   assert.deepEqual([card.kind, card.url, card.signIn, card.alwaysAsk, card.needsApp], ['native', SLACK_ADDRESS, 'slack', true, 'slack'])
+  // Its answers are the asker's alone until kept, and go after a day (Slack Marketplace items 12 and 13).
+  assert.deepEqual([card.onlyAsker, card.pendingHours], [true, 24])
+  assert.deepEqual(answerPolicy(SLACK_ADDRESS), { onlyOwnerSees: true, pendingMs: 86400000 })
+  assert.deepEqual(SLACK_ANSWERS, { onlyOwnerSees: true, pendingMs: 86400000 })
+  assert.deepEqual(answerPolicy('https://mcp.linear.app/mcp'), {}, 'other integrations keep showing answers to everyone on the slate')
+  const principal = connectorPrincipal({ _id: 'c1', ownerId: 'ada', name: 'Slack', address: SLACK_ADDRESS }, 'r1')
+  assert.deepEqual([principal.onlyOwnerSees, principal.pendingMs], [true, 86400000])
   assert.equal(INVITE_CARDS.filter((c) => c.id === 'slack').length, 1)
   assert.ok(!JSON.stringify(card).includes('canvas'), 'Slack canvases are not read or made (the Web API has no way to read their text)')
 })

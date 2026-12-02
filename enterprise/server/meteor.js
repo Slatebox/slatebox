@@ -166,7 +166,7 @@ function model() {
 // withdrawing everything it still has waiting there when it is removed.
 const suggestionsStore = {
   agentIdOf: async (principal, slate) => (await presence.identify(principal, slate)).agentId,
-  withdraw: (person, slate, agentId) => suggestionStore.discard(person, slate, { agentId }),
+  withdraw: (person, slate, agentId) => suggestionStore.discard(person, slate, { agentId }, { withdraw: true }),
   // People on the slate paused every agent there (agents.control): asking is refused up front.
   paused: async (slate) => (await suggestionStore.controlsOf(slate._id)).paused,
   // The slate's answers still waiting: the next answer lands beside their ghosts, and the same ask

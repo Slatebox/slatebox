@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRequire } from "node:module";
-import { createSuggestionStore, addNoteOps, diffItems, publicAction, summarize, choreography } from "../web/app/server/agents/suggestions.mjs";
+import { createSuggestionStore, addNoteOps, diffItems, publicAction, summarize, choreography, keepMsOf, SUGGESTION_LIMITS, shownTo, visibleTo } from "../web/app/server/agents/suggestions.mjs";
 import { applyToCanvas } from "../web/app/server/actions/slate-operations.mjs";
 import { safeIconUrl } from "../web/app/server/presence/agentPresence.mjs";
 import { reportedClientName } from "../web/app/server/mcp/endpoint.mjs";
@@ -814,4 +814,78 @@ test("a person keeps an agent's notes with custom outlines (a new one and a resh
   const undo = await decide(w, person(), { decision: "undo", actionId: out.body.suggestion.actionId });
   assert.deepEqual(undo.body.refused ?? [], []);
   assert.equal(readNote(new Map(w.slate("demo").nodes.map((n) => [n.options.id, n])).get("second")).shape, "rectangle");
+});
+
+// Slack Marketplace hardening (2026-12-02, submission.md items 12 and 13): an agent whose answers can
+// hold another service's private words (principal.onlyOwnerSees, from the Slack card) suggests to the
+// person who asked only, for a shorter life (principal.pendingMs), and never edits directly.
+test("an answer shown only to the person who asked: nobody else lists, keeps, discards or undoes it; it lives a day; it never saves directly; removal withdraws it", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  w.editors.add("other");
+  const DAY = 86400000;
+  const agent = { ...(await w.principalFor(["slates:read", "slates:write"])), onlyOwnerSees: true, pendingMs: DAY };
+  const before = Date.now();
+  const out = await edit(w, agent, [add("From #launch: two tiers"), add("From a DM")]);
+  assert.equal(out.status, 202);
+  assert.match(out.body.message, /shown only to the person who asked/);
+  const { actionId, agentId, onlyAsker } = out.body.suggestion;
+  assert.equal(onlyAsker, true);
+  // Its pointer, which every screen draws, carries neither the words nor where the ghosts are.
+  const pointer = [...w.presenceRows.docs.values()].find((doc) => doc.agentId === agentId);
+  assert.deepEqual([pointer.targets, pointer.point, pointer.say, pointer.message || ""], [[], null, "Suggesting to the person who asked", ""]);
+  // Stored for a day, not keepDays.
+  const [stored] = (await w.deps.suggestions.list(w.slate("demo")._id)).filter((a) => a._id === actionId);
+  assert.equal(stored.onlyFor, "owner");
+  assert.ok(stored.expiresAt.getTime() >= before + DAY && stored.expiresAt.getTime() <= Date.now() + DAY, "a day");
+  // The asker lists it; another editor, a guest's view and another person's token do not.
+  assert.ok((await list(w)).actions.some((a) => a.actionId === actionId));
+  assert.ok(!(await list(w, person("other"))).actions.some((a) => a.actionId === actionId));
+  // (on a public slate, where anyone's token may read it with its suggestions)
+  w.slate("demo").options.isPublic = true;
+  const theirs = await w.principalFor(["slates:read", "slates:write"], "other");
+  const read = await w.registry.run(theirs, "slates.get", { shareId: "demo", include: "suggestions" });
+  assert.ok(!read.body.suggestions.actions.some((a) => a.actionId === actionId), "slates.get leaves it out for anyone else");
+  w.slate("demo").options.isPublic = false;
+  const mine = await w.registry.run(agent, "slates.get", { shareId: "demo", include: "suggestions" });
+  assert.ok(mine.body.suggestions.actions.some((a) => a.actionId === actionId));
+  // Another editor (even the slate's other people) cannot keep, discard or undo it: to them it is not there.
+  for (const decision of ["keep", "discard", "undo"])
+    await assert.rejects(decide(w, person("other"), { decision, actionId }), { status: 404, code: "not_found" }, decision);
+  // Keep all by another editor (an agent's chip) passes over it.
+  const passed = await w.deps.suggestions.keep(person("other"), w.slate("demo"), { agentId });
+  assert.deepEqual(passed.kept, []);
+  // Never directly, even when a person lets this agent edit directly.
+  w.flags.editDirectly = true;
+  await w.registry.run(person(), "agents.control", { shareId: "demo", agentId, editing: "direct" });
+  const still = await edit(w, agent, [add("Still a ghost")]);
+  assert.equal(still.body.outcome, "suggested");
+  assert.equal(still.body.suggestion.onlyAsker, true);
+  // The asker keeps one: an ordinary note everyone on the slate sees from then on.
+  const [first] = out.body.suggestion.items;
+  const kept = await decide(w, person(), { decision: "keep", actionId, itemIds: [first.id] });
+  assert.equal(kept.body.kept.length, 1);
+  assert.ok(ids(w).includes(first.nodeId));
+  // Removing the agent (its inviter or the slate's owner) withdraws everything it still has waiting.
+  const withdrawn = await w.deps.suggestions.discard(person("other"), w.slate("demo"), { agentId }, { withdraw: true });
+  assert.equal(withdrawn.discarded.length, 2);
+  // An ordinary agent's answer stays everyone's, for keepDays.
+  const plain = await edit(w, await w.principalFor(["slates:read", "slates:write"]), [add("For everyone")]);
+  assert.equal(plain.body.suggestion.onlyAsker, undefined);
+  assert.ok((await list(w, person("other"))).actions.some((a) => a.actionId === plain.body.suggestion.actionId));
+});
+
+test("visibility and life of an answer, read alone", () => {
+  const DAY = 86400000;
+  assert.equal(keepMsOf(null), SUGGESTION_LIMITS.keepDays * DAY);
+  assert.equal(keepMsOf({ pendingMs: DAY }), DAY);
+  assert.equal(keepMsOf({ pendingMs: 30 * DAY }), SUGGESTION_LIMITS.keepDays * DAY, "never longer than keepDays");
+  assert.equal(keepMsOf({ pendingMs: -1 }), SUGGESTION_LIMITS.keepDays * DAY);
+  assert.equal(visibleTo({ onlyFor: "ada" }, "ada"), true);
+  assert.equal(visibleTo({ onlyFor: "ada" }, "ben"), false);
+  assert.equal(visibleTo({ onlyFor: "ada" }, null), false, "a visitor never sees it");
+  assert.equal(visibleTo({}, null), true);
+  assert.deepEqual(shownTo([{ _id: 1 }, { _id: 2, onlyFor: "ada" }], "ben").map((a) => a._id), [1]);
+  assert.equal(publicAction({ _id: "a", items: [], onlyFor: "ada" }).onlyAsker, true);
+  assert.equal("onlyFor" in publicAction({ _id: "a", items: [], onlyFor: "ada" }), false, "whose it is never leaves the server");
 });

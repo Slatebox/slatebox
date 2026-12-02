@@ -40,6 +40,23 @@ export const SUGGESTION_LIMITS = Object.freeze({
   activity: 20, // actions per agent in its activity list
 })
 export const ITEM_KINDS = Object.freeze(['add', 'update', 'remove', 'link', 'unlink'])
+
+// An agent whose answers carry another service's private text (Slack: a private channel, a direct
+// message) suggests to the person who asked only (principal.onlyOwnerSees, set by the host from the
+// integration's card): its action is filed with onlyFor (that person's account), every list a screen
+// or an agent reads leaves it out for anyone else, and only that person keeps, discards or undoes it.
+// Once kept it is an ordinary note everyone on the slate sees: keeping is that person's choice.
+// principal.pendingMs shortens how long such an answer is kept (Slack: a day), never past keepDays.
+/** Whether this person (account id, or null for a visitor) may see this action. */
+export const visibleTo = (action, userId) => !action?.onlyFor || (typeof userId === 'string' && action.onlyFor === userId)
+/** The actions this person may see. */
+export const shownTo = (actions, userId) => (actions || []).filter((action) => visibleTo(action, userId))
+/** How long an action is kept, in ms: the principal's shorter life when it names one, else keepDays. */
+export const keepMsOf = (principal) => {
+  const most = SUGGESTION_LIMITS.keepDays * 86400000
+  const asked = Number(principal?.pendingMs)
+  return Number.isFinite(asked) && asked > 0 ? Math.min(asked, most) : most
+}
 export const ITEM_STATES = Object.freeze(['pending', 'kept', 'discarded', 'applied', 'undone', 'refused'])
 export const GHOST_PREFIX = 'ghost-'
 export const ghostIdOf = (nodeId) => GHOST_PREFIX + nodeId
@@ -298,6 +315,8 @@ export function publicAction(doc) {
     createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : doc.createdAt,
     undoable: doc.items.some((item) => (item.state === 'kept' || item.state === 'applied') && item.undo?.length),
     undone: Boolean(doc.undoneAt),
+    // Shown only to the person who asked (onlyFor): their screen can say so.
+    ...(doc.onlyFor && { onlyAsker: true }),
     items: doc.items.map((item) => {
       const out = {}
       for (const field of PUBLIC_ITEM_FIELDS) if (item[field] !== undefined) out[field] = item[field]
@@ -353,7 +372,7 @@ export function createSuggestionStore({
     last = t
     return new Date(t)
   }
-  const expiry = () => new Date(at().getTime() + SUGGESTION_LIMITS.keepDays * 86400000)
+  const expiry = (principal = null) => new Date(at().getTime() + keepMsOf(principal))
 
   // The files these items name anywhere (the note, the changes, what they replaced, their undo) are
   // queued, due once the action has expired: it names them till then, so a check run sooner would
@@ -467,9 +486,10 @@ export function createSuggestionStore({
       summary: summarize(items),
       mode: 'suggest',
       items,
+      ...(principal.onlyOwnerSees === true && typeof principal.userId === 'string' && { onlyFor: principal.userId }),
       createdAt: stamp(),
       updatedAt: at(),
-      expiresAt: expiry(),
+      expiresAt: expiry(principal),
     }
     await collection.insertOne(doc)
     await holdFiles(doc, items)
@@ -580,7 +600,7 @@ export function createSuggestionStore({
    * can no longer land (their note is gone) are refused and say why; the rest are kept.
    */
   async function keep(principal, slate, choice, apply = applyPlan) {
-    const actions = await forSlate(slate._id)
+    const actions = shownTo(await forSlate(slate._id), principal.userId)
     let picked = chosen(actions, choice)
     // A kept line brings the waiting new notes at its ends (of any action of the same agent).
     const pendingAdds = new Map(pendingOf(actions).filter(({ item }) => item.kind === 'add').map((entry) => [entry.item.nodeId, entry]))
@@ -768,9 +788,14 @@ export function createSuggestionStore({
     }
   }
 
-  /** Discard waiting items: nothing is saved; their ghosts go. A line to a discarded new note goes too. */
-  async function discard(principal, slate, choice) {
-    const actions = await forSlate(slate._id)
+  /**
+   * Discard waiting items: nothing is saved; their ghosts go. A line to a discarded new note goes too.
+   * withdraw: the agent is being removed from the slate (by its inviter or the slate's owner), so what
+   * it has waiting goes, even an answer shown only to the person who asked (discarding shows nothing).
+   */
+  async function discard(principal, slate, choice, { withdraw = false } = {}) {
+    const all = await forSlate(slate._id)
+    const actions = withdraw && choice?.agentId ? all : shownTo(all, principal.userId)
     const picked = chosen(actions, choice)
     const gone = new Set(picked.filter(({ item }) => item.kind === 'add').map(({ item }) => item.nodeId))
     const ids = new Set(picked.map(({ item }) => item.id))
@@ -801,7 +826,7 @@ export function createSuggestionStore({
    */
   async function undo(principal, slate, { actionId, skip = [] }, apply = applyPlan) {
     const action = await collection.findOne({ _id: actionId, slateId: slate._id })
-    if (!action) throw problem(404, 'not_found', 'There is no such agent action on this slate.')
+    if (!action || !visibleTo(action, principal.userId)) throw problem(404, 'not_found', 'There is no such agent action on this slate.')
     // An agent may take back its own work only, never another agent's or what a person kept of another's.
     if (principal.kind === 'agent' && action.agentId !== (await identify(principal, slate)).agentId)
       throw problem(403, 'people_only', 'Only a person on the slate undoes another agent\'s work.')
@@ -897,6 +922,12 @@ export function createSuggestionStore({
     return actions.filter((action) => shown.has(action._id))
   }
 
+  /** Whether this action is on the slate and shown only to someone else (onlyFor): to this person it is not there. */
+  async function hiddenFrom(slateId, actionId, userId) {
+    const action = typeof actionId === 'string' ? await collection.findOne({ _id: actionId, slateId }) : null
+    return Boolean(action) && !visibleTo(action, userId)
+  }
+
   /** The ghost ids an agent's pointer may point at on this slate (its waiting new notes). */
   async function ghostIds(slateId) {
     return pendingOf(await forSlate(slateId)).filter(({ item }) => item.kind === 'add').map(({ item }) => ghostIdOf(item.nodeId))
@@ -922,5 +953,5 @@ export function createSuggestionStore({
     await collection.createIndex({ slateId: 1, createdAt: 1 })
   }
 
-  return { suggest, applied, keep, discard, undo, retext, list, ghostIds, controlsOf, modeOf, pause, setMode, agentsOf, maySetDirect, ensureIndexes, withOwnGhosts }
+  return { suggest, applied, keep, discard, undo, retext, list, hiddenFrom, ghostIds, controlsOf, modeOf, pause, setMode, agentsOf, maySetDirect, ensureIndexes, withOwnGhosts }
 }

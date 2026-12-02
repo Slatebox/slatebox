@@ -1,14 +1,15 @@
 // agentSuggestions.forSlate(shareId): what agents suggested on a slate and each agent's recent
 // activity, for anyone who may read it (the check creativeSlates.state makes), as publicAction
 // gives it (no account, token or run ids), and the slate's agent controls (paused, who edits
-// directly). Every screen draws the waiting ones as ghosts; Keep and Discard are shown only to
+// directly). Every screen draws the waiting ones as ghosts (an answer shown only to the person who
+// asked, onlyFor, is sent to that person alone); Keep and Discard are shown only to
 // people who may edit, and the server checks that again (suggestions.decide).
 import { Meteor } from 'meteor/meteor'
 import { AgentSuggestions } from '../../imports/api/common/models'
 import { editDirectlyEnabled } from '../../imports/api/common/agent-settings.mjs'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { AgentSlateControls, suggestions } from './suggestions-meteor'
-import { publicAction } from './suggestions.mjs'
+import { publicAction, shownTo } from './suggestions.mjs'
 
 const COLLECTION = 'agentSuggestions'
 export const CONTROLS_ID = 'controls'
@@ -23,7 +24,7 @@ async function read(shareId, userId) {
     rows: [
       // mine: this subscriber's own agents (they may let those edit directly); owner: the slate is theirs (any agent).
       { _id: CONTROLS_ID, paused: controls.paused, pausedBy: controls.pausedBy, modes: editDirectly ? controls.modes : {}, modeBy: editDirectly ? controls.modeBy : {}, editDirectly, mine, owner: Boolean(userId && slate.userId === userId) },
-      ...actions.map((doc) => ({ _id: doc._id, ...publicAction(doc) })),
+      ...shownTo(actions, userId).map((doc) => ({ _id: doc._id, ...publicAction(doc) })),
     ],
   }
 }

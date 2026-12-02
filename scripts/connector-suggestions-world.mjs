@@ -65,7 +65,7 @@ export function connectorSuggestions(slate, { presenceCalls = [] } = {}) {
   }
   const suggestions = {
     agentIdOf: async (principal, s) => (await identify(principal, s)).agentId,
-    withdraw: (person, s, agentId) => store.discard(person, s, { agentId }),
+    withdraw: (person, s, agentId) => store.discard(person, s, { agentId }, { withdraw: true }),
     paused: async (s) => (await store.controlsOf(s._id)).paused,
     // As enterprise/server/meteor.js wires it: the slate's answers still waiting, with their ghosts' boxes.
     waiting: async (s) => waitingActions(await store.list(s._id)),

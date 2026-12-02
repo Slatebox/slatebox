@@ -287,10 +287,13 @@ export async function suggestToCanvas(principal, input, ctx, who) {
   }
   const message = applied.materializedPlan.message || userMessage
   const { action, changedEarlier } = await store.suggest(principal, slate, { base, after: applied.slate, message, identity: who })
+  // Shown only to the person who asked (action.onlyFor): its pointer, which every screen draws, says
+  // neither the answer's words nor where its ghosts are.
+  const onlyAsker = Boolean(action?.onlyFor)
   if (action && deps.presence) {
-    const { targets, point } = choreography(action.items)
+    const { targets, point } = onlyAsker ? { targets: [], point: null } : choreography(action.items)
     try {
-      await deps.presence.saved(principal, slate, { targets, point, message, say: 'Suggesting ' + action.summary })
+      await deps.presence.saved(principal, slate, onlyAsker ? { targets, point, message: '', say: 'Suggesting to the person who asked' } : { targets, point, message, say: 'Suggesting ' + action.summary })
     } catch (error) {
       console.error('[presence]', error?.message)
     }
@@ -302,7 +305,9 @@ export async function suggestToCanvas(principal, input, ctx, who) {
       shareId: slate.shareId,
       revision: slate.revision ?? 0,
       message: action
-        ? `Suggested on the slate: ${action.summary}, shown live to everyone there for a person to keep or discard. Nothing is saved until then; the new notes' ids work in your next edit.`
+        ? onlyAsker
+          ? `Suggested on the slate: ${action.summary}, shown only to the person who asked, for them to keep or discard. Nothing is saved until then; the new notes' ids work in your next edit.`
+          : `Suggested on the slate: ${action.summary}, shown live to everyone there for a person to keep or discard. Nothing is saved until then; the new notes' ids work in your next edit.`
         : changedEarlier ? 'Your waiting suggestions were changed.' : 'Nothing to suggest: the edit changes nothing.',
       operations: applied.materializedPlan.operations,
       report: applied.report,
@@ -419,7 +424,9 @@ export async function canvasEdit(principal, input, ctx) {
   if (!store || principal.kind !== 'agent' || (principal.builtin === 'slatebox' && principal.suggest !== true) || principal.firstParty === 'viewer' || mode !== 'save' || !deps.presence?.identify)
     return applyToCanvas(principal, input, ctx)
   const who = await deps.presence.identify(principal, slate)
-  const direct = (principal.builtin === 'recipe' && principal.direct === true) || (await store.modeOf(slate._id, who.agentId, Boolean(deps.agentOptions?.editDirectly?.()))) === 'direct'
+  // An agent whose answers are shown only to the person who asked (principal.onlyOwnerSees: Slack)
+  // always suggests: saving directly would show another service's private text to everyone.
+  const direct = principal.onlyOwnerSees !== true && ((principal.builtin === 'recipe' && principal.direct === true) || (await store.modeOf(slate._id, who.agentId, Boolean(deps.agentOptions?.editDirectly?.()))) === 'direct')
   if (!direct) return suggestToCanvas(principal, input, ctx, who)
   const result = await applyToCanvas(principal, input, {
     ...ctx,

@@ -16,7 +16,7 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
-import { publicAction } from '../agents/suggestions.mjs'
+import { publicAction, shownTo } from '../agents/suggestions.mjs'
 
 const id64 = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
 const agentIdInput = { ...id64, description: "The agent's id on this slate, as suggestions.list gives it (agents[].agentId)." }
@@ -83,6 +83,7 @@ const actionSchema = {
     createdAt: { type: 'string' },
     undoable: { type: 'boolean' },
     undone: { type: 'boolean' },
+    onlyAsker: { type: 'boolean', description: 'Shown only to the person who asked (an agent answering from Slack): nobody else on the slate sees it until they keep it.' },
     items: { type: 'array', items: itemSchema },
   },
   required: ['actionId', 'agentId', 'label', 'summary', 'mode', 'items'],
@@ -126,7 +127,7 @@ const list = defineAction({
   async handler(principal, input, { deps, resource: slate }) {
     const store = storeOf(deps)
     const [actions, controls] = await Promise.all([store.list(slate._id), store.controlsOf(slate._id)])
-    const shown = actions.filter((action) => !input.agentId || action.agentId === input.agentId)
+    const shown = shownTo(actions, principal.userId).filter((action) => !input.agentId || action.agentId === input.agentId)
     const agents = new Map()
     for (const action of shown) {
       const agent = agents.get(action.agentId) || { agentId: action.agentId, label: action.label, mode: controls.modes[action.agentId] === 'direct' && editDirectlyOn(deps) ? 'direct' : 'suggest', waiting: 0 }
@@ -191,6 +192,10 @@ const decide = defineAction({
     decide.precheck(principal, input)
     const store = storeOf(deps)
     const choice = { actionId: input.actionId, itemIds: input.itemIds }
+    // An answer shown only to the person who asked (Slack's) is not there for anyone else: refused
+    // before the gate, so nobody else approves, declines or keeps any part of it.
+    if (await store.hiddenFrom?.(slate._id, input.actionId, principal.userId))
+      throw problem(404, 'not_found', 'There is no such suggestion on this slate.')
     // A host's gate (deps.suggestionGate, set where enterprise code runs): some waiting notes stand
     // for a change outside Slatebox (an invited agent's action card). Keeping one approves that
     // change, so the gate runs it first, only for whoever may approve it, and says what it held

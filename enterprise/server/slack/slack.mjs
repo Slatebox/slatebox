@@ -21,7 +21,8 @@
 // conversations.history and conversations.replies to one request a minute and 15 messages: a gate
 // shared by every server process (slackReadGates, claimed atomically per workspace and method)
 // says so in plain words instead of calling Slack; search.messages is not limited, so asks search
-// first. Nothing Slack sends is stored beyond the answer's suggestions (7 days unless kept); a
+// first. Nothing Slack sends is stored beyond the answer's suggestions (shown only to the person who
+// asked, and kept a day unless they keep them: SLACK_ANSWERS); a
 // channel's name → id is kept in memory for 10 minutes, never a message.
 import { randomBytes } from 'node:crypto'
 import { open, seal } from '/server/metering/vault.mjs'
@@ -41,6 +42,12 @@ export const SLACK_ISSUER = 'https://slack.com'
 export const SLACK_MCP_ADDRESS = 'https://mcp.slack.com/mcp'
 export const SLACK_LIMITS = Object.freeze({ objects: 15, searchDefault: 10, channels: 200, channelPages: 5, users: 15, cacheMs: 10 * 60000, cacheSize: 2000, textChars: 4000, pendingMs: 10 * 60000, slates: 100, found: 5 })
 export const SLACK_CARD = NATIVE_CARDS.find((card) => card.id === 'slack')
+// How what Slack lands on a slate is kept (suggestions.mjs onlyOwnerSees, pendingMs): only the person
+// who sent or asked sees it until they keep it; one nobody keeps goes after the card's pendingHours.
+export const SLACK_ANSWERS = Object.freeze({
+  ...(SLACK_CARD?.onlyAsker === true && { onlyOwnerSees: true }),
+  ...(Number(SLACK_CARD?.pendingHours) > 0 && { pendingMs: Number(SLACK_CARD.pendingHours) * 3600000 }),
+})
 
 const TS = '^[0-9]{9,11}\\.[0-9]{6}$'
 const CHANNEL = { type: 'string', minLength: 1, maxLength: 81, description: 'The channel: its name (#launch or launch) or its id (C0123ABCD).' }
@@ -740,9 +747,12 @@ export function createSlackService({
   }
 
   // The Slack agent of a person (its suggestions are filed under one id per person, like Google Drive's).
+  // What it lands is shown only to that person until they keep it, and goes after a day if nobody
+  // does (the Slack card's onlyAsker and pendingHours, as for an ask on a slate).
   const slackAgent = (row, runId) => ({
     kind: 'agent', userId: row.ownerId, tokenId: 'connector:slack:' + row.ownerId, tokenName: 'Slack', scopes: ['slates:read', 'slates:write'], runId,
     connector: { id: 'slack-' + row.ownerId, name: 'Slack', ...(Number.isInteger(row.colorIndex) && { colorIndex: row.colorIndex }) },
+    ...SLACK_ANSWERS,
   })
 
   /**
@@ -794,7 +804,7 @@ export function createSlackService({
     const respond = held?.responseUrl ? responseUrlOf(held.responseUrl) : null
     if (respond && landed) {
       const name = plainText(slate.options?.name || 'your slate', 80) || 'your slate'
-      await fetch(respond.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ response_type: 'ephemeral', replace_original: false, text: `Sent to *${escapeSlack(name)}*. Keep it on the slate to make it a note.` }) }).catch(() => {})
+      await fetch(respond.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ response_type: 'ephemeral', replace_original: false, text: `Sent to *${escapeSlack(name)}*. Only you see it there until you keep it as a note.` }) }).catch(() => {})
     }
     return { landed }
   }

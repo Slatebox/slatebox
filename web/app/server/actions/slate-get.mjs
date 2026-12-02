@@ -2,7 +2,7 @@ import { defineAction } from './registry.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { ref, shareIdInput } from './slate-schemas.mjs'
 import { SELECTION_INPUT } from '../slate-read.mjs'
-import { publicAction } from '../agents/suggestions.mjs'
+import { publicAction, shownTo } from '../agents/suggestions.mjs'
 
 // The one read of a slate (server/slate-read.mjs). A public slate reads without a token,
 // limited per address; everything else needs a token whose account may open it.
@@ -34,6 +34,6 @@ export default defineAction({
       deps.suggestions.list(slate._id),
       deps.suggestions.controlsOf(slate._id),
     ])
-    return { ...body, suggestions: { paused: controls.paused, actions: actions.map(publicAction) } }
+    return { ...body, suggestions: { paused: controls.paused, actions: shownTo(actions, _principal.userId).map(publicAction) } }
   },
 })

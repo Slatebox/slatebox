@@ -267,7 +267,8 @@ sign-in until a tool is called, so their cards sign in first.
 ## Who can do what
 
 - Only you can ask your agent. Everyone on a slate sees its cursor and its suggestions, and that it
-  was "invited by" you or "joined by" your rule. They never see its tools, its address or your sign-in.
+  was "invited by" you or "joined by" your rule. Slack is the exception: its answers are shown only to
+  you until you keep them (see [Slack](#slack)). They never see its tools, its address or your sign-in.
 - Rules only bring **your** integrations onto slates **you own**. On someone else's slate you invite
   it yourself, if you can edit there.
 - A slate's owner chooses who may bring outside agents onto it (in **+ Invite agent**): anyone who can
@@ -378,13 +379,17 @@ is connected. One Slack workspace per person; connecting another replaces the fi
 - **Slack as an agent**: ask it on a slate, for example "What did #launch decide about the pricing
   page?". It searches the messages you can see first; it reads a channel only when you name one and
   say read or latest, and a thread when you paste a link to a message in it. Its answers land as
-  suggested notes with links back to the messages.
+  suggested notes with links back to the messages. Only you see them, even on a shared or public
+  slate, until you keep them; then they are ordinary notes everyone on the slate sees. Nobody else can
+  keep, discard or undo them, its pointer says only "Suggesting to the person who asked", and Slack's
+  answers always wait as suggestions (it is never set to edit directly).
 - **Posting and reactions** always wait on a card you approve on the slate. Slack never acts without
-  asking, whatever the integration's or the slate's choice.
+  asking, whatever the integration's or the slate's choice, and only you approve its cards (even when
+  you let editors approve other agents' cards).
 - **In Slack**: a link to one of this server's slates or presentations shows a preview with its name
   and picture only if the slate is public (or the presentation published); any other shows only
   *Private slate · Open in Slatebox*. **Send to slate** (a message's **…** menu) puts that message on
-  a slate you can edit, as one suggestion with a link back. `/slatebox [words]` lists up to five of
+  a slate you can edit, as one suggestion with a link back that only you see until you keep it. `/slatebox [words]` lists up to five of
   your slates whose names match, only to you. `/slatebox help` says all of this in Slack.
 - **Add to Slack from Slack's side.** `GET /connectors/oauth/install/slack` (the Slack Marketplace's
   direct install link, and the Add to Slack button on slatebox.com) goes straight to Slack's Allow
@@ -404,8 +409,9 @@ held to this: set `settings.connectors.slack.listed` to `true` to lift the once-
 (`historyPerMinute` and `historyLimit` set it otherwise).
 
 **What Slatebox keeps.** Your Slack sign-in is kept encrypted for you alone, and the workspace's bot
-token encrypted for that workspace. Messages are kept only as the suggestions they become (removed
-after 7 days unless someone keeps them) and as cards you approve. Slatebox stores nothing from a
+token encrypted for that workspace. Messages are kept only as the suggestions they become (shown only
+to you, and removed after 24 hours unless you keep them) and as cards you approve (a waiting card also
+goes after 24 hours). Slatebox stores nothing from a
 link preview and never trains models on Slack data. Disconnecting revokes the sign-in at Slack;
 deleting your account does too; removing the app in Slack ends every member's sign-in here.
 

@@ -938,7 +938,10 @@ export const groupsIn = (cards = []) => GROUPS.filter((g) => cards.some((card) =
 // so Slatebox reads and writes Slack through its Web API as the person (enterprise/server/slack/).
 // Its tools are fixed (their hashes never move), every change it proposes always waits on a card
 // (alwaysAsk: acting without asking is refused for it), and it is offered in the invite gallery
-// (invite) with its own one-click sign-in (signIn 'slack': Connect, Allow on Slack, done).
+// (invite) with its own one-click sign-in (signIn 'slack': Connect, Allow on Slack, done). Its answers
+// can hold a private channel's or a direct message's words, so they are shown only to the person who
+// asked (onlyAsker) until that person keeps them, and one nobody keeps goes after a day (pendingHours),
+// as do its waiting approval cards.
 export const NATIVE_ADDRESSES = Object.freeze({ googledrive: 'google://drive', slack: 'slack://workspace' })
 // Asks Slack's agent knows: a thread by its permalink, a channel only when the request names one and
 // says read or latest, anything else a search (search.messages is not limited for unlisted apps;
@@ -971,6 +974,8 @@ export const NATIVE_CARDS = Object.freeze([
     cost: 'Uses your Slack account',
     invite: true,
     alwaysAsk: true,
+    onlyAsker: true,
+    pendingHours: 24,
     recipe: {
       rounds: 1, calls: 2,
       intents: [

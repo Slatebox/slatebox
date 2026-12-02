@@ -203,6 +203,22 @@ export function profileSource(doc, cards = INVITE_CARDS) {
 export const alwaysAsks = (doc) => Boolean(cardFor(doc?.address, INVITE_CARDS)?.alwaysAsk)
 export const actsWithoutAsking = (connection, integration, slate = null) => !alwaysAsks(connection) && actsByChoice(connection, integration, slate)
 
+/**
+ * How an integration's answers are kept on a slate, from its built-in card (an administrator's edit
+ * cannot change it): onlyOwnerSees, shown only to the person who asked until they keep them (Slack:
+ * a private channel's or a DM's words must not reach everyone on a shared slate); pendingMs, how long
+ * an answer nobody keeps, and a waiting approval card, are kept (Slack: a day, not 7 days).
+ * → { onlyOwnerSees?: true, pendingMs?: number }
+ */
+export const answerPolicy = (address) => {
+  const card = cardFor(address, INVITE_CARDS)
+  const hours = Number(card?.pendingHours)
+  return {
+    ...(card?.onlyAsker === true && { onlyOwnerSees: true }),
+    ...(Number.isFinite(hours) && hours > 0 && { pendingMs: hours * 3600000 }),
+  }
+}
+
 /** The principal an invited agent's work runs as: the inviter's account, named after the agent. */
 export const connectorPrincipal = (connection, runId) => ({
   kind: 'agent',
@@ -212,6 +228,7 @@ export const connectorPrincipal = (connection, runId) => ({
   scopes: ['slates:read', 'slates:write'],
   runId,
   connector: { id: connection._id, name: connection.name, ...(Number.isInteger(connection.colorIndex) && { colorIndex: connection.colorIndex }) },
+  ...answerPolicy(connection.address),
 })
 
 // readOwnTools: the calls one read may make, and the text kept of each answer (a meeting's transcript fits)
@@ -1275,7 +1292,8 @@ export function createConnectorService({
         requestedById: principal.userId,
         createdAt: at,
         updatedAt: at,
-        expiresAt: new Date(at.getTime() + CARD_LIMITS.keepDays * 86400000),
+        // A waiting card holds the words it would post: an integration that keeps answers shorter (Slack) keeps it as long.
+        expiresAt: new Date(at.getTime() + Math.min(answerPolicy(doc.address).pendingMs || Infinity, CARD_LIMITS.keepDays * 86400000)),
       }
       await outside.insert(card)
       audit({ kind: 'outside_proposed', userId: principal.userId, host: doc.host, connectionId: doc._id, cardId: card._id, tool: card.tool, destructive: card.destructive })
@@ -1395,7 +1413,8 @@ export function createConnectorService({
   // when the inviter lets them. A token only for an agent its inviter lets act without asking.
   function mayApprove(principal, card, doc, canEdit, acting) {
     if (!principal?.userId) return false
-    if (principal.kind === 'person') return principal.userId === doc.ownerId || (doc.approvers === 'editors' && canEdit)
+    // An integration whose answers only the asker sees (Slack): only its inviter, whatever approvers says.
+    if (principal.kind === 'person') return principal.userId === doc.ownerId || (doc.approvers === 'editors' && canEdit && !answerPolicy(doc.address).onlyOwnerSees)
     // Only a real API token: never a conversation, a teammate or an invited agent (all model-driven).
     if (isApiToken(principal)) return principal.userId === doc.ownerId && acting && !card.destructive
     return false
