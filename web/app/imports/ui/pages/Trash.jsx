@@ -89,7 +89,7 @@ export default function Trash() {
     setBusy('all')
     setNote(null)
     let purged = 0
-    let failed = 0
+    let notDeleted = 0
     let more = false
     try {
       for (let call = 0; call < EMPTY_CALLS; call += 1) {
@@ -97,13 +97,13 @@ export default function Trash() {
         // eslint-disable-next-line no-await-in-loop
         const answer = await Meteor.callAsync('trash.purgeAll', {})
         purged += answer.purged || 0
-        failed += answer.failed || 0
+        notDeleted += answer.failed || 0
         more = Boolean(answer.more)
         // a slate that failed: stop here, and say so
         if (!more || answer.failed) break
       }
       const done = purged ? `${slatesWord(purged)} deleted for good.` : 'Nothing was left to delete.'
-      if (failed) setNote({ text: `${done} ${slatesWord(failed)} could not be deleted now; they are deleted for good when their 30 days end.` })
+      if (notDeleted) setNote({ text: `${done} ${slatesWord(notDeleted)} could not be deleted now; they are deleted for good when their 30 days end.` })
       else if (more) setNote({ text: `${done} Some are left: select Delete all for good again.` })
       else setNote({ text: done })
     } catch (error) {
