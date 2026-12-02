@@ -1,4 +1,6 @@
 /* eslint-disable no-underscore-dangle */
+// First: every later import() names the build this page runs (imports/api/common/client-arch.mjs).
+import './arch-pin'
 import React, { Suspense, lazy, useEffect, useRef } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { createRoot } from 'react-dom/client'

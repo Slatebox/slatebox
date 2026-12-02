@@ -23,6 +23,9 @@ exitOnTerminate({ server: WebApp.httpServer, drainMs: Meteor.isProduction ? 1000
 // Which engine build this server runs: the commit its dist was built from (dist/BUILD.json; Meteor resolves by path).
 console.log(engineIdentity(() => require('slateboxjs/dist/BUILD.json')))
 
+// A page's later import() comes from the build the page runs, whatever the User-Agent (client-arch.mjs).
+import './dynamic-import-arch'
+
 // refuse Mongo operators and unsafe field names in every method and publication argument
 import './argument-guard'
 

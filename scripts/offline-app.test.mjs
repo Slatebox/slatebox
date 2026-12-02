@@ -133,6 +133,25 @@ test('the app\'s code is kept the first time and then read from the copy; the AP
   assert.equal(await sw.dispatch('fetch', { request: sw.request('/canvas/x', { navigate: true, method: 'POST', body: 'x' }) }), null)
 })
 
+test('the worker never answers a dynamic import (GET or POST): it goes to the network from the page, with the page\'s own build named', async () => {
+  const sw = worker({ network: async () => basic('{}', { headers: { 'content-type': 'application/json' } }) })
+  for (const method of ['POST', 'GET']) {
+    const request = sw.request('/__meteor__/dynamic-import/fetch', { method, body: method === 'POST' ? '{"node_modules":{}}' : undefined })
+    assert.equal(sw.rules.strategyFor(request, ORIGIN), null, method)
+    assert.equal(await sw.dispatch('fetch', { request }), null, method + ': not answered here')
+  }
+  assert.equal(sw.fetched.length, 0, 'never fetched by the worker (its User-Agent can differ from the page\'s)')
+})
+
+test('a modern and a legacy build\'s files are kept apart: each by its own address', async () => {
+  const sw = worker({ network: async request => basic('code for ' + new URL(request.url).pathname) })
+  const modern = '/b8f6d143.js?meteor_js_resource=true'
+  const legacy = '/a6e1bd9c.js?meteor_js_resource=true'
+  assert.equal(await (await sw.dispatch('fetch', { request: sw.request(modern) })).text(), 'code for /b8f6d143.js')
+  assert.equal(await (await sw.dispatch('fetch', { request: sw.request(legacy) })).text(), 'code for /a6e1bd9c.js')
+  assert.equal(await (await sw.dispatch('fetch', { request: sw.request(modern) })).text(), 'code for /b8f6d143.js')
+})
+
 test('files the first page loaded before the worker ran are kept on request; signing out forgets every copy', async () => {
   const sw = worker({ network: async () => basic('x') })
   await sw.dispatch('message', { data: { type: 'slatebox:warm', urls: [ORIGIN + '/a1.js?meteor_js_resource=true', ORIGIN + '/fonts/fonts.css', ORIGIN + '/api/v1/me', 'https://cdn.example/x.js?meteor_js_resource=true'] } })
